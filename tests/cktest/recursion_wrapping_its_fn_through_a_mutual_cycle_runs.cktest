@@ -39,17 +39,17 @@ E0795: 3, 127
 // six it has: main 0 + 8 + 8, the first two w 32 + 8 + 6 * 8, the third 24 + 8 + 6 * 8, each h 0 + 8 + 6 * 8, each
 // lambda of w 0 + 8 + 3 * 8 and main.lambda1 0 + 8 + 2 * 8.
 //
-// The account gives no instance of these cycles a level for sure, since each cycle holds two heads of one recursion
-// and a chain may leave it through w without running h. So it lays the three levels of w on the heaviest w, the first,
-// and the three of h on the heaviest h, the first, and it keeps the lambdas the deepest path through the third pair
-// runs at the bottom, two of w and main's. A function of the chain it gives no frame is not on the chain: 8 + 16 +
-// 3 * 88 + 3 * 56 + 2 * 32 + 24 + 23 is 567, with the entry's 8 and a raise's 23. That counts more than a run can
-// take: the lambdas below the third pair run only once three levels of w ran on three instances, one each, and then
-// any h but the third would need a fourth. The deepest chain the calls allow, w and h alternating three times in the
-// first pair, takes 8 + 16 + 3 * 88 + 3 * 56 + 23, 479. CLAUDE.md names this over-count.
+// One count of w and one of h run across every instance, so the deepest chain is the heaviest way three levels of w
+// and three of h fall over the pairs, the calls between them as they allow. w and h alternating three times in the
+// first pair, its w and h the heaviest of each, take 3 * 88 + 3 * 56, 432. A chain down to the third pair spends a
+// level of w on each instance, so no h stacks above the third w, and under it the lambdas take 32 + 32 + 24: at most
+// 88 + 88 + 80 + 88, 344. A chain that stays in the second pair weighs no more than one in the first.
+// 8 + 16 + 3 * 88 + 3 * 56 + 23 is 479, with the entry's 8 and a raise's 23. The account once laid the three levels of
+// w and of h on the first pair and the lambdas of the third under them, 567 bytes, a stack no run can use: those
+// lambdas run only after three levels of w on three instances.
 //
 // The run takes three frames of w, one of h and two lambdas: it touches 8 + 16 + 88 + 88 + 56 + 88 + 32 + 24, 400.
 check clean
-memory stack     567 B   entry 8, fn main 16, fn w<main.lambda1> 88 x 3, fn h<main.lambda1> 56 x 3, fn w<w<main.lambda1>.lambda1>.lambda1#2 32, fn w<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+memory stack     479 B   entry 8, fn main 16, fn w<main.lambda1> 88 x 3, fn h<main.lambda1> 56 x 3, raise 23
 returns: 11
 touches: 400 B

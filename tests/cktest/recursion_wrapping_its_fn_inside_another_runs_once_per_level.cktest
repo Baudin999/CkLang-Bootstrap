@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_wrapping_its_fn_inside_another_runs_once_per_level";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> w(f: Fn(Int) -> Int, n: Int, k: Bool) -> Int = if n == 0 { f(0) } else if k { w(x => f(x) + 1, n - 1, k) } else { w(f, n - 1, k) + 1 }
+
+fn rec<2> outer(n: Int) -> Int = if n == 0 { 0 } else { w(m => outer(m + 1), 2, true) }
+
+fn main() -> Int = outer(1)
+
+# warnings
+E0795: 3, 96
+E0795: 3, 106
+E0795: 3, 125
+E0795: 3, 130
+E0795: 5, 70
+
+# expected:
+// outer's lambda calls outer, through w, so it is the recursion of outer, rec<2>. w recurses on its own, rec<3>: with k
+// true it wraps f in a new lambda, which runs another instance of w one level deeper, and with k false it passes f on
+// and waits on the answer, which stacks another frame of the instance it runs in. So each level of outer starts w's
+// recursion afresh, and w runs three instances, `w<outer.lambda1>` at depth 1 to `w<...>#3` at depth 3, all of them
+// inside the cycle of outer. One count of w runs across its instances, so each run of w takes at most three levels,
+// whichever instances run them, and the two levels of outer multiply it: two runs of w, not a bound of three on each
+// instance.
+//
+// outer(1) runs outer at level 1, then w at n 2, 1 and 0, one level of each instance, then the lambdas each instance
+// wrapped, from the third's f to outer's own, which calls outer(1) at level 2. That runs w's three levels afresh and
+// its lambdas again, and outer's lambda calls outer at what would be level 3, past its rec<2>: it raises the exceeded
+// bound, and an untrapped raise exits 101.
+//
+// outer names three words: n, its level and the `if`'s answer, which w's answer writes. The first two instances of w
+// name ten: n, k, the count its f's closure brings, its level, the `if`'s answer, `n - 1` and the next level of the call
+// that wraps, `n - 1` and the next level of the call that stacks, and that call's answer. The third names nine: its
+// call that wraps raises, so it counts no next level for it. Six words live in the six registers and the rest in the
+// frame: 32 bytes, and 24 for the third. Each lambda of w names x, the count its closure brings, f's answer and the
+// sum. outer's lambda names m, the level it carried, `m + 1`, the next level of outer and outer's answer. main names
+// outer's answer. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for
+// each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, outer 0 + 8 + 3 * 8, the first two w
+// 32 + 8 + 6 * 8, the third 24 + 8 + 6 * 8, each lambda of w 0 + 8 + 4 * 8 and outer's lambda 0 + 8 + 5 * 8.
+//
+// Each level of outer takes its frame, a run of w and the lambdas back to outer: three levels of w over the instances,
+// one each, take 88 + 88 + 80 and the three lambdas 40 + 40 + 48, where three frames of the first instance and outer's
+// lambda would take 3 * 88 + 48, less. 32 + 256 + 128 is 416, and the deepest chain takes it twice:
+// 8 + 16 + 2 * 416 + 23 is 879, with the entry's 8 and a raise's 23. Counting three levels of each instance at each
+// level of outer, as if each ran its own count, would take 1903 bytes, a stack no run can use.
+//
+// The run takes that deepest chain, and raises in the second frame of outer's lambda: its %rsp lies 8 + 16 + 832, 856
+// bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp down to 16, 864 bytes below the top,
+// and its call into the crt pushes 8 bytes below that: the run touches 872.
+check clean
+memory stack     879 B   entry 8, fn main 16, fn outer 32 x 2, fn w<outer.lambda1> 88 x 2, fn w<w<outer.lambda1>.lambda1>#2 88 x 2, fn w<w<w<outer.lambda1>.lambda1>.lambda1#2>#3 80 x 2, fn w<w<outer.lambda1>.lambda1>.lambda1#2 40 x 2, fn w<outer.lambda1>.lambda1 40 x 2, fn outer.lambda1 48 x 2, raise 23
+binary stack     879 B   ck_stack_bytes, absolute
+crashes: 101
+touches: 872 B

@@ -24,15 +24,18 @@ E0795: 3, 106
 // 1 and 0, then back(1), then three rounds of walk(2, 1), back(0), and three rounds of walk(2, 0), which answers 0:
 // nine levels of walk in three frames and two of back, exactly what each N allows. Each back adds 1: walk(2, 2) is 2.
 //
-// The deepest chain holds N frames of each function of the cycle, nine of walk and two of back. walk names eleven
+// A round in place takes no frame: walk stacks a frame only when main or back calls it, so back's two levels let walk
+// stack three, the chain the run takes. walk names eleven
 // words: n, m, the counts of walk's levels and of back's, which arrive after its parameters, and seven temporaries: the
 // next count of walk's and `n - 1` for its round, m read apart from the parameter it overwrites, the next count of
 // back's, `m - 1`, the call's answer and the sum `1 + back(m - 1)`. Six live in the six registers and the five left
 // over in its frame, 40 bytes. back names five words, m, the two counts, the next count of walk's and walk's answer,
 // all in registers, and main the answer of its call. On the stack a function takes its frame, the 8-byte return address
 // its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, walk
-// 40 + 8 + 6 * 8, back 0 + 8 + 5 * 8. 8 + 16 + 9 * 96 + 2 * 48 + 23 is 1007, with the entry's 8 and a raise's 23.
+// 40 + 8 + 6 * 8, back 0 + 8 + 5 * 8. 8 + 16 + 3 * 96 + 2 * 48 + 23 is 431, with the entry's 8 and a raise's 23. The
+// account once took nine frames of walk, one per level, 1007 bytes, a stack no run can use: six of the nine levels are
+// rounds in place.
 check clean
 memory fn walk   size 40  align 8   walk_n Int in register, walk_m Int in register, temporaries @0 (40)
-memory stack     1007 B   entry 8, fn main 16, fn walk 96 x 9, fn back 48 x 2, raise 23
+memory stack     431 B   entry 8, fn main 16, fn walk 96 x 3, fn back 48 x 2, raise 23
 returns: 2

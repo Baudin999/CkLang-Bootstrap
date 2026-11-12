@@ -1,0 +1,52 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mutual_through_one_head_holds_one_branch_per_level";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> f(n: Int) -> Int = if n == 0 { 0 } else if n > 2 { a(n - 1) } else { b(n - 1) }
+
+fn rec<4> a(n: Int) -> Int = 1 + f(n)
+
+fn rec<4> b(n: Int) -> Int = 2 + f(n)
+
+fn main() -> Int = f(4)
+
+# warnings
+E0795: 3, 82
+E0795: 5, 30
+E0795: 7, 30
+
+# expected:
+// f calls a or b, and each calls f back: one call cycle through three functions, two paths around f. Each carries its
+// own rec<4>, and every call around the cycle stacks a frame. A frame of a or of b is only ever called from a frame of
+// f, and calls only f, so in one chain the frames of a and of b alternate with those of f: f's four frames have at most
+// four frames of a and b together under them, whichever path each level takes.
+//
+// f(4) runs f(4), a(3), f(3), a(2), f(2), b(1), f(1) and b(0), whose call of f(0) would be f's fifth level, past its
+// rec<4>: it raises the exceeded bound, and an untrapped raise exits 101.
+//
+// f names nine words: n, the counts of f's, a's and b's levels, which arrive after its parameter, the next count of a's
+// and `n - 1` for the call of a, the next count of b's and `n - 1` for the call of b, and the `if`'s answer, which each
+// call writes. Six live in the six registers and three in its frame, 24 bytes. a names seven: n, the three counts, the
+// next count of f's, f's answer and the sum, one in its frame, 8 bytes; b is the same. main names f's answer. On the
+// stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves,
+// one per word slot up to the six it has: main 0 + 8 + 8, f 24 + 8 + 6 * 8, a and b 8 + 8 + 6 * 8.
+//
+// The deepest chain takes f's four levels, each through the heavier path; a and b weigh the same, so the first, a:
+// 8 + 16 + 4 * 80 + 4 * 64 + 23 is 623, with the entry's 8 and a raise's 23. Counting four frames of each of f, a and b,
+// as if both paths stacked together, would take 879 bytes, a stack no run can use.
+//
+// The run takes that deepest chain, four frames of f and two each of a and b, and raises in the last frame of b: its
+// %rsp lies 8 + 16 + 4 * 80 + 4 * 64, 600 bytes below the top of the stack, which is aligned to 16. The raise rounds
+// %rsp down to 16, 608 bytes below the top, and its call into the crt pushes 8 bytes below that: the run touches 616.
+check clean
+memory fn f      size 24  align 8   f_n Int in register, temporaries @0 (24)
+memory fn a      size 8  align 8   a_n Int in register, temporaries @0 (8)
+memory stack     623 B   entry 8, fn main 16, fn f 80 x 4, fn a 64 x 4, raise 23
+binary stack     623 B   ck_stack_bytes, absolute
+crashes: 101
+touches: 616 B

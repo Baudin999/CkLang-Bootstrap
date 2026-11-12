@@ -30,18 +30,22 @@ E0795: 9, 65
 // b(6), c(5), a(4), b(3), c(2), a(1) and b(0), which answers 0: three levels of a and of b and two of c, exactly what
 // each N allows. Each level adds its own 1, 2 or 3 to the answer below it: 1 + 2 + 3 + 1 + 2 + 3 + 1 + 0 is 13.
 //
-// The deepest chain holds N frames of each function of the cycle and then calls out of it: a and b 3 frames each, c 2,
-// and three below them. a names eight words: n, the count of the levels of a, b and c, which arrive after its
-// parameter, the next count of b's, `n - 1`, the call's answer and the `if`'s answer, which the sum writes. Six live in
-// the six registers and the two left over in its frame, 16 bytes; b is the same. c names one word more, three's answer,
-// so its frame takes 24 bytes. three names none, and main the answer of its call. On the stack a function takes its
-// frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the
-// six it has: main 0 + 8 + 8, a and b 16 + 8 + 6 * 8, c 24 + 8 + 6 * 8, three 0 + 8. 8 + 16 + 3 * 72 + 3 * 72 + 2 * 80
-// + 8 + 23 is 647, with the entry's 8 and a raise's 23. The binary asks the crt for exactly those bytes as its own
-// stack.
+// a names eight words: n, the count of the levels of a, b and c, which arrive after its parameter, the next count of
+// b's, `n - 1`, the call's answer and the `if`'s answer, which the sum writes. Six live in the six registers and the two
+// left over in its frame, 16 bytes; b is the same. c names one word more, three's answer, so its frame takes 24 bytes.
+// three names none, and main the answer of its call. On the stack a function takes its frame, the 8-byte return address
+// its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, a
+// and b 16 + 8 + 6 * 8, c 24 + 8 + 6 * 8, three 0 + 8.
+//
+// The deepest chain holds N frames of each function of the cycle: a, b, c, a, b, c, a and b, whose call of c would be
+// c's third level, past its rec<2>, so the chain ends there. 8 + 16 + 3 * 72 + 3 * 72 + 2 * 80 + 23 is 639, with the
+// entry's 8 and a raise's 23. three runs only under a frame of c, so a chain through it ends after c's second frame,
+// with at most two frames each of a and b: 2 * 72 + 2 * 72 + 2 * 80 + 8, 456, less than the 592 of the frames alone.
+// The account once laid three's frame under the full chain as well, 647 bytes, a stack no run can use. The binary asks
+// the crt for exactly those 639 bytes as its own stack.
 check clean
 memory fn a      size 16  align 8   a_n Int in register, temporaries @0 (16)
 memory fn c      size 24  align 8   c_n Int in register, temporaries @0 (24)
-memory stack     647 B   entry 8, fn main 16, fn a 72 x 3, fn b 72 x 3, fn c 80 x 2, fn three 8, raise 23
-binary stack     647 B   ck_stack_bytes, absolute
+memory stack     639 B   entry 8, fn main 16, fn a 72 x 3, fn b 72 x 3, fn c 80 x 2, raise 23
+binary stack     639 B   ck_stack_bytes, absolute
 returns: 13

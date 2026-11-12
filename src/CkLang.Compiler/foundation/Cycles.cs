@@ -3,7 +3,7 @@ namespace CkLang.Compiler.Foundation;
 /// <summary>
 /// The strongly connected components of a directed graph, by Tarjan's algorithm, its nodes told apart by their own
 /// equality: each component holds the nodes that reach one another, a cycle when it holds two nodes or more. The checker
-/// reads its call cycles from them and the lowering into LIR its deepest call chain.
+/// reads its call cycles from them.
 /// </summary>
 public static class Cycles
 {
