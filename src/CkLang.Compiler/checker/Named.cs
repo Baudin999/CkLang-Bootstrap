@@ -26,7 +26,7 @@ public static class Named
     public static HirFn? Function(Symbol? symbol) => (symbol as FunctionSymbol)?.Function;
 
     /// <summary>The value parameter <paramref name="symbol"/> declares, of a function or of a lambda, or null.</summary>
-    public static HirParameter? Parameter(Symbol? symbol) => (symbol as ParameterSymbol)?.Parameter;
+    public static HirLocalParameter? Parameter(Symbol? symbol) => (symbol as ParameterSymbol)?.Parameter;
 
     /// <summary>The `let` <paramref name="symbol"/> declares, with `mut` or without, or null.</summary>
     public static HirLet? Let(Symbol? symbol) => (symbol as LocalSymbol)?.Let;

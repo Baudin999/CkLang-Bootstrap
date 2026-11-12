@@ -13,7 +13,7 @@ namespace CkLang.Compiler.Hir.Checked;
 /// of the caller stays one.
 /// </summary>
 public sealed record CallSite(HirFn Caller, HirCalling Call, HirFn Callee, Provided? Through, IReadOnlyList<HirExpression> Arguments,
-    IReadOnlyList<TypeTest> Under, HirParameter? Applied = null)
+    IReadOnlyList<TypeTest> Under, HirLocalParameter? Applied = null)
 {
     public IReadOnlyList<CkType> Types { get; init; } = [];
 }

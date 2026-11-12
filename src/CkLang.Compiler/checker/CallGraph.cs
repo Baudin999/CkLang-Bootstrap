@@ -88,7 +88,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>The deferred call <paramref name="call"/> where <paramref name="scopes"/> stand, which <see cref="Reach"/> resolves.</summary>
-    public void Defer(HirCall call, HirParameter? applied, ResolvedCall? given, Scopes scopes)
+    public void Defer(HirCall call, HirLocalParameter? applied, ResolvedCall? given, Scopes scopes)
     {
         if (scopes.Live)
         {
@@ -121,10 +121,18 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public IEnumerable<(HirExpression Argument, HirFn Function)> Passed(HirFn caller)
     {
         var called = From(caller).Where(site => site.Applied is null).SelectMany(site => site.Arguments);
-        var applied = _deferrals.Where(deferred => deferred.Deferral.Caller == caller && deferred.Deferral.Applied is not null)
-            .SelectMany(deferred => deferred.Call.Arguments);
-        return called.Concat(applied).SelectMany(argument =>
-            Passes(argument) is Passing.Function function ? [(argument, function.Named)] : Array.Empty<(HirExpression, HirFn)>());
+        var deferred = _deferrals.Where(each => each.Deferral.Caller == caller && each.Deferral.Applied is not null);
+        var applied = deferred.SelectMany(each => each.Call.Arguments);
+        var passed = new List<(HirExpression, HirFn)>();
+        foreach (var argument in called.Concat(applied))
+        {
+            if (Passes(argument) is Passing.Function function)
+            {
+                passed.Add((argument, function.Named));
+            }
+        }
+
+        return passed;
     }
 
     /// <summary>
@@ -141,21 +149,20 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// there its instance <see cref="Within"/> the caller, a function by its name its one instance, and a parameter passed
     /// on what the caller was passed for it; null for any other value.
     /// </summary>
-    public FunctionInstance? Passed(HirExpression argument, FunctionInstance caller)
+    public FunctionInstance? Passed(HirExpression argument, FunctionInstance caller) => Passes(argument) switch
     {
-        var passing = Passes(argument);
-        return passing is Passing.Lambda lambda ? Within(caller, lambda.Written)
-            : passing is Passing.Function function ? FunctionInstance.Of(function.Named)
-            : passing is Passing.On on ? caller.Bound(on.Parameter)
-            : null;
-    }
+        Passing.Lambda lambda => Within(caller, lambda.Written),
+        Passing.Function function => FunctionInstance.Of(function.Named),
+        Passing.On on => caller.Bound(on.Parameter),
+        _ => null,
+    };
 
     /// <summary>
     /// The instance <paramref name="call"/>, a call to <paramref name="applied"/>, a parameter of type `Fn`, runs from
     /// <paramref name="caller"/>: what the caller was passed for the parameter, called with what each argument passes
     /// for its own parameter of type `Fn`; null when it was passed nothing.
     /// </summary>
-    public FunctionInstance? Applied(HirCall call, HirParameter applied, FunctionInstance caller)
+    public FunctionInstance? Applied(HirCall call, HirLocalParameter applied, FunctionInstance caller)
     {
         var arguments = call.Arguments.Select(argument => Passed(argument, caller)).ToList();
         return caller.Bound(applied)?.Called(arguments);
@@ -163,29 +170,34 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// The instance of <paramref name="lambda"/>, written in <paramref name="caller"/>, an instance of a function or of
-    /// the lambda around it: its body at the caller's types, passed nothing yet for its own parameters, which a call of
-    /// it passes, and what the caller was passed for each parameter of type `Fn` the lambda reads, so a call to that
-    /// parameter in its body runs what one in the caller's runs. A lambda that reads none is one instance for every
-    /// function passed around it.
+    /// the lambda around it: its body at the caller's types, passed for each parameter it holds what the caller holds
+    /// for it. That is nothing for its own parameters, which a call of it passes, and what the caller was passed for
+    /// each parameter of type `Fn` the lambda reads, so a call to that parameter in its body runs what one in the
+    /// caller's runs. A lambda that reads none is one instance for every function passed around it.
     /// </summary>
     private static FunctionInstance Within(FunctionInstance caller, HirLambda lambda)
     {
-        var own = lambda.Parameters.Select(_ => (FunctionInstance?)null);
-        var read = lambda.Captures.Value.Select(symbol => Named.Parameter(symbol) is { } parameter ? caller.Bound(parameter) : null);
-        return new(caller.Function, caller.Types, [.. own, .. read], lambda);
+        var unpassed = new FunctionInstance(caller.Function, caller.Types, [], lambda);
+        var passed = new List<FunctionInstance?>();
+        foreach (var parameter in unpassed.Held)
+        {
+            passed.Add(parameter is null ? null : caller.Bound(parameter));
+        }
+
+        return new(caller.Function, caller.Types, passed, lambda);
     }
 
     /// <summary>
     /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one
     /// passed to the parameter by its name, or passed on through a parameter of type `Fn` of the caller, as `any`
-    /// passes `keep` on to `count`, or passed to it, a lambda's parameter, by a call of that lambda. Then a site for each impl method a method a guard gives reaches, which
-    /// <paramref name="traits"/> resolves at each concrete receiver, the type <paramref name="program"/> holds for the
-    /// receiver in each specialisation of its caller the call <see cref="Runs"/> in. A site added can give a function
-    /// a caller, a specialisation or a function passed by name that a deferred call read before, so the rounds repeat
-    /// until one adds no site. Each round starts by refusing every call cycle that breaks a rule of recursion, a cycle
-    /// that runs one of its functions at other types among them, so a cycle cannot pin types without end. Each
-    /// method a guard gives then holds the site it is at each concrete receiver, and each self-call in place is marked
-    /// so.
+    /// passes `keep` on to `count`, or passed to it, a lambda's parameter, by a call of that lambda. Then a site for
+    /// each impl method a method a guard gives reaches, which <paramref name="traits"/> resolves at each concrete
+    /// receiver, the type <paramref name="program"/> holds for the receiver in each specialisation of its caller the
+    /// call <see cref="Runs"/> in. A site added can give a function a caller, a specialisation or a function passed by
+    /// name that a deferred call read before, so the rounds repeat until one adds no site. Each round starts by
+    /// refusing every call cycle that breaks a rule of recursion, a cycle that runs one of its functions at other types
+    /// among them, so a cycle cannot pin types without end. Each method a guard gives then holds the site it is at each
+    /// concrete receiver, and each self-call in place is marked so.
     /// </summary>
     public void Reach(TraitCalls traits, CheckedProgram program)
     {
@@ -218,7 +230,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             var (caller, under, applied, given) = deferral;
             if (applied is not null)
             {
-                foreach (var callee in taken.GetValueOrDefault(applied, []).OfType<HirFn>().Where(callee => !_resolved.ContainsKey((call, callee))))
+                var functions = taken.GetValueOrDefault(applied, []).OfType<Passing.Function>().Select(function => function.Named);
+                foreach (var callee in functions.Where(callee => !_resolved.ContainsKey((call, callee))))
                 {
                     Add(_resolved[(call, callee)] = new CallSite(caller, call, callee, null, call.Arguments, under, applied));
                 }
@@ -349,17 +362,17 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// nothing adds one: from each argument of every site, and of every call to a parameter of type `Fn` that takes a
     /// lambda, for that lambda's own parameter.
     /// </summary>
-    private Dictionary<HirParameter, HashSet<HirNode>> Taken()
+    private Dictionary<HirLocalParameter, HashSet<Passing>> Taken()
     {
-        var taken = new Dictionary<HirParameter, HashSet<HirNode>>(ReferenceEqualityComparer.Instance);
+        var taken = new Dictionary<HirLocalParameter, HashSet<Passing>>(ReferenceEqualityComparer.Instance);
         var grew = true;
         while (grew)
         {
             grew = false;
             foreach (var (parameter, argument) in Bindings(taken))
             {
-                var passed = Passes(argument, taken);
-                var callables = taken.TryGetValue(parameter, out var known) ? known : taken[parameter] = new HashSet<HirNode>(ReferenceEqualityComparer.Instance);
+                var passed = Passes(Passes(argument), taken);
+                var callables = taken.TryGetValue(parameter, out var known) ? known : taken[parameter] = [];
                 var before = callables.Count;
                 callables.UnionWith(passed);
                 grew |= callables.Count > before;
@@ -373,19 +386,24 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// Each parameter a call binds, with the argument it binds it to: of the callee of every site, and of each lambda
     /// <paramref name="taken"/> says the parameter of type `Fn` a deferred call calls takes.
     /// </summary>
-    private List<(HirParameter Parameter, HirExpression Argument)> Bindings(Dictionary<HirParameter, HashSet<HirNode>> taken)
+    private List<(HirLocalParameter Parameter, HirExpression Argument)> Bindings(Dictionary<HirLocalParameter, HashSet<Passing>> taken)
     {
-        var bindings = new List<(HirParameter, HirExpression)>();
+        var bindings = new List<(HirLocalParameter, HirExpression)>();
         foreach (var site in _sites)
         {
-            bindings.AddRange(site.Callee.Signature.Parameters.Parameters.Zip(site.Arguments, (parameter, argument) => ((HirParameter)parameter, argument)));
+            bindings.AddRange(site.Callee.Signature.Parameters.Parameters.Zip(site.Arguments, (parameter, argument) => ((HirLocalParameter)parameter, argument)));
         }
 
-        foreach (var (call, deferral) in _deferrals.Where(deferred => deferred.Deferral.Applied is not null))
+        foreach (var (call, deferral) in _deferrals)
         {
-            foreach (var lambda in taken.GetValueOrDefault(deferral.Applied!, []).OfType<HirLambda>())
+            if (deferral.Applied is not { } applied)
             {
-                bindings.AddRange(lambda.Parameters.Zip(call.Arguments, (parameter, argument) => ((HirParameter)parameter, argument)));
+                continue;
+            }
+
+            foreach (var lambda in taken.GetValueOrDefault(applied, []).OfType<Passing.Lambda>())
+            {
+                bindings.AddRange(lambda.Written.Parameters.Zip(call.Arguments, (parameter, argument) => ((HirLocalParameter)parameter, argument)));
             }
         }
 
@@ -400,17 +418,16 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         phase.Sealed || argument.Passes.Holds(phase) ? argument.Passes.Read(phase) : null;
 
     /// <summary>
-    /// The functions and lambdas <paramref name="argument"/> passes: the function it names, the lambda it is, or each
-    /// one the parameter it names takes.
+    /// The functions and lambdas an argument that writes <paramref name="passing"/> passes: the function it names, the
+    /// lambda it is, or each one the parameter it names takes, as <paramref name="taken"/> holds them.
     /// </summary>
-    private List<HirNode> Passes(HirExpression argument, Dictionary<HirParameter, HashSet<HirNode>> taken)
+    private static List<Passing> Passes(Passing? passing, Dictionary<HirLocalParameter, HashSet<Passing>> taken) => passing switch
     {
-        var passing = Passes(argument);
-        return passing is Passing.Function function ? [function.Named]
-            : passing is Passing.Lambda lambda ? [lambda.Written]
-            : passing is Passing.On on && taken.TryGetValue(on.Parameter, out var callables) ? [.. callables]
-            : [];
-    }
+        Passing.Function function => [function],
+        Passing.Lambda lambda => [lambda],
+        Passing.On on => [.. taken.GetValueOrDefault(on.Parameter, [])],
+        _ => [],
+    };
 
     private void Add(CallSite site)
     {

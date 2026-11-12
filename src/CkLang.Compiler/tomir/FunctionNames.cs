@@ -41,7 +41,7 @@ public sealed class FunctionNames
     };
 
     /// <summary>The name of each instance <paramref name="instance"/> holds for one of <paramref name="parameters"/>, in order.</summary>
-    private IReadOnlyList<MirFunctionName> Passed(FunctionInstance instance, IEnumerable<HirParameter> parameters) =>
+    private IReadOnlyList<MirFunctionName> Passed(FunctionInstance instance, IEnumerable<HirLocalParameter> parameters) =>
         [.. parameters.Select(instance.Bound).OfType<FunctionInstance>().Select(Of)];
 
     /// <summary>The name of <paramref name="lambda"/>, written in <paramref name="function"/>, or of the function itself when null.</summary>

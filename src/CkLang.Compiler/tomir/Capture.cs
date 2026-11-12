@@ -12,5 +12,5 @@ namespace CkLang.Compiler.ToMir;
 public sealed record Capture(HirNode Local, CkType Type, FunctionInstance? Passed)
 {
     /// <summary>The parameter of type `Fn` the capture is, or null for a value.</summary>
-    public HirParameter? Fn => Passed is null ? null : (HirParameter)Local;
+    public HirLocalParameter? Fn => Passed is null ? null : (HirLocalParameter)Local;
 }

@@ -30,5 +30,5 @@ public abstract record Passing
     /// A parameter of type `Fn` of the caller, a function's or a lambda's, passed on: whatever the caller was passed for
     /// it.
     /// </summary>
-    public sealed record On(HirParameter Parameter) : Passing;
+    public sealed record On(HirLocalParameter Parameter) : Passing;
 }

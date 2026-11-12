@@ -134,7 +134,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// parameters of type `Fn`, in order; then, of the lambda this instance is, each capture, a local named by the local
     /// it reads, or the closure of a parameter of type `Fn` it reads, then each count of levels it carries.
     /// </summary>
-    private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirParameter> passed)
+    private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirLocalParameter> passed)
     {
         var arrivals = passed.Select(_frame.Receives).ToList();
         if (_state.Instance.Lambda is null)
@@ -159,7 +159,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
-    private MirLocal Parameter(HirParameter parameter) => _frame.Arrives(parameter, LocalName.Of(parameter), _state.StoredOf(parameter));
+    private MirLocal Parameter(HirLocalParameter parameter) => _frame.Arrives(parameter, LocalName.Of(parameter), _state.StoredOf(parameter));
 
     public bool VisitLet(HirLet let)
     {

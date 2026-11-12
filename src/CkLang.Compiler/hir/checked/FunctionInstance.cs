@@ -23,12 +23,12 @@ public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Type
     /// The parameters <see cref="Passed"/> holds an instance for, by index: a function's own, or a lambda's own followed
     /// by each local it captures, a parameter or null for a local of any other kind.
     /// </summary>
-    public IReadOnlyList<HirParameter?> Held => Lambda is { } lambda
+    public IReadOnlyList<HirLocalParameter?> Held => Lambda is { } lambda
         ? [.. lambda.Parameters, .. lambda.Captures.Value.Select(symbol => (symbol as ParameterSymbol)?.Parameter)]
         : Function.Signature.Parameters.Parameters;
 
     /// <summary>The instance passed for <paramref name="parameter"/>, of type `Fn`, which this instance holds, or null.</summary>
-    public FunctionInstance? Bound(HirParameter parameter) => Passed.ElementAtOrDefault(Held.ToList().IndexOf(parameter));
+    public FunctionInstance? Bound(HirLocalParameter parameter) => Passed.ElementAtOrDefault(Held.ToList().IndexOf(parameter));
 
     /// <summary>
     /// This instance called with <paramref name="arguments"/>, what each argument passes for its own parameter of type

@@ -1541,7 +1541,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// one value per parameter of fn, each fitted the way a function's argument is, and the call answers fn's result.
     /// Lowering lowers the body of the lambda bound to the parameter there.
     /// </summary>
-    private CkType Apply(HirCall call, HirName callee, HirParameter parameter, FnType fn)
+    private CkType Apply(HirCall call, HirName callee, HirLocalParameter parameter, FnType fn)
     {
         RequireArity(call, callee.Name.Text, fn.Parameters.Count, call.Arguments.Count);
         foreach (var (argument, type) in call.Arguments.Zip(fn.Parameters))

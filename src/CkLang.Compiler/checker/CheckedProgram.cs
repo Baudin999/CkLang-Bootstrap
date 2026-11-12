@@ -45,8 +45,7 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// <see cref="ErrorType"/>.
     /// </summary>
     public CkType StoredOf(HirNode local) =>
-        local is HirValueParameter parameter ? Read(parameter.Stored)
-        : local is HirLambdaParameter lambda ? Read(lambda.Stored)
+        local is HirLocalParameter parameter ? Read(parameter.Stored)
         : local is HirBinding binding ? Read(binding.Stored)
         : local is HirLoopVariable variable ? Read(variable.Stored)
         : local is IHirLocalPattern pattern ? Read(pattern.Stored)
