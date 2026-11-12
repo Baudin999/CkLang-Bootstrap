@@ -11,15 +11,6 @@ fn sum(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) -> Int = ((a + b)
 
 fn main() -> Int = sum(1, 2, 3, 4, 5, 6, 7)
 
-# warnings
-E0795: 3, 73
-E0795: 3, 74
-E0795: 3, 75
-E0795: 3, 85
-E0795: 3, 96
-E0795: 3, 97
-E0795: 3, 107
-
 # expected:
 // A call passes every word it declares. The six argument registers carry a to f, and g, the seventh, goes on the
 // stack: main writes it into the outgoing area at the base of its frame, and sum reads it from its incoming area, the

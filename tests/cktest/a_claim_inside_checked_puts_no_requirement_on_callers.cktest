@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_claim_inside_checked_puts_no_requirement_on_callers";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `checked` answers its sum's overflow as a value where it is written, so the sum is no requirement of the callers.
+fn next(a: i32) -> i32 or IntegerBound = i32::checked(a + 1)
+
+fn main() -> Int = match next(5) { | v: i32 => v::<Int> | IntegerBound => 0 }
+
+# expected:
+// The one call passes 5, whose successor fits, yet the claim stays `next`'s own: its check runs, answering Overflow
+// when it fails, and nothing warns. 5 + 1 is 6.
+check clean
+flow next 4:55 a + 1 fits -2147483648 to 2147483647  checked at run time
+returns: 6

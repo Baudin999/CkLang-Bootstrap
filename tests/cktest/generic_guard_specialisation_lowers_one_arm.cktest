@@ -24,15 +24,14 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(21::<i32>)
 
-# warnings
-E0795: 8, 25
-
 # expected:
 // The call pins T to i32, and the instance of `width` at i32 lowers the i32 arm alone, with no test at run time: its
 // slots are t and `narrow`, and `wide` of the i64 arm takes no slot. `t + t` is an i32 sum, so its check holds it to
-// i32's bounds. The two temporaries are that sum, which runs at Int until the check, and the word the match answers.
+// i32's bounds, which the instance requires of its callers: the one call passes 21, and 42 fits, so the check leaves
+// the instance. The two temporaries are that sum, which runs at Int until the check, and the word the match answers.
 // All four live in registers, so its frame takes no byte. 21 + 21 = 42.
 check clean
 memory fn width<i32>  size 0  align 1   width<i32>_t i32 in register, width<i32>_narrow i32 in register
-flow width<i32> 8:25 t + t fits -2147483648 to 2147483647  checked at run time
+flow width<i32> 8:25 t + t fits -2147483648 to 2147483647  proven at every call
+flow main 18:20 width(21::<i32>) for width<i32> requires t + t fits i32  proven: the value is 42
 returns: 42

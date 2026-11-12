@@ -22,9 +22,7 @@ fn main() -> Int {
 
 # warnings
 E0795: 9, 18
-E0795: 9, 33
 E0795: 13, 4
-E0795: 13, 19
 
 # expected:
 // A lambda reads the local it captures as it is when the lambda runs: the one in the loop reads i at each round, 0

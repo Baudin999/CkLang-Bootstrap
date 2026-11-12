@@ -17,7 +17,7 @@ fn shifted(eight: i8) -> Int {
 fn main() -> Int = shifted(8)
 
 # warnings
-E0797: 7, 12
+E0797: 10, 20
 
 # expected:
 // Floor.ckh: an amount outside 0..size raises `IntegerBound::ShiftPastWidth`, exit 101.

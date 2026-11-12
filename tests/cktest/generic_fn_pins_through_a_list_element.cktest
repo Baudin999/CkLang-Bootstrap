@@ -17,9 +17,6 @@ fn main() -> Int {
    apply(head, n => n + 22)
 }
 
-# warnings
-E0795: 10, 21
-
 # expected:
 // T is pinned through the element of a list, and a lambda is fitted at the
 // pinned type: `n` is an Int, so `n + 22` is an Int's sum.

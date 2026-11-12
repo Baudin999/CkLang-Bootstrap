@@ -13,9 +13,6 @@ fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(give)
 
 fn main() -> Int = use(g => g(2))
 
-# warnings
-E0795: 3, 26
-
 # expected:
 // A lambda's parameter is a parameter, so it may have a type `Fn`: main's lambda takes g from the slot use passes it
 // to, `Fn(Int) -> Int`. use calls h with give for g, so the lambda takes an instance for give, as a function does for

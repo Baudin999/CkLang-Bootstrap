@@ -22,23 +22,28 @@ fn maybe(x: Int) -> i8 = x::<i8>
 // Any two Int may sum past Int.
 fn add(a: Int, b: Int) -> Int = a + b
 
-fn main() -> Int = ((never())::<Int> + (maybe(1))::<Int>) + add(1, 2)
+// The proofs know a call's result only by its result type: any Int.
+fn any() -> Int = 1
+
+fn main() -> Int = ((never())::<Int> + (maybe(any()))::<Int>) + add(any(), 2)
 
 # refusals
 E0840: 9, 4
-E0840: 13, 26
+E0840: 21, 41
 
 # warnings
-E0795: 16, 33
-E0795: 18, 20
+E0795: 21, 20
+E0795: 21, 65
 
 # expected:
 // `check` runs the proofs and reports what a build reports, from the one sink, in source order: the two refusals, each
 // in its own words, and the two warnings. The range the proofs know is in the words: the first value lies at 300 alone,
-// wholly outside i8, so it never fits; the second is any Int, part of it inside i8, so it may not fit.
+// wholly outside i8, so it never fits; the second is any Int, part of it inside i8, so it may not fit. The second and
+// the sum in `add` are each required of the callers, so each is reported at the call that passes any Int, naming the
+// claim and its function.
 check check_reports_what_the_proofs_know/Main.ck:9:4: error[E0840]: `n` never fits `i8`: the proofs know it lies at 300, outside -128 to 127
-check check_reports_what_the_proofs_know/Main.ck:13:26: error[E0840]: `x` may not fit `i8`, and a coercion holds only a value the proofs show fits
-check check_reports_what_the_proofs_know/Main.ck:16:33: warning[E0795]: `a + b` may overflow `i64`, and the program crashes at run time if it does
-check check_reports_what_the_proofs_know/Main.ck:18:20: warning[E0795]: `((never())::<Int> + (maybe(1))::<Int>) + add(1, 2)` may overflow `i64`, and the program crashes at run time if it does
+check check_reports_what_the_proofs_know/Main.ck:21:41: error[E0840]: `x` in `maybe` may not fit `i8` by the values `maybe(any())` passes, and a coercion holds only a value the proofs show fits
+check check_reports_what_the_proofs_know/Main.ck:21:20: warning[E0795]: `((never())::<Int> + (maybe(any()))::<Int>) + add(any(), 2)` may overflow `i64`, and the program crashes at run time if it does
+check check_reports_what_the_proofs_know/Main.ck:21:65: warning[E0795]: `a + b` in `add` may overflow `i64` by the values `add(any(), 2)` passes, and the program crashes at run time if it does
 check --verbose Test that it lies from -128 to 127 before it, or keep it in a type that holds it.
 typecheck: E0840

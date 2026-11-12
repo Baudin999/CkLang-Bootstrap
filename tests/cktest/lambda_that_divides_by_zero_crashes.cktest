@@ -16,8 +16,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 8, 15
-E0796: 8, 19
+E0796: 8, 4
 
 # expected:
 // The lambda divides by z, which it reads where it lies in main, a value read from a list slot that the proofs do

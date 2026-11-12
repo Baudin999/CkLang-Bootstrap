@@ -9,13 +9,20 @@ namespace CkLang.Compiler.Proofs;
 /// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  checked at run time` when it still runs, and `&lt;fn&gt;
 /// &lt;line:col&gt; &lt;claim&gt;  fails, answered without a check: &lt;fact&gt;` when a claim a named arithmetic function
 /// answers, as `T::wrap(e)` does an overflow of e, fails whenever it is reached, so its path goes straight to its
-/// answer. A fact cites only the reasons that bound the ends of the values it proves by. A compiler test pins one as
-/// `flow &lt;line&gt;`, as it pins a line of every verb.
+/// answer. A claim its function requires of its callers is `proven at every call` when each call proves it. A
+/// requirement is a line of its own, `&lt;fn&gt; requires &lt;claim&gt;`, and so is how each call meets each
+/// requirement of its callee: `&lt;fn&gt; &lt;line:col&gt; &lt;call&gt; for &lt;requirement&gt;  proven: &lt;fact&gt;`,
+/// `passed on to the callers of &lt;fn&gt;`, or `checked at run time`. A fact cites only the reasons that bound the
+/// ends of the values it proves by. A compiler test pins one as `flow &lt;line&gt;`, as it pins a line of every verb.
 /// </summary>
 public static class ProofText
 {
     private const string Proven = "proven: ";
     private const string Checked = "checked at run time";
+    private const string EveryCall = "proven at every call";
+    private const string Requires = " requires ";
+    private const string PassedOn = "passed on to the callers of ";
+    private const string NeverReached = "the claim is never reached with the values it passes";
     private const string Fails = "fails, answered without a check: ";
     private const string FactSeparator = "; ";
     private const string Temporary = "a temporary";
@@ -45,7 +52,69 @@ public static class ProofText
             return Fails + Fact(proof.Check, refutes, sink);
         }
 
+        if (proof.Met)
+        {
+            return EveryCall;
+        }
+
         return Checked;
+    }
+
+    /// <summary>
+    /// The line of <paramref name="requirement"/>: `add requires a + b fits i32`, and for one passed on at a call, the
+    /// call, as `middle requires a + b fits i32 at add(p, q) 8:4`.
+    /// </summary>
+    public static string Line(Requirement requirement, TypeTable types, ErrorSink sink)
+    {
+        var line = $"{requirement.Function}{Requires}{Required(requirement.Claim.Check, types, sink)}";
+        if (requirement.Through is { } through)
+        {
+            line += $" at {Text(through, sink)} {Place(through, sink)}";
+        }
+
+        return line;
+    }
+
+    /// <summary>
+    /// The line of <paramref name="meeting"/>: the call, the requirement it meets, and how, as `main 9:4 add(count, 1)
+    /// for add requires a + b fits i32  proven: the value lies in 1 to 100 by …`.
+    /// </summary>
+    public static string Line(Meeting meeting, TypeTable types, ErrorSink sink) =>
+        $"{meeting.Function} {Place(meeting.Call, sink)} {Text(meeting.Call, sink)} for {Line(meeting.Requirement, types, sink)}  {Meets(meeting, sink)}";
+
+    /// <summary>How the call of <paramref name="meeting"/> meets its requirement: proven by its fact, passed on, or not met, so the check runs.</summary>
+    private static string Meets(Meeting meeting, ErrorSink sink)
+    {
+        if (meeting.Meets == Proofs.Meets.PassedOn)
+        {
+            return PassedOn + meeting.Function;
+        }
+
+        if (meeting.Meets == Proofs.Meets.Unmet)
+        {
+            return Checked;
+        }
+
+        if (meeting.Value.Range.Empty)
+        {
+            return Proven + NeverReached;
+        }
+
+        return Proven + Fact(meeting.Requirement.Claim.Check, meeting.Value, sink);
+    }
+
+    /// <summary>
+    /// What a requirement claims of the value of <paramref name="check"/>: an answer or a narrowed value fits its type,
+    /// as `a + b fits i32`; any other claim as its line words it.
+    /// </summary>
+    private static string Required(MirStatement check, TypeTable types, ErrorSink sink)
+    {
+        if (MirExits.Claim(check) is { Raises: RaiseKind.IntegerOverflow } fits)
+        {
+            return $"{Text(fits.Claim, sink)} fits {fits.Type.Name}";
+        }
+
+        return Claim(check, types, sink);
     }
 
     /// <summary>

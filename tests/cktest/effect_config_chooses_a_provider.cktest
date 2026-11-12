@@ -35,7 +35,6 @@ effect Meter {
 }
 
 # warnings
-E0795: 3, 32
 E0795: 5, 3
 
 # expected:

@@ -16,7 +16,6 @@ fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(inc)
 fn main() -> Int = use((g: Fn(Int) -> Int) => apply(g, 5) + apply(m => g(m) * 2, 7))
 
 # warnings
-E0795: 3, 25
 E0795: 9, 47
 E0795: 9, 72
 

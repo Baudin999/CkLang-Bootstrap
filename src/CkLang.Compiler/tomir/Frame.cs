@@ -240,12 +240,13 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     /// <summary>
     /// Runs <paramref name="callee"/> on <paramref name="arguments"/>, the word it returns into
-    /// <paramref name="destination"/> when it returns one, and goes on in the block the call returns to.
+    /// <paramref name="destination"/> when it returns one, and goes on in the block the call returns to. The call is of
+    /// the source at <paramref name="at"/>, the call the program writes.
     /// </summary>
-    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, MirLocal? destination)
+    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, MirLocal? destination, SourceId at)
     {
         var returned = Builder.NewBlock();
-        Builder.Seal(new MirCall(callee, arguments, destination, returned));
+        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned)));
         Builder.Start(returned);
     }
 

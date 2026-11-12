@@ -1,0 +1,161 @@
+using CkLang.Compiler.Mir;
+
+namespace CkLang.Compiler.Proofs;
+
+/// <summary>
+/// Judges what each function requires of its callers at every call of it, from a summary of the callee: the term of
+/// each value it requires, over its parameters, read with what the facts at the call know of each argument. A call
+/// whose facts prove a requirement meets it. A call that does not, in a function that takes requirements itself, whose
+/// arguments for it come from that function's own parameters, passes it on to that function's callers, as a term over
+/// those parameters. Any other call is reported, where the unknown value comes in, and the claim's check stays in its
+/// function, which no instance splits per call. A claim every call that reaches it proves loses its check.
+/// A function takes requirements of its callers when a call reaches it and it is not the entry, which no call reaches,
+/// nor on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
+/// </summary>
+public sealed class Requirements
+{
+    private readonly IReadOnlyList<ProvenFunction> _proven;
+    private readonly bool[] _takes;
+    private readonly List<Requirement>?[] _held;
+    private readonly bool[] _holding;
+    private readonly List<Meeting> _meetings = [];
+
+    private Requirements(IReadOnlyList<ProvenFunction> proven, MirFunctionId entry)
+    {
+        _proven = proven;
+        _takes = new bool[proven.Count];
+        _held = new List<Requirement>?[proven.Count];
+        _holding = new bool[proven.Count];
+        foreach (var function in proven)
+        {
+            foreach (var site in function.Sites)
+            {
+                if (site.Reached)
+                {
+                    _takes[site.Call.Callee.Index] = true;
+                }
+            }
+        }
+
+        _takes[entry.Index] = false;
+        for (var index = 0; index < proven.Count; index++)
+        {
+            if (proven[index].Function.Recursion is not null)
+            {
+                _takes[index] = false;
+            }
+        }
+    }
+
+    /// <summary>Every requirement of the functions of <paramref name="proven"/>, which starts at <paramref name="entry"/>, judged at every call.</summary>
+    public static Judged Judge(IReadOnlyList<ProvenFunction> proven, MirFunctionId entry)
+    {
+        var requirements = new Requirements(proven, entry);
+        var held = new List<Requirement>();
+        for (var index = 0; index < proven.Count; index++)
+        {
+            held.AddRange(requirements.Held(index));
+        }
+
+        var unmet = new HashSet<MirStatement>(ReferenceEqualityComparer.Instance);
+        foreach (var meeting in requirements._meetings)
+        {
+            if (meeting.Meets == Meets.Unmet)
+            {
+                unmet.Add(meeting.Requirement.Claim.Check);
+            }
+        }
+
+        var required = new HashSet<MirStatement>(ReferenceEqualityComparer.Instance);
+        var met = new HashSet<MirStatement>(ReferenceEqualityComparer.Instance);
+        foreach (var requirement in held)
+        {
+            var check = requirement.Claim.Check;
+            required.Add(check);
+            if (!unmet.Contains(check))
+            {
+                met.Add(check);
+            }
+        }
+
+        return new(held, requirements._meetings, required, met);
+    }
+
+    /// <summary>
+    /// What the function at <paramref name="index"/> requires of its callers, once each call it makes is judged: its own
+    /// claims and those it passes on, none when it takes no requirements.
+    /// </summary>
+    private List<Requirement> Held(int index)
+    {
+        if (_held[index] is { } held)
+        {
+            return held;
+        }
+
+        if (_holding[index])
+        {
+            throw new InvalidOperationException(
+                $"compiler bug: {_proven[index].Function.Name.Label} takes requirements of its callers, yet lies on a call cycle");
+        }
+
+        _holding[index] = true;
+        var function = _proven[index];
+        var holds = new List<Requirement>();
+        if (_takes[index])
+        {
+            holds.AddRange(function.Requirements);
+        }
+
+        foreach (var site in function.Sites)
+        {
+            if (!site.Reached || !_takes[site.Call.Callee.Index])
+            {
+                continue;
+            }
+
+            foreach (var requirement in Held(site.Call.Callee.Index))
+            {
+                if (Answer(index, site, requirement) is { } passed)
+                {
+                    holds.Add(passed);
+                }
+            }
+        }
+
+        _holding[index] = false;
+        _held[index] = holds;
+        return holds;
+    }
+
+    /// <summary>
+    /// <paramref name="requirement"/> judged at <paramref name="site"/> in the function at <paramref name="index"/>: the
+    /// requirement it passes on to that function's callers, or null when it meets it or is reported.
+    /// </summary>
+    private Requirement? Answer(int index, CallSite site, Requirement requirement)
+    {
+        var caller = _proven[index].Function.Name.Label;
+        var value = requirement.Value.Of(site.Arguments);
+        if (value.Range.Inside(requirement.Claim.Bound))
+        {
+            _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Proven));
+            return null;
+        }
+
+        var passed = requirement.Value.Called(site.Terms, site.Arguments);
+        if (!_takes[index] || passed is null || !passed.Reads())
+        {
+            _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Unmet));
+            return null;
+        }
+
+        _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.PassedOn));
+        return new(caller, requirement.Claim, passed) { Through = site.Call.Source };
+    }
+
+    /// <summary>
+    /// The requirements every function holds, how each call meets each of its callee's, the checks of every claim that
+    /// became a requirement, and of those the checks every call proves.
+    /// </summary>
+    public sealed record Judged(IReadOnlyList<Requirement> Requirements, IReadOnlyList<Meeting> Meetings, IReadOnlySet<MirStatement> Required,
+        IReadOnlySet<MirStatement> Met);
+}

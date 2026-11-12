@@ -9,12 +9,25 @@ namespace CkLang.Compiler.Proofs;
 /// <see cref="MirCheckBound"/>, a <see cref="MirCheckFits"/>, or the assignment of a <see cref="MirLeaf"/> that
 /// carries its own. <see cref="Reached"/> says whether the facts let any path reach it: a check in a block no edge
 /// reaches, or of a value known by none, never runs, so it never fails. <see cref="Range"/> is every value the proofs
-/// leave the checked value, proven or not. <see cref="ProofText"/> words it.
+/// leave the checked value, proven or not, and <see cref="Bound"/> the values the claim says it lies in.
+/// <see cref="ProofText"/> words it.
 /// </summary>
-public sealed record Proof(string Function, SourceId At, MirStatement Check, Known? Fact, bool Reached, Interval Range)
+public sealed record Proof(string Function, SourceId At, MirStatement Check, Known? Fact, bool Reached, Interval Range, Interval Bound)
 {
-    /// <summary>Whether the claim may fail when the program runs: it is not proven, and a path reaches it.</summary>
-    public bool Open => Fact is null && Reached;
+    /// <summary>
+    /// Whether the claim may fail when the program runs: it is not proven, neither here nor at every call, and a path
+    /// reaches it.
+    /// </summary>
+    public bool Open => Fact is null && Reached && !Met;
+
+    /// <summary>
+    /// Whether the claim is a requirement of its function's callers, as <see cref="Requirements"/> judges it: each call
+    /// proves it, or passes it on to its own callers, or is reported where it does neither, never here.
+    /// </summary>
+    public bool Required { get; init; }
+
+    /// <summary>Whether every call that reaches the claim proves it, so its check is removed.</summary>
+    public bool Met { get; init; }
 
     /// <summary>
     /// Whether a failure of the claim is answered as a value, as `T::checked(e)` answers each of e's and `T::wrap(e)`

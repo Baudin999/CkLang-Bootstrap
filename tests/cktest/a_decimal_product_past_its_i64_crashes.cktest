@@ -15,7 +15,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 3, 42
+E0795: 7, 7
 
 # expected:
 // A Decimal<2> of 3037000500.00 is 303700050000 units, and its square, about 9.2 * 10^22 units, passes the i64: the

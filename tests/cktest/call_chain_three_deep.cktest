@@ -27,11 +27,6 @@ fn third(n: Int, small: Bool) -> Int {
    last
 }
 
-# warnings
-E0795: 9, 23
-E0795: 14, 20
-E0795: 19, 20
-
 # expected:
 // main calls first, first calls second and second calls third, each a plain call. Each function has its own slots,
 // its parameters and locals in a word each and a word for the result of the call it makes, and second's for `n < 5`

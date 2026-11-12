@@ -19,8 +19,6 @@ fn twice<T>(t: T)
 fn main() -> Int = twice(6::<i32>) + twice(10)
 
 # warnings
-E0795: 7, 15
-E0795: 8, 14
 E0795: 12, 20
 
 # expected:

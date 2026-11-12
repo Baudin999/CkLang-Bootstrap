@@ -26,8 +26,8 @@ fn main() -> Int {
 
 # warnings
 E0795: 8, 22
+E0795: 8, 30
 E0795: 13, 67
-E0795: 17, 17
 
 # expected:
 // shifted's lambda passes shifted's parameter f on to another higher-order call, `apply(f, x)`. What shifted was

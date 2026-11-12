@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_that_cannot_prove_a_claim_is_warned_at_the_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Inside `add`, a and b may be any i32, so `a + b` is what `add` requires of its callers.
+fn add(a: i32, b: i32) -> i32 = a + b
+
+// The proofs know a call's result only by its result type: any i32.
+fn most() -> i32 = 2147483647
+
+fn main() -> Int {
+   let small: i32 = add(1, 2);
+   (add(most(), 3))::<Int> + small::<Int>
+}
+
+# warnings
+E0795: 11, 5
+
+# expected:
+// The first call passes 1 and 2, whose sum 3 fits. The second passes the result of `most`, any i32, and 3, whose sum
+// may pass i32, and main is the entry, so no caller can prove it for it: it warns at that call, naming the sum in
+// `add`, and nothing warns in `add`. The check stays in `add`, and since 2^31 - 1 plus 3 passes i32, it crashes the
+// run.
+check clean
+check a_call_that_cannot_prove_a_claim_is_warned_at_the_call/Main.ck:11:5: warning[E0795]: `a + b` in `add` may overflow `i32` by the values `add(most(), 3)` passes, and the program crashes at run time if it does
+check --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
+flow add requires a + b fits i32
+flow add 4:33 a + b fits -2147483648 to 2147483647  checked at run time
+flow main 10:21 add(1, 2) for add requires a + b fits i32  proven: the value is 3
+flow main 11:5 add(most(), 3) for add requires a + b fits i32  checked at run time
+memory fn add    size 0  align 1   add_a i32 in register, add_b i32 in register
+crashes: 101

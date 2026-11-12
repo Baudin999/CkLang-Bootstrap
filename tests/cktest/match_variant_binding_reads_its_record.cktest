@@ -38,9 +38,9 @@ fn main() -> Int = (area(Square { side: 4 }) + radius(Square { side: 2 })) + bum
 E0795: 12, 22
 E0795: 12, 23
 E0795: 13, 20
-E0795: 25, 16
 E0795: 28, 20
 E0795: 28, 21
+E0795: 28, 78
 
 # expected:
 check clean

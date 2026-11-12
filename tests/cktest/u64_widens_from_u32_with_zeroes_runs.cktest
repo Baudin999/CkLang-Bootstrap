@@ -21,9 +21,6 @@ fn main() -> Int {
    if x == 0xFFFF_FFFF && doubled < 0x8000_0000_0000_0000 { doubled::<Int> } else { 1 }
 }
 
-# warnings
-E0795: 6, 26
-
 # expected:
 check clean
 // main returns the double, 2^33 - 2, 8589934590. Any u64 may lie past Int, so its conversion is tested to fit first.

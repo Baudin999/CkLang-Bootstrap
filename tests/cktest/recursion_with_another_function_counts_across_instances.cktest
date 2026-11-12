@@ -12,9 +12,7 @@ fn rec<2> apply(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else { ap
 fn main() -> Int = apply(m => m + 2, 2)
 
 # warnings
-E0795: 3, 90
 E0795: 3, 97
-E0795: 5, 31
 
 # expected:
 // The program of recursion_with_another_function_runs under rec<2>. The first instance, `apply<main.lambda1>`, runs at

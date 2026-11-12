@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
@@ -124,12 +125,12 @@ public abstract record Translated
         }
     }
 
-    /// <summary>The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held.</summary>
-    public sealed record Called(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, Fit? Fits = null) : Written(Fits)
+    /// <summary>The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held, for the call at <see cref="At"/>.</summary>
+    public sealed record Called(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, SourceId At, Fit? Fits = null) : Written(Fits)
     {
         protected override bool ChecksItself => false;
 
-        protected override void Write(MirLocal target, Frame frame) => frame.Call(Callee, Arguments, target);
+        protected override void Write(MirLocal target, Frame frame) => frame.Call(Callee, Arguments, target, At);
     }
 
     /// <summary>

@@ -39,9 +39,6 @@ fn main() -> Int {
    }
 }
 
-# warnings
-E0795: 9, 17
-
 # expected:
 check clean
 // The else branch's `dead` would hold 16 bytes of `main`'s frame past `s`, and `deep` would have a frame of its own

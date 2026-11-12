@@ -22,7 +22,6 @@ fn next<T>(t: T)
 fn main() -> Int = next(21::<i32>)::<Int> + next(0)
 
 # warnings
-E0795: 8, 20
 E0795: 15, 20
 
 # expected:

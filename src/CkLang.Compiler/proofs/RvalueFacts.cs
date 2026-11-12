@@ -16,9 +16,14 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     /// and the second's other, and a negation's by those of its operand's other end. Any other end is bound by every
     /// reason that bounds an operand. A leaf that wraps an answer that may pass its format may answer any value of it.
     /// </summary>
-    public Known VisitLeaf(MirLeaf leaf)
+    public Known VisitLeaf(MirLeaf leaf) => Leaf(leaf, [.. leaf.Arguments.Select(facts.Of)]);
+
+    /// <summary>
+    /// What is known of the answer <paramref name="leaf"/> computes over operands known as <paramref name="operands"/>
+    /// are, as <see cref="VisitLeaf"/> says: what a call knows of a leaf of its callee, too.
+    /// </summary>
+    public static Known Leaf(MirLeaf leaf, IReadOnlyList<Known> operands)
     {
-        IReadOnlyList<Known> operands = [.. leaf.Arguments.Select(facts.Of)];
         var answers = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
         if (leaf.Wraps && !answers.Inside(Interval.Of(leaf.At)))
         {

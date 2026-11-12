@@ -27,7 +27,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             return new Translated.Held(frame.Unreached(State.TypeOf(call)));
         }
 
-        return new Translated.Called(runs.Function, runs.Arguments);
+        return new Translated.Called(runs.Function, runs.Arguments, call.Id);
     }
 
     /// <summary>A call of type Unit, which has no result to take: it runs for what it does.</summary>
@@ -35,7 +35,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, []) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, null);
+            frame.Call(runs.Function, runs.Arguments, null, call.Id);
         }
     }
 
@@ -44,7 +44,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, [frame.Address(at)]) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, null);
+            frame.Call(runs.Function, runs.Arguments, null, call.Id);
         }
     }
 

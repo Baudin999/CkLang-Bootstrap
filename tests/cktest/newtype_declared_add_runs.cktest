@@ -25,7 +25,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 8, 46
+E0795: 16, 57
 
 # expected:
 // (19 + 2) + (19 + 2) is 42, each `+` a call of the declared add.

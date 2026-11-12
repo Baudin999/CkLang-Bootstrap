@@ -17,7 +17,6 @@ fn main() -> Int = even(x => x + 10, 4)
 E0795: 3, 87
 E0795: 3, 97
 E0795: 5, 85
-E0795: 7, 30
 
 # expected:
 // even passes odd a new lambda that wraps its f, and odd passes even the g it was passed on. So each round of the cycle

@@ -7,12 +7,13 @@ namespace CkLang.Compiler.Proofs;
 /// Warns at every claim of arithmetic the proofs leave to run time: an answer that may overflow its integer type, a
 /// divisor that may be 0, and a shift's amount that may pass the width. A value a coercion narrows is no arithmetic:
 /// <see cref="Narrowings"/> refuses one the proofs leave. Each such claim reports one warning at the source it is of,
-/// and the check it makes still crashes the program at run time when it fails. A claim a named arithmetic function
-/// answers, as `T::checked(e)` answers each of e's, reports nothing, since its failure is a value the program handles.
-/// A claim the proofs proved reports nothing, and so does a claim in a branch the checker knows is dead, since such a
-/// branch lowers to nothing, and a claim the facts show no path reaches, since it never runs. The help names only what
-/// applies: a wider type where one exists, and always the test before. The warning is a migration state: once trapping
-/// arithmetic errors is built, it becomes an error.
+/// and the check it makes still crashes the program at run time when it fails. A claim its function requires of its
+/// callers is reported instead at each call that neither proves it nor passes it on, naming the claim and its
+/// function. A claim a named arithmetic function answers, as `T::checked(e)` answers each of e's, reports nothing,
+/// since its failure is a value the program handles. A claim the proofs proved reports nothing, and so does a claim in
+/// a branch the checker knows is dead, since such a branch lowers to nothing, and a claim the facts show no path
+/// reaches, since it never runs. The help names only what applies: a wider type where one exists, and always the test
+/// before. The warning is a migration state: once trapping arithmetic errors is built, it becomes an error.
 /// </summary>
 public static class Warnings
 {
@@ -20,26 +21,36 @@ public static class Warnings
 
     /// <summary>
     /// One warning into <paramref name="sink"/> for each claim of arithmetic in <paramref name="proofs"/> that is not
-    /// proven.
+    /// proven and is judged where it is, and one for each claim of arithmetic of a requirement a call of
+    /// <paramref name="unmet"/> does not meet.
     /// </summary>
-    public static void Report(IEnumerable<Proof> proofs, ErrorSink sink)
+    public static void Report(IEnumerable<Proof> proofs, IEnumerable<Meeting> unmet, ErrorSink sink)
     {
-        foreach (var proof in proofs.Where(proof => proof.Open && proof.Narrowing is null && !proof.Answered))
+        foreach (var proof in proofs)
         {
-            switch (proof.Check)
+            if (!proof.Open || proof.Required || proof.Narrowing is not null || proof.Answered)
             {
-                case MirCheckFits value:
-                    Warn(value.Fits, sink);
-                    break;
-                case MirAssign { Value: MirLeaf { Fits: { } fits } }:
-                    Warn(fits, sink);
-                    break;
+                continue;
+            }
+
+            if (MirExits.Claim(proof.Check) is { } fits)
+            {
+                Warn(fits.Claim, fits, Placing.Here, sink);
+            }
+        }
+
+        foreach (var meeting in unmet)
+        {
+            var claim = meeting.Requirement.Claim;
+            if (claim.Narrowing is null && MirExits.Claim(claim.Check) is { } fits)
+            {
+                Warn(meeting.Call, fits, Placing.At(meeting, sink), sink);
             }
         }
     }
 
-    /// <summary>The warning at <paramref name="fits"/>.</summary>
-    private static void Warn(MirFits fits, ErrorSink sink)
+    /// <summary>The warning at <paramref name="at"/> of <paramref name="fits"/>, placed by <paramref name="placing"/>.</summary>
+    private static void Warn(SourceId at, MirFits fits, Placing placing, ErrorSink sink)
     {
         var text = ProofText.Text(fits.Claim, sink);
         var type = fits.Type.Name;
@@ -49,18 +60,18 @@ public static class Warnings
                 throw new InvalidOperationException(
                     $"compiler bug: the count of `{text}` stays unproven, which the test before it or the checker bounds");
             case RaiseKind.IntegerOverflow:
-                sink.Warn(fits.Claim, $"`{text}` may overflow `{type}`, and {Crashes} it does",
+                sink.Warn(at, $"`{text}`{placing.In} may overflow `{type}`{placing.By}, and {Crashes} it does",
                     Wider(fits.Type) is { } wider
                         ? $"Widen the operands to `{wider}` first, as `a::<{wider}>` does, so every answer fits, or test them before it, so that every answer they leave fits `{type}`."
                         : $"Test the operands before it, so that every answer they leave fits `{type}`.",
                     ErrorCodes.MayOverflow);
                 break;
             case RaiseKind.DivideByZero:
-                sink.Warn(fits.Claim, $"the divisor `{text}` of `{type}` may be 0, and {Crashes} it is",
+                sink.Warn(at, $"the divisor `{text}`{placing.In} of `{type}` may be 0{placing.By}, and {Crashes} it is",
                     $"Prove it is not 0 with a test before it, as `if {text} != 0 {{ … }}` does.", ErrorCodes.MayDivideByZero);
                 break;
             case RaiseKind.ShiftPastWidth:
-                sink.Warn(fits.Claim, $"the shift amount `{text}` may lie outside 0 to {fits.Max}, the bits of `{type}`, and {Crashes} it does",
+                sink.Warn(at, $"the shift amount `{text}`{placing.In} may lie outside 0 to {fits.Max}, the bits of `{type}`{placing.By}, and {Crashes} it does",
                     Wider(fits.Type) is { } shifted
                         ? $"Test that it lies from 0 to {fits.Max} before it, or shift a `{shifted}`, whose bits hold more."
                         : $"Test that it lies from 0 to {fits.Max} before it.",

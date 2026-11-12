@@ -14,7 +14,6 @@ fn main() -> Int = wrap(x => x + 10, 3)
 # warnings
 E0795: 3, 88
 E0795: 3, 98
-E0795: 5, 30
 
 # expected:
 // Each level passes a new lambda that wraps the f it was passed, so each level runs another instance of wrap, one

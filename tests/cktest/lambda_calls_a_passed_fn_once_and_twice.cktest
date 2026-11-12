@@ -16,11 +16,10 @@ fn twice(f: Fn(Int) -> Int, n: Int) -> Int = apply(m => f(f(m)), n)
 fn main() -> Int = (once(k => k + 1, 40) + twice(k => k * 3, 2)) + twice(k => k - 1, 9)
 
 # warnings
+E0795: 7, 57
+E0795: 7, 57
 E0795: 9, 20
 E0795: 9, 21
-E0795: 9, 31
-E0795: 9, 55
-E0795: 9, 79
 
 # expected:
 // A lambda in `once` calls once's parameter f, and one in `twice` calls it twice. No function value exists at run

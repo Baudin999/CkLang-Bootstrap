@@ -25,7 +25,7 @@ fn held(n: Int) -> Int {
 fn main() -> Int = held(12) + held(4)
 
 # warnings
-E0795: 8, 15
+E0795: 14, 17
 E0795: 15, 36
 E0795: 15, 51
 E0795: 18, 20

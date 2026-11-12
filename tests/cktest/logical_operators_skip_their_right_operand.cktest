@@ -34,7 +34,10 @@ fn main() -> Int {
 }
 
 # warnings
-E0796: 11, 32
+E0796: 19, 23
+E0796: 20, 23
+E0796: 24, 12
+E0796: 25, 12
 
 # expected:
 check clean

@@ -15,7 +15,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 3, 41
+E0795: 7, 7
 
 # expected:
 // A Decimal<2> of 92233720368547758.07 is 9223372036854775807 units, the largest i64, so twice it passes the i64:

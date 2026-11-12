@@ -18,7 +18,7 @@ fn keep<T>(t: T) where T is Double -> T = t.twice()
 fn main() -> Int = Double::twice(keep(21))
 
 # warnings
-E0795: 7, 46
+E0795: 11, 20
 
 # expected:
 check clean

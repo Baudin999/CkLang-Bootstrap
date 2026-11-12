@@ -24,15 +24,11 @@ fn main() -> Int {
    if t.change > t.total { 1 } else { 0 }
 }
 
-# warnings
-E0795: 8, 18
-E0795: 8, 39
-E0795: 8, 62
-
 # expected:
 // `+`, `-` and `*` by an Int are the i64's over a Decimal's units, so each may pass the i64 where its operands may
-// be any Decimal<2>: each warns at its first operand, as an Int's does. 19.99 + 0.50 is 20.49 and 50.00 - 19.99 is
-// 30.01, more than 20.49, so main answers 1.
+// be any Decimal<2>: each is what `till` requires of its callers, as an Int's is. The one call passes 19.99, 50.00 and
+// 0.50, so each answer fits and no check stays: nothing warns. 19.99 + 0.50 is 20.49 and 50.00 - 19.99 is 30.01, more
+// than 20.49, so main answers 1.
 check clean
 returns: 1
 // The frame at main's return, read from the running binary: each Decimal<2> is its count of hundredths, 2049, 3001

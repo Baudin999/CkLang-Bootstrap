@@ -21,7 +21,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 7, 43
+E0795: 13, 5
 
 # expected:
 // 200 + 100 leaves u8. add's parameters are known to no fold, so the check runs in add and raises, exit 101.

@@ -31,9 +31,25 @@ public static class Compilation
     public static bool Build(CheckedProject project, Toolchain toolchain, string output) =>
         EmitAssembly(project) is { } assembly && toolchain.Link(assembly, output, project.Sink) is not null;
 
-    /// <summary>The lines `ckc flow` prints: one per claim a check makes, proven, failing and answered without a check, or checked at run time.</summary>
-    public static IReadOnlyList<string>? Flow(CheckedProject project) =>
-        Prove(project) is { } proven ? [.. proven.Proofs.Select(proof => ProofText.Line(proof, proven.Program.Types, project.Sink))] : null;
+    /// <summary>
+    /// The lines `ckc flow` prints: one per claim a check makes, proven, failing and answered without a check, or checked
+    /// at run time; one per requirement a function puts on its callers; and one per call and requirement of its callee,
+    /// how the call meets it.
+    /// </summary>
+    public static IReadOnlyList<string>? Flow(CheckedProject project)
+    {
+        if (Prove(project) is not { } proven)
+        {
+            return null;
+        }
+
+        var types = proven.Program.Types;
+        var lines = new List<string>();
+        lines.AddRange(proven.Proofs.Select(proof => ProofText.Line(proof, types, project.Sink)));
+        lines.AddRange(proven.Requirements.Select(requirement => ProofText.Line(requirement, types, project.Sink)));
+        lines.AddRange(proven.Meetings.Select(meeting => ProofText.Line(meeting, types, project.Sink)));
+        return lines;
+    }
 
     private static Proven? Prove(CheckedProject project) => Boundary.Run(project.Sink, () => Proved(project));
 

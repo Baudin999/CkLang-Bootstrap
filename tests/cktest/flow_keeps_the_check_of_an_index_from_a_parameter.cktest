@@ -7,15 +7,21 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Nothing bounds a parameter, so its index into the list is checked at run time.
+// Nothing in `pick` bounds its parameter, so its index into the list is what `pick` requires of its callers.
 fn pick(xs: List<Int, 5>, i: Int) -> Int = match xs[i] { | Some(v) => v | None => 0 }
+
+// The proofs know a call's result only by its result type: any Int.
+fn one() -> Int = 1
 
 fn main() -> Int {
    let xs: List<Int, 5> = [1, 2, 3];
-   pick(xs, 1)
+   pick(xs, one())
 }
 
 # expected:
+// main's call passes any Int, so it does not prove the index lies inside 5: the check stays in `pick` and runs.
 check clean
 flow pick 4:50 xs[i] inside 5  checked at run time
+flow pick requires xs[i] inside 5
+flow main 11:4 pick(xs, one()) for pick requires xs[i] inside 5  checked at run time
 returns: 2

@@ -19,8 +19,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 3, 25
-E0795: 11, 22
+E0795: 7, 78
 
 # expected:
 // compose is passed a function by its name for f and a lambda for g, and its lambda reads both: its instance is pinned

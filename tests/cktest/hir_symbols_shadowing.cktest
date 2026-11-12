@@ -19,9 +19,6 @@ fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool = f(n)
 
 fn main() -> Int = twice(1)
 
-# warnings
-E0795: 6, 18
-
 # expected:
 check clean
 hir --symbols Main.ck:6:9 x -> local x Main.ck:6:9

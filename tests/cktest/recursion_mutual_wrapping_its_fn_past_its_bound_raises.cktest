@@ -17,7 +17,6 @@ fn main() -> Int = even(x => x + 10, 6)
 E0795: 3, 87
 E0795: 3, 97
 E0795: 5, 85
-E0795: 7, 30
 
 # expected:
 // even(6) needs four levels of even, n 6, 4, 2 and 0, past the three rec<3> allows. The instances are those of

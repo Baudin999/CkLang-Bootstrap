@@ -15,9 +15,9 @@ fn main() -> Int = walk(k => k * 2, 3)
 
 # warnings
 E0795: 5, 75
+E0795: 5, 75
 E0795: 5, 86
 E0795: 5, 109
-E0795: 7, 30
 
 # expected:
 // walk recurses, stacking a frame per level, and passes its parameter f on to itself as it is, so every level is the

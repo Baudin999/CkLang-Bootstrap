@@ -38,7 +38,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 7, 17
+E0795: 25, 17
 
 # expected:
 check clean

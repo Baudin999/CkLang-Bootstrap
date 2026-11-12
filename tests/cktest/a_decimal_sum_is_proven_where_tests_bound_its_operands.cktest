@@ -14,15 +14,16 @@ fn open(a: Decimal<2>, b: Decimal<2>) -> Decimal<2> = a + b
 
 fn main() -> Int = if bounded(2.50, 1.25) == 3.75 { if open(1.00, 2.00) == 3.00 { 1 } else { 0 } } else { 0 }
 
-# warnings
-E0795: 6, 55
-
 # expected:
 // A Decimal's `+` is the i64 sum of its units, so its claim is the integers' one. In `bounded` the tests hold each
 // operand from 0.00 to below 10.00, 0 to 999 units, so the sum lies in 0 to 1998 units and the proofs remove its check.
-// In `open` nothing bounds the operands, so the check stays and the sum warns, E0795, as an Int's does.
+// In `open` nothing bounds the operands, so the sum is what `open` requires of its callers. Its one call passes 1.00
+// and 2.00, 100 and 200 units, whose sum of 300 units fits, so the call proves it and the check leaves `open` too:
+// nothing warns.
 check clean
 flow bounded 4:62 a + b fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 1998 by the test a >= 0.00 at 4:8; the test b >= 0.00 at 4:36; the test a < 10.00 at 4:21; the test b < 10.00 at 4:49
-flow open 6:55 a + b fits -9223372036854775808 to 9223372036854775807  checked at run time
+flow open 6:55 a + b fits -9223372036854775808 to 9223372036854775807  proven at every call
+flow open requires a + b fits i64
+flow main 8:56 open(1.00, 2.00) for open requires a + b fits i64  proven: the value is 300
 // 2.50 + 1.25 is 3.75 and 1.00 + 2.00 is 3.00, so main answers 1.
 returns: 1

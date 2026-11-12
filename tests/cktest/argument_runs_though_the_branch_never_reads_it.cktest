@@ -16,8 +16,7 @@ fn divide(n: Int, d: Int) -> Int = pick(1, n / d)
 fn main() -> Int = divide(9, 0)
 
 # warnings
-E0795: 7, 44
-E0796: 7, 48
+E0796: 9, 20
 
 # expected:
 check clean

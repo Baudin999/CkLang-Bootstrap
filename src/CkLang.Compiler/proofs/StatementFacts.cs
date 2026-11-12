@@ -55,7 +55,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
         var reached = !known.Range.Empty;
         var proven = known.Range.Within(bound) ? known : null;
         var refuted = reached && known.Range.Meet(bound).Empty ? known : null;
-        return new(function, at, check, proven, reached, known.Range) { Refutes = refuted };
+        return new(function, at, check, proven, reached, known.Range, bound) { Refutes = refuted };
     }
 
     /// <summary>What holds past a check of the claim at <paramref name="at"/> that runs: its bound.</summary>

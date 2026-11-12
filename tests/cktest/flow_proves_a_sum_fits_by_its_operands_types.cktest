@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // Two u8 widened to u16 sum to at most 510, which u16 holds, so the sum needs no check. The same sum at u8 may pass
-// 255 and keeps its check. 300 - 250.
+// 255, so it is what `narrow` requires of its callers. 300 - 250.
 fn wide(a: u8, b: u8) -> u16 {
    let total: u16 = a::<u16> + b::<u16>;
    total
@@ -18,11 +18,11 @@ fn narrow(a: u8, b: u8) -> u8 = a + b
 
 fn main() -> Int = ((wide(200::<u8>, 100::<u8>))::<Int> - 250) + (narrow(0::<u8>, 0::<u8>))::<Int>
 
-# warnings
-E0795: 10, 33
-
 # expected:
+// main's call of `narrow` passes 0 and 0, so the check leaves `narrow` too.
 check clean
 flow wide 6:21 a::<u16> + b::<u16> fits 0 to 65535  proven: the value lies in 0 to 510 by a holds 0 to 255 by its type; b holds 0 to 255 by its type
-flow narrow 10:33 a + b fits 0 to 255  checked at run time
+flow narrow 10:33 a + b fits 0 to 255  proven at every call
+flow narrow requires a + b fits u8
+flow main 12:67 narrow(0::<u8>, 0::<u8>) for narrow requires a + b fits u8  proven: the value is 0
 returns: 50

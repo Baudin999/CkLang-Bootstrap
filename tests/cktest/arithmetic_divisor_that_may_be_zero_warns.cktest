@@ -7,7 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Any u8 may be 0: the compiler warns at the divisor, and the program crashes when it is 0.
+// Any u8 may be 0, so `share` requires its callers to pass a divisor that is not: the compiler warns at a call that
+// does not, and the program crashes when it is 0.
 fn share(total: u8, parts: u8) -> u8 = total / parts
 
 // The test before the quotient keeps the divisor from 0: no warning.
@@ -19,11 +20,14 @@ fn main() -> Int {
 }
 
 # warnings
-E0796: 4, 48
+E0796: 12, 5
 
 # expected:
-// An unsigned quotient never passes its dividend, so only the divisor warns. `share` crashes the run on its 0.
+// An unsigned quotient never passes its dividend, so only the divisor warns, at the call that passes 0, naming the
+// divisor in `share`. `share` crashes the run on its 0.
 check clean
-flow arithmetic_divisor_that_may_be_zero_warns/Main.ck:4:48: warning[E0796]: the divisor `parts` of `u8` may be 0, and the program crashes at run time if it is
+flow arithmetic_divisor_that_may_be_zero_warns/Main.ck:12:5: warning[E0796]: the divisor `parts` in `share` of `u8` may be 0 by the values `share(whole, 0)` passes, and the program crashes at run time if it is
+flow share requires parts is not 0
+flow main 12:5 share(whole, 0) for share requires parts is not 0  checked at run time
 flow --verbose Prove it is not 0 with a test before it, as `if parts != 0 { … }` does.
 crashes: 101

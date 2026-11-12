@@ -25,8 +25,6 @@ fn widen<T>(t: T)
 fn main() -> Int = widen(20::<i32>) + widen(1)
 
 # warnings
-E0795: 9, 8
-E0795: 13, 7
 E0795: 18, 20
 
 # expected:

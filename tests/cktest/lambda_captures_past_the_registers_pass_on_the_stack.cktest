@@ -18,16 +18,6 @@ fn main() -> Int {
    apply((m, n) => ((((m * v) - (n * w)) + (x * 50)) + (y * 10)) + z, 7, 3)
 }
 
-# warnings
-E0795: 11, 20
-E0795: 11, 21
-E0795: 11, 22
-E0795: 11, 23
-E0795: 11, 24
-E0795: 11, 34
-E0795: 11, 45
-E0795: 11, 57
-
 # expected:
 // Each local the lambda reads passes as a word of its own, after the words of its call. apply takes seven words: a,
 // b, then the lambda's five captures, v to z; the registers carry a, b, v, w, x and y, and z goes on the stack, in

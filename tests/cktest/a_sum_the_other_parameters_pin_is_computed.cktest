@@ -11,9 +11,6 @@ fn pinned<a: Size, b: Size>(x: Decimal<a>, y: Decimal<b>, z: Decimal<a + b>) -> 
 
 fn main() -> Int = if pinned(0.5, 0.5, 0.25) { 1 } else { 0 }
 
-# warnings
-E0795: 3, 88
-
 # expected:
 // x and y pin a and b, so z's `Decimal<a + b>` is computed from them, never solved: a call of two Decimal<1> takes a
 // Decimal<2> for z. 0.5 * 0.5 is 5 * 5, 25 units of a Decimal<2>, which is 0.25, so main answers 1.

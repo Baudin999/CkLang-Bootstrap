@@ -30,8 +30,8 @@ fn answers(a: Bool, b: Bool, d: Int) -> Int {
 fn main() -> Int = answers(true, false, 0) + answers(false, true, 2)
 
 # warnings
-E0796: 6, 32
 E0795: 23, 20
+E0796: 23, 20
 
 # expected:
 // Every operator of Bool on parameters, which no caller's value reaches inside `answers`. With a true and b false, `!a`

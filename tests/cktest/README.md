@@ -27,7 +27,12 @@ the next header. Text before the first header is ignored.
   holds only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe: `E0795` an
   answer that may overflow its integer type, `E0796` a divisor that may be 0, and `E0797` a shift amount that may pass
   the width. Its line and column are where the source writes the claim: for `E0795` where the operation starts, at its
-  first operand; the divisor or the amount for the other two. A value a coercion `::<T>` narrows that the proofs
+  first operand; the divisor or the amount for the other two. A claim of a value its function computes from its
+  parameters alone is what the function requires of its callers, unless the function is the entry, lies on a call
+  cycle or no call reaches it: each call proves it with the values it passes, or, when those come from its own
+  function's parameters, passes it on to that function's callers. The warning then lands at the call that does
+  neither, where the call starts, naming the claim and its function, and never at the claim. A claim inside
+  `T::checked`, `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the proofs
   cannot show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. A count the compiler keeps itself, of a loop's rounds, a comprehension's
   elements or a recursion's levels, never warns: the compiler bounds it. Its author derives each line from the
   program, never from what the compiler prints: an operation warns unless the types of its operands, the results its
@@ -43,7 +48,7 @@ the next header. Text before the first header is ignored.
 | `check <text>` | `ckc check` output contains `<text>` |
 | `check --verbose <text>` | `ckc check --verbose` output contains `<text>`: a refusal's source line, caret and help |
 | `memory <text>` | `ckc memory` output contains `<text>` |
-| `flow <line>` | a line of `ckc flow` output is exactly `<line>`: one claim a run-time check makes, as `main 5:28 xs[i] inside 5  proven: <fact>` when the proofs removed the check, `main 5:28 xs[i] inside 5  checked at run time` when it still runs, or `known 6:48 127 + 1 fits -128 to 127  fails, answered without a check: <fact>` when a claim a named arithmetic function answers, as `T::checked(e)` or `T::wrap(e)`, fails whenever it is reached, so its path goes straight to its answer, the IntegerBound or the cut value, and no check runs |
+| `flow <line>` | a line of `ckc flow` output is exactly `<line>`: one claim a run-time check makes, as `main 5:28 xs[i] inside 5  proven: <fact>` when the proofs removed the check, `main 5:28 xs[i] inside 5  checked at run time` when it still runs, or `known 6:48 127 + 1 fits -128 to 127  fails, answered without a check: <fact>` when a claim a named arithmetic function answers, as `T::checked(e)` or `T::wrap(e)`, fails whenever it is reached, so its path goes straight to its answer, the IntegerBound or the cut value, and no check runs, or `add 3:33 a + b fits -2147483648 to 2147483647  proven at every call` when the claim is a requirement every call proves; a requirement, as `add requires a + b fits i32`, or `next requires a + b fits i32 at add(p, 1) 8:26` for one passed on at that call; or how a call meets a requirement of its callee, as `main 9:22 add(count, 1) for add requires a + b fits i32  proven: <fact>`, `passed on to the callers of next`, or `checked at run time` |
 | `flow --verbose <text>` | `ckc flow --verbose` output contains `<text>`: a warning's or an `E0840` refusal's source line, caret and help |
 | `hir <line>` | a line of `ckc hir` output is exactly `<line>`: the HIR of the project's files, one line per module header and per item, so a line pins a whole item |
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |

@@ -31,9 +31,6 @@ fn main() -> Int {
    bump(4)
 }
 
-# warnings
-E0795: 6, 17
-
 # expected:
 check clean
 // A call to `deep` would give it a frame of its own and add it to the deepest call chain. On the stack a function takes

@@ -27,14 +27,6 @@ fn main() -> Int {
    digits(s.value, at(xs, 0), at(xs, 1), at(xs, 2))
 }
 
-# warnings
-E0795: 15, 52
-E0795: 15, 53
-E0795: 15, 54
-E0795: 15, 73
-E0795: 15, 90
-E0795: 15, 91
-
 # expected:
 // A u32 is four bytes, unsigned, little-endian, aligned to 4. relay flips the low six bits of its u32: 4294967232,
 // 0xFFFFFFC0, comes back 0xFFFFFFFF, 4294967295, the u32's most; 2147483711, 0x8000003F, comes back 0x80000000,

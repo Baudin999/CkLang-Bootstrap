@@ -26,9 +26,6 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(14)
 
-# warnings
-E0795: 14, 21
-
 # expected:
 check clean
 returns: 42

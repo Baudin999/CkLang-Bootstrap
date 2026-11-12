@@ -17,7 +17,7 @@ fn flip(v: i8) -> i8 = v / -1
 fn main() -> Int = (half((-128)::<i8>))::<Int> + (flip((-128)::<i8>))::<Int>
 
 # warnings
-E0795: 8, 24
+E0795: 10, 51
 
 # expected:
 // half answers 64, and flip crashes the run: 128 does not fit i8.

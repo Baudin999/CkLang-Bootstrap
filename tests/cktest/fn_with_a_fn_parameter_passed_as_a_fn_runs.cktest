@@ -16,7 +16,7 @@ fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(give)
 fn main() -> Int = use(twice)
 
 # warnings
-E0795: 3, 26
+E0795: 5, 38
 
 # expected:
 // A function whose parameter has a type `Fn` passes by its name where a `Fn(Fn(Int) -> Int) -> Int` is expected. use

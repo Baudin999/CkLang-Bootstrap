@@ -10,37 +10,51 @@ namespace CkLang.Compiler.Proofs;
 /// differs, a refusal where arithmetic warns. A narrowing in a branch the checker knows is dead, or one no path the
 /// facts allow reaches, never runs, so it is not refused. A value the proofs know lies wholly outside the type is
 /// refused as one that never fits, naming the range they know; one with part of its range inside, as one that may not
-/// fit. Both are E0840.
+/// fit. Both are E0840. A narrowing its function requires of its callers is refused instead at each call that neither
+/// proves it nor passes it on, by what the proofs know of it with the values that call passes.
 /// </summary>
 public static class Narrowings
 {
     /// <summary>
-    /// One refusal into <paramref name="sink"/> for each narrowing in <paramref name="proofs"/> that may fail, and the
-    /// stop of the pipeline when there is one.
+    /// One refusal into <paramref name="sink"/> for each narrowing in <paramref name="proofs"/> that may fail and is
+    /// judged where it is, and for each narrowing of a requirement a call of <paramref name="unmet"/> does not meet; and
+    /// the stop of the pipeline when there is one.
     /// </summary>
-    public static void Refuse(IEnumerable<Proof> proofs, ErrorSink sink)
+    public static void Refuse(IEnumerable<Proof> proofs, IEnumerable<Meeting> unmet, ErrorSink sink)
     {
         var refused = false;
-        foreach (var proof in proofs.Where(proof => proof.Open))
+        foreach (var proof in proofs)
         {
-            if (proof.Narrowing is not { } fits)
+            if (proof.Open && !proof.Required && proof.Narrowing is { } fits)
             {
-                continue;
+                Refusal(fits.Claim, fits, proof.Range, Placing.Here, sink);
+                refused = true;
             }
+        }
 
-            var text = ProofText.Text(fits.Claim, sink);
-            var known = proof.Range;
-            var message = known.Lo > fits.Max || known.Hi < fits.Min
-                ? $"`{text}` never fits `{fits.Type.Name}`: the proofs know it lies {Lying(known)}, outside {fits.Min} to {fits.Max}"
-                : $"`{text}` may not fit `{fits.Type.Name}`, and a coercion holds only a value the proofs show fits";
-            sink.Report(fits.Claim, message, $"Test that it lies from {fits.Min} to {fits.Max} before it, or keep it in a type that holds it.", ErrorCodes.MayNotFit);
-            refused = true;
+        foreach (var meeting in unmet)
+        {
+            if (meeting.Requirement.Claim.Narrowing is { } fits)
+            {
+                Refusal(meeting.Call, fits, meeting.Value.Range, Placing.At(meeting, sink), sink);
+                refused = true;
+            }
         }
 
         if (refused)
         {
             throw new ReportedRefusal();
         }
+    }
+
+    /// <summary>The refusal at <paramref name="at"/> of <paramref name="fits"/>, of a value the proofs know lies in <paramref name="known"/>.</summary>
+    private static void Refusal(SourceId at, MirFits fits, Interval known, Placing placing, ErrorSink sink)
+    {
+        var text = ProofText.Text(fits.Claim, sink);
+        var message = known.Lo > fits.Max || known.Hi < fits.Min
+            ? $"`{text}`{placing.In} never fits `{fits.Type.Name}`{placing.By}: the proofs know it lies {Lying(known)}, outside {fits.Min} to {fits.Max}"
+            : $"`{text}`{placing.In} may not fit `{fits.Type.Name}`{placing.By}, and a coercion holds only a value the proofs show fits";
+        sink.Report(at, message, $"Test that it lies from {fits.Min} to {fits.Max} before it, or keep it in a type that holds it.", ErrorCodes.MayNotFit);
     }
 
     private static string Lying(Interval known) => known.Lo == known.Hi ? $"at {known.Lo}" : $"from {known.Lo} to {known.Hi}";

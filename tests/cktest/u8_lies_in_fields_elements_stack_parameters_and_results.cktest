@@ -27,14 +27,6 @@ fn main() -> Int {
    digits(s.value, at(xs, 0), at(xs, 1), at(xs, 2))
 }
 
-# warnings
-E0795: 15, 52
-E0795: 15, 53
-E0795: 15, 54
-E0795: 15, 73
-E0795: 15, 90
-E0795: 15, 91
-
 # expected:
 // A u8 is one byte, unsigned, aligned to 1. relay flips the low six bits of its u8: 192, 0xC0, comes back 0xFF, 255,
 // the u8's most; 191, 0xBF, comes back 0x80, 128, its top bit alone; 64, 0x40, comes back 0x7F, 127. digits widens

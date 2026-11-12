@@ -8,8 +8,9 @@ const deps: List<String> = [];
 mod Main
 
 // A divisor of 0 has no answer to cut back, so `wrap` and `clamp` do not cover it: inside them, a divisor that may be 0
-// warns as it does outside, and the program crashes when it is 0. The quotient's own claim, -2^31 / -1 past i32, is
-// an overflow, which each cuts back. `T::checked(e)` is the spelling that answers a divisor of 0 as a value.
+// is required of the callers as it is outside, it warns at a call that passes one that may be 0, and the program
+// crashes when it is 0. Both calls of -1 prove it; the call of 0 warns. The quotient's own claim, -2^31 / -1 past i32,
+// is an overflow, which each cuts back. `T::checked(e)` is the spelling that answers a divisor of 0 as a value.
 fn wraps(a: i32, b: i32) -> i32 = i32::wrap(a / b)
 
 fn clamps(a: i32, b: i32) -> i32 = i32::clamp(a / b)
@@ -20,8 +21,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0796: 6, 49
-E0796: 8, 51
+E0796: 13, 4
 
 # expected:
 check clean

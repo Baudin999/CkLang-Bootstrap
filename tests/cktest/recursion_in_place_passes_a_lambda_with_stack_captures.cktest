@@ -22,13 +22,13 @@ fn main() -> Int {
 
 # warnings
 E0795: 3, 91
-E0795: 13, 12
-E0795: 13, 17
-E0795: 13, 18
-E0795: 13, 19
-E0795: 13, 29
-E0795: 13, 40
-E0795: 13, 41
+E0795: 3, 98
+E0795: 3, 98
+E0795: 3, 98
+E0795: 3, 98
+E0795: 3, 98
+E0795: 3, 98
+E0795: 3, 98
 
 # expected:
 // go replaces its self-call in place and passes f on as it is, so the lambda's seven captures stay where they arrived

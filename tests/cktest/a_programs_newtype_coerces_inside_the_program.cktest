@@ -17,9 +17,6 @@ fn main() -> Int {
    grown(n)::<Int>
 }
 
-# warnings
-E0795: 6, 32
-
 # expected:
 // 3 grows to 4, and main reads its Int.
 check clean

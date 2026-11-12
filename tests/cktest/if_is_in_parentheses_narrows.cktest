@@ -22,9 +22,6 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(14)
 
-# warnings
-E0795: 11, 21
-
 # expected:
 // Parentheses around the test change nothing: the then narrows T to i32, the else to i64, and the call pins T to i64,
 // so the instance of `width` at i64 takes the else at compile time and `narrow` takes no slot. Its slots are t and

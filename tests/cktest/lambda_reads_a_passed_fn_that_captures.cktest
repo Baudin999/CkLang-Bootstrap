@@ -18,8 +18,8 @@ fn main() -> Int {
 }
 
 # warnings
+E0795: 5, 57
 E0795: 10, 15
-E0795: 10, 16
 
 # expected:
 // The function main passes to twice captures base, a word, and xs, which lies in main's frame. twice's lambda reads f,

@@ -7,7 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Any u8 amount may pass the 8 bits of a u8: the compiler warns at the amount, and the program crashes when it does.
+// Any u8 amount may pass the 8 bits of a u8, so `high` requires its callers to pass one inside them: the compiler warns
+// at a call that does not, and the program crashes when the amount passes them.
 fn high(bits: u8, n: u8) -> u8 = bits >> n
 
 // The test before the shift keeps the amount inside 0 to 7: no warning.
@@ -19,11 +20,14 @@ fn main() -> Int {
 }
 
 # warnings
-E0797: 4, 42
+E0797: 12, 5
 
 # expected:
-// A right shift of a u8 never leaves it, so only the amount warns. `high` crashes the run on its 8.
+// A right shift of a u8 never leaves it, so only the amount warns, at the call that passes 8, naming the amount in
+// `high`. `high` crashes the run on its 8.
 check clean
-flow arithmetic_shift_that_may_pass_its_width_warns/Main.ck:4:42: warning[E0797]: the shift amount `n` may lie outside 0 to 7, the bits of `u8`, and the program crashes at run time if it does
+flow arithmetic_shift_that_may_pass_its_width_warns/Main.ck:12:5: warning[E0797]: the shift amount `n` in `high` may lie outside 0 to 7, the bits of `u8` by the values `high(low, 8)` passes, and the program crashes at run time if it does
+flow high requires n fits 0 to 7
+flow main 12:5 high(low, 8) for high requires n fits 0 to 7  checked at run time
 flow --verbose Test that it lies from 0 to 7 before it, or shift a `u16`, whose bits hold more.
 crashes: 101

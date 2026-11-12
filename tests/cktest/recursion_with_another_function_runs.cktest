@@ -12,9 +12,7 @@ fn rec<3> apply(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else { ap
 fn main() -> Int = apply(m => m + 2, 2)
 
 # warnings
-E0795: 3, 90
 E0795: 3, 97
-E0795: 5, 31
 
 # expected:
 // The self-call passes a lambda of its own for f, not the f it was passed, so it runs another instance of apply, one

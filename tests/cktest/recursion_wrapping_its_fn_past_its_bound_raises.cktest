@@ -14,7 +14,6 @@ fn main() -> Int = wrap(x => x + 10, 4)
 # warnings
 E0795: 3, 88
 E0795: 3, 98
-E0795: 5, 30
 
 # expected:
 // wrap(4) needs five levels of wrap, n 4, 3, 2, 1 and 0, past the four rec<4> allows. Each level runs another instance

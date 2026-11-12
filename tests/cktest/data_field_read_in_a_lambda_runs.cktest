@@ -24,10 +24,10 @@ fn main() -> Int = (grow(Shape::Circle { r: 5 }) + total(n => n * 2, [3])) + gro
 
 # warnings
 E0795: 8, 18
+E0795: 8, 22
 E0795: 14, 56
 E0795: 16, 20
 E0795: 16, 21
-E0795: 16, 63
 
 # expected:
 // The lambda captures s, a Shape, by place: its address arrives in `total<grow.lambda1>`, the instance of `total`

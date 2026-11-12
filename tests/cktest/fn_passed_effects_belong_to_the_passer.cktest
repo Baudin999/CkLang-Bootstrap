@@ -38,9 +38,6 @@ effect Meter {
   fn reading(base: Int) -> Int
 }
 
-# warnings
-E0795: 3, 32
-
 # expected:
 // A function passed by its name runs for whoever passed it: `tally` names
 // `isHigh`, so its row names `Meter`, the effect `isHigh` uses. `count` calls

@@ -22,16 +22,15 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(21::<i32>)
 
-# warnings
-E0795: 7, 23
-
 # expected:
 // `if t is i32` narrows T to i32 in its block and to i64, the member left, in its else. The call pins T to i32, so the
 // instance of `width` at i32 decides the test at compile time: the else lowers to nothing, and `wide` takes no slot.
-// `t + t` is an i32 sum, so its check holds it to i32's bounds. The two temporaries are that sum, which runs at Int
+// `t + t` is an i32 sum, so its check holds it to i32's bounds, which the instance requires of its callers: the one
+// call passes 21, and 42 fits, so the check leaves the instance. The two temporaries are that sum, which runs at Int
 // until the check, and the word the `if` answers. t, `narrow` and both temporaries live in registers, so the frame
 // takes no byte. 21 + 21 = 42.
 check clean
 memory fn width<i32>  size 0  align 1   width<i32>_t i32 in register, width<i32>_narrow i32 in register
-flow width<i32> 7:23 t + t fits -2147483648 to 2147483647  checked at run time
+flow width<i32> 7:23 t + t fits -2147483648 to 2147483647  proven at every call
+flow main 16:20 width(21::<i32>) for width<i32> requires t + t fits i32  proven: the value is 42
 returns: 42

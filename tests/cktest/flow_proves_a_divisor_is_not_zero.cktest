@@ -9,7 +9,7 @@ mod Main
 
 // Past `d != 0`, d is not 0: for a signed d, 0 lies between its ends and the test leaves it out; for an unsigned one it
 // moves the least end to 1. Either quotient runs with no check of its divisor. A constant divisor that is not 0 needs
-// none either. A divisor nothing tests keeps its check.
+// none either. A divisor nothing tests is what its function requires of its callers.
 fn signed(n: Int, d: Int) -> Int = if d != 0 { n / d } else { 0 }
 
 fn unsigned(n: u8, d: u8) -> u8 = if d != 0 { n % d } else { n }
@@ -25,18 +25,20 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 6, 48
-E0795: 12, 38
-E0796: 12, 42
 E0795: 15, 25
 E0795: 16, 26
 E0795: 17, 4
 
 # expected:
+// main's one call of `untested` passes 3, which is not 0, so the divisor's check leaves `untested` too, and so does
+// the quotient's, since -6 / 3 fits.
 // -84 / -4 is 21 and -6 / 3 is -2, 250 % 9 is 7 and 51 % 7 is 2: 19 + 9 is 28.
 check clean
 flow signed 6:52 d is not 0  proven: the value lies in -9223372036854775808 to 9223372036854775807 but 0 by d holds -9223372036854775808 to 9223372036854775807 by its type; the test d != 0 at 6:39
 flow unsigned 8:51 d is not 0  proven: the value lies in 1 to 255 by the test d != 0 at 8:38; d holds 0 to 255 by its type
 flow constant 10:34 7 is not 0  proven: the value is 7
-flow untested 12:42 d is not 0  checked at run time
+flow untested 12:42 d is not 0  proven at every call
+flow untested requires d is not 0
+flow main 15:43 untested(-6, 3) for untested requires d is not 0  proven: the value is 3
+flow main 15:43 untested(-6, 3) for untested requires n / d fits i64  proven: the value is -2
 returns: 28

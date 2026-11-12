@@ -7,7 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Any two Int may sum past Int: the compiler warns, and the program crashes when it does.
+// Any two Int may sum past Int, so `add` requires its callers to pass two whose sum fits: the compiler warns at a call
+// that does not, and the program crashes when the sum does not fit.
 fn add(a: Int, b: Int) -> Int = a + b
 
 // Any two i32 may sum past i32, which i64 widens.
@@ -21,23 +22,30 @@ fn tested(a: Int, b: Int) -> Int = if (a > -1000 && a < 1000) && (b > -1000 && b
 
 fn main() -> Int {
    let small: Int = widened(2000000000, 2000000000) + tested(999, 999);
-   let low: Int = (add32(1, 2))::<Int> + (add32(3, 4))::<Int>;
+   let low: Int = (add32(1, 2))::<Int> + (add32(add32(1, 2), 4))::<Int>;
    add(9223372036854775807, small + low)
 }
 
 # warnings
-E0795: 4, 33
-E0795: 7, 35
-E0795: 16, 21
-E0795: 18, 29
+E0795: 17, 21
+E0795: 18, 43
+E0795: 19, 4
+E0795: 19, 29
 
 # expected:
-// The sums in `add` and `add32` are what the proofs cannot show fits. `main`'s first sum adds two results, each any Int
-// by its callee's type, so it warns too. Its second adds two i32 widened to Int, which fits. The last adds `small`, any
-// Int, to `low`. `add` crashes the run: 2^63 - 1 plus 4000001998 passes Int. A narrowing the proofs cannot show fits is
-// no warning but a refusal: a_narrowing_the_proofs_cannot_place_is_refused.
+// The sums in `add` and `add32` are what the proofs cannot show fits from the parameters, so each is required of the
+// callers. Both of add32's calls of 1 and 2 prove it, the sum 3. Its call of 4 and the result of add32, any i32 by its
+// result type, does not: it warns there, naming the sum in add32. `main`'s first sum adds two results, each any Int by
+// its callee's type, so it warns too. Its second adds two i32 widened to Int, which fits. The call of add passes
+// 2^63 - 1 and `small + low`, any Int, so it warns at that call, and so does that last sum. `add` crashes the run: 2^63
+// - 1 plus 4000001998 passes Int. A narrowing the proofs cannot show fits is no warning but a refusal:
+// a_narrowing_the_proofs_cannot_place_is_refused.
 check clean
-flow arithmetic_that_may_overflow_warns/Main.ck:4:33: warning[E0795]: `a + b` may overflow `i64`, and the program crashes at run time if it does
+flow arithmetic_that_may_overflow_warns/Main.ck:19:4: warning[E0795]: `a + b` in `add` may overflow `i64` by the values `add(9223372036854775807, small + low)` passes, and the program crashes at run time if it does
+flow add32 8:35 a + b fits -2147483648 to 2147483647  checked at run time
+flow add requires a + b fits i64
+flow main 18:20 add32(1, 2) for add32 requires a + b fits i32  proven: the value is 3
+flow main 18:43 add32(add32(1, 2), 4) for add32 requires a + b fits i32  checked at run time
 flow --verbose Test the operands before it, so that every answer they leave fits `i64`.
 flow --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
 crashes: 101
