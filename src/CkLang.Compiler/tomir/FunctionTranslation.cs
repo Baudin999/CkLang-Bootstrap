@@ -111,7 +111,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
     /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of
     /// type `Fn`, of a function or of a lambda, takes the local of a closure after every word, and a lambda's captures
-    /// come after those, for closure conversion to spread. The counts of levels of a function that recurses come last.
+    /// come after those, for closure conversion to spread. The counts of levels it takes come last: of its own
+    /// recursion, then of each it passes on.
     /// </summary>
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
@@ -126,14 +127,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         parameters.AddRange(words.Select(Parameter));
         parameters.AddRange(Arrivals(functions));
-        parameters.AddRange(_recursion.Parameter());
+        parameters.AddRange(_recursion.Parameters());
         return parameters;
     }
 
     /// <summary>
     /// The locals what arrives after the words arrives in: the closure of each of <paramref name="passed"/>, its
     /// parameters of type `Fn`, in order; then, of the lambda this instance is, each capture, a local named by the local
-    /// it reads, or the closure of a parameter of type `Fn` it reads, then each count of levels it carries.
+    /// it reads, or the closure of a parameter of type `Fn` it reads.
     /// </summary>
     private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirLocalParameter> passed)
     {
@@ -154,8 +155,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                 arrivals.Add(_frame.Arrives(capture.Local, null, capture.Type));
             }
         }
-
-        arrivals.AddRange(_recursion.Carried());
         return arrivals;
     }
 

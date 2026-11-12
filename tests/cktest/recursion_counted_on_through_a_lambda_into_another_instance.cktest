@@ -22,23 +22,22 @@ E0795: 9, 75
 E0795: 9, 96
 
 # expected:
-// f's lambda calls f, through apply, so it is the recursion of f, and the lambda carries f's count. main passes two,
-// and the lambda passes id: `f<two>` runs once, from main, and its lambda calls `f<id>`, another instance, whose own
-// lambda calls `f<id>` again. Both instances count the levels of f, one count: the lambda passes on the count it
-// carries, so at most three levels of f are live in one chain, whichever instance runs each. `f.lambda1` reads nothing
-// of h, so both instances call the one lambda.
+// f's lambda calls f, through apply, so it is the recursion of f, and the lambda takes f's count from apply, which
+// passes it on from f. main passes two, and the lambda passes id: `f<two>` runs once, from main, and its lambda calls
+// `f<id>`, another instance, whose own lambda calls `f<id>` again. Both instances count the levels of f, one count: the
+// lambda passes on the count it takes, so at most three levels of f are live in one chain, whichever instance runs
+// each. `f.lambda1` reads nothing of h, so both instances call the one lambda.
 //
 // f(two, 5) runs `f<two>` at level 1, then apply, the lambda and `f<id>` at levels 2 and 3, then apply and the lambda,
 // whose call of f would be its fourth level, past its rec<3>: it raises the exceeded bound, and an untrapped raise
 // exits 101.
 //
-// Each instance of f stacks frames, so its count arrives after its words. It names five: n, its level, `n - 1`,
-// apply's answer and the `if`'s answer, which h's answer and the sum both write. apply<f.lambda1> names three: n, the
-// count its closure brings and g's answer. The lambda names four: x, the level it carried, the next level of f and f's
-// answer. id names x, and main f's answer. Every word lives in a register, so every frame holds no byte. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has: main 0 + 8 + 8, each f 0 + 8 + 5 * 8, apply 0 + 8 + 3 * 8, the lambda 0 + 8 + 4 * 8
-// and id 0 + 8 + 8.
+// Each instance of f stacks frames, so its count arrives after its words. It names five: n, its level, `n - 1`, apply's
+// answer and the `if`'s answer, which h's answer and the sum both write. apply<f.lambda1> names three: n, the count it
+// passes on and g's answer. The lambda names four: x, the level it takes, the next level of f and f's answer. id names
+// x, and main f's answer. Every word lives in a register, so every frame holds no byte. On the stack a function takes
+// its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to
+// the six it has: main 0 + 8 + 8, each f 0 + 8 + 5 * 8, apply 0 + 8 + 3 * 8, the lambda 0 + 8 + 4 * 8 and id 0 + 8 + 8.
 //
 // The deepest chain takes the three levels and the call of the fourth: one frame of `f<two>`, two of `f<id>`, and three
 // of apply and of the lambda. 8 + 16 + 3 * 48 + 3 * 32 + 3 * 40 + 23 is 407, with the entry's 8 and a raise's 23. A

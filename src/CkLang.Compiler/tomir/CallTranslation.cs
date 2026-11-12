@@ -8,8 +8,8 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// A call, or an operator application that calls an impl method, as the terminator that runs its callee, the
 /// instance of the function it reaches at the concrete types the call pins its type parameters to here, which
-/// <paramref name="callee"/> names by its function id. A call to a function that recurses passes the counts of
-/// levels <paramref name="recursion"/> answers last.
+/// <paramref name="callee"/> names by its function id. A call to a function that takes counts of levels passes the
+/// counts <paramref name="recursion"/> answers last.
 /// </summary>
 public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunctionId> callee, StoredTranslation stored, RecursionTranslation recursion)
 {
@@ -52,9 +52,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// The function the call runs and its arguments: <paramref name="first"/>, then each argument converted to its
     /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the closure of
     /// each function passed to a parameter of type `Fn`, its captures read where they lie as the call starts, then the
-    /// counts of levels a function that recurses holds. A call to a parameter of type `Fn` runs the instance this one
-    /// was passed for it, called with what its arguments pass, and passes on the closure that arrived with it after
-    /// theirs. The checker resolves every call it lets through to a function with a body: one written in the program,
+    /// counts of levels its callee takes. A call to a parameter of type `Fn` runs the instance this one was passed for
+    /// it, called with what its arguments pass, and passes on the closure that arrived with it after theirs. The checker resolves every call it lets through to a function with a body: one written in the program,
     /// an impl's method or a provider's operation. A call whose callee lies past its bound runs no function: once its
     /// arguments ran, it raises, and the answer is null.
     /// </summary>
@@ -123,8 +122,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
     /// <summary>
     /// The closure of <paramref name="passed"/>: each local the lambda it is an instance of reads, and the closure that
-    /// arrived for a parameter of type `Fn` it reads in its place, then the counts of levels this instance holds when
-    /// the lambda carries them; nothing for a function by its name.
+    /// arrived for a parameter of type `Fn` it reads in its place; nothing for a function by its name.
     /// </summary>
     private MirClosure Closure(FunctionInstance passed)
     {
@@ -140,11 +138,6 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             {
                 captures.Add(Captured(capture.Local, capture.Type));
             }
-        }
-
-        if (State.Carried(passed).Count > 0)
-        {
-            captures.AddRange(recursion.Held());
         }
 
         return new MirClosure(type, captures);

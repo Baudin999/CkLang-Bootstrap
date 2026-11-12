@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_through_a_lambda_counts_its_own_chain_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<2> pong(f: Fn(Int) -> Int, n: Int) -> Int = if n < 0 { ping(n) } else { f(n) }
+
+fn rec<4> ping(n: Int) -> Int = if n == 0 { 0 } else { pong(m => ping(m - 1), n) + 1 }
+
+fn main() -> Int = ping(2)
+
+# warnings
+E0795: 5, 56
+E0795: 5, 71
+
+# expected:
+// The program of recursion_through_a_lambda_counts_its_own_chain_raises, called with 2. ping's lambda takes the counts
+// of the cycle of pong and ping from pong, which calls it, so it counts every pong frame live below it. ping(2) calls
+// pong at pong 1, whose lambda calls ping(1) at ping 2; ping(1) calls pong at pong 2, whose lambda calls ping(0) at
+// ping 3, which answers 0. Two frames of pong are live at once, what rec<2> allows, and three of ping, within its four.
+// Each ping adds 1 on the way back: it answers 2.
+//
+// The frames and the stack are that test's: main 16, ping 56, pong 48 and the lambda 56, 423 bytes. The run takes the
+// deepest chain: main, three frames of ping, two of pong and two of the lambda, and raises nothing. The last ping saves
+// its six registers, so it writes the lowest word of its frame: 8 + 16 + 3 * 56 + 2 * 48 + 2 * 56 is 400, the stack's
+// 423 less a raise's 23.
+check clean
+memory stack     423 B   entry 8, fn main 16, fn ping 56 x 3, fn pong<ping.lambda1> 48 x 2, fn ping.lambda1 56 x 2, raise 23
+returns: 2
+touches: 400 B
