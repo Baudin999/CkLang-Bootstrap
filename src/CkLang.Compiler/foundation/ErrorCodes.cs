@@ -186,8 +186,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/let_mut_never_changed_refuses.cktest and tests/cktest/region_that_mutates_nothing_refuses.cktest: a
-    /// `let mut` that no write ever targets, a `mut for` whose body never writes its element, or a region `mut { … }`
-    /// or `mut p { … }` whose body writes nothing.
+    /// `let mut` that no write ever targets, a `mut for` whose body never writes its element, a region `mut { … }`
+    /// whose body writes nothing, or a region `mut p { … }` whose body never writes p.
     /// </summary>
     public const string MutNeverChanged = "E0784";
 

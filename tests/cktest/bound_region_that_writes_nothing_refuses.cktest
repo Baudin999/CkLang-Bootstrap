@@ -24,4 +24,4 @@ fn main() -> Int {
 E0784: 9, 4
 
 # expected:
-check this region `mut p { … }` is marked mut but never writes anything
+check this region `mut p { … }` is marked mut but never writes `p`

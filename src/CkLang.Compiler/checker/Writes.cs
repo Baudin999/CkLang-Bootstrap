@@ -28,17 +28,28 @@ public sealed class Writes(CheckerState state)
     /// <summary>Each `mut for` some write in its body writes through its element, so its `mut` changes something.</summary>
     private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Each region `mut { … }` or `mut p { … }` some write in its body writes, so its `mut` changes something.</summary>
+    /// <summary>
+    /// Each region some write in its body changes, so its `mut` changes something: any write for `mut { … }`, and a
+    /// write of p or a path of it for `mut p { … }`, which promises that p changes.
+    /// </summary>
     private readonly HashSet<HirRegion> _regionsChanged = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Notes that a write of <paramref name="place"/> writes <paramref name="root"/> or a path of it, and so changes each
-    /// region around and each `mut for` around whose element the place lies inside.
+    /// free region around, each region `mut p { … }` around whose p it writes, and each `mut for` around whose element
+    /// the place lies inside.
     /// </summary>
     public void Changed(HirName root, HirExpression place)
     {
         _changed.Add(Named.Local(Named.Of(root, state.Phase))!);
-        _regionsChanged.UnionWith(state.Scopes.Regions);
+        foreach (var region in state.Scopes.Regions)
+        {
+            if (region.Limit is null || Places.Same(state.Phase, region.Limit, root))
+            {
+                _regionsChanged.Add(region);
+            }
+        }
+
         var element = Element(place);
         foreach (var over in state.Scopes.Walks)
         {
@@ -72,7 +83,10 @@ public sealed class Writes(CheckerState state)
         }
     }
 
-    /// <summary>Refuses <paramref name="region"/>, `mut { … }` or `mut p { … }` whose body is read whole, when no write in it changes anything.</summary>
+    /// <summary>
+    /// Refuses <paramref name="region"/>, whose body is read whole, when no write in it changes anything for `mut { … }`,
+    /// or p for `mut p { … }`.
+    /// </summary>
     public void RequireChanged(HirRegion region)
     {
         if (_regionsChanged.Contains(region))
@@ -82,7 +96,7 @@ public sealed class Writes(CheckerState state)
 
         if (region.Limit is { } limit)
         {
-            throw Refuse.At(state.Sink, region.Span, $"this region `mut {limit.Name.Text} {{ … }}` is marked mut but never writes anything",
+            throw Refuse.At(state.Sink, region.Span, $"this region `mut {limit.Name.Text} {{ … }}` is marked mut but never writes `{limit.Name.Text}`",
                 $"Drop the region and keep its statements, or write `{limit.Name.Text}` or a path of it where it should change.", ErrorCodes.MutNeverChanged);
         }
 
