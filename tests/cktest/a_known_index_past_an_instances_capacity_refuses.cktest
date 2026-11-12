@@ -23,4 +23,4 @@ fn main() -> Int {
 E0756: 6, 53
 
 # expected:
-check index 5 is outside the declared size bound 3 in the instance of `at` at U = Int, n = 3
+check index 5 is outside the declared size bound 3 in the instance of `at` at U = i64, n = 3

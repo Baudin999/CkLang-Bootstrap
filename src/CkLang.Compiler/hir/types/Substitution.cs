@@ -70,7 +70,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// Pins each type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
     /// <paramref name="actual"/> at its place: `T` to the whole, and each part of a type, as the element and the
     /// capacity of `List&lt;T, n&gt;`, to the part of a type of the same kind. A sum is computed from what the rest
-    /// pins, never matched, so it pins nothing.
+    /// pins, never matched, so it pins nothing. A type that holds no type parameter is pinned by what it is, `i64` for
+    /// `Int`, so everything that takes its type from the pin, an instance's slot and a lambda's parameter, spells it so.
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
     {
@@ -82,7 +83,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         var shape = declared.Accept(Shapes.Instance);
         if (shape.Parameter is { } parameter)
         {
-            pinned[parameter.Index] ??= actual;
+            pinned[parameter.Index] ??= Holds(actual) ? actual : TypeIdentity.Of(actual);
             return;
         }
 

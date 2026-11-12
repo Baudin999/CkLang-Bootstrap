@@ -1648,7 +1648,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Binds a parameter of a lambda, whose type is <paramref name="written"/> where it writes one, to
-    /// <paramref name="type"/>, which <paramref name="source"/> passes it, into <paramref name="stored"/>. A type it
+    /// <paramref name="type"/>, which <paramref name="source"/> passes it, into <paramref name="stored"/>, as it writes it. A type it
     /// writes must be that type, or it is refused with <paramref name="help"/>; it is a parameter's, so it may be `Fn`.
     /// </summary>
     private void Bind(Slot<CkType> stored, HirType? written, CkType type, string source, string help)
@@ -1659,7 +1659,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Refuse.At(_sink, written!.Span, $"this parameter is {declared}, but {source} passes {type}", help, ErrorCodes.Mismatch);
         }
 
-        Write(stored, type);
+        Write(stored, declared);
     }
 
     /// <summary>

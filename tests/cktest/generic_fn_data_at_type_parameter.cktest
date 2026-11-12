@@ -38,8 +38,8 @@ E0795: 23, 3
 // Generic data stands at a type parameter: `first` answers an `Option<T>`, and
 // `or_else` takes one and pins T through it. The body is checked once, at
 // `Option<T>`, which is never laid out; each specialisation is its concrete
-// instance, `Option<Int>` and `Option<u8>`. 4 * 10 + 7 = 47.
+// instance, `Option<i64>` and `Option<u8>`. 4 * 10 + 7 = 47.
 check clean
-memory Option<Int>  size 16  align 8   tag u8 @0, Option<Int>::Some @8 (8), Option<Int>::None @8 (0)
+memory Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
 memory Option<u8>  size 2  align 1   tag u8 @0, Option<u8>::Some @1 (1), Option<u8>::None @1 (0)
 returns: 47

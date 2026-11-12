@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_parameter_written_as_an_alias_keeps_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply<T>(f: Fn(T) -> T, x: T) -> T = f(x)
+
+fn plain(f: Fn(Int) -> Int, x: Int) -> Int = f(x)
+
+fn main() -> Int {
+   let a: Int = apply((n: Int) => n + 1, 5);
+   let b: Int = plain(m => m + 1, 5);
+   a + b
+}
+
+# warnings
+E0795: 8, 35
+E0795: 9, 28
+E0795: 10, 4
+
+# expected:
+// A slot takes its spelling from where its type comes from. apply's T is pinned by 5, so its x is i64. The lambda
+// writes `(n: Int)`, so its n is the Int it wrote. plain's `Fn(Int) -> Int` writes Int, so the lambda that takes m from
+// it has an Int m. 6 + 6 is 12.
+check clean
+memory fn apply<i64, main.lambda1>  size 0  align 1   apply<i64, main.lambda1>_x i64 in register
+memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in register
+memory fn main.lambda2  size 0  align 1   main.lambda2_m Int in register
+returns: 12

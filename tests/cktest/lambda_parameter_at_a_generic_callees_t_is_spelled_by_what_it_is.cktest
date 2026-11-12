@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_parameter_at_a_generic_callees_t_is_spelled_by_what_it_is";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply<T>(f: Fn(T) -> T, x: T) -> T = f(x)
+
+fn main() -> Int {
+   let k: Int = 2;
+   apply(n => n * k, 5)
+}
+
+# warnings
+E0795: 7, 15
+
+# expected:
+// apply at Int is `apply<i64, main.lambda1>`, and its x is an i64. The lambda's n takes T from that slot, so it is the
+// same i64, spelled as the instance spells it and not as the `Int` the call wrote.
+check clean
+memory fn apply<i64, main.lambda1>  size 0  align 1   apply<i64, main.lambda1>_x i64 in register
+memory fn main.lambda1  size 0  align 1   main.lambda1_n i64 in register
+returns: 10
