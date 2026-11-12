@@ -181,38 +181,44 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     }
 
     /// <summary>
-    /// The call cycles whose counts of levels <paramref name="passed"/> takes from its caller, each cycle's functions in
-    /// its order: the cycle a lambda reenters, then each cycle an instance passed to it for a parameter of type `Fn`
-    /// takes, so a function between a counted frame and the lambda's call passes on the counts of the chain it runs in.
-    /// A function of a cycle that holds its own counts of it takes none of that cycle.
+    /// Whether <paramref name="instance"/> counts the levels of <paramref name="cycle"/> under its own `rec&lt;N&gt;`:
+    /// it declares a bound and lies on the cycle.
     /// </summary>
-    public IReadOnlyList<IReadOnlyList<HirFn>> Carried(FunctionInstance passed)
+    public bool CountsOwn(FunctionInstance instance, IReadOnlyList<HirFn> cycle) => Levels(instance) is not null && cycle.Contains(instance.Function);
+
+    /// <summary>
+    /// The call cycles whose counts of levels <paramref name="passed"/> takes from its caller, each cycle's functions
+    /// in its order: the cycle a lambda reenters, then each cycle an instance passed to it for a parameter of type `Fn`
+    /// takes, so a function between a counted frame and the lambda's call passes on the counts of the chain it runs in.
+    /// A function never takes the counts of a cycle it <see cref="CountsOwn"/>.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<HirFn>> Taken(FunctionInstance passed)
     {
-        var carried = new List<IReadOnlyList<HirFn>>();
+        var taken = new List<IReadOnlyList<HirFn>>();
         if (Reentered(passed) is { } reentered)
         {
-            carried.Add(reentered);
+            taken.Add(reentered);
         }
 
         foreach (var bound in passed.Passed.OfType<FunctionInstance>())
         {
-            foreach (var cycle in Carried(bound))
+            foreach (var cycle in Taken(bound))
             {
-                if (Levels(passed) is not null && cycle.Contains(passed.Function))
+                if (CountsOwn(passed, cycle))
                 {
                     continue;
                 }
 
-                if (carried.Any(each => each[0] == cycle[0]))
+                if (taken.Any(each => each[0] == cycle[0]))
                 {
                     continue;
                 }
 
-                carried.Add(cycle);
+                taken.Add(cycle);
             }
         }
 
-        return carried;
+        return taken;
     }
 
     /// <summary>

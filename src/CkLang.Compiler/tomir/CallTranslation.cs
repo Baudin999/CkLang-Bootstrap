@@ -53,9 +53,10 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the closure of
     /// each function passed to a parameter of type `Fn`, its captures read where they lie as the call starts, then the
     /// counts of levels its callee takes. A call to a parameter of type `Fn` runs the instance this one was passed for
-    /// it, called with what its arguments pass, and passes on the closure that arrived with it after theirs. The checker resolves every call it lets through to a function with a body: one written in the program,
-    /// an impl's method or a provider's operation. A call whose callee lies past its bound runs no function: once its
-    /// arguments ran, it raises, and the answer is null.
+    /// it, called with what its arguments pass, and passes on the closure that arrived with it after theirs. The
+    /// checker resolves every call it lets through to a function with a body: one written in the program, an impl's
+    /// method or a provider's operation. A call whose callee lies past its bound runs no function: once its arguments
+    /// ran, it raises, and the answer is null.
     /// </summary>
     private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments)? Site(HirCalling call, IReadOnlyList<MirOperand> first)
     {

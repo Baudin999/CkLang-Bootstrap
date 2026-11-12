@@ -22,22 +22,22 @@ E0795: 5, 76
 # expected:
 // ping's lambda calls pong, and pong calls ping: the call cycle of ping and pong runs through the lambda, so it is the
 // recursion of ping, which holds it, and of pong, its other function, each carrying its own bound. apply declares
-// nothing. The lambda takes both counts of the cycle from apply, which takes them from ping and passes them on, and
-// counts pong's on. ping(3) runs ping(3), pong(2), ping(2), pong(1), ping(1), pong(0) and ping(0): four levels of ping
-// and three of pong, what each N allows. It answers 0 + 1 + 2 + 3, which is 6.
+// nothing. The lambda takes both counts of the cycle from apply, which passes them on from ping, and counts pong's on.
+// ping(3) runs ping(3), pong(2), ping(2), pong(1), ping(1), pong(0) and ping(0): four levels of ping and three of
+// pong, what each N allows. It answers 0 + 1 + 2 + 3, which is 6.
 //
 // ping stacks frames, so both counts of its cycle arrive after its n. It names six words: n, the two counts, `n - 1`,
-// apply's answer and the sum, the `if`'s answer. pong names five: n, the two counts, the next level of ping and ping's
-// answer. apply<ping.lambda1> names four: n, the two counts it passes on, and f's answer. The lambda names five: m, the
-// two counts it takes, the next level of pong and pong's answer. main names ping's answer. Every word lives in a
-// register, so every frame holds no byte. On the stack a function takes its frame, the 8-byte return address its call
-// pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, ping 0 + 8 + 6
-// * 8, pong 0 + 8 + 5 * 8, apply 0 + 8 + 4 * 8 and the lambda 0 + 8 + 5 * 8. Each function of the cycle stacks its N
-// frames, and each of ping's levels stacks one frame of apply and of the lambda on its path to pong: 8 + 16 + 4 * 56 +
-// 4 * 40 + 4 * 48 + 4 * 48 + 23 is 815, with the entry's 8 and a raise's 23.
+// apply's answer and the sum, the `if`'s answer. pong names five: n, the two counts, the next level of ping and
+// ping's answer. apply<ping.lambda1> names four: n, the two counts it passes on, and f's answer. The lambda names
+// five: m, the two counts it takes, the next level of pong and pong's answer. main names ping's answer. Every word
+// lives in a register, so every frame holds no byte. On the stack a function takes its frame, the 8-byte return
+// address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main
+// 0 + 8 + 8, ping 0 + 8 + 6 * 8, pong 0 + 8 + 5 * 8, apply 0 + 8 + 4 * 8 and the lambda 0 + 8 + 5 * 8. Each function
+// of the cycle stacks its N frames, and each of ping's levels stacks one frame of apply and of the lambda on its path
+// to pong: 8 + 16 + 4 * 56 + 4 * 40 + 4 * 48 + 4 * 48 + 23 is 815, with the entry's 8 and a raise's 23.
 //
-// The run stacks main, four frames of ping and three of apply, of the lambda and of pong, and raises nothing: 8 + 16 +
-// 4 * 56 + 3 * (40 + 48 + 48) is 656.
+// The run stacks main, four frames of ping and three of apply, of the lambda and of pong, and raises nothing:
+// 8 + 16 + 4 * 56 + 3 * (40 + 48 + 48) is 656.
 check clean
 memory stack     815 B   entry 8, fn main 16, fn ping 56 x 4, fn apply<ping.lambda1> 40 x 4, fn ping.lambda1 48 x 4, fn pong 48 x 4, raise 23
 returns: 6

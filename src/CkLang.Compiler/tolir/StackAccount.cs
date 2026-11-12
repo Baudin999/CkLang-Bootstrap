@@ -11,15 +11,17 @@ namespace CkLang.Compiler.ToLir;
 /// most bytes on the stack together, with what the entry takes and the most a raise takes past it. The calls allow a
 /// chain whose every function holds no more frames than its own `rec&lt;N&gt;` allows in one run of its recursion.
 /// <para>
-/// A recursion counts its levels, one count for each function of its cycle across its instances. A call into a function
-/// of the recursion from one that holds its counts, a function of it or a lambda that carries them, counts one more level
-/// of the callee, so these calls stay in one run of it. A call into one from a function that holds none starts a run
-/// afresh, with one level of the callee. A run is a walk through the functions that hold its counts, each one's frames
-/// as many as its visits, so the walk of a run is <see cref="HeaviestWalk"/>: each function a node, the instances of a
-/// function sharing the bound of its N, each call between them an arc. A call out of the run, to a function that holds
-/// none of its counts, is either the chain's last part, or the path down to a lambda that carries the counts, which
-/// takes the walk back into the run: an arc that takes that path's bytes. A run started on such a path is a walk of its
-/// own, its own counts afresh each time, so its frames multiply with each visit of the arc around it.
+/// A recursion counts its levels, one count for each function of its cycle across its instances. The functions that
+/// count its levels are the functions of its cycle and each lambda that reenters it; a function between that only
+/// passes the counts on counts none. A call into a function of the recursion from one that counts its levels counts one
+/// more level of the callee, so these calls stay in one run of it. A call into one from a function that counts none of
+/// its levels starts a run afresh, with one level of the callee. A run is a walk through the functions that count its
+/// levels, each one's frames as many as its visits, so the walk of a run is <see cref="HeaviestWalk"/>: each function a
+/// node, the instances of a function sharing the bound of its N, each call between them an arc. A call out of the run,
+/// to a function that counts none of its levels, is either the chain's last part, or the path down to a lambda that
+/// reenters the run, which takes the walk back into it: an arc that takes that path's bytes. A run started on such a
+/// path is a walk of its own, its own counts afresh each time, so its frames multiply with each visit of the arc around
+/// it.
 /// </para>
 /// A program whose stack is past <see cref="IrTarget.MostStackBytes"/> can never be reserved, so it is refused, at the
 /// function of the deepest chain that takes the most of it.
@@ -69,9 +71,9 @@ public sealed class StackAccount
     }
 
     /// <summary>
-    /// The chains down from function <paramref name="index"/>, entered from a function that holds none of its counts:
-    /// a function that counts none, or the first of a run of its recursion. Each is counted once. A lambda that carries
-    /// counts is never entered so: a call into it is the path back into its run.
+    /// The chains down from function <paramref name="index"/>, entered from a function that counts none of its levels:
+    /// a function that counts none, or the first of a run of its recursion. Each is counted once. A lambda that
+    /// reenters a recursion is never entered so: a call into it is the path back into its run.
     /// </summary>
     private Below From(int index)
     {
@@ -83,7 +85,7 @@ public sealed class StackAccount
         if (!_entered.Add(index))
         {
             throw new InvalidOperationException(
-                $"compiler bug: `{_functions[index].Name.Label}` reaches itself through functions that hold none of its counts, which the checker refuses");
+                $"compiler bug: `{_functions[index].Name.Label}` reaches itself through functions that count none of its levels, which the checker refuses");
         }
 
         below = _functions[index].Recursion switch
@@ -91,7 +93,7 @@ public sealed class StackAccount
             null => Plain(index),
             { Levels: not null } => Run(index),
             _ => throw new InvalidOperationException(
-                $"compiler bug: the lambda `{_functions[index].Name.Label}` is entered as if it carried no counts"),
+                $"compiler bug: the lambda `{_functions[index].Name.Label}` is entered as if it reentered no recursion"),
         };
         _below[index] = below;
         return below;
@@ -116,9 +118,9 @@ public sealed class StackAccount
 
     /// <summary>
     /// The chains down from the calls of <paramref name="index"/>, its frame not on them, and the calls into the run of
-    /// <paramref name="run"/>, if any. A call into a function that holds the run's counts, or a path down to a lambda
-    /// that carries them, comes back into the run, with the chain it stacks between. A call into a lambda that carries
-    /// the counts of another run is a path back into that run. A call into any other function enters it afresh, and the
+    /// <paramref name="run"/>, if any. A call into a function that counts the run's levels, or a path down to a lambda
+    /// that reenters it, comes back into the run, with the chain it stacks between. A call into a lambda that reenters
+    /// another run is a path back into that run. A call into any other function enters it afresh, and the
     /// chains down from it are the chains down from the calls.
     /// </summary>
     private Reached Calls(int index, SourceId? run)
@@ -128,7 +130,7 @@ public sealed class StackAccount
         var into = new List<(int Callee, Chain Between)>();
         foreach (var callee in _callees[index])
         {
-            if (Holds(callee, run))
+            if (Counts(callee, run))
             {
                 into.Add((callee, Chain.None));
                 continue;
@@ -144,7 +146,7 @@ public sealed class StackAccount
             deepest = Deeper(deepest, below.Deepest);
             foreach (var (lambda, chain) in below.Lambdas)
             {
-                if (Holds(lambda, run))
+                if (Counts(lambda, run))
                 {
                     into.Add((lambda, chain));
                     continue;
@@ -157,8 +159,8 @@ public sealed class StackAccount
         return new Reached(new Below(deepest, lambdas), into);
     }
 
-    /// <summary>Whether function <paramref name="index"/> holds the counts of the recursion <paramref name="run"/>, none holding none.</summary>
-    private bool Holds(int index, SourceId? run)
+    /// <summary>Whether function <paramref name="index"/> counts the levels of the recursion <paramref name="run"/>, none counting none.</summary>
+    private bool Counts(int index, SourceId? run)
     {
         if (run is null)
         {
@@ -265,7 +267,7 @@ public sealed class StackAccount
         [.. function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct()];
 
     /// <summary>
-    /// The graph of one run of a recursion, from its first function: the functions that hold its counts it reaches,
+    /// The graph of one run of a recursion, from its first function: the functions that count its levels it reaches,
     /// the first one first, and the arcs between them, of two between the same functions the deeper. For each function
     /// it holds the deepest chain that ends the run there, its frame's last, and the chain down to each lambda of
     /// another run it reaches.
@@ -385,8 +387,8 @@ public sealed class StackAccount
     private sealed record RunArc(int From, int To, Chain Between);
 
     /// <summary>
-    /// The chains down from a function entered afresh: the deepest, and for each lambda that carries the counts of a
-    /// run above, the deepest down to a call into it, that lambda not on it.
+    /// The chains down from a function entered afresh: the deepest, and for each lambda that reenters a run above, the
+    /// deepest down to a call into it, that lambda not on it.
     /// </summary>
     private sealed record Below(Chain Deepest, IReadOnlyDictionary<int, Chain> Lambdas);
 

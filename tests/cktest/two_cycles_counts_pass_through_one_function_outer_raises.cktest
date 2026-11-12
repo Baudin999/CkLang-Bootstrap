@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "two_cycles_counts_pass_through_one_function_outer_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(f: Fn(Int) -> Int, g: Fn(Int) -> Int, n: Int) -> Int = f(n) + g(n)
+
+fn rec<2> b(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { 0 } else { twice(f, k => b(f, k - 1), n) }
+
+fn rec<3> a(n: Int) -> Int = if n == 0 { 7 } else { b(m => a(n - 1), 1) }
+
+fn main() -> Int = a(3)
+
+# warnings
+E0795: 3, 65
+E0795: 5, 91
+E0795: 7, 62
+
+# expected:
+// The program of two_cycles_counts_pass_through_one_function_runs, called with 3, so a's bound is the one that
+// raises. a(3) runs a at level 1, then b afresh and twice, whose f, a's lambda, calls a(2) at level 2 with the count
+// twice passed on from b. a(2) does the same and reaches a(1) at level 3. a(1) runs b afresh and twice, whose f calls
+// a(0): a already holds three levels, what rec<3> allows, so a's lambda raises the exceeded bound before the call, and
+// an untrapped raise exits 101.
+//
+// The frames and the stack are that test's: main 16, a 32, b 48, twice 72, b's lambda 64 and a's lambda 56, 1231
+// bytes. twice calls f before g, so the run raises before any call of b's lambda. The raise comes in the third frame
+// of a's lambda, below main and three frames each of a, b, twice and a's lambda: its %rsp lies
+// 8 + 16 + 3 * (32 + 48 + 72 + 56), 648 bytes below the top of the stack, which is aligned to 16. The raise rounds
+// %rsp down to 16, 656 bytes below the top, and its call into the crt pushes 8 bytes below that: the run touches 664.
+check clean
+memory stack     1231 B   entry 8, fn main 16, fn a 32 x 3, fn b<a.lambda1> 48 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 72 x 6, fn b<a.lambda1>.lambda1 64 x 4, fn a.lambda1 56 x 2, raise 23
+crashes: 101
+touches: 664 B

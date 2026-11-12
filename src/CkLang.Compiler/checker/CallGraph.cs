@@ -453,8 +453,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// Whether <paramref name="lambda"/>, written in <paramref name="holder"/>, or a lambda inside it, calls a function
-    /// of the call cycle its holder lies on: such a lambda runs a level of its holder's recursion, so it carries the
-    /// counts of levels its holder holds.
+    /// of the call cycle its holder lies on: such a lambda runs a level of its holder's recursion, so it counts the
+    /// levels of that recursion, under its holder's bound.
     /// </summary>
     public bool Reenters(HirLambda lambda, HirFn holder)
     {

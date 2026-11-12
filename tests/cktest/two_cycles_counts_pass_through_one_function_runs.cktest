@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "two_cycles_counts_pass_through_one_function_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(f: Fn(Int) -> Int, g: Fn(Int) -> Int, n: Int) -> Int = f(n) + g(n)
+
+fn rec<2> b(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { 0 } else { twice(f, k => b(f, k - 1), n) }
+
+fn rec<3> a(n: Int) -> Int = if n == 0 { 7 } else { b(m => a(n - 1), 1) }
+
+fn main() -> Int = a(2)
+
+# warnings
+E0795: 3, 65
+E0795: 5, 91
+E0795: 7, 62
+
+# expected:
+// Two recursions run through lambdas: a's lambda calls a, so a counts the levels of its own cycle under rec<3>, and
+// b's lambda calls b, so b counts its own under rec<2>. twice declares nothing. It is passed a's lambda for f, which
+// takes a's count, and b's lambda for g, which takes b's count and, through the f it reads, a's: so twice takes both
+// counts from b and passes them on, a's then b's, and each lambda counts the chain it runs in. A call of b from a
+// starts b's recursion afresh at each level of a.
+//
+// a(2) runs a at level 1, b at level 1 and twice, whose f calls a(1) at level 2. a(1) runs b afresh at level 1 and
+// twice, whose f calls a(0) at level 3, which answers 7, and whose g calls b(f, 0) at level 2 of b, which answers 0.
+// The outer twice's g then calls b(f, 0) at level 2, which answers 0. Three levels of a and two of b, what each N
+// allows: it answers 7 + 0 + 0, which is 7.
+//
+// a names three words: n, its level and the `if`'s answer, which b's answer writes. b<a.lambda1> names five: n, the
+// n of a its f's closure brings, its own level, a's count it passes on, and the `if`'s answer, which twice's answer
+// writes. twice names eight: n, the n of a each of its two closures brings, a's count and b's count, f's answer, g's
+// answer and the sum. b's lambda names seven: k, the n of a its f's closure brings, b's count and a's count, `k - 1`,
+// the next level of b and b's answer. a's lambda names six: m, the n it captures, a's count, `n - 1`, the next level
+// of a and a's answer. main names a's answer. Six words live in the six registers, and the rest in the frame: 16 bytes
+// for twice and 8 for b's lambda. On the stack a function takes its frame, the 8-byte return address its call pushes
+// and 8 bytes for each register it saves, one per word slot up to six: main 0 + 8 + 8, a 0 + 8 + 3 * 8,
+// b 0 + 8 + 5 * 8, twice 16 + 8 + 6 * 8, b's lambda 8 + 8 + 6 * 8 and a's lambda 0 + 8 + 6 * 8.
+//
+// The deepest chain takes three levels of a. Between two of them a run of b takes two levels, with twice and b's
+// lambda between and twice and a's lambda after: 48 + 72 + 64 + 48 + 72 + 56 is 360. Under the last level a run of b
+// ends in b's lambda, whose call of a third b raises: 48 + 72 + 64 + 48 + 72 + 64 is 368.
+// 8 + 16 + 3 * 32 + 2 * 360 + 368 + 23 is 1231, with the entry's 8 and a raise's 23.
+//
+// The run reaches its deepest in the inner twice's g: main, a(2), b, twice, a's lambda, a(1), b, twice, b's lambda
+// and b(f, 0), which saves its five registers, so it writes the lowest word of its frame:
+// 8 + 16 + 32 + 48 + 72 + 56 + 32 + 48 + 72 + 64 + 48 is 496.
+check clean
+memory stack     1231 B   entry 8, fn main 16, fn a 32 x 3, fn b<a.lambda1> 48 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 72 x 6, fn b<a.lambda1>.lambda1 64 x 4, fn a.lambda1 56 x 2, raise 23
+returns: 7
+touches: 496 B

@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "two_cycles_counts_pass_through_one_function_inner_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(f: Fn(Int) -> Int, g: Fn(Int) -> Int, n: Int) -> Int = f(n) + g(n)
+
+fn rec<2> b(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { 0 } else { twice(f, k => b(f, k - 1), n) }
+
+fn rec<3> a(n: Int) -> Int = if n == 0 { 7 } else { b(m => a(0), n) }
+
+fn main() -> Int = a(5)
+
+# warnings
+E0795: 3, 65
+E0795: 5, 91
+
+# expected:
+// The program of two_cycles_counts_pass_through_one_function_runs, but a's lambda calls a(0) and a passes its n to b,
+// so b's bound is the one that raises. twice still takes a's count and b's and passes them on. a(5) runs a at level 1,
+// b at level 1 and twice, whose f calls a(0) at level 2 of a, which answers 7, and whose g, b's lambda, calls b(f, 4)
+// at level 2 of b. That b runs twice, whose f calls a(0) at level 2 again, a's count passed down through b's lambda,
+// b and twice, and whose g calls b(f, 3): b already holds two levels, what rec<2> allows, so b's lambda raises the
+// exceeded bound before the call, and an untrapped raise exits 101.
+//
+// a's lambda reads nothing now, so no closure brings a's n. a names three words: n, its level and the `if`'s answer.
+// b<a.lambda1> names four: n, its own level, a's count and the `if`'s answer. twice names six: n, a's count, b's
+// count, f's answer, g's answer and the sum. b's lambda names six: k, b's count, a's count, `k - 1`, the next level of
+// b and b's answer. a's lambda names four: m, a's count, the next level of a and a's answer. main names a's answer.
+// Every word lives in a register, so every frame holds no byte: main 0 + 8 + 8, a 0 + 8 + 3 * 8, b 0 + 8 + 4 * 8,
+// twice 0 + 8 + 6 * 8, b's lambda 0 + 8 + 6 * 8 and a's lambda 0 + 8 + 4 * 8.
+//
+// The deepest chain is shaped as in that test. Between two levels of a: 40 + 56 + 56 + 40 + 56 + 40 is 288. Under the
+// last: 40 + 56 + 56 + 40 + 56 + 56 is 304. 8 + 16 + 3 * 32 + 2 * 288 + 304 + 23 is 1023, with the entry's 8 and a
+// raise's 23.
+//
+// The raise comes in the second frame of b's lambda, below main, a, and two frames each of b, twice and b's lambda:
+// its %rsp lies 8 + 16 + 32 + 2 * (40 + 56 + 56), 360 bytes below the top of the stack, which is aligned to 16. The
+// raise rounds %rsp down to 16, 368 bytes below the top, and its call into the crt pushes 8 bytes below that, to 376.
+// The second call of a(0) reached as deep before it: main, a, b, twice, b's lambda, b, twice, a's lambda and a(0),
+// which saves its three registers, 8 + 16 + 32 + 40 + 56 + 56 + 40 + 56 + 40 + 32, 376 bytes. The run touches 376.
+check clean
+memory stack     1023 B   entry 8, fn main 16, fn a 32 x 3, fn b<a.lambda1> 40 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 56 x 6, fn b<a.lambda1>.lambda1 56 x 4, fn a.lambda1 40 x 2, raise 23
+crashes: 101
+touches: 376 B

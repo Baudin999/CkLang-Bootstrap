@@ -18,23 +18,23 @@ E0795: 5, 57
 E0795: 5, 78
 
 # expected:
-// The lambda's call of outer runs when apply calls the lambda: the chain is outer, apply<outer.lambda1>, the lambda and
-// outer again. The cycle runs through a lambda, so it is the recursion of outer, the function that holds it: outer
+// The lambda's call of outer runs when apply calls the lambda: the chain is outer, apply<outer.lambda1>, the lambda
+// and outer again. The cycle runs through a lambda, so it is the recursion of outer, the function that holds it: outer
 // alone carries `rec<4>`, apply declares nothing, and outer's count of levels travels down the chain: apply takes it
-// from outer and passes it on to the lambda. outer(3) runs outer(3), outer(2), outer(1) and outer(0), four levels, what
-// rec<4> allows, and answers 0 + 1 + 2 + 3, which is 6.
+// from outer and passes it on to the lambda. outer(3) runs outer(3), outer(2), outer(1) and outer(0), four levels,
+// what rec<4> allows, and answers 0 + 1 + 2 + 3, which is 6.
 //
-// outer names five words: n, the level it runs at, `n - 1`, apply's answer and the sum, the `if`'s answer. The lambda's
+// outer names five words: n, the level it runs at, `n - 1`, apply's answer and the sum, the `if`'s answer. Its lambda's
 // closure carries nothing. apply<outer.lambda1> names three: n, the level it passes on, and f's answer. The lambda
-// names four: m, the level it takes, the next level of outer and outer's answer. main names outer's answer. Every word
-// lives in a register, so every frame holds no byte. On the stack a function takes its frame, the 8-byte return address
-// its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, outer
-// 0 + 8 + 5 * 8, apply 0 + 8 + 3 * 8 and the lambda 0 + 8 + 4 * 8. Each of outer's levels stacks one frame of every
-// function on the path to its next call, so the stack holds four of each: 8 + 16 + 4 * (48 + 32 + 40) + 23 is 527, with
-// the entry's 8 and a raise's 23.
+// names four: m, the level it takes, the next level of outer and outer's answer. main names outer's answer. Every
+// word lives in a register, so every frame holds no byte. On the stack a function takes its frame, the 8-byte return
+// address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has:
+// main 0 + 8 + 8, outer 0 + 8 + 5 * 8, apply 0 + 8 + 3 * 8 and the lambda 0 + 8 + 4 * 8. Each of outer's levels
+// stacks one frame of every function on the path to its next call, so the stack holds four of each:
+// 8 + 16 + 4 * (48 + 32 + 40) + 23 is 527, with the entry's 8 and a raise's 23.
 //
-// The run stacks main, four frames of outer and three of apply and of the lambda, and raises nothing: 8 + 16 + 4 * 48 +
-// 3 * (32 + 40) is 432.
+// The run stacks main, four frames of outer and three of apply and of the lambda, and raises nothing:
+// 8 + 16 + 4 * 48 + 3 * (32 + 40) is 432.
 check clean
 memory fn outer  size 0  align 1   outer_n Int in register
 memory fn apply<outer.lambda1>  size 0  align 1   apply<outer.lambda1>_n Int in register
