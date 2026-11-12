@@ -139,6 +139,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>What the call <paramref name="call"/> of `T::checked(e)` answers; null for any other call.</summary>
     public CheckedArithmetic? Checked(HirCall call) => program.Read(call.Checked);
 
+    /// <summary>Whether the call <paramref name="call"/> is one of `T::wrap(e)` or `T::clamp(e)`, whose value is e's.</summary>
+    public bool Cuts(HirCall call) => program.Read(call.Cuts);
+
     /// <summary>Whether <paramref name="index"/> reads its slot and answers an Option, rather than naming the slot a write writes.</summary>
     public bool Reads(HirIndex index) => program.Read(index.Reads);
 

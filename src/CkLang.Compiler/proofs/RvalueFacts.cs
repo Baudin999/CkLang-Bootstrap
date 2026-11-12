@@ -14,12 +14,17 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     /// comprehension's count by its list's capacity. A comparison's false or true needs no reason. A sum's end is bound
     /// by the reasons that bound the same end of each operand, a difference's by those of the first operand's same end
     /// and the second's other, and a negation's by those of its operand's other end. Any other end is bound by every
-    /// reason that bounds an operand.
+    /// reason that bounds an operand. A leaf that wraps an answer that may pass its format may answer any value of it.
     /// </summary>
     public Known VisitLeaf(MirLeaf leaf)
     {
         IReadOnlyList<Known> operands = [.. leaf.Arguments.Select(facts.Of)];
         var answers = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
+        if (leaf.Wraps && !answers.Inside(Interval.Of(leaf.At)))
+        {
+            return Known.Of(Interval.Of(leaf.At), []);
+        }
+
         var range = leaf.Fits is null && FloorOperations.Overflows(leaf.Operation) ? answers.Meet(Interval.Of(leaf.At)) : answers;
         return (leaf.Operation, operands) switch
         {

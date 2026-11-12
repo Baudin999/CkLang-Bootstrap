@@ -7,15 +7,16 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Types `T::checked(e)`: e is a value of the integer type T, and the call answers `T or IntegerBound`. The one place
-/// the compiler knows the stdlib's `IntegerBound` by name, and which of its variants answers each error a claim of
-/// arithmetic raises outside `checked`. Types.ck declares the data type; how a failed claim builds its variant is the
-/// lowering's. e is held to T by <paramref name="expectAnswered"/>, as any value is held to the type its place expects,
-/// with every claim of its arithmetic answered as a value, so one the compiler knows fails is no refusal; a lambda in it
-/// is a function of its own, whose claims raise.
+/// Types a call of a named arithmetic function, `T::checked(e)`, `T::wrap(e)` or `T::clamp(e)`: e is a value of the
+/// integer type T, held to T by <paramref name="expectAnswered"/>, as any value is held to the type its place expects,
+/// with every claim of its arithmetic the function answers answered as a value, so one the compiler knows fails is no
+/// refusal; a lambda in it is a function of its own, whose claims raise. `wrap` and `clamp` answer T. `checked` answers
+/// `T or IntegerBound`, and this is the one place the compiler knows the stdlib's `IntegerBound` by name, and which of
+/// its variants answers each error a claim of arithmetic raises outside `checked`. Types.ck declares the data type;
+/// how a failed claim builds its answer is the lowering's.
 /// </summary>
-public sealed class CheckedCalls(CheckedProgram program, Func<HirPathSegment, CkType> owner, Action<HirExpression, CkType> expectAnswered,
-    ErrorSink sink)
+public sealed class ArithmeticCalls(CheckedProgram program, Func<HirPathSegment, CkType> owner,
+    Action<HirExpression, CkType, ArithmeticSpelling> expectAnswered, ErrorSink sink)
 {
     /// <summary>The name of the stdlib's data type of the errors of integer arithmetic.</summary>
     private const string BoundName = "IntegerBound";
@@ -32,36 +33,43 @@ public sealed class CheckedCalls(CheckedProgram program, Func<HirPathSegment, Ck
     ];
 
     /// <summary>
-    /// The first name of <paramref name="call"/>'s path, the type, when it calls `T::checked`; null for any other call.
+    /// The first name of <paramref name="call"/>'s path, the type, and the function it calls when it calls a named
+    /// arithmetic function, as `T::checked`; null for any other call.
     /// </summary>
-    public static HirPathSegment? Reaches(HirCall call) =>
-        call.Callee is HirPath { Segments: [var type, { Symbol.Value: CheckedSymbol }] } ? type : null;
+    public static (HirPathSegment Type, ArithmeticSpelling Spelling)? Reaches(HirCall call) =>
+        call.Callee is HirPath { Segments: [var type, { Symbol.Value: ArithmeticSymbol symbol }] } ? (type, symbol.Spelling) : null;
 
     /// <summary>
-    /// Checks <paramref name="call"/> of `checked` on the type <paramref name="named"/> names, and answers what it
-    /// answers.
+    /// Checks <paramref name="call"/> of <paramref name="spelling"/> on the type <paramref name="named"/> names, and
+    /// answers that integer type: what `wrap` and `clamp` answer, and the value side of what `checked` answers.
     /// </summary>
-    public CheckedArithmetic Check(HirCall call, HirPathSegment named)
+    public IntegerType Check(HirCall call, HirPathSegment named, ArithmeticSpelling spelling)
     {
-        var form = $"{Refuse.Text(named.Span)}::{CheckedSymbol.Name}";
+        var form = $"{Refuse.Text(named.Span)}::{spelling.Name()}";
         if (owner(named) is not IntegerType type)
         {
-            throw Refuse.At(sink, named.Span, $"`{form}` is checked arithmetic, which an integer type has, and `{Refuse.Text(named.Span)}` is none",
-                $"Name an integer type, as in `i32::{CheckedSymbol.Name}(a + b)`.", ErrorCodes.CheckedOfNoInteger);
+            throw Refuse.At(sink, named.Span, $"`{form}` is {spelling.Kind()} arithmetic, which an integer type has, and `{Refuse.Text(named.Span)}` is none",
+                $"Name an integer type, as in `i32::{spelling.Name()}(a + b)`.", ErrorCodes.ArithmeticOfNoInteger);
         }
 
         if (call.Arguments is not [var value])
         {
             throw Refuse.At(sink, call.Span, $"`{form}` takes 1 value, and the call gives {call.Arguments.Count}",
-                $"Give it the arithmetic it checks, as in `{form}(a + b)`.", ErrorCodes.Arity);
+                $"Give it the arithmetic it answers for, as in `{form}(a + b)`.", ErrorCodes.Arity);
         }
 
-        expectAnswered(value, type);
-        var bound = Bound(call.Span);
+        expectAnswered(value, type, spelling);
+        return type;
+    }
+
+    /// <summary>What `T::checked(e)` at <paramref name="at"/> answers, T being <paramref name="type"/>.</summary>
+    public CheckedArithmetic Checked(IntegerType type, HirSpan at)
+    {
+        var bound = Bound(at);
         var cases = new Dictionary<RaiseKind, CheckedRecord>();
         foreach (var (kind, name) in Variants)
         {
-            cases[kind] = Case(bound, name, call.Span);
+            cases[kind] = Case(bound, name, at);
         }
 
         return new CheckedArithmetic(type, bound.Type, UnionType.Of([type, bound.Type], out _)!, cases);

@@ -49,13 +49,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly TraitCalls _traits;
     private readonly DecimalLiterals _decimals;
     private readonly FloorCalls _floors;
-    private readonly CheckedCalls _checked;
+    private readonly ArithmeticCalls _arithmetic;
     private readonly IReadOnlyList<HirTrait> _allTraits;
 
     /// <summary>
-    /// Whether the checker reads the arithmetic of a `T::checked(e)` now, whose claims answer their failures as values.
+    /// The named arithmetic function whose e the checker reads now, as `T::wrap(e)`, which answers the failures of the
+    /// claims it answers as values; null where every claim raises.
     /// </summary>
-    private bool _answering;
+    private ArithmeticSpelling? _answering;
 
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
     private readonly Stack<CkType> _yields = new();
@@ -91,7 +92,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _traits = new TraitCalls(program.Roster, Given, sink);
         _decimals = new DecimalLiterals(resolver, sink);
         _floors = new FloorCalls(resolver, program, type => Written.ResolveStored(type), (value, type) => Expect(value, type), sink);
-        _checked = new CheckedCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
+        _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
         _allTraits = traits;
     }
 
@@ -579,12 +580,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Applied(HirApply application, List<CkType> operands)
     {
         var (impl, method) = _operators.Answer(application, operands);
-        var leaf = _operators.Leaf(application, impl, method, operands);
-        if (leaf is not null && _answering)
-        {
-            leaf = leaf with { Answered = true };
-        }
-
+        var leaf = Answered(_operators.Leaf(application, impl, method, operands));
         if (Write(application.Resolved, leaf) is not { } resolved)
         {
             return Called(application, _traits.Operator(impl, method, application, ExpectedLiterals.Operands(application)));
@@ -680,9 +676,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// `Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name. A call through a
-    /// data type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, `i32::checked(a + b)` answers its
-    /// arithmetic's value or the error of its first claim that fails, as <see cref="CheckedCalls"/> types it, and
-    /// `xs.len()` calls a method every list has, as <see cref="Listed"/> types it.
+    /// data type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, a named arithmetic function answers its
+    /// arithmetic's value, cut back by `wrap` or `clamp` or with the error of its first claim that fails by `checked`, as
+    /// <see cref="ArithmeticCalls"/> types it, and `xs.len()` calls a method every list has, as <see cref="Listed"/>
+    /// types it.
     /// </summary>
     public CkType VisitCall(HirCall call)
     {
@@ -696,13 +693,21 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (FloorCalls.Reaches(call) is { } leaf && !_program.Roster.InProgram(call))
         {
             Callee(call);
-            return Typed(call, Write(call.Floor, _floors.Check(call, leaf))!.Result);
+            var floor = Answered(_floors.Check(call, leaf));
+            return Typed(call, Write(call.Floor, floor)!.Result);
         }
 
-        if (CheckedCalls.Reaches(call) is { } type)
+        if (ArithmeticCalls.Reaches(call) is ({ } type, var spelling))
         {
             Callee(call);
-            return Typed(call, Write(call.Checked, _checked.Check(call, type))!.Answer);
+            var integer = _arithmetic.Check(call, type, spelling);
+            if (spelling != ArithmeticSpelling.Checked)
+            {
+                Write(call.Cuts, true);
+                return Typed(call, integer);
+            }
+
+            return Typed(call, Write(call.Checked, _arithmetic.Checked(integer, call.Span))!.Answer);
         }
 
         if (RecordLiterals.Builds(call) is { } variant)
@@ -1572,7 +1577,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             Bind(parameter.Stored, parameter.Type, type, $"`{fn}`", LambdaTypeHelp);
         }
 
-        Answering(false, () =>
+        Answering(null, () =>
         {
             Open(lambda.Body);
             Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
@@ -1584,16 +1589,31 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Holds <paramref name="expression"/> to <paramref name="expected"/> as <see cref="Expect"/> does, every claim of its
-    /// arithmetic answered as a value, as the claims of e are in `T::checked(e)`.
+    /// arithmetic that <paramref name="spelling"/> answers answered as a value, as the claims of e are in `T::wrap(e)`.
     /// </summary>
-    private void ExpectAnswered(HirExpression expression, CkType expected) => Answering(true, () => Expect(expression, expected));
+    private void ExpectAnswered(HirExpression expression, CkType expected, ArithmeticSpelling spelling) =>
+        Answering(spelling, () => Expect(expression, expected));
 
     /// <summary>
-    /// Runs <paramref name="check"/>, its arithmetic answering its failures as values when <paramref name="answering"/>
-    /// holds, as inside `T::checked(e)`, and raising when it does not, as in a lambda's body, a function of its own; then
-    /// the checker reads as it did before.
+    /// <paramref name="leaf"/>, the leaf an operator application or a Floor call reaches, its claims answered as the named
+    /// arithmetic function the checker reads now says; null when it reaches none.
     /// </summary>
-    private void Answering(bool answering, Action check)
+    private ResolvedOperator? Answered(ResolvedOperator? leaf)
+    {
+        if (leaf is null || _answering is not { } spelling)
+        {
+            return leaf;
+        }
+
+        return leaf with { Spelling = spelling };
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/>, its arithmetic answering its failures as <paramref name="answering"/> says, as inside
+    /// `T::wrap(e)`, and raising when it is null, as in a lambda's body, a function of its own; then the checker reads as
+    /// it did before.
+    /// </summary>
+    private void Answering(ArithmeticSpelling? answering, Action check)
     {
         var outer = _answering;
         _answering = answering;

@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "wrap_and_clamp_hand_a_cut_step_on_to_the_next_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Evaluation is strictly left to right, and a step that is cut hands its cut value on to the next. With a 2^31 - 1, b 1
+// and c 1, `a + b` passes i32 in both. `wraps` wraps it to -2^31, and -2^31 - 1 passes i32 again, below, and wraps
+// back to 2^31 - 1. `clamps` clamps it to 2^31 - 1, and 2^31 - 1 - 1 is 2^31 - 2, which fits; the exact a + b - c,
+// 2^31 - 1, would have fit too, so the clamped sum is what the difference read. In `scaled`, 16 * 8 clamps to 127, and
+// 127 + -100 is 27, where the exact 128 + -100 is 28.
+fn wraps(a: i32, b: i32, c: i32) -> i32 = i32::wrap((a + b) - c)
+
+fn clamps(a: i32, b: i32, c: i32) -> i32 = i32::clamp((a + b) - c)
+
+fn scaled(a: i8, b: i8, c: i8) -> i8 = i8::clamp((a * b) + c)
+
+fn main() -> Int {
+   let cut: List<i32, 2> = [wraps(2147483647, 1, 1), clamps(2147483647, 1, 1)];
+   let small: List<i8, 1> = [scaled(16, 8, -100)];
+   0
+}
+
+# expected:
+check clean
+returns: 0
+frame fn main at return: cut List<i32, 2> @0 (12) = bits @0 11, i32 @4 2147483647, i32 @8 2147483646
+frame fn main at return: small List<i8, 1> @12 (2) = bits @0 1, i8 @1 27

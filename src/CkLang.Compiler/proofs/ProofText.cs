@@ -7,9 +7,10 @@ namespace CkLang.Compiler.Proofs;
 /// Every word `ckc flow` prints, in one place, worded at print time from what the proofs know. A line is one claim a
 /// check makes: `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  proven: &lt;fact&gt;` when the proofs removed its check,
 /// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  checked at run time` when it still runs, and `&lt;fn&gt;
-/// &lt;line:col&gt; &lt;claim&gt;  fails, answered without a check: &lt;fact&gt;` when a claim `T::checked(e)` answers
-/// fails whenever it is reached, so its path goes straight to its answer. A fact cites only the reasons that bound the
-/// ends of the values it proves by. A compiler test pins one as `flow &lt;line&gt;`, as it pins a line of every verb.
+/// &lt;line:col&gt; &lt;claim&gt;  fails, answered without a check: &lt;fact&gt;` when a claim a named arithmetic function
+/// answers, as `T::wrap(e)` does an overflow of e, fails whenever it is reached, so its path goes straight to its
+/// answer. A fact cites only the reasons that bound the ends of the values it proves by. A compiler test pins one as
+/// `flow &lt;line&gt;`, as it pins a line of every verb.
 /// </summary>
 public static class ProofText
 {

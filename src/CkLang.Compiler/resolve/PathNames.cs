@@ -7,8 +7,8 @@ namespace CkLang.Compiler.Resolve;
 /// <summary>
 /// Resolves a path, each of its names, the way the place it stands in reads it: a value or a pattern names a variant
 /// through its data type, `Color::Red`; a record literal names a record, or a variant through its data type; a call
-/// names a variant through its data type first, then a trait's method, which the trait declares, then a type's
-/// `checked`, then an effect's operation or a module's function. A path in a stdlib unit names a stdlib module, and a
+/// names a variant through its data type first, then a trait's method, which the trait declares, then a type's named
+/// arithmetic, as `i32::checked`, then an effect's operation or a module's function. A path in a stdlib unit names a stdlib module, and a
 /// project file a project module or effect. A name of a path after one that is refused holds the same refusal.
 /// </summary>
 public sealed class PathNames(ResolverState state, TypeNames types, HirSide side)
@@ -62,10 +62,10 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         {
             Method(path, trait, scope);
         }
-        else if (Checked(segments, scope) is { } type)
+        else if (Arithmetic(segments, scope) is ({ } type, var spelling))
         {
             Write(segments[0], type, scope);
-            Write(segments[1], new CheckedSymbol(), scope);
+            Write(segments[1], new ArithmeticSymbol(spelling), scope);
         }
         else
         {
@@ -95,12 +95,13 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     }
 
     /// <summary>
-    /// The type `T::checked` names first, or null for a path of any other shape, or one whose first name an effect or a
-    /// module bears, whose `checked` it calls.
+    /// The type a named arithmetic function's path, as `T::checked`, names first, and the function it names; null for a
+    /// path of any other shape, or one whose first name an effect or a module bears, whose function of that name it
+    /// calls.
     /// </summary>
-    private Symbol? Checked(IReadOnlyList<HirPathSegment> segments, Scope scope)
+    private (Symbol Type, ArithmeticSpelling Spelling)? Arithmetic(IReadOnlyList<HirPathSegment> segments, Scope scope)
     {
-        if (segments is not [var owner, { Arguments: null } member] || member.Name.Text != CheckedSymbol.Name)
+        if (segments is not [var owner, { Arguments: null } member] || ArithmeticSpellings.Named(member.Name.Text) is not { } spelling)
         {
             return null;
         }
@@ -112,7 +113,12 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
             return null;
         }
 
-        return types.Of(name, owner.Arguments is not null, scope);
+        if (types.Of(name, owner.Arguments is not null, scope) is not { } type)
+        {
+            return null;
+        }
+
+        return (type, spelling);
     }
 
     /// <summary>`Effect::operation` or `Module::function`; an effect's name is looked up before a module's.</summary>

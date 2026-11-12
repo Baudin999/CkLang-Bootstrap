@@ -22,7 +22,7 @@ public sealed class CheckedTranslation(IStoredTranslation stored)
     {
         var builder = Frame.Builder;
         var answers = new List<(RaiseKind Kind, MirBlockId Block)>();
-        var value = Frame.Answering(kind => Answer(answers, kind), () => Frame.Body.Converted(call.Arguments[0], arithmetic.Type));
+        var value = Frame.Answers.Checking(kind => Answer(answers, kind), () => Frame.Body.Converted(call.Arguments[0], arithmetic.Type));
         stored.Put(arithmetic.Type, stored.Data.Sided(at, arithmetic.Answer, arithmetic.Type), value);
         var join = builder.NewBlock();
         builder.Seal(new MirGoto(join));

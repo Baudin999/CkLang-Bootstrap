@@ -234,8 +234,11 @@ public static class ErrorCodes
     /// </summary>
     public const string MayNotFit = "E0840";
 
-    /// <summary>tests/cktest/checked_of_no_integer_type_refuses.cktest: `T::checked(e)` of a type T that is no integer type.</summary>
-    public const string CheckedOfNoInteger = "E0860";
+    /// <summary>
+    /// tests/cktest/checked_of_no_integer_type_refuses.cktest: a named arithmetic function, as `T::checked(e)`, of a type
+    /// T that is no integer type.
+    /// </summary>
+    public const string ArithmeticOfNoInteger = "E0860";
 
     /// <summary>tests/cktest/arithmetic_divisor_that_may_be_zero_warns.cktest: a divisor the proofs cannot show is not 0, which the program checks at run time.</summary>
     public const string MayDivideByZero = "E0796";

@@ -3,6 +3,7 @@ using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
@@ -140,8 +141,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at the
     /// application. An exact answer past the type the leaf works at raises too, and is refused by its exact value, the
     /// type named as its first operand's type is written, as `Int` for `i64`. In dead code neither is refused, and the
-    /// raise has no value; nor is one whose claims are answered as values, inside `T::checked(e)`: its failure is its
-    /// value, the error side, and the proofs, which know its operands too, send its path straight there.
+    /// raise has no value; nor is a failure a named arithmetic function answers as a value, as `T::checked(e)` answers
+    /// every one and `T::wrap(e)` an overflow: the proofs, which know its operands too, send its path straight to its
+    /// answer.
     /// </summary>
     private Int128? Fold(HirApply application)
     {
@@ -163,17 +165,31 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         }
 
         var answer = fold(type, values);
-        var refuses = runs && !resolved.Answered;
         if (answer is null)
         {
-            return refuses ? throw Refuse.At(sink, application.Span,
+            var raises = FloorOperations.Divides(leaf.Operation) ? RaiseKind.DivideByZero : RaiseKind.ShiftPastWidth;
+            return Refuses(resolved, raises) ? throw Refuse.At(sink, application.Span,
                 $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
                 "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise) : null;
         }
 
         var named = arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type) ? written : type;
         return answer >= type.Min && answer <= type.Max ? (Int128)answer
-            : refuses ? throw DoesNotFit(answer.Value, named, application.Span, sink) : null;
+            : Refuses(resolved, RaiseKind.IntegerOverflow) ? throw DoesNotFit(answer.Value, named, application.Span, sink) : null;
+    }
+
+    /// <summary>
+    /// Whether a raise of <paramref name="kind"/> that <paramref name="resolved"/> is known to take is refused: where it
+    /// runs, and no named arithmetic function answers it.
+    /// </summary>
+    private bool Refuses(ResolvedOperator resolved, RaiseKind kind)
+    {
+        if (!runs)
+        {
+            return false;
+        }
+
+        return resolved.Spelling is not { } spelling || !spelling.Answers(kind);
     }
 
     /// <summary>

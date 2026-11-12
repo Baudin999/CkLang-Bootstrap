@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
@@ -111,8 +112,16 @@ public abstract record Translated
         public override MirOperand Argument(Frame frame, Func<MirLocal> temporary) =>
             Value is MirLoad load && Fits is null ? new MirLoaded(load.Source) : Operand(frame, temporary);
 
-        protected override void Write(MirLocal target, Frame frame) =>
-            frame.Assign(target, Value is MirLeaf leaf && Fits is { } fit ? leaf with { Fits = frame.Claim(fit.Type, leaf.At, fit.At.Id) } : Value);
+        protected override void Write(MirLocal target, Frame frame)
+        {
+            if (Value is MirLeaf leaf && Fits is { } fit)
+            {
+                frame.Answers.Assign(target, leaf, Frame.Fits(fit.Type, leaf.At, fit.At.Id), fit.Spelling);
+                return;
+            }
+
+            frame.Assign(target, Value);
+        }
     }
 
     /// <summary>The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held.</summary>
@@ -124,8 +133,9 @@ public abstract record Translated
     }
 
     /// <summary>
-    /// The integer type a value is checked to fit, the type <see cref="From"/> it is a value of before the check, and the
-    /// expression at <see cref="At"/> the check claims of.
+    /// The integer type a value is checked to fit, the type <see cref="From"/> it is a value of before the check, the
+    /// expression at <see cref="At"/> the check claims of, and the named arithmetic function whose e the leaf that makes
+    /// the claim stands in, which answers it as <see cref="ClaimAnswers"/> says, or null where it raises.
     /// </summary>
-    public sealed record Fit(IntegerType Type, IntegerType From, HirSpan At);
+    public sealed record Fit(IntegerType Type, IntegerType From, HirSpan At, ArithmeticSpelling? Spelling = null);
 }

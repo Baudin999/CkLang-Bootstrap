@@ -41,9 +41,20 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
             [FloorOperation.UnsignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Shr),
         };
 
-    /// <summary>A comparison writes its condition as 1 or 0; any other leaf goes by its row.</summary>
-    public void Emit(IrLeaf leaf) =>
-        target.Settle(FloorOperations.Compares(leaf.Operation) ? Compare(leaf) : Emitters[leaf.Operation](this, leaf), leaf.Target);
+    /// <summary>
+    /// A comparison writes its condition as 1 or 0; any other leaf goes by its row. A leaf that wraps keeps the low bits
+    /// of its format and extends them back to the word: the word's own low 64 bits are already the answer modulo 2^64.
+    /// </summary>
+    public void Emit(IrLeaf leaf)
+    {
+        var into = FloorOperations.Compares(leaf.Operation) ? Compare(leaf) : Emitters[leaf.Operation](this, leaf);
+        if (leaf.Wraps)
+        {
+            Extend(leaf.At, into);
+        }
+
+        target.Settle(into, leaf.Target);
+    }
 
     /// <summary>
     /// The left word, loaded into the register the target computes in, then <paramref name="mnemonic"/> with the right,

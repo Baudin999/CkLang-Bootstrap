@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "clamp_of_no_integer_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `clamp` is the arithmetic of an integer type, and Bool has none.
+fn both(a: Bool) -> Bool = Bool::clamp(a)
+
+fn main() -> Int = 0
+
+# refusals
+E0860: 4, 28
+
+# expected:
+check `Bool::clamp` is clamping arithmetic, which an integer type has, and `Bool` is none

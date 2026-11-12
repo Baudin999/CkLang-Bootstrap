@@ -25,8 +25,9 @@ public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Clai
 {
     /// <summary>
     /// The block a check that fails goes on at, which answers the failure as a value, as `T::checked(e)` answers the
-    /// claims of e; null when a failure raises <see cref="Raises"/>. The check leaves its block there, after the
-    /// statements before it, so on that path the local a leaf assigns holds no answer, and nothing reads it.
+    /// claims of e and `T::wrap(e)` cuts an overflow back; null when a failure raises <see cref="Raises"/>. The check
+    /// leaves its block there, after the statements before it, so on that path the local a leaf assigns holds no answer
+    /// until the block that answers writes it.
     /// </summary>
     public MirBlockId? Answers { get; init; }
 }

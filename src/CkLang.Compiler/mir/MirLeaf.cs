@@ -17,5 +17,12 @@ namespace CkLang.Compiler.Mir;
 /// </summary>
 public sealed record MirLeaf(FloorOperation Operation, IntegerFormat At, IReadOnlyList<MirOperand> Arguments, MirFits? Fits) : MirRvalue
 {
+    /// <summary>
+    /// Whether its answer is the exact one taken modulo 2^bits of <see cref="At"/> into the values At holds, as two's
+    /// complement keeps the low bits: the answer `T::wrap(e)` cuts a failed claim back to. A leaf that wraps carries no
+    /// claim, since every answer it gives fits.
+    /// </summary>
+    public bool Wraps { get; init; }
+
     public override T Accept<T>(IMirRvalueVisitor<T> visitor) => visitor.VisitLeaf(this);
 }

@@ -19,6 +19,12 @@ public sealed record IrLeaf(FloorOperation Operation, IntegerFormat At, IrSlot T
     /// <summary>The block a leaf whose flag is set goes on at instead of the raise, or null when it raises.</summary>
     public IrLabel? Answers { get; init; }
 
+    /// <summary>
+    /// Whether the word written is the answer's low bits of <see cref="At"/>, read as the format is signed: the answer
+    /// taken modulo 2^bits into the format, at every width. A leaf that wraps raises on no flag.
+    /// </summary>
+    public bool Wraps { get; init; }
+
     public IrOperand Left => Arguments[0];
 
     /// <summary>The second word of a leaf over two values.</summary>

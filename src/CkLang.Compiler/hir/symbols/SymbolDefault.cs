@@ -60,7 +60,7 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 
     public virtual T VisitOpenMethod(OpenMethodSymbol symbol) => Otherwise(symbol);
 
-    public virtual T VisitChecked(CheckedSymbol symbol) => Otherwise(symbol);
+    public virtual T VisitArithmetic(ArithmeticSymbol symbol) => Otherwise(symbol);
 
     public virtual T VisitUnresolved(UnresolvedSymbol symbol) => Otherwise(symbol);
 

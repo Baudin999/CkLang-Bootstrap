@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
@@ -17,13 +18,12 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     private readonly Dictionary<HirNode, MirPlace> _stored = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirLocalParameter, MirLocal> _closures = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>
-    /// The block a failed claim of the arithmetic translated now goes on at, by the error it would raise; null where a
-    /// failed claim raises.
-    /// </summary>
-    private Func<RaiseKind, MirBlockId>? _answers;
+    private ClaimAnswers? _answers;
 
     public FunctionState State => state;
+
+    /// <summary>What a failed claim of the arithmetic translated here answers, made the first time a claim asks.</summary>
+    public ClaimAnswers Answers => _answers ??= new ClaimAnswers(this);
 
     public IBodyTranslation Body { get; } = body;
 
@@ -194,37 +194,10 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
         Builder.Emit(new MirCheckFits(value, Fits(type, types[Builder.IdOf(value)].Held, at.Id)));
 
     /// <summary>
-    /// What <paramref name="translate"/> makes, every claim of the arithmetic it translates going on at the block
-    /// <paramref name="answers"/> gives for the error it would raise, instead of raising it. A narrowing's claim is no
-    /// arithmetic, and still holds only where the proofs prove it.
-    /// </summary>
-    public T Answering<T>(Func<RaiseKind, MirBlockId> answers, Func<T> translate)
-    {
-        var outer = _answers;
-        _answers = answers;
-        var made = translate();
-        _answers = outer;
-        return made;
-    }
-
-    /// <summary>
-    /// The claim a leaf at <paramref name="within"/> makes of its answer, of the expression at <paramref name="claim"/>,
-    /// that it is one <paramref name="type"/> holds, as <see cref="Fits"/> makes it, answered where the arithmetic
-    /// translated now answers its failures.
-    /// </summary>
-    public MirFits Claim(IntegerType type, IntegerFormat within, SourceId claim) => Answered(Fits(type, within, claim));
-
-    /// <summary>
-    /// <paramref name="fits"/>, going on at the block that answers its failure when the arithmetic translated now
-    /// answers them.
-    /// </summary>
-    private MirFits Answered(MirFits fits) => fits with { Answers = _answers?.Invoke(fits.Raises) };
-
-    /// <summary>
     /// The claim of the expression at <paramref name="claim"/> that a value of <paramref name="within"/> is one
     /// <paramref name="type"/> holds: the values both hold.
     /// </summary>
-    private static MirFits Fits(IntegerType type, IntegerFormat within, SourceId claim) =>
+    public static MirFits Fits(IntegerType type, IntegerFormat within, SourceId claim) =>
         new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), NonZero: false, claim, Count: false, RaiseKind.IntegerOverflow,
             Named(type));
 
@@ -233,33 +206,33 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
         new(type.Min, type.Max, NonZero: false, claim, Count: true, RaiseKind.IntegerOverflow, Named(type));
 
     /// <summary>
-    /// Raises <see cref="RaiseKind.DivideByZero"/>, or goes on where the arithmetic translated now answers it, unless
+    /// Raises <see cref="RaiseKind.DivideByZero"/>, or goes on where <paramref name="spelling"/> answers it, unless
     /// <paramref name="divisor"/>, the divisor of a quotient or a remainder at <paramref name="at"/>, is not 0; the
     /// check claims it of the divisor's expression at <paramref name="claim"/>. It claims nothing else: its bounds are
     /// those of the type the divisor is held as, which the divisor keeps already, so an unsigned divisor's claim is 1
     /// up to that type's greatest, and a signed one's that type but 0.
     /// </summary>
-    public void CheckDivisor(MirOperand divisor, IntegerType at, SourceId claim)
+    public void CheckDivisor(MirOperand divisor, IntegerType at, SourceId claim, ArithmeticSpelling? spelling)
     {
         var held = types[Builder.IdOf(divisor)].Held;
         var fits = held.Signed
             ? new MirFits(held.Min, held.Max, NonZero: true, claim, Count: false, RaiseKind.DivideByZero, Named(at))
             : new MirFits(1, held.Max, NonZero: false, claim, Count: false, RaiseKind.DivideByZero, Named(at));
-        Builder.Emit(new MirCheckFits(divisor, Answered(fits)));
+        Answers.Check(divisor, fits, spelling);
     }
 
     /// <summary>
-    /// Raises <see cref="RaiseKind.ShiftPastWidth"/>, or goes on where the arithmetic translated now answers it, unless
+    /// Raises <see cref="RaiseKind.ShiftPastWidth"/>, or goes on where <paramref name="spelling"/> answers it, unless
     /// <paramref name="amount"/>, the amount of a shift at <paramref name="at"/>, lies from 0 up to its width less 1,
     /// the bounds taken inside the amount's own type, which may be any integer type; the check claims it of the
     /// amount's expression at <paramref name="claim"/>.
     /// </summary>
-    public void CheckAmount(MirOperand amount, IntegerType at, SourceId claim)
+    public void CheckAmount(MirOperand amount, IntegerType at, SourceId claim, ArithmeticSpelling? spelling)
     {
         var within = types[Builder.IdOf(amount)].Held;
         var fits = new MirFits(Int128.Max(0, within.Min), Int128.Min(at.Bits - 1, within.Max), NonZero: false, claim, Count: false,
             RaiseKind.ShiftPastWidth, Named(at));
-        Builder.Emit(new MirCheckFits(amount, Answered(fits)));
+        Answers.Check(amount, fits, spelling);
     }
 
     /// <summary><paramref name="type"/> as a claim names it: by its leaf, never by an alias, so `Int` is `i64`.</summary>
@@ -301,7 +274,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// The constant <paramref name="value"/> of the scalar type <paramref name="type"/>. The checker refuses a known value
     /// its type does not hold, so one here is a compiler bug.
     /// </summary>
-    private MirConstant Constant(Int128 value, TypeId type) =>
+    public MirConstant Constant(Int128 value, TypeId type) =>
         types[type].Values is (var least, var greatest) && value >= least && value <= greatest
             ? new(value, type)
             : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, which `{types[type].Name}` does not hold");

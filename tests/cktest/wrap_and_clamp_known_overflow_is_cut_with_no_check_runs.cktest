@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "wrap_and_clamp_known_overflow_is_cut_with_no_check_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Outside `wrap` and `clamp`, a sum the compiler knows does not fit is refused. Inside, a claim known to overflow
+// whenever it is reached leaves one path that is code, its cut: 127 + 1 has no i8, so it wraps to -128 and clamps to
+// 127, with no check and nothing of the value path.
+fn wrapped() -> i8 = i8::wrap(127 + 1)
+
+fn clamped() -> i8 = i8::clamp(127 + 1)
+
+// The test before it shows a + 100 lies from 201 to 227, past i8 whenever it runs: no check runs, and the sum is cut.
+// With a 110, 210 wraps to 210 - 256, -46, and clamps to 127.
+fn wraps(a: i8) -> i8 = if a > 100 { i8::wrap(a + 100) } else { 0 }
+
+fn clamps(a: i8) -> i8 = if a > 100 { i8::clamp(a + 100) } else { 0 }
+
+fn main() -> Int {
+   let cut: List<i8, 4> = [wrapped(), clamped(), wraps(110), clamps(110)];
+   0
+}
+
+# expected:
+check clean
+returns: 0
+flow wrapped 6:31 127 + 1 fits -128 to 127  fails, answered without a check: the value is 128
+flow clamped 8:32 127 + 1 fits -128 to 127  fails, answered without a check: the value is 128
+flow wraps 12:47 a + 100 fits -128 to 127  fails, answered without a check: the value lies in 201 to 227 by the test a > 100 at 12:28; a holds -128 to 127 by its type
+flow clamps 14:49 a + 100 fits -128 to 127  fails, answered without a check: the value lies in 201 to 227 by the test a > 100 at 14:29; a holds -128 to 127 by its type
+frame fn main at return: cut List<i8, 4> @0 (5) = bits @0 1111, i8 @1 -128, i8 @2 127, i8 @3 -46, i8 @4 127

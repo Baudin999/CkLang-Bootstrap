@@ -96,7 +96,7 @@ The code breaks this file in these places today.
 - A fractional literal is the one place the compiler knows the stdlib's `Decimal` by name, and that a
   `Decimal<places>` counts units of 10^-places: `checker/DecimalLiterals.cs`. Literal claims, by which a type claims
   its own literal syntax in CkLang, will take it over.
-- `T::checked(e)` is the second place the compiler knows a stdlib name: `checker/CheckedCalls.cs` knows the stdlib's
+- `T::checked(e)` is the second place the compiler knows a stdlib name: `checker/ArithmeticCalls.cs` knows the stdlib's
   `IntegerBound` by name, and which of its variants answers each arithmetic error. This is a divergence.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. The inspector reads the
   running program's frames only at a function's entry and its return, the first time it reaches each, and only the

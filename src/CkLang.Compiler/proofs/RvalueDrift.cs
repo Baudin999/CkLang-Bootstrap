@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Proofs;
 /// What the value an assignment computes holds against the head of the loop at <paramref name="head"/>, or null when
 /// that is not known. A local read holds what it holds there; a sum moves the first operand that holds anything there by
 /// the other's values, and a difference moves its first operand back by its second's. A leaf's answer is exact, so the
-/// move is exact too: an answer its check refuses never runs on.
+/// move is exact too: an answer its check refuses never runs on. A leaf that wraps moves nothing it is known to.
 /// </summary>
 public sealed class RvalueDrift(Facts facts, MirBlockId head) : IMirRvalueVisitor<Drift?>
 {
@@ -15,6 +15,7 @@ public sealed class RvalueDrift(Facts facts, MirBlockId head) : IMirRvalueVisito
 
     public Drift? VisitLeaf(MirLeaf leaf) => leaf switch
     {
+        { Wraps: true } => null,
         { Operation: FloorOperation.Add, Arguments: [var left, var right] } =>
             Of(left)?.Plus(facts.Of(right)) ?? Of(right)?.Plus(facts.Of(left)),
         { Operation: FloorOperation.Subtract, Arguments: [var left, var right] } => Of(left)?.Minus(facts.Of(right)),

@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "wrap_and_clamp_write_back_into_the_local_they_read_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A counter that rolls over and a gauge that pins write the cut value back into the local the step reads. With count
+// 250, 250 + 10 is 260, which wraps to 4 in u8. With level 100, 100 + 100 is 200, which clamps to i8's 127. With big
+// 2^62, 2^62 + 2^62 is 2^63, which wraps to -2^63 in i64, and with small -2^62, -2^62 * 4 is -2^64, which clamps to
+// -2^63: the cut reads the operands the step read, never what the failed step left in the local.
+fn tick(n: u8) -> u8 {
+   let mut count: u8 = n;
+   mut count with u8::wrap(count + 10);
+   count
+}
+
+fn gauge(n: i8) -> i8 {
+   let mut level: i8 = n;
+   mut level with i8::clamp(level + 100);
+   level
+}
+
+fn double(n: i64) -> i64 {
+   let mut big: i64 = n;
+   mut big with i64::wrap(big + big);
+   big
+}
+
+fn scale(n: i64) -> i64 {
+   let mut small: i64 = n;
+   mut small with i64::clamp(small * 4);
+   small
+}
+
+fn main() -> Int {
+   let narrow: List<u8, 1> = [tick(250)];
+   let pinned: List<i8, 1> = [gauge(100)];
+   let words: List<i64, 2> = [double(4611686018427387904), scale(-4611686018427387904)];
+   0
+}
+
+# expected:
+check clean
+returns: 0
+frame fn main at return: narrow List<u8, 1> @0 (2) = bits @0 1, u8 @1 4
+frame fn main at return: pinned List<i8, 1> @2 (2) = bits @0 1, i8 @1 127
+frame fn main at return: words List<i64, 2> @8 (24) = bits @0 11, i64 @8 -9223372036854775808, i64 @16 -9223372036854775808

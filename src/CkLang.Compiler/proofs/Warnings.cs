@@ -7,8 +7,8 @@ namespace CkLang.Compiler.Proofs;
 /// Warns at every claim of arithmetic the proofs leave to run time: an answer that may overflow its integer type, a
 /// divisor that may be 0, and a shift's amount that may pass the width. A value a coercion narrows is no arithmetic:
 /// <see cref="Narrowings"/> refuses one the proofs leave. Each such claim reports one warning at the source it is of,
-/// and the check it makes still crashes the program at run time when it fails. A claim `T::checked(e)` answers reports
-/// nothing, since its failure is a value the program handles. A claim the proofs proved reports nothing, and so does a
+/// and the check it makes still crashes the program at run time when it fails. A claim a named arithmetic function
+/// answers, as `T::checked(e)` answers each of e's, reports nothing, since its failure is a value the program handles. A claim the proofs proved reports nothing, and so does a
 /// claim in a branch the checker knows is dead, since such a branch lowers to nothing, and a claim the facts show no
 /// path reaches, since it never runs. The help names only what applies: a wider type where one exists, and always the
 /// test before. The warning is a migration state: once trapping arithmetic errors is built, it becomes an error.

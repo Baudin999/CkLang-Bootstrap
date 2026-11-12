@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "wrap_of_an_operand_of_another_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `i32::wrap(e)` holds e to i32, as any place that expects an i32 does: a sum of two i64 is an i64, which narrows.
+fn add(a: i64, b: i64) -> i32 = i32::wrap(a + b)
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 4, 43
+
+# expected:
+check this is i64, which narrows into i32, and a narrowing is written

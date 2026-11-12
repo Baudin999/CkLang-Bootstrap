@@ -2,6 +2,7 @@ using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
@@ -303,9 +304,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// The leaf <paramref name="leaf"/> that <paramref name="site"/>, an operator application or a call of a Floor leaf, reaches, its left operand <paramref name="left"/> when the
     /// caller already holds it.
     /// </summary>
-    private Translated Applied(HirExpression site, (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
+    private Translated Applied(HirExpression site, ResolvedLeaf leaf, MirOperand? left)
     {
-        var (operation, integer, arguments) = leaf;
+        var (operation, integer, arguments, spelling) = leaf;
         var operands = Operands(arguments, left);
         if (integer is not { } at)
         {
@@ -314,15 +315,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         if (FloorOperations.Divides(operation))
         {
-            _frame.CheckDivisor(operands[1], at, arguments[1].Span.Id);
+            _frame.CheckDivisor(operands[1], at, arguments[1].Span.Id, spelling);
         }
         else if (FloorOperations.Shifts(operation))
         {
-            _frame.CheckAmount(operands[1], at, arguments[1].Span.Id);
+            _frame.CheckAmount(operands[1], at, arguments[1].Span.Id, spelling);
         }
 
         return new Translated.Assigned(new MirLeaf(operation, at.Format, operands, null),
-            FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, site.Span) : null);
+            FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, site.Span, spelling) : null);
     }
 
     /// <summary>
@@ -330,13 +331,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// leaf, which works at its operands' float type, and its arguments in order; null when it calls an impl
     /// method.
     /// </summary>
-    private (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments)? Leaf(HirApply apply) =>
+    private ResolvedLeaf? Leaf(HirApply apply) =>
         _state.Operator(apply) is { } resolved ? Leaf(resolved, apply.Operator.Text) : null;
 
     /// <summary>The leaf <paramref name="resolved"/>, which <paramref name="word"/> reaches, as lowering takes it.</summary>
-    private static (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) Leaf(ResolvedOperator resolved, string word) =>
+    private static ResolvedLeaf Leaf(ResolvedOperator resolved, string word) =>
         (resolved.Integer is not null || resolved.At is FloatType) && resolved.Arguments.Count == resolved.Leaf.Arity
-            ? (resolved.Leaf.Operation, resolved.Integer, resolved.Arguments)
+            ? new(resolved.Leaf.Operation, resolved.Integer, resolved.Arguments, resolved.Spelling)
             : throw new InvalidOperationException(
                 $"compiler bug: `{word}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which the checker passed as no integer or float leaf of its arity");
 
@@ -368,14 +369,28 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and
-    /// answers its slots; `xs.pos()` answers its first empty slot.
+    /// answers its slots; `xs.pos()` answers its first empty slot. `T::wrap(e)` and `T::clamp(e)` are e, whose leaves
+    /// cut their own answers back.
     /// </summary>
-    public Translated VisitCall(HirCall call) => _state.Floor(call) is { } floor ? Applied(call, Leaf(floor, "Floor"), null) : _state.Listed(call) switch
+    public Translated VisitCall(HirCall call)
     {
-        { Method: ListMethod.Len, List: var list } => new Translated.Assigned(new MirUse(_stored.Lists.Slots(_stored.Lists.List(list)))),
-        { Method: ListMethod.Pos, List: var list } => new Translated.Assigned(_stored.Lists.Position(_stored.Lists.List(list))),
-        _ => _calls.Translate(call),
-    };
+        if (_state.Floor(call) is { } floor)
+        {
+            return Applied(call, Leaf(floor, "Floor"), null);
+        }
+
+        if (_state.Cuts(call))
+        {
+            return Visit(call.Arguments[0]);
+        }
+
+        return _state.Listed(call) switch
+        {
+            { Method: ListMethod.Len, List: var list } => new Translated.Assigned(new MirUse(_stored.Lists.Slots(_stored.Lists.List(list)))),
+            { Method: ListMethod.Pos, List: var list } => new Translated.Assigned(_stored.Lists.Position(_stored.Lists.List(list))),
+            _ => _calls.Translate(call),
+        };
+    }
 
     /// <summary>`r.a` loads the scalar field.</summary>
     public Translated VisitField(HirField field) => new Translated.Assigned(_stored.Records.Read(field));
@@ -423,7 +438,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     private MirCompare Test(HirExpression condition)
     {
-        if (condition is HirApply apply && Leaf(apply) is (var operation, _, var arguments) && FloorOperations.Compares(operation))
+        if (condition is HirApply apply && Leaf(apply) is (var operation, _, var arguments, _) && FloorOperations.Compares(operation))
         {
             var compared = Operands(arguments, null);
             return new MirCompare(operation, compared[0], compared[1], condition.Span.Id);
@@ -695,6 +710,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>The translation of <paramref name="expression"/>, every node it makes taking the expression's source id.</summary>
     private Translated Visit(HirExpression expression) => At(expression, () => expression.Accept(this));
+
+    /// <summary>
+    /// A leaf as lowering takes it: its operation, the integer type it lowers at, or null for a float leaf, which works at
+    /// its operands' float type, its arguments in order, and the named arithmetic function whose e it stands in, which
+    /// answers its claims, or null where they raise.
+    /// </summary>
+    private sealed record ResolvedLeaf(FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments, ArithmeticSpelling? Spelling);
 
     /// <summary>What <paramref name="translate"/> makes of <paramref name="node"/>, the node the translation works on, whose source id each MIR node it makes takes.</summary>
     private T At<T>(HirNode node, Func<T> translate) => _state.Sink.Within(node.Id, translate);

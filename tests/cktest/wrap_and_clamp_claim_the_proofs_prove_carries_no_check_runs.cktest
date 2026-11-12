@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "wrap_and_clamp_claim_the_proofs_prove_carries_no_check_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The proofs judge a claim inside `wrap` or `clamp` as they judge a plain one. Two u8 widened to i32 sum to 0 up to
+// 510, and multiply to 0 up to 65025, which i32 holds: each claim is proven, so its check is removed, no cut is built,
+// and each call answers the exact value.
+fn sum(a: u8, b: u8) -> i32 = i32::wrap(a::<i32> + b::<i32>)
+
+fn product(a: u8, b: u8) -> i32 = i32::clamp(a::<i32> * b::<i32>)
+
+fn main() -> Int {
+   let both: List<i32, 2> = [sum(200, 100), product(255, 255)];
+   0
+}
+
+# expected:
+check clean
+returns: 0
+flow sum 6:41 a::<i32> + b::<i32> fits -2147483648 to 2147483647  proven: the value lies in 0 to 510 by a holds 0 to 255 by its type; b holds 0 to 255 by its type
+flow product 8:46 a::<i32> * b::<i32> fits -2147483648 to 2147483647  proven: the value lies in 0 to 65025 by a holds 0 to 255 by its type; b holds 0 to 255 by its type
+frame fn main at return: both List<i32, 2> @0 (12) = bits @0 11, i32 @4 300, i32 @8 65025

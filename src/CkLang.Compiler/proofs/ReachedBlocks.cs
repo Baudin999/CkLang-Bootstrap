@@ -4,9 +4,9 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// A proven function cut to the blocks a path from its entry still reaches, renumbered in order. A block whose only way
-/// in was the failure of a claim the proofs proved, as the block that answers a claim of `T::checked(e)`, goes with
-/// the check, and so does the rest of the value path past a claim that always fails there, so the program carries no
-/// code that never runs.
+/// in was the failure of a claim the proofs proved, as the block that answers a claim of `T::checked(e)` or cuts one of
+/// `T::wrap(e)` back, goes with the check, and so does the rest of the value path past a claim that always fails there,
+/// so the program carries no code that never runs.
 /// </summary>
 public sealed class ReachedBlocks : IMirTerminatorVisitor<MirTerminator>
 {

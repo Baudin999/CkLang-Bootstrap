@@ -72,7 +72,7 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitOpenMethod(OpenMethodSymbol symbol) => null;
 
-    public Declared? VisitChecked(CheckedSymbol symbol) => null;
+    public Declared? VisitArithmetic(ArithmeticSymbol symbol) => null;
 
     public Declared? VisitUnresolved(UnresolvedSymbol symbol) => null;
 }

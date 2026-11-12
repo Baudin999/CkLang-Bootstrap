@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Hir.Checked;
@@ -14,8 +15,9 @@ public sealed record ResolvedOperator(FloorLeaf Leaf, CkType At, CkType Result, 
     public IntegerType? Integer => At as IntegerType ?? (At as BoolType)?.Integer ?? (At as CharType)?.Integer;
 
     /// <summary>
-    /// Whether its claims answer their failures as values, as each claim of e does in `T::checked(e)`: a fold over known
-    /// operands that has no answer at its type then has no known value, and is no refusal.
+    /// The named arithmetic function whose e it stands in, as `T::wrap(e)`, which answers the failures of the claims it
+    /// answers as values, as <see cref="ArithmeticSpellings.Answers"/> says; null where every claim raises. A fold over
+    /// known operands whose failure is answered has no known value, and is no refusal.
     /// </summary>
-    public bool Answered { get; init; }
+    public ArithmeticSpelling? Spelling { get; init; }
 }

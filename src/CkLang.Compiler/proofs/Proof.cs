@@ -17,8 +17,8 @@ public sealed record Proof(string Function, SourceId At, MirStatement Check, Kno
     public bool Open => Fact is null && Reached;
 
     /// <summary>
-    /// Whether a failure of the claim is answered as a value, as `T::checked(e)` answers each of e's, and raises
-    /// nothing.
+    /// Whether a failure of the claim is answered as a value, as `T::checked(e)` answers each of e's and `T::wrap(e)`
+    /// cuts an overflow of e back, and raises nothing.
     /// </summary>
     public bool Answered => MirExits.Answers(Check) is not null;
 
