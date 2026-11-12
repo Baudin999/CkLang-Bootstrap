@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Resolve;
 /// Resolves a path, each of its names, the way the place it stands in reads it: a value or a pattern names a variant
 /// through its data type, `Color::Red`; a record literal names a record, or a variant through its data type; a call
 /// names a variant through its data type first, then a trait's method, which the trait declares, then a type's named
-/// arithmetic, as `i32::checked`, then an effect's operation or a module's function. A path in a stdlib unit names a stdlib module, and a
-/// project file a project module or effect. A name of a path after one that is refused holds the same refusal.
+/// arithmetic, as `i32::checked`, then an effect's operation or a module's function. A path in a stdlib unit names a
+/// stdlib module, and a project file a project module or effect. A name of a path after one that is refused holds the
+/// same refusal.
 /// </summary>
 public sealed class PathNames(ResolverState state, TypeNames types, HirSide side)
 {

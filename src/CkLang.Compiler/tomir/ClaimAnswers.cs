@@ -57,19 +57,19 @@ public sealed class ClaimAnswers(Frame frame)
     public void Assign(MirLocal target, MirLeaf leaf, MirFits fits, ArithmeticSpelling? spelling)
     {
         var narrows = fits.Min != leaf.At.Min || fits.Max != leaf.At.Max;
-        if (narrows || !Answers(spelling, fits.Raises))
+        if (narrows || spelling is not { } named || !named.Answers(fits.Raises))
         {
             frame.Assign(target, leaf with { Fits = fits });
             return;
         }
 
-        if (spelling == ArithmeticSpelling.Checked)
+        if (named == ArithmeticSpelling.Checked)
         {
             frame.Assign(target, leaf with { Fits = fits with { Answers = Error(fits.Raises) } });
             return;
         }
 
-        Cut(target, leaf, fits, spelling == ArithmeticSpelling.Clamp);
+        Cut(target, leaf, fits, named);
     }
 
     private static bool Answers(ArithmeticSpelling? spelling, RaiseKind kind) => spelling is { } named && named.Answers(kind);
@@ -80,12 +80,12 @@ public sealed class ClaimAnswers(Frame frame)
 
     /// <summary>
     /// <paramref name="leaf"/> written into <paramref name="target"/>, its answer, past <paramref name="fits"/> at its
-    /// format, cut back: the leaf runs with its claim, and a failure goes on at a block of its own, which writes the
-    /// target the answer clamped when <paramref name="clamps"/> holds and wrapped else. Both go on at one block past the
-    /// leaf. The leaf reads each operand there again, so one that reads the target is held apart first: the machine may
-    /// write the target before the claim fails.
+    /// format, cut back as <paramref name="spelling"/>, `wrap` or `clamp`, says: the leaf runs with its claim, and a
+    /// failure goes on at a block of its own, whose cut writes the target and goes on at one block past the leaf, as
+    /// the leaf does. The cut reads each operand again, so one that reads the target is held apart first: the machine
+    /// may write the target before the claim fails.
     /// </summary>
-    private void Cut(MirLocal target, MirLeaf leaf, MirFits fits, bool clamps)
+    private void Cut(MirLocal target, MirLeaf leaf, MirFits fits, ArithmeticSpelling spelling)
     {
         var builder = frame.Builder;
         var apart = leaf with { Arguments = Apart(leaf.Arguments, target) };
@@ -94,17 +94,26 @@ public sealed class ClaimAnswers(Frame frame)
         var past = builder.NewBlock();
         builder.Seal(new MirGoto(past));
         builder.Start(cut);
-        if (clamps)
+        if (spelling == ArithmeticSpelling.Clamp)
         {
             Clamp(target, apart, fits, past);
         }
         else
         {
-            frame.Assign(target, apart with { Fits = null, Wraps = true });
+            Wrap(target, apart, past);
         }
 
-        builder.Seal(new MirGoto(past));
         builder.Start(past);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="target"/> the answer of <paramref name="leaf"/> wrapped into its format, then goes on at
+    /// <paramref name="past"/>.
+    /// </summary>
+    private void Wrap(MirLocal target, MirLeaf leaf, MirBlockId past)
+    {
+        frame.Assign(target, leaf with { Fits = null, Wraps = true });
+        frame.Builder.Seal(new MirGoto(past));
     }
 
     /// <summary>
@@ -131,8 +140,9 @@ public sealed class ClaimAnswers(Frame frame)
 
     /// <summary>
     /// Writes <paramref name="target"/> the least value of <paramref name="fits"/> when the answer of
-    /// <paramref name="leaf"/> passed it below, and the greatest when it passed above. Where the operands tell the side,
-    /// a branch on them chooses, and the side below goes on at <paramref name="past"/>.
+    /// <paramref name="leaf"/> passed it below, and the greatest when it passed above, then goes on at
+    /// <paramref name="past"/>. Where the operands tell the side, a branch on them chooses; where the facts decide the
+    /// branch, the proofs keep one side.
     /// </summary>
     private void Clamp(MirLocal target, MirLeaf leaf, MirFits fits, MirBlockId past)
     {
@@ -143,6 +153,7 @@ public sealed class ClaimAnswers(Frame frame)
         if (Below(leaf, target) is not { } below)
         {
             frame.Assign(target, OnlyBelow(leaf) ? least : greatest);
+            builder.Seal(new MirGoto(past));
             return;
         }
 
@@ -154,6 +165,7 @@ public sealed class ClaimAnswers(Frame frame)
         builder.Seal(new MirGoto(past));
         builder.Start(over);
         frame.Assign(target, greatest);
+        builder.Seal(new MirGoto(past));
     }
 
     /// <summary>

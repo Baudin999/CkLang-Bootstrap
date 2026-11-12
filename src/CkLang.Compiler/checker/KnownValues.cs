@@ -168,14 +168,29 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         if (answer is null)
         {
             var raises = FloorOperations.Divides(leaf.Operation) ? RaiseKind.DivideByZero : RaiseKind.ShiftPastWidth;
-            return Refuses(resolved, raises) ? throw Refuse.At(sink, application.Span,
-                $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
-                "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise) : null;
+            if (!Refuses(resolved, raises))
+            {
+                return null;
+            }
+
+            var operands = string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)));
+            throw Refuse.At(sink, application.Span,
+                $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {operands}, which are known at compile time",
+                "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
+        }
+
+        if (answer >= type.Min && answer <= type.Max)
+        {
+            return (Int128)answer;
+        }
+
+        if (!Refuses(resolved, RaiseKind.IntegerOverflow))
+        {
+            return null;
         }
 
         var named = arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type) ? written : type;
-        return answer >= type.Min && answer <= type.Max ? (Int128)answer
-            : Refuses(resolved, RaiseKind.IntegerOverflow) ? throw DoesNotFit(answer.Value, named, application.Span, sink) : null;
+        throw DoesNotFit(answer.Value, named, application.Span, sink);
     }
 
     /// <summary>

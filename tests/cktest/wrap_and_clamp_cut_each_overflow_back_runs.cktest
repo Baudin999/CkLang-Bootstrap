@@ -1,0 +1,76 @@
+# page: /project.ck
+mod Project
+
+const name: String = "wrap_and_clamp_cut_each_overflow_back_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `T::wrap(e)` and `T::clamp(e)` answer a plain T: a claim of e's arithmetic that fails is cut back, and nothing warns
+// or crashes. `wrap` cuts the answer modulo 2^bits into T's range, as two's complement does; `clamp` cuts it to T's
+// least or greatest value, on the side it passed. The i32 sums and differences and the i8 products work below the
+// word, the i64 products and negations at it, and the u8 steps unsigned.
+fn wrap_add(a: i32, b: i32) -> i32 = i32::wrap(a + b)
+
+fn clamp_add(a: i32, b: i32) -> i32 = i32::clamp(a + b)
+
+fn wrap_sub(a: i32, b: i32) -> i32 = i32::wrap(a - b)
+
+fn clamp_sub(a: i32, b: i32) -> i32 = i32::clamp(a - b)
+
+fn wrap_mul(a: i8, b: i8) -> i8 = i8::wrap(a * b)
+
+fn clamp_mul(a: i8, b: i8) -> i8 = i8::clamp(a * b)
+
+fn wrap_wide(a: i64, b: i64) -> i64 = i64::wrap(a * b)
+
+fn clamp_wide(a: i64, b: i64) -> i64 = i64::clamp(a * b)
+
+fn wrap_neg(a: i64) -> i64 = i64::wrap(-a)
+
+fn clamp_neg(a: i64) -> i64 = i64::clamp(-a)
+
+fn wrap_less(a: u8, b: u8) -> u8 = u8::wrap(a - b)
+
+fn clamp_less(a: u8, b: u8) -> u8 = u8::clamp(a - b)
+
+fn wrap_more(a: u8, b: u8) -> u8 = u8::wrap(a + b)
+
+fn clamp_more(a: u8, b: u8) -> u8 = u8::clamp(a + b)
+
+fn main() -> Int {
+   let sums: List<i32, 6> = [wrap_add(2147483647, 1), wrap_add(-2147483648, -1), wrap_add(2, 3),
+      clamp_add(2147483647, 1), clamp_add(-2147483648, -1), clamp_add(2, 3)];
+   let differences: List<i32, 6> = [wrap_sub(2147483647, -1), wrap_sub(-2147483648, 1), wrap_sub(7, 10),
+      clamp_sub(2147483647, -1), clamp_sub(-2147483648, 1), clamp_sub(7, 10)];
+   let products: List<i8, 6> = [wrap_mul(16, 8), wrap_mul(16, -9), wrap_mul(3, -4), clamp_mul(16, 8), clamp_mul(16, -9), clamp_mul(3, -4)];
+   let wides: List<i64, 6> = [wrap_wide(4611686018427387904, 2), wrap_wide(4611686018427387904, -3), wrap_wide(-5, 6),
+      clamp_wide(4611686018427387904, 2), clamp_wide(4611686018427387904, -3), clamp_wide(-5, 6)];
+   let negations: List<i64, 4> = [wrap_neg(-9223372036854775807 - 1), wrap_neg(5), clamp_neg(-9223372036854775807 - 1), clamp_neg(5)];
+   let bytes: List<u8, 4> = [wrap_less(3, 5), wrap_more(200, 100), clamp_less(3, 5), clamp_more(200, 100)];
+   0
+}
+
+# expected:
+check clean
+returns: 0
+// Each list lies in main's frame in source order at its alignment: a byte of occupancy bits, then its slots from the
+// first offset their alignment allows. Each holds the wrapped answers first, then the clamped ones.
+//
+// 2^31 - 1 + 1 is 2^31, past i32 above: it wraps to -2^31 and clamps to 2^31 - 1. -2^31 - 1 passes it below: it wraps
+// to 2^31 - 1 and clamps to -2^31. The differences 2^31 - 1 - -1 and -2^31 - 1 cut the same way; 2 + 3 and 7 - 10 fit.
+frame fn main at return: sums List<i32, 6> @0 (28) = bits @0 111111, i32 @4 -2147483648, i32 @8 2147483647, i32 @12 5, i32 @16 2147483647, i32 @20 -2147483648, i32 @24 5
+frame fn main at return: differences List<i32, 6> @28 (28) = bits @0 111111, i32 @4 -2147483648, i32 @8 2147483647, i32 @12 -3, i32 @16 2147483647, i32 @20 -2147483648, i32 @24 -3
+// 16 * 8 is 128, past i8's 127: it wraps to 128 - 256, -128, and clamps to 127. 16 * -9 is -144, past its -128: it
+// wraps to -144 + 256, 112, and clamps to -128.
+frame fn main at return: products List<i8, 6> @56 (7) = bits @0 111111, i8 @1 -128, i8 @2 112, i8 @3 -12, i8 @4 127, i8 @5 -128, i8 @6 -12
+// 2^62 * 2 is 2^63, past i64's 2^63 - 1: it wraps to -2^63 and clamps to 2^63 - 1. 2^62 * -3 is -3 * 2^62, below its
+// -2^63: it wraps to 2^64 - 3 * 2^62, 2^62, and clamps to -2^63.
+frame fn main at return: wides List<i64, 6> @64 (56) = bits @0 111111, i64 @8 -9223372036854775808, i64 @16 4611686018427387904, i64 @24 -30, i64 @32 9223372036854775807, i64 @40 -9223372036854775808, i64 @48 -30
+// The negation of -2^63 is 2^63, past 2^63 - 1: it wraps back to -2^63 and clamps to 2^63 - 1. A signed negation
+// passes its type above alone, and an unsigned type holds no negation.
+frame fn main at return: negations List<i64, 4> @120 (40) = bits @0 1111, i64 @8 -9223372036854775808, i64 @16 -5, i64 @24 9223372036854775807, i64 @32 -5
+// 3 - 5 is -2, below u8's 0: it wraps to 254 and clamps to 0. 200 + 100 is 300, past its 255: it wraps to 44 and
+// clamps to 255.
+frame fn main at return: bytes List<u8, 4> @160 (5) = bits @0 1111, u8 @1 254, u8 @2 44, u8 @3 0, u8 @4 255

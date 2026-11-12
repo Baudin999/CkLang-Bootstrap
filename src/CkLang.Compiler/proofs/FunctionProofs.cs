@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Proofs;
 /// <see cref="Starts"/> finds them. Then each check is held to the facts before it, a proven one is removed, and one
 /// that is not stays: a proven check statement goes whole, and a leaf whose check is proven stays without it. A block no
 /// edge reaches is held to what holds everywhere, what each local's type holds. A claim answered as a value that the
-/// facts show fails whenever it is reached ends its block with a jump to its answer. Then the blocks no path from the
-/// entry reaches any more go, as <see cref="ReachedBlocks"/> says, and the proofs of their checks with them. The function is first held to
+/// facts show fails whenever it is reached ends its block with a jump to its answer, and a branch whose one edge the
+/// facts show is never taken becomes a jump along the other. Then the blocks no path from the entry reaches any more go,
+/// as <see cref="ReachedBlocks"/> says, and the proofs of their checks with them. The function is first held to
 /// <see cref="Addressing"/>, and every write and argument to the types of the locals it reaches, the rules every fact
 /// rests on.
 /// </summary>
@@ -98,7 +99,37 @@ public static class FunctionProofs
             returns = facts.Of(value).Range;
         }
 
-        return new(block with { Statements = kept }, proofs, calls, returns);
+        var terminator = block.Terminator;
+        if (start is not null)
+        {
+            terminator = Decided(terminator, facts);
+        }
+
+        return new(block with { Statements = kept, Terminator = terminator }, proofs, calls, returns);
+    }
+
+    /// <summary>
+    /// <paramref name="terminator"/>, a branch whose one edge the facts at its end, <paramref name="facts"/>, show is
+    /// never taken made a jump along the other, as the test of a clamp's side its operands decide; any other as it is.
+    /// </summary>
+    private static MirTerminator Decided(MirTerminator terminator, Facts facts)
+    {
+        if (terminator is not MirBranch branch)
+        {
+            return terminator;
+        }
+
+        if (Edges.Taken(facts, branch.Test, holds: true) is null)
+        {
+            return new MirGoto(branch.Else) { Source = branch.Source };
+        }
+
+        if (Edges.Taken(facts, branch.Test, holds: false) is null)
+        {
+            return new MirGoto(branch.Then) { Source = branch.Source };
+        }
+
+        return branch;
     }
 
     /// <summary>A block proven: its checks as they run, the proof of each claim, its call's callee and what it takes, and the range it returns.</summary>

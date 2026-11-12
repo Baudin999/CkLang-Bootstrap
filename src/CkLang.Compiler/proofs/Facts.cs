@@ -149,13 +149,14 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// <summary>
     /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, for its reasons;
     /// false when that leaves it no value, so the point cannot be reached, and the local is known by none. A constant or
-    /// a load is left as it is.
+    /// a load is left as it is, and is false when none of the values it may be lies inside the bound, as a test that 1
+    /// is below 0.
     /// </summary>
     public bool Narrow(MirOperand operand, Known bound)
     {
         if (operand is not MirRead read)
         {
-            return true;
+            return !Of(operand).Range.Meet(bound.Range).Empty;
         }
 
         var narrowed = Of(read.Local).Meet(bound);
