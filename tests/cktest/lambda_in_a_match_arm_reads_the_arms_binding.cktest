@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_in_a_match_arm_reads_the_arms_binding";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn pick(o: Option<Int>) -> Int = match o { | Some(x) => apply(n => n + x, 3) | None => apply(n => n * 2, 1) }
+
+fn main() -> Int {
+   let o: Option<Int> = Some(3);
+   let inner: Int = apply(n => match o { | Some(v) => apply(m => m + v, n) | None => 0 }, 2);
+   (pick(o) + pick(None)) + inner
+}
+
+# warnings
+E0795: 5, 68
+E0795: 5, 99
+E0795: 9, 66
+E0795: 10, 4
+E0795: 10, 5
+
+# expected:
+// A lambda written in an arm reads the arm's binding: pick's first lambda reads x, and main's second, written in an
+// arm of main's first lambda, reads v, the binding of that lambda's arm. Each lambda takes an instance of apply:
+// pick(Some(3)) is 3 + 3, pick(None) 1 * 2, and inner 2 + 3. 6 + 2 + 5 is 13.
+//
+// main's first lambda names its parameter n and its binding v, which its inner lambda captures. o, an Option<Int>,
+// lies at the base of main's frame: its tag in a byte, Some the first variant, 0, and its Int from byte 8.
+check clean
+memory fn apply<pick.lambda1>  size 0  align 1   apply<pick.lambda1>_n Int in register
+memory fn apply<pick.lambda2>  size 0  align 1   apply<pick.lambda2>_n Int in register
+memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in register, main.lambda1_v Int in register
+memory fn apply<main.lambda2>  size 0  align 1   apply<main.lambda2>_n Int in register
+memory fn main.lambda2  size 0  align 1   main.lambda2_m Int in register
+frame fn main at return: o Option<Int> @0 (16) = u8 @0 0, i64 @8 3
+returns: 13

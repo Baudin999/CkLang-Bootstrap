@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_floats_past_the_registers";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn nine(f: Fn(f64, f64, f64, f64, f64, f64, f64, f64, f64) -> f64, x: f64) -> f64 = f(x, x, x, x, x, x, x, x, x)
+
+fn apply(f: Fn(f64) -> f64, x: f64) -> f64 = f(x)
+
+fn main() -> Int {
+   let a: f64 = 1.0;
+   let b: f64 = 2.0;
+   let c: f64 = 3.0;
+   let d: f64 = 4.0;
+   let e: f64 = 5.0;
+   let g: f64 = 6.0;
+   let h: f64 = 7.0;
+   let i: f64 = 8.0;
+   let j: f64 = 9.0;
+   let one: f64 = 1.0;
+   let r: f64 = apply(v => (((v + a) + (b + c)) + ((d + e) + (g + h))) + (i + j), 0.5);
+   let s: f64 = nine((p, q, t, u, w, x, y, z, last) => (((p + q) + (t + u)) + ((w + x) + (y + z))) + (last * j), one);
+   if r == 45.5 { if s == 17.0 { 1 } else { 3 } } else { 2 }
+}
+
+# expected:
+// The calling convention passes the first eight f64 words in the eight float registers and the rest on the stack.
+// The first lambda takes v and its nine captures, a to j: ten words, so apply passes the last two on the stack, in
+// its outgoing area, two words at the base of its frame. The second takes nine parameters and its one capture, j: the
+// ninth parameter, last, and j lie on the stack, last first. Each word lies in its place: 0.5 + 45 is 45.5, and eight
+// ones and 1 * 9 make 17.
+check clean
+memory outgoing @0 (16), apply<main.lambda1>_x f64 in register
+memory main.lambda2_last f64 incoming @0, incoming @8
+returns: 1

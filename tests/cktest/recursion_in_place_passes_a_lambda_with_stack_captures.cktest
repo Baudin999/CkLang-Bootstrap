@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_in_place_passes_a_lambda_with_stack_captures";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<5> go(f: Fn(Int) -> Int, n: Int, acc: Int) -> Int = if n == 0 { acc } else { go(f, n - 1, f(acc)) }
+
+fn main() -> Int {
+   let a: Int = 1;
+   let b: Int = 1;
+   let c: Int = 1;
+   let d: Int = 1;
+   let e: Int = 1;
+   let g: Int = 1;
+   let h: Int = 1;
+   go(m => m + (((a + b) + (c + d)) + ((e + g) + h)), 3, 0)
+}
+
+# warnings
+E0795: 3, 91
+E0795: 13, 12
+E0795: 13, 17
+E0795: 13, 18
+E0795: 13, 19
+E0795: 13, 29
+E0795: 13, 40
+E0795: 13, 41
+
+# expected:
+// go replaces its self-call in place and passes f on as it is, so the lambda's seven captures stay where they arrived
+// at each round. go takes nine words: n, acc, then the seven captures, a to h; the registers carry n, acc, a, b, c and
+// d, and e, g and h lie on the stack, in main's outgoing area, three words at the base of its frame. The lambda takes
+// eight: m and the same seven, g and h on the stack, in go's outgoing area, two words at the base of its frame. Each
+// round adds 7: 0, 7, 14, 21.
+check clean
+memory outgoing @0 (24), main_a Int in register
+memory outgoing @0 (16), go<main.lambda1>_n Int in register, go<main.lambda1>_acc Int in register,
+memory incoming @0, incoming @8, incoming @16
+memory main.lambda1_m Int in register,
+returns: 21

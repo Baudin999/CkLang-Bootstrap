@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_without_parameters_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn call(f: Fn() -> Int) -> Int = f()
+
+fn main() -> Int {
+   let seven: Int = 7;
+   call(() => seven)
+}
+
+# expected:
+// A lambda of no parameters takes the slot `Fn() -> Int`, and its one capture, seven, is all it is passed.
+//
+// call names the capture it passes on and the answer; the lambda names the capture alone; main names seven and the
+// answer. Every word lives in a register, so each frame is size 0. On the stack a function takes its frame, the 8-byte
+// return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main
+// 0 + 8 + 2 * 8, call 0 + 8 + 2 * 8, the lambda 0 + 8 + 1 * 8. 8 + 24 + 24 + 16 + 23 is 95, with the entry's 8 and a
+// raise's 23. The run takes that chain and raises nothing: 95 - 23 is 72.
+check clean
+memory fn call<main.lambda1>  size 0  align 1
+memory fn main.lambda1  size 0  align 1
+memory stack     95 B   entry 8, fn main 24, fn call<main.lambda1> 24, fn main.lambda1 16, raise 23
+returns: 7
+touches: 72 B

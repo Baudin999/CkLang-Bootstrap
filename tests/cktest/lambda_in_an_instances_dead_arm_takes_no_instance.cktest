@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_in_an_instances_dead_arm_takes_no_instance";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn at<T>(t: T, k: Int) where T is i32 or i64 -> Int {
+  match t {
+    | i32 => apply(n => n + k, 1)
+    | i64 => apply(n => n * k, 2)
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 1;
+  let first: Int = at(a, 4);
+  first + 2
+}
+
+# warnings
+E0795: 7, 25
+E0795: 15, 3
+
+# expected:
+// At T = i32 the i64 arm is dead: it is type-checked and lowers to nothing, so its lambda takes no instance and its
+// call of apply is no call site, and its product warns of nothing. The live arm answers 1 + 4, and main adds 2: 7.
+//
+// at names t, k and the answer of the live call. On the stack a function takes its frame, the 8-byte return address
+// its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 3 * 8,
+// for a, first and the sum; at 0 + 8 + 3 * 8; apply 0 + 8 + 3 * 8, for n, the k that arrives with the lambda and the
+// answer; the lambda 0 + 8 + 3 * 8, for n, k and the sum. 8 + 32 + 32 + 32 + 32 + 23 is 159, with the entry's 8 and a
+// raise's 23.
+check clean
+memory fn at<i32>  size 0  align 1   at<i32>_t i32 in register, at<i32>_k Int in register
+memory fn at<i32>.lambda1  size 0  align 1   at<i32>.lambda1_n Int in register
+memory stack     159 B   entry 8, fn main 32, fn at<i32> 32, fn apply<at<i32>.lambda1> 32, fn at<i32>.lambda1 32, raise 23
+returns: 7

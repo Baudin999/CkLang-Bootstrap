@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_runs_at_each_type_of_a_generic_callee";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record P { x: Int, y: Int }
+
+fn apply<T>(f: Fn(T) -> T, x: T) -> T = f(x)
+
+fn twice<T>(f: Fn(T) -> T, x: T) -> T = apply(y => f(f(y)), x)
+
+fn main() -> Int {
+   let k: Int = 2;
+   let half: f64 = 0.5;
+   let one: f64 = 1.0;
+   let a: Int = apply(n => n * k, 5);
+   let b: f64 = twice(v => v + half, one);
+   let p: P = apply(q => P { x: q.y, y: q.x + k }, P { x: 1, y: 30 });
+   if b == 2.0 { (a + p.x) + p.y } else { 0 }
+}
+
+# warnings
+E0795: 13, 28
+E0795: 15, 41
+E0795: 16, 18
+E0795: 16, 19
+
+# expected:
+// A generic callee takes one instance for each type and each lambda a call passes it: apply at i64 with main's first
+// lambda, at P with its third, and at f64 with the lambda twice writes, which reads twice's f, main's second lambda.
+// Each lambda's parameter takes its type from the slot `Fn(T) -> T` at its instance: n an i64, v and y an f64, q a
+// P, which arrives by its address. 5 * 2 is 10; 1.0 + 0.5 + 0.5 is 2.0; q swaps 1 and 30 and adds k: P { x: 30, y: 3 }.
+// 10 + 30 + 3 is 43.
+//
+// p, a record, is the one local of main stored in bytes, so it lies at the base of main's frame: x at 0, y at 8.
+check clean
+memory fn apply<i64, main.lambda1>  size 0  align 1   apply<i64, main.lambda1>_x i64 in register
+memory fn twice<f64, main.lambda2>  size 0  align 1   twice<f64, main.lambda2>_x f64 in register
+memory fn apply<f64, twice<f64, main.lambda2>.lambda1>  size 0  align 1   apply<f64, twice<f64, main.lambda2>.lambda1>_x f64 in register
+memory fn twice<f64, main.lambda2>.lambda1  size 0  align 1   twice<f64, main.lambda2>.lambda1_y f64 in register
+memory fn apply<P, main.lambda3>  size 0  align 1   apply<P, main.lambda3>_x address in register
+memory fn main.lambda3  size 0  align 1   main.lambda3_q address in register
+frame fn main at return: p P @0 (16) = i64 @0 30, i64 @8 3
+returns: 43

@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_that_divides_by_zero_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn main() -> Int {
+   let xs: List<Int, 2> = [1, 0];
+   let z: Int = match xs[1] { | Some(v) => v | None => 1 };
+   apply(n => n / z, 4)
+}
+
+# warnings
+E0795: 8, 15
+E0796: 8, 19
+
+# expected:
+// The lambda divides by z, which it reads where it lies in main, a value read from a list slot that the proofs do
+// not know; it is 0, so the division raises inside the lambda, called from apply, and the program never returns from
+// main.
+check clean
+memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
+crashes: 101
