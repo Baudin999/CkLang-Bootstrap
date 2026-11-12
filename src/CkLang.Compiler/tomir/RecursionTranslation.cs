@@ -172,6 +172,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         return _counts;
     }
 
+    /// <summary>The recursion the instance <paramref name="state"/> reads counts the levels of, as <see cref="Recursion"/> says.</summary>
     private static MirRecursion? Counted(FunctionState state)
     {
         if (state.Levels(state.Instance) is { } levels)

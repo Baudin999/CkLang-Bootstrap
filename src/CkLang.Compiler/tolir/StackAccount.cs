@@ -2,6 +2,7 @@ using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Mir;
 using System.Globalization;
+using System.Numerics;
 
 namespace CkLang.Compiler.ToLir;
 
@@ -20,26 +21,23 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public static class StackAccount
 {
-    /// <summary>More frames than a 64-bit address space holds, the count a product of bounds is held at; any one `rec&lt;N&gt;` bounds fewer.</summary>
-    private static readonly Int128 MostFrames = Int128.One << 64;
-
     private const string Help = "The program commits its whole stack before main runs: every frame its deepest call chain can stack. A smaller N of `rec<N>` stacks fewer frames.";
 
     /// <summary>
-    /// The stack of <paramref name="program"/>, whose function i lowered to <paramref name="functions"/>[i]; a stack the
-    /// target cannot reserve is refused into <paramref name="sink"/>.
+    /// The stack of <paramref name="program"/>, whose function i lowered to <paramref name="functions"/>[i]; a stack
+    /// the target cannot reserve is refused into <paramref name="sink"/>.
     /// </summary>
     public static IrStack Of(MirProgram program, IReadOnlyList<IrFunction> functions, ErrorSink sink)
     {
         List<int> indexes = [.. Enumerable.Range(0, program.Functions.Count)];
         var callees = indexes.Select(index => Callees(program.Functions[index])).ToList();
-        var frames = new Int128[functions.Count];
-        var taken = new Int128[functions.Count];
+        var frames = new BigInteger[functions.Count];
+        var taken = new BigInteger[functions.Count];
         var below = new Chain[functions.Count];
         foreach (var cycle in Cycles.Of(indexes, index => callees[index]))
         {
-            Count(program.Functions, cycle, index => callees[index], 1, frames);
-            Int128 bytes = 0;
+            Count(program.Functions, cycle, index => callees[index], BigInteger.One, frames);
+            BigInteger bytes = 0;
             foreach (var index in cycle)
             {
                 taken[index] = frames[index] * functions[index].Frame.StackBytes;
@@ -68,15 +66,15 @@ public static class StackAccount
     }
 
     /// <summary>
-    /// Writes into <paramref name="frames"/> how many frames of each function of <paramref name="cycle"/> one chain holds
-    /// at once, where <paramref name="next"/> answers the callees of each function inside the graph the cycle is a
-    /// strongly connected part of, and the chain enters the cycle <paramref name="entered"/> times at once. A function
-    /// on no cycle takes one frame each time. Of a cycle, each function of its heads that bounds itself takes N frames
-    /// each time, and the functions left take, each time, the levels of every head that reaches them by a path through
-    /// them alone: they form cycles of their own, counted the same way.
+    /// Writes into <paramref name="frames"/> how many frames of each function of <paramref name="cycle"/> one chain
+    /// holds at once, where <paramref name="next"/> answers the callees of each function inside the graph the cycle is
+    /// a strongly connected part of, and the chain enters the cycle <paramref name="entered"/> times at once. A
+    /// function on no cycle takes one frame each time. Of a cycle, each function of its heads that bounds itself takes
+    /// N frames each time, and the functions left take, each time, the levels of every head that reaches them by a path
+    /// through them alone: they form cycles of their own, counted the same way.
     /// </summary>
-    private static void Count(IReadOnlyList<MirFunction> functions, IReadOnlyList<int> cycle, Func<int, IEnumerable<int>> next, Int128 entered,
-        Int128[] frames)
+    private static void Count(IReadOnlyList<MirFunction> functions, IReadOnlyList<int> cycle, Func<int, IEnumerable<int>> next, BigInteger entered,
+        BigInteger[] frames)
     {
         if (cycle.Count == 1 && !next(cycle[0]).Contains(cycle[0]))
         {
@@ -85,31 +83,35 @@ public static class StackAccount
         }
 
         var heads = Heads(functions, cycle, next);
-        foreach (var head in heads)
+        foreach (var (head, levels) in heads)
         {
-            frames[head] = Times(entered, Levels(functions[head]));
+            frames[head] = entered * levels;
         }
 
-        var rest = cycle.Except(heads).ToHashSet();
+        var rest = cycle.Where(index => !heads.ContainsKey(index)).ToHashSet();
         IEnumerable<int> Within(int index) => next(index).Where(rest.Contains);
         foreach (var inner in Cycles.Of([.. cycle.Where(rest.Contains)], Within))
         {
-            Int128 levels = 0;
-            foreach (var head in heads.Where(head => Reaches(Within(head), inner[0], Within)))
+            BigInteger reached = 0;
+            foreach (var (head, levels) in heads)
             {
-                levels += Levels(functions[head]);
+                if (Reaches(Within(head), inner[0], Within))
+                {
+                    reached += levels;
+                }
             }
 
-            Count(functions, inner, Within, Times(entered, levels), frames);
+            Count(functions, inner, Within, entered * reached, frames);
         }
     }
 
     /// <summary>
-    /// The functions of the heads of <paramref name="cycle"/>: every function that bounds itself, of each recursion no
-    /// call inside the cycle starts afresh, a call to a function that bounds itself from one that holds none of its
-    /// counts. A call to a lambda starts nothing: the counts it carries came with its closure.
+    /// The functions of the heads of <paramref name="cycle"/>, each with the N of its `rec&lt;N&gt;`: every function
+    /// that bounds itself, of each recursion no call inside the cycle starts afresh, a call to a function that bounds
+    /// itself from one that holds none of its counts. A call to a lambda starts nothing: the counts it carries came
+    /// with its closure.
     /// </summary>
-    private static List<int> Heads(IReadOnlyList<MirFunction> functions, IReadOnlyList<int> cycle, Func<int, IEnumerable<int>> next)
+    private static Dictionary<int, long> Heads(IReadOnlyList<MirFunction> functions, IReadOnlyList<int> cycle, Func<int, IEnumerable<int>> next)
     {
         var started = new HashSet<SourceId>();
         foreach (var caller in cycle)
@@ -130,12 +132,12 @@ public static class StackAccount
             }
         }
 
-        var heads = new List<int>();
+        var heads = new Dictionary<int, long>();
         foreach (var index in cycle)
         {
-            if (functions[index].Recursion is { Levels: not null } recursion && !started.Contains(recursion.Cycle))
+            if (functions[index].Recursion is { Levels: { } levels } recursion && !started.Contains(recursion.Cycle))
             {
-                heads.Add(index);
+                heads[index] = levels;
             }
         }
 
@@ -148,7 +150,10 @@ public static class StackAccount
         return heads;
     }
 
-    /// <summary>Whether a path from one of <paramref name="starts"/> reaches <paramref name="target"/> through the functions <paramref name="within"/> walks alone.</summary>
+    /// <summary>
+    /// Whether a path from one of <paramref name="starts"/> reaches <paramref name="target"/> through the functions
+    /// <paramref name="within"/> walks alone.
+    /// </summary>
     private static bool Reaches(IEnumerable<int> starts, int target, Func<int, IEnumerable<int>> within)
     {
         var seen = new HashSet<int>();
@@ -175,21 +180,6 @@ public static class StackAccount
     }
 
     /// <summary>
-    /// <paramref name="left"/> times <paramref name="right"/>, two counts of frames, each at least 1, held at
-    /// <see cref="MostFrames"/>: a product past it is past the target, and a count held there keeps every count of bytes
-    /// inside an Int128.
-    /// </summary>
-    private static Int128 Times(Int128 left, Int128 right)
-    {
-        if (right > MostFrames / left)
-        {
-            return MostFrames;
-        }
-
-        return left * right;
-    }
-
-    /// <summary>
     /// Of the functions <paramref name="cycle"/> calls outside it, the one whose chain takes the most bytes, as
     /// <paramref name="below"/> holds them, every function a cycle calls counted before it; none when it calls none.
     /// </summary>
@@ -211,9 +201,9 @@ public static class StackAccount
     private static List<int> Callees(MirFunction function) =>
         [.. function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct()];
 
-    /// <summary>The N of the `rec&lt;N&gt;` of <paramref name="function"/>, a head of a cycle, which bounds itself.</summary>
-    private static long Levels(MirFunction function) => function.Recursion!.Levels!.Value;
-
-    /// <summary>A chain of calls down from its first function: the bytes it takes on the stack, and its functions, each function of a cycle once.</summary>
-    private sealed record Chain(Int128 Bytes, IReadOnlyList<int> Functions);
+    /// <summary>
+    /// A chain of calls down from its first function: the bytes it takes on the stack, and its functions, each function
+    /// of a cycle once.
+    /// </summary>
+    private sealed record Chain(BigInteger Bytes, IReadOnlyList<int> Functions);
 }

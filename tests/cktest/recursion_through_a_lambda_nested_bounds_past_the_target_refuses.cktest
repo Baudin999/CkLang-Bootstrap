@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_through_a_lambda_nested_past_the_target";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<9223372036854775807> apply(f: Fn(Int) -> Int, k: Int, n: Int) -> Int = if k == 0 { f(n) } else { apply(f, k - 1, n) + 1 }
+
+fn rec<9223372036854775807> outer(n: Int) -> Int = if n == 0 { 0 } else { apply(m => outer(m), 2, n - 1) }
+
+fn main() -> Int = outer(3)
+
+# warnings
+E0795: 3, 105
+E0795: 3, 114
+E0795: 5, 99
+
+# expected:
+// The program of recursion_through_a_lambda_multiplies_a_bound_on_its_path with both bounds the largest Int, N =
+// 9223372036854775807, and the same frames: main 16, outer 40, apply<outer.lambda1> 72 and the lambda 40. Each of
+// outer's N levels stacks one frame of every function on its path, and apply's rec<N> on that path multiplies:
+// apply takes N * N frames, 85070591730234615847396907784232501249, past the 128-bit word, and exactly all the same.
+// 8 + 16 + 40 * N + 72 * N * N + 40 * N + 23 is 6125082604576892341750447123413122154535, with the entry's 8 and a
+// raise's 23.
+//
+// No x86-64 Linux process can map more than its 2^47 bytes of user address space, 140737488355328, so the build
+// refuses the stack, at apply, whose frames take the most of it.
+check Main.ck:3:1: error[E0907]: the stack needs 6125082604576892341750447123413122154535 bytes, past the 140737488355328 bytes of the x86-64 Linux user address space, so no machine can reserve it: `apply<outer.lambda1>` takes 85070591730234615847396907784232501249 frames of 72 bytes on its deepest call chain
+typecheck: E0907
