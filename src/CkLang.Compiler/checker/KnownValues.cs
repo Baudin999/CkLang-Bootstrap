@@ -140,8 +140,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at the
     /// application. An exact answer past the type the leaf works at raises too, and is refused by its exact value, the
     /// type named as its first operand's type is written, as `Int` for `i64`. In dead code neither is refused, and the
-    /// raise has no value; nor is one whose claims are answered as values, inside `T::checked(e)`, whose failure is
-    /// its value, the error side, at run time.
+    /// raise has no value; nor is one whose claims are answered as values, inside `T::checked(e)`: its failure is its
+    /// value, the error side, and the proofs, which know its operands too, send its path straight there.
     /// </summary>
     private Int128? Fold(HirApply application)
     {

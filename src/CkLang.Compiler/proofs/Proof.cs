@@ -23,6 +23,18 @@ public sealed record Proof(string Function, SourceId At, MirStatement Check, Kno
     public bool Answered => MirExits.Answers(Check) is not null;
 
     /// <summary>
+    /// What is known of the checked value that shows the claim fails whenever a path reaches it: values, none of which
+    /// lies in its bounds; null when it may hold.
+    /// </summary>
+    public Known? Refutes { get; init; }
+
+    /// <summary>
+    /// Whether the claim is answered and fails whenever it is reached, so the path past it is dead: its block goes on
+    /// at the block that answers it, and no check runs.
+    /// </summary>
+    public bool Fails => Answered && Refutes is not null;
+
+    /// <summary>
     /// The claim that a value a coercion narrows fits the narrower integer type, or null for any other claim. A value
     /// already held fits its own type, so a <see cref="MirCheckFits"/> that may overflow claims a narrowing; a leaf's own
     /// claim narrows when its bounds are not those of the format the leaf works at.

@@ -5,24 +5,47 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// Every word `ckc flow` prints, in one place, worded at print time from what the proofs know. A line is one claim a
-/// check makes: `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  proven: &lt;fact&gt;` when the proofs removed its check, and
-/// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  checked at run time` when it still runs. A fact cites only the reasons that
-/// bound the ends of the values it proves by. A compiler test pins one as `flow &lt;line&gt;`, as it pins a line of every
-/// verb.
+/// check makes: `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  proven: &lt;fact&gt;` when the proofs removed its check,
+/// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  checked at run time` when it still runs, and `&lt;fn&gt;
+/// &lt;line:col&gt; &lt;claim&gt;  fails, answered without a check: &lt;fact&gt;` when a claim `T::checked(e)` answers
+/// fails whenever it is reached, so its path goes straight to its answer. A fact cites only the reasons that bound the
+/// ends of the values it proves by. A compiler test pins one as `flow &lt;line&gt;`, as it pins a line of every verb.
 /// </summary>
 public static class ProofText
 {
     private const string Proven = "proven: ";
     private const string Checked = "checked at run time";
+    private const string Fails = "fails, answered without a check: ";
     private const string FactSeparator = "; ";
     private const string Temporary = "a temporary";
     private const string Count = "the count of ";
     private const string ValueOf = "the value of ";
     private const string ButZero = " but 0";
 
-    /// <summary>The line of <paramref name="proof"/>, the capacity of a list it claims of read from <paramref name="types"/>.</summary>
+    /// <summary>
+    /// The line of <paramref name="proof"/>, the capacity of a list it claims of read from <paramref name="types"/>.
+    /// </summary>
     public static string Line(Proof proof, TypeTable types, ErrorSink sink) =>
-        $"{proof.Function} {Place(proof.At, sink)} {Claim(proof.Check, types, sink)}  {(proof.Fact is { } fact ? Proven + Fact(proof.Check, fact, sink) : Checked)}";
+        $"{proof.Function} {Place(proof.At, sink)} {Claim(proof.Check, types, sink)}  {Outcome(proof, sink)}";
+
+    /// <summary>
+    /// What became of the check of <paramref name="proof"/>: proven and removed, failing whenever it runs and answered
+    /// without one, or run.
+    /// </summary>
+    private static string Outcome(Proof proof, ErrorSink sink)
+    {
+        if (proof.Fact is { } fact)
+        {
+            return Proven + Fact(proof.Check, fact, sink);
+        }
+
+        if (proof is { Fails: true, Refutes: { } refutes })
+        {
+            return Fails + Fact(proof.Check, refutes, sink);
+        }
+
+        return Checked;
+    }
 
     /// <summary>
     /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append 7 finds an empty slot inside 4`:
@@ -40,7 +63,10 @@ public static class ProofText
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
 
-    /// <summary>The fact that proves the claim of <paramref name="check"/>: what is known of the value it checks, and the reasons that bound it.</summary>
+    /// <summary>
+    /// The fact that proves the claim of <paramref name="check"/>: what is known of the value it checks, and the
+    /// reasons that bound it.
+    /// </summary>
     private static string Fact(MirStatement check, Known known, ErrorSink sink) => check switch
     {
         MirCheckBound { Slot.Index: MirConstant constant } => $"the index is the constant {constant.Value}",

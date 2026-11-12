@@ -47,11 +47,16 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
 
     /// <summary>
     /// The claim of <paramref name="check"/> at <paramref name="at"/> that a value <paramref name="known"/> lies in
-    /// <paramref name="bound"/>, proven or not. A value known by none is never reached: a check before it always
-    /// raises.
+    /// <paramref name="bound"/>, proven, refuted when no value it may hold lies there, or neither. A value known by
+    /// none is never reached: a check before it always raises.
     /// </summary>
-    private Proof Held(MirStatement check, SourceId at, Known known, Interval bound) =>
-        new(function, at, check, known.Range.Within(bound) ? known : null, Reached: !known.Range.Empty, known.Range);
+    private Proof Held(MirStatement check, SourceId at, Known known, Interval bound)
+    {
+        var reached = !known.Range.Empty;
+        var proven = known.Range.Within(bound) ? known : null;
+        var refuted = reached && known.Range.Meet(bound).Empty ? known : null;
+        return new(function, at, check, proven, reached, known.Range) { Refutes = refuted };
+    }
 
     /// <summary>What holds past a check of the claim at <paramref name="at"/> that runs: its bound.</summary>
     private static Known Passed(SourceId at, Interval bound) => Known.Of(bound, [new Reason.Passed(at)]);

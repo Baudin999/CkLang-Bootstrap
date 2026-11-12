@@ -144,7 +144,7 @@ public static class Verbs
         return 0;
     }
 
-    /// <summary>Prints one line per claim a check of the program makes, in each function's source order: proven, or checked at run time.</summary>
+    /// <summary>Prints one line per claim a check of the program makes, in each function's source order: proven, failing and answered without a check, or checked at run time.</summary>
     public static int? Flow(Func<CheckedProject?> load, TextWriter output)
     {
         if (load() is not { } project || Compilation.Flow(project) is not { } lines)

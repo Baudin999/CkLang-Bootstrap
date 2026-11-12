@@ -221,7 +221,8 @@ public sealed class Starts
     /// Block <paramref name="index"/> run from <paramref name="start"/>: the facts it hands each block it may go on to. A
     /// claim whose failure goes on at a block hands it what holds before the claim, the local a leaf assigns known only
     /// by its type, since the machine may write it before the check fails; a claim the facts prove, or one no path
-    /// reaches, never fails, so that edge is never taken.
+    /// reaches, never fails, so that edge is never taken. A claim the facts show fails whenever it is reached hands the
+    /// rest of its block nothing: that path is dead.
     /// </summary>
     private IReadOnlyList<(MirBlockId Block, Facts? Facts)> Run(int index, Facts start)
     {
@@ -243,6 +244,10 @@ public sealed class Starts
 
             var proof = statement.Accept(new StatementFacts(facts, _function.Name.Label));
             exits.Add((answers, proof is { Open: true } ? failed : null));
+            if (proof is { Fails: true })
+            {
+                return exits;
+            }
         }
 
         return [.. exits, .. _function.Blocks[index].Terminator.Accept(new TerminatorFacts(facts, _functions, _types))];

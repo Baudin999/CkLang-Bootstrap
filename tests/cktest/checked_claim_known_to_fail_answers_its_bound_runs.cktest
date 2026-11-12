@@ -7,13 +7,21 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Outside `checked`, a sum the compiler knows does not fit is refused. Inside, its failure is its value: 127 + 1 has no
-// i8, so `known` answers Overflow, and nothing is refused. Each round of a loop answers anew: 3000 * 1000000 has no
-// i32 in any of the four rounds, so each answers Overflow, which `take` counts as -1.
+// Outside `checked`, a sum the compiler knows does not fit is refused. Inside, a claim known to fail whenever it is
+// reached leaves one path that is code, its answer: 127 + 1 has no i8, so `known` answers Overflow, with no check and
+// nothing of the value path, and a divisor known to be 0 answers DivideByZero the same way.
 fn known() -> i8 or IntegerBound = i8::checked(127 + 1)
+
+fn zero(x: i32) -> i32 or IntegerBound = i32::checked(x / 0)
+
+// Left to right still holds: `a / b` may fail, so its check runs first, and only past it does the sum known to fail
+// decide. With b 0 that is DivideByZero, and with b 1 Overflow.
+fn after(a: i8, b: i8) -> i8 or IntegerBound = i8::checked(a / b + (127 + 1))
 
 fn take(r: i32 or IntegerBound) -> Int = match r { | v: i32 => v::<Int> | IntegerBound => -1 }
 
+// A claim that may fail at run time keeps its check in every round of a loop: 3000 * 1000000 has no i32, but the proofs
+// know only that m is an i32, so each of the four rounds checks it and answers Overflow, which `take` counts as -1.
 fn total(n: i32) -> Int {
    let mut sum: Int = 0;
    let ns: List<i32, 4> = [n, n, n, n];
@@ -23,20 +31,35 @@ fn total(n: i32) -> Int {
    sum
 }
 
+fn bound(e: IntegerBound) -> Int =
+   match e {
+   | Overflow => 1
+   | ShiftPastWidth => 2
+   | DivideByZero => 3
+   }
+
 fn main() -> Int {
    let a: Int = match i32::checked(2147483647 + 0) { | v: i32 => v::<Int> | IntegerBound => 0 };
-   let k: Int = match known() { | i8 => 1 | IntegerBound => 2 };
+   let k: Int = match known() { | i8 => 0 | e: IntegerBound => bound(e) };
+   let z: Int = match zero(5) { | i32 => 0 | e: IntegerBound => bound(e) };
+   let d: Int = match after(4, 0) { | i8 => 0 | e: IntegerBound => bound(e) };
+   let o: Int = match after(4, 1) { | i8 => 0 | e: IntegerBound => bound(e) };
    let t: Int = total(3000);
-   if (a == 2147483647 && k == 2) && t == -4 { 1 } else { 0 }
+   if (a == 2147483647 && (k == 1 && z == 3)) && ((d == 3 && o == 1) && t == -4) { 1 } else { 0 }
 }
 
 # warnings
-E0795: 14, 20
+E0795: 22, 20
 
 # expected:
 check clean
 returns: 1
-// A sum the compiler knows fits is proven as a plain one is; one it knows fails stays, and answers at run time.
-flow main 20:36 2147483647 + 0 fits -2147483648 to 2147483647  proven: the value is 2147483647
-flow known 6:48 127 + 1 fits -128 to 127  checked at run time
-flow total 14:44 m * 1000000 fits -2147483648 to 2147483647  checked at run time
+// A sum the compiler knows fits is proven as a plain one is. A claim it knows fails carries no check: its block jumps
+// to the answer. In `after`, the quotient's claims still run, and the sum fails past them.
+flow main 35:36 2147483647 + 0 fits -2147483648 to 2147483647  proven: the value is 2147483647
+flow known 6:48 127 + 1 fits -128 to 127  fails, answered without a check: the value is 128
+flow zero 8:59 0 is not 0  fails, answered without a check: the value is 0
+flow after 12:60 a / b fits -128 to 127  checked at run time
+flow after 12:64 b is not 0  checked at run time
+flow after 12:69 127 + 1 fits -128 to 127  fails, answered without a check: the value is 128
+flow total 22:44 m * 1000000 fits -2147483648 to 2147483647  checked at run time

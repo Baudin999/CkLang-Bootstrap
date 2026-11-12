@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// A proven function cut to the blocks a path from its entry still reaches, renumbered in order. A block whose only way
 /// in was the failure of a claim the proofs proved, as the block that answers a claim of `T::checked(e)`, goes with
-/// the check, so the program carries no code that never runs.
+/// the check, and so does the rest of the value path past a claim that always fails there, so the program carries no
+/// code that never runs.
 /// </summary>
 public sealed class ReachedBlocks : IMirTerminatorVisitor<MirTerminator>
 {
@@ -16,13 +17,10 @@ public sealed class ReachedBlocks : IMirTerminatorVisitor<MirTerminator>
         _numbers = numbers;
     }
 
-    /// <summary>
-    /// <paramref name="function"/> with only the blocks its entry reaches, each renumbered by its place among them.
-    /// </summary>
-    public static MirFunction Of(MirFunction function)
+    /// <summary>Whether a path from the entry of <paramref name="function"/> reaches each of its blocks, block i at i.</summary>
+    public static bool[] Reached(MirFunction function)
     {
-        var count = function.Blocks.Count;
-        var reached = new bool[count];
+        var reached = new bool[function.Blocks.Count];
         var pending = new Stack<int>([0]);
         while (pending.TryPop(out var index))
         {
@@ -38,6 +36,16 @@ public sealed class ReachedBlocks : IMirTerminatorVisitor<MirTerminator>
             }
         }
 
+        return reached;
+    }
+
+    /// <summary>
+    /// <paramref name="function"/> with only the blocks its entry reaches, each renumbered by its place among them.
+    /// </summary>
+    public static MirFunction Of(MirFunction function)
+    {
+        var count = function.Blocks.Count;
+        var reached = Reached(function);
         if (reached.All(each => each))
         {
             return function;

@@ -25,7 +25,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc flow <dir|file.cktest>
                                    one line per claim a run-time check makes, in each function's source
                                    order: `proven:` and the fact that proves it, so the check is removed,
-                                   or `checked at run time`
+                                   `checked at run time`, or, inside `T::checked`, `fails, answered
+                                   without a check:` and the fact that shows it always fails
           ckc hir <dir>            the HIR of a project, the one small language the checker reads,
                                    one line per module header and per item
           ckc roundtrip <file>...  parse each file and check the tree prints back to its exact bytes

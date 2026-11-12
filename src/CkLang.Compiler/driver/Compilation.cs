@@ -31,7 +31,7 @@ public static class Compilation
     public static bool Build(CheckedProject project, Toolchain toolchain, string output) =>
         EmitAssembly(project) is { } assembly && toolchain.Link(assembly, output, project.Sink) is not null;
 
-    /// <summary>The lines `ckc flow` prints: one per claim a check makes, proven or checked at run time.</summary>
+    /// <summary>The lines `ckc flow` prints: one per claim a check makes, proven, failing and answered without a check, or checked at run time.</summary>
     public static IReadOnlyList<string>? Flow(CheckedProject project) =>
         Prove(project) is { } proven ? [.. proven.Proofs.Select(proof => ProofText.Line(proof, proven.Program.Types, project.Sink))] : null;
 
