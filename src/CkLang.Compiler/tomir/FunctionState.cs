@@ -177,8 +177,25 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
         return Cycle(passed);
     }
 
-    /// <summary>Whether the checker replaced <paramref name="call"/>, a self-call, in place.</summary>
-    public bool InPlace(HirCall call) => program.Read(call.InPlace);
+    /// <summary>
+    /// Whether <paramref name="call"/>, a self-call, runs in place: the checker replaced it in place, and it runs this
+    /// very instance. A self-call that passes another function for a parameter of type `Fn` runs another instance, in a
+    /// frame of its own.
+    /// </summary>
+    public bool InPlace(HirCall call)
+    {
+        if (!program.Read(call.InPlace))
+        {
+            return false;
+        }
+
+        if (Site(call) is not { } site)
+        {
+            throw new InvalidOperationException("compiler bug: the checker replaced a call in place that is no call site");
+        }
+
+        return Callee(site).Identity.Equals(instance);
+    }
 
     /// <summary>The site the checker resolved for <paramref name="call"/> in this instance, or null where it read none.</summary>
     public CallSite? Site(HirCalling call) => program.Calls.Site(call, instance.Types);

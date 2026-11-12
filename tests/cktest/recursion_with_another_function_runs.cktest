@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_with_another_function_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> apply(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else { apply(m => m + 1, n - 1) }
+
+fn main() -> Int = apply(m => m + 2, 2)
+
+# warnings
+E0795: 3, 90
+E0795: 3, 97
+E0795: 5, 31
+
+# expected:
+// The self-call passes a lambda of its own for f, not the f it was passed, so it runs another instance of apply, one
+// level deeper, `apply<apply.lambda1>#2`: a lambda of apply is passed to it. That lambda reads nothing, so it is one
+// instance whichever instance of apply writes it, and the self-call of the second instance passes it the very lambda
+// it was passed: it runs that instance again, so it is replaced in place. The first instance's self-call runs another
+// instance and stacks a frame. apply(2) runs the first instance at n 2, the second at n 1, then a round in place at n
+// 0: three levels, one count across both instances, what rec<3> allows. f is then `m => m + 1`, which answers 1.
+//
+// Each instance takes its count of levels after n, since a call from outside the instance passes it. Each names five
+// words: n, the level, the `if`'s answer, `n - 1` and the next level. apply.lambda1 names m and the sum, main.lambda1
+// the same, and main apply's answer. Every word lives in a register, so every frame holds no byte. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has: main 0 + 8 + 8, each instance of apply 0 + 8 + 5 * 8 and each lambda 0 + 8 + 2 * 8.
+// The deepest chain is main, the first instance, the second, whose rounds in place take its one frame, and the lambda
+// it calls: 8 + 16 + 48 + 48 + 24 + 23 is 167, with the entry's 8 and a raise's 23.
+//
+// The run takes that chain and raises nothing: it touches 8 + 16 + 48 + 48 + 24, 144.
+check clean
+memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
+memory fn apply<apply.lambda1>#2  size 0  align 1   apply<apply.lambda1>_n#2 Int in register
+memory stack     167 B   entry 8, fn main 16, fn apply<main.lambda1> 48, fn apply<apply.lambda1>#2 48, fn apply.lambda1 24, raise 23
+returns: 1
+touches: 144 B

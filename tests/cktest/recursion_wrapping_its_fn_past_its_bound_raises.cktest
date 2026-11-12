@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_wrapping_its_fn_past_its_bound_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> wrap(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else { wrap(x => f(x) + 1, n - 1) }
+
+fn main() -> Int = wrap(x => x + 10, 4)
+
+# warnings
+E0795: 3, 88
+E0795: 3, 98
+E0795: 5, 30
+
+# expected:
+// wrap(4) needs five levels of wrap, n 4, 3, 2, 1 and 0, past the four rec<4> allows. Each level runs another instance
+// one level deeper, and the bound counts the levels of all of them together: the instance at depth 4 runs at n 1,
+// and its call, to depth 5, raises the exceeded bound before it would start a fifth level. An untrapped raise exits
+// 101.
+//
+// The frames are those of recursion_wrapping_its_fn_at_each_level_runs: main 16, the first three instances 48 each and
+// the fourth 40, each lambda of wrap 32 and main.lambda1 24, 351 bytes on the stack. The raise comes in the fourth
+// instance's frame: its %rsp lies 8 + 16 + 3 * 48 + 40, 208 bytes below the top of the stack, which is aligned to 16.
+// 208 is a multiple of 16, so the raise's rounding leaves %rsp there, and its call into the crt pushes 8 bytes below
+// it: the run touches 216.
+check clean
+memory stack     351 B   entry 8, fn main 16, fn wrap<main.lambda1> 48, fn wrap<wrap<main.lambda1>.lambda1>#2 48, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 48, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 40, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+crashes: 101
+touches: 216 B

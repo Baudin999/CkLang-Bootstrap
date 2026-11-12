@@ -18,6 +18,8 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     private const string Close = ">";
     private const string Separator = ", ";
     private const string LambdaPart = ".lambda";
+    private const string DepthMarker = "#";
+    private const string SlotJoiner = "_";
 
     public bool Qualified { get; init; }
 
@@ -27,12 +29,20 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
 
     public int? Lambda { get; init; }
 
+    public int Depth { get; init; } = 1;
+
     /// <summary>
     /// The one label of the function, in every report: its name, or an impl's method under the trait its impl answers,
     /// `Area&lt;Rect&gt;::area`, under its module when it is <see cref="Qualified"/>, `Util::double`, as
     /// <see cref="Spelled"/> spells the rest.
     /// </summary>
     public string Label => Spelled(Declared);
+
+    /// <summary>
+    /// The label of the slot of <paramref name="local"/> in the function's frame, its label and the local's name, as
+    /// `count&lt;isOdd&gt;_n`, the depth marked after the name, as `wrap&lt;main.lambda1&gt;_n#2`.
+    /// </summary>
+    public string Slot(string local) => $"{Unmarked(Declared)}{SlotJoiner}{local}{Marker}";
 
     private static string Declared(MirFunctionName name)
     {
@@ -43,9 +53,16 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     /// <summary>
     /// The function as <paramref name="declared"/> spells its declaration, followed by what makes it this instance: its
     /// types, then the functions passed to it, each spelled the same way, as `keep&lt;Point&gt;`, `count&lt;isOdd&gt;`
-    /// or `count&lt;main.lambda1&gt;`; a lambda follows its function, at the function's types, as `main.lambda1`.
+    /// or `count&lt;main.lambda1&gt;`; a lambda follows its function, at the function's types, as `main.lambda1`. A
+    /// depth past 1 is marked last, as `wrap&lt;wrap&lt;main.lambda1&gt;.lambda1&gt;#2`.
     /// </summary>
-    public string Spelled(Func<MirFunctionName, string> declared)
+    public string Spelled(Func<MirFunctionName, string> declared) => $"{Unmarked(declared)}{Marker}";
+
+    /// <summary>The depth's marker, `#2`, or nothing at depth 1.</summary>
+    private string Marker => Depth == 1 ? string.Empty : $"{DepthMarker}{Depth.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The function as <see cref="Spelled"/> spells it, without the marker of its depth.</summary>
+    private string Unmarked(Func<MirFunctionName, string> declared)
     {
         IReadOnlyList<string> arguments = [.. Types, .. Passed.Select(passed => passed.Spelled(declared))];
         var instance = arguments.Count == 0 ? declared(this) : $"{declared(this)}{Open}{string.Join(Separator, arguments)}{Close}";

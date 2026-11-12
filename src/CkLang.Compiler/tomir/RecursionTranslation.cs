@@ -17,8 +17,9 @@ namespace CkLang.Compiler.ToMir;
 /// functions, keeps its count in a local its entry sets to 1, and its callers pass none. A lambda that calls a function
 /// of its holder's cycle runs a level of its holder's recursion: it carries the counts its holder holds as captures
 /// after its own, and a call it makes around the cycle counts them on, as its holder's would. A self-call the checker
-/// replaced in place computes every argument first, then overwrites the parameters and the count, and jumps back to the
-/// start of the body: it runs in the same frame.
+/// replaced in place that runs the instance it is in computes every argument first, then overwrites the parameters and
+/// the count, and jumps back to the start of the body: it runs in the same frame. One that passes another function
+/// runs another instance one level deeper, in a frame of its own, and one deeper than N is the raise itself.
 /// </summary>
 public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
 {
@@ -116,6 +117,29 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         }
 
         return counts;
+    }
+
+    /// <summary>
+    /// Whether a call to <paramref name="callee"/> raises the exceeded bound whenever it runs: the callee lies deeper
+    /// than the N of its function, and the chain that reaches an instance runs at least its depth in levels of its
+    /// function, so the guard of such a call never passes. No instance that deep is built, so the instances of a
+    /// recursion that passes a new lambda at each level stay as many as its N.
+    /// </summary>
+    public bool Exceeds(FunctionInstance callee) => State.Levels(callee) is { } levels && callee.Depth > levels;
+
+    /// <summary>
+    /// A call that <see cref="Exceeds"/>: the open block ends in the raise of the exceeded bound, and the builder goes
+    /// on in a block no path reaches, where the code after the call is built and never runs.
+    /// </summary>
+    public void Raise()
+    {
+        if (Recursion is null)
+        {
+            throw new InvalidOperationException("compiler bug: a call past its bound lies in an instance that counts no levels");
+        }
+
+        Builder.Seal(new MirGoto(_exceeded));
+        Builder.Start(Builder.NewBlock());
     }
 
     /// <summary>

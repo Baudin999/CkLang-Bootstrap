@@ -17,9 +17,11 @@ namespace CkLang.Compiler.Checker;
 /// scope assumes. A function on a call cycle recurses, through itself alone or through others, and carries
 /// `rec&lt;N&gt;`: every frame's size and the deepest call chain are known at compile time, so a recursion without its
 /// bound is refused. A call from a lambda is a call of the function that holds the lambda, so a cycle through a lambda
-/// is its holder's recursion, which the holder's `rec&lt;N&gt;` bounds. A cycle runs one instance of each of its
-/// functions. A self-call whose answer is the function's answer is replaced in place, which the call graph decides once
-/// for every phase after it; every other call of a cycle stacks a frame, a call from a lambda among them.
+/// is its holder's recursion, which the holder's `rec&lt;N&gt;` bounds. A cycle runs each of its functions at one
+/// set of types; a call that passes another function for a parameter of type `Fn` runs another instance, one level
+/// deeper. A self-call whose answer is the function's answer is replaced in place where it runs the instance it is in,
+/// which the call graph marks once for every phase after it; every other call of a cycle stacks a frame, a call from a
+/// lambda among them.
 /// </summary>
 public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 {
@@ -165,7 +167,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// receiver in each specialisation of its caller the call <see cref="Runs"/> in. A site added can give a function
     /// a caller, a specialisation or a function passed by name that a deferred call read before, so the rounds repeat
     /// until one adds no site. Each round starts by refusing every call cycle that breaks a rule of recursion, a cycle
-    /// that runs another instance of one of its functions among them, so a cycle cannot pin types without end. Each
+    /// that runs one of its functions at other types among them, so a cycle cannot pin types without end. Each
     /// method a guard gives then holds the site it is at each concrete receiver, and each self-call in place is marked
     /// so.
     /// </summary>
@@ -399,10 +401,53 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// Whether <paramref name="function"/> stacks frames of its own: it lies on a cycle through other functions, every
-    /// call of which stacks a frame, or one of its self-calls is a plain call, not replaced in place. Read once
+    /// call of which stacks a frame, or one of its self-calls is a plain call, not replaced in place, or passes another
+    /// function for a parameter of type `Fn`, which runs another instance in a frame of its own. Read once
     /// <see cref="Reach"/> marked the calls in place.
     /// </summary>
-    public bool Stacks(HirFn function) => Cycle(function).Count > 1 || From(function).Any(site => site.Callee == function && !Replaced(site.Call));
+    public bool Stacks(HirFn function)
+    {
+        if (Cycle(function).Count > 1)
+        {
+            return true;
+        }
+
+        foreach (var site in From(function).Where(site => site.Callee == function))
+        {
+            if (!Replaced(site.Call) || PassesAnother(site))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/>, a self-call, passes anything but the parameter itself on for a parameter of
+    /// type `Fn` of its function, as `wrap(x =&gt; f(x) + 1, n - 1)` passes a lambda for `f`.
+    /// </summary>
+    private bool PassesAnother(CallSite site)
+    {
+        var parameters = site.Callee.Signature.Parameters.Parameters;
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            var passing = Passes(site.Arguments[index]);
+            if (passing is null)
+            {
+                continue;
+            }
+
+            if (passing is Passing.On on && on.Parameter == parameters[index])
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>Whether the call graph marked <paramref name="call"/> in place.</summary>
     private bool Replaced(HirCalling call) => call is HirCall replaced && (phase.Sealed || replaced.InPlace.Holds(phase)) && replaced.InPlace.Read(phase);
@@ -450,7 +495,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <summary>
     /// Finds every call cycle among the sites so far, a function's call of itself among them, and refuses the first one
     /// whose functions break a rule of recursion: a function on it that declares no `rec&lt;N&gt;`, or a call of it that
-    /// runs another instance of a function on it. Cycles come callees first, each with its functions in source order.
+    /// runs a function on it at other types. Cycles come callees first, each with its functions in source order.
     /// </summary>
     private void RequireCycles(CheckedProgram program)
     {
@@ -476,7 +521,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         foreach (var members in found)
         {
             RequireBounds(members);
-            RequireOneInstance(members, program);
+            RequireOwnTypes(members, program);
         }
     }
 
@@ -540,123 +585,54 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>
-    /// Refuses a call among <paramref name="members"/>, a cycle, that runs another instance of its callee than the cycle
-    /// runs, which is not delivered yet: each round of the cycle could pin new types without end. That is a call at
-    /// other types, or passing another function for a parameter of type `Fn`, than the instance <see cref="Held"/> says
-    /// the cycle runs of its callee. A call through a parameter of type `Fn` reaches the function passed for it, as a
-    /// call by its name does. A call from a lambda inside a function of the cycle is that function's call: the lambda
-    /// runs at its holder's types, and carries its holder's counts of levels, so the holder's `rec&lt;N&gt;` bounds it.
+    /// Refuses a call among <paramref name="members"/>, a cycle, that runs its callee at other types than the cycle
+    /// runs it, which is not delivered yet: each round of the cycle could pin new types. Its types are those
+    /// <see cref="Held"/> says the cycle runs its callee at. A call from a lambda inside a function of the cycle is
+    /// that function's call: the lambda runs at its holder's types. A call that passes another function for a
+    /// parameter of type `Fn` runs another instance of its callee, one level deeper, which the callee's
+    /// `rec&lt;N&gt;` bounds.
     /// </summary>
-    private void RequireOneInstance(IReadOnlyList<HirFn> members, CheckedProgram program)
+    private void RequireOwnTypes(IReadOnlyList<HirFn> members, CheckedProgram program)
     {
         var held = Held(members, program);
         foreach (var site in members.SelectMany(From).Where(site => members.Contains(site.Callee)))
         {
-            if (Other(site, held) is { } other)
+            if (!Pinned(site, held[site.Caller]).SequenceEqual(held[site.Callee]))
             {
                 var name = site.Callee.Name.Text;
-                throw Refuse.At(sink, site.Call, $"this call runs `{name}` {other}, another instance of it; such a recursion is not delivered yet",
-                    $"Call `{name}` from its own body, at its own types, passing each parameter of type `Fn` on as it is.", ErrorCodes.OtherInstanceRecursion);
+                throw Refuse.At(sink, site.Call, $"this call runs `{name}` at other types than its own, another instance of it; such a recursion is not delivered yet",
+                    $"Call `{name}` at its own types.", ErrorCodes.RecursionAtOtherTypes);
             }
         }
     }
 
-    /// <summary>How <paramref name="site"/>, a call of a cycle that <paramref name="held"/> runs, runs another instance of its callee, or null where it runs the one held.</summary>
-    private string? Other(CallSite site, Dictionary<HirFn, HeldInstance> held)
-    {
-        var runs = Callee(site, held[site.Caller]);
-        var own = held[site.Callee];
-        if (!runs.Types.SequenceEqual(own.Types))
-        {
-            return "at other types than its own";
-        }
-
-        var changed = site.Callee.Signature.Parameters.Parameters.Where((_, index) => !Equals(runs.Passed[index], own.Passed[index])).FirstOrDefault();
-        if (changed is not null)
-        {
-            return $"with another function for its parameter `{changed.Name.Text}`";
-        }
-
-        return null;
-    }
-
     /// <summary>
-    /// The instance <paramref name="members"/>, a cycle, runs of each of its functions. It starts from its first function
-    /// that <see cref="HasOneInstance"/>, at that one instance, or else from its first function at its own types, passed
-    /// its own parameters of type `Fn` on; each other function it runs as the calls from there reach it first.
+    /// The types <paramref name="members"/>, a cycle, runs each of its functions at. It starts from its first function
+    /// without type parameters, or else from its first function at its own types; each other function it runs as the
+    /// calls from there reach it first.
     /// </summary>
-    private Dictionary<HirFn, HeldInstance> Held(IReadOnlyList<HirFn> members, CheckedProgram program)
+    private Dictionary<HirFn, IReadOnlyList<CkType>> Held(IReadOnlyList<HirFn> members, CheckedProgram program)
     {
-        var first = members.FirstOrDefault(member => HasOneInstance(member, program));
+        var first = members.FirstOrDefault(member => program.Read(member.Generics) is null or []);
         if (first is null)
         {
             first = members[0];
         }
 
-        var types = program.Read(first.Generics)?.Cast<CkType>().ToList() ?? [];
-        var passed = new List<Passing?>();
-        foreach (var parameter in first.Signature.Parameters.Parameters)
+        var held = new Dictionary<HirFn, IReadOnlyList<CkType>>(ReferenceEqualityComparer.Instance)
         {
-            Passing? on = Fn(parameter, program) ? new Passing.On(parameter) : null;
-            passed.Add(on);
-        }
-
-        var held = new Dictionary<HirFn, HeldInstance>(ReferenceEqualityComparer.Instance) { [first] = new HeldInstance(types, passed) };
+            [first] = program.Read(first.Generics)?.Cast<CkType>().ToList() ?? [],
+        };
         var pending = new Queue<HirFn>([first]);
         while (pending.TryDequeue(out var caller))
         {
             foreach (var site in From(caller).Where(site => members.Contains(site.Callee) && !held.ContainsKey(site.Callee)))
             {
-                held[site.Callee] = Callee(site, held[caller]);
+                held[site.Callee] = Pinned(site, held[caller]);
                 pending.Enqueue(site.Callee);
             }
         }
 
         return held;
     }
-
-    /// <summary>Whether <paramref name="function"/> has one instance only: it takes no type parameter and no parameter of type `Fn`.</summary>
-    private static bool HasOneInstance(HirFn function, CheckedProgram program)
-    {
-        if (program.Read(function.Generics) is not (null or []))
-        {
-            return false;
-        }
-
-        return !function.Signature.Parameters.Parameters.Any(parameter => Fn(parameter, program));
-    }
-
-    private static bool Fn(HirValueParameter parameter, CheckedProgram program) => program.Read(parameter.Stored) is FnType;
-
-    /// <summary>
-    /// The instance of its callee <paramref name="site"/> runs from <paramref name="caller"/>, the instance of its caller a
-    /// cycle runs: at the types the site pins there, and passed for each parameter what its argument passes, a parameter
-    /// of type `Fn` of the caller passed on as what the caller holds for it.
-    /// </summary>
-    private HeldInstance Callee(CallSite site, HeldInstance caller)
-    {
-        var parameters = site.Caller.Signature.Parameters.Parameters.ToList();
-        var passed = new List<Passing?>();
-        foreach (var argument in site.Arguments)
-        {
-            var passing = Passes(argument);
-            if (passing is Passing.On on)
-            {
-                passing = caller.Passed[parameters.IndexOf(on.Parameter)];
-            }
-
-            passed.Add(passing);
-        }
-
-        return new HeldInstance(Pinned(site, caller.Types), passed);
-    }
-
-    /// <summary>
-    /// The instance a cycle runs of one of its functions, in the terms of the function the cycle starts from: the type
-    /// each type parameter is pinned to, and what each parameter is passed, by its index, null for a parameter not of type
-    /// `Fn`. A FunctionInstance names only instances it knows; this one names a parameter of type `Fn` of the cycle's
-    /// start as <see cref="Passing.On"/>, since only the start's caller knows what it passes. A lambda is held by where it
-    /// is written alone: the instance of the function that holds it is the one this check requires of every call.
-    /// </summary>
-    private sealed record HeldInstance(IReadOnlyList<CkType> Types, IReadOnlyList<Passing?> Passed);
 }

@@ -36,7 +36,6 @@ public sealed class LayoutReport
     private const string Joiner = ".";
     private const string Tag = "tag";
     private const string FunctionLabel = "fn ";
-    private const string SlotJoiner = "_";
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
     private const string Incoming = "incoming";
@@ -129,16 +128,30 @@ public sealed class LayoutReport
     /// </summary>
     private MemoryEntry Frame(MirFunction function, FrameLayout frame, IrFrame lowered)
     {
-        var name = function.Name.Label;
         IEnumerable<MemoryPart> outgoing = frame.Outgoing == 0
             ? []
             : [new($"{Outgoing} @0 ({Number(frame.Outgoing)})", new(MemorySlotKind.Outgoing, Outgoing, string.Empty, 0, frame.Outgoing, [], null))];
-        var named = function.Locals.Select((local, index) => (local, Slot: new IrSlot(index), Offset: frame.Offsets[index], Extent: frame.Extents[index]))
-            .Where(slot => slot.local.Name is not null && !lowered.Passed.ContainsKey(slot.Slot))
-            .Select(slot => slot.Offset is { } offset
-                ? SlotPart(MemorySlotKind.Field, $"{name}{SlotJoiner}{slot.local.Name}", slot.local.Written, offset, slot.local.Type,
-                    slot.Extent, _held.ContainsKey(slot.local.Type) ? slot.local.Type : null)
-                : new MemoryPart($"{name}{SlotJoiner}{slot.local.Name} {slot.local.Written} {InRegister}", null));
+        var named = new List<MemoryPart>();
+        for (var index = 0; index < function.Locals.Count; index++)
+        {
+            var local = function.Locals[index];
+            if (local.Name is not { } given || lowered.Passed.ContainsKey(new IrSlot(index)))
+            {
+                continue;
+            }
+
+            var slot = function.Name.Slot(given);
+            if (frame.Offsets[index] is { } offset)
+            {
+                TypeId? holds = _held.ContainsKey(local.Type) ? local.Type : null;
+                named.Add(SlotPart(MemorySlotKind.Field, slot, local.Written, offset, local.Type, frame.Extents[index], holds));
+            }
+            else
+            {
+                named.Add(new MemoryPart($"{slot} {local.Written} {InRegister}", null));
+            }
+        }
+
         var temporaries = frame.Offsets.Where((_, index) => index >= function.Locals.Count || function.Locals[index].Name is null).OfType<int>().ToList();
         IEnumerable<MemoryPart> span = temporaries.Count == 0
             ? []
@@ -148,7 +161,7 @@ public sealed class LayoutReport
         {
             var arrives = $"{Incoming} @{Number(passed.Value)}{(lowered.Registers.ContainsKey(passed.Key) ? $" {InRegister}" : string.Empty)}";
             return new MemoryPart(function.Locals[passed.Key.Index] is { Name: { } local } declared
-                ? $"{name}{SlotJoiner}{local} {declared.Written} {arrives}"
+                ? $"{function.Name.Slot(local)} {declared.Written} {arrives}"
                 : arrives, null);
         });
         var label = Label(function);

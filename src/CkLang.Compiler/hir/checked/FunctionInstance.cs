@@ -26,6 +26,41 @@ public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Type
     /// </summary>
     public FunctionInstance Identity => this with { Types = [.. Types.Select(TypeIdentity.Of)], Passed = [.. Passed.Select(passed => passed?.Identity)] };
 
+    /// <summary>
+    /// How deep this instance lies in the recursion that makes it: 1, and one more for each lambda of its own function
+    /// nested, one inside the next, in what it was passed, as `wrap(x =&gt; f(x) + 1, n - 1)` passes the lambda of the
+    /// level above. A lambda that reads a parameter of type `Fn` is at the depth of the instance that writes it. Each
+    /// lambda nested so was written by another frame of the function still live above this one, so the chain runs at
+    /// least this many levels of the function when it runs this instance.
+    /// </summary>
+    public int Depth => 1 + Wrapped(this);
+
+    /// <summary>
+    /// The most lambdas of this instance's function nested one inside the next in what <paramref name="instance"/> was
+    /// passed.
+    /// </summary>
+    private int Wrapped(FunctionInstance instance)
+    {
+        var most = 0;
+        foreach (var passed in instance.Passed)
+        {
+            if (passed is null)
+            {
+                continue;
+            }
+
+            var wrapped = Wrapped(passed);
+            if (passed.Lambda is not null && passed.Function == Function)
+            {
+                wrapped++;
+            }
+
+            most = Math.Max(most, wrapped);
+        }
+
+        return most;
+    }
+
     /// <summary><paramref name="type"/>, written in the function, with each type parameter replaced by the type it stands for here.</summary>
     public CkType Concrete(CkType type) => Substitution.Of(type, Function, Types);
 

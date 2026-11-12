@@ -288,6 +288,12 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <summary>The constant <paramref name="value"/> of <paramref name="type"/>.</summary>
     public MirConstant Constant(Int128 value, CkType type) => Constant(value, Id(type));
 
+    /// <summary>
+    /// The word of <paramref name="type"/>, a scalar, that a value takes in a block no path reaches: the encoding 0,
+    /// which no run ever reads, so it takes no local.
+    /// </summary>
+    public MirConstant Unreached(CkType type) => new(0, Id(type));
+
     /// <summary>The constant of the float type <paramref name="type"/> whose IEEE 754 encoding is <paramref name="encoding"/>.</summary>
     public MirConstant Float(ulong encoding, CkType type) => new(encoding, Id(type));
 

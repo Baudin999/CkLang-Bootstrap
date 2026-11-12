@@ -15,25 +15,36 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 {
     private FunctionState State => frame.State;
 
-    /// <summary>A call the checker read whose result is a scalar: the call, once its arguments are held, still to run into the local its value takes.</summary>
+    /// <summary>
+    /// A call the checker read whose result is a scalar: the call, once its arguments are held, still to run into the
+    /// local its value takes. A call past its bound answers a word no run reads, where no path reaches.
+    /// </summary>
     public Translated Translate(HirCalling call)
     {
-        var (function, arguments) = Site(call, []);
-        return new Translated.Called(function, arguments);
+        if (Site(call, []) is not { } runs)
+        {
+            return new Translated.Held(frame.Unreached(State.TypeOf(call)));
+        }
+
+        return new Translated.Called(runs.Function, runs.Arguments);
     }
 
     /// <summary>A call of type Unit, which has no result to take: it runs for what it does.</summary>
     public void Perform(HirCalling call)
     {
-        var (function, arguments) = Site(call, []);
-        frame.Call(function, arguments, null);
+        if (Site(call, []) is { } runs)
+        {
+            frame.Call(runs.Function, runs.Arguments, null);
+        }
     }
 
     /// <summary>A call whose result is stored in bytes, written at <paramref name="at"/>, whose address the callee takes first.</summary>
     public void Into(HirCalling call, MirPlace at)
     {
-        var (function, arguments) = Site(call, [frame.Address(at)]);
-        frame.Call(function, arguments, null);
+        if (Site(call, [frame.Address(at)]) is { } runs)
+        {
+            frame.Call(runs.Function, runs.Arguments, null);
+        }
     }
 
     /// <summary>
@@ -42,9 +53,11 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// each function passed to a parameter of type `Fn`, its captures read where they lie as the call starts, then the
     /// counts of levels a function that recurses holds. A call to a parameter of type `Fn` runs the instance this one
     /// was passed for it, and passes on the closure that arrived with it. The checker resolves every call it lets
-    /// through to a function with a body: one written in the program, an impl's method or a provider's operation.
+    /// through to a function with a body: one written in the program, an impl's method or a provider's operation. A
+    /// call whose callee lies past its bound runs no function: once its arguments ran, it raises, and the answer is
+    /// null.
     /// </summary>
-    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCalling call, IReadOnlyList<MirOperand> first)
+    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments)? Site(HirCalling call, IReadOnlyList<MirOperand> first)
     {
         if (call is HirCall applying && State.Applied(applying) is { } applied)
         {
@@ -57,9 +70,17 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         {
             throw new InvalidOperationException("compiler bug: a call reaches no function with a body");
         }
+
         var instance = State.Callee(site);
-        return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. Closures(site.Arguments),
-            .. recursion.Counts(instance, call.Span)]);
+        var values = Values(site.Arguments, State.Parameters(instance));
+        var closures = Closures(site.Arguments);
+        if (recursion.Exceeds(instance))
+        {
+            recursion.Raise();
+            return null;
+        }
+
+        return (callee(instance), [.. first, .. values, .. closures, .. recursion.Counts(instance, call.Span)]);
     }
 
     /// <summary>

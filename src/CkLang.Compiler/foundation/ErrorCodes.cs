@@ -103,8 +103,11 @@ public static class ErrorCodes
     /// <summary>tests/cktest/recursion_direct_refuses.cktest: a function on a call cycle, through itself alone or through others, without `rec&lt;N&gt;`, whose deepest call chain nothing bounds.</summary>
     public const string UnboundedRecursion = "E0901";
 
-    /// <summary>tests/cktest/recursion_through_a_lambda_refuses.cktest: a call of a recursion that runs another instance of its callee than the recursion runs, which is not delivered yet.</summary>
-    public const string OtherInstanceRecursion = "E0906";
+    /// <summary>
+    /// tests/cktest/recursion_at_other_types_refuses.cktest: a call of a recursion that runs its callee at other types
+    /// than the recursion runs it, which is not delivered yet.
+    /// </summary>
+    public const string RecursionAtOtherTypes = "E0906";
 
     /// <summary>tests/cktest/recursion_bound_on_a_function_that_does_not_recurse_refuses.cktest: `rec&lt;N&gt;` on a function that lies on no call cycle.</summary>
     public const string UnusedRecursionBound = "E0902";
