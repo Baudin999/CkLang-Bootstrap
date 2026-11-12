@@ -8,4 +8,3 @@ session: f258f538-01d7-449d-807b-beab3dd7acc1
 # We let mut xs[i] with v write any slot inside the list's bounds; the slot need not be initialized
 
 ## Edges
-- refines -> list-shape-fixed-while-used
