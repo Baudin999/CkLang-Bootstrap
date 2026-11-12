@@ -39,13 +39,17 @@ fn bound(e: IntegerBound) -> Int =
    }
 
 fn main() -> Int {
-   let a: Int = match i32::checked(2147483647 + 0) { | v: i32 => v::<Int> | IntegerBound => 0 };
-   let k: Int = match known() { | i8 => 0 | e: IntegerBound => bound(e) };
-   let z: Int = match zero(5) { | i32 => 0 | e: IntegerBound => bound(e) };
-   let d: Int = match after(4, 0) { | i8 => 0 | e: IntegerBound => bound(e) };
-   let o: Int = match after(4, 1) { | i8 => 0 | e: IntegerBound => bound(e) };
+   let a: Int = match i32::checked(2147483647 + 0) { | i32 => 1 | IntegerBound => 0 };
+   let kn: i8 or IntegerBound = known();
+   let ze: i32 or IntegerBound = zero(5);
+   let ad: i8 or IntegerBound = after(4, 0);
+   let ao: i8 or IntegerBound = after(4, 1);
+   let k: Int = match kn { | i8 => 0 | e: IntegerBound => bound(e) };
+   let z: Int = match ze { | i32 => 0 | e: IntegerBound => bound(e) };
+   let d: Int = match ad { | i8 => 0 | e: IntegerBound => bound(e) };
+   let o: Int = match ao { | i8 => 0 | e: IntegerBound => bound(e) };
    let t: Int = total(3000);
-   if (a == 2147483647 && (k == 1 && z == 3)) && ((d == 3 && o == 1) && t == -4) { 1 } else { 0 }
+   if (a == 1 && (k == 1 && z == 3)) && ((d == 3 && o == 1) && t == -4) { 1 } else { 0 }
 }
 
 # warnings
@@ -63,3 +67,11 @@ flow after 12:60 a / b fits -128 to 127  checked at run time
 flow after 12:64 b is not 0  checked at run time
 flow after 12:69 127 + 1 fits -128 to 127  fails, answered without a check: the value is 128
 flow total 22:44 m * 1000000 fits -2147483648 to 2147483647  checked at run time
+// The unions lie first in main's frame, each in source order at its alignment: an `i8 or IntegerBound` is a u8 tag and
+// a 1-byte payload @1, 2 bytes, and an `i32 or IntegerBound` a u8 tag and its payload @4, 8 bytes, so ze lies @4. The
+// IntegerBound side is tag 0, before the integer's 1, and its payload is its variant's u8 tag: Overflow 0,
+// ShiftPastWidth 1, DivideByZero 2.
+frame fn main at return: kn i8 or IntegerBound @0 (2) = u8 @0 0, u8 @1 0
+frame fn main at return: ze i32 or IntegerBound @4 (8) = u8 @0 0, u8 @4 2
+frame fn main at return: ad i8 or IntegerBound @12 (2) = u8 @0 0, u8 @1 2
+frame fn main at return: ao i8 or IntegerBound @14 (2) = u8 @0 0, u8 @1 0

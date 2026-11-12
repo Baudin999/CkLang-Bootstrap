@@ -19,10 +19,15 @@ fn nested(a: i32, b: i32) -> i64 or IntegerBound =
    i64::checked(match i32::checked(a + b) { | v: i32 => v::<i64> | IntegerBound => 0 } * 4611686018427387904)
 
 fn main() -> Int {
-   let l: Int = match lambda(2147483647 / 2) { | i32 => 0 | IntegerBound => 1 };
-   let n: Int = match nested(2147483647, 1) { | v: i64 => v | IntegerBound => 9 };
-   let m: Int = match nested(1, 1) { | v: i64 => v | IntegerBound => 9 };
-   if (l == 1 && n == 0) && m == 9 { 1 } else { 0 }
+   let over: i32 or IntegerBound = lambda(2147483647 / 2);
+   let fine: i32 or IntegerBound = lambda(1000);
+   let inner: i64 or IntegerBound = nested(2147483647, 1);
+   let outer: i64 or IntegerBound = nested(1, 1);
+   let l: Int = match over { | i32 => 0 | IntegerBound => 1 };
+   let f: Int = match fine { | v: i32 => v::<Int> | IntegerBound => 0 };
+   let n: Int = match inner { | v: i64 => v | IntegerBound => 9 };
+   let m: Int = match outer { | v: i64 => v | IntegerBound => 9 };
+   if (l == 1 && f == 2002) && (n == 0 && m == 9) { 1 } else { 0 }
 }
 
 # warnings
@@ -31,3 +36,10 @@ E0795: 7, 68
 # expected:
 check clean
 returns: 1
+// The unions lie first in main's frame, each in source order at its alignment: an `i32 or IntegerBound` is a u8 tag
+// and its payload @4, 8 bytes, and an `i64 or IntegerBound` a u8 tag and its payload @8, 16 bytes. The IntegerBound
+// side is tag 0 and the integer's 1; Overflow is IntegerBound's variant 0. 1000 doubled is 2000, and 2 more 2002.
+frame fn main at return: over i32 or IntegerBound @0 (8) = u8 @0 0, u8 @4 0
+frame fn main at return: fine i32 or IntegerBound @8 (8) = u8 @0 1, i32 @4 2002
+frame fn main at return: inner i64 or IntegerBound @16 (16) = u8 @0 1, i64 @8 0
+frame fn main at return: outer i64 or IntegerBound @32 (16) = u8 @0 0, u8 @8 0

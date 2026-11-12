@@ -23,13 +23,14 @@ public sealed class CheckedTranslation(IStoredTranslation stored)
         var builder = Frame.Builder;
         var answers = new List<(RaiseKind Kind, MirBlockId Block)>();
         var value = Frame.Answering(kind => Answer(answers, kind), () => Frame.Body.Converted(call.Arguments[0], arithmetic.Type));
-        stored.Data.Held(value, arithmetic.Type, arithmetic.Answer, at);
+        stored.Put(arithmetic.Type, stored.Data.Sided(at, arithmetic.Answer, arithmetic.Type), value);
         var join = builder.NewBlock();
         builder.Seal(new MirGoto(join));
         foreach (var (kind, block) in answers)
         {
             builder.Start(block);
-            stored.Data.Case(arithmetic.Cases[kind], arithmetic.Answer, at);
+            var bound = stored.Data.Sided(at, arithmetic.Answer, arithmetic.Bound);
+            stored.Data.Tagged(bound, arithmetic.Cases[kind]);
             builder.Seal(new MirGoto(join));
         }
 

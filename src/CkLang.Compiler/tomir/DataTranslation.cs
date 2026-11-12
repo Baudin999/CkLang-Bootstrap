@@ -123,32 +123,21 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// </summary>
     public void Inject(HirExpression? value, CkType side, UnionType union, MirPlace at)
     {
-        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(union.Tag(side), State.Int)));
+        var payload = Sided(at, union, side);
         if (value is not null)
         {
-            Frame.Body.Store(value, side, Side(at, union, side));
+            Frame.Body.Store(value, side, payload);
         }
     }
 
     /// <summary>
-    /// The scalar <paramref name="value"/>, a value of <paramref name="side"/>, written at <paramref name="at"/> as a value
-    /// of <paramref name="union"/>: the side's tag, then the value in the payload.
+    /// The tag of <paramref name="side"/> written into the value of <paramref name="union"/> at <paramref name="at"/>,
+    /// and where the side's value lies, its payload.
     /// </summary>
-    public void Held(MirOperand value, CkType side, UnionType union, MirPlace at)
+    public MirPlace Sided(MirPlace at, UnionType union, CkType side)
     {
         Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(union.Tag(side), State.Int)));
-        stored.Put(side, Side(at, union, side), value);
-    }
-
-    /// <summary>
-    /// <paramref name="variant"/>, a variant of no fields, written at <paramref name="at"/> as a value of
-    /// <paramref name="union"/>, one side of which is its data type: the side's tag, then the variant's in the payload.
-    /// </summary>
-    public void Case(RecordType variant, UnionType union, MirPlace at)
-    {
-        var data = variant.Union ?? throw new InvalidOperationException($"compiler bug: `{variant}` is a side's variant, and no data type's");
-        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(union.Tag(data), State.Int)));
-        Frame.Builder.Emit(new MirPut(Tag(Side(at, union, data)), Frame.Constant(Number(variant), State.Int)));
+        return Side(at, union, side);
     }
 
     /// <summary>
@@ -168,8 +157,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// <summary>The value of <paramref name="side"/> at <paramref name="from"/> written at <paramref name="to"/> as a value of <paramref name="union"/>.</summary>
     private void Moved(MirPlace from, CkType side, UnionType union, MirPlace to)
     {
-        Frame.Builder.Emit(new MirPut(Tag(to), Frame.Constant(union.Tag(side), State.Int)));
-        var into = Side(to, union, side);
+        var into = Sided(to, union, side);
         if (side.Scalar)
         {
             stored.Put(side, into, Frame.Temporary(side, stored.Loaded(side, from)));

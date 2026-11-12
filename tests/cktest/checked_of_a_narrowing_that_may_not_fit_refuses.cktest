@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "checked_of_a_narrowing_that_may_not_fit_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `checked` answers the claims of its arithmetic, and a narrowing is none: `::<T>` holds only a value the proofs show
+// fits, inside `checked` as outside it, so an i32 the proofs cannot place in i8 is refused, never answered.
+fn n(a: i32) -> i8 or IntegerBound = i8::checked(a::<i8> + 1)
+
+fn main() -> Int = match n(3) { | i8 => 0 | IntegerBound => 1 }
+
+# refusals
+E0840: 5, 50
+
+# expected:
+check `a` may not fit `i8`, and a coercion holds only a value the proofs show fits

@@ -47,6 +47,26 @@ public sealed class MirExits : IMirTerminatorVisitor<IReadOnlyList<MirBlockId>>
         _ => null,
     };
 
+    /// <summary>
+    /// <paramref name="statement"/> with its claim rewritten by <paramref name="rewrite"/>: a leaf that carries none once
+    /// it answers null, and no statement for a check left with none, which checks nothing; any statement that checks no
+    /// claim as it is.
+    /// </summary>
+    public static MirStatement? WithClaim(MirStatement statement, Func<MirFits, MirFits?> rewrite)
+    {
+        if (statement is MirCheckFits check)
+        {
+            return rewrite(check.Fits) is { } fits ? check with { Fits = fits } : null;
+        }
+
+        if (statement is MirAssign { Value: MirLeaf { Fits: { } claim } leaf } assign)
+        {
+            return assign with { Value = leaf with { Fits = rewrite(claim) } };
+        }
+
+        return statement;
+    }
+
     public IReadOnlyList<MirBlockId> VisitGoto(MirGoto jump) => [jump.Target];
 
     public IReadOnlyList<MirBlockId> VisitBranch(MirBranch branch) => [branch.Then, branch.Else];

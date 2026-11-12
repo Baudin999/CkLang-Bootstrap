@@ -91,7 +91,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _traits = new TraitCalls(program.Roster, Given, sink);
         _decimals = new DecimalLiterals(resolver, sink);
         _floors = new FloorCalls(resolver, program, type => Written.ResolveStored(type), (value, type) => Expect(value, type), sink);
-        _checked = new CheckedCalls(program, segment => Written.Resolve(segment), (value, type) => Answering(true, () => Expect(value, type)), sink);
+        _checked = new CheckedCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
         _allTraits = traits;
     }
 
@@ -1581,6 +1581,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _scopes.Pop();
         Typed(lambda, fn);
     }
+
+    /// <summary>
+    /// Holds <paramref name="expression"/> to <paramref name="expected"/> as <see cref="Expect"/> does, every claim of its
+    /// arithmetic answered as a value, as the claims of e are in `T::checked(e)`.
+    /// </summary>
+    private void ExpectAnswered(HirExpression expression, CkType expected) => Answering(true, () => Expect(expression, expected));
 
     /// <summary>
     /// Runs <paramref name="check"/>, its arithmetic answering its failures as values when <paramref name="answering"/>

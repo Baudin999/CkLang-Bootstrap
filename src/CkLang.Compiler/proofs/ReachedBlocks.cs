@@ -40,12 +40,12 @@ public sealed class ReachedBlocks : IMirTerminatorVisitor<MirTerminator>
     }
 
     /// <summary>
-    /// <paramref name="function"/> with only the blocks its entry reaches, each renumbered by its place among them.
+    /// <paramref name="function"/> with only the blocks <paramref name="reached"/> says its entry reaches, as
+    /// <see cref="Reached"/> finds them, each renumbered by its place among them.
     /// </summary>
-    public static MirFunction Of(MirFunction function)
+    public static MirFunction Of(MirFunction function, bool[] reached)
     {
         var count = function.Blocks.Count;
-        var reached = Reached(function);
         if (reached.All(each => each))
         {
             return function;
@@ -77,12 +77,8 @@ public sealed class ReachedBlocks : IMirTerminatorVisitor<MirTerminator>
     /// <summary>
     /// <paramref name="statement"/>, a claim whose failure goes on at a block naming that block's new number.
     /// </summary>
-    private MirStatement Statement(MirStatement statement) => statement switch
-    {
-        MirCheckFits { Fits.Answers: { } answers } check => check with { Fits = check.Fits with { Answers = Number(answers) } },
-        MirAssign { Value: MirLeaf { Fits.Answers: { } answers } leaf } assign => assign with { Value = leaf with { Fits = leaf.Fits with { Answers = Number(answers) } } },
-        _ => statement,
-    };
+    private MirStatement Statement(MirStatement statement) =>
+        MirExits.WithClaim(statement, fits => fits.Answers is { } answers ? fits with { Answers = Number(answers) } : fits) ?? statement;
 
     private MirBlockId Number(MirBlockId block) =>
         _numbers[block.Index] >= 0 ? new(_numbers[block.Index]) : throw new InvalidOperationException($"compiler bug: a reached block goes on to block {block.Index}, which none reaches");

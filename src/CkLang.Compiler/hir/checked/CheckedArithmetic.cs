@@ -8,4 +8,4 @@ namespace CkLang.Compiler.Hir.Checked;
 /// <see cref="Type"/>, when every claim of its arithmetic holds, and else the variant of <see cref="Bound"/> that
 /// <see cref="Cases"/> names for the error the first claim that fails would raise outside `checked`.
 /// </summary>
-public sealed record CheckedArithmetic(IntegerType Type, DataType Bound, UnionType Answer, IReadOnlyDictionary<RaiseKind, RecordType> Cases);
+public sealed record CheckedArithmetic(IntegerType Type, DataType Bound, UnionType Answer, IReadOnlyDictionary<RaiseKind, CheckedRecord> Cases);

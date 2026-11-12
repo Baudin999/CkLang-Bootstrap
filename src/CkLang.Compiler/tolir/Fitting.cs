@@ -44,12 +44,13 @@ public static class Fitting
             return null;
         }
 
+        var answers = Answers(fits);
         if (signed && fits.Min == 0 && max is not null)
         {
-            return new IrCheckFits(value, Signed: false, fits.NonZero, null, max, fits.Raises) { Answers = Answers(fits) };
+            return new IrCheckFits(value, Signed: false, fits.NonZero, null, max, fits.Raises) { Answers = answers };
         }
 
-        return new IrCheckFits(value, signed, fits.NonZero, min, max, fits.Raises) { Answers = Answers(fits) };
+        return new IrCheckFits(value, signed, fits.NonZero, min, max, fits.Raises) { Answers = answers };
     }
 
     /// <summary>

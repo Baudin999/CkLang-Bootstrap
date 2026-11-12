@@ -45,7 +45,7 @@ public static class FunctionProofs
             }
         }
 
-        return new(ReachedBlocks.Of(cut), [.. proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start)], returns, calls);
+        return new(ReachedBlocks.Of(cut, reached), [.. proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start)], returns, calls);
     }
 
     /// <summary>
@@ -77,9 +77,9 @@ public static class FunctionProofs
             {
                 kept.Add(statement);
             }
-            else if (statement is MirAssign { Value: MirLeaf leaf } assign)
+            else if (statement is not MirCheckBound && MirExits.WithClaim(statement, _ => null) is { } unclaimed)
             {
-                kept.Add(assign with { Value = leaf with { Fits = null } });
+                kept.Add(unclaimed);
             }
         }
 
