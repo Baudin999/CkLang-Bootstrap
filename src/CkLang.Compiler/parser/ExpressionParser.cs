@@ -566,8 +566,22 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return null;
     }
 
-    /// <summary>`mut target with value`, or `mut target with { a: x, b: y }`; see <see cref="Written"/>.</summary>
-    private WriteStatement ParseWrite(string? stop) => Written(cursor.Take(), Parse(stop), stop);
+    /// <summary>
+    /// `mut target with value`, or `mut target with { a: x, b: y }`; see <see cref="Written"/>. `mut if` is refused: no
+    /// form of mutation is spelled so.
+    /// </summary>
+    private WriteStatement ParseWrite(string? stop)
+    {
+        if (cursor.Peek(1).Is(If))
+        {
+            throw cursor.Refuse(cursor.Current.Span,
+                "there is no `mut if`: a region is `mut { … }`, a bound region `mut p { … }` or a loop `mut for`",
+                "Put the `if` inside a region, as in `mut { if c { x = v; } }`, or write `mut x with v;` in its branches.",
+                code: ErrorCodes.MutIf);
+        }
+
+        return Written(cursor.Take(), Parse(stop), stop);
+    }
 
     /// <summary>
     /// The rest of a write of <paramref name="target"/>, read already: the `with` after <paramref name="mut"/>, or the

@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A `mut for` visits each filled slot of the list it walks as it reaches it, so an append to that list would fill the
-// slots it visits next, and the loop's depth would hang on its own appends. It is refused at compile time.
+// A loop visits exactly the slots filled when it starts, and a `mut for` changes the list it walks only through its
+// element, so an append to that list is refused at compile time.
 fn main() -> Int {
    let mut ys: List<Int, 4> = [1, 2];
    mut for m in ys {
@@ -21,4 +21,4 @@ fn main() -> Int {
 E0772: 8, 7
 
 # expected:
-check `ys` is the list this `mut for` walks, which visits each slot an append fills, so it cannot append to it
+check `ys` is the list this `mut for` walks, which changes it only through `m`, so its body cannot write `ys`

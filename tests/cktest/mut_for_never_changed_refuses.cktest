@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The body of this `mut for` writes neither `n` nor `xs`, so its `mut` changes nothing and is refused.
+// The body of this `mut for` never writes `n`, so its `mut` changes nothing and is refused.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
    let mut total: Int = 0;
@@ -22,4 +22,4 @@ fn main() -> Int {
 E0784: 7, 4
 
 # expected:
-check this `mut for` is marked mut but never changes `n` or `xs`
+check this `mut for` is marked mut but never changes `n`

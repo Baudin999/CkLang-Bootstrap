@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bound_region_that_writes_nothing_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// A region `mut p { … }` that writes nothing is marked mut for no change, and is refused, as a `let mut` that never
+// changes is.
+fn main() -> Int {
+   let mut p: Point = Point { x: 1, y: 2 };
+   mut p {
+      let sum: Int = p.x + p.y;
+   }
+   mut p.x with 3;
+   p.x
+}
+
+# refusals
+E0784: 9, 4
+
+# expected:
+check this region `mut p { … }` is marked mut but never writes anything

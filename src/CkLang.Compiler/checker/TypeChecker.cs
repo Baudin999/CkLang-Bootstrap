@@ -273,8 +273,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _writes.RequireWritten(append.Extended, append.Target, "an append extends", $"mut {Refuse.Text(append.Target)} with {Refuse.Text(append.Target)} ++ [v];",
             ErrorCodes.AppendOfAnotherList);
 
-        _writes.RequireNotWalked(append);
-
         _scopes.Hold(append.Target);
         foreach (var element in append.Added.Elements)
         {
@@ -349,6 +347,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// An imperative region: its body, whose every write is checked as `mut … with` is, answers no value. The one name
     /// `mut p { … }` limits it to is a `let mut` of this scope, and every write in the body writes it or a path of it.
+    /// A region whose body writes nothing is refused, as a `let mut` that never changes is.
     /// </summary>
     public bool VisitRegion(HirRegion region)
     {
@@ -361,6 +360,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _scopes.Region(region);
         Valueless(region.Body);
         _scopes.Pop();
+        _writes.RequireChanged(region);
         return true;
     }
 
@@ -387,7 +387,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (over.Mut is not null)
         {
             _writes.RequireChanged(over);
-            Write(over.Reshapes, _writes.Reshapes(over));
         }
 
         return true;
@@ -745,7 +744,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         _writes.RequireWritten(method.Target, target, "a clear empties", $"mut {Refuse.Text(target)} with {Refuse.Text(target)}.{method.Name.Text}();",
             ErrorCodes.ClearOfAnotherList);
-        _writes.RequireNotWalkedByClear(method.Target);
 
         if (call.Arguments.Count > 1)
         {

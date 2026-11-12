@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_that_mutates_nothing_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut { … }` block that writes nothing is marked mut for no change, and is refused, as a `let mut` that never
+// changes is.
+fn main() -> Int {
+   let mut total: Int = 2;
+   mut {
+      let step: Int = total * 3;
+   }
+   mut total with total + 1;
+   total
+}
+
+# refusals
+E0784: 7, 4
+
+# expected:
+check this `mut { … }` block is marked mut but never changes anything

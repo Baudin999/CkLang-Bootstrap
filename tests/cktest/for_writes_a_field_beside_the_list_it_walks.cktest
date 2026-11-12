@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_writes_a_field_beside_the_list_it_walks";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Bag { items: List<Int, 4>, total: Int }
+
+// A `for` never writes the list it walks, but it may write any other place, a field of the record that holds the list
+// among them: the loop sums `bag.items` into `bag.total`, 1 + 2 + 3, and the list keeps its three slots: 6 * 10 + 3.
+fn main() -> Int {
+   let mut bag: Bag = Bag { items: [1, 2, 3], total: 0 };
+   for n in bag.items {
+      mut bag.total with bag.total + n;
+   }
+   (bag.total * 10) + bag.items.pos()
+}
+
+# warnings
+E0795: 10, 26
+E0795: 12, 4
+E0795: 12, 5
+
+# expected:
+check clean
+returns: 63

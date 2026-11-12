@@ -7,27 +7,32 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `for (n, i) in xs` binds each element and its index. The body overwrites each element by its index, so the list
-// squares in place: 1 + 4 + 9 + 16. The element `n` is a copy, read before the write.
+// `mut for (n, i) in xs` binds each element where it lies and its index. The body writes each element through `n`,
+// so the list squares in place, and the index is read only: the squares sum to 1 + 4 + 9 + 16 = 30, the indexes to
+// 0 + 1 + 2 + 3 = 6. 30 * 10 + 6.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3, 4];
-   for (n, i) in xs {
-      mut xs[i] with n * n;
+   let mut indexes: Int = 0;
+   mut for (n, i) in xs {
+      n = n * n;
+      indexes = indexes + i;
    }
    let mut total: Int = 0;
    for n in xs {
       mut total with total + n;
    }
-   total
+   (total * 10) + indexes
 }
 
 # warnings
-E0795: 8, 22
-E0795: 12, 22
+E0795: 10, 11
+E0795: 15, 22
+E0795: 17, 4
+E0795: 17, 5
 
 # expected:
 check clean
-returns: 30
+returns: 306
 // The frame at main's return, read from the running binary: xs at its base, its occupancy bits in a byte, every slot
 // filled, and four Int slots from @8, each squared in place.
 frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1111, i64 @8 1, i64 @16 4, i64 @24 9, i64 @32 16

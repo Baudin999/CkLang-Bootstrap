@@ -8,12 +8,14 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Checks the place a `mut … with` writes. Its root must be a `let mut` of the scope read now: not a name a lambda
 /// captures, which it reads and never writes, and not a parameter, which is read only. The write may not move a place
-/// a construct around it holds. A `for` holds the list it iterates, a write of one slot, `mut xs[i] with v`, holds
-/// xs while v runs, and an append holds xs while its elements run: a write of the held list whole, or of anything holding it, as an append is, would change its shape
-/// while it is used, while a write of one element keeps it.
+/// a construct around it holds. A `for` visits exactly the slots filled when it starts, so its body may not write the
+/// list it walks: a plain `for` reads it, and a `mut for` changes it only through its element. A write of one slot,
+/// `mut xs[i] with v`, holds xs while v runs, and an append holds xs while its elements run: a write of the held list
+/// whole, or of anything holding it, would change its shape while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. A write spelled `target = value`
-/// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. The checker types the root
-/// between the first two calls and the place between the last two, so the refusals fire in one order.
+/// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. A region and a `mut for`
+/// that write nothing are refused, as a `let mut` no write changes is. The checker types the root between the first two
+/// calls and the place between the last two, so the refusals fire in one order.
 /// </summary>
 public sealed class Writes(CheckerState state)
 {
@@ -23,60 +25,29 @@ public sealed class Writes(CheckerState state)
     /// <summary>Each `let mut` of the function whose body is read, in source order.</summary>
     private readonly List<HirLet> _declared = [];
 
-    /// <summary>Each `mut for` some write in its body writes through its element or its list, so its `mut` changes something.</summary>
+    /// <summary>Each `mut for` some write in its body writes through its element, so its `mut` changes something.</summary>
     private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Each `mut for` a write in its body may change the shape of the list it walks.</summary>
-    private readonly HashSet<HirOver> _reshaped = new(ReferenceEqualityComparer.Instance);
+    /// <summary>Each region `mut { … }` or `mut p { … }` some write in its body writes, so its `mut` changes something.</summary>
+    private readonly HashSet<HirRegion> _regionsChanged = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Notes that a write of <paramref name="place"/> writes <paramref name="root"/> or a path of it, and so changes each
-    /// `mut for` around that walks a list rooted in it. Unless the place lies inside such a loop's element, the write
-    /// may change the shape of the list the loop walks.
+    /// region around and each `mut for` around whose element the place lies inside.
     /// </summary>
     public void Changed(HirName root, HirExpression place)
     {
         _changed.Add(Named.Local(Named.Of(root, state.Phase))!);
+        _regionsChanged.UnionWith(state.Scopes.Regions);
         var element = Element(place);
-        foreach (var over in state.Scopes.Walks.Where(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, root)))
+        foreach (var over in state.Scopes.Walks)
         {
-            _walksChanged.Add(over);
-            if (!Inside(element, over))
+            if (Inside(element, over))
             {
-                _reshaped.Add(over);
+                _walksChanged.Add(over);
             }
         }
     }
-
-    /// <summary>
-    /// Refuses <paramref name="append"/> where it appends to the list a `mut for` around walks: the loop visits each
-    /// filled slot as it reaches it, so it would visit the slots the append fills, and its depth would hang on its own
-    /// appends. A `mut for` may replace the list it walks, or write any slot of it.
-    /// </summary>
-    public void RequireNotWalked(HirAppend append) =>
-        RequireNotWalked(append.Target, "which visits each slot an append fills, so it cannot append to it",
-            walking => $"Append to another list, or write the new list whole, as in `mut {walking} with [ … ];`.");
-
-    /// <summary>
-    /// Refuses a clear of <paramref name="list"/> where it is the list a `mut for` around walks: a loop may not remove a
-    /// slot of the list it walks, only write one, so its holes stay where they are.
-    /// </summary>
-    public void RequireNotWalkedByClear(HirExpression list) =>
-        RequireNotWalked(list, "whose holes stay where they are while it walks, so it cannot clear a slot of it",
-            walking => $"Clear the slots after the loop, or write the new list whole, as in `mut {walking} with [ … ];`.");
-
-    /// <summary>Refuses a change of the shape of <paramref name="list"/> where it is the list a `mut for` around walks.</summary>
-    private void RequireNotWalked(HirExpression list, string why, Func<string, string> help)
-    {
-        if (state.Scopes.Walks.FirstOrDefault(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, list)) is { } walking)
-        {
-            throw Refuse.At(state.Sink, list, $"`{Refuse.Text(list)}` is the list this `mut for` walks, {why}",
-                help(Refuse.Text(walking.Iterable)), ErrorCodes.ReshapeOfIterated);
-        }
-    }
-
-    /// <summary>Whether a write in the body of the `mut for` <paramref name="over"/> may change the shape of the list it walks.</summary>
-    public bool Reshapes(HirOver over) => _reshaped.Contains(over);
 
     /// <summary>The element of a `mut for` around that <paramref name="place"/> is rooted in, or null.</summary>
     private HirOver? Element(HirExpression place) =>
@@ -90,15 +61,33 @@ public sealed class Writes(CheckerState state)
     /// </summary>
     private bool Inside(HirOver? element, HirOver over) => element is not null && (element == over || Inside(Element(element.Iterable), over));
 
-    /// <summary>Refuses <paramref name="over"/>, a `mut for` whose body is read whole, when no write in it changes its element or its list.</summary>
+    /// <summary>Refuses <paramref name="over"/>, a `mut for` whose body is read whole, when no write in it changes its element.</summary>
     public void RequireChanged(HirOver over)
     {
         if (!_walksChanged.Contains(over))
         {
             var (element, list) = (over.Value.Name.Text, Refuse.Text(over.Iterable));
-            throw Refuse.At(state.Sink, over.Span, over.Mut!, $"this `mut for` is marked mut but never changes `{element}` or `{list}`",
+            throw Refuse.At(state.Sink, over.Span, over.Mut!, $"this `mut for` is marked mut but never changes `{element}`",
                 $"Drop the `mut`, as in `for {element} in {list} {{ … }}`, or write `{element}` where it should change.", ErrorCodes.MutNeverChanged);
         }
+    }
+
+    /// <summary>Refuses <paramref name="region"/>, `mut { … }` or `mut p { … }` whose body is read whole, when no write in it changes anything.</summary>
+    public void RequireChanged(HirRegion region)
+    {
+        if (_regionsChanged.Contains(region))
+        {
+            return;
+        }
+
+        if (region.Limit is { } limit)
+        {
+            throw Refuse.At(state.Sink, region.Span, $"this region `mut {limit.Name.Text} {{ … }}` is marked mut but never writes anything",
+                $"Drop the region and keep its statements, or write `{limit.Name.Text}` or a path of it where it should change.", ErrorCodes.MutNeverChanged);
+        }
+
+        throw Refuse.At(state.Sink, region.Span, "this `mut { … }` block is marked mut but never changes anything",
+            "Drop the `mut { … }` and keep its statements, or write a `let mut` where it should change.", ErrorCodes.MutNeverChanged);
     }
 
     /// <summary>Opens the body of a function, whose `let mut`s are noted as the checker reads them.</summary>
@@ -202,30 +191,68 @@ public sealed class Writes(CheckerState state)
     /// <summary>Refuses a write of <paramref name="place"/>, whose root is <paramref name="root"/>, that would move a held place.</summary>
     public void RequireUnheld(HirExpression place, HirName root)
     {
+        RequireNotWalked(place);
         RequireNotHeld(place);
         RequireNotMatched(root);
     }
 
-    /// <summary>Refuses a write of the whole of a held list, or of anything holding it.</summary>
-    private void RequireNotHeld(HirExpression place)
+    /// <summary>
+    /// Refuses a write of <paramref name="place"/> where it writes the list a `for` around walks, a slot of it or a place
+    /// holding it, unless the place lies inside the element of a `mut for` that walks it: a loop visits exactly the
+    /// slots filled when it starts, and nothing its body does changes them. A plain `for` reads the list it walks, and a
+    /// `mut for` changes it only through its element, so an append, a clear, a replacement or a write of another slot
+    /// is refused in either.
+    /// </summary>
+    private void RequireNotWalked(HirExpression place)
     {
-        if (state.Scopes.Held.FirstOrDefault(held => Holds(place, held.List)) is not { } held)
+        var element = Element(place);
+        if (state.Scopes.Walks.FirstOrDefault(over => !Inside(element, over) && Overlaps(place, over.Iterable)) is not { } walking)
         {
             return;
         }
 
-        if (held.Iterated)
+        var list = Refuse.Text(walking.Iterable);
+        var written = Refuse.Text(place);
+        var variable = walking.Value.Name.Text;
+        if (walking.Mut is null)
         {
             throw Refuse.At(state.Sink, place,
-                $"`{Refuse.Text(held.List)}` is the list a `for` iterates, so this plain `for` cannot write `{Refuse.Text(place)}` whole: only a `mut for` may replace the list it walks",
-                "Write the new elements into another list, or overwrite one element by its index, as in `mut xs[i] with v;`.",
-                ErrorCodes.ReshapeOfIterated);
+                $"`{list}` is the list this `for` walks, which reads it and never writes it, so its body cannot write `{written}`",
+                $"Write `mut for {variable} in {list} {{ {variable} = …; }}` to change each element where it lies, or write `{list}` after the loop.",
+                ErrorCodes.WriteToWalked);
         }
 
         throw Refuse.At(state.Sink, place,
-            $"`{Refuse.Text(held.List)}` is the list this value is written into, so the value cannot write `{Refuse.Text(place)}` whole: an append or a replacement would change the list's shape while the write uses it",
-            "Write the list before or after this write, or overwrite one element by its index, as in `mut xs[i] with v;`.",
-            ErrorCodes.WriteToWritten);
+            $"`{list}` is the list this `mut for` walks, which changes it only through `{variable}`, so its body cannot write `{written}`",
+            $"Write `{variable}` to change the element where it lies, and write `{list}` after the loop, as in `mut {list} with …;`.",
+            ErrorCodes.WriteToWalked);
+    }
+
+    /// <summary>
+    /// Whether a write of <paramref name="place"/> may write <paramref name="list"/>: the place is the list, holds it or
+    /// lies in it, or lies inside the element of a `mut for` whose list may. A slot at an index the compiler does not
+    /// know may be any slot.
+    /// </summary>
+    private bool Overlaps(HirExpression place, HirExpression list)
+    {
+        if (Holds(place, list) || Holds(list, place))
+        {
+            return true;
+        }
+
+        return Element(place) is { } walking && Overlaps(walking.Iterable, list);
+    }
+
+    /// <summary>Refuses a write of the whole of a list a write of one of its slots holds, or of anything holding it.</summary>
+    private void RequireNotHeld(HirExpression place)
+    {
+        if (state.Scopes.Held.FirstOrDefault(held => Holds(place, held)) is { } list)
+        {
+            throw Refuse.At(state.Sink, place,
+                $"`{Refuse.Text(list)}` is the list this value is written into, so the value cannot write `{Refuse.Text(place)}` whole: an append or a replacement would change the list's shape while the write uses it",
+                "Write the list before or after this write, or overwrite one element by its index, as in `mut xs[i] with v;`.",
+                ErrorCodes.WriteToWritten);
+        }
     }
 
     /// <summary>

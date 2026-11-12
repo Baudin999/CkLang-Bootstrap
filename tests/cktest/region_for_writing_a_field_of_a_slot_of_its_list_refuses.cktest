@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_for_writing_a_field_of_a_slot_of_its_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Person { age: Int, score: Int }
+
+// Inside a region a plain `for` still reads the list it walks and never writes it: an assignment to a field of one of
+// its slots is refused, as a write of the slot is.
+fn main() -> Int {
+   let mut people: List<Person, 3> = [Person { age: 30, score: 0 }, Person { age: 40, score: 0 }];
+   mut {
+      for p in people {
+         people[0].score = p.age;
+      }
+   }
+   people.pos()
+}
+
+# refusals
+E0772: 11, 10
+
+# expected:
+check `people` is the list this `for` walks, which reads it and never writes it, so its body cannot write `people[0].score`

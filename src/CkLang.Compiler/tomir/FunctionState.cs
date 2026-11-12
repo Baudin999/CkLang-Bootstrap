@@ -129,9 +129,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The N of `for i in N`, which the checker knows, or null for a `for` over a list.</summary>
     public Int128? Most(HirOver head) => program.Read(head.Most);
 
-    /// <summary>Whether a write in the body of the `mut for` <paramref name="head"/> may change the shape of the list it walks.</summary>
-    public bool Reshapes(HirOver head) => program.Read(head.Reshapes);
-
     /// <summary>The method every list has that <paramref name="call"/> calls, as `xs.len()` does, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 

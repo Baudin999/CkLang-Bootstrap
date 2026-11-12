@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_replacing_the_list_it_walks_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A loop visits exactly the slots filled when it starts, and a `mut for` changes the list it walks only through its
+// element: it writes `n`, and a replacement of `xs` whole is refused. A whole replacement comes after the loop.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut for n in xs {
+      n = n * 10;
+      xs = [5, 6];
+   }
+   xs.pos()
+}
+
+# refusals
+E0772: 9, 7
+
+# expected:
+check `xs` is the list this `mut for` walks, which changes it only through `n`, so its body cannot write `xs`

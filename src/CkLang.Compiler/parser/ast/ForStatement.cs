@@ -5,7 +5,7 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// `for n in l { body }`: the body runs once per element of l, or once per number below a known N. `mut for` makes the
-/// body an imperative region, which may also replace the list it walks.
+/// body an imperative region, which changes the list it walks only through its element.
 /// </summary>
 public sealed class ForStatement(SourceText file, Token? mut, ForClause clause, Block body) : Statement(file)
 {

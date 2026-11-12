@@ -6,9 +6,9 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// What holds where the checker reads, innermost first: the function whose body it reads, whether the code is dead,
-/// what the tests around tell of their subjects, each list a construct around holds, each name a match subject around
-/// reads while an arm binds its place, each imperative region around and the name it may limit its writes to, and each
-/// lambda around, whose captures the resolver settled. The resolver settled what every name refers to; a scope here
+/// what the tests around tell of their subjects, each list a write of one of its slots holds, each `for` around and the
+/// list it walks, each name a match subject around reads while an arm binds its place, each imperative region around
+/// and the name it may limit its writes to, and each lambda around, whose captures the resolver settled. The resolver settled what every name refers to; a scope here
 /// binds no name.
 /// </summary>
 public sealed class Scopes
@@ -29,25 +29,31 @@ public sealed class Scopes
     /// <summary>What the tests around the scope read now tell of its subjects.</summary>
     public Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
 
-    /// <summary>Each list a construct around the scope read now holds, the outermost first.</summary>
-    public IEnumerable<HeldList> Held =>
+    /// <summary>Each list a write of one of its slots around the scope read now holds while its value runs, the outermost first.</summary>
+    public IEnumerable<HirExpression> Held =>
         _stack.Reverse().Where(scope => scope.Held is not null).Select(scope => scope.Held!);
 
     /// <summary>Each name a match subject around the scope read now reads, while an arm binds its place.</summary>
     public IEnumerable<HirName> Matched =>
         _stack.Where(scope => scope.Matched is not null).SelectMany(scope => scope.Matched!);
 
-    /// <summary>Whether the scope read now lies in an imperative region, out to the innermost lambda, where `target = value` writes.</summary>
-    public bool InRegion => Regions.Any();
+    /// <summary>
+    /// Whether the scope read now lies in an imperative region, `mut { … }`, `mut p { … }` or the body of a `mut for`,
+    /// out to the innermost lambda, where `target = value` writes.
+    /// </summary>
+    public bool InRegion => Regions.Any() || Walks.Any(over => over.Mut is not null);
+
+    /// <summary>Each region `mut { … }` or `mut p { … }` around the scope read now, out to the innermost lambda.</summary>
+    public IEnumerable<HirRegion> Regions => Unfenced.Select(scope => scope.Region).OfType<HirRegion>();
 
     /// <summary>Each region `mut p { … }` around the scope read now that limits its writes to a name, out to the innermost lambda.</summary>
-    public IEnumerable<HirRegion> Limited => Regions.Select(region => region.Region).OfType<HirRegion>().Where(region => region.Limit is not null);
+    public IEnumerable<HirRegion> Limited => Regions.Where(region => region.Limit is not null);
 
-    /// <summary>Each `mut for` around the scope read now, out to the innermost lambda, the innermost first.</summary>
-    public IEnumerable<HirOver> Walks => Regions.Select(region => region.Over).OfType<HirOver>();
+    /// <summary>Each `for` and `mut for` around the scope read now, out to the innermost lambda, the innermost first.</summary>
+    public IEnumerable<HirOver> Walks => Unfenced.Select(scope => scope.Over).OfType<HirOver>();
 
-    /// <summary>Each imperative region around the scope read now, out to the innermost lambda, whose body lies in none.</summary>
-    private IEnumerable<RegionScope> Regions => _stack.TakeWhile(scope => scope.Fenced is null).Select(scope => scope.Region).OfType<RegionScope>();
+    /// <summary>Each scope around the scope read now, out to the innermost lambda, whose body lies in none of them.</summary>
+    private IEnumerable<Scope> Unfenced => _stack.TakeWhile(scope => scope.Fenced is null);
 
     /// <summary>The innermost lambda around the scope read now, or null.</summary>
     public HirLambda? Fenced => _stack.FirstOrDefault(scope => scope.Fenced is not null)?.Fenced;
@@ -69,18 +75,16 @@ public sealed class Scopes
     public void Fence(HirLambda lambda) => _stack.Push(new(Caller, Live, Narrowing, Fenced: lambda));
 
     /// <summary>
-    /// Opens the scope of the variables of <paramref name="over"/>, which holds the list it walks, or, for a `mut for`,
-    /// holds nothing and is an imperative region.
+    /// Opens the scope of the variables of <paramref name="over"/>, which walks its list; the body of a `mut for` is an
+    /// imperative region too.
     /// </summary>
-    public void Iterate(HirOver over) => _stack.Push(over.Mut is null
-        ? new(Caller, Live, Narrowing, Held: new(over.Iterable, Iterated: true))
-        : new(Caller, Live, Narrowing, Region: new(null, over)));
+    public void Iterate(HirOver over) => _stack.Push(new(Caller, Live, Narrowing, Over: over));
 
     /// <summary>Opens the scope of the value a write of one slot of <paramref name="list"/> writes.</summary>
-    public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: new(list, Iterated: false)));
+    public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: list));
 
     /// <summary>Opens the scope of the imperative region <paramref name="region"/>, `mut { … }` or `mut p { … }`.</summary>
-    public void Region(HirRegion region) => _stack.Push(new(Caller, Live, Narrowing, Region: new(region, null)));
+    public void Region(HirRegion region) => _stack.Push(new(Caller, Live, Narrowing, Region: region));
 
     /// <summary>Closes the innermost scope.</summary>
     public void Pop() => _stack.Pop();
@@ -108,14 +112,5 @@ public sealed class Scopes
 
     /// <summary>One scope: what holds where it is read.</summary>
     private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, HirLambda? Fenced = null,
-        HeldList? Held = null, IReadOnlyList<HirName>? Matched = null, RegionScope? Region = null);
-
-    /// <summary>An imperative region: a <paramref name="Region"/>, `mut { … }` or `mut p { … }`, or the body of the `mut for` <paramref name="Over"/>.</summary>
-    private sealed record RegionScope(HirRegion? Region, HirOver? Over);
-
-    /// <summary>
-    /// A list whose shape may not change while a construct uses it: one a `for` iterates when <paramref name="Iterated"/>,
-    /// and else one a write of one of its slots writes into while its value runs.
-    /// </summary>
-    public sealed record HeldList(HirExpression List, bool Iterated);
+        HirExpression? Held = null, IReadOnlyList<HirName>? Matched = null, HirRegion? Region = null, HirOver? Over = null);
 }

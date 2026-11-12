@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A loop may not append to, remove from or split the list it walks, only write its slots, so its holes stay where they
-// are: a clear of a slot of the list a `mut for` walks is refused, as an append to it is.
+// A loop visits exactly the slots filled when it starts, and a `mut for` changes the list it walks only through its
+// element: a clear of a slot of that list is refused, as an append to it is.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
    mut for (x, i) in xs {
@@ -20,7 +20,7 @@ fn main() -> Int {
 }
 
 # refusals
-E0772: 9, 22
+E0772: 9, 14
 
 # expected:
-check `xs` is the list this `mut for` walks, whose holes stay where they are while it walks, so it cannot clear a slot of it
+check `xs` is the list this `mut for` walks, which changes it only through `x`, so its body cannot write `xs`

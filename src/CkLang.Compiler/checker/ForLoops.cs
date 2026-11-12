@@ -5,8 +5,8 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Checks the head of every `for` loop and comprehension, and holds what each one iterates while its body is read,
-/// but a `mut for`, which may replace the list it walks.
+/// Checks the head of every `for` loop and comprehension, and holds what each one iterates while its body is read: a
+/// `mut for` changes it only through its element, and every other `for` never writes it.
 /// A sized list runs once per element, at most its capacity, a number or a value parameter each instance pins; a known
 /// integer N runs from 0 to N - 1. The element and the index are read only. The index of a list is an Int, the type
 /// `xs[i]` reads by; the index of a known integer N is a value of the type of N, as the element is, so it counts every

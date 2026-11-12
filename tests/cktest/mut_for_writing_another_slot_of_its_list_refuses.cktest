@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_writing_another_slot_of_its_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut for` changes the list it walks only through its element: a write of a slot of that list by its index is
+// refused, even of a slot the loop has passed. The element is written as `n = …`.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut for (n, i) in xs {
+      n = n + 1;
+      if i > 0 {
+         xs[0] = n;
+      }
+   }
+   xs.pos()
+}
+
+# refusals
+E0772: 10, 10
+
+# expected:
+check `xs` is the list this `mut for` walks, which changes it only through `n`, so its body cannot write `xs[0]`

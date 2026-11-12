@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_writing_a_slot_of_its_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A loop visits exactly the slots filled when it starts, and a plain `for` reads the list it walks and never writes
+// it: a write of one of its slots, even the one the loop stands on, is refused. `mut for n in xs { n = n * n; }` is
+// the form that changes each element where it lies.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   for (n, i) in xs {
+      mut xs[i] with n * n;
+   }
+   xs.pos()
+}
+
+# refusals
+E0772: 9, 11
+
+# expected:
+check `xs` is the list this `for` walks, which reads it and never writes it, so its body cannot write `xs[i]`

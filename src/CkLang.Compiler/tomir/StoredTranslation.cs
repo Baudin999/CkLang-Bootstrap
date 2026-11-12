@@ -87,7 +87,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// write names in the list where its target lies, a local or an element a `mut for` walks where it is stored, and
     /// any other value, a read of a slot among them, in a temporary of <paramref name="type"/> it is written into, as a
     /// value of a side is where its union is expected. A read passes no <paramref name="write"/>; a write passes the
-    /// path that collects each slot on the way, the walked element's among them.
+    /// path that collects each slot on the way.
     /// </summary>
     private MirPlace Resolved(HirExpression written, CkType type, WritePath? write)
     {
@@ -108,10 +108,6 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         if (IsPlace(value))
         {
-            if (write is not null && value is HirName name && Lists.Walked(name) is { } slot)
-            {
-                write.Slots.Add(slot);
-            }
             return Frame.Stored(value);
         }
         return Copied(value, type);

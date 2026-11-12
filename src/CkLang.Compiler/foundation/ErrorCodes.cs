@@ -21,6 +21,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/assign_outside_a_region_refuses.cktest: `target = value` outside an imperative region, `mut { … }`.</summary>
     public const string AssignOutsideRegion = "E0153";
 
+    /// <summary>tests/cktest/mut_if_refuses.cktest: `mut if`, which no form of mutation is: a region is `mut { … }`, `mut p { … }` or `mut for`.</summary>
+    public const string MutIf = "E0154";
+
     /// <summary>tests/cktest/coherence.cktest: a second impl for a key another impl already holds.</summary>
     public const string DuplicateImpl = "E0709";
 
@@ -162,12 +165,12 @@ public static class ErrorCodes
     public const string KnownRaise = "E0771";
 
     /// <summary>
-    /// tests/cktest/for_append_to_the_iterated_list_refuses.cktest and
-    /// tests/cktest/mut_for_append_to_the_walked_list_refuses.cktest and
-    /// tests/cktest/mut_for_clear_of_the_walked_list_refuses.cktest: a write of the whole list a plain `for` iterates,
-    /// or of a place that holds it, or an append to or a clear of the list a `mut for` walks.
+    /// tests/cktest/for_writing_a_slot_of_its_list_refuses.cktest and
+    /// tests/cktest/mut_for_replacing_the_list_it_walks_refuses.cktest and
+    /// tests/cktest/mut_for_writing_another_slot_of_its_list_refuses.cktest: a write, in the body of a `for`, of the
+    /// list it walks, a slot of it or a place holding it, other than through the element of a `mut for` that walks it.
     /// </summary>
-    public const string ReshapeOfIterated = "E0772";
+    public const string WriteToWalked = "E0772";
 
     /// <summary>tests/cktest/match_arm_writes_the_whole_subject_refuses.cktest: an arm that binds names writes a name its subject reads.</summary>
     public const string WriteToMatched = "E0773";
@@ -181,7 +184,11 @@ public static class ErrorCodes
     /// <summary>tests/cktest/write_of_a_plain_for_variable_refuses.cktest: a write of a `for`'s variable that no `mut for` names where it lies.</summary>
     public const string WriteToLoopVariable = "E0785";
 
-    /// <summary>tests/cktest/let_mut_never_changed_refuses.cktest: a `let mut` that no write ever targets, or a `mut for` whose body writes neither its element nor its list.</summary>
+    /// <summary>
+    /// tests/cktest/let_mut_never_changed_refuses.cktest and tests/cktest/region_that_mutates_nothing_refuses.cktest: a
+    /// `let mut` that no write ever targets, a `mut for` whose body never writes its element, or a region `mut { … }`
+    /// or `mut p { … }` whose body writes nothing.
+    /// </summary>
     public const string MutNeverChanged = "E0784";
 
     /// <summary>tests/cktest/mut_for_over_no_place_refuses.cktest: a `mut for` that walks a value no write can write, such as a literal or a range.</summary>

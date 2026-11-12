@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_in_a_mut_for_over_one_list_writing_the_element_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The element of a `mut for` lies in the list it walks, so a write of it writes that list. A plain `for` inside it
+// that walks the same list reads that list and never writes it, so the write of `n` in its body is refused.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut for n in xs {
+      for m in xs {
+         n = m;
+      }
+   }
+   xs.pos()
+}
+
+# refusals
+E0772: 9, 10
+
+# expected:
+check `xs` is the list this `for` walks, which reads it and never writes it, so its body cannot write `n`
