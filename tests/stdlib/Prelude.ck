@@ -1,6 +1,6 @@
-// Prelude.ck — the operator traits this compiler delivers, and the impls whose body is one
-// Floor leaf over integer types, f32 or f64, or over the i64 inside a Decimal. Each declaration
-// but Decimal's is copied verbatim from tests/stdlib_parked/Prelude.ck, which keeps the rest.
+// Prelude.ck — the operator traits this compiler delivers, and the impls whose body is one Floor leaf over integer
+// types, f32 or f64, over the i64 inside a Decimal, or over a list. Each declaration but Decimal's and the list's
+// `Collection` is copied verbatim from tests/stdlib_parked/Prelude.ck, which keeps the rest.
 
 mod Prelude
 
@@ -601,6 +601,15 @@ impl<n: Size> Show<List<byte, n>> {
       }
       shown
    }
+}
+
+// Every list is a Collection, a string too, since a string is a list of bytes: its slots, its first empty slot and
+// itself with every slot emptied are Floor leaves, which the compiler delivers. A call of one of these methods on a
+// list is the leaf in place, so it costs what the leaf costs and no call.
+impl<T, n: Size> Collection<List<T, n>, n> {
+   fn len(c: List<T, n>) -> Int = Floor::slots<T, n>(c)
+   fn pos(c: List<T, n>) -> Int = Floor::first_empty<T, n>(c)
+   fn clear(c: List<T, n>) -> List<T, n> = Floor::cleared<T, n>(c)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

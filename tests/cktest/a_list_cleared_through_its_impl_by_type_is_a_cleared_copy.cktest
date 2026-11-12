@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_cleared_through_its_impl_by_type_is_a_cleared_copy";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Every list and every string is a `Collection` by the stdlib's impl. `Collection::len(s)` and `Collection::pos(s)`
+// find it from the string, 5 slots and its first empty one, 2. Named by its type, the impl's `clear` is called as a
+// function: it answers a copy of xs with every slot emptied, whose first empty slot is 0, and xs keeps its own, 3.
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3];
+   let s: String<5> = "ab";
+   let k: List<Int, 4> = Collection<List<Int, 4>, 4>::clear(xs);
+   let n: Int = Collection::len(s) + Collection::pos(s);
+   (k.pos() * 100) + ((xs.pos() * 10) + n)
+}
+
+# expected:
+check clean
+returns: 37
+// The frame at main's return, read from the running binary. xs keeps its three filled slots; k, the copy, holds the
+// same slots with every occupancy bit clear.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3
+frame fn main at return: k List<Int, 4> @48 (40) = bits @0 0000, i64 @8 1, i64 @16 2, i64 @24 3

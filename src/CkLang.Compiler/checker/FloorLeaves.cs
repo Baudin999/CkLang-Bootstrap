@@ -12,7 +12,9 @@ namespace CkLang.Compiler.Checker;
 /// works at, as the machine raises when it does not. Where the leaf raises whatever the type, on a zero divisor or a
 /// shift amount outside the width, the fold answers nothing: over known operands the checker refuses it, and otherwise
 /// the raise happens when the program runs. A float leaf is IEEE 754's operation and has no fold: the checker knows no
-/// float value, so every float leaf runs when the program runs, and rounds there as IEEE 754 says.
+/// float value, so every float leaf runs when the program runs, and rounds there as IEEE 754 says. The leaves of
+/// every list, its slots, its first empty slot and its clear, are the table's too, apart, since each works on a list
+/// where it lies.
 /// </summary>
 public static class FloorLeaves
 {
@@ -52,6 +54,9 @@ public static class FloorLeaves
     private const string FloatLessOrEqualName = "fle";
     private const string FloatGreaterName = "fgt";
     private const string FloatGreaterOrEqualName = "fge";
+    private const string SlotsName = "slots";
+    private const string FirstEmptyName = "first_empty";
+    private const string ClearedName = "cleared";
 
     private const int UnaryArity = 1;
     private const int BinaryArity = 2;
@@ -111,6 +116,20 @@ public static class FloorLeaves
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
     ];
+
+    /// <summary>
+    /// The leaves of every list, which no fold and no machine operation answers: the lowering into MIR reads a list's
+    /// slots from its type, its first empty slot from its occupancy bits, and clears those bits.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, ListMethod> ListLeaves = new Dictionary<string, ListMethod>(StringComparer.Ordinal)
+    {
+        [SlotsName] = ListMethod.Len,
+        [FirstEmptyName] = ListMethod.Pos,
+        [ClearedName] = ListMethod.Clear,
+    };
+
+    /// <summary>The leaf of every list the stdlib names <paramref name="name"/>, or null when it names a leaf over values.</summary>
+    public static ListMethod? Listing(string name) => ListLeaves.TryGetValue(name, out var method) ? method : null;
 
     /// <summary>The table's entry for a leaf the stdlib names. The stdlib declares only leaves the table holds, so any other is a compiler bug.</summary>
     public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name)

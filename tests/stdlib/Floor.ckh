@@ -89,6 +89,13 @@ fn ishl<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64 or u8 or byte or u1
 fn sshr<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 
+// ── Lists — the leaves of every list, at its element type and its slots: its
+// slots, known at compile time; its first empty slot, where an append writes,
+// or its slots when it is full; and the list with every occupancy bit clear. ──
+fn slots<T, n: Size>(c: List<T, n>) -> Int
+fn first_empty<T, n: Size>(c: List<T, n>) -> Int
+fn cleared<T, n: Size>(c: List<T, n>) -> List<T, n>
+
 // ── `Unit` — the leaf of no bits, which the old stdlib named and never declared.
 // Its one value is what a block that ends without a value answers, as the body
 // of `fn f() -> Unit {}` does. ──

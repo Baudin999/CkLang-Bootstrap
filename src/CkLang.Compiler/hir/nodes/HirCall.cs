@@ -13,7 +13,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// <inheritdoc/>
     public Slot<CheckedRecord?> Builds { get; } = new(HirPass.Check, empty: null);
 
-    /// <summary>The method every list has that it calls, as `xs.len()` does, or null. The checker writes it.</summary>
+    /// <summary>The leaf of every list the call is, as `xs.len()` is in place, or null. The checker writes it.</summary>
     public Slot<ListCall?> OfList { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>

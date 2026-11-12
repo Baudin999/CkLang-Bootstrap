@@ -89,9 +89,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _loops = new ForLoops(_state);
         _writes = new Writes(_state);
         _paths = new Paths(effects);
-        _traits = new TraitCalls(program.Roster, Given, sink);
+        _traits = new TraitCalls(program.Roster, Given, program.Phase, sink);
         _decimals = new DecimalLiterals(resolver, sink);
-        _floors = new FloorCalls(resolver, program, type => Written.ResolveStored(type), (value, type) => Expect(value, type), sink);
+        _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
         _allTraits = traits;
     }
@@ -193,7 +193,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write);
-        if (write is { Called: true, Value: HirCall { Callee: HirField method } } && !TraitCalls.Empties(method))
+        if (write is { Called: true, Value: HirCall { Callee: HirField method } } && !_traits.Clears(method, target))
         {
             throw NoClear(write);
         }
@@ -678,8 +678,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// `Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name. A call through a
     /// data type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, a named arithmetic function answers its
     /// arithmetic's value, cut back by `wrap` or `clamp` or with the error of its first claim that fails by `checked`, as
-    /// <see cref="ArithmeticCalls"/> types it, and `xs.len()` calls a method every list has, as <see cref="Listed"/>
-    /// types it.
+    /// <see cref="ArithmeticCalls"/> types it. `Floor::slots&lt;T, n&gt;(c)` is a leaf of every list, and `xs.len()`
+    /// reaches that leaf in place through the impl of `Collection` every list has, as <see cref="Listed"/> types it.
     /// </summary>
     public CkType VisitCall(HirCall call)
     {
@@ -693,6 +693,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (FloorCalls.Reaches(call) is { } leaf && !_program.Roster.InProgram(call))
         {
             Callee(call);
+            if (FloorLeaves.Listing(leaf.Name.Text) is { } listing)
+            {
+                var (listed, result) = _floors.Check(call, leaf, listing);
+                Write(call.OfList, listed);
+                return Typed(call, result);
+            }
+
             var floor = Answered(_floors.Check(call, leaf));
             return Typed(call, Write(call.Floor, floor)!.Result);
         }
@@ -725,15 +732,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var method = call.Callee as HirField;
-        if (method is not null && _writing is var (value, target) && value == call && _program.Read(target.Type) is { } written && _traits.Empties(method, written))
+        if (method is not null && Cleared(call, method) is { } target)
         {
             PlacedAs(method.Target, target);
         }
 
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
-        if (Resolve(call, receives) is not { } resolved)
+        var resolved = Resolve(call, receives);
+        if (_traits.Leaf(resolved) is { } inPlace)
         {
-            return Listed(call, method!, receives!);
+            return Listed(call, inPlace, resolved);
         }
 
         if (resolved.Given is not null)
@@ -745,42 +753,68 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// <paramref name="call"/> of <paramref name="method"/>, a method every list has, on a value of
-    /// <paramref name="receives"/>. `xs.len()` answers the list's slots, an Int known at compile time, and `xs.pos()` its
-    /// first empty slot, an Int. `xs.clear()` and `xs.clear(i)` empty every slot or slot i, i held to the bounds an
-    /// index is held to: each is the list emptied, and stands only as the value of the write of xs,
-    /// `mut xs with xs.clear();`, or `xs.clear();` in a region, which empties it in place. No loop clears the list it
-    /// walks.
+    /// The place the write read now writes, when <paramref name="call"/> of <paramref name="method"/> is its value and
+    /// the clear of every list at the place's type, asked before the receiver is read; else null.
     /// </summary>
-    private CkType Listed(HirCall call, HirField method, CkType receives)
+    private HirExpression? Cleared(HirCall call, HirField method)
     {
-        var listed = Write(call.OfList, new ListCall(TraitCalls.ListMethodOf(method), method.Target))!;
-        if (listed.Method != ListMethod.Clear)
+        if (_writing is not var (value, target) || value != call)
         {
-            RequireArity(call, method.Name.Text, 1, 1 + call.Arguments.Count);
+            return null;
+        }
+
+        if (_program.Read(target.Type) is not { } written || !_traits.Clears(method, written))
+        {
+            return null;
+        }
+
+        return target;
+    }
+
+    /// <summary>
+    /// <paramref name="call"/> of <paramref name="leaf"/>, the leaf of every list it reaches in place, whose
+    /// <paramref name="arguments"/> are the list first, typed already, and then what the call passes. `xs.len()`
+    /// answers the list's slots, an Int known at compile time, and `xs.pos()` its first empty slot, an Int. `xs.clear()`
+    /// and `xs.clear(i)` empty every slot or slot i, i held to the bounds an index is held to: each is the list emptied,
+    /// and stands only as the value of the write of xs, `mut xs with xs.clear();`, or `xs.clear();` in a region, which
+    /// empties it in place. No loop clears the list it walks. `clear(i)` is the one call that passes the leaf more
+    /// than its method declares, since the stdlib cannot yet declare one name with two parameter lists.
+    /// </summary>
+    private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
+    {
+        var arguments = resolved.Arguments;
+        var list = arguments[0];
+        var name = resolved.Function.Name.Text;
+        if (leaf != ListMethod.Clear)
+        {
+            Write(call.OfList, new ListCall(leaf, list));
+            RequireArity(call, name, 1, arguments.Count);
             return Typed(call, _program.Int);
         }
 
+        var slot = arguments.ElementAtOrDefault(1);
+        Write(call.OfList, new ListCall(leaf, list, slot));
         if (_writing is not var (value, target) || value != call)
         {
             throw Refuse.At(_sink, call.Span, $"`{Refuse.Text(call.Span)}` empties its list in place, so it stands only as the value of the write of that list",
-                $"Write `mut {Refuse.Text(method.Target)} with {Refuse.Text(call.Span)};`.", ErrorCodes.ClearOutsideItsWrite);
+                $"Write `mut {Refuse.Text(list)} with {Refuse.Text(call.Span)};`.", ErrorCodes.ClearOutsideItsWrite);
         }
 
-        _writes.RequireWritten(method.Target, target, "a clear empties", $"mut {Refuse.Text(target)} with {Refuse.Text(target)}.{method.Name.Text}();",
+        _writes.RequireWritten(list, target, "a clear empties", $"mut {Refuse.Text(target)} with {Refuse.Text(target)}.{name}();",
             ErrorCodes.ClearOfAnotherList);
 
-        if (call.Arguments.Count > 1)
+        if (arguments.Count > 2)
         {
-            RequireArity(call, method.Name.Text, 2, 1 + call.Arguments.Count);
+            RequireArity(call, name, 2, arguments.Count);
         }
 
-        if (call.Arguments is [var slot])
+        var receives = _state.Read(list.Type) ?? throw new InvalidOperationException("compiler bug: the receiver that found a leaf of every list is not typed");
+        if (slot is not null)
         {
             Expect(slot, _program.Int);
-            if (receives is ListType list)
+            if (receives is ListType typed)
             {
-                _state.Known.Inside(slot, list, _scopes.Narrowing.Under);
+                _state.Known.Inside(slot, typed, _scopes.Narrowing.Under);
             }
         }
 
@@ -1413,10 +1447,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
     /// provider by its path, or an impl's method by its trait's path or on a value. A method on a value finds its impl
-    /// by <paramref name="receives"/>, the type of its receiver, typed already. Null when `x.len()` calls a method
-    /// every list has.
+    /// by <paramref name="receives"/>, the type of its receiver, typed already.
     /// </summary>
-    private ResolvedCall? Resolve(HirCall call, CkType? receives)
+    private ResolvedCall Resolve(HirCall call, CkType? receives)
     {
         var arguments = call.Arguments;
         var path = call.Callee as HirPath;

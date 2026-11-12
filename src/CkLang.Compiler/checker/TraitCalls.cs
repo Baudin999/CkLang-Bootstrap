@@ -14,16 +14,12 @@ namespace CkLang.Compiler.Checker;
 /// method's first parameter, which the checker types and hands in. On a type parameter, the method is the one a trait
 /// it has where the call is read gives, which <paramref name="given"/> answers, and each specialisation resolves it the
 /// same way at its concrete receiver. A method of a generic impl answers every receiver its impl covers, and the call
-/// pins the impl's type parameters from the receiver, as a call to a generic function pins its own.
+/// pins the impl's type parameters from the receiver, as a call to a generic function pins its own. A method of a
+/// stdlib impl whose body is a leaf of every list, as `len` of the impl of `Collection` every list has, is that leaf
+/// in place when its receiver found it.
 /// </summary>
-public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<HirTrait>> given, ErrorSink sink)
+public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<HirTrait>> given, HirPhase phase, ErrorSink sink)
 {
-    /// <summary>The methods every list has, which no impl gives it, by their names.</summary>
-    private static readonly IReadOnlyDictionary<string, ListMethod> ListMethods = new Dictionary<string, ListMethod>(StringComparer.Ordinal)
-    {
-        ["len"] = ListMethod.Len, ["pos"] = ListMethod.Pos, ["clear"] = ListMethod.Clear,
-    };
-
     /// <summary>The trait <paramref name="path"/> starts at, or null when it starts at no trait.</summary>
     public static HirTrait? Reaches(HirPath path) => (path.Segments[0].Symbol.Value as TraitSymbol)?.Trait;
 
@@ -57,37 +53,44 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     }
 
     /// <summary>
-    /// `x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first. Null
-    /// when `x.len()`, `x.pos()` or `x.clear()` calls a method every list has, a String too, which
-    /// <see cref="ListMethodOf"/> names: no impl gives a list a method of that name. Stops silently on a method the
-    /// resolver refused, which it reported already.
+    /// `x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first. Stops
+    /// silently on a method the resolver refused, which it reported already.
     /// </summary>
-    public ResolvedCall? Resolve(HirField method, CkType receives, IReadOnlyList<HirExpression> arguments)
+    public ResolvedCall Resolve(HirField method, CkType receives, IReadOnlyList<HirExpression> arguments)
     {
         Refuse.Resolved(method.Symbol.Value);
-        if (!ListMethods.ContainsKey(method.Name.Text) || receives is not ListType)
-        {
-            return OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments]);
-        }
-
-        return roster.Method(null, method.Name.Text, [receives], method.Span, method.Name) is { } found
-            ? OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments], found)
-            : null;
+        return OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments]);
     }
 
-    /// <summary>Whether <paramref name="method"/> names `clear`, the method every list has that empties it in place.</summary>
-    public static bool Empties(HirField method) => ListMethods.TryGetValue(method.Name.Text, out var listed) && listed == ListMethod.Clear;
+    /// <summary>
+    /// The leaf of every list <paramref name="resolved"/> is in place, or null when it calls its function: a call whose
+    /// receiver found a method of a stdlib impl whose body is the leaf over that receiver, as `xs.len()` finds
+    /// `fn len(c: List&lt;T, n&gt;) -> Int = Floor::slots&lt;T, n&gt;(c)`.
+    /// </summary>
+    public ListMethod? Leaf(ResolvedCall resolved) => resolved.Typed == 0 ? null : Leaf(resolved.Function);
 
     /// <summary>
-    /// Whether <paramref name="method"/> called on a value of <paramref name="receives"/> is the clear every list has,
-    /// which empties it in place: the receiver is a list, and no impl gives it a method of that name, as
-    /// <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> decides.
+    /// Whether <paramref name="method"/> called on a value of <paramref name="receives"/> is the clear of every list in
+    /// place: the one method of its name the roster holds at <paramref name="receives"/> is the stdlib's clear leaf.
+    /// Asked before the receiver is read, so it refuses nothing, and a call it answers false for is resolved as any is.
     /// </summary>
-    public bool Empties(HirField method, CkType receives) =>
-        Empties(method) && receives is ListType && roster.Method(null, method.Name.Text, [receives], method.Span, method.Name) is null;
+    public bool Clears(HirField method, CkType receives) =>
+        roster.Only(method.Name.Text, [receives]) is (_, var found) && Leaf(found) == ListMethod.Clear;
 
-    /// <summary>The method every list has that <paramref name="method"/> names, which <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> answered null for.</summary>
-    public static ListMethod ListMethodOf(HirField method) => ListMethods[method.Name.Text];
+    /// <summary>
+    /// The leaf of every list the body of <paramref name="function"/> is over its first parameter, when it is a stdlib
+    /// impl's method, whose body the checker read before any program's; else null.
+    /// </summary>
+    private ListMethod? Leaf(HirFn function)
+    {
+        if (roster.InProgram(function) || function.Body is not { Statements: [], Tail: HirCall tail } || !tail.OfList.Holds(phase))
+        {
+            return null;
+        }
+
+        var receiver = function.Signature.Parameters.Parameters[0].Name.Text;
+        return tail.OfList.Read(phase) is { List: HirName list } leaf && list.Name.Text == receiver ? leaf.Method : null;
+    }
 
     /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`, which the resolver checked.</summary>
     private static (HirPathSegment Owner, HirPathSegment Member) Method(HirPath path) =>
@@ -111,11 +114,10 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>
     /// The method <paramref name="name"/> of <paramref name="trait"/>, or of any trait when it is null, at
     /// <paramref name="receives"/>: an impl's method at a concrete type, and the trait's own method when a guard gives
-    /// it to a type parameter, which each specialisation resolves to its impl's. <paramref name="found"/> is the impl
-    /// method the roster answered already, when it was asked. <paramref name="at"/> is the node that holds the name.
+    /// it to a type parameter, which each specialisation resolves to its impl's. <paramref name="at"/> is the node that
+    /// holds the name.
     /// </summary>
-    private ResolvedCall OnValue(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments,
-        (HirImpl Impl, HirFn Method)? found = null)
+    private ResolvedCall OnValue(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments)
     {
         if (receives.Refused())
         {
@@ -127,7 +129,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             return new ResolvedCall(declared, null, arguments, 1) { Given = giving };
         }
 
-        var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], at, name)
+        var (impl, method) = roster.Method(trait, name.Text, [receives], at, name)
             ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`", sink)
                 ?? Refuse.At(sink, at, name, $"{receives} has no method `{name.Text}`",
                     $"Call a method an impl gives {receives}, or read a field without `()`.", ErrorCodes.NoMethod);

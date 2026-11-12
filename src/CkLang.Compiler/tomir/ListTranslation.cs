@@ -174,7 +174,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public void Clear(HirCall clear, MirPlace at)
     {
         var list = Stored(at, (ListType)State.TypeOf(clear));
-        if (clear.Arguments is not [var slot])
+        if (State.Listed(clear)?.Slot is not { } slot)
         {
             Frame.Builder.Emit(new MirOccupy(list.At, 0));
             return;

@@ -119,9 +119,10 @@ public sealed class StoredTranslation : IStoredTranslation
     /// </summary>
     public void Write(HirWrite write)
     {
-        if (write.Value is HirCall call && State.Listed(call) is { Method: ListMethod.Clear })
+        if (write.Value is HirCall call && State.Listed(call) is { Method: ListMethod.Clear } clear)
         {
-            Write(write.Target, call.Arguments, at => Lists.Clear(call, at));
+            IReadOnlyList<HirExpression> slot = clear.Slot is null ? [] : [clear.Slot];
+            Write(write.Target, slot, at => Lists.Clear(call, at));
             return;
         }
 

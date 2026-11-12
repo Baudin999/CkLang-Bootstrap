@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_method_a_second_impl_gives_is_ambiguous";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Measure<T> { fn len(c: T) -> Int }
+
+impl Measure<List<Int, 4>> {
+   fn len(c: List<Int, 4>) -> Int = 7
+}
+
+// A list has `len` through the stdlib's impl of `Collection`, found in the roster like any impl's method, so an impl
+// of a second trait that gives `List<Int, 4>` a `len` makes `xs.len()` ambiguous.
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   xs.len()
+}
+
+# refusals
+E0729: 13, 7
+
+# expected:
+check method `len` is ambiguous: declared by Collection<List<T, n>, n>, Measure<List<Int, 4>>

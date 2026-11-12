@@ -129,7 +129,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The N of `for i in N`, which the checker knows, or null for a `for` over a list.</summary>
     public Int128? Most(HirOver head) => program.Read(head.Most);
 
-    /// <summary>The method every list has that <paramref name="call"/> calls, as `xs.len()` does, or null for any other call.</summary>
+    /// <summary>The leaf of every list <paramref name="call"/> is, as `xs.len()` is in place, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 
     /// <summary>The leaf the call <paramref name="call"/> of `Floor::leaf&lt;T&gt;(…)` reaches, at its concrete types in this instance; null for any other call.</summary>

@@ -3,13 +3,15 @@ using CkLang.Compiler.Hir.Nodes;
 namespace CkLang.Compiler.Hir.Checked;
 
 /// <summary>
-/// A call of a method every list has, which no impl gives it, on <paramref name="List"/>: `xs.len()`, its slots, known
-/// at compile time; `xs.pos()`, its first empty slot; or `xs.clear()` and `xs.clear(i)`, which empty every slot or slot
-/// i, and are the value of the write `mut xs with xs.clear();` alone.
+/// A call that is one of the Floor leaves of every list, on <paramref name="List"/>: its slots, known at compile time;
+/// its first empty slot; or the list with its slots emptied. `Floor::slots&lt;T, n&gt;(c)` is the leaf itself, and
+/// `xs.len()` reaches it in place, through the method the stdlib's impl of `Collection` gives every list. A clear
+/// empties every slot, or the one slot <paramref name="Slot"/> when it has one, as `xs.clear(i)` does; reached in place,
+/// it is the value of the write `mut xs with xs.clear();` alone, which empties xs where it lies.
 /// </summary>
-public sealed record ListCall(ListMethod Method, HirExpression List);
+public sealed record ListCall(ListMethod Method, HirExpression List, HirExpression? Slot = null);
 
-/// <summary>The methods every list has.</summary>
+/// <summary>The Floor leaves of every list.</summary>
 public enum ListMethod
 {
     Len,

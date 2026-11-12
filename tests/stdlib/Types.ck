@@ -38,9 +38,9 @@ type String = String<64>                // bare `String` ≡ `String<64>` — LO
                                         // `String<N>` → the alias at N.
 
 // The homogeneous, bounded sequence. Its traits are its impls in Prelude.ck:
-// `Equals` where its element has `Equals`, and `Show` for a list of bytes. The
-// compiler gives every list `len`, `pos` and `clear` itself, and `mut xs with
-// xs ++ [a];` appends.
+// `Collection`, whose methods are the compiler's Floor leaves of every list,
+// `Equals` where its element has `Equals`, and `Show` for a list of bytes.
+// `mut xs with xs ++ [a];` appends.
 newtype List<T, size: Size>
 
 // The optional value, which a read of a list slot answers: `Some<T>` holds one value,

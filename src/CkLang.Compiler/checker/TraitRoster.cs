@@ -58,29 +58,43 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// </summary>
     public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
-        (HirImpl Impl, HirFn Method)? first = null;
-        List<(HirImpl Impl, HirFn Method)>? found = null;
-        foreach (var answer in _byMethod.GetValueOrDefault(method)?.Taking(takes) ?? [])
+        var found = Found(trait, method, takes);
+        if (found.Count == 0)
         {
-            if ((trait is null || answer.Trait == trait) && answer.Takes(takes, Admits))
-            {
-                if (first is { } earlier)
-                {
-                    (found ??= [earlier]).Add((answer.Impl, answer.Method));
-                }
-
-                first ??= (answer.Impl, answer.Method);
-            }
+            return _byMethod.GetValueOrDefault(method)?.Leaves(trait, takes) == true ? throw new ReportedRefusal() : null;
         }
 
-        if (found is null)
+        if (found.Count == 1)
         {
-            return first is null && _byMethod.GetValueOrDefault(method)?.Leaves(trait, takes) == true ? throw new ReportedRefusal() : first;
+            return found[0];
         }
 
         var impls = found.Select(candidate => candidate.Impl.Written).Order(StringComparer.Ordinal).ToList();
         throw Refuse.At(sink, at, name, $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", ErrorCodes.AmbiguousMethod);
+    }
+
+    /// <summary>
+    /// The one impl method named <paramref name="method"/>, of any trait, whose leading parameters take
+    /// <paramref name="takes"/>, as <see cref="Method"/> finds it, or null when none does or several do. It refuses
+    /// nothing: the call it is asked for is resolved later, and refused there.
+    /// </summary>
+    public (HirImpl Impl, HirFn Method)? Only(string method, IReadOnlyList<CkType> takes) =>
+        Found(null, method, takes) is [var only] ? only : null;
+
+    /// <summary>Each impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is null, whose leading parameters take <paramref name="takes"/>.</summary>
+    private List<(HirImpl Impl, HirFn Method)> Found(HirTrait? trait, string method, IReadOnlyList<CkType> takes)
+    {
+        var found = new List<(HirImpl Impl, HirFn Method)>();
+        foreach (var answer in _byMethod.GetValueOrDefault(method)?.Taking(takes) ?? [])
+        {
+            if ((trait is null || answer.Trait == trait) && answer.Takes(takes, Admits))
+            {
+                found.Add((answer.Impl, answer.Method));
+            }
+        }
+
+        return found;
     }
 
     /// <summary>
