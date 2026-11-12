@@ -30,13 +30,14 @@ E0795: 13, 19
 // A lambda reads the local it captures as it is when the lambda runs: the one in the loop reads i at each round, 0
 // to 3, and answers 2, 3, 4 and 5, 14; the one after the write reads 20: 16 + 20 is 36. 14 + 36 is 50.
 //
-// main names i, s, and as temporaries the answers of the two calls and the sums and the step that write i and s: six
-// word slots or more, all in registers. apply and the lambda each name n, the i that arrives with the lambda, and the
+// main names i, s, and as temporaries the loop's counter of rounds, the answer of each call and the sum it answers,
+// six words, all in registers: each write's sum goes straight into i or s. apply and the lambda each name n, the i that arrives with the lambda, and the
 // answer. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
 // register it saves, one per word slot up to the six it has: main 0 + 8 + 6 * 8, apply and the lambda 0 + 8 + 3 * 8.
 // 8 + 56 + 32 + 32 + 23 is 151, with the entry's 8 and a raise's 23. The run takes that chain and raises nothing:
 // 151 - 23 is 128.
 check clean
+memory fn main   size 0  align 1   main_i Int in register, main_s Int in register
 memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
 memory fn apply<main.lambda2>  size 0  align 1   apply<main.lambda2>_n Int in register
 memory stack     151 B   entry 8, fn main 56, fn apply<main.lambda1> 32, fn main.lambda1 32, raise 23

@@ -36,4 +36,5 @@ fn main() -> Int {
 check clean
 memory outgoing @0 (16), apply<main.lambda1>_x f64 in register
 memory main.lambda2_last f64 incoming @0, incoming @8
+frame fn main.lambda2 at entry: last f64 incoming @0 (8) = f64 @0 1
 returns: 1

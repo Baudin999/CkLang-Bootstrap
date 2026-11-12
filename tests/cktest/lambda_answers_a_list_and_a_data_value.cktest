@@ -31,9 +31,9 @@ E0795: 14, 38
 // A lambda answers a value stored in bytes as a function does, into the place its caller gives it. The first answers
 // [2, 12], two of its three slots filled; the second, at 5, a Square of side 15. 15 + 12 + 2 * 8 is 43.
 //
-// xs and s are the locals of main stored in bytes, in the order they are written: xs at the base, its occupancy bits in
-// a byte, then its three Int slots from byte 8, 32 bytes; s from byte 32, its tag in a byte, Square the second variant,
-// 1, and its field from byte 8.
+// xs and s, main's aggregates, lie first in its frame, in the order they are written: xs at the base, its occupancy
+// bits in a byte, then its three Int slots from byte 8, 32 bytes; s from byte 32, its tag in a byte, Square the second
+// variant, 1, and its field from byte 8.
 check clean
 memory fn list<main.lambda1>  size 0  align 1   list<main.lambda1>_n Int in register
 memory fn shape<main.lambda2>  size 0  align 1   shape<main.lambda2>_n Int in register
