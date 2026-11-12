@@ -75,7 +75,7 @@ public sealed class TypeResolver
         HirNamedType named => Named(named),
         HirUnionType union => Union(union),
         _ => throw Refuse.At(_sink, type.Span, $"`{Refuse.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
-            "Only a function's parameter has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`."),
+            "Only a parameter, of a function or of a lambda, has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`."),
     };
 
     /// <summary>
@@ -228,12 +228,12 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// The type of a function's parameter: one a `let` may store, or `Fn(Int) -&gt; Bool`, whose parameter and result
-    /// types each are.
+    /// The type of a parameter, of a function or of a lambda: one a `let` may store, or `Fn(Int) -&gt; Bool`, whose
+    /// parameters are parameters in turn and whose result a `let` may store.
     /// </summary>
     public CkType ResolveParameter(HirType type) =>
         type is HirFnType function
-            ? new FnType([.. function.Parameters.Select(ResolveStored)], ResolveStored(function.Result))
+            ? new FnType([.. function.Parameters.Select(ResolveParameter)], ResolveStored(function.Result))
             : ResolveStored(type);
 
     /// <summary>The record or the data type <paramref name="symbol"/> declares, or null.</summary>

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_takes_a_lambda_of_the_wrong_arity_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h((a, b) => a + b)
+
+fn main() -> Int = use(g => g(2))
+
+# trap
+E0701: 3, 49
+
+# expected:
+// main's lambda takes g as `Fn(Int) -> Int`, so a lambda use passes for it takes one parameter.
+check this lambda takes 2 parameters, but it is passed as `Fn(Int) -> Int`

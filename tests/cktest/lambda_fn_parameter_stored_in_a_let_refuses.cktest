@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_stored_in_a_let_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn give(n: Int) -> Int = n + 1
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(give)
+
+fn main() -> Int = use(g => {
+   let k: Fn(Int) -> Int = g;
+   k(2)
+})
+
+# expected:
+// A lambda's parameter of type `Fn` is passed straight into a call, as a function's is; nothing stores it.
+check Main.ck:8:11: error: `Fn(Int) -> Int` is the type of a lambda, which is passed straight into a call and never stored

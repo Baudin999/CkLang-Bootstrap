@@ -15,7 +15,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 {
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirNode, MirPlace> _stored = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<HirValueParameter, MirLocal> _closures = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirParameter, MirLocal> _closures = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The block a failed claim of the arithmetic translated now goes on at, by the error it would raise; null where a
@@ -99,11 +99,11 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// The local the closure passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which a call to it, a
     /// call that passes it on and a lambda that reads it pass on.
     /// </summary>
-    public MirLocal Closure(HirValueParameter parameter) =>
+    public MirLocal Closure(HirParameter parameter) =>
         _closures.TryGetValue(parameter, out var local) ? local : throw new InvalidOperationException($"compiler bug: `{parameter.Name.Text}` took no closure");
 
     /// <summary>A local for the closure of the instance passed for <paramref name="parameter"/>, of type `Fn`, which it arrives in.</summary>
-    public MirLocal Receives(HirValueParameter parameter)
+    public MirLocal Receives(HirParameter parameter)
     {
         var local = Builder.NewClosure(ClosureOf(state.Bound(parameter)));
         _closures[parameter] = local;

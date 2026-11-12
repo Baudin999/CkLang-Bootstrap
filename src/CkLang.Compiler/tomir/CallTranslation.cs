@@ -53,18 +53,18 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the closure of
     /// each function passed to a parameter of type `Fn`, its captures read where they lie as the call starts, then the
     /// counts of levels a function that recurses holds. A call to a parameter of type `Fn` runs the instance this one
-    /// was passed for it, and passes on the closure that arrived with it. The checker resolves every call it lets
-    /// through to a function with a body: one written in the program, an impl's method or a provider's operation. A
-    /// call whose callee lies past its bound runs no function: once its arguments ran, it raises, and the answer is
-    /// null.
+    /// was passed for it, called with what its arguments pass, and passes on the closure that arrived with it after
+    /// theirs. The checker resolves every call it lets through to a function with a body: one written in the program,
+    /// an impl's method or a provider's operation. A call whose callee lies past its bound runs no function: once its
+    /// arguments ran, it raises, and the answer is null.
     /// </summary>
     private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments)? Site(HirCalling call, IReadOnlyList<MirOperand> first)
     {
         if (call is HirCall applying && State.Applied(applying) is { } applied)
         {
-            var bound = State.Bound(applied);
-            return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), new MirRead(frame.Closure(applied)),
-                .. recursion.Counts(bound, call.Span)]);
+            var bound = State.Applying(applying, applied);
+            return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), .. Closures(applying.Arguments),
+                new MirRead(frame.Closure(applied)), .. recursion.Counts(bound, call.Span)]);
         }
 
         if (State.Site(call) is not { Callee.Body: not null } site)

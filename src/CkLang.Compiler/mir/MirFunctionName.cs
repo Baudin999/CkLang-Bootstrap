@@ -9,7 +9,9 @@ namespace CkLang.Compiler.Mir;
 /// the module, its own name, and whether its label names its module, as one outside the entry's module does; then
 /// what makes it this instance of its declaration: the concrete type each of its type parameters stands for, spelled
 /// by what it is, and the function passed for each of its parameters of type `Fn`, in order. A lambda is counted from 1 in source order among the lambdas its function holds in <see cref="Lambda"/>, and
-/// is the lambda of the function at <see cref="Types"/>; null for a function.
+/// is the lambda of the function at <see cref="Types"/>; null for a function. A lambda's instance holds in
+/// <see cref="Called"/> the function passed for each parameter of type `Fn` of its own, and of a lambda around it that
+/// it reads.
 /// </summary>
 public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, string? Trait, string Name)
 {
@@ -26,6 +28,8 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     public IReadOnlyList<string> Types { get; init; } = [];
 
     public IReadOnlyList<MirFunctionName> Passed { get; init; } = [];
+
+    public IReadOnlyList<MirFunctionName> Called { get; init; } = [];
 
     public int? Lambda { get; init; }
 
@@ -53,8 +57,9 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     /// <summary>
     /// The function as <paramref name="declared"/> spells its declaration, followed by what makes it this instance: its
     /// types, then the functions passed to it, each spelled the same way, as `keep&lt;Point&gt;`, `count&lt;isOdd&gt;`
-    /// or `count&lt;main.lambda1&gt;`; a lambda follows its function, at the function's types, as `main.lambda1`. A
-    /// depth past 1 is marked last, as `wrap&lt;wrap&lt;main.lambda1&gt;.lambda1&gt;#2`.
+    /// or `count&lt;main.lambda1&gt;`; a lambda follows its function, at the function's types, as `main.lambda1`, and
+    /// the functions passed to its own parameters follow it, as `main.lambda1&lt;give&gt;`. A depth past 1 is marked
+    /// last, as `wrap&lt;wrap&lt;main.lambda1&gt;.lambda1&gt;#2`.
     /// </summary>
     public string Spelled(Func<MirFunctionName, string> declared) => $"{Unmarked(declared)}{Marker}";
 
@@ -64,8 +69,17 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     /// <summary>The function as <see cref="Spelled"/> spells it, without the marker of its depth.</summary>
     private string Unmarked(Func<MirFunctionName, string> declared)
     {
-        IReadOnlyList<string> arguments = [.. Types, .. Passed.Select(passed => passed.Spelled(declared))];
-        var instance = arguments.Count == 0 ? declared(this) : $"{declared(this)}{Open}{string.Join(Separator, arguments)}{Close}";
-        return Lambda is { } lambda ? $"{instance}{LambdaPart}{lambda.ToString(CultureInfo.InvariantCulture)}" : instance;
+        var instance = Instance(declared(this), [.. Types, .. Passed.Select(passed => passed.Spelled(declared))]);
+        if (Lambda is not { } lambda)
+        {
+            return instance;
+        }
+
+        var written = $"{instance}{LambdaPart}{lambda.ToString(CultureInfo.InvariantCulture)}";
+        return Instance(written, [.. Called.Select(called => called.Spelled(declared))]);
     }
+
+    /// <summary><paramref name="declared"/> followed by <paramref name="arguments"/> in angle brackets, or alone when there are none.</summary>
+    private static string Instance(string declared, IReadOnlyList<string> arguments) =>
+        arguments.Count == 0 ? declared : $"{declared}{Open}{string.Join(Separator, arguments)}{Close}";
 }

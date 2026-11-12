@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_passed_a_fn_with_an_effect_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn high(n: Int) effect Meter -> Int = n + Meter::reading(1)
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(high)
+
+fn main() -> Int = use(g => g(2))
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// use passes high to the lambda's parameter g, so it runs for use: use's row must name `Meter`.
+check `high`, passed here, uses the effect `Meter`, which the row of `use` does not name
+
+# trap
+E0413: 5, 49

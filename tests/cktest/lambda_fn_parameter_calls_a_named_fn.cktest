@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_calls_a_named_fn";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn give(n: Int) -> Int = n + 1
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(give)
+
+fn main() -> Int = use(g => g(2))
+
+# warnings
+E0795: 3, 26
+
+# expected:
+// A lambda's parameter is a parameter, so it may have a type `Fn`: main's lambda takes g from the slot use passes it
+// to, `Fn(Int) -> Int`. use calls h with give for g, so the lambda takes an instance for give, as a function does for
+// each function passed to it: `main.lambda1<give>`, whose `g(2)` is a plain call of give. 2 + 1 is 3.
+//
+// No closure exists: give captures nothing, so g carries no word. main names the answer of use, use the answer of h,
+// the lambda the answer of g, and give its n and `n + 1`. Every word lives in a register, so no frame holds a byte. On
+// the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word slot up to the six it has: main, use and the lambda 0 + 8 + 1 * 8, give 0 + 8 + 2 * 8.
+// 8 + 16 + 16 + 16 + 24 + 23 is 103, with the entry's 8 and a raise's 23. The run takes that chain and raises nothing:
+// 103 - 23 is 80.
+check clean
+memory stack     103 B   entry 8, fn main 16, fn use<main.lambda1> 16, fn main.lambda1<give> 16, fn give 24, raise 23
+returns: 3
+touches: 80 B

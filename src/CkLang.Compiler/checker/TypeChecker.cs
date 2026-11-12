@@ -714,7 +714,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         Callee(call);
         if (call.Callee is HirName callee && Named.Parameter(Named.Of(callee, Phase)) is { } parameter
-            && _program.Read(parameter.Stored) is FnType fn)
+            && _program.StoredOf(parameter) is FnType fn)
         {
             return Apply(call, callee, parameter, fn);
         }
@@ -1537,11 +1537,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// `keep(n)`, a call to <paramref name="parameter"/> of type <paramref name="fn"/>: one value per parameter of
-    /// fn, each fitted the way a function's argument is, and the call answers fn's result. Lowering lowers the body of
-    /// the lambda bound to the parameter there.
+    /// `keep(n)`, a call to <paramref name="parameter"/> of type <paramref name="fn"/>, of a function or of a lambda:
+    /// one value per parameter of fn, each fitted the way a function's argument is, and the call answers fn's result.
+    /// Lowering lowers the body of the lambda bound to the parameter there.
     /// </summary>
-    private CkType Apply(HirCall call, HirName callee, HirValueParameter parameter, FnType fn)
+    private CkType Apply(HirCall call, HirName callee, HirParameter parameter, FnType fn)
     {
         RequireArity(call, callee.Name.Text, fn.Parameters.Count, call.Arguments.Count);
         foreach (var (argument, type) in call.Arguments.Zip(fn.Parameters))
@@ -1629,11 +1629,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// Binds a parameter of a lambda, whose type is <paramref name="written"/> where it writes one, to
     /// <paramref name="type"/>, which <paramref name="source"/> passes it, into <paramref name="stored"/>. A type it
-    /// writes must be that type, or it is refused with <paramref name="help"/>.
+    /// writes must be that type, or it is refused with <paramref name="help"/>; it is a parameter's, so it may be `Fn`.
     /// </summary>
     private void Bind(Slot<CkType> stored, HirType? written, CkType type, string source, string help)
     {
-        var declared = written is not null ? Written.ResolveStored(written) : type;
+        var declared = written is not null ? Written.ResolveParameter(written) : type;
         if (declared != type)
         {
             throw Refuse.At(_sink, written!.Span, $"this parameter is {declared}, but {source} passes {type}", help, ErrorCodes.Mismatch);

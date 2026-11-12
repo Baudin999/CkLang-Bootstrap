@@ -76,7 +76,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
                 continue;
             }
 
-            var bound = type is FnType ? Bound(passed, (HirValueParameter)local) : null;
+            var bound = type is FnType ? Bound(passed, (HirParameter)local) : null;
             captures.Add(new Capture(local, type, bound));
         }
 
@@ -207,18 +207,27 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     public Passing? Passes(HirExpression argument) => program.Read(argument.Passes);
 
     /// <summary>The parameter of type `Fn` that <paramref name="call"/> calls, which the checker resolved, or null for any other call.</summary>
-    public HirValueParameter? Applied(HirCall call) => program.Calls.Deferred(call)?.Applied;
-
-    /// <summary>The instance this instance was passed for <paramref name="parameter"/>, one of type `Fn` of its function.</summary>
-    public FunctionInstance Bound(HirValueParameter parameter) => Bound(instance, parameter);
+    public HirParameter? Applied(HirCall call) => program.Calls.Deferred(call)?.Applied;
 
     /// <summary>
-    /// The instance <paramref name="holder"/> was passed for <paramref name="parameter"/>, one of type `Fn` of its function
-    /// that it calls, passes on or, as a lambda, reads: the call graph pins one to each, and a function passed by its
-    /// name has a body.
+    /// The instance <paramref name="call"/>, a call to <paramref name="applied"/>, a parameter of type `Fn`, runs: what
+    /// this instance was passed for the parameter, called with what the call passes for each of its own parameters of
+    /// type `Fn`.
     /// </summary>
-    private static FunctionInstance Bound(FunctionInstance holder, HirValueParameter parameter) =>
-        CallGraph.Bound(holder, parameter) is { } bound && bound is not { Lambda: null, Function.Body: null }
+    public FunctionInstance Applying(HirCall call, HirParameter applied) => WithBody(program.Calls.Applied(call, applied, instance), applied);
+
+    /// <summary>The instance this instance was passed for <paramref name="parameter"/>, of type `Fn`, its own or one it reads.</summary>
+    public FunctionInstance Bound(HirParameter parameter) => Bound(instance, parameter);
+
+    /// <summary>
+    /// The instance <paramref name="holder"/> was passed for <paramref name="parameter"/>, one of type `Fn` that it calls,
+    /// passes on or, as a lambda, reads: the call graph pins one to each, and a function passed by its name has a body.
+    /// </summary>
+    private static FunctionInstance Bound(FunctionInstance holder, HirParameter parameter) => WithBody(holder.Bound(parameter), parameter);
+
+    /// <summary><paramref name="bound"/>, which the call graph pinned to <paramref name="parameter"/>: a lambda, or a function with a body.</summary>
+    private static FunctionInstance WithBody(FunctionInstance? bound, HirParameter parameter) =>
+        bound is not null && bound is not { Lambda: null, Function.Body: null }
             ? bound
             : throw new InvalidOperationException($"compiler bug: `{parameter.Name.Text}` was passed no function with a body");
 

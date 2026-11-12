@@ -26,6 +26,9 @@ public abstract record Passing
     /// <summary>A function passed by its name.</summary>
     public sealed record Function(HirFn Named) : Passing;
 
-    /// <summary>A parameter of type `Fn` of the caller, passed on: whatever the caller was passed for it.</summary>
-    public sealed record On(HirValueParameter Parameter) : Passing;
+    /// <summary>
+    /// A parameter of type `Fn` of the caller, a function's or a lambda's, passed on: whatever the caller was passed for
+    /// it.
+    /// </summary>
+    public sealed record On(HirParameter Parameter) : Passing;
 }

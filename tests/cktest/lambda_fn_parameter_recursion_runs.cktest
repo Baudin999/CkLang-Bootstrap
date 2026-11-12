@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_recursion_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(down)
+
+fn rec<4> down(n: Int) -> Int = if n == 0 { 0 } else { use(g => g(n - 1)) + n }
+
+fn main() -> Int = down(3)
+
+# warnings
+E0795: 5, 56
+E0795: 5, 67
+
+# expected:
+// down's lambda calls its parameter g, and use passes down for it: `g(n - 1)` is a call of down from down's lambda,
+// so down recurses through it, and its `rec<4>` bounds the levels. The lambda takes an instance for down,
+// `down.lambda1<down>`, and carries down's count of levels as a hidden capture. down(3) runs down(3), down(2), down(1)
+// and down(0), four levels, what rec<4> allows, and answers 0 + 1 + 2 + 3, which is 6.
+//
+// down names four words: n, the level it runs at, use's answer and the sum, the `if`'s answer. Its lambda's closure
+// carries n and the level. use<down.lambda1> names the two words the closure brings and h's answer. The lambda names
+// five: n and the level it carried, `n - 1`, the next level of down and g's answer. main names down's answer. Every
+// word lives in a register, so every frame holds no byte. On the stack a function takes its frame, the 8-byte return
+// address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main
+// 0 + 8 + 8, down 0 + 8 + 4 * 8, use 0 + 8 + 3 * 8 and the lambda 0 + 8 + 5 * 8. Each of down's levels stacks one
+// frame of every function on the path to its next call, so the stack holds four of each:
+// 8 + 16 + 4 * (40 + 32 + 48) + 23 is 527, with the entry's 8 and a raise's 23.
+//
+// The run stacks main, four frames of down and three of use and of the lambda, and raises nothing:
+// 8 + 16 + 4 * 40 + 3 * (32 + 48) is 424.
+check clean
+memory stack     527 B   entry 8, fn main 16, fn down 40 x 4, fn use<down.lambda1> 32 x 4, fn down.lambda1<down> 48 x 4, raise 23
+returns: 6
+touches: 424 B

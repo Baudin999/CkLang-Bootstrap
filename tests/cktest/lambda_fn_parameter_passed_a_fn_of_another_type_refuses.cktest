@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_passed_a_fn_of_another_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn isEven(n: Int) -> Bool = n % 2 == 0
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(isEven)
+
+fn main() -> Int = use(g => g(2))
+
+# trap
+E0702: 5, 49
+
+# expected:
+check `isEven` is `Fn(Int) -> Bool`, but it is passed as `Fn(Int) -> Int`

@@ -9,7 +9,9 @@ namespace CkLang.Compiler.ToMir;
 /// method of, counted from 0 in source order across the module's files, the trait that impl answers as the source
 /// writes it, and its own name. A function outside the module of the program's entry is labelled under its module. A
 /// lambda is counted from 1 in source order among the lambdas its function holds, those inside another lambda among
-/// them. An instance adds what makes it one: its types, as they print, the functions passed to it, and its depth.
+/// them. An instance adds what makes it one: its types, as they print, the functions passed to it, and its depth. A
+/// lambda's instance adds, after the lambda, the functions passed to its own parameters and to those of the lambdas
+/// around it that it reads.
 /// </summary>
 public sealed class FunctionNames
 {
@@ -26,13 +28,21 @@ public sealed class FunctionNames
         Name(program.Files, inStdlib: false);
     }
 
-    /// <summary>The name of <paramref name="instance"/>: its declaration's, its lambda's when it is one, at its types, the instances passed to it and its depth.</summary>
+    /// <summary>
+    /// The name of <paramref name="instance"/>: its declaration's, its lambda's when it is one, at its types, the
+    /// instances passed to its function's parameters and to a lambda's, and its depth.
+    /// </summary>
     public MirFunctionName Of(FunctionInstance instance) => Of(instance.Function, instance.Lambda) with
     {
         Types = [.. instance.Types.Select(type => type.ToString())],
-        Passed = [.. instance.Passed.OfType<FunctionInstance>().Select(Of)],
+        Passed = Passed(instance, instance.Function.Signature.Parameters.Parameters),
+        Called = Passed(instance, instance.Held.OfType<HirLambdaParameter>()),
         Depth = instance.Depth,
     };
+
+    /// <summary>The name of each instance <paramref name="instance"/> holds for one of <paramref name="parameters"/>, in order.</summary>
+    private IReadOnlyList<MirFunctionName> Passed(FunctionInstance instance, IEnumerable<HirParameter> parameters) =>
+        [.. parameters.Select(instance.Bound).OfType<FunctionInstance>().Select(Of)];
 
     /// <summary>The name of <paramref name="lambda"/>, written in <paramref name="function"/>, or of the function itself when null.</summary>
     public MirFunctionName Of(HirFn function, HirLambda? lambda) => lambda is null ? _names[function] : _names[function] with { Lambda = _lambdas[lambda] };

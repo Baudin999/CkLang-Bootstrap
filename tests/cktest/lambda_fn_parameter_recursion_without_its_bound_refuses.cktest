@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_recursion_without_its_bound_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(down)
+
+fn down(n: Int) -> Int = if n == 0 { 0 } else { use(g => g(n - 1)) }
+
+fn main() -> Int = down(3)
+
+# trap
+E0901: 5, 58
+
+# expected:
+// use passes down to the lambda's parameter g, so `g(n - 1)` calls down from down's own lambda: a recursion, which
+// needs its bound.
+check `down` calls itself without `rec<N>`

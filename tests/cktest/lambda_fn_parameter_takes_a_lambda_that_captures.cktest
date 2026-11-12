@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_fn_parameter_takes_a_lambda_that_captures";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn use(h: Fn(Fn(Int) -> Int, Int) -> Int, n: Int) -> Int {
+   let ys: List<Int, 2> = [7, 9];
+   h(k => k * match ys[0] { | Some(y) => y | None => 0 }, n)
+}
+
+fn main() -> Int = use((g, m) => g(g(m)), 1)
+
+# warnings
+E0795: 5, 11
+
+# expected:
+// use passes main's lambda a lambda of its own for g, which reads ys from use's frame. main's lambda takes an instance
+// for it, `main.lambda1<use.lambda1>`, and calls g twice: two plain calls of use's lambda, each passed the address of
+// ys that arrived with g. use's lambda reads no parameter of type `Fn`, so it is one instance, `use.lambda1`. With m 1:
+// 1 * 7 is 7, and 7 * 7 is 49.
+//
+// use's frame holds ys: its occupancy bits, both set, in a byte at its base, and its two Int slots from byte 8, 7 and
+// 9. use names n, the address of ys it passes and the answer of h. main names the answer of use. main's lambda names
+// m, the address of ys that arrived with g, and the two answers of g. use's lambda names k, the address of ys, the
+// product and the words of its read of `ys[0]`, the binding y among them; the Option<Int> the read answers and the
+// words past the six registers lie among its temporaries, 24 bytes. Every other word lives in a register. On the stack
+// a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one
+// per word slot up to the six it has: main 0 + 8 + 1 * 8, use 24 + 8 + 3 * 8, main's lambda 0 + 8 + 4 * 8, use's
+// lambda 24 + 8 + 6 * 8. 8 + 16 + 56 + 40 + 80 + 23 is 223, with the entry's 8 and a raise's 23. The run takes that
+// chain and raises nothing: 223 - 23 is 200.
+check clean
+memory stack     223 B   entry 8, fn main 16, fn use<main.lambda1> 56, fn main.lambda1<use.lambda1> 40, fn use.lambda1 80, raise 23
+frame fn use<main.lambda1> at return: ys List<Int, 2> @0 (24) = bits @0 11, i64 @8 7, i64 @16 9
+returns: 49
+touches: 200 B

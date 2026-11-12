@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_with_a_fn_parameter_passed_as_a_fn_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn give(n: Int) -> Int = n + 1
+
+fn twice(f: Fn(Int) -> Int) -> Int = f(f(3))
+
+fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(give)
+
+fn main() -> Int = use(twice)
+
+# warnings
+E0795: 3, 26
+
+# expected:
+// A function whose parameter has a type `Fn` passes by its name where a `Fn(Fn(Int) -> Int) -> Int` is expected. use
+// calls h with give, so twice takes the instance a direct `twice(give)` would: `twice<give>`, whose `f(f(3))` is two
+// plain calls of give. 3 + 1 + 1 is 5.
+//
+// No closure exists, and none carries a word. main names the answer of use, use the answer of h, twice the two
+// answers of f, and give its n and `n + 1`. Every word lives in a register, so no frame holds a byte. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has: main and use 0 + 8 + 1 * 8, twice and give 0 + 8 + 2 * 8. 8 + 16 + 16 + 24 + 24 + 23
+// is 111, with the entry's 8 and a raise's 23. The run takes that chain and raises nothing: 111 - 23 is 88.
+check clean
+memory stack     111 B   entry 8, fn main 16, fn use<twice> 16, fn twice<give> 24, fn give 24, raise 23
+returns: 5
+touches: 88 B

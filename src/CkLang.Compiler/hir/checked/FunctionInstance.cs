@@ -1,21 +1,50 @@
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Hir.Checked;
 
 /// <summary>
 /// One instance of a function, which the call graph answers and MIR builds once: its declaration at the concrete type
-/// each of its type parameters stands for there, none for a function without them, and the instance each of its
-/// parameters of type `Fn` calls, by the parameter's index, empty when no parameter is one. An instance of a
-/// <see cref="Lambda"/> is that lambda's body at the types of the function it is written in, passed what that
-/// function's instance was passed for each parameter of type `Fn` the lambda reads, and nothing for any other. Two
-/// instances are one when their declaration, types, passed instances and lambda are equal. It answers a type written in
-/// the function with each type parameter replaced, so no type parameter reaches MIR.
+/// each of its type parameters stands for there, none for a function without them, and the instance each parameter of
+/// type `Fn` it holds calls, by the parameter's index among <see cref="Held"/>, empty when no parameter is one. An
+/// instance of a <see cref="Lambda"/> is that lambda's body at the types of the function it is written in, passed what
+/// it was called with for each parameter of its own of type `Fn`, and what the instance it is written in was passed for
+/// each parameter of type `Fn` it reads, and nothing for any other. Two instances are one when their declaration,
+/// types, passed instances and lambda are equal. It answers a type written in the function with each type parameter
+/// replaced, so no type parameter reaches MIR.
 /// </summary>
 public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Types, IReadOnlyList<FunctionInstance?> Passed, HirLambda? Lambda = null)
 {
     /// <summary>The instance passed for each parameter of type `Fn`, by the parameter's index; empty when none is passed one.</summary>
     public IReadOnlyList<FunctionInstance?> Passed { get; init; } = Passed.Any(each => each is not null) ? Passed : [];
+
+    /// <summary>
+    /// The parameters <see cref="Passed"/> holds an instance for, by index: a function's own, or a lambda's own followed
+    /// by each local it captures, a parameter or null for a local of any other kind.
+    /// </summary>
+    public IReadOnlyList<HirParameter?> Held => Lambda is { } lambda
+        ? [.. lambda.Parameters, .. lambda.Captures.Value.Select(symbol => (symbol as ParameterSymbol)?.Parameter)]
+        : Function.Signature.Parameters.Parameters;
+
+    /// <summary>The instance passed for <paramref name="parameter"/>, of type `Fn`, which this instance holds, or null.</summary>
+    public FunctionInstance? Bound(HirParameter parameter) => Passed.ElementAtOrDefault(Held.ToList().IndexOf(parameter));
+
+    /// <summary>
+    /// This instance called with <paramref name="arguments"/>, what each argument passes for its own parameter of type
+    /// `Fn`, in order: a lambda keeps what it captures.
+    /// </summary>
+    public FunctionInstance Called(IReadOnlyList<FunctionInstance?> arguments)
+    {
+        var passed = new List<FunctionInstance?>(arguments);
+        var held = Held.Count;
+        for (var index = arguments.Count; index < held; index++)
+        {
+            passed.Add(Passed.ElementAtOrDefault(index));
+        }
+
+        return new(Function, Types, passed, Lambda);
+    }
 
     /// <summary>The one instance of <paramref name="function"/>, which has no type parameter and no parameter of type `Fn`.</summary>
     public static FunctionInstance Of(HirFn function) => new(function, [], []);

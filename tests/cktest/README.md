@@ -144,8 +144,9 @@ parameter, then the function passed for each parameter of type `Fn`, each labell
 `fn keep<2>`, `fn count<isOdd>` or `fn count<main.lambda1>`.
 A type is spelled by what it is, never by an alias a call wrote, so an instance at `Int` is `fn keep<i64>`, and its
 slots of that type are `i64`. A lambda is its function's label, at the function's types, followed by `.lambdaN`, N
-counted from 1 in source order among the lambdas the function holds, as `fn main.lambda1` or `fn apply<i64>.lambda1`. A
-slot is labelled by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the
+counted from 1 in source order among the lambdas the function holds, as `fn main.lambda1` or `fn apply<i64>.lambda1`,
+then the function passed for each parameter of type `Fn` of its own, and of a lambda around it that it reads, in angle
+brackets, as `fn main.lambda1<give>`. A slot is labelled by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the
 function or lambda that holds it, as `main.lambda1.total`. An instance a recursion makes by passing a lambda of its
 own function, one level deeper, carries its depth from 2 on: last in its label, as
 `fn wrap<wrap<main.lambda1>.lambda1>#2`, and after the name of each of its slots, as
