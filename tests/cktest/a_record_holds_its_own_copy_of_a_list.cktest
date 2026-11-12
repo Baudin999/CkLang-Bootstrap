@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_record_holds_its_own_copy_of_a_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record G { xs: List<Int, 4> }
+
+// A list stored into a record is the record's own copy, and a list read whole out of a record's field is a copy too:
+// the write of `g.xs[0]` after them changes neither `ys` nor `zs`. 1 + 1 + 40.
+fn main() -> Int {
+   let ys: List<Int, 4> = [1, 2];
+   let mut g: G = G { xs: ys };
+   let zs: List<Int, 4> = g.xs;
+   mut g.xs[0] with 40;
+   let first: Int = match g.xs[0] { | Some(v) => v | None => 0 };
+   let kept: Int = match ys[0] { | Some(v) => v | None => 0 };
+   let read: Int = match zs[0] { | Some(v) => v | None => 0 };
+   (first + kept) + read
+}
+
+# warnings
+E0795: 15, 4
+E0795: 15, 5
+
+# expected:
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A List<Int, 4> is 40 bytes and a G is its one list: 40.
+// main's named locals lie first, in source order: ys @0, g @40, zs @80. Only g's list holds the 40.
+frame fn main at return: ys List<Int, 4> @0 (40) = bits @0 1100, i64 @8 1, i64 @16 2
+frame fn main at return: g G @40 (40) = bits @0 1100, i64 @8 40, i64 @16 2
+frame fn main at return: zs List<Int, 4> @80 (40) = bits @0 1100, i64 @8 1, i64 @16 2

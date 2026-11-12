@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_field_of_a_plain_let_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int, limit: Int }
+
+// The place path `acct.balance` is rooted at `acct`, a `let` without `mut`, so the write is refused at the root.
+fn main() -> Int {
+   let acct: Account = Account { balance: 100, limit: 200 };
+   mut acct.balance with acct.balance + 50;
+   acct.balance
+}
+
+# refusals
+E0788: 8, 8
+
+# expected:
+check `acct` is not declared `mut`, so `mut … with` cannot write it

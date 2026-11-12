@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_write_after_a_copy_leaves_the_copy";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `let ys = xs` and `let mut zs = xs` each copy the list, so the write of `xs[0]` after them shows through neither:
+// ys and zs hold 1 where xs holds 40, and the write of `zs[1]` changes no other list. 1 + 1 + 40.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2];
+   let ys: List<Int, 4> = xs;
+   let mut zs: List<Int, 4> = xs;
+   mut xs[0] with 40;
+   mut zs[1] with 7;
+   let first: Int = match xs[0] { | Some(v) => v | None => 0 };
+   let kept: Int = match ys[0] { | Some(v) => v | None => 0 };
+   let moved: Int = match zs[0] { | Some(v) => v | None => 0 };
+   (first + kept) + moved
+}
+
+# warnings
+E0795: 14, 4
+E0795: 14, 5
+
+# expected:
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A List<Int, 4> is its bits @0 and four Int slots from @8:
+// 40 bytes. main's named lists lie first, in source order: xs @0, ys @40, zs @80. Only xs holds the 40, only zs the 7.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1100, i64 @8 40, i64 @16 2
+frame fn main at return: ys List<Int, 4> @40 (40) = bits @0 1100, i64 @8 1, i64 @16 2
+frame fn main at return: zs List<Int, 4> @80 (40) = bits @0 1100, i64 @8 1, i64 @16 7

@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_append_two_lists_deep_writes_the_inner_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `l[0][1]` is a list two slots deep, and the append writes it in place: slot 1 of `l[0]` gains 9 beside its 2, and
+// no other list moves. The 9 sits in slot 1 and the list holds two values: 9 * 10 + 2.
+fn main() -> Int {
+   let mut l: List<List<List<Int, 3>, 2>, 2> = [[[1], [2]], [[3], [4]]];
+   mut l[0][1] with l[0][1] ++ [9];
+   let inner: List<Int, 3> = match l[0] {
+      | Some(row) => match row[1] { | Some(v) => v | None => [] }
+      | None => []
+   };
+   (match inner[1] { | Some(v) => v | None => 0 } * 10) + inner.pos()
+}
+
+# warnings
+E0795: 12, 4
+E0795: 12, 5
+
+# expected:
+check clean
+returns: 92
