@@ -124,6 +124,10 @@ public sealed class Layouts
         /// <summary>An address takes a word.</summary>
         public Answer VisitAddress(ConcreteAddress address) => new(Word);
 
+        /// <summary>Closure conversion spreads every closure into the words it carries before any frame is laid out.</summary>
+        public Answer VisitClosure(ConcreteClosure closure) =>
+            throw new InvalidOperationException("compiler bug: a closure reached the layout, which closure conversion spreads into the words it carries");
+
         public Answer VisitList(ConcreteList list) =>
             Over([list.Element], parts => LayoutRules.Bounded(parts[0].Layout, list.Capacity, layouts._reach));
 

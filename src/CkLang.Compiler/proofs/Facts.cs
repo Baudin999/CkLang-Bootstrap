@@ -121,6 +121,9 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     public Known VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
 
+    /// <summary>The proofs run after closure conversion, which spreads every closure into the words it carries.</summary>
+    public Known VisitClosure(MirClosure closure) => throw ClosureConversion.Remaining();
+
     /// <summary>A scalar read from a place holds what the type of the place holds, since a place never holds a value its type forbids.</summary>
     public Known Place(MirPlace place)
     {

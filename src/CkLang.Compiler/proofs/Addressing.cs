@@ -68,6 +68,9 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
 
+    /// <summary>The proofs run after closure conversion, which spreads every closure into the words it carries.</summary>
+    public IEnumerable<Use> VisitClosure(MirClosure closure) => throw ClosureConversion.Remaining();
+
     public IEnumerable<Use> VisitGoto(MirGoto jump) => [];
 
     public IEnumerable<Use> VisitBranch(MirBranch branch) => [.. branch.Test.Left.Accept(this), .. branch.Test.Right.Accept(this)];

@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
@@ -14,7 +15,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 {
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirNode, MirPlace> _stored = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<HirValueParameter, IReadOnlyList<MirLocal>> _hidden = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirValueParameter, MirLocal> _closures = new(ReferenceEqualityComparer.Instance);
 
     public FunctionState State => state;
 
@@ -89,14 +90,42 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
         Passed(type, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
 
     /// <summary>
-    /// The locals what arrived with the instance passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which
-    /// a call to it, a call that passes it on or a lambda that reads it passes on; none until <see cref="Hide"/> names them.
+    /// The local the closure passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which a call to it, a call
+    /// that passes it on and a lambda that reads it pass on.
     /// </summary>
-    public IReadOnlyList<MirLocal> Hidden(HirValueParameter parameter) => _hidden.GetValueOrDefault(parameter, []);
+    public MirLocal Closure(HirValueParameter parameter) =>
+        _closures.TryGetValue(parameter, out var local) ? local : throw new InvalidOperationException($"compiler bug: `{parameter.Name.Text}` took no closure");
 
-    /// <summary>A local for each value of <paramref name="carried"/>, which arrive for <paramref name="parameter"/>: a word, or an address.</summary>
-    public IReadOnlyList<MirLocal> Hide(HirValueParameter parameter, IReadOnlyList<CkType> carried) =>
-        _hidden[parameter] = [.. carried.Select(type => Passed(type, () => NewLocal(null, type), () => Builder.NewAddress(null)))];
+    /// <summary>A local for the closure of the instance passed for <paramref name="parameter"/>, of type `Fn`, which it arrives in.</summary>
+    public MirLocal Receives(HirValueParameter parameter)
+    {
+        var local = Builder.NewClosure(ClosureOf(state.Bound(parameter)));
+        _closures[parameter] = local;
+        return local;
+    }
+
+    /// <summary>
+    /// The closure type of <paramref name="passed"/>: what arrives with it, a word or an address for each capture of the
+    /// lambda it is an instance of, and the closure type of the instance passed for a parameter of type `Fn` it reads;
+    /// nothing for an instance of a function.
+    /// </summary>
+    public TypeId ClosureOf(FunctionInstance passed)
+    {
+        var captures = new List<TypeId>();
+        foreach (var capture in state.Captures(passed))
+        {
+            if (capture.Passed is { } inner)
+            {
+                captures.Add(ClosureOf(inner));
+            }
+            else if (capture.Type is not UnitType)
+            {
+                captures.Add(Passed(capture.Type, () => Id(capture.Type), () => types.Address));
+            }
+        }
+
+        return types.Closure(captures);
+    }
 
     /// <summary>
     /// How a call passes a value of <paramref name="type"/>, the one rule its caller and its callee share:

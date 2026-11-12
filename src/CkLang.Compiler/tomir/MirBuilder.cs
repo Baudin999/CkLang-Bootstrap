@@ -22,9 +22,6 @@ public sealed class MirBuilder
         _names = names;
     }
 
-    /// <summary>The program that starts at <paramref name="entry"/>, its types in a table of their own.</summary>
-    public static MirProgram Build(CheckedProgram program, HirFn entry, ErrorSink sink) => Build(program, entry, new TypeTableBuilder(program.Records), sink);
-
     /// <summary>
     /// The program that starts at <paramref name="entry"/>, each type it names taking its id from <paramref name="types"/>.
     /// Every program the checker lets through lowers: <paramref name="sink"/> marks the node each translation works on.

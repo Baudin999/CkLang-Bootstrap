@@ -8,4 +8,6 @@ public interface IMirOperandVisitor<out T>
     T VisitConstant(MirConstant constant);
 
     T VisitLoaded(MirLoaded loaded);
+
+    T VisitClosure(MirClosure closure);
 }

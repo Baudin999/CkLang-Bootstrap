@@ -107,29 +107,53 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
     /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of type
-    /// `Fn` takes none: what arrives with the instance passed for it arrives after every parameter, as the captures of a
-    /// lambda's own body do. The counts of levels of a function that recurses come last.
+    /// `Fn` takes the local of a closure after every word, as the captures of a lambda's own body do, for
+    /// closure conversion to spread. The counts of levels of a function that recurses come last.
     /// </summary>
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
         var declared = _state.Declared;
         var words = declared.Where(parameter => Passing.Word(_state.StoredOf(parameter))).ToList();
-        IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
-        return [.. pointer, .. words.Select(Parameter), .. Arrivals([.. declared.Except(words).OfType<HirValueParameter>().Where(parameter => _state.StoredOf(parameter) is FnType)]), .. _recursion.Parameter()];
+        var functions = declared.Except(words).OfType<HirValueParameter>().Where(parameter => _state.StoredOf(parameter) is FnType).ToList();
+        var parameters = new List<MirLocal>();
+        if (result is not null)
+        {
+            parameters.Add(result.Local);
+        }
+
+        parameters.AddRange(words.Select(Parameter));
+        parameters.AddRange(Arrivals(functions));
+        parameters.AddRange(_recursion.Parameter());
+        return parameters;
     }
 
     /// <summary>
-    /// The locals what arrives after the parameters arrives in: of an instance of a function, what arrives with the
-    /// instance passed for each of <paramref name="passed"/>, its parameters of type `Fn`, in order; of the lambda this
-    /// instance is, each capture, a local named by the local it reads, or a parameter of type `Fn` as a function's.
+    /// The locals what arrives after the parameters arrives in: of an instance of a function, the closure of each of
+    /// <paramref name="passed"/>, its parameters of type `Fn`, in order; of the lambda this instance is, each capture, a
+    /// local named by the local it reads, or the closure of a parameter of type `Fn` it reads.
     /// </summary>
-    private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirValueParameter> passed) =>
-        _state.Instance.Lambda is null
-            ? passed.SelectMany(Hide)
-            : _state.Captures(_state.Instance).SelectMany(capture => capture.Fn is { } parameter ? Hide(parameter) : capture.Type is UnitType ? [] : [_frame.Arrives(capture.Local, null, capture.Type)]);
+    private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirValueParameter> passed)
+    {
+        if (_state.Instance.Lambda is null)
+        {
+            return passed.Select(_frame.Receives);
+        }
 
-    /// <summary>The locals what arrived with the instance passed for <paramref name="parameter"/>, of type `Fn`, arrive in.</summary>
-    private IReadOnlyList<MirLocal> Hide(HirValueParameter parameter) => _frame.Hide(parameter, _state.Carried(_state.Bound(parameter)));
+        var arrivals = new List<MirLocal>();
+        foreach (var capture in _state.Captures(_state.Instance))
+        {
+            if (capture.Fn is { } parameter)
+            {
+                arrivals.Add(_frame.Receives(parameter));
+            }
+            else if (capture.Type is not UnitType)
+            {
+                arrivals.Add(_frame.Arrives(capture.Local, null, capture.Type));
+            }
+        }
+
+        return arrivals;
+    }
 
     /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
     private MirLocal Parameter(HirParameter parameter) => _frame.Arrives(parameter, LocalName.Of(parameter), _state.StoredOf(parameter));

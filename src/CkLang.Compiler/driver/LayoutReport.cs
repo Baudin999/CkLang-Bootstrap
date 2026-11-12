@@ -69,7 +69,7 @@ public sealed class LayoutReport
     private static MemoryMap Report(CheckedProgram program, HirFn entry, string? subject, ErrorSink sink)
     {
         var ids = new TypeTableBuilder(program.Records);
-        var mir = SourceRule.Held(MirBuilder.Build(program, entry, ids, sink), sink);
+        var mir = Compilation.Mir(program, entry, ids, sink);
         var (lir, laid) = LirBuilder.Lowered(mir, sink);
         var frames = mir.Functions.Select((function, index) => (Function: function, Laid: laid[index], Lowered: lir.Functions[index].Frame))
             .Where(each => subject is null || each.Function.Name.Name == subject).ToList();

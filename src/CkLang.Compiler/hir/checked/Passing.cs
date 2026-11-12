@@ -15,7 +15,7 @@ public abstract record Passing
 
     /// <summary>
     /// Whether a parameter of <paramref name="type"/> takes a word of its call: every one but a parameter of type `Fn`,
-    /// whose lambda's captures arrive after every parameter instead, and one of type `Unit`, whose one value holds no
+    /// whose closure arrives after every word instead, and one of type `Unit`, whose one value holds no
     /// byte and so passes nothing.
     /// </summary>
     public static bool Word(CkType type) => type is not (FnType or UnitType);

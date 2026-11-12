@@ -16,4 +16,6 @@ public interface IConcreteTypeVisitor<out T>
     T VisitList(ConcreteList list);
 
     T VisitAddress(ConcreteAddress address);
+
+    T VisitClosure(ConcreteClosure closure);
 }

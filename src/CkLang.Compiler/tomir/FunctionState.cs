@@ -57,19 +57,25 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>
     /// Each local of the function it is written in that the lambda <paramref name="passed"/> is an instance of reads, with
     /// its concrete type there, in the order the resolver listed them; none for an instance of a function. A parameter of
-    /// type `Fn` it reads is one of them, which carries what arrived with the instance passed for it.
+    /// type `Fn` it reads is one of them, with the instance that was passed for it.
     /// </summary>
-    public IReadOnlyList<Capture> Captures(FunctionInstance? passed) =>
-        passed?.Lambda is not { } lambda ? [] : [.. lambda.Captures.Value.Select(symbol => Named.Local(symbol)!).Select(local =>
-            new Capture(local, passed.Concrete(program.StoredOf(local))))];
+    public IReadOnlyList<Capture> Captures(FunctionInstance passed)
+    {
+        if (passed.Lambda is not { } lambda)
+        {
+            return [];
+        }
 
-    /// <summary>
-    /// The type of each value that arrives with <paramref name="passed"/> after its parameters, in order: a word or an
-    /// address for each capture of the lambda it is an instance of, and for a parameter of type `Fn` it reads, those
-    /// that arrived with the instance its function was passed for it; none for an instance of a function.
-    /// </summary>
-    public IReadOnlyList<CkType> Carried(FunctionInstance? passed) =>
-        [.. Captures(passed).SelectMany(capture => capture.Fn is { } parameter ? Carried(Bound(passed!, parameter)) : capture.Type is UnitType ? [] : [capture.Type])];
+        var captures = new List<Capture>();
+        foreach (var local in lambda.Captures.Value.Select(symbol => Named.Local(symbol)!))
+        {
+            var type = passed.Concrete(program.StoredOf(local));
+            var bound = type is FnType ? Bound(passed, (HirValueParameter)local) : null;
+            captures.Add(new Capture(local, type, bound));
+        }
+
+        return captures;
+    }
 
     /// <summary>The record or variant <paramref name="type"/>, a concrete type, with its fields in source order.</summary>
     public CheckedRecord RecordOf(RecordType type) => program.Records.Find(type);

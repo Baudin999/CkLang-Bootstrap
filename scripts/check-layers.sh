@@ -9,7 +9,8 @@
 #
 #   foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- proofs <- ir <- tolir <- emitters <- driver
 #
-# The back end runs in that order: tomir builds the MIR from the HIR, proofs removes the checks it proves from the MIR,
+# The back end runs in that order: tomir builds the MIR from the HIR, closure conversion in mir spreads its closures,
+# proofs removes the checks it proves from the MIR,
 # tolir lowers the MIR to the LIR of ir/, and the emitters write the LIR as assembly. Each back-end stage reads only its own input, so it names fewer layers than
 # those before it. A fact a later stage needs travels in the nodes of the stage before it, and a vocabulary two
 # stages share lives in foundation, the table of a program's concrete types among it. Layout answers for a type of

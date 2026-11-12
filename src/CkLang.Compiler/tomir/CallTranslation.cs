@@ -38,18 +38,18 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
     /// <summary>
     /// The function the call runs and its arguments: <paramref name="first"/>, then each argument converted to its
-    /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the captures of
-    /// each lambda passed to a parameter of type `Fn`, read where they lie as the call starts, then the counts of levels
-    /// a function that recurses holds. A call to a parameter of type `Fn` runs the instance this one was passed for it,
-    /// and passes on the captures that arrived with it. The checker resolves every call it lets through to a function with a body:
-    /// one written in the program, an impl's method or a provider's operation.
+    /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the closure of
+    /// each function passed to a parameter of type `Fn`, its captures read where they lie as the call starts, then the
+    /// counts of levels a function that recurses holds. A call to a parameter of type `Fn` runs the instance this one was
+    /// passed for it, and passes on the closure that arrived with it. The checker resolves every call it lets through to
+    /// a function with a body: one written in the program, an impl's method or a provider's operation.
     /// </summary>
     private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCalling call, IReadOnlyList<MirOperand> first)
     {
         if (call is HirCall applying && State.Applied(applying) is { } applied)
         {
             var bound = State.Bound(applied);
-            return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read),
+            return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), new MirRead(frame.Closure(applied)),
                 .. recursion.Counts(bound, call.Span)]);
         }
 
@@ -58,7 +58,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             throw new InvalidOperationException("compiler bug: a call reaches no function with a body");
         }
         var instance = State.Callee(site);
-        return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. site.Arguments.SelectMany(Captures),
+        return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. Closures(site.Arguments),
             .. recursion.Counts(instance, call.Span)]);
     }
 
@@ -80,23 +80,52 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         return frame.Constant(0, State.Int);
     }
 
+    /// <summary>The closure of each of <paramref name="arguments"/> that passes a function, in order; none for a value.</summary>
+    private IReadOnlyList<MirOperand> Closures(IReadOnlyList<HirExpression> arguments)
+    {
+        var closures = new List<MirOperand>();
+        foreach (var argument in arguments)
+        {
+            if (State.Passes(argument) is Passing.On on)
+            {
+                closures.Add(new MirRead(frame.Closure(on.Parameter)));
+            }
+            else if (State.Passed(argument) is { } passed)
+            {
+                closures.Add(Closure(passed));
+            }
+        }
+
+        return closures;
+    }
+
     /// <summary>
-    /// What a call passes for the captures of what <paramref name="argument"/> passes: what arrived for a parameter passed
-    /// on, and else each local the lambda it passes reads, what arrived for a parameter of type `Fn` it reads in its
-    /// place; none for a function by its name or a value.
+    /// The closure of <paramref name="passed"/>: each local the lambda it is an instance of reads, and the closure that
+    /// arrived for a parameter of type `Fn` it reads in its place; nothing for a function by its name.
     /// </summary>
-    private IEnumerable<MirOperand> Captures(HirExpression argument) =>
-        State.Passes(argument) is Passing.On on
-            ? frame.Hidden(on.Parameter).Select(Read)
-            : State.Captures(State.Passed(argument)).SelectMany(capture =>
-                capture.Fn is { } parameter ? frame.Hidden(parameter).Select(Read) : capture.Type is UnitType ? [] : [Captured(capture.Local, capture.Type)]);
+    private MirClosure Closure(FunctionInstance passed)
+    {
+        var type = frame.ClosureOf(passed);
+        var captures = new List<MirOperand>();
+        foreach (var capture in State.Captures(passed))
+        {
+            if (capture.Fn is { } parameter)
+            {
+                captures.Add(new MirRead(frame.Closure(parameter)));
+            }
+            else if (capture.Type is not UnitType)
+            {
+                captures.Add(Captured(capture.Local, capture.Type));
+            }
+        }
+
+        return new MirClosure(type, captures);
+    }
 
     /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
     private MirOperand Captured(HirNode local, CkType type) => Frame.Passed(type,
-        () => frame.Placed(local) is { } at ? frame.Temporary(type, stored.Loaded(type, at)) : Read(frame.Local(local)),
+        () => frame.Placed(local) is { } at ? frame.Temporary(type, stored.Loaded(type, at)) : new MirRead(frame.Local(local)),
         () => frame.Address(frame.Placed(local) ?? throw new InvalidOperationException("compiler bug: a capture is stored in bytes and lies nowhere")));
-
-    private static MirOperand Read(MirLocal local) => new MirRead(local);
 
     /// <summary>
     /// A scalar converted to its parameter's type, or the address of a value stored in bytes, a copy of it when an

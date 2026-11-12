@@ -30,6 +30,9 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     /// <summary>A word local that holds an address, named <paramref name="name"/> or a temporary when null.</summary>
     public MirLocal NewAddress(LocalName? name) => NewLocal(name, types.Address, ConcreteAddress.Printed);
 
+    /// <summary>A temporary that holds a function value, of the closure type <paramref name="closure"/>.</summary>
+    public MirLocal NewClosure(TypeId closure) => NewLocal(null, closure, ConcreteClosure.Printed);
+
     /// <summary>A temporary of the type of <paramref name="local"/>, written as it is.</summary>
     public MirLocal NewLike(MirLocal local) => NewLocal(null, _locals[local.Index].Type, _locals[local.Index].Written);
 

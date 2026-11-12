@@ -161,4 +161,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
             : throw new InvalidOperationException($"compiler bug: the constant {value} lies past every type a word holds");
 
     public IrOperand VisitLoaded(MirLoaded loaded) => new IrOperand.InPlace(Scalar(loaded.Place));
+
+    /// <summary>The lowering into LIR runs after closure conversion, which spreads every closure into the words it carries.</summary>
+    public IrOperand VisitClosure(MirClosure closure) => throw ClosureConversion.Remaining();
 }

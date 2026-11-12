@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 
@@ -5,10 +6,10 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// A local of the function a lambda is written in that the lambda reads, of its concrete type there. A parameter of type
-/// `Fn` is passed no pointer: what arrived with the instance passed for it travels on in its place.
+/// `Fn` it reads is a function value of its own: <see cref="Passed"/> is the instance passed for it, and null for a value.
 /// </summary>
-public sealed record Capture(HirNode Local, CkType Type)
+public sealed record Capture(HirNode Local, CkType Type, FunctionInstance? Passed)
 {
     /// <summary>The parameter of type `Fn` the capture is, or null for a value.</summary>
-    public HirValueParameter? Fn => Type is FnType ? (HirValueParameter)Local : null;
+    public HirValueParameter? Fn => Passed is null ? null : (HirValueParameter)Local;
 }

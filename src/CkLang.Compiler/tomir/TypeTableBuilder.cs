@@ -14,6 +14,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
 {
     private readonly Dictionary<CkType, TypeId> _ids = [];
     private readonly List<ConcreteType> _types = [];
+    private readonly List<(IReadOnlyList<TypeId> Captures, TypeId Id)> _closures = [];
     private TypeId? _address;
 
     /// <summary>The table of every type met so far.</summary>
@@ -24,6 +25,25 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     /// asked for.
     /// </summary>
     public TypeId Address => _address ??= Added(new ConcreteAddress());
+
+    /// <summary>
+    /// The id of the closure type of a function value that carries <paramref name="captures"/>, in order; two closures
+    /// that carry the same take one id, the next one the first time it is asked for.
+    /// </summary>
+    public TypeId Closure(IReadOnlyList<TypeId> captures)
+    {
+        foreach (var (known, id) in _closures)
+        {
+            if (known.SequenceEqual(captures))
+            {
+                return id;
+            }
+        }
+
+        var added = Added(new ConcreteClosure(captures));
+        _closures.Add((captures, added));
+        return added;
+    }
 
     /// <summary>The type <paramref name="id"/> names, which this gave out.</summary>
     public ConcreteType this[TypeId id] => _types[id.Index];
@@ -78,8 +98,8 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     /// </summary>
     public ConcreteType VisitDistinct(DistinctType distinct) => distinct.Representation.Accept(this) with { Name = distinct.ToString() };
 
-    /// <summary>A lambda is never stored: it lowers where its parameter is called.</summary>
-    public ConcreteType VisitFn(FnType fn) => throw new InvalidOperationException($"compiler bug: `{fn}` is the type of a lambda, which is never stored");
+    /// <summary>A function value's type is what it carries, which <see cref="Closure"/> names: its signature takes no id.</summary>
+    public ConcreteType VisitFn(FnType fn) => throw new InvalidOperationException($"compiler bug: `{fn}` took an id by its signature, where a closure takes one by what it carries");
 
     public ConcreteType VisitParameter(TypeParameter parameter) =>
         throw new InvalidOperationException($"compiler bug: `{parameter}` is a type parameter of `{parameter.OwnerName}`, which lowering replaces before it is met");
