@@ -25,7 +25,9 @@ dotnet publish "$root/src/CkLang.CLI" -c Release -o "$install_dir" -nologo -v:q
 [[ -x "$install_dir/ckc" ]] || { echo "deploy-local.sh: no ckc at $install_dir/ckc after the publish" >&2; exit 1; }
 
 echo "== old compiler"
-rm -f "$libexec/ckc" "$launcher"
+# The old install left the binary, the launcher, the crt object and the runtime
+# staticlib. The C# compiler ships its own ck_start.s inside ckc-cs.
+rm -f "$libexec/ckc" "$libexec/ck_start.o" "$libexec/libck_rt.a" "$launcher"
 
 echo "== launcher"
 mkdir -p "$(dirname "$launcher")"
