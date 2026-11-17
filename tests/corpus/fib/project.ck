@@ -1,4 +1,4 @@
 mod Project
 
-const name: String = "fibonacci";
+const name: String = "fib";
 const deps: List<String> = [];
