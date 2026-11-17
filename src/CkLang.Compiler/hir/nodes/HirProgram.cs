@@ -46,16 +46,30 @@ public sealed class HirProgram
         : throw new InvalidOperationException($"the {pass.Name} pass runs over one program twice");
 
     /// <summary>Seals <paramref name="phase"/>, one this program began: every slot of its pass in this program is written or takes its empty value.</summary>
-    public void Seal(HirPhase phase)
+    public void Seal(HirPhase phase) => Seal(phase, []);
+
+    /// <summary>
+    /// Seals <paramref name="phase"/> as <see cref="Seal(HirPhase)"/> does, and abandons each root of
+    /// <paramref name="abandoned"/> in the same walk instead: <see cref="HirNode.Abandon"/>.
+    /// </summary>
+    public void Seal(HirPhase phase, IEnumerable<HirNode> abandoned)
     {
         if (phase.Program != this)
         {
             throw new InvalidOperationException($"a phase of the {phase.Pass.Name} pass is sealed by a program it does not run over");
         }
 
+        var abandons = abandoned.ToHashSet(ReferenceEqualityComparer.Instance);
         foreach (var root in Roots)
         {
-            root.Seal(phase);
+            if (abandons.Contains(root))
+            {
+                root.Abandon(phase);
+            }
+            else
+            {
+                root.Seal(phase);
+            }
         }
 
         phase.End();

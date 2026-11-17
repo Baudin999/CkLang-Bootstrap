@@ -243,12 +243,7 @@ public sealed class Checking
     /// </summary>
     public CheckedProgram? End()
     {
-        foreach (var root in _stopped ? _hir.Roots : _hir.Stdlib)
-        {
-            root.Abandon(_phase);
-        }
-
-        _hir.Seal(_phase);
+        _hir.Seal(_phase, abandoned: _stopped ? _hir.Roots : _hir.Stdlib);
         return _stopped ? null : _program;
     }
 }
