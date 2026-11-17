@@ -4,8 +4,9 @@ The bootstrap compiler `ckc` for CkLang, rewritten in C# on this branch. master
 holds the old Rust compiler and still cuts pins for `~/Projects/CkLang`, whose
 `CLAUDE.md` carries the Laws; they decide what CkLang is, and they govern here.
 
-- Spec: tests/cktest (compiler tests), tests/corpus (canonical programs), tests/examples (little apps), the stdlib
-  tests/stdlib (what the compiler delivers) and tests/stdlib_parked (the old stdlib, the goal). The compiler answers to them.
+- Spec: tests/cktest (compiler tests), tests/corpus (canonical programs), tests/examples (little apps) and the stdlib
+  tests/stdlib (what the compiler delivers, and where the new, correct stdlib grows). The compiler answers to them.
+  tests/stdlib_parked is a leftover from the old compiler, not a spec. Nothing answers to it.
 - Code: `src/CkLang.Compiler`, `src/CkLang.CLI`. The code is the only record of where the compiler stands.
 - Gate: `scripts/test.sh`. Every gate is an error.
 - Builds run only through the gate or `scripts/dotnet-guard.sh`, on the E-cores.
