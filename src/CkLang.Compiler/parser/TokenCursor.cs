@@ -33,24 +33,15 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed, Err
         var left = ahead;
         for (var at = _at; at < _tokens.Count; at++)
         {
-            var token = _tokens[at];
-            if (!Closes(token))
+            foreach (var piece in Closings(_tokens[at]))
             {
                 if (left == 0)
                 {
-                    return token;
+                    return piece;
                 }
 
                 left--;
-                continue;
             }
-
-            if (left < token.Text.Length)
-            {
-                return Closings(token).ElementAt(left);
-            }
-
-            left -= token.Text.Length;
         }
 
         return _tokens[^1];

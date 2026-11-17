@@ -50,9 +50,13 @@ public abstract class Node(SourceText file)
                 return token;
             }
 
-            if (part is Node child && EdgeToken(child, first) is { } found)
+            if (part is Node child)
             {
-                return found;
+                var found = EdgeToken(child, first);
+                if (found is not null)
+                {
+                    return found;
+                }
             }
         }
 
