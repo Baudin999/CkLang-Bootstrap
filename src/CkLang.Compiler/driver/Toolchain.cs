@@ -21,7 +21,13 @@ public sealed class Toolchain : IDisposable
     private const string CrtObject = "ck_start.o";
     private const string HexFormat = "N";
 
-    private Toolchain(string scratch) => Scratch = scratch;
+    private readonly PhaseClock _clock;
+
+    private Toolchain(string scratch, PhaseClock clock)
+    {
+        Scratch = scratch;
+        _clock = clock;
+    }
 
     /// <summary>The scratch directory: a binary built here is deleted with the toolchain.</summary>
     public string Scratch { get; }
@@ -29,7 +35,7 @@ public sealed class Toolchain : IDisposable
     private string CrtObjectPath => Path.Combine(Scratch, CrtObject);
 
     /// <summary>A new scratch directory with the crt in <paramref name="crtSource"/> assembled into it; null when it cannot be.</summary>
-    public static Toolchain? Open(string crtSource, ErrorSink sink)
+    public static Toolchain? Open(string crtSource, ErrorSink sink, PhaseClock? clock = null)
     {
         if (!File.Exists(crtSource))
         {
@@ -37,8 +43,8 @@ public sealed class Toolchain : IDisposable
             return null;
         }
 
-        var toolchain = new Toolchain(NewScratch());
-        if (Run(sink, Assembler, OutputFlag, toolchain.CrtObjectPath, crtSource))
+        var toolchain = new Toolchain(NewScratch(), clock ?? PhaseClock.Unmeasured);
+        if (toolchain.Timed(sink, PhaseNames.AssembleCrt, Assembler, OutputFlag, toolchain.CrtObjectPath, crtSource))
         {
             return toolchain;
         }
@@ -53,9 +59,17 @@ public sealed class Toolchain : IDisposable
         var program = Path.Combine(Scratch, ProgramAssembly);
         var programObject = Path.Combine(Scratch, ProgramObject);
         File.WriteAllText(program, assembly);
-        return Run(sink, Assembler, OutputFlag, programObject, program) && Run(sink, Linker, OutputFlag, output, CrtObjectPath, programObject)
-            ? output
-            : null;
+        if (!Timed(sink, PhaseNames.AssembleProgram, Assembler, OutputFlag, programObject, program))
+        {
+            return null;
+        }
+
+        if (!Timed(sink, PhaseNames.Link, Linker, OutputFlag, output, CrtObjectPath, programObject))
+        {
+            return null;
+        }
+
+        return output;
     }
 
     public void Dispose() => Directory.Delete(Scratch, recursive: true);
@@ -80,7 +94,10 @@ public sealed class Toolchain : IDisposable
             : Directory.CreateTempSubdirectory(ScratchPrefix).FullName;
 
     /// <summary>Whether <paramref name="tool"/> ran on <paramref name="arguments"/> and succeeded; when not, why is reported into <paramref name="sink"/>.</summary>
-    private static bool Run(ErrorSink sink, string tool, params string[] arguments)
+    private bool Timed(ErrorSink sink, string phase, string tool, params string[] arguments) =>
+        _clock.Measure(phase, () => Run(sink, tool, arguments));
+
+    private static bool Run(ErrorSink sink, string tool, string[] arguments)
     {
         var info = new ProcessStartInfo(tool) { RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in arguments)

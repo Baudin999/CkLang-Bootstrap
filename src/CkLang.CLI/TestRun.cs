@@ -332,7 +332,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             {
                 inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses());
                 return inspection.Status;
-            });
+            }, PhaseClock.Unmeasured);
             return status;
         });
         output.WriteLine(report);

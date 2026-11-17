@@ -10,6 +10,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
     /// <summary>The sink every phase of this compile reports into.</summary>
     public ErrorSink Sink => Project.Sink;
 
+    /// <summary>The clock every phase of this compile reports its time to.</summary>
+    public PhaseClock Clock => Project.Clock;
+
     /// <summary>
     /// Type-checks a project parsed against <paramref name="stdlib"/>, every refusal reported into the project's sink
     /// after the resolver's. Null when the resolver or the check refused.
@@ -20,8 +23,8 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
         var sink = project.Sink;
         var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
             .First(fn => fn.Name.Text == Project.EntryFunction);
-        var program = Boundary.Run(sink, () => Check(Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName,
-            entry, sink), sink));
+        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Check(
+            Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName, entry, sink), sink)));
         if (program is null || sink.Failed)
         {
             return null;

@@ -1,7 +1,7 @@
 namespace CkLang.CLI;
 
 /// <summary>The parsed command line: a verb, its paths, and the flags every verb shares.</summary>
-public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols, bool Html)
+public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols, bool Html, TimeSpan Startup = default)
 {
     public const string Usage = """
         usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html]

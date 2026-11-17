@@ -21,11 +21,25 @@ public static class Compilation
     /// Every stage that reports into the sink, as far as the lowering into LIR: what `ckc check` runs. The build goes on
     /// from it, so both print the same reports from the same sink.
     /// </summary>
-    public static IrProgram? Check(CheckedProject project) =>
-        Prove(project) is { } proven ? Boundary.Run(project.Sink, () => SourceRule.Held(LirBuilder.Lower(proven.Program, project.Sink), project.Sink)) : null;
+    public static IrProgram? Check(CheckedProject project)
+    {
+        if (Prove(project) is not { } proven)
+        {
+            return null;
+        }
 
-    public static string? EmitAssembly(CheckedProject project) =>
-        Check(project) is { } lir ? Boundary.Run(project.Sink, () => X86Emitter.Emit(lir, project.Sink)) : null;
+        return project.Clock.Measure(PhaseNames.Lir, () => Boundary.Run(project.Sink, () => SourceRule.Held(LirBuilder.Lower(proven.Program, project.Sink), project.Sink)));
+    }
+
+    public static string? EmitAssembly(CheckedProject project)
+    {
+        if (Check(project) is not { } lir)
+        {
+            return null;
+        }
+
+        return project.Clock.Measure(PhaseNames.Emit, () => Boundary.Run(project.Sink, () => X86Emitter.Emit(lir, project.Sink)));
+    }
 
     /// <summary>Links the program into <paramref name="output"/>; false when it does not lower or does not link, and why is in the sink.</summary>
     public static bool Build(CheckedProject project, Toolchain toolchain, string output) =>
@@ -57,8 +71,8 @@ public static class Compilation
     private static Proven Proved(CheckedProject project)
     {
         var types = new TypeTableBuilder(project.Program.Records);
-        var mir = Mir(project.Program, project.Entry, types, project.Sink);
-        return Proving.Run(mir, project.Sink);
+        var mir = project.Clock.Measure(PhaseNames.Mir, () => Mir(project.Program, project.Entry, types, project.Sink));
+        return project.Clock.Measure(PhaseNames.Proofs, () => Proving.Run(mir, project.Sink));
     }
 
     /// <summary>
