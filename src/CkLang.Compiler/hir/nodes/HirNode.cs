@@ -18,7 +18,19 @@ public abstract class HirNode(HirSpan span)
     public SourceId Id { get; } = span.Id;
 
     /// <summary>Every node it holds, in source order: one walk reaches the whole tree, whatever kind each node is.</summary>
-    public IEnumerable<HirNode> Children => Parts().Where(part => part is not null).Select(part => part!);
+    public IEnumerable<HirNode> Children
+    {
+        get
+        {
+            foreach (var part in Parts())
+            {
+                if (part is not null)
+                {
+                    yield return part;
+                }
+            }
+        }
+    }
 
     /// <summary>This node and every node under it, in source order.</summary>
     public IEnumerable<HirNode> Nodes => Children.SelectMany(child => child.Nodes).Prepend(this);
@@ -59,18 +71,23 @@ public abstract class HirNode(HirSpan span)
             slot.Abandon(phase);
         }
 
-        foreach (var child in Children)
+        foreach (var part in Parts())
         {
-            child.Abandon(phase);
+            part?.Abandon(phase);
         }
     }
 
-    /// <summary>Ends <paramref name="phase"/> for each of its slots.</summary>
-    internal void SealSlots(HirPhase phase)
+    /// <summary>Ends <paramref name="phase"/> for every slot of this tree.</summary>
+    internal void Seal(HirPhase phase)
     {
         foreach (var slot in Slots())
         {
             slot.Close(phase);
+        }
+
+        foreach (var part in Parts())
+        {
+            part?.Seal(phase);
         }
     }
 }

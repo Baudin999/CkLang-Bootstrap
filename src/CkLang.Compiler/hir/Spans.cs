@@ -12,7 +12,7 @@ public static class Spans
     /// comma after an item of a list, which separates it from the next and is no part of it.
     /// </summary>
     public static HirSpan Of(Node node) => Written(node.File, node is ISeparated { Comma: { } comma }
-        ? new TextSpan(node.Span.Start, node.Tokens().Last(token => token != comma).Span.End)
+        ? new TextSpan(node.Span.Start, node.LastTokenOtherThan(comma).Span.End)
         : node.Span);
 
     /// <summary>A span in <paramref name="file"/> that the source writes as the node stands.</summary>

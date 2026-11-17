@@ -17,8 +17,16 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// <paramref name="type"/>, written in <paramref name="function"/>, at the type arguments of one call to it, one per
     /// place, which each owner of the type parameters it takes reads.
     /// </summary>
-    public static CkType Of(CkType type, HirFn function, IReadOnlyList<CkType?> arguments) =>
-        arguments.Count == 0 ? type : type.Accept(new Substitution(function.TypeOwners.ToDictionary(owner => owner, _ => arguments)));
+    public static CkType Of(CkType type, HirFn function, IReadOnlyList<CkType?> arguments)
+    {
+        if (arguments.Count == 0 || !Holds(type))
+        {
+            return type;
+        }
+
+        var types = function.TypeOwners.ToDictionary(owner => owner, _ => arguments);
+        return type.Accept(new Substitution(types));
+    }
 
     private readonly IReadOnlyDictionary<HirNode, IReadOnlyList<CkType?>> _types = types;
 
@@ -64,7 +72,24 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public static IEnumerable<ValueSum> Sums(CkType type) => type is ValueSum sum ? [sum] : type.Accept(Shapes.Instance).Parts.SelectMany(Sums);
 
     /// <summary>Whether <paramref name="type"/> holds a type parameter anywhere.</summary>
-    public static bool Holds(CkType type) => Reaching(type).Any();
+    public static bool Holds(CkType type)
+    {
+        var shape = type.Accept(Shapes.Instance);
+        if (shape.Parameter is not null)
+        {
+            return true;
+        }
+
+        foreach (var part in shape.Parts)
+        {
+            if (Holds(part))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// <paramref name="type"/> as a type parameter is pinned to it: by what it is, `i64` for `Int`, unless it holds a
@@ -279,7 +304,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// What a type is made of: the type parameter it is, or its kind and its parts, each of which may hold a type
     /// parameter, and whether a value of it is typed by itself, so a call pins through its parts.
     /// </summary>
-    private sealed record Shape(TypeParameter? Parameter, object? Kind, IReadOnlyList<CkType> Parts, bool Typed = true);
+    private readonly record struct Shape(TypeParameter? Parameter, object? Kind, IReadOnlyList<CkType> Parts, bool Typed = true);
 
     /// <summary>The <see cref="Shape"/> of each kind of type.</summary>
     private sealed class Shapes : ICkTypeVisitor<Shape>

@@ -55,18 +55,9 @@ public sealed class HirProgram
 
         foreach (var root in Roots)
         {
-            Seal(root, phase);
+            root.Seal(phase);
         }
 
         phase.End();
-    }
-
-    private static void Seal(HirNode node, HirPhase phase)
-    {
-        node.SealSlots(phase);
-        foreach (var child in node.Children)
-        {
-            Seal(child, phase);
-        }
     }
 }

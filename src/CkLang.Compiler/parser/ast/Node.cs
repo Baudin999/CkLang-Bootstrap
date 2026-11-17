@@ -39,6 +39,32 @@ public abstract class Node(SourceText file)
     /// <summary>The node's last token, found down the last part that has one, without walking the rest.</summary>
     private Token LastToken() => EdgeToken(this, first: false) ?? throw NoTokens();
 
+    /// <summary>
+    /// The node's last token other than <paramref name="skipped"/>, one of its own parts, as the comma after an item of a
+    /// list: found down the last other part that has one, without walking the rest.
+    /// </summary>
+    public Token LastTokenOtherThan(Token skipped)
+    {
+        foreach (var part in Parts().Reverse())
+        {
+            if (part is Token token && token != skipped)
+            {
+                return token;
+            }
+
+            if (part is Node child)
+            {
+                var found = EdgeToken(child, first: false);
+                if (found is not null)
+                {
+                    return found;
+                }
+            }
+        }
+
+        throw NoTokens();
+    }
+
     /// <summary>The first token under <paramref name="node"/>, or its last when not <paramref name="first"/>; null when it has none.</summary>
     private static Token? EdgeToken(Node node, bool first)
     {
