@@ -21,12 +21,6 @@ public static class MemoryPage
     private const string Prefix = "ckc-memory-";
     private const string Extension = ".html";
 
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     /// <summary>
     /// Writes the page of the project <paramref name="load"/> loads to <paramref name="output"/>, or to the temp
     /// directory by the project's name, prints its path to <paramref name="printed"/> and opens it. A machine without
@@ -61,13 +55,16 @@ public static class MemoryPage
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(Template)
             ?? throw new InvalidOperationException($"ckc ships without its page template {Template}");
         using var reader = new StreamReader(stream);
-        var data = JsonSerializer.Serialize(new
-        {
-            name,
-            map.Entries,
-            Types = map.Types.ToDictionary(type => type.Key.Index.ToString(CultureInfo.InvariantCulture), type => type.Value),
-            map.Stack,
-        }, Json);
+        var types = map.Types.ToDictionary(type => type.Key.Index.ToString(CultureInfo.InvariantCulture), type => type.Value);
+        var data = JsonSerializer.Serialize(new PageData(name, map.Entries, types, map.Stack), MemoryPageJson.Default.PageData);
         return reader.ReadToEnd().Replace(MapMark, data, StringComparison.Ordinal);
     }
+
+    /// <summary>What the template reads: the map with each type keyed by the index of its id.</summary>
+    internal sealed record PageData(string Name, IReadOnlyList<MemoryEntry> Entries, IReadOnlyDictionary<string, MemoryEntry> Types, MemoryStack Stack);
 }
+
+/// <summary>The JSON of the page, written at build time so it needs no reflection and runs under Native AOT.</summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(MemoryPage.PageData))]
+internal sealed partial class MemoryPageJson : JsonSerializerContext;

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using CkLang.Compiler.Hir.Nodes;
 
@@ -7,7 +8,9 @@ namespace CkLang.Compiler.Hir;
 /// <summary>
 /// The rule every node of a HIR keeps: each <see cref="Slot{T}"/> it holds is among the slots it lists to the phases
 /// that seal them, so no slot escapes its seal unwritten. It reads the slots a node holds by reflection, from its
-/// fields and those of every class it derives from, so a slot added without listing it breaks the rule. The gate holds
+/// fields and those it inherits that are not private, so a slot added without listing it breaks the rule. A slot field
+/// stays public or protected: HirNode asks the trimmer to keep the fields of every node, and a private slot of a base
+/// class is out of this rule's sight. The gate holds
 /// every HIR it builds to it, the stdlib's units included.
 /// </summary>
 public static class SlotRule
@@ -23,21 +26,28 @@ public static class SlotRule
     private static IEnumerable<string> Unlisted(HirNode node)
     {
         var listed = node.Listed.ToHashSet(ReferenceEqualityComparer.Instance);
-        return Fields.GetOrAdd(node.GetType(), SlotFields)
+        return SlotsOf(node.GetType())
             .Where(field => !listed.Contains(field.GetValue(node)!))
             .Select(field => $"{node.GetType().Name}.{field.Name} holds a slot that {node.GetType().Name} does not list, so no phase seals it");
     }
 
-    /// <summary>Every field of <paramref name="kind"/> and of each class it derives from that holds a slot.</summary>
-    private static IReadOnlyList<FieldInfo> SlotFields(Type kind)
+    /// <summary>The slot fields of <paramref name="kind"/>, read once per kind.</summary>
+    private static IReadOnlyList<FieldInfo> SlotsOf([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields)] Type kind)
     {
-        var fields = new List<FieldInfo>();
-        for (var type = kind; type is not null; type = type.BaseType)
+        if (Fields.TryGetValue(kind, out var known))
         {
-            fields.AddRange(type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Where(field => field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(Slot<>)));
+            return known;
         }
 
-        return fields;
+        var slots = SlotFields(kind);
+        Fields[kind] = slots;
+        return slots;
+    }
+
+    /// <summary>Every field of <paramref name="kind"/>, its own and the ones it inherits that are not private, that holds a slot.</summary>
+    private static List<FieldInfo> SlotFields([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields)] Type kind)
+    {
+        var fields = kind.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        return [.. fields.Where(field => field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(Slot<>))];
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
@@ -10,6 +11,7 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// its constructor and never changes it. What a pass settles for it later lies in its slots, each written once by its
 /// own pass. Its span covers the span of every node it holds.
 /// </summary>
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields)]
 public abstract class HirNode(HirSpan span)
 {
     public HirSpan Span { get; } = span;
