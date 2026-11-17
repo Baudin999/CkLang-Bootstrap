@@ -47,11 +47,18 @@ public sealed class Stdlib
     /// Reads the units from <paramref name="directory"/> into the map of <paramref name="sink"/>. Null when it is no
     /// directory or a unit is refused, reported into <paramref name="sink"/>. The whole read and parse is one phase of <paramref name="clock"/>.
     /// </summary>
-    public static Stdlib? Load(string directory, ErrorSink sink, PhaseClock? clock = null)
+    public static Stdlib? Load(string directory, ErrorSink sink, PhaseClock clock) =>
+        clock.Measure(PhaseNames.Stdlib, () => Boundary.Run(sink, () => LoadDirectory(directory, sink)));
+
+    private static Stdlib? LoadDirectory(string directory, ErrorSink sink)
     {
-        var measured = clock ?? PhaseClock.Unmeasured;
-        return measured.Measure(PhaseNames.Stdlib, () => Boundary.Run(sink, () =>
-            SourceTree.Disk(directory, sink.Map) is { } tree ? Load(tree, sink) : Missing(sink, $"the stdlib {directory} is not a directory")));
+        var tree = SourceTree.Disk(directory, sink.Map);
+        if (tree is null)
+        {
+            return Missing(sink, $"the stdlib {directory} is not a directory");
+        }
+
+        return Load(tree, sink);
     }
 
     /// <summary>

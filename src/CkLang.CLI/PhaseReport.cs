@@ -12,11 +12,9 @@ namespace CkLang.CLI;
 /// </summary>
 public static class PhaseReport
 {
-    /// <summary>The phase of a run that is no part of the compile: the built program running.</summary>
-    public const string RunPhase = "run";
-
     private const string StartupLabel = "process start to Main";
     private const string TotalLabel = "compile total";
+    private const string RunLabel = "run";
     private const string Header = "phase";
     private const string ColdHeader = "cold ms";
     private const string WarmHeader = "warm ms";
@@ -34,24 +32,24 @@ public static class PhaseReport
 
     /// <summary>
     /// The table of <paramref name="cold"/> and <paramref name="warm"/>, one line per phase in the order the cold
-    /// compile ran them, a phase that ran twice summed. The run, when there was one, follows the compile's total.
+    /// compile ran them, a phase that ran twice summed. The run, <paramref name="ran"/>, follows the compile's total.
     /// </summary>
-    public static string Table(TimeSpan startup, IReadOnlyList<PhaseTime> cold, IReadOnlyList<PhaseTime> warm)
+    public static string Table(TimeSpan startup, IReadOnlyList<PhaseTime> cold, IReadOnlyList<PhaseTime> warm, TimeSpan? ran)
     {
         var coldTimes = Summed(cold);
         var warmTimes = Summed(warm);
         var text = new StringBuilder();
         Line(text, Header, ColdHeader, WarmHeader);
         Line(text, StartupLabel, Milliseconds(startup), Missing);
-        foreach (var (phase, elapsed) in coldTimes.Where(pair => pair.Key != RunPhase))
+        foreach (var (phase, elapsed) in coldTimes)
         {
             Line(text, phase, Milliseconds(elapsed), Cell(warmTimes, phase));
         }
 
         Line(text, TotalLabel, Milliseconds(Total(coldTimes)), Milliseconds(Total(warmTimes)));
-        if (coldTimes.TryGetValue(RunPhase, out var ran))
+        if (ran is { } ranFor)
         {
-            Line(text, RunPhase, Milliseconds(ran), Missing);
+            Line(text, RunLabel, Milliseconds(ranFor), Missing);
         }
 
         return text.ToString().TrimEnd('\n');
@@ -73,12 +71,9 @@ public static class PhaseReport
     private static TimeSpan Total(Dictionary<string, TimeSpan> times)
     {
         var total = TimeSpan.Zero;
-        foreach (var (phase, elapsed) in times)
+        foreach (var elapsed in times.Values)
         {
-            if (phase != RunPhase)
-            {
-                total += elapsed;
-            }
+            total += elapsed;
         }
 
         return total;

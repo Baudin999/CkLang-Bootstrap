@@ -42,12 +42,12 @@ public static class Tests
                 return null;
             }
 
-            if (Stdlib.Load(options.Stdlib, sink) is not { } stdlib)
+            if (Stdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is not { } stdlib)
             {
                 return null;
             }
 
-            if (Toolchain.Open(Verbs.CrtSource, sink) is not { } opened)
+            if (Toolchain.Open(Verbs.CrtSource, sink, PhaseClock.Unmeasured) is not { } opened)
             {
                 return null;
             }

@@ -28,7 +28,13 @@ public static class Compilation
             return null;
         }
 
-        return project.Clock.Measure(PhaseNames.Lir, () => Boundary.Run(project.Sink, () => SourceRule.Held(LirBuilder.Lower(proven.Program, project.Sink), project.Sink)));
+        return project.Clock.Measure(PhaseNames.Lir, () => Boundary.Run(project.Sink, () => Lowered(proven, project.Sink)));
+    }
+
+    private static IrProgram Lowered(Proven proven, ErrorSink sink)
+    {
+        var lowered = LirBuilder.Lower(proven.Program, sink);
+        return SourceRule.Held(lowered, sink);
     }
 
     public static string? EmitAssembly(CheckedProject project)

@@ -23,14 +23,21 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
         var sink = project.Sink;
         var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
             .First(fn => fn.Name.Text == Project.EntryFunction);
-        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Check(
-            Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName, entry, sink), sink)));
+        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(project, stdlib, entry)));
         if (program is null || sink.Failed)
         {
             return null;
         }
 
         return new CheckedProject(project, program, entry);
+    }
+
+    private static CheckedProgram? Checked(Project project, Stdlib stdlib, HirFn entry)
+    {
+        var hir = project.Hir;
+        var typesUnit = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
+        var checking = Checking.Begin(hir, typesUnit, Project.ConfigName, entry, project.Sink);
+        return Check(checking, project.Sink);
     }
 
     /// <summary>

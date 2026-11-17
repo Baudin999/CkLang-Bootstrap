@@ -29,14 +29,13 @@ public sealed class Project
 
     private const string ConfigPrefix = "config.";
 
-    private Project(string directory, HirProgram hir, ErrorSink sink, PhaseClock clock)
+    private Project(string directory, HirProgram hir, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
     {
         Directory = directory;
         Hir = hir;
         Sink = sink;
         Clock = clock;
-        NameResolver.Resolve(hir, sink);
-        Refusals = sink.Diagnostics;
+        Refusals = refusals;
     }
 
     public static string ConfigName => ConfigPrefix + Environment + SourceExtension;
@@ -64,8 +63,19 @@ public sealed class Project
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
     /// <summary>Loads and parses the project in <paramref name="directory"/>, its files read into the map of <paramref name="sink"/>. Null when it is refused.</summary>
-    public static Project? Load(string directory, Stdlib stdlib, ErrorSink sink, PhaseClock? clock = null) => Boundary.Run(sink, () =>
-        SourceTree.Disk(directory, sink.Map) is { } tree ? Load(tree, stdlib, sink, clock) : Missing(sink, $"{directory} is not a directory"));
+    public static Project? Load(string directory, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
+        Boundary.Run(sink, () => LoadDirectory(directory, stdlib, sink, clock));
+
+    private static Project? LoadDirectory(string directory, Stdlib stdlib, ErrorSink sink, PhaseClock clock)
+    {
+        var tree = SourceTree.Disk(directory, sink.Map);
+        if (tree is null)
+        {
+            return Missing(sink, $"{directory} is not a directory");
+        }
+
+        return Load(tree, stdlib, sink, clock);
+    }
 
     /// <summary>
     /// Loads and parses a project with the operators the stdlib declares, builds its HIR and resolves its names, each
@@ -73,8 +83,8 @@ public sealed class Project
     /// refusal, or when the HIR builder refuses: no HIR is resolved then. A project the resolver refuses names of is
     /// loaded, for the check to go on from. A tree with no manifest or no entry is no project, reported so.
     /// </summary>
-    public static Project? Load(SourceTree tree, Stdlib stdlib, ErrorSink sink, PhaseClock? clock = null) =>
-        Boundary.Run(sink, () => Loaded(tree, stdlib, sink, clock ?? PhaseClock.Unmeasured));
+    public static Project? Load(SourceTree tree, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
+        Boundary.Run(sink, () => Loaded(tree, stdlib, sink, clock));
 
     private static Project? Loaded(SourceTree tree, Stdlib stdlib, ErrorSink sink, PhaseClock clock)
     {
@@ -103,7 +113,14 @@ public sealed class Project
             return null;
         }
 
-        return clock.Measure(PhaseNames.Resolve, () => Resolved(directory, stdlib, files, config, sink, clock));
+        var hir = clock.Measure(PhaseNames.BuildHir, () => HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config, sink));
+        if (sink.Failed)
+        {
+            return null;
+        }
+
+        clock.Measure(PhaseNames.Resolve, () => NameResolver.Resolve(hir, sink));
+        return new Project(directory, hir, sink, clock, sink.Diagnostics);
     }
 
     /// <summary>The files of <paramref name="tree"/> that are programs, parsed; null when one is refused, which stops at the first.</summary>
@@ -121,12 +138,6 @@ public sealed class Project
         }
 
         return files;
-    }
-
-    private static Project? Resolved(string directory, Stdlib stdlib, List<SourceFile> files, ConfigFile? config, ErrorSink sink, PhaseClock clock)
-    {
-        var hir = HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config, sink);
-        return sink.Failed ? null : new Project(directory, hir, sink, clock);
     }
 
     /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no project.</summary>

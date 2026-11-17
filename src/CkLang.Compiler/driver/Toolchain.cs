@@ -35,7 +35,7 @@ public sealed class Toolchain : IDisposable
     private string CrtObjectPath => Path.Combine(Scratch, CrtObject);
 
     /// <summary>A new scratch directory with the crt in <paramref name="crtSource"/> assembled into it; null when it cannot be.</summary>
-    public static Toolchain? Open(string crtSource, ErrorSink sink, PhaseClock? clock = null)
+    public static Toolchain? Open(string crtSource, ErrorSink sink, PhaseClock clock)
     {
         if (!File.Exists(crtSource))
         {
@@ -43,7 +43,7 @@ public sealed class Toolchain : IDisposable
             return null;
         }
 
-        var toolchain = new Toolchain(NewScratch(), clock ?? PhaseClock.Unmeasured);
+        var toolchain = new Toolchain(NewScratch(), clock);
         if (toolchain.Timed(sink, PhaseNames.AssembleCrt, Assembler, OutputFlag, toolchain.CrtObjectPath, crtSource))
         {
             return toolchain;

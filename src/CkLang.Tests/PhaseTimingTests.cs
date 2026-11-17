@@ -43,7 +43,7 @@ public sealed class PhaseTimingTests
 
         Assert.False(sink.Failed);
         Assert.Equal(
-            [PhaseNames.Stdlib, PhaseNames.ParseProject, PhaseNames.Resolve, PhaseNames.Check, PhaseNames.Mir, PhaseNames.Proofs, PhaseNames.Lir],
+            [PhaseNames.Stdlib, PhaseNames.ParseProject, PhaseNames.BuildHir, PhaseNames.Resolve, PhaseNames.Check, PhaseNames.Mir, PhaseNames.Proofs, PhaseNames.Lir],
             clock.Phases.Select(phase => phase.Phase));
         Assert.All(clock.Phases, phase => Assert.Equal(Step, phase.Elapsed));
     }
@@ -51,10 +51,10 @@ public sealed class PhaseTimingTests
     [Fact]
     public void The_table_shows_the_cold_and_the_warm_column_of_each_phase_then_the_total_and_the_run()
     {
-        PhaseTime[] cold = [new("stdlib read and parse", TimeSpan.FromMilliseconds(30)), new("check", TimeSpan.FromMilliseconds(20)), new("run", TimeSpan.FromMilliseconds(1))];
+        PhaseTime[] cold = [new("stdlib read and parse", TimeSpan.FromMilliseconds(30)), new("check", TimeSpan.FromMilliseconds(20))];
         PhaseTime[] warm = [new("stdlib read and parse", TimeSpan.FromMilliseconds(3)), new("check", TimeSpan.FromMilliseconds(2.5))];
 
-        var table = PhaseReport.Table(TimeSpan.FromMilliseconds(45), cold, warm);
+        var table = PhaseReport.Table(TimeSpan.FromMilliseconds(45), cold, warm, TimeSpan.FromMilliseconds(1));
 
         Assert.Equal(
             """
@@ -73,7 +73,7 @@ public sealed class PhaseTimingTests
     {
         PhaseTime[] cold = [new("project parse", TimeSpan.FromMilliseconds(2)), new("project parse", TimeSpan.FromMilliseconds(1))];
 
-        var table = PhaseReport.Table(TimeSpan.Zero, cold, []);
+        var table = PhaseReport.Table(TimeSpan.Zero, cold, [], null);
 
         Assert.Contains("project parse                  3.0         -", table);
     }

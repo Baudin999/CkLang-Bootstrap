@@ -328,11 +328,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         Capture(output, () =>
         {
             int? status;
-            (status, report) = Verbs.Run(Load, toolchain, binary =>
+            (status, report, _) = Verbs.Run(Load, toolchain, binary =>
             {
                 inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses());
                 return inspection.Status;
-            }, PhaseClock.Unmeasured);
+            }, new PhaseClock(TimeProvider.System));
             return status;
         });
         output.WriteLine(report);
@@ -367,7 +367,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private Stdlib? Over() => (_stdlib ??= new(() => test.Over(stdlib, _sink))).Value;
 
     /// <summary>The test's project, parsed with its HIR once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
-    private Project? Parsed() => (_parsed ??= new(() => Over() is { } over ? Project.Load(test.Project(_sink.Map), over, _sink) : null)).Value;
+    private Project? Parsed() => (_parsed ??= new(() => Over() is { } over ? Project.Load(test.Project(_sink.Map), over, _sink, PhaseClock.Unmeasured) : null)).Value;
 
     /// <summary>The test's project, checked once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
     private CheckedProject? Load() => (_checked ??= new(() => Parsed() is { } project ? CheckedProject.Load(project, Over()!) : null)).Value;

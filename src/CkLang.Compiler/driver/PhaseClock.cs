@@ -3,11 +3,13 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// The one owner of the clock of a compile. The driver runs each phase through <see cref="Measure{T}"/>, which records
 /// how long it took, in the order the phases ran. The time comes from a <see cref="TimeProvider"/>, so a test reads a
-/// clock of its own. A compile handed no clock runs on <see cref="Unmeasured"/>, which records nothing.
+/// clock of its own, and nothing else reads the provider. A compile nobody asked to time runs on
+/// <see cref="Unmeasured"/>, which records nothing.
 /// </summary>
 public sealed class PhaseClock
 {
     private readonly List<PhaseTime> _phases = [];
+    private readonly TimeProvider _time;
     private readonly bool _records;
 
     public PhaseClock(TimeProvider time)
@@ -17,15 +19,12 @@ public sealed class PhaseClock
 
     private PhaseClock(TimeProvider time, bool records)
     {
-        Time = time;
+        _time = time;
         _records = records;
     }
 
     /// <summary>A clock that records no phase: what a compile runs on when nobody asked to see its time.</summary>
     public static PhaseClock Unmeasured { get; } = new(TimeProvider.System, false);
-
-    /// <summary>The source of every timestamp this clock takes.</summary>
-    public TimeProvider Time { get; }
 
     /// <summary>The phases that ran, in order.</summary>
     public IReadOnlyList<PhaseTime> Phases => _phases;
@@ -33,7 +32,7 @@ public sealed class PhaseClock
     /// <summary>Runs <paramref name="work"/> and records how long it took as <paramref name="phase"/>; a phase that throws is recorded too.</summary>
     public T Measure<T>(string phase, Func<T> work)
     {
-        var started = Time.GetTimestamp();
+        var started = _time.GetTimestamp();
         try
         {
             return work();
@@ -42,8 +41,24 @@ public sealed class PhaseClock
         {
             if (_records)
             {
-                _phases.Add(new PhaseTime(phase, Time.GetElapsedTime(started)));
+                _phases.Add(new PhaseTime(phase, _time.GetElapsedTime(started)));
             }
         }
+    }
+
+    /// <summary>Runs <paramref name="work"/> and records how long it took as <paramref name="phase"/>.</summary>
+    public void Measure(string phase, Action work) =>
+        Measure(phase, () =>
+        {
+            work();
+            return 0;
+        });
+
+    /// <summary>What <paramref name="work"/> answers and how long it took, recorded as no phase: for a step that is no part of the compile.</summary>
+    public (T Result, TimeSpan Elapsed) Timed<T>(Func<T> work)
+    {
+        var started = _time.GetTimestamp();
+        var result = work();
+        return (result, _time.GetElapsedTime(started));
     }
 }

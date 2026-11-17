@@ -35,35 +35,57 @@ public static class Verbs
     public static IReadOnlyDictionary<string, Func<Options, int>> ByName { get; } =
         new Dictionary<string, Func<Options, int>>(StringComparer.Ordinal)
         {
-            [CheckVerb] = options => options.Paths.Select(path => Guard(options, sink => Check(Disk(path, options.Stdlib, sink), Console.Out))).Max(),
-            [BuildVerb] = options => Guard(options, sink => Build(options, sink)),
-            [RunVerb] = Run,
+            [CheckVerb] = options => options.Paths.Select(path => Guard(options, sink => Check(Disk(path, options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out))).Max(),
             [MemoryVerb] = options => Guard(options, sink =>
             {
-                var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink);
+                var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured);
                 return options.Html ? MemoryPage.Show(load, options.Output, Console.Out, Console.Error)
                     : Memory(load, options.Paths.Skip(1).ToList(), Console.Out);
             }),
             [HirVerb] = options => Guard(options, sink =>
             {
-                Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink) : null;
+                Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;
                 return options.Symbols ? Symbols(load, Console.Out) : Hir(load, options.Spans, Console.Out);
             }),
             [RoundTripVerb] = options => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
             [TestVerb] = Tests.Run,
-            [FlowVerb] = options => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink), Console.Out)),
+            [FlowVerb] = options => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out)),
             [InvariantsVerb] = options => options.Paths.Select(path => Guard(options, sink => Hold(path, options.Stdlib, sink, Console.Out))).Max(),
             [BinaryVerb] = options => Guard(options, sink =>
             {
-                if (Toolchain.Open(CrtSource, sink) is not { } opened)
+                if (Toolchain.Open(CrtSource, sink, PhaseClock.Unmeasured) is not { } opened)
                 {
                     return null;
                 }
 
                 using var toolchain = opened;
-                return Binary(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink), toolchain, Console.Out);
+                return Binary(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), toolchain, Console.Out);
             }),
         };
+
+    /// <summary>
+    /// Runs the verb <paramref name="options"/> names, <paramref name="startup"/> being how long the process took to
+    /// reach its first line: the verbs that report their phases print it. A verb that does not exist is refused.
+    /// </summary>
+    public static int Dispatch(Options options, TimeSpan startup)
+    {
+        if (options.Verb == BuildVerb)
+        {
+            return Guard(options, sink => Build(options, startup, sink));
+        }
+
+        if (options.Verb == RunVerb)
+        {
+            return Run(options, startup);
+        }
+
+        if (!ByName.TryGetValue(options.Verb, out var verb))
+        {
+            return Refuse($"unknown verb `{options.Verb}`");
+        }
+
+        return verb(options);
+    }
 
     /// <summary>The crt, which ships beside ckc.</summary>
     public static string CrtSource => Path.Combine(AppContext.BaseDirectory, CrtFile);
@@ -86,7 +108,7 @@ public static class Verbs
     }
 
     /// <summary>The project in <paramref name="project"/>, parsed against <paramref name="stdlib"/> and checked.</summary>
-    private static CheckedProject? Checked(SourceTree project, Stdlib stdlib, ErrorSink sink, PhaseClock? clock = null) =>
+    private static CheckedProject? Checked(SourceTree project, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
         Project.Load(project, stdlib, sink, clock) is { } loaded ? CheckedProject.Load(loaded, stdlib) : null;
 
     /// <summary>
@@ -185,7 +207,7 @@ public static class Verbs
     /// </summary>
     private static int? Hold(string directory, string stdlib, ErrorSink sink, TextWriter output)
     {
-        if (Stdlib.Load(stdlib, sink) is not { } loaded || Project.Load(directory, loaded, sink) is not { } project)
+        if (Stdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded || Project.Load(directory, loaded, sink, PhaseClock.Unmeasured) is not { } project)
         {
             return null;
         }
@@ -265,29 +287,28 @@ public static class Verbs
     /// fails or the program does not start, why in the sink, and the report line, which the caller prints after the
     /// sink.
     /// </summary>
-    public static (int? Status, string Report) Run(Func<CheckedProject?> load, Toolchain toolchain, Func<string, int?> execute, PhaseClock clock)
+    public static (int? Status, string Report, TimeSpan Ran) Run(Func<CheckedProject?> load, Toolchain toolchain, Func<string, int?> execute, PhaseClock clock)
     {
-        var started = clock.Time.GetTimestamp();
-        if (Built(load, toolchain) is not { } binary)
+        var (binary, built) = clock.Timed(() => Built(load, toolchain));
+        if (binary is null)
         {
-            return (null, RunReport.BuildFailed(clock.Time.GetElapsedTime(started)));
+            return (null, RunReport.BuildFailed(built), TimeSpan.Zero);
         }
 
-        var built = clock.Time.GetElapsedTime(started);
-        started = clock.Time.GetTimestamp();
-        if (clock.Measure(PhaseReport.RunPhase, () => execute(binary)) is not { } ran)
+        var (ran, runTime) = clock.Timed(() => execute(binary));
+        if (ran is not { } status)
         {
-            return (null, RunReport.NotStarted(built));
+            return (null, RunReport.NotStarted(built), runTime);
         }
 
-        return (ran, RunReport.Ran(built, clock.Time.GetElapsedTime(started), ran));
+        return (status, RunReport.Ran(built, runTime, status), runTime);
     }
 
     /// <summary>The tree of one file, a config file or a program, or null when it is refused into <paramref name="sink"/>.</summary>
     public static Node? Parsed(Stdlib stdlib, SourceText file, ErrorSink sink) =>
         Project.IsConfig(file.Path) ? stdlib.ParseConfig(file, sink) : stdlib.Parse(file, sink);
 
-    private static int? Build(Options options, ErrorSink sink)
+    private static int? Build(Options options, TimeSpan startup, ErrorSink sink)
     {
         var clock = new PhaseClock(TimeProvider.System);
         var directory = options.Paths[0];
@@ -309,38 +330,31 @@ public static class Verbs
             }
         }
 
-        ShowPhases(options, clock);
+        if (options.Verbose)
+        {
+            Func<ErrorSink, PhaseClock, Func<CheckedProject?>> again = (warmSink, warmClock) => Disk(directory, options.Stdlib, warmSink, warmClock);
+            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, Warm(again).Phases, null));
+        }
+
         return 0;
     }
 
-    /// <summary>With `--verbose`, prints to stderr the phases of the compile <paramref name="cold"/> ran beside those of the same compile run again in this process.</summary>
-    private static void ShowPhases(Options options, PhaseClock cold)
-    {
-        if (!options.Verbose)
-        {
-            return;
-        }
-
-        Console.Error.WriteLine(PhaseReport.Table(options.Startup, cold.Phases, Warm(options).Phases));
-    }
-
     /// <summary>
-    /// Compiles the program of <paramref name="options"/> once more into a toolchain of its own, in the same process, so
-    /// every method the first compile ran is already compiled. Its sink is its own: whatever it reports, the first
-    /// compile reported already.
+    /// Compiles the program once more into a toolchain of its own, in the same process, so every method the first
+    /// compile ran is already compiled. <paramref name="loader"/> is how the verb loaded its project the first time. The
+    /// compile has a sink of its own: whatever it reports, the first compile reported already.
     /// </summary>
-    private static PhaseClock Warm(Options options)
+    private static PhaseClock Warm(Func<ErrorSink, PhaseClock, Func<CheckedProject?>> loader)
     {
         var clock = new PhaseClock(TimeProvider.System);
         var sink = new ErrorSink(new SourceMap());
-        var path = options.Paths[0];
         if (Toolchain.Open(CrtSource, sink, clock) is not { } opened)
         {
             return clock;
         }
 
         using var toolchain = opened;
-        Built(Loader(path, ReadTest(path), options.Stdlib, sink, clock), toolchain);
+        Built(loader(sink, clock), toolchain);
         return clock;
     }
 
@@ -348,26 +362,28 @@ public static class Verbs
     /// Builds and runs the program, then reports on stderr, after what the sink holds. Exits with the program's status,
     /// or 1 when the build fails. A `.cktest` file is split into its pages in memory first.
     /// </summary>
-    private static int Run(Options options)
+    private static int Run(Options options, TimeSpan startup)
     {
         string? report = null;
-        var started = false;
+        TimeSpan? ranFor = null;
         var clock = new PhaseClock(TimeProvider.System);
+        var path = options.Paths[0];
         var status = Guard(options, sink =>
         {
-            var readStarted = clock.Time.GetTimestamp();
-            var path = options.Paths[0];
-            var test = ReadTest(path);
-            var setup = clock.Time.GetElapsedTime(readStarted);
+            var (test, setup) = clock.Timed(() => ReadTest(path));
             if (Toolchain.Open(CrtSource, sink, clock) is not { } opened)
             {
                 return null;
             }
 
             using var toolchain = opened;
-            (var ran, report) = Run(Loader(path, test, options.Stdlib, sink, clock), toolchain, binary => Toolchain.Execute(binary, sink), clock);
+            (var ran, report, var runTime) = Run(Loader(path, test, options.Stdlib, sink, clock), toolchain, binary => Toolchain.Execute(binary, sink), clock);
             report = test is null ? report : RunReport.Framed(report, setup);
-            started = ran is not null;
+            if (ran is not null)
+            {
+                ranFor = runTime;
+            }
+
             return ran;
         });
         if (report is not null)
@@ -375,9 +391,10 @@ public static class Verbs
             Console.Error.WriteLine(report);
         }
 
-        if (started)
+        if (options.Verbose && ranFor is not null)
         {
-            ShowPhases(options, clock);
+            Func<ErrorSink, PhaseClock, Func<CheckedProject?>> again = (warmSink, warmClock) => Loader(path, ReadTest(path), options.Stdlib, warmSink, warmClock);
+            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, Warm(again).Phases, ranFor));
         }
 
         return status;
@@ -389,7 +406,7 @@ public static class Verbs
     /// </summary>
     private static int? RoundTrips(string path, string stdlib, ErrorSink sink)
     {
-        if (Stdlib.Load(stdlib, sink) is not { } loaded)
+        if (Stdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
         {
             return null;
         }
@@ -425,15 +442,15 @@ public static class Verbs
     private static CkTest? ReadTest(string path) => CkTest.Is(path) ? CkTest.Read(path, CkTest.NameOf(path)) : null;
 
     /// <summary>The project at <paramref name="path"/>: <paramref name="test"/>'s pages when it is a compiler test, else the directory.</summary>
-    private static Func<CheckedProject?> Loader(string path, CkTest? test, string stdlib, ErrorSink sink, PhaseClock? clock = null) =>
+    private static Func<CheckedProject?> Loader(string path, CkTest? test, string stdlib, ErrorSink sink, PhaseClock clock) =>
         test is null ? Disk(path, stdlib, sink, clock) : InMemory(test, stdlib, sink, clock);
 
     /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
-    private static Func<CheckedProject?> Disk(string directory, string stdlib, ErrorSink sink, PhaseClock? clock = null) => () =>
+    private static Func<CheckedProject?> Disk(string directory, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
         Stdlib.Load(stdlib, sink, clock) is { } loaded && Project.Load(directory, loaded, sink, clock) is { } project ? CheckedProject.Load(project, loaded) : null;
 
     /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
-    private static Func<CheckedProject?> InMemory(CkTest test, string stdlib, ErrorSink sink, PhaseClock? clock = null) => () =>
+    private static Func<CheckedProject?> InMemory(CkTest test, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
         Stdlib.Load(stdlib, sink, clock) is { } loaded && test.Over(loaded, sink) is { } over ? Checked(test.Project(sink.Map), over, sink, clock) : null;
 
     public static string ProjectName(string directory) =>
