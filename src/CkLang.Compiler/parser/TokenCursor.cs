@@ -28,7 +28,33 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed, Err
     /// The token <paramref name="ahead"/> places after the current one, each glyph made only of `&gt;` read as
     /// one `&gt;` and the glyph after it, the way <see cref="ExpectClosing"/> reads them. It only peeks.
     /// </summary>
-    public Token PeekClosing(int ahead) => _tokens.Skip(_at).SelectMany(Closings).ElementAtOrDefault(ahead) ?? _tokens[^1];
+    public Token PeekClosing(int ahead)
+    {
+        var left = ahead;
+        for (var at = _at; at < _tokens.Count; at++)
+        {
+            var token = _tokens[at];
+            if (!Closes(token))
+            {
+                if (left == 0)
+                {
+                    return token;
+                }
+
+                left--;
+                continue;
+            }
+
+            if (left < token.Text.Length)
+            {
+                return Closings(token).ElementAt(left);
+            }
+
+            left -= token.Text.Length;
+        }
+
+        return _tokens[^1];
+    }
 
     /// <summary>
     /// The `&gt;` that closes a type's arguments. A glyph made only of it, as `&gt;&gt;` in `Option&lt;String&lt;5&gt;&gt;`,

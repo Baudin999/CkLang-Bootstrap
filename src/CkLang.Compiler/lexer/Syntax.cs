@@ -115,11 +115,11 @@ public static class Syntax
     public const char Underscore = '_';
 
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
-    public static IReadOnlyList<string> Keywords { get; } =
+    public static IReadOnlySet<string> Keywords { get; } = new HashSet<string>(
     [
         Mod, Fn, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
         Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
-    ];
+    ], StringComparer.Ordinal);
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [

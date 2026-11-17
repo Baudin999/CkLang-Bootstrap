@@ -54,18 +54,18 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
     {
         if (char.IsAsciiLetter(c) || c == Syntax.Underscore)
         {
-            _at = Scan(_at, ch => char.IsAsciiLetterOrDigit(ch) || ch == Syntax.Underscore);
+            _at = WordEnd(_at);
             return TokenKind.Identifier;
         }
 
         if (char.IsAsciiDigit(c))
         {
             var start = _at;
-            _at = ScanNumber(_at);
+            _at = WordEnd(_at);
             var fraction = FractionLiterals.Continues(_text, start, _at);
             if (fraction)
             {
-                _at = ScanNumber(_at + 1);
+                _at = WordEnd(_at + 1);
             }
 
             var text = _text[start.._at];
@@ -89,7 +89,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
             return TokenKind.Char;
         }
 
-        var glyph = rules.Punctuation.FirstOrDefault(p => string.CompareOrdinal(_text, _at, p, 0, p.Length) == 0);
+        var glyph = rules.GlyphAt(_text, _at);
         if (glyph is null && !rules.SplitsUnknown)
         {
             throw sink.Refuse(source.Place(new TextSpan(_at, _at + 1)),
@@ -165,7 +165,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
             }
             else if (string.CompareOrdinal(_text, _at, Syntax.LineComment, 0, Syntax.LineComment.Length) == 0)
             {
-                _at = Scan(_at, ch => ch != Syntax.NewLine);
+                _at = LineEnd(_at);
             }
             else
             {
@@ -174,15 +174,30 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         }
     }
 
-    /// <summary>The end of the word of a number from <paramref name="from"/>: every letter, digit and `_`, so `123abc` is one refused token.</summary>
-    private int ScanNumber(int from) => Scan(from, ch => char.IsAsciiLetterOrDigit(ch) || ch == Syntax.Underscore);
-
-    private int Scan(int from, Func<char, bool> keep)
+    /// <summary>
+    /// The end of the word from <paramref name="from"/>: every letter, digit and `_`. A name reads so, and a number, so
+    /// `123abc` is one refused token.
+    /// </summary>
+    private int WordEnd(int from)
     {
         var at = from;
-        while (at < _text.Length && keep(_text[at]))
+        while (at < _text.Length && IsWordCharacter(_text[at]))
         {
             at++;
+        }
+
+        return at;
+    }
+
+    private static bool IsWordCharacter(char c) => char.IsAsciiLetterOrDigit(c) || c == Syntax.Underscore;
+
+    /// <summary>Where the line from <paramref name="from"/> ends: its line break, or the end of the file.</summary>
+    private int LineEnd(int from)
+    {
+        var at = _text.IndexOf(Syntax.NewLine, from);
+        if (at < 0)
+        {
+            return _text.Length;
         }
 
         return at;

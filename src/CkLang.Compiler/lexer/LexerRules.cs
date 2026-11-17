@@ -6,15 +6,16 @@ namespace CkLang.Compiler.Lexer;
 /// </summary>
 public sealed class LexerRules
 {
+    /// <summary>The glyphs by their first character, each list longest first, so `-&gt;` wins over `-`.</summary>
+    private readonly Dictionary<char, string[]> _glyphs;
+
     public LexerRules(IEnumerable<string> punctuation, bool splitsUnknown)
     {
-        // Longest first, so `->` wins over `-`.
-        Punctuation = [.. punctuation.Distinct(StringComparer.Ordinal)
-            .OrderByDescending(p => p.Length).ThenBy(p => p, StringComparer.Ordinal)];
+        _glyphs = punctuation.Distinct(StringComparer.Ordinal)
+            .GroupBy(glyph => glyph[0])
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(glyph => glyph.Length).ToArray());
         SplitsUnknown = splitsUnknown;
     }
-
-    public IReadOnlyList<string> Punctuation { get; }
 
     /// <summary>
     /// Whether a character no glyph starts lexes as a one-character token. Operators.ck is read this way, since no
@@ -27,4 +28,24 @@ public sealed class LexerRules
 
     /// <summary>The structural glyphs and the operator glyphs the stdlib declares: how every other file is read.</summary>
     public static LexerRules WithOperators(IEnumerable<string> glyphs) => new([.. Syntax.Punctuation, .. glyphs], splitsUnknown: false);
+
+    /// <summary>The longest glyph that starts at <paramref name="at"/> of <paramref name="text"/>, or null when none does.</summary>
+    public string? GlyphAt(string text, int at)
+    {
+        if (!_glyphs.TryGetValue(text[at], out var candidates))
+        {
+            return null;
+        }
+
+        var rest = text.AsSpan(at);
+        foreach (var glyph in candidates)
+        {
+            if (rest.StartsWith(glyph, StringComparison.Ordinal))
+            {
+                return glyph;
+            }
+        }
+
+        return null;
+    }
 }

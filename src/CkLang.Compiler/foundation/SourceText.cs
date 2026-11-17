@@ -18,7 +18,21 @@ public sealed class SourceText
         Order = order;
         Path = path;
         Text = text;
-        _lineStarts = [0, .. text.Select((c, i) => (c, i)).Where(p => p.c == LineBreak).Select(p => p.i + 1)];
+        _lineStarts = LineStarts(text);
+    }
+
+    /// <summary>The offset of each line's first character: 0, and one past every line break.</summary>
+    private static int[] LineStarts(string text)
+    {
+        var starts = new List<int> { 0 };
+        var at = text.IndexOf(LineBreak);
+        while (at >= 0)
+        {
+            starts.Add(at + 1);
+            at = text.IndexOf(LineBreak, at + 1);
+        }
+
+        return [.. starts];
     }
 
     /// <summary>Where the file stands among the files of its map, in the order they were read: the order diagnostics sort by.</summary>
