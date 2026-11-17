@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fib_naive_and_linear_agree";
+const deps: List<String> = [];
+
+# page: /Fib.ckh
+mod Fib
+
+// The n-th Fibonacci number by the textbook definition: fib(0) is 0, fib(1) is 1 and every other is the sum of the two
+// before it. Its deepest chain of calls is n frames, and rec<100> lets at most 100 of them be live at once.
+fn rec<100> fib(n: Int) -> Int
+
+// The same number in one pass, n steps along the sequence.
+fn fib_linear(n: Int) -> Int
+
+# page: /Fib.ck
+mod Fib
+
+fn rec<100> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
+
+fn fib_linear(n: Int) -> Int = fib_acc(n, 0, 1)
+
+// a and b are neighbours in the sequence; each step moves both one place on.
+fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int {
+    if remaining <= 0 {
+        a
+    } else {
+        fib_acc(remaining - 1, b, a + b)
+    }
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+    let naive: Int = Fib::fib(10);
+    let linear: Int = Fib::fib_linear(10);
+    if naive == linear { naive } else { 0 }
+}
+
+# warnings
+E0795: 3, 57
+E0795: 12, 35
+
+# expected:
+// fib(0) is 0, fib(1) is 1 and each next one is the sum of the two before it, so fib(10) is 55. fib takes the textbook
+// recurrence and fib_linear walks the sequence in one pass; both answer 55, so main returns it. fib's deepest chain is
+// 10 frames and fib_acc's 11 levels, inside both rec<100> bounds, and no sum comes near the i64, so nothing raises.
+check clean
+returns: 55
