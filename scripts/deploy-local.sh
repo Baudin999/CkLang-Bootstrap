@@ -34,7 +34,7 @@ mkdir -p "$(dirname "$launcher")"
 cat >"$launcher" <<LAUNCHER
 #!/usr/bin/env bash
 for arg in "\$@"; do
-    [[ "\$arg" == --stdlib || "\$arg" == --stdlib=* ]] && exec "$install_dir/ckc" "\$@"
+    [[ "\$arg" == --stdlib ]] && exec "$install_dir/ckc" "\$@"
 done
 exec "$install_dir/ckc" "\$@" --stdlib "$root/tests/stdlib"
 LAUNCHER
