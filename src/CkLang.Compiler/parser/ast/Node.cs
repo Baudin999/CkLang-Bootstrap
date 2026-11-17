@@ -34,18 +34,25 @@ public abstract class Node(SourceText file)
     public abstract IEnumerable<object?> Parts();
 
     /// <summary>The node's first token, found down the first part that has one, without walking the rest.</summary>
-    private Token FirstToken() => EdgeToken(this, first: true) ?? throw NoTokens();
+    private Token FirstToken() => EdgeToken(this, first: true, skipped: null) ?? throw NoTokens();
 
     /// <summary>The node's last token, found down the last part that has one, without walking the rest.</summary>
-    private Token LastToken() => EdgeToken(this, first: false) ?? throw NoTokens();
+    private Token LastToken() => EdgeToken(this, first: false, skipped: null) ?? throw NoTokens();
 
     /// <summary>
-    /// The node's last token other than <paramref name="skipped"/>, one of its own parts, as the comma after an item of a
-    /// list: found down the last other part that has one, without walking the rest.
+    /// The node's last token other than <paramref name="skipped"/>, as the comma after an item of a list, wherever under
+    /// the node it stands: found down the last part that has another, without walking the rest.
     /// </summary>
-    public Token LastTokenOtherThan(Token skipped)
+    public Token LastTokenOtherThan(Token skipped) => EdgeToken(this, first: false, skipped) ?? throw NoTokens();
+
+    /// <summary>
+    /// The first token under <paramref name="node"/>, or its last when not <paramref name="first"/>, other than
+    /// <paramref name="skipped"/>; null when it has none.
+    /// </summary>
+    private static Token? EdgeToken(Node node, bool first, Token? skipped)
     {
-        foreach (var part in Parts().Reverse())
+        var parts = first ? node.Parts() : node.Parts().Reverse();
+        foreach (var part in parts)
         {
             if (part is Token token && token != skipped)
             {
@@ -54,31 +61,7 @@ public abstract class Node(SourceText file)
 
             if (part is Node child)
             {
-                var found = EdgeToken(child, first: false);
-                if (found is not null)
-                {
-                    return found;
-                }
-            }
-        }
-
-        throw NoTokens();
-    }
-
-    /// <summary>The first token under <paramref name="node"/>, or its last when not <paramref name="first"/>; null when it has none.</summary>
-    private static Token? EdgeToken(Node node, bool first)
-    {
-        var parts = first ? node.Parts() : node.Parts().Reverse();
-        foreach (var part in parts)
-        {
-            if (part is Token token)
-            {
-                return token;
-            }
-
-            if (part is Node child)
-            {
-                var found = EdgeToken(child, first);
+                var found = EdgeToken(child, first, skipped);
                 if (found is not null)
                 {
                     return found;

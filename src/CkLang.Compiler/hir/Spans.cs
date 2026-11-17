@@ -11,9 +11,16 @@ public static class Spans
     /// The text <paramref name="node"/> spans, without its leading trivia, as a diagnostic points at it, and without the
     /// comma after an item of a list, which separates it from the next and is no part of it.
     /// </summary>
-    public static HirSpan Of(Node node) => Written(node.File, node is ISeparated { Comma: { } comma }
-        ? new TextSpan(node.Span.Start, node.LastTokenOtherThan(comma).Span.End)
-        : node.Span);
+    public static HirSpan Of(Node node)
+    {
+        if (node is not ISeparated { Comma: { } comma })
+        {
+            return Written(node.File, node.Span);
+        }
+
+        var span = new TextSpan(node.Span.Start, node.LastTokenOtherThan(comma).Span.End);
+        return Written(node.File, span);
+    }
 
     /// <summary>A span in <paramref name="file"/> that the source writes as the node stands.</summary>
     public static HirSpan Written(SourceText file, TextSpan span) => new(file, span, Synthetic: false);

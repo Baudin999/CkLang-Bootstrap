@@ -19,7 +19,12 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// </summary>
     public static CkType Of(CkType type, HirFn function, IReadOnlyList<CkType?> arguments)
     {
-        if (arguments.Count == 0 || !Holds(type))
+        if (arguments.Count == 0)
+        {
+            return type;
+        }
+
+        if (!Holds(type))
         {
             return type;
         }
