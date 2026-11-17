@@ -35,11 +35,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     private KnownValues? _dead;
 
     /// <summary>
-    /// Each known index that runs into a list whose capacity a value parameter gives, with that list, the index's value
-    /// and the type tests around it, which each instance it runs in holds to its own capacity once the call graph knows
-    /// the instances.
+    /// Each known index that runs into a list whose capacity a value parameter gives, by the function whose body holds
+    /// it, with that list, the index's value and the type tests around it, which each instance it runs in holds to its
+    /// own capacity once the call graph knows the instances.
     /// </summary>
-    private readonly List<(HirExpression Index, ListType List, Int128 Known, IReadOnlyList<TypeTest> Under)> _byInstance = [];
+    private readonly Dictionary<HirFn, List<(HirExpression Index, ListType List, Int128 Known, IReadOnlyList<TypeTest> Under)>> _byInstance =
+        new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The known values of dead code: the same values, but a raise there is no refusal and has no value.</summary>
     public KnownValues Dead => runs ? _dead ??= new(phase, roster, sink, runs: false) : this;
@@ -69,19 +70,21 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>
     /// When <paramref name="index"/> is known, it must lie inside the capacity of <paramref name="list"/>, else it is
     /// refused: the read raises whenever it runs. In dead code it never runs. A capacity from a value parameter is
-    /// known in each instance, so <see cref="RequireInstances"/> holds the index to the capacity of each instance where
-    /// the type tests <paramref name="under"/> it let it run.
+    /// known in each instance, so <see cref="RequireInstances"/> holds the index to the capacity of each instance of
+    /// <paramref name="function"/>, whose body holds it, where the type tests <paramref name="under"/> it let it run.
+    /// Only a function takes a value parameter, so an index outside every function has a capacity known where it is.
     /// </summary>
-    public void Inside(HirExpression index, ListType list, IReadOnlyList<TypeTest> under)
+    public void Inside(HirExpression index, ListType list, IReadOnlyList<TypeTest> under, HirFn? function)
     {
         if (!runs || index.Accept(this) is not { } known)
         {
             return;
         }
 
-        if (known >= 0 && list.Known is null)
+        if (known >= 0 && list.Known is null && function is not null)
         {
-            _byInstance.Add((index, list, known, under));
+            var indexes = _byInstance.TryGetValue(function, out var held) ? held : _byInstance[function] = [];
+            indexes.Add((index, list, known, under));
             return;
         }
 
@@ -98,10 +101,13 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// </summary>
     public void RequireInstances(HirFn function, CheckedProgram program)
     {
+        if (!_byInstance.TryGetValue(function, out var indexes))
+        {
+            return;
+        }
+
         var generics = program.Read(function.Generics) ?? [];
-        var nodes = function.Body is { } body ? body.Nodes.ToHashSet() : [];
-        var indexes = _byInstance.Where(each => nodes.Contains(each.Index)).ToList();
-        foreach (var pinned in indexes.Count == 0 ? [] : program.Calls.Instances(function, program))
+        foreach (var pinned in program.Calls.Instances(function, program))
         {
             foreach (var (index, list, known, _) in indexes.Where(each => Runs(each.Under, type => Substitution.Of(type, function, pinned))))
             {
