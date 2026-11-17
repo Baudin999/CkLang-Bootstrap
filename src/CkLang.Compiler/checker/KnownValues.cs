@@ -81,9 +81,17 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return;
         }
 
-        if (known >= 0 && list.Known is null && function is not null)
+        if (known >= 0 && list.Known is null)
         {
-            var indexes = _byInstance.TryGetValue(function, out var held) ? held : _byInstance[function] = [];
+            // Only a function takes a value parameter, so a capacity known in its instances alone lies in one.
+            var owner = function ?? throw new InvalidOperationException(
+                $"compiler bug: the index `{Refuse.Text(index.Span)}` into {list} lies outside every function, though only a function takes a value parameter");
+            if (!_byInstance.TryGetValue(owner, out var indexes))
+            {
+                indexes = [];
+                _byInstance[owner] = indexes;
+            }
+
             indexes.Add((index, list, known, under));
             return;
         }
