@@ -32,26 +32,28 @@ public static class Verbs
 
     private const string CrtFile = "ck_start.s";
 
-    public static IReadOnlyDictionary<string, Func<Options, int>> ByName { get; } =
-        new Dictionary<string, Func<Options, int>>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<string, Func<Options, TimeSpan, int>> ByName { get; } =
+        new Dictionary<string, Func<Options, TimeSpan, int>>(StringComparer.Ordinal)
         {
-            [CheckVerb] = options => options.Paths.Select(path => Guard(options, sink => Check(Disk(path, options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out))).Max(),
-            [MemoryVerb] = options => Guard(options, sink =>
+            [BuildVerb] = (options, startup) => Guard(options, sink => Build(options, startup, sink)),
+            [RunVerb] = Run,
+            [CheckVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => Check(Disk(path, options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out))).Max(),
+            [MemoryVerb] = (options, _) => Guard(options, sink =>
             {
                 var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured);
                 return options.Html ? MemoryPage.Show(load, options.Output, Console.Out, Console.Error)
                     : Memory(load, options.Paths.Skip(1).ToList(), Console.Out);
             }),
-            [HirVerb] = options => Guard(options, sink =>
+            [HirVerb] = (options, _) => Guard(options, sink =>
             {
                 Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;
                 return options.Symbols ? Symbols(load, Console.Out) : Hir(load, options.Spans, Console.Out);
             }),
-            [RoundTripVerb] = options => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
-            [TestVerb] = Tests.Run,
-            [FlowVerb] = options => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out)),
-            [InvariantsVerb] = options => options.Paths.Select(path => Guard(options, sink => Hold(path, options.Stdlib, sink, Console.Out))).Max(),
-            [BinaryVerb] = options => Guard(options, sink =>
+            [RoundTripVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
+            [TestVerb] = (options, _) => Tests.Run(options),
+            [FlowVerb] = (options, _) => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out)),
+            [InvariantsVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => Hold(path, options.Stdlib, sink, Console.Out))).Max(),
+            [BinaryVerb] = (options, _) => Guard(options, sink =>
             {
                 if (Toolchain.Open(CrtSource, sink, PhaseClock.Unmeasured) is not { } opened)
                 {
@@ -62,30 +64,6 @@ public static class Verbs
                 return Binary(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), toolchain, Console.Out);
             }),
         };
-
-    /// <summary>
-    /// Runs the verb <paramref name="options"/> names, <paramref name="startup"/> being how long the process took to
-    /// reach its first line: the verbs that report their phases print it. A verb that does not exist is refused.
-    /// </summary>
-    public static int Dispatch(Options options, TimeSpan startup)
-    {
-        if (options.Verb == BuildVerb)
-        {
-            return Guard(options, sink => Build(options, startup, sink));
-        }
-
-        if (options.Verb == RunVerb)
-        {
-            return Run(options, startup);
-        }
-
-        if (!ByName.TryGetValue(options.Verb, out var verb))
-        {
-            return Refuse($"unknown verb `{options.Verb}`");
-        }
-
-        return verb(options);
-    }
 
     /// <summary>The crt, which ships beside ckc.</summary>
     public static string CrtSource => Path.Combine(AppContext.BaseDirectory, CrtFile);
@@ -287,18 +265,18 @@ public static class Verbs
     /// fails or the program does not start, why in the sink, and the report line, which the caller prints after the
     /// sink.
     /// </summary>
-    public static (int? Status, string Report, TimeSpan Ran) Run(Func<CheckedProject?> load, Toolchain toolchain, Func<string, int?> execute, PhaseClock clock)
+    public static (int? Status, string Report, TimeSpan? Ran) Run(Func<CheckedProject?> load, Toolchain toolchain, Func<string, int?> execute, PhaseClock clock)
     {
         var (binary, built) = clock.Timed(() => Built(load, toolchain));
         if (binary is null)
         {
-            return (null, RunReport.BuildFailed(built), TimeSpan.Zero);
+            return (null, RunReport.BuildFailed(built), null);
         }
 
         var (ran, runTime) = clock.Timed(() => execute(binary));
         if (ran is not { } status)
         {
-            return (null, RunReport.NotStarted(built), runTime);
+            return (null, RunReport.NotStarted(built), null);
         }
 
         return (status, RunReport.Ran(built, runTime, status), runTime);
@@ -312,7 +290,8 @@ public static class Verbs
     {
         var clock = new PhaseClock(TimeProvider.System);
         var directory = options.Paths[0];
-        if (Disk(directory, options.Stdlib, sink, clock)() is not { } project)
+        Func<ErrorSink, PhaseClock, Func<CheckedProject?>> loader = (loadSink, loadClock) => Disk(directory, options.Stdlib, loadSink, loadClock);
+        if (loader(sink, clock)() is not { } project)
         {
             return null;
         }
@@ -332,8 +311,7 @@ public static class Verbs
 
         if (options.Verbose)
         {
-            Func<ErrorSink, PhaseClock, Func<CheckedProject?>> again = (warmSink, warmClock) => Disk(directory, options.Stdlib, warmSink, warmClock);
-            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, Warm(again).Phases, null));
+            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, Warm(loader).Phases, null));
         }
 
         return 0;
@@ -366,22 +344,24 @@ public static class Verbs
     {
         string? report = null;
         TimeSpan? ranFor = null;
+        PhaseClock? warm = null;
         var clock = new PhaseClock(TimeProvider.System);
-        var path = options.Paths[0];
         var status = Guard(options, sink =>
         {
+            var path = options.Paths[0];
             var (test, setup) = clock.Timed(() => ReadTest(path));
+            Func<ErrorSink, PhaseClock, Func<CheckedProject?>> loader = (loadSink, loadClock) => Loader(path, test, options.Stdlib, loadSink, loadClock);
             if (Toolchain.Open(CrtSource, sink, clock) is not { } opened)
             {
                 return null;
             }
 
             using var toolchain = opened;
-            (var ran, report, var runTime) = Run(Loader(path, test, options.Stdlib, sink, clock), toolchain, binary => Toolchain.Execute(binary, sink), clock);
+            (var ran, report, ranFor) = Run(loader(sink, clock), toolchain, binary => Toolchain.Execute(binary, sink), clock);
             report = test is null ? report : RunReport.Framed(report, setup);
-            if (ran is not null)
+            if (options.Verbose && ranFor is not null)
             {
-                ranFor = runTime;
+                warm = Warm(loader);
             }
 
             return ran;
@@ -391,10 +371,9 @@ public static class Verbs
             Console.Error.WriteLine(report);
         }
 
-        if (options.Verbose && ranFor is not null)
+        if (warm is not null)
         {
-            Func<ErrorSink, PhaseClock, Func<CheckedProject?>> again = (warmSink, warmClock) => Loader(path, ReadTest(path), options.Stdlib, warmSink, warmClock);
-            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, Warm(again).Phases, ranFor));
+            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, warm.Phases, ranFor));
         }
 
         return status;

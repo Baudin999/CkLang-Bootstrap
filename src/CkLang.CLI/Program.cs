@@ -7,4 +7,9 @@ if (options is null)
     return Verbs.Refuse(error);
 }
 
-return Verbs.Dispatch(options, startup);
+if (!Verbs.ByName.TryGetValue(options.Verb, out var verb))
+{
+    return Verbs.Refuse($"unknown verb `{options.Verb}`");
+}
+
+return verb(options, startup);
