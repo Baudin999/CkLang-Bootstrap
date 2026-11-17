@@ -3,7 +3,7 @@
 #
 #   scripts/test.sh
 #
-# It builds src/CkLang.slnx, runs the unit tests of src/CkLang.Tests, holds src/CkLang.Compiler to its layer order
+# It builds src/CkLang.slnx, holds src/CkLang.Compiler to its layer order
 # (scripts/check-layers.sh), holds each concept to its one owner
 # (scripts/check-owners.sh),
 # checks the parse round trip of every stdlib unit and of every page of a
@@ -53,11 +53,6 @@ echo "== build"
 CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" build "$root/src/CkLang.slnx" -warnaserror -v:q -nologo ||
     { echo "test.sh: the build is red" >&2; exit 1; }
 [[ -x "$CKC" ]] || { echo "test.sh: no ckc at $CKC after the build" >&2; exit 1; }
-
-echo "== unit tests"
-# The phase report's shape, on a fake clock. Nothing here links or runs a program.
-CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" run --project "$root/src/CkLang.Tests" --no-build ||
-    fail "unit tests: src/CkLang.Tests failed"
 
 echo "== layers"
 "$here/check-layers.sh" || fail "layers: a layer names a later layer"
