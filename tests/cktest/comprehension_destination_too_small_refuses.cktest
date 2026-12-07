@@ -15,7 +15,7 @@ fn main() -> Int {
    small[0]
 }
 
-# trap
+# refusals
 E0715: 7, 30
 
 # expected:

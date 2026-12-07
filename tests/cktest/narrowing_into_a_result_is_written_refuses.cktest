@@ -12,7 +12,7 @@ fn narrow(n: Int) -> u8 = n
 
 fn main() -> Int = narrow(7)::<Int>
 
-# trap
+# refusals
 E0702: 4, 27
 
 # expected:

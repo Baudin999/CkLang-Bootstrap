@@ -10,7 +10,7 @@ mod Main
 // A prefix alone writes no number.
 fn main() -> Int = 0x
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

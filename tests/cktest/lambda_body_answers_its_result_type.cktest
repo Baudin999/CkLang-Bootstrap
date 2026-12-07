@@ -22,6 +22,9 @@ fn main() -> Int {
    count(n => n + 1, xs)
 }
 
+# refusals
+E0702: 15, 15
+
 # expected:
 // The body answers the result type of the `Fn` it is passed as.
 check Main.ck:15:15: error[E0702]: this is Int, but Bool is expected here

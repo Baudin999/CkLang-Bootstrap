@@ -10,7 +10,7 @@ mod Main
 // A literal is exact up to its token, and 0xFFFF_FFFF_FFFF_FFFF is past what Int holds.
 fn main() -> Int = 0xFFFF_FFFF_FFFF_FFFF
 
-# trap
+# refusals
 E0764: 4, 20
 
 # expected:

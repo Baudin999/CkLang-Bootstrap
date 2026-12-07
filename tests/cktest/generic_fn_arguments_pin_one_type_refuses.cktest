@@ -15,6 +15,9 @@ fn main() -> Int {
    both(small, wide)
 }
 
+# refusals
+E0702: 8, 16
+
 # expected:
 // The first argument pins T to u8, and the second is that type exactly: an Int
 // is refused, never converted. Only an untyped literal takes the pinned type.

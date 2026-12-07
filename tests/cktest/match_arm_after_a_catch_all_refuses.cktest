@@ -19,5 +19,5 @@ fn main() -> Int = sign(1)
 # expected:
 check this arm is never reached: the arm before it binds every value
 
-# trap
+# refusals
 E0721: 7, 6

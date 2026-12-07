@@ -19,5 +19,5 @@ fn main() -> Int = pick(None)
 # expected:
 check this arm answers Bool, but the first arm answers Int
 
-# trap
+# refusals
 E0702: 7, 14

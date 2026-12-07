@@ -18,5 +18,5 @@ fn main() -> Int {
 # expected:
 check the value 300 does not fit `u8`
 
-# trap
+# refusals
 E0764: 8, 11

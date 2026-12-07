@@ -17,5 +17,8 @@ impl Double<Int> {
 
 fn main() -> Int = 0
 
+# refusals
+error: 8, 7
+
 # expected:
 check `Double<Int>::twice` is `(i8) -> Int`, but its trait declares it as `(Int) -> Int`

@@ -32,6 +32,9 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Dot { x: 1 })
 
+# refusals
+E0702: 26, 29
+
 # expected:
 check Main.ck:26:29: error[E0702]
 check this argument pins `T` to Dot, which has no impl `Area<Dot>` or `Sides<Dot>`, and `describe` takes `T` as Area or Sides

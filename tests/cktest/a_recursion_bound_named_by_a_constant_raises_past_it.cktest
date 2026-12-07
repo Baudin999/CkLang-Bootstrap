@@ -23,10 +23,21 @@ E0795: 6, 43
 E0795: 6, 61
 
 # expected:
-// The constant bounds the recursion as the literal 10 does in recursion_in_place_past_its_bound_raises:
-// fib_acc(10, 0, 1) needs 11 levels and `levels` allows 10, so the round at remaining 1 raises the exceeded bound, and
-// an untrapped raise exits 101. The frames, the stack and the bytes the run touches are that test's: the bound is
-// the same number, however it is written.
+// `rec<levels>` reads the constant, 10, as the bound. fib_acc(10, 0, 1) runs a level for each `remaining` from 10 down
+// to 0, 11 in all, and the bound allows 10: the round at remaining 1 would begin level 11, so it raises the exceeded
+// bound, and an untrapped raise ends the run with 101. A bound read as anything above 10 would let the run return 55.
+//
+// The self-call is the tail of the else branch, and the `if` is the function's tail, so it is replaced in place: one
+// frame of fib_acc serves every round. fib_acc names eight words: its three parameters, and five temporaries, the level
+// it runs at, the next level, `remaining - 1`, `b` read apart from the parameter it overwrites, and `a + b`. Six of them
+// live in the six registers a function saves, and the two left over live in its frame, 16 bytes. main and the test
+// each name one word, which lives in a register. On the stack a function takes its frame, the 8-byte return address its
+// call pushes and 8 bytes for each register it saves: runs 0 + 8 + 8, main 0 + 8 + 8, fib_acc 16 + 8 + 6 * 8, 72. With
+// the entry's 8 and a raise's 23, the deepest chain is 8 + 16 + 16 + 72 + 23, 135.
+//
+// The raise comes in fib_acc's one frame. Its %rsp lies 8 + 16 + 16 + 72, 112 bytes below the top of the stack, which
+// is aligned to 16, so rounding it down to 16 leaves it where it is, and the raise's call into the crt pushes 8 bytes
+// below it: the run touches 112 + 8, 120.
 check clean
 memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, crt 23
 crashes: 101

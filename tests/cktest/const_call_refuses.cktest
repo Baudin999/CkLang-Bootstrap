@@ -13,7 +13,7 @@ const four: Int = double(2);
 
 fn main() -> Int = four
 
-# trap
+# refusals
 E0903: 5, 19
 
 # expected:

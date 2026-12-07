@@ -18,6 +18,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i8>)
 
+# refusals
+E0702: 12, 26
+
 # expected:
 // The call pins T to i8, which the guard does not list; the refusal is at
 // the call.

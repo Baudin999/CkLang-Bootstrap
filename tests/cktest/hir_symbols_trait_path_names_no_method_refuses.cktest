@@ -15,6 +15,10 @@ impl Double<Int> { fn twice(t: Int) -> Int = t + t }
 
 fn main() -> Int = Double::thrice(21)
 
+# refusals
+error: 9, 28
+E0846: 9, 28
+
 # expected:
 check Int has no method `thrice`
 hir --symbols Main.ck:9:20 Double -> trait Double Main.ck:5:7

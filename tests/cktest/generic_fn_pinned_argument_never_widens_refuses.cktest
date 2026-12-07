@@ -16,6 +16,9 @@ fn main() -> Int {
    0
 }
 
+# refusals
+E0702: 8, 25
+
 # expected:
 // The first argument pins T to i16, and the second is that type exactly: a u8
 // is refused, never widened, as in the other order.

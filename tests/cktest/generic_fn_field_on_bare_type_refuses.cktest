@@ -13,6 +13,9 @@ fn across<T>(t: T) -> Int = t.x
 
 fn main() -> Int = across(Point { x: 42, y: 0 })
 
+# refusals
+error: 5, 29
+
 # expected:
 // A field read on an unguarded T is refused at the declaration, even though
 // the one call passes a record that has the field.

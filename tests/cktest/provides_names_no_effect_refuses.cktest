@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "provides_names_no_effect_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base
+
+# page: /Meters.ck
+mod Meters
+
+record Meter { base: Int }
+
+# refusals
+E0506: 1, 20
+
+# expected:
+// A module provides an effect, and `Meter` is a record: `provides` is refused at the name it writes, line 1, column 20
+// of Gauge.ck.
+check `Gauge` provides `Meter`, which is no effect

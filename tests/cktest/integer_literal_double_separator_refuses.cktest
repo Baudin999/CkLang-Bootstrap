@@ -10,7 +10,7 @@ mod Main
 // A `_` stands only between two digits, so two in a row are refused.
 fn main() -> Int = 1__0
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

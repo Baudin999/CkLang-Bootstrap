@@ -10,7 +10,7 @@ mod Main
 // An i8 shifts by 0 to 7; the amount 8 is a literal, so the compiler knows the shift raises.
 fn main() -> Int = ((1)::<i8> << (8)::<i8>)::<Int>
 
-# trap
+# refusals
 E0771: 4, 21
 
 # expected:

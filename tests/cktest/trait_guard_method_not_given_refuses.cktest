@@ -27,6 +27,9 @@ fn measure<T>(t: T) where T is Area -> Int = t.area() + t.sides()
 
 fn main() -> Int = measure(Rect { width: 3, height: 4 })
 
+# refusals
+error: 19, 57
+
 # expected:
 // The guard gives Area's methods alone, though every type it admits here
 // also has Sides: the body is checked once, against the guard.

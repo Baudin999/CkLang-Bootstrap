@@ -31,6 +31,9 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
+# refusals
+E0721: 21, 7
+
 # expected:
 check Main.ck:21:7: error[E0721]
 check this arm is never reached: the arms before it already match every type that is Area

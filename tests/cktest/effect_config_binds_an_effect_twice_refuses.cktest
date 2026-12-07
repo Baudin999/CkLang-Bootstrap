@@ -20,16 +20,19 @@ mod Gauge provides Meter
 
 fn reading(base: Int) -> Int = base + 2
 
-# page: /Meter.ck
-mod Meter
+# page: /Meters.ckh
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
 
+# refusals
+error: 3, 3
+
 # expected:
 // A config file binds each effect once.
 check config.dev.ck:3:3: error: config.dev.ck binds `Meter` twice
-hir --symbols config.dev.ck:2:3 Meter -> effect Meter Meter.ck:3:8
-hir --symbols config.dev.ck:3:3 Meter -> effect Meter Meter.ck:3:8
+hir --symbols config.dev.ck:2:3 Meter -> effect Meter Meters.ckh:3:8
+hir --symbols config.dev.ck:3:3 Meter -> effect Meter Meters.ckh:3:8
 hir --symbols refusal error at config.dev.ck:3:3: config.dev.ck binds `Meter` twice

@@ -30,7 +30,7 @@ fn main() -> Int {
    c.format()
 }
 
-# trap
+# refusals
 E0729: 23, 6
 
 # expected:

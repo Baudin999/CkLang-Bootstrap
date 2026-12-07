@@ -13,7 +13,7 @@ fn signed(n: u64) -> Int = n
 
 fn main() -> Int = signed(7)
 
-# trap
+# refusals
 E0702: 5, 28
 
 # expected:

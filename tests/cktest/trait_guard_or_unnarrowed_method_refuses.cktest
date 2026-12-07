@@ -25,6 +25,9 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
+# refusals
+error: 17, 12
+
 # expected:
 // A T under `Area or Sides` may lack either impl: the body gets nothing from
 // the guard until an arm or a test proves a trait.

@@ -11,7 +11,7 @@ fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h((a, b) => a + b)
 
 fn main() -> Int = use(g => g(2))
 
-# trap
+# refusals
 E0701: 3, 49
 
 # expected:

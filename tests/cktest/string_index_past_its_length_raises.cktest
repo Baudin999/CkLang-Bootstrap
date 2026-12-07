@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_index_past_its_length_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn byte_at(s: String<4>, i: Int) -> Int = match s[i] { | Some(b) => b::<Int> | None => 0 }
+
+fn main() -> Int {
+   let s: String<4> = "abcd";
+   if byte_at(s, 3) == 100 { byte_at(s, s.len()) } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A `String<4>` is a `List<byte, 4>`: its length, `s.len()`, is its 4 slots, and an index lies from 0 to 3. `byte_at`
+// reads `s[i]` with `i` a parameter, so the read keeps its check. Index 3 reads the last byte, `d`, 100, so the `if`
+// takes its first branch, which reads index 4, the length: outside the slots, so the check raises
+// `IndexBound::ReadOutsideBounds` before any byte is read, and an untrapped raise ends the run with 101.
+check clean
+flow byte_at 3:49 s[i] inside 4  checked at run time
+crashes: 101

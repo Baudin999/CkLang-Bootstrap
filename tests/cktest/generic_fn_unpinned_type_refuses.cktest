@@ -11,6 +11,9 @@ fn make<T>(n: Int) -> T = n
 
 fn main() -> Int = make(42)
 
+# refusals
+E0706: 3, 9
+
 # expected:
 // A call never writes a type argument, and `::<T>` is a coercion, so a T that
 // no parameter has can never be pinned: it is refused at the declaration.

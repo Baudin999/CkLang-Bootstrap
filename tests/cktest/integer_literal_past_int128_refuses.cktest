@@ -10,7 +10,7 @@ mod Main
 // A literal longer than an Int128 holds is refused as past its type, never an exception.
 fn main() -> Int = 1_000_000_000_000_000_000_000_000_000_000_000_000_000
 
-# trap
+# refusals
 E0764: 4, 20
 
 # expected:

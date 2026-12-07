@@ -11,6 +11,9 @@ record Node { value: Int, next: Node }
 
 fn main() -> Int = 0
 
+# refusals
+E0798: 3, 8
+
 # expected:
 // A record is stored inline, so it cannot hold itself.
 check `Node` holds itself, so it has no finite size

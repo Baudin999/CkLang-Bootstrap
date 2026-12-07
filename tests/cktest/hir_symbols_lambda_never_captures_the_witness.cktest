@@ -16,6 +16,9 @@ operator infix + {
 
 fn main() -> Int = 0
 
+# refusals
+error: 5, 1
+
 # expected:
 // `trait` names the impl each application of the operator settles, never a value, so a lambda in the operator's body
 // reads it as it reads a module's function: no capture. It captures the operator's parameter `b`. A program declares no

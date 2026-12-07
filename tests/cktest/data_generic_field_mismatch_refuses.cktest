@@ -17,6 +17,9 @@ fn main() -> Int {
    0
 }
 
+# refusals
+E0702: 9, 68
+
 # expected:
 // T is Int in this instantiation, which the instance spells by what it is, i64, so its field `a` holds an i64 and the
 // refusal names that.

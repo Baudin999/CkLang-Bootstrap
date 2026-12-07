@@ -17,5 +17,5 @@ fn main() -> Int = radius(Shape::Dot)
 # expected:
 check this test is decided before it runs: a test around it rules out `Dot`
 
-# trap
+# refusals
 E0721: 6, 59

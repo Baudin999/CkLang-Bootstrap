@@ -10,7 +10,7 @@ mod Main
 // `0x` ends at the `+`, so it is a prefix with no digits, not `0x` plus one.
 fn main() -> Int = 0x+1
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

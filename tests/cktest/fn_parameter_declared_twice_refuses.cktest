@@ -12,7 +12,7 @@ fn add(a: Int, a: Int) -> Int = a
 
 fn main() -> Int = add(1, 2)
 
-# trap
+# refusals
 E0305: 4, 16
 
 # expected:

@@ -11,6 +11,9 @@ fn keep<T>(t: T) where U is i32 -> T = t
 
 fn main() -> Int = keep(1)
 
+# refusals
+E0301: 3, 24
+
 # expected:
 // A guard names a type parameter of its function.
 check Main.ck:3:24: error[E0301]: `U` is no type parameter of `keep`, so it takes no guard

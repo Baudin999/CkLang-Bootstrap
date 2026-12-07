@@ -25,5 +25,5 @@ fn main() -> Int = score(S::Q, 1)
 # expected:
 check this match on `S` does not cover P
 
-# trap
+# refusals
 E0719: 12, 7

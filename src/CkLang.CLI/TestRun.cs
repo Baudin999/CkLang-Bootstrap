@@ -6,7 +6,7 @@ using CkLang.Compiler.Parser;
 namespace CkLang.CLI;
 
 /// <summary>
-/// One compiler test held to its trap, refusals, warnings and expected lines, as tests/cktest/README.md defines them.
+/// One compiler test held to its refusals, warnings and expected lines, as tests/cktest/README.md defines them.
 /// Each verb a line names runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb
 /// prints and what it reports, together. A defect the verb hits is output too, so one test cannot stop the others, and
 /// a defect of the compiler in the sink fails the test whatever its lines say. Every verb of one test reports into the
@@ -25,7 +25,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string Untouched = "none";
     private const string BuildFailed = "ckc run: build failed";
 
-    private const string CodeEnd = ":";
     private const string InvariantEnd = ":";
     private const string AtStart = ": ";
     private const string ColumnStart = ", ";
@@ -41,7 +40,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string FlowVerboseVerb = Verbs.FlowVerb + " --verbose";
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
     private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
-    private const int TrapLines = 6;
     private const int VerbLines = 6;
     private const int RunLines = 7;
     private const int DefectLines = 16;
@@ -82,10 +80,9 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         failures.AddRange(Broken());
-        failures.AddRange(test.Traps.Where(line => line.Length > 0).Select(Trap).OfType<string>());
-        if (Exact() is { } inexact)
+        if (Refused() is { } unrefused)
         {
-            failures.Add(inexact);
+            failures.Add(unrefused);
         }
 
         failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
@@ -163,29 +160,12 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
     }
 
-    /// <summary>A trap line `code: line, column` holds when `check` reports `:line:column: error[code]`.</summary>
-    private string? Trap(string line)
-    {
-        var code = Before(line, CodeEnd);
-        var at = After(line, AtStart);
-        var want = $":{Before(at, ColumnStart)}:{After(at, ColumnStart)}: error[{code}]";
-        var output = Output(Verbs.CheckVerb);
-        return output.Contains(want, StringComparison.Ordinal) ? null : With($"`check` does not trap `{line}`:", output, TrapLines);
-    }
-
     /// <summary>
     /// The `# refusals` lines hold when `check` reports exactly those refusals, each as `code: line, column`, `error` for
-    /// one without a code, in the order it reports them, and no other.
+    /// one without a code, in the order it reports them, and no other. A test with no `# refusals` line holds when its
+    /// program checks with no refusal.
     /// </summary>
-    private string? Exact()
-    {
-        if (test.Refusals is not { } lines)
-        {
-            return null;
-        }
-
-        return Exactly(Verbs.CheckVerb, ErrorMark, lines);
-    }
+    private string? Refused() => Exactly(Verbs.CheckVerb, ErrorMark, test.Refusals);
 
     /// <summary>
     /// The `# warnings` lines hold when `check`, which proves the program, reports exactly those warnings, each as
@@ -204,7 +184,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         var output = Output(verb);
         IReadOnlyList<string> reported = [.. output.ReplaceLineEndings("\n").Split('\n').Select(line => Reported(line, mark)).OfType<string>()];
         return reported.SequenceEqual(want, StringComparer.Ordinal) ? null : With(
-            $"`{verb}` reports `{string.Join(RefusalSeparator, reported)}`, not exactly `{string.Join(RefusalSeparator, want)}`:", output, TrapLines);
+            $"`{verb}` reports `{string.Join(RefusalSeparator, reported)}`, not exactly `{string.Join(RefusalSeparator, want)}`:", output, VerbLines);
     }
 
     /// <summary>
@@ -430,12 +410,5 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     {
         var index = text.IndexOf(separator, StringComparison.Ordinal);
         return index < 0 ? text : text[..index];
-    }
-
-    /// <summary>The text after the first <paramref name="separator"/>, or all of it, as the shell's `${x#*sep}`.</summary>
-    private static string After(string text, string separator)
-    {
-        var index = text.IndexOf(separator, StringComparison.Ordinal);
-        return index < 0 ? text : text[(index + separator.Length)..];
     }
 }

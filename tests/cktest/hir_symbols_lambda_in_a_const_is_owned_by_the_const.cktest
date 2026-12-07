@@ -13,7 +13,7 @@ const seven: Int = apply(x => x + 1, 6);
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0903: 5, 20
 
 # expected:

@@ -13,7 +13,7 @@ fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(isEven)
 
 fn main() -> Int = use(g => g(2))
 
-# trap
+# refusals
 E0702: 5, 49
 
 # expected:

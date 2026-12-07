@@ -7,52 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A stdlib trait's method and its impls' methods declare their own `U` and
-// still see the trait's `T` and the generic impl's `T`.
 fn main() -> Int = 0
 
-# page: /stdlib/Types.ck
-// Types.ck — the type tier this compiler delivers: the aliases it resolves, the
-// `Collection` spine, and `String` and `List` by name, whose traits are
-// their impls. Each declaration is copied from tests/stdlib_parked/Types.ck, the old
-// stdlib, which keeps the rest. `String` and `List` leave out the
-// `(| position: usize, len: usize |)` descriptor written there: this compiler
-// stores a list inline, one occupancy bit per slot and then its slots, and the
-// layout layer says how.
+# page: /stdlib/Terminal.ck
+mod Terminal
 
-mod Types
-
-// ── Scalar aliases — familiar names, zero new identity (`type` is alias-only) ──
-type Int   = i64
-type Size  = u16                     // the type-level bound on every collection
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  The bound spine — every collection carries its size at the type level, and
-//  holds all its slots from the start, each filled or empty by its occupancy bit.
-// ═══════════════════════════════════════════════════════════════════════════
-
-trait Collection<T, size: Size> {
-   fn len(c: T) -> Int                 // its slots, `size`, known at compile time
-   fn pos(c: T) -> Int                 // its first empty slot, where an append writes; `size` when full
-   fn clear(c: T) -> T                 // every slot emptied; `c.clear(i)` empties slot i alone. Written
-                                       // `mut xs with xs.clear();`, which empties xs in place
+effect Console {
+   fn line(text: String) -> Unit
 }
-
-// A string is a list of bytes, not a type of its own: `String<5>` is
-// `List<byte, 5>`, and a type match cannot tell them apart.
-type String<size: Size> = List<byte, size>
-type String = String<64>                // bare `String` ≡ `String<64>` — LOCKED same-name
-                                        // alias (owner, 2026-07-11): the name resolves BY
-                                        // ARITY — bare `String` → this default `String<64>`,
-                                        // `String<N>` → the alias at N.
-
-// The homogeneous, bounded sequence.
-newtype List<T, size: Size>
-
-// The optional value: `Some<T>` holds one value, the record `Some<T> { value: T }`,
-// and `None` holds none. Each instantiation is its own type, `Option<Int>` is not
-// `Option<String<5>>`, and a variant is reached through it, as in `Option<Int>::None`.
-data Option<T> { | Some<T> | None }
 
 trait Box<T> {
    fn map<U>(x: T, u: U) -> U
@@ -66,8 +28,17 @@ impl<T> Box<Option<T>> {
    fn map<U>(x: Option<T>, u: U) -> U = u
 }
 
-// The stdlib's exact fractional number, which the Prelude's Decimal impls name.
-newtype Decimal<places: Size> = i64
+trait Pick<S> {
+   fn pick<U>(u: U, t: T) -> U
+}
+
+# refusals
+E0301: 20, 24
 
 # expected:
-check clean
+// This Terminal.ck is the stdlib's with two traits and two impls more; only a stdlib unit declares a method with type
+// parameters of its own. Each method declares its own `U` and still sees its owner's `T`: in `Box`, `x: T` names the
+// trait's T, and in the generic impl, `Option<T>` names the impl's T, so neither is refused. `Pick` declares `S` and
+// no `T`, so its method's `T` names nothing in scope and is refused where it is written, line 20, column 24: the one
+// refusal, while each `U` names the method's own.
+check Terminal.ck:20:24: error[E0301]: the type `T` is not known here

@@ -14,7 +14,7 @@ fn main() -> Int {
    big * two
 }
 
-# trap
+# refusals
 E0764: 7, 4
 
 # expected:

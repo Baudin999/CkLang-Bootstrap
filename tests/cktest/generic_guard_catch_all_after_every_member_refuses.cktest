@@ -19,6 +19,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i32>)
 
+# refusals
+E0721: 9, 7
+
 # expected:
 // The arms before `_` name every member, so `_` is never reached.
 check Main.ck:9:7: error[E0721]: this arm is never reached: the arms before it name every member of `T`

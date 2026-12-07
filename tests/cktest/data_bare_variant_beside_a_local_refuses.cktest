@@ -20,7 +20,7 @@ fn main() -> Int {
    Red
 }
 
-# trap
+# refusals
 E0311: 12, 19
 
 # expected:

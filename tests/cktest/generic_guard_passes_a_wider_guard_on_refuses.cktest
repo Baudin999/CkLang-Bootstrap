@@ -20,6 +20,9 @@ fn wide<U>(u: U) where U is i32 or i8 -> Int = width(u)
 
 fn main() -> Int = wide(1::<i32>)
 
+# refusals
+E0702: 12, 54
+
 # expected:
 // U may be an i8, which width's guard does not admit.
 check Main.ck:12:54: error[E0702]: this argument pins `T` to U, but `width` takes `T` as i32 or i64

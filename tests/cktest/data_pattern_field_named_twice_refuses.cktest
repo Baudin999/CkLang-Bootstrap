@@ -17,6 +17,9 @@ fn radius(s: Shape) -> Int = match s {
 
 fn main() -> Int = radius(Shape::Circle { r: 3 })
 
+# refusals
+error: 7, 18
+
 # expected:
 check the field `r` is named twice
 hir --symbols Main.ck:7:15 r -> binding r Main.ck:7:15

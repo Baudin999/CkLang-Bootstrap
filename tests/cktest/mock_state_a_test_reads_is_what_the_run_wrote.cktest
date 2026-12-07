@@ -14,7 +14,7 @@ fn main() effect Ledger -> Int {
 
 test fn runs() -> Unit {
   let returned: Int = main();
-  Assert::that(Book::mock.count == 2)
+  Assert::that(Book::mock.count == 1)
 }
 
 # page: /Book.ck
@@ -42,9 +42,10 @@ effect Ledger {
 E0795: 7, 20
 
 # expected:
-// The run of the test calls the mock once, through main, so its count is 1 when main returns to the test: the test
-// asserts 2, and the assert fails. It logs where it stands, line 10 and column 3 of Main.ck, and the call as the source
-// writes it, and crashes the run.
+// The state of the mock starts the test's run at its field's value, 0. The run calls the mock once, through main, which
+// counts the call, 1, and answers the count, which main returns to the test. The test then reads the state the run
+// wrote, 1, so its assert holds and the run exits 0. A state the test read before the run wrote it would be 0, and one
+// written twice 2: either fails the assert, and a mock the run did not reach leaves main the 20 Book's own `note`
+// answers.
 check clean
-crashes: 101
-stderr Main.ck:10:3: Assert::that(Book::mock.count == 2) failed
+returns: 1

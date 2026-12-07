@@ -18,6 +18,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i32>)
 
+# refusals
+E0702: 8, 7
+
 # expected:
 // A match on a guarded T tests its type: an arm names a member or is `_`,
 // never a value.

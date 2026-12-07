@@ -12,5 +12,5 @@ fn all(a: Bool, b: Bool, c: Bool) -> Bool = a && b && c
 
 fn main() -> Int = if all(true, true, true) { 1 } else { 0 }
 
-# trap
+# refusals
 E0146: 4, 52

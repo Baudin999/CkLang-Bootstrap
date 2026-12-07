@@ -13,7 +13,8 @@ fn area(s: Shape) -> Int = match s { | Circle { r } => r | Nothing => 0 }
 
 fn main() -> Int = area(Shape::Square)
 
-# trap
+# refusals
+E0301: 5, 60
 E0301: 5, 60
 
 # expected:

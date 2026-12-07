@@ -29,6 +29,9 @@ fn area<A>(a: A) where A is Area -> Int = measure(a)
 
 fn main() -> Int = area(Rect { width: 3, height: 4 })
 
+# refusals
+E0702: 21, 51
+
 # expected:
 // A may lack Sides, which measure's guard needs.
 check Main.ck:21:51: error[E0702]: this argument pins `T` to A, but `measure` takes `T` as Area and Sides

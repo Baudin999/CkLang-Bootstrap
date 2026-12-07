@@ -29,6 +29,9 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
+# refusals
+E0702: 21, 18
+
 # expected:
 // Outside an arm, a T that is Area or Sides may have Sides alone, so it does
 // not pass on to a fn guarded by Area.

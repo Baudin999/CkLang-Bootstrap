@@ -30,5 +30,5 @@ fn main() -> Int = if isBig(3) { 1 } else { 0 }
 // its call into the cycle is refused.
 check `count` lies on the call cycle `count -> isBig -> count` without `rec<N>`
 
-# trap
+# refusals
 E0901: 6, 10

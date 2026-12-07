@@ -32,7 +32,27 @@ fn cases(s: Shape, o: Option<Int>) -> Int {
 
 fn main() -> Int = 0
 
+# refusals
+E0301: 6, 54
+E0301: 6, 63
+E0506: 6, 76
+E0506: 6, 82
+E0301: 10, 13
+E0301: 10, 39
+E0301: 12, 31
+E0301: 12, 39
+E0301: 12, 60
+E0301: 12, 69
+E0301: 15, 12
+error: 15, 20
+E0301: 20, 13
+E0301: 21, 30
+E0301: 21, 50
+
 # expected:
+// The HIR prints as written before any name resolves. The program declares none of `Shape`, `Circle`, `Area`, `Sides`,
+// `Quad` and `Log`, so each is refused where it is written: the types and traits E0301, the effects of the row E0506,
+// and `Shape::Square` read as a value, a path through no type, at 15:20.
 hir fn pick<T, U>(a: T, b: U) where T is i8 or i16, U is Area and Sides effect Quad, Log -> T { a }
 hir fn narrow(x: Int) -> u8 { x::<u8> }
 hir fn round(s: Shape) -> Bool { (s is not Circle) }

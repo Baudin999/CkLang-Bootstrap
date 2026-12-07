@@ -13,8 +13,9 @@ fn score(s: S) -> Int = if s is W { 1 } else { 0 }
 
 fn main() -> Int = score(S::P)
 
+# refusals
+E0301: 5, 33
+E0301: 5, 33
+
 # expected:
 check the data type `S` has no variant `W`
-
-# trap
-E0301: 5, 33

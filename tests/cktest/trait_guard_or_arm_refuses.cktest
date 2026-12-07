@@ -29,6 +29,9 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
+# refusals
+error: 19, 12
+
 # expected:
 // An arm proves each trait it names; `or` in an arm is a later slice.
 check Main.ck:19:12: error: `or` between traits in an arm is not delivered yet: an arm proves each trait it names

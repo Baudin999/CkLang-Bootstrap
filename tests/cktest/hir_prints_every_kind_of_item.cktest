@@ -38,7 +38,20 @@ type Words<n: Size> = List<u16, n>
 # page: /config.dev.ck
 config { Quad <- Main }
 
+# refusals
+error: 1, 19
+E0301: 5, 31
+error: 7, 15
+error: 9, 25
+error: 13, 1
+error: 15, 1
+error: 17, 1
+
 # expected:
+// The HIR prints before the checker refuses. The checker then refuses each item a program may not hold: Main provides
+// Quad and declares no `four`, at 1:19; the `T` of `r: T`, which `Circle` lists as no type parameter of its own, at
+// 5:31; a trait that composes another, at its `composes`, 7:15; an impl's `where`, 9:25; a newtype the layout layer
+// stores, 13:1; a leaf, 15:1; and an operator, 17:1.
 hir mod Main provides Quad
 hir data Shape<T> { | Circle { r: T } | Square }
 hir trait Area<T> composes Collection<T, 4> { fn area(shape: T) -> Int }

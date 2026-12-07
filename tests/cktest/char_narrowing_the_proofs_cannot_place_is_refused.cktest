@@ -17,6 +17,10 @@ fn letter() -> Char = 'a'
 
 fn main() -> Int = (intoByte(letter()))::<Int> + (intoShort(letter()))::<Int>
 
+# refusals
+E0840: 11, 21
+E0840: 11, 51
+
 # expected:
 // A Char narrows into a smaller integer as any integer does, and is refused where the proofs cannot show it fits:
 // each function requires its callers to pass a Char that fits, and main passes any Char, so each call is refused.

@@ -14,6 +14,9 @@ impl<T> Describe<Option<T>> where T is Area { fn describe(o: Option<T>) -> Int =
 
 fn main() -> Int = 0
 
+# refusals
+error: 6, 29
+
 # expected:
 // One impl per trait and type; a type test on an arm specialises it, never a
 // guarded impl.

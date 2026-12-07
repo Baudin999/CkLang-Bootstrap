@@ -18,7 +18,7 @@ fn hide(v: Int) -> Int {
 // An i8 shifts by 0 to 7; the count is a known u64 of 8, so the compiler knows the shift raises.
 fn main() -> Int = ((1)::<i8> << (8)::<u64>)::<Int>
 
-# trap
+# refusals
 E0771: 12, 21
 
 # expected:

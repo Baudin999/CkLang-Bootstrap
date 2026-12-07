@@ -29,7 +29,7 @@ mod Main
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0305: 7, 10
 
 # expected:

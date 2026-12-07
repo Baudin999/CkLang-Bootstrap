@@ -18,6 +18,9 @@ fn sum<T>(o: Option<T>) -> Int {
 
 fn main() -> Int = 0
 
+# refusals
+E0719: 6, 3
+
 # expected:
 // An arm with a `where` may not hold, so it covers nothing: a match needs an
 // arm that covers its case too.

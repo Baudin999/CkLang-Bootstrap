@@ -10,7 +10,7 @@ mod Main
 // A number running straight into letters is one refused token, not a number and a name.
 fn main() -> Int = 123abc
 
-# trap
+# refusals
 E0008: 4, 20
 
 # expected:

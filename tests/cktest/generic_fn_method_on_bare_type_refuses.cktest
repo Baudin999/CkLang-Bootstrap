@@ -19,6 +19,9 @@ fn tagged<T>(t: T) -> Int = t.tag()
 
 fn main() -> Int = tagged(42)
 
+# refusals
+error: 11, 29
+
 # expected:
 // A method call on an unguarded T is refused at the declaration; a guard,
 // `where T is Tag`, is the next vertical.

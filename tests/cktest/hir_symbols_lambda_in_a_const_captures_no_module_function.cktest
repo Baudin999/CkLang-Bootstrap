@@ -15,7 +15,7 @@ const eight: Int = apply(x => twice(x), 4);
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0903: 7, 31
 
 # expected:

@@ -17,5 +17,8 @@ fn main() -> Int {
    t
 }
 
+# refusals
+error: 7, 11
+
 # expected:
 check Main.ck:7:11: error: this arm ends without a value, and the `match` answers one

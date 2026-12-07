@@ -20,5 +20,5 @@ fn main() -> Int = shade(Color::Green)
 # expected:
 check this match on `Color` does not cover Green, Blue
 
-# trap
+# refusals
 E0719: 7, 4

@@ -19,14 +19,14 @@ mod Doubled provides Meter
 
 fn reading(base: Int) -> Int = base + base
 
-# page: /Meter.ckh
-mod Meter
+# page: /Meters.ckh
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
 
-# trap
+# refusals
 E0504: 3, 33
 
 # expected:

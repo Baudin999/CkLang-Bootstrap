@@ -17,5 +17,5 @@ fn main() -> Int = radius(Shape::Dot)
 # expected:
 check no variant of Shape is left here, since the tests around rule out every one, so `s.r` is never read
 
-# trap
+# refusals
 E0776: 6, 107

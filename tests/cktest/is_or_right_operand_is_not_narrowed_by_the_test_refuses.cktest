@@ -17,5 +17,5 @@ fn main() -> Int = score(S::Q)
 # expected:
 check this arm is never reached: a test around this match rules out `P`
 
-# trap
+# refusals
 E0721: 6, 51

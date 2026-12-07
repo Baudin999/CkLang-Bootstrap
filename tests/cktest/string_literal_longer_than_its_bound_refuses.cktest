@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_literal_longer_than_its_bound_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let s: String<3> = "abcd";
+   0
+}
+
+fn accent() -> String<1> = "é"
+
+# refusals
+E0715: 4, 23
+E0715: 8, 28
+
+# expected:
+// A string literal is a list of the bytes of its UTF-8, so it measures one element per byte, and a `String<N>` holds N
+// of them. "abcd" measures 4, one past the 3 of `String<3>`; "é" is the two bytes 0xC3 0xA9, so it measures 2, one past
+// the 1 of `String<1>`, though it is one character. Each is refused where the literal starts.
+check the value measures 4 but its declared size bound is 3
+check the value measures 2 but its declared size bound is 1

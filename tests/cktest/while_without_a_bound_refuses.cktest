@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "while_without_a_bound_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut n: Int = 0;
+   while n < 3 {
+      mut n with n + 1;
+   }
+   n
+}
+
+# refusals
+E0123: 5, 4
+
+# expected:
+// Every loop is bounded, so a `while` declares the most passes it takes, as `while<N>`. This one declares none, and the
+// parser refuses it at its keyword, line 5, column 4.
+check a `while` loop must declare its iteration bound

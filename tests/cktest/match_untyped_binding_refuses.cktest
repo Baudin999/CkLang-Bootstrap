@@ -21,8 +21,9 @@ fn area(s: Shape) -> Int =
 
 fn main() -> Int = area(Circle { r: 1 })
 
+# refusals
+E0301: 12, 6
+E0301: 12, 6
+
 # expected:
 check the data type `Shape` has no variant `n`
-
-# trap
-E0301: 12, 6

@@ -12,6 +12,9 @@ fn main() -> Int {
    cube.pos()
 }
 
+# refusals
+E0908: 4, 14
+
 # expected:
 // Each capacity is a Size, so the program type-checks. The innermost list past the reach is the second:
 // List<List<Int, 65535>, 65535> takes 8192 + 65535 * 532472 = 34895560712 bytes, past the 2147483647 bytes an x86-64

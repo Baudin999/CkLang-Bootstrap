@@ -18,6 +18,9 @@ E0795: 3, 105
 E0795: 3, 114
 E0795: 5, 99
 
+# refusals
+E0907: 3, 1
+
 # expected:
 // The program of recursion_through_a_lambda_multiplies_a_bound_on_its_path with both bounds the largest Int, N =
 // 9223372036854775807, and the same frames: main 16, outer 40, apply<outer.lambda1> 72 and the lambda 40. Each of

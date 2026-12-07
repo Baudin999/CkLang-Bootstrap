@@ -14,12 +14,15 @@ mod Gauge provides Meter
 
 fn reading(base: i8) -> Int = base::<Int>
 
-# page: /Meter.ckh
-mod Meter
+# page: /Meters.ckh
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
+
+# refusals
+error: 3, 4
 
 # expected:
 // A provider's function takes and answers exactly the operation's types.

@@ -9,12 +9,15 @@ mod Main
 
 fn main() effect Meter<i8>::Meter -> Int = 0
 
-# page: /Meter.ck
-mod Meter
+# page: /Meters.ck
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
+
+# refusals
+error: 3, 23
 
 # expected:
 // A row reads names alone, so a name of a qualified entry takes no type arguments

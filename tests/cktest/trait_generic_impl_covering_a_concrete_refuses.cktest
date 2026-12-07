@@ -14,6 +14,9 @@ impl<T> Describe<Option<T>> { fn describe(o: Option<T>) -> Int = 1 }
 
 fn main() -> Int = 0
 
+# refusals
+E0709: 6, 9
+
 # expected:
 // A generic impl declared after a concrete one it covers is the second answer
 // at that key, and names the impl it covers.

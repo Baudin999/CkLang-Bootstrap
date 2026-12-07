@@ -14,5 +14,8 @@ fn main() -> Int {
    (-a)::<Int>
 }
 
+# refusals
+E0728: 7, 5
+
 # expected:
 check Main.ck:7:5: error[E0728]: `-` goes through `Neg`, and no impl of `Neg` takes u8

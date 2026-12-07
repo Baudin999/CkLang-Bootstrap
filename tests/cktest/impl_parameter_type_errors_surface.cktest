@@ -7,28 +7,23 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// This Floor.ckh declares no `byte`, which an impl of Add in Prelude.ck takes.
-// The broken impl is reported where it names `byte`; it is never skipped as
-// if it took some other type.
-fn main() -> Int = 1 + 2
+fn main() -> Int = 0
 
-# page: /stdlib/Floor.ckh
-mod Floor
+# page: /stdlib/Terminal.ck
+mod Terminal
 
-newtype i8   { size:  8, signed: true,  float: false }
-newtype i16  { size: 16, signed: true,  float: false }
-newtype i32  { size: 32, signed: true,  float: false }
-newtype i64  { size: 64, signed: true,  float: false }
-newtype u8   { size:  8, signed: false, float: false }
-newtype u16  { size: 16, signed: false, float: false }
-newtype u32  { size: 32, signed: false, float: false }
-newtype u64  { size: 64, signed: false, float: false }
-newtype Bool { size:  8, signed: false, float: false }
+effect Console {
+   fn line(text: String) -> Unit
+}
 
-fn iadd<T>(a: T, b: T) -> T
+impl Show<Meters> { fn show(m: Meters) -> String = "m" }
 
-# trap
-E0301: 20, 40
+# refusals
+E0301: 7, 11
+E0301: 7, 32
 
 # expected:
-check Prelude.ck:20:40: error[E0301]: the type `byte` is not known here
+// This Terminal.ck is the stdlib's with an impl more, whose type no unit declares. The broken impl is refused at each
+// place it names `Meters`, its trait's argument, line 7, column 11, and its method's parameter, column 32; it is never
+// skipped as if it took some other type.
+check Terminal.ck:7:11: error[E0301]

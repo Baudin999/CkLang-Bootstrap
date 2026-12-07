@@ -17,6 +17,9 @@ fn main() -> Int {
    clear(xs)
 }
 
+# refusals
+E0787: 4, 8
+
 # expected:
 // A parameter binds to the caller's place or value and is read only.
 check `xs` is a parameter, so `mut … with` cannot write it; a parameter is read only

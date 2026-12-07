@@ -3,7 +3,7 @@ namespace CkLang.Compiler.Foundation;
 /// <summary>The error codes the examples pin. An error no example pins has no code yet.</summary>
 public static class ErrorCodes
 {
-    /// <summary>tests/cktest_parked/unbounded_while.cktest: a `while` without its `&lt;N&gt;` bound.</summary>
+    /// <summary>tests/cktest/while_without_a_bound_refuses.cktest: a `while` without its `&lt;N&gt;` bound.</summary>
     public const string UnboundedWhile = "E0123";
 
     /// <summary>tests/cktest/integer_literal_double_separator_refuses.cktest: a number token with a stray `_`, a digit its base lacks or no digit after `0x` or `0b`.</summary>
@@ -36,7 +36,7 @@ public static class ErrorCodes
     /// <summary>tests/cktest/trait_method_ambiguous_refuses.cktest: `x.m()` where impls of two traits give the type of `x` a method `m`.</summary>
     public const string AmbiguousMethod = "E0729";
 
-    /// <summary>A `composes` clause naming a trait no unit declares.</summary>
+    /// <summary>tests/cktest/trait_composes_no_trait_refuses.cktest: a `composes` clause naming a trait no stdlib unit declares.</summary>
     public const string UnknownComposedTrait = "E0753";
 
     /// <summary>tests/cktest/if_condition_is_a_bool.cktest: an `if` condition that is not a Bool.</summary>
@@ -59,6 +59,9 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest_parked/unknown_type_refuses_used_or_not.cktest: a type that names nothing.</summary>
     public const string UnknownType = "E0301";
+
+    /// <summary>tests/cktest/folder_is_not_a_namespace.cktest: a call's path that starts at no module and no effect.</summary>
+    public const string UnknownModule = "E0302";
 
     /// <summary>tests/cktest/data_variant_through_a_record_refuses.cktest: a path to a variant through a type that is not a data type.</summary>
     public const string NotData = "E0303";
@@ -198,13 +201,13 @@ public static class ErrorCodes
     /// <summary>tests/cktest/effect_row_over_covering_refuses.cktest: a row naming an effect its body never incurs.</summary>
     public const string IdleEffect = "E0509";
 
-    /// <summary>tests/cktest_parked/capability/check_and_run_agree_on_a_missing_provider.cktest: an effect no module provides.</summary>
+    /// <summary>tests/cktest/effect_with_no_provider_refuses.cktest: an effect no module provides.</summary>
     public const string NoProvider = "E0503";
 
     /// <summary>tests/cktest/effect_two_providers_without_config_refuses.cktest: several providers, and no config choice.</summary>
     public const string SeveralProviders = "E0504";
 
-    /// <summary>tests/cktest_parked/capability/test_fn_row_names_an_undeclared_effect.cktest: a row naming no effect.</summary>
+    /// <summary>tests/cktest/provides_names_no_effect_refuses.cktest: `provides`, or a row, naming no effect.</summary>
     public const string UnknownEffect = "E0506";
 
     /// <summary>tests/cktest/mock_in_a_module_that_provides_nothing_refuses.cktest: a `mock` in a module that provides no effect.</summary>

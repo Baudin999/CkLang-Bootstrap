@@ -13,6 +13,9 @@ fn main() -> Int {
    0
 }
 
+# refusals
+E0702: 5, 27
+
 # expected:
 // A place expects its type: only a written `::<T>` says a list does not convert
 // yet.

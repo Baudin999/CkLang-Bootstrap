@@ -19,5 +19,5 @@ fn main() -> Int = radius(Holder { inner: Shape::Dot })
 # expected:
 check `h.inner` is no name a test narrows, so it may be any variant of Shape to read `r` from
 
-# trap
+# refusals
 E0775: 8, 54

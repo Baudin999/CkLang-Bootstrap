@@ -21,5 +21,8 @@ fn main() -> Int {
   sum(ys)
 }
 
+# refusals
+error: 7, 16
+
 # expected:
 check Main.ck:7:16: error: `x` is a `U`, an unguarded type parameter, which has no operator `+`: it gets nothing for free

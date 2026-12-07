@@ -15,6 +15,9 @@ fn main() -> Int {
    p.y
 }
 
+# refusals
+error: 7, 33
+
 # expected:
 check the field `x` is named twice
 hir --symbols Main.ck:7:27 x -> field Point.x Main.ck:4:16

@@ -11,6 +11,9 @@ fn total<T>(t: T) where T is Add -> T = t
 
 fn main() -> Int = total(1)
 
+# refusals
+error: 3, 30
+
 # expected:
 // A trait of several type parameters is guarded by its application, as in
 // `T is Add<T, T, T>`, which is not delivered yet.

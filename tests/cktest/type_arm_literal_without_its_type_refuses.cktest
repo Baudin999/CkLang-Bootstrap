@@ -19,7 +19,7 @@ fn five<T>(t: T)
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0702: 9, 14
 
 # expected:

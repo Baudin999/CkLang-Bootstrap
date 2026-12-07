@@ -15,6 +15,9 @@ fn main() -> Int {
    b::<Int>
 }
 
+# refusals
+E0852: 7, 22
+
 # expected:
 // A variant at `Option<T>` does not wait for small to pin T: it is typed by
 // itself, as before, and a bare variant needs its data type.

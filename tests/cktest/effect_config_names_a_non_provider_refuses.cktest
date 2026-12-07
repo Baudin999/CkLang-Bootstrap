@@ -24,12 +24,15 @@ mod Util
 
 fn reading(base: Int) -> Int = base
 
-# page: /Meter.ckh
-mod Meter
+# page: /Meters.ckh
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
+
+# refusals
+error: 2, 12
 
 # expected:
 // A config line binds an effect to a module that provides it, or it is refused.

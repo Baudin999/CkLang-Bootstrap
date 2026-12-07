@@ -12,7 +12,7 @@ fn main() -> Int {
    (a)::<Int>
 }
 
-# trap
+# refusals
 E0764: 4, 16
 
 # expected:

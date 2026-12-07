@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_write_at_the_capacity_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 2> = [40, 2];
+  let mut i: Int = 0;
+  mut i with 2;
+  mut xs[i] with 7;
+  xs.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A `List<Int, 2>` holds slots 0 and 1, so an index lies from 0 to 1, and 2, the capacity, is the first index past the
+// last slot. `i` is a `let mut`, whose value the checker never knows, so the write keeps its check, which runs before
+// any byte is written: i is 2, outside the capacity, so it raises `IndexBound::WriteOutsideBounds`, and an untrapped
+// raise ends the run with 101.
+check clean
+flow main 7:7 xs[i] inside 2  checked at run time
+crashes: 101

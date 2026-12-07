@@ -11,6 +11,9 @@ impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = a }
 
 fn main() -> Int = 1
 
+# refusals
+E0709: 3, 6
+
 # expected:
 // ch.7 — exactly one impl per operand pair; an app cannot reclaim a prelude key
 check E0709

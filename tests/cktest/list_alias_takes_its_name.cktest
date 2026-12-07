@@ -7,35 +7,18 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+type Bytes = List<byte, 8>
+
 // `Bytes` is `List<byte, 8>` and prints the name it was written as, the way `Int` prints `Int` and not `i64`.
 fn main() -> Int {
    let bytes: Bytes = [1, 2];
    if bytes { 1 } else { 0 }
 }
 
-# page: /stdlib/Types.ck
-mod Types
-
-type Int   = i64
-type Size  = u16
-type Bytes = List<byte, 8>
-
-trait Collection<T, size: Size> {
-   fn len(c: T) -> Int
-}
-
-type String<size: Size> = List<byte, size>
-type String = String<64>
-
-newtype List<T, size: Size>
-
-data Option<T> { | Some<T> | None }
-
-// The stdlib's exact fractional number, which the Prelude's Decimal impls name.
-newtype Decimal<places: Size> = i64
-
-# trap
-E0754: 6, 7
+# refusals
+E0754: 8, 7
 
 # expected:
+// A condition is a Bool, and `bytes` is a list: the `if` is refused at its condition, line 8, column 7, which it names
+// by the alias the source wrote.
 check this condition is Bytes, but a condition is a Bool

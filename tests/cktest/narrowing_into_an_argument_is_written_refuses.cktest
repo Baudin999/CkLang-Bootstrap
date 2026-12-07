@@ -14,7 +14,7 @@ fn keep(n: Int) -> Int = small(n)
 
 fn main() -> Int = keep(7)
 
-# trap
+# refusals
 E0702: 6, 32
 
 # expected:

@@ -22,6 +22,9 @@ fn main() -> Int {
    if n.same(if c { a } else { a }) { 1 } else { 0 }
 }
 
+# refusals
+E0702: 15, 14
+
 # expected:
 // The receiver pins the trait's T to i16, and each branch of the `if` is that
 // type exactly: a u8 branch is refused, never widened, as a bare u8 is.

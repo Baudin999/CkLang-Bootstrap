@@ -19,6 +19,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i32>)
 
+# refusals
+E0721: 9, 7
+
 # expected:
 // `Int` is the i64 under another name, so the third arm tests i64 again and is
 // never reached.

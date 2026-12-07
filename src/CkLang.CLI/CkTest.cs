@@ -6,15 +6,14 @@ namespace CkLang.CLI;
 
 /// <summary>
 /// A compiler test read into memory, in the format tests/cktest/README.md defines: each `# page: /path` section is a
-/// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# trap`, `# refusals`, `# warnings`
-/// and `# expected:` sections hold one line each. A section runs to the next header, and a page loses its trailing
+/// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# refusals`, `# warnings` and
+/// `# expected:` sections hold one line each. A section runs to the next header, and a page loses its trailing
 /// blank lines. This is the one reader of the format.
 /// </summary>
 public sealed class CkTest
 {
     private const string Extension = ".cktest";
     private const string PageHeader = "# page: /";
-    private const string TrapHeader = "# trap";
     private const string RefusalsHeader = "# refusals";
     private const string WarningsHeader = "# warnings";
     private const string ExpectedHeader = "# expected:";
@@ -22,12 +21,11 @@ public sealed class CkTest
     private const char Separator = '/';
     private const char NewLine = '\n';
 
-    private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> traps, IReadOnlyList<string>? refusals,
-        IReadOnlyList<string> warnings, IReadOnlyList<string> expected)
+    private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> refusals, IReadOnlyList<string> warnings,
+        IReadOnlyList<string> expected)
     {
         Name = name;
         Pages = pages;
-        Traps = traps;
         Refusals = refusals;
         Warnings = warnings;
         Expected = expected;
@@ -39,11 +37,8 @@ public sealed class CkTest
     /// <summary>Every page by its path, without the leading `/`.</summary>
     public IReadOnlyDictionary<string, string> Pages { get; }
 
-    /// <summary>The lines of the `# trap` sections.</summary>
-    public IReadOnlyList<string> Traps { get; }
-
-    /// <summary>The lines of the `# refusals` sections, or null when the test has none.</summary>
-    public IReadOnlyList<string>? Refusals { get; }
+    /// <summary>The lines of the `# refusals` sections, empty when the test has none: its program then checks with no refusal.</summary>
+    public IReadOnlyList<string> Refusals { get; }
 
     /// <summary>The lines of the `# warnings` sections, empty when the test has none: its program then gets no warning.</summary>
     public IReadOnlyList<string> Warnings { get; }
@@ -107,8 +102,7 @@ public sealed class CkTest
     public static CkTest Read(string file, string name)
     {
         var pages = new Dictionary<string, string>(StringComparer.Ordinal);
-        var traps = new List<string>();
-        List<string>? refusals = null;
+        var refusals = new List<string>();
         var warnings = new List<string>();
         var expected = new List<string>();
         string? page = null;
@@ -116,25 +110,36 @@ public sealed class CkTest
         List<string>? section = null;
         foreach (var line in File.ReadLines(file))
         {
-            if (line.StartsWith(PageHeader, StringComparison.Ordinal) || line == TrapHeader || line == RefusalsHeader || line == WarningsHeader
-                || line == ExpectedHeader)
+            var paged = line.StartsWith(PageHeader, StringComparison.Ordinal);
+            if (!paged && line != RefusalsHeader && line != WarningsHeader && line != ExpectedHeader)
             {
-                Flush(pages, page, body);
-                page = line.StartsWith(PageHeader, StringComparison.Ordinal) ? line[PageHeader.Length..] : null;
-                section = page is not null ? body
-                    : line == TrapHeader ? traps
-                    : line == RefusalsHeader ? refusals ??= []
-                    : line == WarningsHeader ? warnings
-                    : expected;
+                section?.Add(line);
+                continue;
+            }
+
+            Flush(pages, page, body);
+            page = null;
+            if (paged)
+            {
+                page = line[PageHeader.Length..];
+                section = body;
+            }
+            else if (line == RefusalsHeader)
+            {
+                section = refusals;
+            }
+            else if (line == WarningsHeader)
+            {
+                section = warnings;
             }
             else
             {
-                section?.Add(line);
+                section = expected;
             }
         }
 
         Flush(pages, page, body);
-        return new CkTest(name, pages, traps, refusals, warnings, expected);
+        return new CkTest(name, pages, refusals, warnings, expected);
     }
 
     /// <summary>Ends a page: its lines joined, the trailing blank lines folded into its last line break.</summary>

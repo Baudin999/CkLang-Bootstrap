@@ -26,6 +26,9 @@ fn main() -> Int {
    }, xs)
 }
 
+# refusals
+E0789: 17, 11
+
 # expected:
 // A lambda reads the scope around it by place, and never writes it.
 check Main.ck:17:11: error[E0789]: `seen` lies outside this lambda, which reads the scope around it and never writes it

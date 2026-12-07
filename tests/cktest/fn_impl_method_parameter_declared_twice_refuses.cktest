@@ -14,7 +14,7 @@ impl Pair<Int> { fn both(t: Int, t: Int) -> Int = t }
 
 fn main() -> Int = 1
 
-# trap
+# refusals
 E0305: 6, 34
 
 # expected:

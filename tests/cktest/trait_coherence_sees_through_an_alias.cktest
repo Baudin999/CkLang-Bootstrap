@@ -21,7 +21,7 @@ impl Double<i64> {
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0709: 11, 6
 
 # expected:

@@ -31,6 +31,9 @@ fn measure<T>(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
 
 fn main() -> Int = measure(Circle { radius: 2 })
 
+# refusals
+E0702: 25, 28
+
 # expected:
 // Circle has no impl of Sides, so the call is refused at its argument.
 check Main.ck:25:28: error[E0702]: this argument pins `T` to Circle, which has no impl `Sides<Circle>`, and `measure` takes `T` as Area and Sides

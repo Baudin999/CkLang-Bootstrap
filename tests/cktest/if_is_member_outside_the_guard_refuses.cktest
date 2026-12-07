@@ -24,5 +24,5 @@ fn main() -> Int = width(1::<i32>)
 // T is i32 or i64, so `t is i8` never holds, and the test is refused, as an arm testing i8 is.
 check this test is decided before it runs: `T` is i32 or i64, never i8
 
-# trap
+# refusals
 E0721: 6, 11

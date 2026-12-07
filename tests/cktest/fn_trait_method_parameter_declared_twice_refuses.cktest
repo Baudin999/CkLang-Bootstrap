@@ -12,7 +12,7 @@ trait Pair<T> { fn both(t: T, t: T) -> T }
 
 fn main() -> Int = 1
 
-# trap
+# refusals
 E0305: 4, 31
 
 # expected:

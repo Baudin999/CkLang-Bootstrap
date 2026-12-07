@@ -19,6 +19,9 @@ fn build<T>(t: T) where T is Make -> T = t.make()
 
 fn main() -> Int = 0 + build(Rect { width: 3, height: 4 }).width
 
+# refusals
+error: 11, 42
+
 # expected:
 // `make` takes no `T` first, so a value of `T` reaches no impl through it:
 // the body is refused once, at the declaration, never in a specialisation.

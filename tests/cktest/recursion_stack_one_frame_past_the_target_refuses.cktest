@@ -18,6 +18,9 @@ fn main() -> Int {
 E0795: 3, 67
 E0795: 3, 75
 
+# refusals
+E0907: 3, 1
+
 # expected:
 // The limit is the target's, the 2^47 bytes of x86-64 Linux user address space, 140737488355328, and no smaller number.
 // sum's frames are those of recursion_stacking_frames_counts_them_on_the_stack, under main's 16 and main's entry's 16,

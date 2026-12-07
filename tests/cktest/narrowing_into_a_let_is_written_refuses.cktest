@@ -15,7 +15,7 @@ fn keep(n: Int) -> u8 {
 
 fn main() -> Int = keep(7)::<Int>
 
-# trap
+# refusals
 E0702: 5, 16
 
 # expected:

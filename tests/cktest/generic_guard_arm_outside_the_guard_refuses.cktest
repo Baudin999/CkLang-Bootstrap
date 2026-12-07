@@ -19,6 +19,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i32>)
 
+# refusals
+E0721: 9, 7
+
 # expected:
 // T is i32 or i64, so an arm testing i8 is never reached.
 check Main.ck:9:7: error[E0721]: this arm is never reached: `T` is i32 or i64, never i8

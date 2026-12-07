@@ -11,5 +11,5 @@ record Point { x: Int, y: Int, x: Int }
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0304: 3, 32

@@ -17,6 +17,9 @@ impl<T> Firsts<T> {
 
 fn main() -> Int = 0
 
+# refusals
+error: 7, 9
+
 # expected:
 // An impl at a bare type parameter would give its trait to every type: a
 // blanket impl is not delivered. A generic impl names a generic type.

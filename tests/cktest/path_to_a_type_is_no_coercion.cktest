@@ -14,5 +14,9 @@ fn main() -> Int {
    b::<Int>
 }
 
+# refusals
+error: 6, 16
+error: 6, 16
+
 # expected:
 check `x::i8` is a path, and `i8` is a type; a coercion is `x::<i8>`

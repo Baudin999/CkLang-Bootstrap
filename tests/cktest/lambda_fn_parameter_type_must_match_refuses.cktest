@@ -13,7 +13,7 @@ fn use(h: Fn(Fn(Int) -> Int) -> Int) -> Int = h(give)
 
 fn main() -> Int = use((g: Fn(Int) -> Bool) => 1)
 
-# trap
+# refusals
 E0702: 7, 28
 
 # expected:

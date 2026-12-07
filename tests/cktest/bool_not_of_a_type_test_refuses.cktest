@@ -14,5 +14,8 @@ fn score(s: S) -> Int = if !(s is P) { 1 } else { 0 }
 
 fn main() -> Int = score(S::Q)
 
+# refusals
+error: 6, 30
+
 # expected:
 check Main.ck:6:30: error: `s is P` is a type test, which `!` does not negate

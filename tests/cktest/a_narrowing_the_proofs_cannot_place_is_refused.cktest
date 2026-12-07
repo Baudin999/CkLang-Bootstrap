@@ -33,6 +33,11 @@ fn two() -> u8 = 2
 
 fn main() -> Int = ((any(one()))::<Int> + (sum(two(), two()))::<Int>) + ((passes())::<Int> + (dead(3))::<Int>)
 
+# refusals
+E0840: 16, 4
+E0840: 27, 22
+E0840: 27, 44
+
 # expected:
 // `::<T>` holds only a value whose every value here, as the proofs know it, has an exact value in T. A narrowing the
 // proofs cannot show fits is refused when the program is built, never checked at run time: `check` reports it,

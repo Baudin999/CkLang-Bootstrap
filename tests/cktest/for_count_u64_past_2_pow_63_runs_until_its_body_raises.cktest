@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_count_u64_past_2_pow_63_runs_until_its_body_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `for (n, i)` over the u64 count 2^63 + 2 runs 2^63 + 2 passes, its index a u64 from 0 to 2^63 + 1. The body
+// counts each pass in a u8, which holds 0 to 255, so the pass that would count to 256 overflows it and raises: no run
+// reaches the 2^63 passes, and the run shows the count is read as the u64 it is.
+fn main() -> Int {
+   let mut last: u64 = 0;
+   let mut low: u8 = 0;
+   for (n, i) in (0x8000_0000_0000_0002)::<u64> {
+      mut last with i;
+      mut low with low + 1;
+   }
+   low::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 11, 20
+
+# expected:
+// 2^63 + 2 read as an i64 would be negative, and a loop of a count below 1 runs no pass: main would return 0. A count
+// read as fewer than 256 passes would end the loop with `low` at that count, and main would return it. Only a loop that
+// reaches its 256th pass crashes, where `low + 1` overflows 255; an untrapped raise ends the run with 101.
+check clean
+crashes: 101

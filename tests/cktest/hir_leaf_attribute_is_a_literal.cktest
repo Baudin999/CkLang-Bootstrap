@@ -82,6 +82,9 @@ mod Main
 
 fn main() -> Int = 0
 
+# refusals
+error: 10, 34
+
 # expected:
 // A leaf's attribute is a literal, as the checker reads it: the builder refuses any other value where it is written.
 check Floor.ckh:10:34: error: the leaf `i16` sets `signed` to other than a literal

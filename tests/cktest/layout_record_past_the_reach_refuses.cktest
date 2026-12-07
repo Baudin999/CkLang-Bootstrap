@@ -14,6 +14,9 @@ fn main() -> Int {
    halves.low.pos()
 }
 
+# refusals
+E0908: 6, 16
+
 # expected:
 // A List<Int, 65535> takes 532472 bytes, its 65535 occupancy bits in 8192 bytes and its slots from @8192, so each
 // field, its 4000 bits in 500 bytes and 4000 such lists from @504, takes 504 + 4000 * 532472 = 2129888504 bytes, inside

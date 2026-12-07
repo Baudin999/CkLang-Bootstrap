@@ -14,12 +14,15 @@ mod Gauge provides Meter
 
 fn reading(base: Int) -> Int = base + 2
 
-# page: /Meter.ck
-mod Meter
+# page: /Meters.ck
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
+
+# refusals
+error: 3, 23
 
 # expected:
 // A row entry is an effect's name, never a type: `Meter<i8>` is refused at its

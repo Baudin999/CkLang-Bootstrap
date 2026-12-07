@@ -17,6 +17,9 @@ fn main() -> Int {
    0
 }
 
+# refusals
+error: 9, 19
+
 # expected:
 // A variant is a record: built without braces it writes no field, which only an
 // empty variant such as `Shape::Dot` may.

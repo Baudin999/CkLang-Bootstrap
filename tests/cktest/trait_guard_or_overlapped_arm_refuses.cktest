@@ -31,6 +31,9 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
+# refusals
+E0721: 20, 7
+
 # expected:
 // The first arm always wins: a type with both impls was taken by `| Area`.
 check Main.ck:20:7: error[E0721]

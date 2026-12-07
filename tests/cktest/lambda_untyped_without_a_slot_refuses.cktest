@@ -11,7 +11,7 @@ fn twice(x: Int) -> Int = x * 2
 
 fn main() -> Int = twice(n => n + 1)
 
-# trap
+# refusals
 E0706: 5, 26
 
 # expected:

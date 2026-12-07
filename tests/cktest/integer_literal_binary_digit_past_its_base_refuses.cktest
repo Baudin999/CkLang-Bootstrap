@@ -10,7 +10,7 @@ mod Main
 // A binary literal takes 0 and 1; the whole word is one refused token.
 fn main() -> Int = 0b102
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

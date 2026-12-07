@@ -14,7 +14,7 @@ data Bad<T> {
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0301: 4, 7
 
 # expected:

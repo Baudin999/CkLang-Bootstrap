@@ -13,6 +13,9 @@ fn pick<T>(t: T) -> T = second(t, 200)
 
 fn main() -> Int = pick(7)
 
+# refusals
+E0702: 5, 35
+
 # expected:
 // Outside any arm T is a type parameter, so the literal beside t is no T, as
 // before a literal waited for the type its parameter is pinned to.

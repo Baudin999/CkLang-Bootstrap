@@ -21,6 +21,9 @@ fn main() -> Int {
    (b)::<Int>
 }
 
+# refusals
+E0840: 13, 17
+
 # expected:
 // A narrowing never carries a check that crashes at run time: one the proofs cannot show fits is refused when the
 // program is built, so `check` reports it as the build does.

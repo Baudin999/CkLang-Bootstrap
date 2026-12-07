@@ -29,8 +29,8 @@ mod Gauge provides Meter
 
 fn reading(base: Int) -> Int = base + 2
 
-# page: /Meter.ckh
-mod Meter
+# page: /Meters.ckh
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
@@ -41,5 +41,5 @@ effect Meter {
 // must name `Meter`.
 check `isHigh`, passed here, uses the effect `Meter`, which the row of `main` does not name
 
-# trap
+# refusals
 E0413: 17, 10

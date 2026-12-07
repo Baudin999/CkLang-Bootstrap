@@ -17,5 +17,5 @@ fn main() -> Int = kind(5)
 # expected:
 check this test is decided before it runs: a test around it rules out `i32`
 
-# trap
+# refusals
 E0721: 6, 45

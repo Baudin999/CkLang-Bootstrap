@@ -13,6 +13,9 @@ fn inc(n: Int) -> Int = n + 1
 
 fn main() -> Int = apply(inc)
 
+# refusals
+E0706: 3, 10
+
 # expected:
 // A function value is typed by the parameter it is passed to, never by itself,
 // so `Fn(T) -> T` pins no T: another parameter must, as in

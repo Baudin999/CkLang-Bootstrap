@@ -10,7 +10,7 @@ mod Main
 // `1_name` is one token, and its `_` stands before a letter, not between two digits.
 fn main() -> Int = 1_name
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

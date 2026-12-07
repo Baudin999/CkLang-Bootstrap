@@ -19,5 +19,5 @@ fn main() -> Int = pick(None)
 # expected:
 check this pattern names its variant through `Option<Bool>`, but the match is on `Option<Int>`
 
-# trap
+# refusals
 E0702: 6, 6

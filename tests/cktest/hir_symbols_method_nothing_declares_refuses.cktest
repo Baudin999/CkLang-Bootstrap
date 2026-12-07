@@ -12,6 +12,9 @@ fn main() -> Int {
     n.nothing()
 }
 
+# refusals
+error: 5, 7
+
 # expected:
 // A method called on a value is open among every method of its name a trait declares. Where no trait declares one,
 // the resolver refuses it, and the checker, which stops there, does not refuse it a second time.

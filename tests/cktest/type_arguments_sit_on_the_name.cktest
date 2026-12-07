@@ -14,5 +14,9 @@ fn main() -> Int {
    Floor::iadd::<i8>(a, a)::<Int>
 }
 
+# refusals
+error: 7, 4
+error: 7, 4
+
 # expected:
 check `Floor::iadd::<i8>` converts a path; type arguments sit on the name, as in `Floor::iadd<i8>(…)`

@@ -15,5 +15,5 @@ data Color {
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0312: 5, 6

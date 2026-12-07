@@ -13,6 +13,9 @@ fn main() -> Int {
    0
 }
 
+# refusals
+E0702: 5, 16
+
 # expected:
 // byte and u8 hold the same values, and a widening is strictly wider, so byte
 // into u8 is written. This is the one pair only the width tells apart.

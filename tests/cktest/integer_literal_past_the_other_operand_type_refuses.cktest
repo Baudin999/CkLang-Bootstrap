@@ -11,7 +11,7 @@ fn f(a: u8) -> u8 = a + 300
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0764: 3, 25
 
 # expected:

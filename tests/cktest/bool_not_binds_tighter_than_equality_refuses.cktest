@@ -13,5 +13,8 @@ fn main() -> Int {
    if !n == 3 { 1 } else { 0 }
 }
 
+# refusals
+E0728: 6, 7
+
 # expected:
 check Main.ck:6:7: error[E0728]: `!` goes through `Not`, and no impl of `Not` takes Int

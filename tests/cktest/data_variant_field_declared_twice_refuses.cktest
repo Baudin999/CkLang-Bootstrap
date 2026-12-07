@@ -14,5 +14,5 @@ data Shape {
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0304: 5, 28

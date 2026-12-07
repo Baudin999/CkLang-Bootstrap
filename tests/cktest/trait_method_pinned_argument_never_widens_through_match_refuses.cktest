@@ -21,6 +21,9 @@ fn main() -> Int {
    if n.same(match n { | 1 => a | _ => a }) { 1 } else { 0 }
 }
 
+# refusals
+E0702: 14, 14
+
 # expected:
 // The receiver pins the trait's T to i16, and each arm of the `match` is that
 // type exactly: a u8 arm is refused, never widened, as a bare u8 is.

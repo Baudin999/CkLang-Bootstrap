@@ -278,7 +278,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         var reached = effect is null ? null : state.Reach(file, owner.Span, owner.Name, effect);
         Symbol named = reached ?? (Symbol?)module ?? state.Refusals.Refuse(owner.Span, owner.Name,
             $"cannot find module or effect `{owner.Name.Text}`",
-            "Name a module of this project, or an effect one of its modules declares. A folder is not a namespace.");
+            "Name a module of this project, or an effect one of its modules declares. A folder is not a namespace.",
+            ErrorCodes.UnknownModule);
         Write(owner, named, scope);
         if (segments is not [_, var member])
         {

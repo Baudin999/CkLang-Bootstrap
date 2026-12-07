@@ -13,7 +13,7 @@ fn down(n: Int) -> Int = if n == 0 { 0 } else { use(g => g(n - 1)) }
 
 fn main() -> Int = down(3)
 
-# trap
+# refusals
 E0901: 5, 58
 
 # expected:

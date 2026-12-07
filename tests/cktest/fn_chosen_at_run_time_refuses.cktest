@@ -27,6 +27,9 @@ fn main() -> Int {
    count(if c { isEven } else { isOdd }, xs)
 }
 
+# refusals
+E0791: 20, 10
+
 # expected:
 // What a parameter of type `Fn` takes is fixed where it is written; nothing
 // chooses it at run time, so no pointer to a function ever exists.

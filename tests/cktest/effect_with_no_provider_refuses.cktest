@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_with_no_provider_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter -> Int = Meter::reading(20)
+
+# page: /Meters.ckh
+mod Meters
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# refusals
+E0503: 3, 33
+
+# expected:
+// The project declares the effect, and no module provides it, so nothing answers the call of its operation: the call
+// is refused where it starts, line 3, column 33 of Main.ck.
+check the effect `Meter` has no provider

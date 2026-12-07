@@ -10,7 +10,7 @@ mod Main
 // A hex literal takes 0-9, a-f and A-F; the whole word is one refused token.
 fn main() -> Int = 0x1G
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

@@ -12,6 +12,9 @@ fn main() -> Int {
    0
 }
 
+# refusals
+error: 4, 21
+
 # expected:
 // A type's closing `>` splits only a glyph made of `>`, as `>>`. A `>=` stays
 // one token, the comparison, so `Option<Int>=` closes no type: write `Option<Int> =`.

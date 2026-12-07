@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_composes_no_trait_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /stdlib/Terminal.ck
+mod Terminal
+
+effect Console {
+   fn line(text: String) -> Unit
+}
+
+trait Area<T> composes Shape<T> {
+   fn area(s: T) -> Int
+}
+
+# refusals
+E0753: 7, 24
+
+# expected:
+// This Terminal.ck is the stdlib's with a trait more, which composes `Shape`, and no stdlib unit declares a trait of
+// that name: the clause is refused at the name it writes, line 7, column 24.
+check `Area` composes `Shape`, which no stdlib unit declares

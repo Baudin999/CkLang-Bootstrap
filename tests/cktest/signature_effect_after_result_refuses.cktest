@@ -14,12 +14,15 @@ mod Gauge provides Meter
 
 fn reading(base: Int) -> Int = base + 2
 
-# page: /Meter.ck
-mod Meter
+# page: /Meters.ck
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
+
+# refusals
+error: 3, 18
 
 # expected:
 // The effect row comes before `->`: the old order, the row after the result,

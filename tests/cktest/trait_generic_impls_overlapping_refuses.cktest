@@ -22,6 +22,9 @@ fn main() -> Int {
   p.describe()
 }
 
+# refusals
+E0709: 11, 9
+
 # expected:
 // Neither impl covers the other, but both are at `Pair<i64, i64>`, so the
 // second is a second answer there, refused at its declaration.

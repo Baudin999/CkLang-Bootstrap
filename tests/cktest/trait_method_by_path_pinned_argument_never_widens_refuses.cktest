@@ -21,6 +21,9 @@ fn main() -> Int {
    if Same::same(n, a) { 1 } else { 0 }
 }
 
+# refusals
+E0702: 14, 21
+
 # expected:
 // `Same::same(n, a)` finds the impl from its first argument as `n.same(a)`
 // does, and pins the trait's T to i16 the same way.

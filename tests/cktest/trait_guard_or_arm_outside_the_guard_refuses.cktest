@@ -32,5 +32,8 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
+# refusals
+E0702: 21, 7
+
 # expected:
 check Main.ck:21:7: error[E0702]: `Perim` is no trait of the guard of `T`, which is Area or Sides

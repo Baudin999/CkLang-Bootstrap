@@ -18,5 +18,8 @@ mod Main
 
 fn main() -> Int = 0
 
+# refusals
+error: 4, 10
+
 # expected:
 check Operators.ck:4:10: error: expected `infix` or `prefix`, found `postfix`

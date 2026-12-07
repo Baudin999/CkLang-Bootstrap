@@ -10,7 +10,7 @@ mod Main
 // A prefix is no digit, so a `_` right after it separates nothing.
 fn main() -> Int = 0x_FF
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

@@ -22,7 +22,7 @@ fn main() -> Int {
    count((n: u8) => n > 1, xs)
 }
 
-# trap
+# refusals
 E0702: 15, 14
 
 # expected:

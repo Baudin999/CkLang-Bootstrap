@@ -4,88 +4,22 @@ mod Project
 const name: String = "stdlib_function_parameter_declared_twice_refuses";
 const deps: List<String> = [];
 
-# page: /stdlib/Floor.ckh
-// Floor.ckh — the Floor declarations this compiler delivers: the integer leaves,
-// `Bool`, `usize`, and the leaf functions the impls in Prelude.ck call. Each
-// declaration is copied verbatim from tests/stdlib_parked/Floor.ckh, the old
-// stdlib, which keeps the rest, but the shifts, whose amount is any integer type.
+# page: /stdlib/Crash.ck
+mod Crash provides Assert
 
-mod Floor
+fn that(condition: Bool) -> Unit = Floor::assert<Bool>(condition)
 
-// ── The scalar leaves — the irreducible machine types (opaque leaf newtypes) ──
-newtype i8   { size:  8, signed: true,  float: false }
-newtype i16  { size: 16, signed: true,  float: false }
-newtype i32  { size: 32, signed: true,  float: false }
-newtype i64  { size: 64, signed: true,  float: false }
-
-newtype u8   { size:  8, signed: false, float: false }
-newtype u16  { size: 16, signed: false, float: false }
-newtype u32  { size: 32, signed: false, float: false }
-newtype u64  { size: 64, signed: false, float: false }
-
-newtype Bool { size:  8, signed: false, float: false }
-newtype bit  { size:  1, signed: false, float: false }
-newtype byte { size:  8, signed: false, float: false }
-newtype Char { size: 32, signed: false, float: false }
-
-// ── Floor-facing types — the low-level types the floor speaks in ──
-type    usize      = u64
-
-// ── Integer arithmetic — signedness-agnostic, full int set (negate too). An
-// answer past the type raises `IntegerBound::Overflow` (V5, Bounds.ck): the
-// lowering tests the operands before the one instruction. `imul_mod` is the
-// product modulo 2^size, a different operation with its own name, never
-// refused: the one instruction alone (FNV-1a multiplies in that ring). `ineg`
-// is signed alone: the negation of MIN raises `Overflow`, and an unsigned type
-// holds no negation. ──
-fn iadd<T>(a: T, a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
-fn isub<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
-fn imul<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
-fn ineg<T>(a: T) where T is i8 or i16 or i32 or i64 -> T
-
-// ── Integer divide & remainder — signed/unsigned split. A zero divisor raises
-// `IntegerBound::DivideByZero` (V5, Bounds.ck); the signed `MIN / -1` raises
-// `Overflow`. ──
-fn sdiv<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
-fn udiv<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
-fn srem<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
-fn urem<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
-
-// ── Integer comparison — eq/ne sign-blind; ordering split. The u-family also
-// accepts Bool/bit (owner, 2026-07-23): a type-ACCEPTANCE widening of the same
-// 1:1 leaf (false < true, 0 < 1 as unsigned words), never a new opcode. ──
-fn ieq<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn ine<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn slt<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn sle<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn sgt<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn sge<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn ult<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn ule<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn ugt<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn uge<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-
-// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split. A shift
-// moves the bit pattern of `T`; its amount `N` is any integer type, and an
-// amount outside `0..size` of `T` raises `IntegerBound::ShiftPastWidth` (V5,
-// Bounds.ck). ──
-fn band<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn bor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn bxor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn bnot<T>(a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn ishl<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn sshr<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn both(a: Bool, a: Bool) -> Bool = a
 
 # page: /Main.ck
 mod Main
 
 fn main() -> Int = 0
 
-# trap
-E0305: 34, 18
+# refusals
+E0305: 5, 18
 
 # expected:
-// A stdlib unit's function declares each parameter once, as a program's does: the checker reads the stdlib's
-// functions for this as the resolver does, so both refuse it.
-hir --symbols refusal error[E0305] at Floor.ckh:34:18: `iadd` declares the parameter `a` twice
+// A stdlib unit's function declares each parameter once, as a program's does. This Crash.ck is the stdlib's with one
+// function more, `both`, whose second `a` is refused where it is declared, line 5, column 18.
+hir --symbols refusal error[E0305] at Crash.ck:5:18: `both` declares the parameter `a` twice

@@ -19,6 +19,9 @@ fn twice<T>(t: T, u: T)
 
 fn main() -> Int = twice(1, 2)
 
+# refusals
+error: 10, 3
+
 # expected:
 // T is narrowed inside each arm alone: after the match, s is a T again, which
 // has no `+` until a match narrows it.

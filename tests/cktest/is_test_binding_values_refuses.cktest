@@ -12,5 +12,8 @@ fn score(o: Option<Int>) -> Int = if o is Some(v) { v } else { 0 }
 
 fn main() -> Int = score(Option::<Int>::None)
 
+# refusals
+error: 4, 47
+
 # expected:
 check Main.ck:4:47: error: a test that binds a variant's values, as in `o is Some(v)`, is a later vertical

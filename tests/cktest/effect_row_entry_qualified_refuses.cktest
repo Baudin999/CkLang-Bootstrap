@@ -9,12 +9,15 @@ mod Main
 
 fn main() effect Meter::Meter -> Int = 0
 
-# page: /Meter.ck
-mod Meter
+# page: /Meters.ck
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int
 }
+
+# refusals
+error: 3, 18
 
 # expected:
 // A row names each effect by its bare name. A qualified one is not delivered yet: the checker refuses it, and the

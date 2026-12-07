@@ -29,5 +29,5 @@ fn main() -> Int {
 // is part of a type, so nothing converts.
 check `isSmall` is `Fn(i8) -> Bool`, but it is passed as `Fn(Int) -> Bool`
 
-# trap
+# refusals
 E0702: 17, 10

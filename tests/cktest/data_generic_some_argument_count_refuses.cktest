@@ -12,7 +12,7 @@ fn main() -> Int {
    0
 }
 
-# trap
+# refusals
 E0701: 4, 25
 
 # expected:

@@ -14,6 +14,9 @@ fn main() -> Int {
     0
 }
 
+# refusals
+E0814: 6, 29
+
 # expected:
 // A field a literal of a bare variant writes is open among the fields of every variant of that name. Where none of
 // them declares it, the resolver refuses it.

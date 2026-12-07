@@ -12,5 +12,5 @@ fn either(a: Bool, n: Int) -> Bool = a || n
 
 fn main() -> Int = if either(false, 1) { 1 } else { 0 }
 
-# trap
+# refusals
 E0702: 4, 43

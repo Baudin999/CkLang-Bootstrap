@@ -27,5 +27,8 @@ fn describe<T>(t: T)
 
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
+# refusals
+error: 18, 29
+
 # expected:
 check Main.ck:18:29: error: this guard joins its traits with `and`, and `and` and `or` in one guard are not delivered yet

@@ -19,6 +19,12 @@ mod Two
 
 fn two() -> Int
 
+# refusals
+E0302: 3, 20
+
 # expected:
-// ch.2 — DESIGNED: a folder is not yet a namespace; discovery is flat. This fixture FAILS when `util::Two` resolves.
+// A project is the files directly in its folder, and a module is named by its `mod` line alone, so `util` names no
+// module: the folder `util` is no namespace, and the files in it are no part of the project. The path is refused at
+// its first segment, line 3, column 20, and the help says why.
 check cannot find module or effect `util`
+check --verbose A folder is not a namespace.

@@ -12,7 +12,7 @@ fn fold(step: Fn(Int, Int) -> Int, x: Int) -> Int = step(x, x)
 
 fn main() -> Int = fold((a, a) => a, 2)
 
-# trap
+# refusals
 E0305: 6, 29
 
 # expected:

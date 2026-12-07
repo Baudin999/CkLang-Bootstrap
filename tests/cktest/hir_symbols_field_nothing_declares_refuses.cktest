@@ -14,6 +14,9 @@ fn main() -> Int {
     p.nothing
 }
 
+# refusals
+error: 7, 7
+
 # expected:
 // An open field lists every field it may be. Where no record or variant declares one of its name, the resolver
 // refuses it, and the checker, which stops there, does not refuse it a second time.

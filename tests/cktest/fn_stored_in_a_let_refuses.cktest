@@ -14,6 +14,9 @@ fn main() -> Int {
    0
 }
 
+# refusals
+error: 6, 14
+
 # expected:
 // A function is passed straight into a call, like a lambda; nothing stores one.
 check Main.ck:6:14: error: `Fn(Int) -> Bool` is the type of a lambda, which is passed straight into a call and never stored

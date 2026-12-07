@@ -11,6 +11,9 @@ fn pick<T>(xs: List<T, 3>, x: T) -> T = x
 
 fn main() -> Int = pick(5, 1)
 
+# refusals
+E0702: 5, 25
+
 # expected:
 // A number passed where a list of T is taken pins nothing, so the refusal
 // names the type the parameter declares, with its T unpinned.

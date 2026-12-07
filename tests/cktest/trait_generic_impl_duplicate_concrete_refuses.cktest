@@ -14,6 +14,9 @@ impl Describe<Option<Int>> { fn describe(o: Option<Int>) -> Int = 2 }
 
 fn main() -> Int = 0
 
+# refusals
+E0709: 6, 6
+
 # expected:
 // The generic impl answers `Describe` at every `Option<…>`, `Option<Int>` too,
 // so a concrete impl beside it is a second answer. Specialise inside the one

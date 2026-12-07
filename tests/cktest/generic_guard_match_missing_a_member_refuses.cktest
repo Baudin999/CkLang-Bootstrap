@@ -17,6 +17,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i32>)
 
+# refusals
+E0719: 6, 3
+
 # expected:
 // A match on a guarded T covers every member of its guard, or ends with `_`.
 check Main.ck:6:3: error[E0719]: this match on `T` does not cover i64

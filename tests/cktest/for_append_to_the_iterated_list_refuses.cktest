@@ -17,5 +17,5 @@ fn main() -> Int {
    xs[0]
 }
 
-# trap
+# refusals
 E0772: 8, 11

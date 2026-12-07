@@ -13,7 +13,7 @@ fn half() -> f64 = 0.5_
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0011: 5, 20
 
 # expected:

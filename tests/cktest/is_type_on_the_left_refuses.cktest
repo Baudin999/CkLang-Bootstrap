@@ -10,5 +10,9 @@ mod Main
 // The left of `is` is a value; comparing two types, as in `Int is i64`, is a later vertical.
 fn main() -> Int = if Int is i64 { 1 } else { 0 }
 
+# refusals
+E0852: 4, 23
+error: 4, 23
+
 # expected:
 check Main.ck:4:23: error: `Int` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical

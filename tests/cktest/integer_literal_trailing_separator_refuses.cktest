@@ -10,7 +10,7 @@ mod Main
 // A `_` stands only between two digits, so a number cannot end with one.
 fn main() -> Int = 1_
 
-# trap
+# refusals
 E0011: 4, 20
 
 # expected:

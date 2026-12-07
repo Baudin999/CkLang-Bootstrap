@@ -10,5 +10,5 @@ mod Main
 // `a < b > c` is no type argument list: nothing that follows `>` is `::` or `(`.
 fn main() -> Int = a < b > c
 
-# trap
+# refusals
 E0146: 4, 26

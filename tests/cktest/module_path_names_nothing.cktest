@@ -14,6 +14,9 @@ mod Util
 
 fn double(x: Int) -> Int = x + x
 
+# refusals
+error: 3, 26
+
 # expected:
 // A path whose segments name nothing is refused at the name that does not resolve.
 check Main.ck:3:26: error: the module `Util` declares no function `triple`

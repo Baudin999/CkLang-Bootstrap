@@ -16,8 +16,9 @@ fn pick(o: Option<Int>) -> Int =
 
 fn main() -> Int = pick(None)
 
+# refusals
+E0301: 6, 6
+E0301: 6, 6
+
 # expected:
 check the data type `Option<Int>` has no variant `Many`
-
-# trap
-E0301: 6, 6

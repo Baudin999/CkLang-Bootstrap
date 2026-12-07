@@ -21,6 +21,9 @@ fn area(s: Shape) -> Int =
 
 fn main() -> Int = area(Circle { r: 1 })
 
+# refusals
+E0814: 12, 16
+
 # expected:
 check no variant or record named `Rect` has a field `d`
 hir --symbols refusal error[E0814] at Main.ck:12:16: no variant or record named `Rect` has a field `d`

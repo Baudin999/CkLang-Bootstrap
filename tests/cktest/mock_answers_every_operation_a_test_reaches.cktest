@@ -68,11 +68,14 @@ E0795: 8, 20
 // overflow as far as the proofs know.
 check clean
 // One program holds both runs: main, Till::ring and Book's own `note` for the run main starts, and for the test's run
-// an instance of main and of Till::ring of their own, marked `mocked`, which call the mock's `note`.
-memory fn main   size 0
-memory fn Till::ring  size 0
-memory fn Book::note  size 0
-memory fn main.mocked  size 0
-memory fn Till::ring.mocked  size 0
-memory fn Book::mock.note  size
+// an instance of main and of Till::ring of their own, marked `mocked`, which call the mock's `note`, labelled under
+// Book. Each of main's two instances names two Ints, and each of Till::ring's and Book's own `note` one parameter: a
+// function's first six words live in registers, so these frames hold no byte, and each slot is marked by its
+// instance. The mock's `note` holds its parameter in a register too.
+memory fn main   size 0  align 1   main_first Int in register, main_second Int in register
+memory fn Till::ring  size 0  align 1   Till::ring_amount Int in register
+memory fn Book::note  size 0  align 1   Book::note_amount Int in register
+memory fn main.mocked  size 0  align 1   main_first.mocked Int in register, main_second.mocked Int in register
+memory fn Till::ring.mocked  size 0  align 1   Till::ring_amount.mocked Int in register
+memory Book::mock.note_amount Int in register
 returns: 2

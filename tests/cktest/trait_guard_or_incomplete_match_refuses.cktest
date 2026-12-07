@@ -29,6 +29,9 @@ fn both<T>(t: T)
 
 fn main() -> Int = both(Rect { width: 3, height: 4 })
 
+# refusals
+E0719: 18, 3
+
 # expected:
 check Main.ck:18:3: error[E0719]
 check this match on `T` does not cover Area alone, Sides alone
