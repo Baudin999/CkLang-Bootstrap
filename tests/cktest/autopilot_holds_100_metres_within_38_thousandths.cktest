@@ -1,0 +1,92 @@
+# page: /project.ck
+mod Project
+
+const name: String = "autopilot_holds_100_metres_within_38_thousandths";
+const deps: List<String> = [];
+
+# page: /Autopilot.ck
+mod Autopilot
+
+record Gains { kp: f64, ki: f64, kd: f64 }
+
+// The craft's height and climb rate, and what the controller remembers: the error summed over time and the last error.
+record Craft { height: f64, velocity: f64, integral: f64, error: f64 }
+
+fn step(gains: Gains, craft: Craft, target: f64) -> Craft {
+    let error: f64 = target - craft.height;
+    let integral: f64 = craft.integral + error * 0.1;
+    let slope: f64 = (error - craft.error) / 0.1;
+    let thrust: f64 = (gains.kp * error + gains.ki * integral) + gains.kd * slope;
+    let velocity: f64 = craft.velocity + (thrust - 0.5 * craft.velocity) * 0.1;
+    Craft { height: craft.height + velocity * 0.1, velocity: velocity, integral: integral, error: error }
+}
+
+fn fly(gains: Gains, target: f64) -> f64 {
+    let mut craft: Craft = Craft { height: 0.0, velocity: 0.0, integral: 0.0, error: target };
+    for second in 300 {
+        mut craft with step(gains, craft, target);
+    }
+    target - craft.height
+}
+
+fn whole(x: f64) -> Int {
+    let mut left: f64 = x;
+    let mut count: Int = 0;
+    while<10000> left >= 1.0 {
+        mut left with left - 1.0;
+        mut count with count + 1;
+    }
+    count
+}
+
+fn rounded_thousandths(error: f64) -> Int {
+    let size: f64 = if error < 0.0 { -error } else { error };
+    whole(size * 1000.0 + 0.5)
+}
+
+# page: /Autopilot.ckh
+mod Autopilot
+
+// The three gains of a PID controller: how hard it pushes against the error, against the error summed over time and
+// against the error's rate of change.
+record Gains { kp: f64, ki: f64, kd: f64 }
+
+// The craft's height and climb rate, and what the controller remembers: the error summed over time and the last error.
+record Craft { height: f64, velocity: f64, integral: f64, error: f64 }
+
+// One tenth of a second of flight: the controller turns the error against the target height into thrust, and the
+// thrust, less half the climb rate in drag, moves the craft.
+fn step(gains: Gains, craft: Craft, target: f64) -> Craft
+
+// The craft's error against the target height after 300 steps, 30 seconds, from rest on the ground.
+fn fly(gains: Gains, target: f64) -> f64
+
+// The error's size in thousandths, rounded to the nearest whole. A size of 10000 or more raises.
+fn rounded_thousandths(error: f64) -> Int
+
+# page: /Main.ck
+mod Main
+
+// Held at 100 metres for 30 seconds, the craft ends 0.0383 metres off: 38 thousandths.
+fn main() -> Int {
+    let gains: Gains = Gains { kp: 6.0, ki: 1.0, kd: 2.0 };
+    Autopilot::rounded_thousandths(Autopilot::fly(gains, 100.0))
+}
+
+# expected:
+// Each step reads the error e = target - height and moves the craft by a tenth of a second: the error's sum over time
+// gains e * 0.1, the thrust is 6 e + 1 integral + 2 slope with slope the change of e over 0.1, and the climb rate
+// gains (thrust - 0.5 climb rate) * 0.1. Over 300 steps from rest on the ground the craft overshoots 100 and settles:
+// the height is 100.03828630160972 and the error -0.038286301609716133, so its size is 38.286 thousandths, plus a half
+// is 38.786, and `whole` counts 38 passes of subtracting 1.0 from it: main returns 38. Each f64 operation is IEEE 754's,
+// rounded to the nearest binary64 in the order written, so the last step's values below are bit for bit those of the
+// same operations on binary64: climb rate -0.006856694750670377, error summed 0.2176110638628289 and the error read in
+// the last step, -0.038971971084777124. f64 arithmetic never raises, and `whole` counts at most 10000 passes, so no
+// operation warns.
+//
+// A Gains is three f64, 24 bytes. A Craft is four f64, 32 bytes.
+check clean
+returns: 38
+memory Gains     size 24  align 8   kp f64 @0, ki f64 @8, kd f64 @16
+memory Craft     size 32  align 8   height f64 @0, velocity f64 @8, integral f64 @16, error f64 @24
+frame fn Autopilot::fly at return: craft Craft @0 (32) = f64 @0 100.03828630160972, f64 @8 -0.006856694750670377, f64 @16 0.2176110638628289, f64 @24 -0.038971971084777124

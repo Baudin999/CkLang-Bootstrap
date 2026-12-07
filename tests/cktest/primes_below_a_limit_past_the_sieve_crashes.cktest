@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "primes_below_a_limit_past_the_sieve_crashes";
+const deps: List<String> = [];
+
+# page: /Primes.ck
+mod Primes
+
+fn primes_below(limit: Int) -> Int {
+    let mut composite: List<Bool, 100> = [];
+    let mut count: Int = 0;
+    let mut n: Int = 2;
+    while<100> n < limit {
+        match composite[n] {
+        | Some(taken) => { }
+        | None => {
+            mut count with count + 1;
+            let mut multiple: Int = n * n;
+            while<50> multiple < limit {
+                mut composite[multiple] with true;
+                mut multiple with multiple + n;
+            }
+        }
+        }
+        mut n with n + 1;
+    }
+    count
+}
+
+# page: /Primes.ckh
+mod Primes
+
+// How many primes lie below the limit, by the sieve of Eratosthenes: every multiple of a prime, from its square on,
+// is marked composite, and each unmarked number is the next prime. The sieve covers the numbers 0 to 99, so a limit
+// past 100 reads past its end.
+fn primes_below(limit: Int) -> Int
+
+# page: /Main.ck
+mod Main
+
+// A limit of 101 asks the sieve about the number 100, one past its last slot.
+fn main() -> Int = Primes::primes_below(101)
+
+# expected:
+// The sieve's slots are the numbers 0 to 99. The limit 101 lets n reach 100, and reading slot 100 of a list of 100
+// slots raises. Every earlier read is inside, so the run raises at its 99th round, after counting the primes below 100.
+check clean
+crashes: 101

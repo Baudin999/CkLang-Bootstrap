@@ -1,0 +1,68 @@
+# page: /project.ck
+mod Project
+
+const name: String = "todo_ninth_task_in_a_list_of_eight_crashes";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+record Task { id: Int, title: String<16>, done: Bool }
+
+fn add(tasks: List<Task, 8>, id: Int, title: String<16>) -> List<Task, 8> {
+    let mut added: List<Task, 8> = tasks;
+    mut added with added ++ [Task { id: id, title: title, done: false }];
+    added
+}
+
+fn complete(tasks: List<Task, 8>, id: Int) -> List<Task, 8> =
+    [for task in tasks => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }]
+
+fn open_count(tasks: List<Task, 8>) -> Int {
+    let mut open: Int = 0;
+    for task in tasks {
+        if !task.done {
+            mut open with open + 1;
+        }
+    }
+    open
+}
+
+# page: /Todo.ckh
+mod Todo
+
+// One thing to do. A task starts open and `complete` marks it done.
+record Task { id: Int, title: String<16>, done: Bool }
+
+// The list with one more open task after the last one. A ninth task raises: the list holds eight.
+fn add(tasks: List<Task, 8>, id: Int, title: String<16>) -> List<Task, 8>
+
+// The list with the task of that id done. An id no task has leaves the list as it was.
+fn complete(tasks: List<Task, 8>, id: Int) -> List<Task, 8>
+
+// How many tasks are still open.
+fn open_count(tasks: List<Task, 8>) -> Int
+
+# page: /Main.ck
+mod Main
+
+// Nine tasks go into a list of eight.
+fn main() -> Int {
+    let mut tasks: List<Task, 8> = [];
+    mut tasks with Todo::add(tasks, 1, "one");
+    mut tasks with Todo::add(tasks, 2, "two");
+    mut tasks with Todo::add(tasks, 3, "three");
+    mut tasks with Todo::add(tasks, 4, "four");
+    mut tasks with Todo::add(tasks, 5, "five");
+    mut tasks with Todo::add(tasks, 6, "six");
+    mut tasks with Todo::add(tasks, 7, "seven");
+    mut tasks with Todo::add(tasks, 8, "eight");
+    mut tasks with Todo::add(tasks, 9, "nine");
+    Todo::open_count(tasks)
+}
+
+# expected:
+// A List<Task, 8> holds eight tasks. The first eight adds fill slots 0 to 7, and the ninth `added ++ [task]` finds no
+// empty slot, so it raises.
+check clean
+crashes: 101

@@ -1,0 +1,114 @@
+# page: /project.ck
+mod Project
+
+const name: String = "life_r_pentomino_has_8_cells_after_4_generations";
+const deps: List<String> = [];
+
+# page: /Life.ck
+mod Life
+
+// A filled slot is a live cell. The grid is 8 by 8, row by row, and the world ends at its edge: past it every cell is dead.
+
+fn alive(grid: List<Bool, 64>, x: Int, y: Int) -> Int {
+    if (x < 0 || x >= 8) || (y < 0 || y >= 8) {
+        0
+    } else {
+        match grid[y * 8 + x] {
+        | Some(live) => 1
+        | None => 0
+        }
+    }
+}
+
+fn neighbours(grid: List<Bool, 64>, x: Int, y: Int) -> Int {
+    let above: Int = (alive(grid, x - 1, y - 1) + alive(grid, x, y - 1)) + alive(grid, x + 1, y - 1);
+    let beside: Int = alive(grid, x - 1, y) + alive(grid, x + 1, y);
+    let below: Int = (alive(grid, x - 1, y + 1) + alive(grid, x, y + 1)) + alive(grid, x + 1, y + 1);
+    (above + beside) + below
+}
+
+fn place(grid: List<Bool, 64>, x: Int, y: Int) -> List<Bool, 64> {
+    let mut placed: List<Bool, 64> = grid;
+    mut placed[y * 8 + x] with true;
+    placed
+}
+
+fn next(grid: List<Bool, 64>) -> List<Bool, 64> {
+    let mut world: List<Bool, 64> = [];
+    for y in 8 {
+        for x in 8 {
+            let around: Int = neighbours(grid, x, y);
+            let lives: Bool = alive(grid, x, y) == 1;
+            if around == 3 || (lives && around == 2) {
+                mut world[y * 8 + x] with true;
+            }
+        }
+    }
+    world
+}
+
+fn live_count(grid: List<Bool, 64>) -> Int {
+    let mut count: Int = 0;
+    for cell in grid {
+        mut count with count + 1;
+    }
+    count
+}
+
+# page: /Life.ckh
+mod Life
+
+// The grid with a live cell at column x and row y, both counted from 0. A cell past the 8 by 8 grid raises.
+fn place(grid: List<Bool, 64>, x: Int, y: Int) -> List<Bool, 64>
+
+// The next generation: a live cell with two or three live neighbours lives on, a dead cell with exactly three comes
+// alive, and every other cell is dead.
+fn next(grid: List<Bool, 64>) -> List<Bool, 64>
+
+// How many cells are alive.
+fn live_count(grid: List<Bool, 64>) -> Int
+
+# page: /Main.ck
+mod Main
+
+// The R-pentomino, five live cells, grows through 6, 7 and 9 live cells to 8 live cells at the fourth generation.
+fn main() -> Int {
+    let mut grid: List<Bool, 64> = [];
+    mut grid with Life::place(grid, 4, 3);
+    mut grid with Life::place(grid, 5, 3);
+    mut grid with Life::place(grid, 3, 4);
+    mut grid with Life::place(grid, 4, 4);
+    mut grid with Life::place(grid, 4, 5);
+    for generation in 4 {
+        mut grid with Life::next(grid);
+    }
+    Life::live_count(grid)
+}
+
+# warnings
+E0795: 17, 22
+E0795: 17, 23
+E0795: 18, 23
+E0795: 19, 22
+E0795: 19, 23
+E0795: 20, 5
+E0795: 20, 6
+
+# expected:
+// The R-pentomino, (4, 3), (5, 3), (3, 4), (4, 4) and (4, 5), lives on an 8 by 8 world with a dead edge. Counting the
+// neighbours of each cell and applying the rules, it has 6, 7 and 9 live cells after one, two and three generations
+// and the 8 cells (2, 3), (2, 4), (3, 2), (3, 5), (4, 5), (5, 2), (5, 3) and (5, 4) after the fourth: main returns 8.
+// Each `alive` answers an Int the proofs know only as any i64, so a sum of its answers may overflow. Each sum warns at
+// its first operand: the outer and the inner sum of line 17 at @22 and @23, line 18's single sum at @23, line 19's
+// outer and inner at @22 and @23, and line 20's outer and inner at @5 and @6. The grid index `y * 8 + x`, and `x - 1`
+// and its like, are bounded by the loops over 8 and by `alive`'s own tests, and place's index by its callers, which pass
+// constants.
+//
+// A List<Bool, 64> holds its 64 bits in 8 bytes, then 64 Bool slots from @8: 72 bytes. Cell (x, y) is slot y * 8 + x:
+// (2, 3) is slot 26.
+check clean
+returns: 8
+memory main.grid: List<Bool, 64>  size 72  align 1   bits @0 (8), items @8, stride 1
+// The frame at main's return: slot y * 8 + x is filled for each live cell, 19, 21, 26, 29, 34, 37, 43 and 44, each a
+// Bool written 1 at @8 + slot.
+frame fn main at return: grid List<Bool, 64> @0 (72) = bits @0 0000000000000000000101000010010000100100000110000000000000000000, u8 @27 1, u8 @29 1, u8 @34 1, u8 @37 1, u8 @42 1, u8 @45 1, u8 @51 1, u8 @52 1

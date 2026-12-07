@@ -5,7 +5,7 @@ stays does so for a **named reason that was reproduced**, recorded below so the
 next agent does not re-derive it. A stale API call is never such a reason — that
 is a bug in the app, and it gets fixed.
 
-**Two apps remain: `route` and `todo`.** Every reason below was reproduced at
+**One app remains: `route`.** The actor `todo` is gone: `tests/corpus/todo`, a plain list of records, replaced it. Every reason below was reproduced at
 `cc21493f` (T16, 2026-08-12) and, where it is a fact about the compiler rather
 than about the app, it is pinned as a machine-checked cell in
 `tests/capability/`. **Read the cell, not this file** — the cells reconcile
@@ -23,7 +23,7 @@ below for what had happened to those.)
 | `scheduler_tick` | **rewritten** → `corpus_test_run/receive_recurs` |
 | `dummy_supervisor` | **retired** — thesis superseded, coverage relocated |
 | `route` | **stays**, reason reproduced and CORRECTED (see below) |
-| `todo` | **stays**, reason reproduced and corrected |
+| `todo` | **replaced** by `tests/corpus/todo`, written fresh with no actors; the parked one is deleted |
 
 It also **deleted both `trap.md` files.** They were a third store of the same
 facts, reconciled by nothing (`corpus_parked/` is swept by no gate — only
@@ -147,57 +147,6 @@ this is the compile-time half — pattern **string** to the typed `Route` AST of
 `docs/http-routing.md`, which is the structure the compiler, the OpenAPI
 emitter, the editor's endpoint inspector and AI tooling all consume. Deleting it
 would delete the AST contract, not a duplicate.
-
-## `todo` — the reply half of the actor model
-
-`todo` is a request/reply store, and the reply channel is unbuilt. Every item
-was reproduced standalone; each is now a cell.
-
-1. **`sender` has no desugar target — decisive.** `E0307`, the compiler's own
-   words: "`sender` has no replacement under the §2a desugar yet". All six of
-   the store's reply sites are `sender.send(…)`, so nothing in the app works
-   without it. The same probe surfaces a second law worth knowing before
-   reviving: `E0316` — a send payload must be a module-qualified **constructor
-   written inline**, never a forwarded local, because the desugar routes by
-   reading the payload's own qualified head. A landed `sender` alone would not
-   be enough. Cell: `sender_reply_in_receive`.
-
-2. **A union message type is refused by the receive SLOT.** `ref.send(Cmd::Add(…))`
-   reads the *variant* as the message type and rewrites to `ck_send_Add`, which
-   was never generated — the receive set declares `Cmd`. `E0736` ×2 + `E0301`
-   ×2. That is only the first wall: probed 2026-08-12, delete the sends and
-   `receive<Cmd>` still fails with `E0307` ×2 (a union has no calculable value
-   layout to copy into a mailbox block) + `E0728` (no `Receive` row for
-   coherence to select on a union). One `receive` per VARIANT is the working
-   spelling (`counter_inc`). Cells: `send_union_variant_payload`,
-   `receive_union_message_type`.
-
-3. **A generic message type stops at CODEGEN.** `fn receive<List<Todo::Task, 12>>(…)`
-   used to emit `fn ck_send_Task, 12>(…)`, and the page below never parsed
-   again. Fixed 2026-08-12 (`msg_ident`, `ck_load/src/desugar/msg_name.rs`): the
-   generated symbol is now an identifier and the page parses and type-checks.
-   The app still does not build — a generic named directly as the slot key hits
-   Cranelift verifier errors, though a generic INSIDE a message record runs
-   fine. Cell: `receive_generic_message_type` (`codegen: Backend`).
-
-4. **The `Unit` literal `()` does not parse** — including in argument position,
-   which is where the store's ack lives (`sender.send(())`). `E0048`.
-   Documented in `docs/types.md:188`; the empty block `{ }` covers Unit-*valued*
-   arm bodies, but there is no way to write the Unit **value**. Cell:
-   `unit_literal_in_argument`.
-
-5. **`Assert::any` is not in the bootstrap stdlib.** `E0301` ×2. Documented
-   (`docs/assert.md:65`; `docs/compiler-level-testing.md:100` writes the exact
-   shape this app uses), absent from `stdlib/Assert.ck`.
-
-6. **A bodied actor `test { … }` block has no desugar target.** `E0307` — but
-   note the spelling trap, which is a **correction** to the old trap file: the
-   test block's member grammar still names `state`, the block form the actor
-   body itself retired, so `todo`'s `let mut` spelling emits an `E0095` cascade
-   instead and never reaches the honest E0307. Cell: `actor_test_block_bodied`.
-
-**Revive when `sender` lands.** Items 1 and 2 are decisive on their own; 3, 4
-and 6 outlive them.
 
 ## The two runtime holes found while reviving the others — both CLOSED (2026-08-11)
 

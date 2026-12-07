@@ -1,0 +1,11 @@
+mod Life
+
+// The grid with a live cell at column x and row y, both counted from 0. A cell past the 8 by 8 grid raises.
+fn place(grid: List<Bool, 64>, x: Int, y: Int) -> List<Bool, 64>
+
+// The next generation: a live cell with two or three live neighbours lives on, a dead cell with exactly three comes
+// alive, and every other cell is dead.
+fn next(grid: List<Bool, 64>) -> List<Bool, 64>
+
+// How many cells are alive.
+fn live_count(grid: List<Bool, 64>) -> Int

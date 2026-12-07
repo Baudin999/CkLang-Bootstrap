@@ -1,0 +1,65 @@
+# page: /project.ck
+mod Project
+
+const name: String = "orbit_period_at_6771_km_is_5544_seconds";
+const deps: List<String> = [];
+
+# page: /Orbit.ck
+mod Orbit
+
+// Newton's method: each round averages the guess with x over the guess, which squares the error away.
+fn sqrt(x: f64) -> f64 {
+    let mut guess: f64 = x;
+    for round in 60 {
+        mut guess with (guess + x / guess) / 2.0;
+    }
+    guess
+}
+
+// 6.283185307179586 is 2 pi and 398600441800000.0 is Earth's standard gravitational parameter mu, in m^3 / s^2.
+fn period(radius: f64) -> f64 = 6.283185307179586 * sqrt(((radius * radius) * radius) / 398600441800000.0)
+
+fn whole(seconds: f64) -> Int {
+    let mut left: f64 = seconds;
+    let mut count: Int = 0;
+    while<6000> left >= 1.0 {
+        mut left with left - 1.0;
+        mut count with count + 1;
+    }
+    count
+}
+
+# page: /Orbit.ckh
+mod Orbit
+
+// The square root of x for x above 0, by Newton's method.
+fn sqrt(x: f64) -> f64
+
+// The seconds one circular orbit takes at that radius in metres from the centre of the Earth: 2 pi times the square
+// root of radius cubed over mu, Earth's standard gravitational parameter, 398600441800000 m^3 / s^2.
+fn period(radius: f64) -> f64
+
+// The whole seconds of a duration, cut off at the point. A duration of 6000 seconds or more raises.
+fn whole(seconds: f64) -> Int
+
+# page: /Main.ck
+mod Main
+
+// The space station's orbit, 6771 km from the centre of the Earth, takes 5544 whole seconds, about 92 minutes.
+fn main() -> Int = Orbit::whole(Orbit::period(6771000.0))
+
+# expected:
+// Kepler's third law gives the period of a circular orbit: T = 2 pi * sqrt(r^3 / mu). At r = 6771000 m, mu being
+// 398600441800000 m^3 / s^2, r^3 is 3.10426e20, over mu 778790.5, whose square root is 882.491, and 2 pi times that is
+// 5544.855 seconds. `whole` takes seconds off one at a time until under 1 is left, which cuts the point off: 5544.
+// Newton's rounds average the guess with x / guess, 60 of them, which settles the root of 778790.5 to the last digit
+// of a binary64 long before the sixtieth. Subtracting 1.0 from a number between 1 and 8192 is exact in binary64, so
+// `whole` counts exactly 5544 passes, inside while<6000>. f64 arithmetic never raises and the passes are bounded by
+// the loop, so nothing warns.
+//
+// Every local of every function is a scalar that is never addressed, so each lives in a register and no frame holds
+// a byte.
+check clean
+returns: 5544
+memory fn Orbit::whole  size 0  align 1   Orbit::whole_seconds f64 in register, Orbit::whole_left f64 in register, Orbit::whole_count Int in register
+memory fn Orbit::sqrt  size 0  align 1   Orbit::sqrt_x f64 in register, Orbit::sqrt_guess f64 in register, Orbit::sqrt_round Int in register

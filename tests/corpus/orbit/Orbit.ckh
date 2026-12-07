@@ -1,0 +1,11 @@
+mod Orbit
+
+// The square root of x for x above 0, by Newton's method.
+fn sqrt(x: f64) -> f64
+
+// The seconds one circular orbit takes at that radius in metres from the centre of the Earth: 2 pi times the square
+// root of radius cubed over mu, Earth's standard gravitational parameter, 398600441800000 m^3 / s^2.
+fn period(radius: f64) -> f64
+
+// The whole seconds of a duration, cut off at the point. A duration of 6000 seconds or more raises.
+fn whole(seconds: f64) -> Int

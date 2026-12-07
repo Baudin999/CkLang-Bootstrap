@@ -1,0 +1,87 @@
+# page: /project.ck
+mod Project
+
+const name: String = "sort_search_of_a_number_not_there_answers_minus_one";
+const deps: List<String> = [];
+
+# page: /Sorting.ck
+mod Sorting
+
+// The sorted list with x placed before the first element above it.
+fn insert(sorted: List<Int, 12>, x: Int) -> List<Int, 12> {
+    let mut result: List<Int, 12> = [];
+    let mut placed: Bool = false;
+    for y in sorted {
+        if !placed && x < y {
+            mut result with result ++ [x];
+            mut placed with true;
+        }
+        mut result with result ++ [y];
+    }
+    if !placed {
+        mut result with result ++ [x];
+    }
+    result
+}
+
+fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12> {
+    let mut sorted: List<Int, 12> = [];
+    for x in xs {
+        mut sorted with insert(sorted, x);
+    }
+    sorted
+}
+
+fn at(xs: List<Int, 12>, slot: Int) -> Int {
+    match xs[slot] {
+    | Some(x) => x
+    | None => 0
+    }
+}
+
+// The slot of the target in the sorted list, halving the slots that may hold it, or -1.
+fn binary_search(sorted: List<Int, 12>, target: Int) -> Int {
+    let mut low: Int = 0;
+    let mut high: Int = sorted.pos() - 1;
+    let mut found: Int = -1;
+    while<4> low <= high && found < 0 {
+        let middle: Int = (low + high) / 2;
+        let value: Int = at(sorted, middle);
+        if value == target {
+            mut found with middle;
+        } else if value < target {
+            mut low with middle + 1;
+        } else {
+            mut high with middle - 1;
+        }
+    }
+    found
+}
+
+# page: /Sorting.ckh
+mod Sorting
+
+// The list in ascending order, built by insertion: each element goes before the first one above it in the sorted
+// elements before it. Equal elements keep their order.
+fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12>
+
+// The slot of the target in a sorted list that fills its slots from the first, or -1 when it is not there. Each pass
+// halves the slots that may hold it, and twelve slots take at most four passes.
+fn binary_search(sorted: List<Int, 12>, target: Int) -> Int
+
+# page: /Main.ck
+mod Main
+
+// 55 is not among the ten numbers.
+fn main() -> Int {
+    let xs: List<Int, 12> = [42, 7, 19, 3, 88, 61, 25, 7, 54, 13];
+    let sorted: List<Int, 12> = Sorting::insertion_sort(xs);
+    Sorting::binary_search(sorted, 55)
+}
+
+# expected:
+// The sorted list is 3, 7, 7, 13, 19, 25, 42, 54, 61, 88. Searching 55: low 0 and high 9, the middle 4 holds 19, below 55,
+// so low is 5; the middle 7 holds 54, below 55, so low is 8; the middle 8 holds 61, above 55, so high is 7. Low is past
+// high, so the search ends, in three passes, with -1.
+check clean
+returns: -1

@@ -1,0 +1,18 @@
+mod Autopilot
+
+// The three gains of a PID controller: how hard it pushes against the error, against the error summed over time and
+// against the error's rate of change.
+record Gains { kp: f64, ki: f64, kd: f64 }
+
+// The craft's height and climb rate, and what the controller remembers: the error summed over time and the last error.
+record Craft { height: f64, velocity: f64, integral: f64, error: f64 }
+
+// One tenth of a second of flight: the controller turns the error against the target height into thrust, and the
+// thrust, less half the climb rate in drag, moves the craft.
+fn step(gains: Gains, craft: Craft, target: f64) -> Craft
+
+// The craft's error against the target height after 300 steps, 30 seconds, from rest on the ground.
+fn fly(gains: Gains, target: f64) -> f64
+
+// The error's size in thousandths, rounded to the nearest whole. A size of 10000 or more raises.
+fn rounded_thousandths(error: f64) -> Int

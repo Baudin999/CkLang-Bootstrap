@@ -1,0 +1,125 @@
+# page: /project.ck
+mod Project
+
+const name: String = "ledger_balance_past_the_i64_crashes";
+const deps: List<String> = [];
+
+# page: /Ledger.ck
+mod Ledger
+
+record Account { id: Int, balance: Int }
+
+record Transfer { from: Int, to: Int, amount: Int }
+
+// A transfer either moves its money, and the ledger is the accounts after, or is refused: it is Overdrawn, by how far
+// the paying account falls short, or Malformed, when an account is unknown or the amount is not above 0.
+data Outcome {
+  | Moved { accounts: List<Account, 4> }
+  | Overdrawn { short: Int }
+  | Malformed
+}
+
+fn balance_of(accounts: List<Account, 4>, id: Int) -> Int {
+    let mut balance: Int = 0;
+    for account in accounts {
+        if account.id == id {
+            mut balance with account.balance;
+        }
+    }
+    balance
+}
+
+fn holds(accounts: List<Account, 4>, id: Int) -> Bool {
+    let mut found: Bool = false;
+    for account in accounts {
+        if account.id == id {
+            mut found with true;
+        }
+    }
+    found
+}
+
+fn apply(accounts: List<Account, 4>, transfer: Transfer) -> Outcome {
+    let available: Int = balance_of(accounts, transfer.from);
+    if (transfer.amount <= 0 || !holds(accounts, transfer.from)) || !holds(accounts, transfer.to) {
+        Outcome::Malformed
+    } else if available < transfer.amount {
+        Outcome::Overdrawn { short: transfer.amount - available }
+    } else {
+        let after: List<Account, 4> = [for account in accounts => move(account, transfer)];
+        Outcome::Moved { accounts: after }
+    }
+}
+
+fn move(account: Account, transfer: Transfer) -> Account {
+    if account.id == transfer.from {
+        Account { id: account.id, balance: account.balance - transfer.amount }
+    } else if account.id == transfer.to {
+        Account { id: account.id, balance: account.balance + transfer.amount }
+    } else {
+        account
+    }
+}
+
+fn total(accounts: List<Account, 4>) -> Int {
+    let mut sum: Int = 0;
+    for account in accounts {
+        mut sum with sum + account.balance;
+    }
+    sum
+}
+
+# page: /Ledger.ckh
+mod Ledger
+
+// An account and what it holds.
+record Account { id: Int, balance: Int }
+
+// An amount to move from one account to another.
+record Transfer { from: Int, to: Int, amount: Int }
+
+// What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
+// short by that much, and nothing moved; or it was Malformed, because an account is unknown or the amount is not above
+// 0, and nothing moved.
+data Outcome {
+  | Moved { accounts: List<Account, 4> }
+  | Overdrawn { short: Int }
+  | Malformed
+}
+
+// Applies the transfer. An account's balance past the Int raises.
+fn apply(accounts: List<Account, 4>, transfer: Transfer) -> Outcome
+
+// The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the total.
+fn total(accounts: List<Account, 4>) -> Int
+
+# page: /Main.ck
+mod Main
+
+// Account 2 holds the largest Int, and the transfer of 1 to it adds one past.
+fn main() -> Int {
+    let mut accounts: List<Account, 4> = [
+        Account { id: 1, balance: 5 },
+        Account { id: 2, balance: 9223372036854775807 }
+    ];
+    match Ledger::apply(accounts, Transfer { from: 1, to: 2, amount: 1 }) {
+    | Moved { accounts: after } => { mut accounts with after; }
+    | Overdrawn { short } => { }
+    | Malformed => { }
+    }
+    Ledger::total(accounts)
+}
+
+# warnings
+E0795: 40, 37
+E0795: 49, 44
+E0795: 51, 44
+E0795: 60, 22
+
+# expected:
+// Account 1 holds 5 and account 2 holds the largest i64. The transfer of 1 from 1 to 2 is in range: 5 is not under 1,
+// both accounts exist and the amount is above 0, so `apply` moves it. Rebuilding account 2, `account.balance +
+// transfer.amount` is 9223372036854775807 + 1, one past the i64, and the sum raises. A transfer's overdraft is a value,
+// `Overdrawn`, but a balance past the Int is not: the proofs warn of it, and here it comes true.
+check clean
+crashes: 101

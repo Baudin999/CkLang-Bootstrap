@@ -1,0 +1,11 @@
+mod Game
+
+// One player on the grid: where it stands, the step it takes on each tick and its health, 0 when it is out.
+record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
+
+// Each live player takes its step, then every live player standing on a square with other live players loses 25
+// health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int raises.
+fn tick(players: List<Player, 4>) -> List<Player, 4>
+
+// A number that tells two states apart: it folds each player's health, position and place in the list into one Int.
+fn checksum(players: List<Player, 4>) -> Int

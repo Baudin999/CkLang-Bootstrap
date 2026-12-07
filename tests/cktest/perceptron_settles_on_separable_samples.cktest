@@ -1,0 +1,114 @@
+# page: /project.ck
+mod Project
+
+const name: String = "perceptron_settles_on_separable_samples";
+const deps: List<String> = [];
+
+# page: /Perceptron.ck
+mod Perceptron
+
+record Sample { x1: Int, x2: Int, label: Int }
+
+record Model { w1: Int, w2: Int, bias: Int }
+
+fn predict(model: Model, sample: Sample) -> Int {
+    if (model.w1 * sample.x1 + model.w2 * sample.x2) + model.bias >= 0 { 1 } else { -1 }
+}
+
+// Each epoch walks the samples and nudges the model toward every one it gets wrong. Training stops at the first
+// epoch with no mistake.
+fn train(samples: List<Sample, 8>) -> Model {
+    let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
+    let mut mistakes: Int = 1;
+    while<20> mistakes > 0 {
+        mut mistakes with 0;
+        for sample in samples {
+            if predict(model, sample) != sample.label {
+                mut model with Model {
+                    w1: model.w1 + sample.label * sample.x1,
+                    w2: model.w2 + sample.label * sample.x2,
+                    bias: model.bias + sample.label
+                };
+                mut mistakes with mistakes + 1;
+            }
+        }
+    }
+    model
+}
+
+fn correct(model: Model, samples: List<Sample, 8>) -> Int {
+    let mut right: Int = 0;
+    for sample in samples {
+        if predict(model, sample) == sample.label {
+            mut right with right + 1;
+        }
+    }
+    right
+}
+
+# page: /Perceptron.ckh
+mod Perceptron
+
+// A point on the plane and the side of the line it belongs to, 1 or -1.
+record Sample { x1: Int, x2: Int, label: Int }
+
+// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
+record Model { w1: Int, w2: Int, bias: Int }
+
+// The side the model puts the sample on.
+fn predict(model: Model, sample: Sample) -> Int
+
+// The model the perceptron rule trains from zero weights: each wrong sample adds its label times its point to the
+// weights and its label to the bias. Samples no line parts never settle, and training raises after 20 epochs.
+fn train(samples: List<Sample, 8>) -> Model
+
+// How many samples the model puts on their own side.
+fn correct(model: Model, samples: List<Sample, 8>) -> Int
+
+# page: /Main.ck
+mod Main
+
+// The eight points are parted by a line, so the perceptron settles, at its 16th epoch, on the weights 3, 1 and -9 and
+// every sample is right.
+fn main() -> Int {
+    let samples: List<Sample, 8> = [
+        Sample { x1: 1, x2: 1, label: -1 },
+        Sample { x1: 2, x2: 1, label: -1 },
+        Sample { x1: 1, x2: 2, label: -1 },
+        Sample { x1: 0, x2: 3, label: -1 },
+        Sample { x1: 3, x2: 1, label: 1 },
+        Sample { x1: 2, x2: 3, label: 1 },
+        Sample { x1: 4, x2: 2, label: 1 },
+        Sample { x1: 3, x2: 3, label: 1 }
+    ];
+    let model: Model = Perceptron::train(samples);
+    Perceptron::correct(model, samples)
+}
+
+# warnings
+E0795: 8, 8
+E0795: 8, 9
+E0795: 8, 9
+E0795: 8, 32
+E0795: 21, 25
+E0795: 21, 36
+E0795: 22, 25
+E0795: 22, 36
+E0795: 23, 27
+
+# expected:
+// Training starts from the weights 0, 0, 0 and walks the eight samples each epoch, adding label * point to the
+// weights and label to the bias at each mistake. The mistakes per epoch run 2, 3, 2, 3, 4, 3, 3, 3, 3, 2, 2, 3, 2, 3, 1,
+// and the 16th epoch has none, so training stops, 16 passes of while<20>, with the weights 3, 1 and -9. The sides are
+// then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
+// (1, 1), (2, 1), (1, 2) and (0, 3) give -5, -2, -4 and -6 for the label -1. All eight are right: 8.
+// The products and sums of a Model's weights and a Sample's points are Ints the proofs do not bound, so each warns at
+// its first operand: the sum at line 8 @8 and its inner sum and first product both @9, the second product @32, and
+// the three updates of lines 21 to 23.
+//
+// A Sample is x1, x2 and label, three Ints, 24 bytes, and a Model w1, w2 and bias, 24 bytes.
+check clean
+returns: 8
+memory Sample    size 24  align 8   x1 Int @0, x2 Int @8, label Int @16
+memory Model     size 24  align 8   w1 Int @0, w2 Int @8, bias Int @16
+frame fn Perceptron::train at return: model Model @0 (24) = i64 @0 3, i64 @8 1, i64 @16 -9

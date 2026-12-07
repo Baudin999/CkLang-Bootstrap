@@ -1,0 +1,100 @@
+# page: /project.ck
+mod Project
+
+const name: String = "perceptron_on_samples_no_line_parts_crashes";
+const deps: List<String> = [];
+
+# page: /Perceptron.ck
+mod Perceptron
+
+record Sample { x1: Int, x2: Int, label: Int }
+
+record Model { w1: Int, w2: Int, bias: Int }
+
+fn predict(model: Model, sample: Sample) -> Int {
+    if (model.w1 * sample.x1 + model.w2 * sample.x2) + model.bias >= 0 { 1 } else { -1 }
+}
+
+// Each epoch walks the samples and nudges the model toward every one it gets wrong. Training stops at the first
+// epoch with no mistake.
+fn train(samples: List<Sample, 8>) -> Model {
+    let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
+    let mut mistakes: Int = 1;
+    while<20> mistakes > 0 {
+        mut mistakes with 0;
+        for sample in samples {
+            if predict(model, sample) != sample.label {
+                mut model with Model {
+                    w1: model.w1 + sample.label * sample.x1,
+                    w2: model.w2 + sample.label * sample.x2,
+                    bias: model.bias + sample.label
+                };
+                mut mistakes with mistakes + 1;
+            }
+        }
+    }
+    model
+}
+
+fn correct(model: Model, samples: List<Sample, 8>) -> Int {
+    let mut right: Int = 0;
+    for sample in samples {
+        if predict(model, sample) == sample.label {
+            mut right with right + 1;
+        }
+    }
+    right
+}
+
+# page: /Perceptron.ckh
+mod Perceptron
+
+// A point on the plane and the side of the line it belongs to, 1 or -1.
+record Sample { x1: Int, x2: Int, label: Int }
+
+// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
+record Model { w1: Int, w2: Int, bias: Int }
+
+// The side the model puts the sample on.
+fn predict(model: Model, sample: Sample) -> Int
+
+// The model the perceptron rule trains from zero weights: each wrong sample adds its label times its point to the
+// weights and its label to the bias. Samples no line parts never settle, and training raises after 20 epochs.
+fn train(samples: List<Sample, 8>) -> Model
+
+// How many samples the model puts on their own side.
+fn correct(model: Model, samples: List<Sample, 8>) -> Int
+
+# page: /Main.ck
+mod Main
+
+// Exclusive or: no line parts (0, 1) and (1, 0) from (0, 0) and (1, 1).
+fn main() -> Int {
+    let samples: List<Sample, 8> = [
+        Sample { x1: 0, x2: 0, label: -1 },
+        Sample { x1: 0, x2: 1, label: 1 },
+        Sample { x1: 1, x2: 0, label: 1 },
+        Sample { x1: 1, x2: 1, label: -1 }
+    ];
+    let model: Model = Perceptron::train(samples);
+    Perceptron::correct(model, samples)
+}
+
+# warnings
+E0795: 8, 8
+E0795: 8, 9
+E0795: 8, 9
+E0795: 8, 32
+E0795: 21, 25
+E0795: 21, 36
+E0795: 22, 25
+E0795: 22, 36
+E0795: 23, 27
+
+# expected:
+// Exclusive or labels a point 1 when exactly one of its coordinates is 1. A line puts every point on one of its two
+// sides, and none puts (0, 1) and (1, 0) on one side and (0, 0) and (1, 1) on the other, so every epoch has at least one
+// mistake and training never reaches an epoch without one. The loop's bound while<20> allows 20 epochs, and the next
+// round raises.
+check clean
+crashes: 101

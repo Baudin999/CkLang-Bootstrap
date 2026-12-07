@@ -1,0 +1,115 @@
+# page: /project.ck
+mod Project
+
+const name: String = "game_server_players_meet_and_hits_resolve";
+const deps: List<String> = [];
+
+# page: /Game.ck
+mod Game
+
+record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
+
+fn step(player: Player) -> Player {
+    if player.health > 0 {
+        Player { id: player.id, x: player.x + player.dx, y: player.y + player.dy, dx: player.dx, dy: player.dy, health: player.health }
+    } else {
+        player
+    }
+}
+
+fn same_square(a: Player, b: Player) -> Bool = a.x == b.x && a.y == b.y
+
+fn damage_taken(player: Player, everyone: List<Player, 4>) -> Int {
+    let mut damage: Int = 0;
+    for other in everyone {
+        if (other.id != player.id && other.health > 0) && same_square(other, player) {
+            mut damage with damage + 25;
+        }
+    }
+    damage
+}
+
+fn resolve_hits(player: Player, everyone: List<Player, 4>) -> Player {
+    let damage: Int = damage_taken(player, everyone);
+    let health: Int = if player.health > damage { player.health - damage } else { 0 };
+    Player { id: player.id, x: player.x, y: player.y, dx: player.dx, dy: player.dy, health: health }
+}
+
+fn tick(players: List<Player, 4>) -> List<Player, 4> {
+    let moved: List<Player, 4> = [for player in players => step(player)];
+    [for player in moved => resolve_hits(player, moved)]
+}
+
+fn checksum(players: List<Player, 4>) -> Int {
+    let mut sum: Int = 0;
+    for player in players {
+        mut sum with ((sum * 31 + player.health) + player.x * 7) + player.y;
+    }
+    sum
+}
+
+# page: /Game.ckh
+mod Game
+
+// One player on the grid: where it stands, the step it takes on each tick and its health, 0 when it is out.
+record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
+
+// Each live player takes its step, then every live player standing on a square with other live players loses 25
+// health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int raises.
+fn tick(players: List<Player, 4>) -> List<Player, 4>
+
+// A number that tells two states apart: it folds each player's health, position and place in the list into one Int.
+fn checksum(players: List<Player, 4>) -> Int
+
+# page: /Main.ck
+mod Main
+
+// Players 0, 1 and 2 meet on the square (2, 0) at the second tick, and each takes 25 damage from each of the other two.
+// Player 3 walks the diagonal alone. The state after 5 ticks has the checksum 2575581.
+fn main() -> Int {
+    let mut players: List<Player, 4> = [
+        Player { id: 0, x: 0, y: 0, dx: 1, dy: 0, health: 100 },
+        Player { id: 1, x: 4, y: 0, dx: -1, dy: 0, health: 100 },
+        Player { id: 2, x: 2, y: 2, dx: 0, dy: -1, health: 100 },
+        Player { id: 3, x: 9, y: 9, dx: -1, dy: -1, health: 100 }
+    ];
+    for round in 5 {
+        mut players with Game::tick(players);
+    }
+    Game::checksum(players)
+}
+
+# warnings
+E0795: 7, 36
+E0795: 7, 61
+E0795: 27, 51
+E0795: 39, 22
+E0795: 39, 23
+E0795: 39, 24
+E0795: 39, 24
+E0795: 39, 52
+
+# expected:
+// Players 0 and 1 start at (0, 0) and (4, 0) stepping toward each other along row 0, and player 2 at (2, 2) steps up the
+// column 2 toward it: after two ticks all three stand on (2, 0), (0 + 2, 0), (4 - 2, 0) and (2, 2 - 2). Each takes 25
+// from each of the other two live players on its square: 100 - 50 = 50. The next tick moves them on, to (3, 0), (1, 0)
+// and (2, -1), so no square is shared again. Player 3 goes (9, 9) to (4, 4) in 5 ticks alone. After 5 ticks the
+// players stand at (5, 0), (-1, 0), (2, -3) and (4, 4) with health 50, 50, 50 and 100.
+// The checksum folds sum = sum * 31 + health + x * 7 + y over the players in turn:
+//   player 0: 0 * 31 + 50 + 35 + 0 = 85
+//   player 1: 85 * 31 + 50 - 7 + 0 = 2678
+//   player 2: 2678 * 31 + 50 + 14 - 3 = 83079
+//   player 3: 83079 * 31 + 100 + 28 + 4 = 2575581
+// Every sum and product on a player's field or an unbounded sum warns: a Player holds Ints, any i64, so `x + dx`,
+// `y + dy`, `health - damage` and each step of the checksum may pass the i64. The checksum's five operations all start
+// in line 39, the outer one at its opening parenthesis, @22, and each inner one at its own first operand. The damage
+// count, `damage + 25`, adds at most 25 for each of the four players, and the loop proves it fits.
+//
+// A Player holds six Ints, 48 bytes, aligned to 8. A List<Player, 4> holds its 4 bits in 1 byte, then four slots of
+// stride 48 from @8: 8 + 4 * 48 = 200.
+check clean
+returns: 2575581
+memory Player    size 48  align 8   id Int @0, x Int @8, y Int @16, dx Int @24, dy Int @32, health Int @40
+memory main.players: List<Player, 4>  size 200  align 8   bits @0 (1), items @8, stride 48
+// The frame at main's return: slot k starts at @8 + 48 * k, its fields at +0 id, +8 x, +16 y, +24 dx, +32 dy, +40 health.
+frame fn main at return: players List<Player, 4> @0 (200) = bits @0 1111, i64 @8 0, i64 @16 5, i64 @24 0, i64 @32 1, i64 @40 0, i64 @48 50, i64 @56 1, i64 @64 -1, i64 @72 0, i64 @80 -1, i64 @88 0, i64 @96 50, i64 @104 2, i64 @112 2, i64 @120 -3, i64 @128 0, i64 @136 -1, i64 @144 50, i64 @152 3, i64 @160 4, i64 @168 4, i64 @176 -1, i64 @184 -1, i64 @192 100

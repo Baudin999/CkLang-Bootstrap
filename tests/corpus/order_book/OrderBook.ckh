@@ -1,0 +1,18 @@
+mod OrderBook
+
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units.
+record Order { id: Int, price: Int, qty: Int }
+
+// The resting orders of each side and the volume traded so far.
+record Book { bids: List<Order, 8>, asks: List<Order, 8>, filled: Int }
+
+// A book with nothing in it.
+fn empty() -> Book
+
+// A buyer meets the lowest asks at or under its price, earliest first, each trade at the resting order's price. What
+// it does not buy rests as a bid. A ninth resting order on one side raises.
+fn submit_buy(book: Book, order: Order) -> Book
+
+// A seller meets the highest bids at or over its price, earliest first, each trade at the resting order's price. What
+// it does not sell rests as an ask. A ninth resting order on one side raises.
+fn submit_sell(book: Book, order: Order) -> Book
