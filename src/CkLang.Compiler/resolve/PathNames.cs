@@ -59,7 +59,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         return _modules.Module(owner.Name.Text);
     }
 
-    /// <summary>Whether <paramref name="owner"/>, the first name of a path, names a data type, which has variants.</summary>
+    /// <summary>Whether <paramref name="owner"/>, the first name of a path, names a data type with variants.</summary>
     private bool NamesData(HirPathSegment owner) => Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any();
 
     /// <summary>The variant a pattern names through its data type, `Shape::Circle { r }`.</summary>
