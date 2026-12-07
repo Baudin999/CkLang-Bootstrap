@@ -21,10 +21,28 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
 
     private Declarations Declarations => state.Declarations;
 
-    /// <summary>`Color::Red` read as a value; a path through no type is not delivered as a value.</summary>
-    public void Value(HirPath path, Scope scope) => Variant(path.Segments, path.Span, scope, owner => state.Refusals.Refuse(path.Span,
-        $"`{Text(path.Span)}` is a path, which is not delivered in programs yet",
-        "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far."));
+    /// <summary>
+    /// `Physics::mu` read as a value is the constant its module declares; `Color::Red` is the variant its data type
+    /// declares; a path through no type is not delivered as a value.
+    /// </summary>
+    public void Value(HirPath path, Scope scope)
+    {
+        if (path.Segments is [{ Arguments: null } owner, { Arguments: null } member] && ModuleOf(owner) is { } module)
+        {
+            Write(owner, module, scope);
+            Write(member, (Symbol?)_modules.Constant(module.Name, member.Name.Text) ?? state.Refusals.Refuse(member.Span, member.Name,
+                $"the module `{module.Name}` declares no constant `{member.Name.Text}`", "Read a constant the module declares.", ErrorCodes.NoConstant), scope);
+            return;
+        }
+
+        Variant(path.Segments, path.Span, scope, owner => state.Refusals.Refuse(path.Span,
+            $"`{Text(path.Span)}` is a path, which is not delivered in programs yet",
+            "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far."));
+    }
+
+    /// <summary>The module <paramref name="owner"/> names as the first name of a value's path, when no data type bears that name.</summary>
+    private ModuleSymbol? ModuleOf(HirPathSegment owner) =>
+        Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any() ? null : _modules.Module(owner.Name.Text);
 
     /// <summary>The variant a pattern names through its data type, `Shape::Circle { r }`.</summary>
     public Symbol Pattern(IReadOnlyList<HirPathSegment> path, HirSpan pattern, Scope scope) =>

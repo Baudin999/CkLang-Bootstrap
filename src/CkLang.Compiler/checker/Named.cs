@@ -44,7 +44,11 @@ public static class Named
     public static Symbol? Fixed(Symbol? symbol) => symbol is ParameterSymbol or BindingSymbol || Let(symbol) is { Mut: null } ? symbol : null;
 
     /// <summary>The value a `let` without `mut` holds at every read of a name of <paramref name="symbol"/>, or null.</summary>
-    public static HirExpression? Held(Symbol? symbol) => Let(symbol) is { Mut: null } let ? let.Binding.Value : null;
+    public static HirExpression? Held(Symbol? symbol) =>
+        Let(symbol) is { Mut: null } let ? let.Binding.Value : (symbol as ConstSymbol)?.Const.Value;
+
+    /// <summary>The constant <paramref name="path"/>, `Module::name`, reads, or null for any other path.</summary>
+    public static HirConst? Constant(HirPath path) => (path.Segments[^1].Symbol.Value as ConstSymbol)?.Const;
 
     /// <summary>The node that declares the local <paramref name="symbol"/> refers to, which holds its type, or null for any other symbol.</summary>
     public static HirNode? Local(Symbol? symbol) =>

@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_is_read_through_its_module_path_runs";
+const deps: List<String> = [];
+
+# page: /Physics.ck
+mod Physics
+
+const mu: Int = 40;
+
+# page: /Main.ck
+mod Main
+
+const extra: Int = Physics::mu + 2;
+
+fn main() -> Int = ((Physics::mu + extra) - Main::extra) + 2
+
+# expected:
+// `Module::name` reads a constant of another module, or of the module itself. extra is 42 and Physics::mu is 40:
+// ((40 + 42) - 42) + 2 is 42.
+check clean
+returns: 42

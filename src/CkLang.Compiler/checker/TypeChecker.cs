@@ -125,9 +125,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
     }
 
-    /// <summary>A constant's value is of its type, and calls nothing.</summary>
+    /// <summary>A constant's value is of its type, calls nothing, and never reads the constant itself.</summary>
     public void Const(HirConst constant)
     {
+        ConstantReads.Require(constant, Phase, _sink);
         var type = _resolver.Resolve(constant.Type);
         Expect(constant.Value, type);
         Write(constant.Stored, type);
@@ -440,7 +441,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var symbol = Refuse.Resolved(name.Symbol.Value);
         if (symbol is OpenVariantSymbol open)
         {
-            symbol = open.Scoped ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
+            symbol = open.Scoped ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
+        }
+
+        if (symbol is ConstSymbol constant)
+        {
+            return Typed(name, Refuse.Usable(_program.Read(constant.Const.Stored)));
         }
 
         if (symbol is FunctionSymbol)
@@ -455,7 +461,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Refuse.At(_sink, name.Span, "`_` binds a value no code reads", "Bind the value to a name, as in `| n =>`, to read it.");
         }
 
-        var local = Named.Local(symbol) ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
+        var local = Named.Local(symbol) ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
         return Typed(name, Narrowed(Side(symbol, Refuse.Usable(_program.StoredOf(local)))));
     }
 
@@ -669,11 +675,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// A path whose last name is a type was meant as a coercion, as in `x::u8`. Any other names a variant, as in
-    /// `Color::Red`.
+    /// A path whose last name is a type was meant as a coercion, as in `x::u8`. `Physics::mu` reads a constant of a
+    /// module. Any other names a variant, as in `Color::Red`.
     /// </summary>
     public CkType VisitPath(HirPath path)
     {
+        if (Named.Constant(path) is { } constant)
+        {
+            return Typed(path, Refuse.Usable(_program.Read(constant.Stored)));
+        }
+
         if (path.Segments is [.., var owner, { Arguments: null } last] && DeclaresType(last.Name.Text))
         {
             var converted = new HirSpan(path.Span.File, TextSpan.Cover(path.Span.Span, owner.Span.Span), false);
@@ -1510,7 +1521,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var symbol = Refuse.Resolved(callee.Symbol.Value);
         if (symbol is OpenVariantSymbol open)
         {
-            symbol = open.Scoped ?? throw Refuse.At(_sink, callee, $"`{callee.Name.Text}` is not bound here", "Bind it with `let` before this use.");
+            symbol = open.Scoped ?? throw Refuse.At(_sink, callee, $"`{callee.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
         }
 
         var function = Named.Function(symbol)

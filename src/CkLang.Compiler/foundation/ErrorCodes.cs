@@ -414,4 +414,22 @@ public static class ErrorCodes
     /// floor type and none of what E0850 refuses, as the union `Int or Bool` in `where T is i32 or (Int or Bool)`.
     /// </summary>
     public const string GuardMemberNotFloor = "E0851";
+
+    /// <summary>
+    /// tests/cktest/an_unbound_name_refuses.cktest: a name a function reads that no `let`, parameter, function or
+    /// constant of its module binds.
+    /// </summary>
+    public const string UnboundName = "E0852";
+
+    /// <summary>
+    /// tests/cktest/a_constant_that_reads_itself_refuses.cktest: a constant whose value reads itself, directly or
+    /// through other constants, so it has no value.
+    /// </summary>
+    public const string ConstantCycle = "E0853";
+
+    /// <summary>
+    /// tests/cktest/a_module_path_that_names_no_constant_refuses.cktest: a path `Module::name` read as a value where
+    /// the module declares no constant `name`.
+    /// </summary>
+    public const string NoConstant = "E0854";
 }

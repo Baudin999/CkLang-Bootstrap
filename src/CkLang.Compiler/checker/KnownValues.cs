@@ -236,7 +236,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>A coercion keeps the integer it converts; a coercion into a float makes no integer, so its value is not known.</summary>
     public Int128? VisitCoercion(HirCoercion coercion) => coercion.Type.Read(phase) is FloatType ? null : coercion.Value.Accept(this);
 
-    public Int128? VisitPath(HirPath path) => null;
+    public Int128? VisitPath(HirPath path) => Named.Constant(path)?.Value.Accept(this);
 
     /// <summary>
     /// `xs.len()` is the slots of xs, known whenever its type is a list whose capacity is known and reading xs does no

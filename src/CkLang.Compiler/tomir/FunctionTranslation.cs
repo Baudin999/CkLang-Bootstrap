@@ -276,9 +276,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(ConcreteBool.Truth(literal.Value), _state.Bool));
 
-    /// <summary>A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies.</summary>
+    /// <summary>
+    /// A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies; a
+    /// constant is its value, translated where it is read.
+    /// </summary>
     public Translated VisitName(HirName name)
     {
+        if (name.Symbol.Value is ConstSymbol constant)
+        {
+            return constant.Const.Value.Accept(this);
+        }
+
         var type = _state.TypeOf(name);
         if (_state.Built(name) is not null || !type.Scalar)
         {
@@ -365,7 +373,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
-    public Translated VisitPath(HirPath path) => throw Stored(path);
+    /// <summary>`Module::name` is the value of the constant it names; any other path is stored.</summary>
+    public Translated VisitPath(HirPath path) => Named.Constant(path) is { } constant ? constant.Value.Accept(this) : throw Stored(path);
 
     /// <summary>
     /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and

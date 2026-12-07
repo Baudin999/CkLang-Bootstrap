@@ -1,15 +1,17 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 
 namespace CkLang.Compiler.Resolve;
 
 /// <summary>
-/// The modules of one side of a compile, the stdlib's or the project's, by name, each with its functions by name. A
+/// The modules of one side of a compile, the stdlib's or the project's, by name, each with its functions and constants
+/// by name. A
 /// path in a stdlib unit names a stdlib module, and a path in a project file a project module.
 /// </summary>
 public sealed class ModuleTable
 {
-    private readonly Dictionary<string, (ModuleSymbol Module, Dictionary<string, FunctionSymbol> Functions)> _modules =
+    private readonly Dictionary<string, (ModuleSymbol Module, Dictionary<string, FunctionSymbol> Functions, Dictionary<string, ConstSymbol> Constants)> _modules =
         new(StringComparer.Ordinal);
 
     /// <summary>
@@ -23,6 +25,7 @@ public sealed class ModuleTable
         {
             var module = new ModuleSymbol(named.Key, [.. named]);
             var functions = new Dictionary<string, FunctionSymbol>(StringComparer.Ordinal);
+            var constants = new Dictionary<string, ConstSymbol>(StringComparer.Ordinal);
             foreach (var file in named)
             {
                 file.Module.Declares.Write(phase, module);
@@ -39,7 +42,18 @@ public sealed class ModuleTable
                 }
             }
 
-            _modules[named.Key] = (module, functions);
+            foreach (var constant in named.SelectMany(file => file.Items).OfType<HirConst>())
+            {
+                var symbol = new ConstSymbol(constant);
+                constant.Declares.Write(phase, symbol);
+                if (functions.ContainsKey(constant.Name.Text) || !constants.TryAdd(constant.Name.Text, symbol))
+                {
+                    refusals?.Refuse(constant.Span, constant.Name, $"the name `{constant.Name.Text}` is declared twice in `{named.Key}`",
+                        "Give each function and constant of a module its own name.", ErrorCodes.DuplicateBinding);
+                }
+            }
+
+            _modules[named.Key] = (module, functions, constants);
         }
     }
 
@@ -49,6 +63,13 @@ public sealed class ModuleTable
     public FunctionSymbol? Function(string module, string name) =>
         _modules.TryGetValue(module, out var entry) ? entry.Functions.GetValueOrDefault(name) : null;
 
+    /// <summary>The constant <paramref name="name"/> the module <paramref name="module"/> declares, or null.</summary>
+    public ConstSymbol? Constant(string module, string name) =>
+        _modules.TryGetValue(module, out var entry) ? entry.Constants.GetValueOrDefault(name) : null;
+
     /// <summary>The functions of <paramref name="module"/>, the outermost scope of each of its files.</summary>
     public IEnumerable<FunctionSymbol> Functions(string module) => _modules[module].Functions.Values;
+
+    /// <summary>The constants of <paramref name="module"/>, which share that outermost scope with its functions.</summary>
+    public IEnumerable<ConstSymbol> Constants(string module) => _modules[module].Constants.Values;
 }

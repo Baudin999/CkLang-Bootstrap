@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Resolve;
 
 /// <summary>
 /// Resolves the names of every item of one file: the types and traits its declarations write, the type parameters
-/// they declare, and through <see cref="BodyNames"/> every body. The functions of the file's module are its outermost
+/// they declare, and through <see cref="BodyNames"/> every body. The functions and constants of the file's module are its outermost
 /// scope, so a call may name one declared later or in another file of the module. A function's type parameters are in
 /// scope in its signature and body, an impl's in each of its methods, a trait's in each method it declares.
 /// </summary>
@@ -45,6 +45,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             scope.Bind(function.Function.Name.Text, function);
         }
 
+        foreach (var constant in modules.Constants(module.Name.Text))
+        {
+            scope.Bind(constant.Const.Name.Text, constant);
+        }
+
         var items = new ItemNames(state, file.Side, scope);
         foreach (var item in file.Items)
         {
@@ -79,7 +84,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     public bool VisitConst(HirConst constant)
     {
-        var symbol = _state.Write(constant.Declares, new ConstSymbol(constant));
+        var symbol = _state.Read(constant.Declares);
         _types.Value(constant.Type, _file);
         _bodies.Expression(constant.Value, _file, symbol);
         return true;

@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_reads_a_constant_declared_after_it_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const scaled: Int = base * 3;
+const base: Int = 7;
+const half: f64 = 0.5;
+
+fn main() -> Int {
+   let width: f64 = half * 8.0;
+   if width == 4.0 { scaled + 1 } else { 0 }
+}
+
+# expected:
+// A constant reads a constant its module declares later, and a float constant is read like an integer one:
+// scaled is 7 * 3, half * 8.0 is 4.0, so main answers 22.
+check clean
+returns: 22

@@ -18,4 +18,4 @@ fn main() -> Int {
 # expected:
 // A variant at `Option<T>` does not wait for small to pin T: it is typed by
 // itself, as before, and a bare variant needs its data type.
-check Main.ck:7:22: error: `Some` is not bound here
+check Main.ck:7:22: error[E0852]: `Some` is not bound here

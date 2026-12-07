@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_that_reads_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const ping: Int = pong + 1;
+const pong: Int = ping + 1;
+
+fn main() -> Int = ping
+
+# refusals
+E0853: 3, 19
+E0853: 4, 19
+
+# expected:
+check the constant `ping` reads itself, so it has no value

@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_function_reads_a_module_constant_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const four: Int = 4;
+
+fn main() -> Int = four + 1
+
+# expected:
+// A constant of the module is read by its name in a function of it. `four + 1` is 5, and the proofs read four as 4,
+// so the sum is shown to fit Int and warns nothing.
+check clean
+returns: 5

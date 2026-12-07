@@ -268,7 +268,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
         var variants = Declarations.Variants(text);
         return _state.Write(name.Symbol, variants.Count > 0 ? new OpenVariantSymbol(variants, scoped)
-            : scoped ?? _state.Refusals.Refuse(name.Span, name.Name, $"`{text}` is not bound here", "Bind it with `let` before this use."));
+            : scoped ?? _state.Refusals.Refuse(name.Span, name.Name, $"`{text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName));
     }
 
     /// <summary>
