@@ -117,9 +117,11 @@ own '\bnew\s+\w+Expression\s*\(|\b\w+Expression\??\s+\w+\s*\([^)]*\)\s*=>\s*new\
 
 # `a::b` was once one node that the checker split into a path or a coercion by
 # name resolution, and a second reader of `::` sat in TypeParser. The lexer
-# decides once: `::<` is one token that opens a coercion, and `::` a path's.
-own '\b(PathSeparator|CoercionOpen)\b|\bnew\s+PathSegment\b' 'lexer/ parser/ExpressionParser.cs' \
-    "reading \`::\` as a path or a coercion, which ExpressionParser alone does"
+# decides once: `::<` is one token that opens a coercion, and `::` a path's. A
+# path is a path whether it names a value, an effect or a type, so PathReader
+# reads every `::` and the readers of expressions and of types ask it.
+own '\b(PathSeparator|CoercionOpen)\b|\bnew\s+PathSegment\b' 'lexer/ parser/PathReader.cs' \
+    "reading \`::\` as a path or a coercion, which PathReader alone does"
 
 # The comma loop was written out at eight places. TokenCursor.Separated is the
 # one reader of a comma-separated list.

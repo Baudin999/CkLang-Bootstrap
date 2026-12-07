@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_module_and_a_data_type_of_one_name_refuses";
+const deps: List<String> = [];
+
+# page: /Shape.ck
+mod Shape
+
+fn area() -> Int = 0
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+   | Circle { r: Int }
+   | Square { s: Int }
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0304: 3, 6
+
+# expected:
+// `Shape::area` would name a function of the module and `Shape::Circle` a variant of the data type: the name, the
+// first of a path, would mean two things. A name means one thing in the whole program, so the data type is refused.
+check `Shape` names a module and a data type, so `Shape::…` would read two ways

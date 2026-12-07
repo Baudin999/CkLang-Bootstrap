@@ -9,11 +9,10 @@ namespace CkLang.Compiler.Parser;
 /// Reads types: a name, or a module and a name, `Todo::Task`, and its `&lt;…&gt;` arguments, each a type or an integer
 /// size, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of these joined by `or`,
 /// `Int or NoPath`; the parameters that are names with their types; and the guards of a `where`, which a function's
-/// signature and a match arm both write. The `::` that qualifies a type is read by <c>qualify</c>, the path reader of <see cref="ExpressionParser"/>,
-/// which is the one reader of `::`. A guard joins its own types with `or`, so each type it names is one side, never a
-/// union.
+/// signature and a match arm both write. The `::` that qualifies a type is read by the <see cref="PathReader"/>, the one
+/// reader of `::`. A guard joins its own types with `or`, so each type it names is one side, never a union.
 /// </summary>
-public sealed class TypeParser(TokenCursor cursor, Func<(Token Separator, Token Name)?> qualify)
+public sealed class TypeParser(TokenCursor cursor, PathReader paths)
 {
     /// <summary>A type wherever one is written: one side, or a union of sides joined by `or`.</summary>
     public TypeRef ParseType()
@@ -47,7 +46,7 @@ public sealed class TypeParser(TokenCursor cursor, Func<(Token Separator, Token 
             return new NamedTypeRef(cursor.File, name, null, ParseFnType());
         }
 
-        if (qualify() is var (separator, member))
+        if (paths.QualifiedTypeName() is var (separator, member))
         {
             return new NamedTypeRef(cursor.File, member, ParseArgumentsIfAny(), null, name, separator);
         }

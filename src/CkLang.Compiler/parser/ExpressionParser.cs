@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Parser;
 /// or one write, ends at the `|` of the next arm. `target = value` reads as a write wherever a statement may stand; the
 /// checker holds it to an imperative region.
 /// </summary>
-public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators)
+public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathReader paths, OperatorTable operators)
 {
     /// <summary>`{` and then `field:` after a name or a path is a record literal; anything else is not.</summary>
     private const int FieldColonAhead = 2;
@@ -140,7 +140,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new CallExpression(File, expression, cursor.Take(), ParseElements(CloseParen), cursor.Expect(CloseParen));
         }
 
-        return cursor.Current.Is(CoercionOpen) ? ParseCoercion(expression) : null;
+        return paths.AtCoercion ? ParseCoercion(expression) : null;
     }
 
     private CoercionExpression ParseCoercion(Expression value) =>
@@ -378,21 +378,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// </summary>
     public IReadOnlyList<EffectSegment> ParseEffectName()
     {
-        List<EffectSegment> segments = [new(File, null, EffectSegmentName())];
-        while (cursor.Current.Is(PathSeparator))
-        {
-            segments.Add(new(File, cursor.Take(), EffectSegmentName()));
-        }
-
-        return segments;
+        return paths.Effect(EffectSegmentName);
     }
-
-    /// <summary>
-    /// The `::` and the name that follow a module in a type written through it, `Todo::Task`, or null when no `::`
-    /// follows. `::&lt;` is its own token, so a coercion never reads here.
-    /// </summary>
-    public (Token Separator, Token Name)? TypeNameIn() =>
-        cursor.TakeIf(PathSeparator) is { } separator ? (separator, cursor.ExpectName(Expectations.TypeName)) : null;
 
     /// <summary>One name of an effect a row names, which takes no type arguments.</summary>
     private Token EffectSegmentName()
@@ -412,16 +399,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>. A path
     /// that names <paramref name="cases"/>, after `is` or in a pattern, names a type, as `List&lt;i64, 8&gt;`, too.
     /// </summary>
-    private List<PathSegment> ParseSegments(string first, bool cases = false)
-    {
-        List<PathSegment> segments = [new(File, null, cursor.ExpectName(first), ParseSegmentArguments(cases))];
-        while (cursor.Current.Is(PathSeparator))
-        {
-            segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments(cases)));
-        }
-
-        return segments;
-    }
+    private List<PathSegment> ParseSegments(string first, bool cases = false) =>
+        paths.Segments(first, () => ParseSegmentArguments(cases));
 
     /// <summary>
     /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::`, `::&lt;`, `(` or a record literal's
@@ -438,7 +417,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private bool ContinuesPath(int at)
     {
         var next = cursor.PeekClosing(at);
-        return next.Is(PathSeparator) || next.Is(CoercionOpen) || next.Is(OpenParen) || StartsRecordLiteral(at);
+        return PathReader.Continues(next) || next.Is(OpenParen) || StartsRecordLiteral(at);
     }
 
     /// <summary>
@@ -464,12 +443,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return null;
         }
 
-        if (cursor.PeekClosing(at + 1).Is(PathSeparator) && TokenCursor.IsName(cursor.PeekClosing(at + 2)))
-        {
-            at += 2;
-        }
-
-        return cursor.PeekClosing(at + 1).Is(Less) ? ArgumentsEnd(at + 1) : at + 1;
+        var name = paths.NameEnd(at);
+        return cursor.PeekClosing(name + 1).Is(Less) ? ArgumentsEnd(name + 1) : name + 1;
     }
 
     private ParenExpression ParseParen() => new(File, cursor.Take(), Parse(), cursor.Expect(CloseParen));

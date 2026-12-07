@@ -261,6 +261,17 @@ public sealed class Declarations : IHirItemVisitor<bool>
             }
         }
 
+        foreach (var file in program.Stdlib.Concat(program.Files))
+        {
+            var modules = Modules(file.Side);
+            foreach (var union in file.Items.OfType<HirData>().Where(union => modules.Module(union.Head.Name.Text) is not null))
+            {
+                _refusals.Refuse(union.Span, union.Head.Name,
+                    $"`{union.Head.Name.Text}` names a module and a data type, so `{union.Head.Name.Text}::…` would read two ways",
+                    "Give the module or the data type its own name.", ErrorCodes.Duplicate);
+            }
+        }
+
         foreach (var union in data)
         {
             foreach (var variant in union.Variants.Where((variant, index) => union.Variants.Take(index).Any(earlier => earlier.Head.Name.Text == variant.Head.Name.Text)))
