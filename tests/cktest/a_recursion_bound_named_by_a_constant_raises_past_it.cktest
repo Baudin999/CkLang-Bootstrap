@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_recursion_bound_named_by_a_constant_raises_past_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const levels: Int = 10;
+
+fn rec<levels> fib_acc(remaining: Int, a: Int, b: Int) -> Int =
+   if remaining == 0 { a } else { fib_acc(remaining - 1, b, a + b) }
+
+fn main() -> Int = fib_acc(10, 0, 1)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 6, 43
+E0795: 6, 61
+
+# expected:
+// The constant bounds the recursion as the literal 10 does in recursion_in_place_past_its_bound_raises:
+// fib_acc(10, 0, 1) needs 11 levels and `levels` allows 10, so the round at remaining 1 raises the exceeded bound, and
+// an untrapped raise exits 101. The frames, the stack and the bytes the run touches are that test's: the bound is
+// the same number, however it is written.
+check clean
+memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, raise 23
+crashes: 101
+touches: 120 B

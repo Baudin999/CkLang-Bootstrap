@@ -9,7 +9,7 @@ mod Main
 
 const LIMIT: Int = 4;
 
-fn rec<LIMIT> countdown(n: Int) -> Int = if n == 0 { 0 } else { countdown(n - 1) }
+fn rec<"four"> countdown(n: Int) -> Int = if n == 0 { 0 } else { countdown(n - 1) }
 
 fn main() -> Int = countdown(3)
 
@@ -17,6 +17,6 @@ fn main() -> Int = countdown(3)
 error: 5, 8
 
 # expected:
-// `rec` is a keyword: after `fn` it opens the bound, whose N is an integer literal, as a `while<N>`'s is. A name there
-// is refused where it stands.
-check expected an integer bound, found `LIMIT`
+// `rec` is a keyword: after `fn` it opens the bound, whose N is an integer literal or a constant's name, as a
+// `while<N>`'s is. A string there is refused where it stands.
+check expected a bound: a number, or a constant as `steps` or `Life::steps`, found `"four"`

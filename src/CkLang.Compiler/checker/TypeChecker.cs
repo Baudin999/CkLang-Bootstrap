@@ -28,8 +28,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
     private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
-    private const string WhileBoundHelp =
-        "Write the most iterations this loop may take, a number from 1 up, or a constant of an integer type that holds it, as `steps` of `const steps: Int = 16;`.";
 
     private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
 
@@ -171,7 +169,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (fn.Rec is { } rec)
         {
-            Write(fn.Levels, Levels(fn, rec));
+            Write(fn.Levels, Most(rec, "recursion", $"levels `{fn.Name.Text}` recurses"));
         }
 
         var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
@@ -198,13 +196,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _scopes.Pop();
         EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _inPlace, _sink);
     }
-
-    /// <summary>The N of `rec&lt;N&gt;` on <paramref name="fn"/>, a positive Int: a function runs one level at least.</summary>
-    private Int128 Levels(HirFn fn, Token rec) =>
-        IntegerLiterals.TryRead(rec, out var levels) && levels > 0 && _program.Int.Holds(levels)
-            ? levels
-            : throw Refuse.At(_sink, fn.Span, rec, $"the recursion bound `{rec.Text}` is not a positive Int",
-                $"Write the most levels `{fn.Name.Text}` recurses, a number from 1 up.", ErrorCodes.RecursionBound);
 
     private void CheckStatements(IEnumerable<HirStatement> statements)
     {
@@ -427,7 +418,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (loop.Head is HirWhile head)
         {
-            Write(head.Most, Most(head.Bound));
+            Write(head.Most, Most(head.Bound, "iteration", "iterations this loop may take"));
             RequireTruth(head.Condition);
             Valueless(loop.Body);
             return true;
@@ -446,41 +437,52 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The most passes a `while` takes, its <paramref name="bound"/>: an integer literal, an `Int`, or a read of a
-    /// constant of an integer type, whose value is known when the program is built. It is a positive `Int`.
+    /// The most passes of a `while` or levels of a `rec`, its <paramref name="bound"/>: an integer literal, an `Int`, or
+    /// a read of a constant of an integer type, whose value is known when the program is built. It is a positive `Int`,
+    /// since a loop takes one pass and a function runs one level at least. <paramref name="kind"/> names the bound in a
+    /// refusal, as `iteration`, and <paramref name="most"/> what it counts, as `iterations this loop may take`.
     /// </summary>
-    private Int128 Most(HirExpression bound)
+    private Int128 Most(HirExpression bound, string kind, string most)
     {
+        var help = $"Write the most {most}, a number from 1 up, or a constant of an integer type that holds it, as `steps` of `const steps: Int = 16;`.";
         if (bound is HirInteger)
         {
             Expect(bound, _program.Int);
         }
         else
         {
-            RequireIntegerConstant(bound);
+            RequireIntegerConstant(bound, kind, help);
         }
 
-        if (bound.Accept(_program.Known) is not { } most)
+        if (bound.Accept(_program.Known) is not { } value)
         {
-            throw Refuse.At(_sink, bound, $"the iteration bound `{Spans.Text(bound)}` is not known when the program is built",
-                WhileBoundHelp, ErrorCodes.SizeNotConstant);
+            throw Refuse.At(_sink, bound, $"the {kind} bound `{Spans.Text(bound)}` is not known when the program is built",
+                help, ErrorCodes.SizeNotConstant);
         }
 
-        if (most <= 0 || !_program.Int.Holds(most))
+        if (value <= 0 || !_program.Int.Holds(value))
         {
-            throw Refuse.At(_sink, bound, $"the iteration bound `{Spans.Text(bound)}`, {most}, is not a positive Int",
-                WhileBoundHelp, ErrorCodes.BoundNotPositive);
+            throw Refuse.At(_sink, bound, $"the {kind} bound `{Spans.Text(bound)}`, {value}, is not a positive Int",
+                help, ErrorCodes.BoundNotPositive);
         }
 
-        return most;
+        return value;
     }
 
-    /// <summary>Refuses <paramref name="bound"/>, a `while` bound that is no literal, unless it reads a constant of an integer type.</summary>
-    private void RequireIntegerConstant(HirExpression bound)
+    /// <summary>
+    /// Refuses <paramref name="bound"/>, a bound that is no literal, unless it reads a constant of an integer type. A name
+    /// the resolver refused is reported once already.
+    /// </summary>
+    private void RequireIntegerConstant(HirExpression bound, string kind, string help)
     {
+        if (Named.Unresolved(bound))
+        {
+            throw new ReportedRefusal();
+        }
+
         if (Named.Constant(bound) is not { } constant)
         {
-            throw Refuse.At(_sink, bound, $"the iteration bound `{Spans.Text(bound)}` is no number and no constant", WhileBoundHelp,
+            throw Refuse.At(_sink, bound, $"the {kind} bound `{Spans.Text(bound)}` is no number and no constant", help,
                 ErrorCodes.SizeNotConstant);
         }
 
@@ -488,8 +490,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (type is not IntegerType)
         {
             throw Refuse.At(_sink, bound,
-                $"the iteration bound `{Spans.Text(bound)}` names the constant `{constant.Name.Text}`, a `{type}`, and a bound is an integer",
-                WhileBoundHelp, ErrorCodes.SizeNotConstant);
+                $"the {kind} bound `{Spans.Text(bound)}` names the constant `{constant.Name.Text}`, a `{type}`, and a bound is an integer",
+                help, ErrorCodes.SizeNotConstant);
         }
     }
 

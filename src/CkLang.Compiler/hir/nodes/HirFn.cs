@@ -9,15 +9,15 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// body, or none for a Floor leaf or a method a trait declares. A test is a root entry of a run of its own, as `main`
 /// is of the program: no call reaches it.
 /// </summary>
-public sealed class HirFn(HirSpan span, bool test, Token name, Token? rec, HirSignature signature, HirBlock? body) : HirItem(span)
+public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? rec, HirSignature signature, HirBlock? body) : HirItem(span)
 {
     /// <summary>Whether it is written `test fn`, a test `ckc test` runs.</summary>
     public bool Test { get; } = test;
 
     public Token Name { get; } = name;
 
-    /// <summary>The written N of `rec&lt;N&gt;`, or null for a function that declares no recursion.</summary>
-    public Token? Rec { get; } = rec;
+    /// <summary>The N of `rec&lt;N&gt;`, a literal or a constant's name, or null for a function that declares no recursion.</summary>
+    public HirExpression? Rec { get; } = rec;
 
     /// <summary>The most levels it recurses, read once from <see cref="Rec"/>, or null without one. The checker writes it.</summary>
     public Slot<Int128?> Levels { get; } = new(HirPass.Check, empty: null);
@@ -41,7 +41,7 @@ public sealed class HirFn(HirSpan span, bool test, Token name, Token? rec, HirSi
     /// <summary>What owns the type parameters it takes: itself, and the impl of a method of an impl, whose type parameters it takes first.</summary>
     public IReadOnlyList<HirNode> TypeOwners => Declares.Value is ImplMethodSymbol { Impl: var impl } ? [this, impl] : [this];
 
-    protected override IEnumerable<HirNode?> Parts() => [Signature, Body];
+    protected override IEnumerable<HirNode?> Parts() => [Rec, Signature, Body];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 

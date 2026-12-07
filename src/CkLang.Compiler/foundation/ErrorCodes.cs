@@ -127,9 +127,6 @@ public static class ErrorCodes
     /// <summary>tests/cktest/recursion_bound_on_a_function_that_does_not_recurse_refuses.cktest: `rec&lt;N&gt;` on a function that lies on no call cycle.</summary>
     public const string UnusedRecursionBound = "E0902";
 
-    /// <summary>tests/cktest/recursion_bound_of_zero_refuses.cktest: a `rec&lt;N&gt;` whose N is no positive Int.</summary>
-    public const string RecursionBound = "E0904";
-
     /// <summary>tests/cktest/recursion_stack_past_the_target_refuses.cktest: a stack past the most bytes x86-64 Linux can ever map for a process.</summary>
     public const string StackPastTheTarget = "E0907";
 
@@ -455,15 +452,16 @@ public static class ErrorCodes
     public const string WriteToConstant = "E0856";
 
     /// <summary>
-    /// tests/cktest/a_size_that_names_no_integer_constant_refuses.cktest: a size of a type or a `while` bound that names
-    /// a constant that is no integer known when the program is built, or a `while` bound that is no literal and no
+    /// tests/cktest/a_size_that_names_no_integer_constant_refuses.cktest: a size of a type or a `while` or `rec` bound
+    /// that names a constant that is no integer known when the program is built, or a bound that is no literal and no
     /// constant. A size of a type that names no type and no constant is E0301, since it may be a misspelled type.
     /// </summary>
     public const string SizeNotConstant = "E0857";
 
     /// <summary>
-    /// tests/cktest/a_while_bound_that_is_no_positive_int_refuses.cktest: a `while` bound, written or named, that is no
-    /// positive `Int`, so the loop could never take a pass.
+    /// tests/cktest/a_while_bound_that_is_no_positive_int_refuses.cktest and recursion_bound_of_zero_refuses.cktest: a
+    /// `while` or `rec` bound, written or named, that is no positive `Int`, so the loop could never take a pass, or the
+    /// function never run a level.
     /// </summary>
-    public const string BoundNotPositive = "E0858";
+    public const string BoundNotPositive = "E0904";
 }

@@ -525,8 +525,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     {
         if (function.Rec is { } rec && !Recurses(function))
         {
-            var bound = $"rec<{rec.Text}>";
-            throw Refuse.At(sink, function.Span, rec,
+            var bound = $"rec<{Spans.Text(rec)}>";
+            throw Refuse.At(sink, rec,
                 $"`{function.Name.Text}` declares `{bound}` but never calls itself, directly or through other functions; a declared bound must match what the function does",
                 $"Drop `{bound}`: a function that does not call itself runs one level.", ErrorCodes.UnusedRecursionBound);
         }

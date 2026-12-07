@@ -93,6 +93,22 @@ public static class Named
         return null;
     }
 
+    /// <summary>Whether <paramref name="expression"/> is a name or a path the resolver refused, which names nothing.</summary>
+    public static bool Unresolved(HirExpression expression)
+    {
+        if (expression is HirName name)
+        {
+            return name.Symbol.Value is UnresolvedSymbol;
+        }
+
+        if (expression is HirPath path)
+        {
+            return path.Segments[^1].Symbol.Value is UnresolvedSymbol;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// The value <paramref name="expression"/>, read in <paramref name="phase"/>, holds at every read: that of a `let`
     /// without `mut` it names, or of the constant it reads; else null.

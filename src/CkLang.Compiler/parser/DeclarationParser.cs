@@ -63,7 +63,7 @@ public sealed class DeclarationParser
                 _cursor.Expect(Arrow), ParseResult()),
             ParseBody());
 
-    /// <summary>`rec&lt;N&gt;` after `fn`, or null when no `rec` follows; N is an integer literal, as a `while&lt;N&gt;`'s is.</summary>
+    /// <summary>`rec&lt;N&gt;` after `fn`, or null when no `rec` follows; N is a bound, as a `while&lt;N&gt;`'s is.</summary>
     private RecursionBound? ParseRecursion()
     {
         if (!_cursor.Current.Is(Rec))
@@ -73,7 +73,7 @@ public sealed class DeclarationParser
 
         var rec = _cursor.Take();
         var open = _cursor.Expect(Less);
-        var bound = _cursor.Current.Kind == TokenKind.Integer ? _cursor.Take() : throw _cursor.Unexpected(Expectations.IntegerBound);
+        var bound = _expressions.ParseBound();
         return new RecursionBound(File, rec, open, bound, _cursor.Expect(Greater));
     }
 

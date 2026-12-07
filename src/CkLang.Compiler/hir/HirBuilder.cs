@@ -159,7 +159,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             Spans.Of(fn),
             fn.Test is not null,
             signature.Name,
-            signature.Rec?.Bound,
+            signature.Rec is { } rec ? Expression(rec.Bound) : null,
             new HirSignature(
                 Spans.Written(fn.File, TextSpan.Cover(first, signature.Returns.Span)),
                 generics: HirTypes.Optional(signature.Generics, TypeParameter),

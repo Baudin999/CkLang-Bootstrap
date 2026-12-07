@@ -16,5 +16,5 @@ E0904: 3, 8
 
 # expected:
 // A call of a function runs its first level, so `rec<0>`, which would allow none, is no bound a function can keep.
-check the recursion bound `0` is not a positive Int
-check --verbose Write the most levels `countdown` recurses, a number from 1 up.
+check the recursion bound `0`, 0, is not a positive Int
+check --verbose Write the most levels `countdown` recurses, a number from 1 up, or a constant of an integer type that holds it, as `steps` of `const steps: Int = 16;`.

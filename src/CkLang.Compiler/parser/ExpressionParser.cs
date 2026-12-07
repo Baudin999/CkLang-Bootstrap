@@ -630,8 +630,22 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         }
 
         var open = cursor.Take();
-        var bound = StartsInteger() ? ParseInteger() : Named(ParseSegments(Expectations.WhileBound));
+        var bound = ParseBound();
         return new WhileStatement(File, keyword, open, bound, cursor.Expect(Greater), Parse(),
             ParseBlock());
+    }
+
+    /// <summary>
+    /// The N of `while&lt;N&gt;` and of `rec&lt;N&gt;`, the most passes or levels: an integer literal, or the name of a
+    /// constant, bare as `steps` or through its module as `Life::steps`.
+    /// </summary>
+    public Expression ParseBound()
+    {
+        if (StartsInteger())
+        {
+            return ParseInteger();
+        }
+
+        return Named(ParseSegments(Expectations.Bound));
     }
 }

@@ -240,6 +240,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var scope = outer.Inner();
         var signature = fn.Signature;
         var function = _state.Read(fn.Declares);
+        if (fn.Rec is { } rec)
+        {
+            _bodies.Expression(rec, outer, function);
+        }
+
         Declare(signature.Generics, fn.Name, scope);
         var body = Signature(signature, scope, signature.Generics?.Parameters ?? [], taken, fn.Name.Text, function);
         Row(signature.Row, fn.Name);

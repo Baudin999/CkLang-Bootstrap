@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_recursion_bound_that_is_no_positive_int_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const zero: Int = 0;
+const flag: Bool = true;
+
+fn rec<zero> none(n: Int) -> Int = if n == 0 { 0 } else { none(n - 1) }
+
+fn rec<flag> flagged(n: Int) -> Int = if n == 0 { 0 } else { flagged(n - 1) }
+
+fn rec<n> parameter(n: Int) -> Int = if n == 0 { 0 } else { parameter(n - 1) }
+
+fn rec<main> named(n: Int) -> Int = if n == 0 { 0 } else { named(n - 1) }
+
+fn main() -> Int = 0
+
+# refusals
+E0904: 6, 8
+E0857: 8, 8
+E0852: 10, 8
+E0857: 12, 8
+
+# expected:
+// A function runs one level at least, so a `rec` bound is a positive Int, as a `while` bound is, under the same codes:
+// the constant `zero` is not. A bound names a constant of an integer type, so the Bool `flag` is refused, and so is
+// `main`, a function. The bound is read where the function is declared, before its parameters, so `n` names nothing
+// there.
+check the recursion bound `zero`, 0, is not a positive Int
+check the recursion bound `flag` names the constant `flag`, a `Bool`, and a bound is an integer
+check `n` is not bound here
+check the recursion bound `main` is no number and no constant
