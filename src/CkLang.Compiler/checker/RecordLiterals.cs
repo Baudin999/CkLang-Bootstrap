@@ -64,8 +64,22 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// </summary>
     public CheckedRecord? Instance(HirExpression literal, CkType expected)
     {
-        if (literal is not HirRecord record || HirPathSegment.TypeIn(record.Name) is not { Arguments: null } bare || expected is not RecordType { Union: null, Arguments.Count: > 0 } instance
-            || Refuse.Resolved(bare.Symbol.Value) is not RecordSymbol { Record: var declared } || declared.Name.Text != instance.Declared)
+        if (literal is not HirRecord record)
+        {
+            return null;
+        }
+
+        if (HirPathSegment.TypeIn(record.Name) is not { Arguments: null } bare)
+        {
+            return null;
+        }
+
+        if (expected is not RecordType { Union: null, Arguments.Count: > 0 } instance)
+        {
+            return null;
+        }
+
+        if (Refuse.Resolved(bare.Symbol.Value) is not RecordSymbol { Record: var declared } || declared.Name.Text != instance.Declared)
         {
             return null;
         }
@@ -139,11 +153,29 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         return Variant(literal, (data, variant)).Built;
     }
 
-    /// <summary>The lone name of what a bare name builds, `Red`, `Circle { r: 3 }` or `Some(5)`, or the type a path through a module names; null for any other path.</summary>
-    private static Token? Bare(HirExpression literal) =>
-        literal is HirName name ? name.Name
-        : literal is HirRecord record && HirPathSegment.TypeIn(record.Name) is { Arguments: null } bare ? bare.Name
-        : literal is HirCall { Callee: HirName callee } ? callee.Name : null;
+    /// <summary>
+    /// The lone name of what a bare name builds, `Red`, `Circle { r: 3 }` or `Some(5)`, or the type a path through a
+    /// module names; null for any other path.
+    /// </summary>
+    private static Token? Bare(HirExpression literal)
+    {
+        if (literal is HirName name)
+        {
+            return name.Name;
+        }
+
+        if (literal is HirRecord record && HirPathSegment.TypeIn(record.Name) is { Arguments: null } bare)
+        {
+            return bare.Name;
+        }
+
+        if (literal is HirCall { Callee: HirName callee })
+        {
+            return callee.Name;
+        }
+
+        return null;
+    }
 
     /// <summary>The path a variant literal or call names its variant by, or null for a bare name.</summary>
     private static IReadOnlyList<HirPathSegment>? Owner(HirExpression literal) =>

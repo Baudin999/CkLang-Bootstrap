@@ -7,9 +7,9 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// Reads types: a name, or a module and a name, `Todo::Task`, and its `&lt;…&gt;` arguments, each a type or an integer
-/// size, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of these joined by `or`, `Int or NoPath`; the parameters
-/// that are names with their types; and the guards of a `where`, which a function's signature and a match arm both
-/// write. The `::` that qualifies a type is read by <c>qualify</c>, the path reader of <see cref="ExpressionParser"/>,
+/// size, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of these joined by `or`,
+/// `Int or NoPath`; the parameters that are names with their types; and the guards of a `where`, which a function's
+/// signature and a match arm both write. The `::` that qualifies a type is read by <c>qualify</c>, the path reader of <see cref="ExpressionParser"/>,
 /// which is the one reader of `::`. A guard joins its own types with `or`, so each type it names is one side, never a
 /// union.
 /// </summary>

@@ -88,7 +88,13 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         Write(path[0], module, scope);
         var member = path[1];
         var type = types.Of(module.Name, member.Name.Text, generic: false);
-        return Write(path[1], type is null ? NoTypeIn(module, member) : new OpenCaseSymbol([type]), scope);
+        if (type is null)
+        {
+            return Write(member, NoTypeIn(module, member), scope);
+        }
+
+        var open = new OpenCaseSymbol([type]);
+        return Write(member, open, scope);
     }
 
     private UnresolvedSymbol NoTypeIn(ModuleSymbol module, HirPathSegment member) => state.Refusals.Refuse(member.Span, member.Name,
@@ -102,9 +108,15 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     {
         if (ThroughModule(record.Name) is { } module)
         {
+            var member = record.Name[1];
             Write(record.Name[0], module, scope);
-            var declared = _modules.Types(module.Name, record.Name[1].Name.Text).OfType<RecordSymbol>().FirstOrDefault();
-            return Write(record.Name[1], (Symbol?)declared ?? NoTypeIn(module, record.Name[1]), scope);
+            var declared = _modules.Types(module.Name, member.Name.Text).OfType<RecordSymbol>().FirstOrDefault();
+            if (declared is null)
+            {
+                return Write(member, NoTypeIn(module, member), scope);
+            }
+
+            return Write(member, declared, scope);
         }
 
         if (record.Name is not [var bare])
