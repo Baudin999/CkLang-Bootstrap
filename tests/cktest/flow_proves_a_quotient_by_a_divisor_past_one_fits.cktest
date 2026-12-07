@@ -22,11 +22,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 12, 20
-E0795: 12, 21
-
 # expected:
+// Each call's result is its callee's own value over what main passes: half(-85) is -42, flip(-2) is 2 and ratio(84, -4)
+// is -21 or 0, one of its branches, so main's sums lie from -61 to -40 and do not warn.
 // main's calls pass -2 to flip, and 84 and -4 to ratio, so each quotient fits and both checks leave their functions.
 // -85 / 2 truncates toward 0, -42; -2 / -1 is 2 and 84 / -4 is -21: -61.
 check clean

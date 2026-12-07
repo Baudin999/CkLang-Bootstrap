@@ -13,8 +13,11 @@ type Slots = List<Bool, cells>
 
 fn index(x: Int, y: Int) -> Int = y * side + x
 
+// Whether (x, y) lies on the grid.
+fn inside(x: Int, y: Int) -> Bool = (x >= 0 && x < side) && (y >= 0 && y < side)
+
 fn alive(grid: Grid, x: Int, y: Int) -> Bool {
-    if (x < 0 || x >= side) || (y < 0 || y >= side) {
+    if !inside(x, y) {
         false
     } else {
         match grid::<Slots>[index(x, y)] {
@@ -28,7 +31,7 @@ fn alive(grid: Grid, x: Int, y: Int) -> Bool {
 // A cell off the grid has none counted.
 fn neighbours(grid: Grid, x: Int, y: Int) -> Int {
     let mut count: Int = 0;
-    if (x >= 0 && x < side) && (y >= 0 && y < side) {
+    if inside(x, y) {
         for row in block {
             for column in block {
                 if (row != centre || column != centre) && alive(grid, (x + column) - centre, (y + row) - centre) {

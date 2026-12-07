@@ -28,11 +28,13 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 15, 41
 E0795: 16, 18
 E0795: 16, 19
 
 # expected:
+// The lambda's q.x + k reads a field of the record it is passed, so the lambda requires it of its callers, apply in
+// turn of its own, and main's call passes the record its literal puts, 1 and 30: it proves the sum, and it no longer
+// warns.
 // A generic callee takes one instance for each type and each lambda a call passes it: apply at i64 with main's first
 // lambda, at P with its third, and at f64 with the lambda twice writes, which reads twice's f, main's second lambda.
 // Each lambda's parameter takes its type from the slot `Fn(T) -> T` at its instance: n an i64, v and y an f64, q a

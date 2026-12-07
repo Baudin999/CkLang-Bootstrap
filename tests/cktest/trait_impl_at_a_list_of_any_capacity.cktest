@@ -28,11 +28,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 17, 3
-E0795: 17, 19
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each describe answers its list's length, 3 and 2, so xs.describe() + twice(ys) * 10 is 23 and nothing warns.
 // The impl's method has one instance per n, at 3 and at 2, and `twice` one at List<i64, 2>. Each takes its list by
 // address, in a register, so no frame takes a byte.
 check clean

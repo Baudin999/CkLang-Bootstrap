@@ -26,12 +26,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 9, 7
-E0795: 13, 7
-E0795: 15, 4
-
 # expected:
+// The proofs follow the value of each field a literal puts, so each p.x + p.y is known, 70 and 3, and so is first +
+// second, 73: nothing warns.
 // Two locals named `p`, one in each block, since no name hides another: each takes its own slot in main's frame for the
 // whole function, in the order they are declared, so at main's return the first lies @0 and the second @16, each holding
 // what its own `let` wrote. Each local is known by the place of its own name, line 8 column 11 and line 12 column 11,

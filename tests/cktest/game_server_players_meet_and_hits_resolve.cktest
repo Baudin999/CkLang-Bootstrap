@@ -117,9 +117,9 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 17, 28
-E0795: 18, 28
 E0795: 39, 29
+E0795: 48, 65
+E0795: 48, 65
 E0795: 55, 26
 E0795: 55, 27
 E0795: 55, 28
@@ -127,6 +127,9 @@ E0795: 55, 28
 E0795: 55, 57
 
 # expected:
+// `step` requires `player.x + player.dx` and `player.y + player.dy` of its callers, over the fields of the player it is
+// passed, so neither warns in step. tick passes each player of the list, whose fields the proofs do not know, so both
+// warn at that call, `step(player)`, @65 of line 48.
 // Players 0 and 1 start at (0, 0) and (4, 0) stepping toward each other along row 0, and player 2 at (2, 2) steps up the
 // column 2 toward it: after two ticks all three stand on (2, 0), (0 + 2, 0), (4 - 2, 0) and (2, 2 - 2). Each takes 25
 // from each of the other two live players on its square: 100 - 50 = 50. The next tick moves them on, to (3, 0), (1, 0)

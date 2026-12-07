@@ -29,11 +29,12 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 15, 25
 E0795: 16, 26
 E0795: 17, 4
 
 # expected:
+// Each call's result is its callee's own value over what main passes: signed(-84, -4) is 21 or 0, one of its
+// branches, and untested(-6, 3) is -2, so their sum lies from -2 to 19 and does not warn.
 // main's one call of `untested` passes 3, which is not 0, so the divisor's check leaves `untested` too, and so does
 // the quotient's, since -6 / 3 fits.
 // -84 / -4 is 21 and -6 / 3 is -2, 250 % 9 is 7 and 51 % 7 is 2: 19 + 9 is 28.

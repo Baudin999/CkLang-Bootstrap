@@ -22,11 +22,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 11, 4
-E0795: 11, 5
-
 # expected:
+// The proofs follow the value of each field a literal or a write puts, through every update and write of the record, so
+// the swapped fields read 4 and 3 and the sum is 43, and nothing warns.
 check clean
 memory fn main   size 64  align 8   main_x Box @0 (32), temporaries @32 (32)
 returns: 43

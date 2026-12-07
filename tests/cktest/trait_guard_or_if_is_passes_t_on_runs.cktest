@@ -35,14 +35,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 10, 47
-E0795: 12, 49
-E0795: 12, 50
-E0795: 25, 20
-E0795: 25, 21
-
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
+// that passes its own parameter on requires it of its callers in turn: main's literal shapes prove each product, and
+// the sum is 24. Nothing warns.
 // The then of `if t is Area` is the arm `| Area =>`: T has Area there, and only the instances that take it reach
 // `total`. At Rect and at Circle `area_or_zero` passes t's address on to `total`, which takes an instance at each, its
 // temporaries that address and the word of its `if`. At Line, `area_or_zero<Line>`, it answers 0, its one temporary

@@ -5,9 +5,11 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// The value a claim checks, as its function computes it from the values its parameters arrive with: what a call that
 /// passes known arguments knows of it. Each part is bound by what the facts knew of it where the claim is, so a test
-/// before the claim keeps holding at every call. A term holds only parameters the function never writes, constants and
-/// leaves over them, so it computes the same value wherever the claim is reached. Its <see cref="Shape"/> is what it
-/// computes, apart from those bounds: two terms of one shape compute the same value. The cases are closed.
+/// before the claim keeps holding at every call. A term holds only parameters the function never writes, the fields of
+/// a value a parameter passes by its address that nothing writes, constants, leaves over them, and choices between
+/// such terms, so it computes the same value wherever the claim is reached, or one of the values its choices may take.
+/// Its <see cref="Shape"/> is what it computes, apart from those bounds: two terms of one shape compute the same value.
+/// The cases are closed.
 /// </summary>
 public abstract record Term
 {
@@ -15,15 +17,14 @@ public abstract record Term
     {
     }
 
-    /// <summary>What is known of the value when the parameters arrive with <paramref name="arguments"/>, one for each.</summary>
-    public abstract Known Of(IReadOnlyList<Known> arguments);
+    /// <summary>What is known of the value when a call passes its parameters as <paramref name="passing"/> says.</summary>
+    public abstract Known Of(Passing passing);
 
     /// <summary>
-    /// This term at a call, which passes each parameter the value of the caller's term in <paramref name="terms"/>, known
-    /// there as <paramref name="arguments"/> says: a term over the caller's parameters. Null when a parameter it reads
-    /// arrives with a value the caller computes from more than its own parameters.
+    /// This term at a call, which passes each parameter as <paramref name="passing"/> says: a term over the caller's
+    /// parameters. Null when a value it reads arrives with one the caller computes from more than its own parameters.
     /// </summary>
-    public abstract Term? Called(IReadOnlyList<Term?> terms, IReadOnlyList<Known> arguments);
+    public abstract Term? Called(Passing passing);
 
     /// <summary>Whether the value depends on a parameter, so a call may know more of it than its function does.</summary>
     public abstract bool Reads();
@@ -40,16 +41,16 @@ public abstract record Term
     /// <summary>The value of the parameter at <see cref="Index"/> among its function's, which lies in <see cref="Within"/> at the claim.</summary>
     public sealed record Parameter(int Index, Known Within) : Term
     {
-        public override Known Of(IReadOnlyList<Known> arguments) => arguments[Index].Meet(Within);
+        public override Known Of(Passing passing) => passing.Of(Index).Meet(Within);
 
-        public override Term? Called(IReadOnlyList<Term?> terms, IReadOnlyList<Known> arguments)
+        public override Term? Called(Passing passing)
         {
-            if (terms[Index] is not { } passed)
+            if (passing.TermOf(Index) is not { } passed)
             {
                 return null;
             }
 
-            return new Narrowed(passed, Within.Meet(arguments[Index]));
+            return new Narrowed(passed, Within.Meet(passing.Of(Index)));
         }
 
         public override bool Reads() => true;
@@ -59,12 +60,38 @@ public abstract record Term
         public override Term Joined(Term other) => this with { Within = Within.Join(((Parameter)other).Within) };
     }
 
+    /// <summary>
+    /// The scalar the function reads at <see cref="Read"/>, a field of the value the parameter at <see cref="Index"/>
+    /// passes by its address, which lies in <see cref="Within"/> at the claim.
+    /// </summary>
+    public sealed record Field(int Index, MirPlace Read, Known Within) : Term
+    {
+        public override Known Of(Passing passing) => passing.Field(Index, Read).Meet(Within);
+
+        public override Term? Called(Passing passing)
+        {
+            if (passing.FieldTerm(Index, Read) is not { } passed)
+            {
+                return null;
+            }
+
+            return new Narrowed(passed, Within.Meet(passing.Field(Index, Read)));
+        }
+
+        public override bool Reads() => true;
+
+        /// <summary>The parameter and the field each step takes, as `p1.0.2`.</summary>
+        public override string Shape => $"p{Index}.{string.Join(".", Read.Steps.OfType<MirField>().Select(step => step.Field))}";
+
+        public override Term Joined(Term other) => this with { Within = Within.Join(((Field)other).Within) };
+    }
+
     /// <summary>The constant whose word is <see cref="Word"/>, known as <see cref="Value"/>, which no call changes.</summary>
     public sealed record Constant(Int128 Word, Known Value) : Term
     {
-        public override Known Of(IReadOnlyList<Known> arguments) => Value;
+        public override Known Of(Passing passing) => Value;
 
-        public override Term? Called(IReadOnlyList<Term?> terms, IReadOnlyList<Known> arguments) => this;
+        public override Term? Called(Passing passing) => this;
 
         public override bool Reads() => false;
 
@@ -76,23 +103,23 @@ public abstract record Term
     /// <summary>The answer <see cref="Operation"/> computes over <see cref="Operands"/>, which takes the place of its own operands.</summary>
     public sealed record Leaf(MirLeaf Operation, IReadOnlyList<Term> Operands) : Term
     {
-        public override Known Of(IReadOnlyList<Known> arguments)
+        public override Known Of(Passing passing)
         {
             var operands = new List<Known>();
             foreach (var operand in Operands)
             {
-                operands.Add(operand.Of(arguments));
+                operands.Add(operand.Of(passing));
             }
 
             return RvalueFacts.Leaf(Operation, operands);
         }
 
-        public override Term? Called(IReadOnlyList<Term?> terms, IReadOnlyList<Known> arguments)
+        public override Term? Called(Passing passing)
         {
             var operands = new List<Term>();
             foreach (var operand in Operands)
             {
-                if (operand.Called(terms, arguments) is not { } called)
+                if (operand.Called(passing) is not { } called)
                 {
                     return null;
                 }
@@ -132,14 +159,64 @@ public abstract record Term
         }
     }
 
+    /// <summary>
+    /// One of the values of <see cref="Choices"/>, as a local each path writes with its own takes the one its path
+    /// wrote: whatever any of them may be.
+    /// </summary>
+    public sealed record Choice(IReadOnlyList<Term> Choices) : Term
+    {
+        public override Known Of(Passing passing)
+        {
+            var known = Choices[0].Of(passing);
+            foreach (var choice in Choices.Skip(1))
+            {
+                known = known.Join(choice.Of(passing));
+            }
+
+            return known;
+        }
+
+        public override Term? Called(Passing passing)
+        {
+            var choices = new List<Term>();
+            foreach (var choice in Choices)
+            {
+                if (choice.Called(passing) is not { } called)
+                {
+                    return null;
+                }
+
+                choices.Add(called);
+            }
+
+            return this with { Choices = choices };
+        }
+
+        public override bool Reads() => Choices.Any(choice => choice.Reads());
+
+        public override string Shape => $"one of({string.Join(",", Choices.Select(choice => choice.Shape))})";
+
+        public override Term Joined(Term other)
+        {
+            var joined = new List<Term>();
+            var others = ((Choice)other).Choices;
+            for (var index = 0; index < Choices.Count; index++)
+            {
+                joined.Add(Choices[index].Joined(others[index]));
+            }
+
+            return this with { Choices = joined };
+        }
+    }
+
     /// <summary>The value of <see cref="Inner"/>, which lies in <see cref="Within"/> at the claim.</summary>
     public sealed record Narrowed(Term Inner, Known Within) : Term
     {
-        public override Known Of(IReadOnlyList<Known> arguments) => Inner.Of(arguments).Meet(Within);
+        public override Known Of(Passing passing) => Inner.Of(passing).Meet(Within);
 
-        public override Term? Called(IReadOnlyList<Term?> terms, IReadOnlyList<Known> arguments)
+        public override Term? Called(Passing passing)
         {
-            if (Inner.Called(terms, arguments) is not { } inner)
+            if (Inner.Called(passing) is not { } inner)
             {
                 return null;
             }

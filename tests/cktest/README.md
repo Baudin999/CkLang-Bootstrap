@@ -62,17 +62,25 @@ the next header. Text before the first header is ignored.
   operand; for `E0790` where the rounding's leaf starts; the divisor or the amount for the other two. A claim of a value
   its function computes from its parameters alone is what the function requires of its callers, unless the function is
   a root, lies on a call cycle or no call reaches it: each call proves it with the values it passes, or, when those
-  come from its own function's parameters, passes it on to that function's callers. The warning then lands at the call
+  come from its own function's parameters, passes it on to that function's callers. Such a value may read a field of a
+  parameter, as `cell.y * 8`, a local an `if` or a `match` chooses between such values, as `chosen + 1`, which each
+  call proves for every choice, or the result of a call, as `twice(x) * 2`, which is the callee's own result over what
+  that call passes. A test of a call to a function that answers a Bool narrows its arguments on each edge as the test
+  written inline does: what the callee's body proves of its parameters on the way to each answer, so `if inside(x)`
+  bounds x as `if x >= 0 && x < 8` does. The warning then lands at the call
   that does neither, where the call starts, naming the claim and its function, and never at the claim. A claim inside
   `T::checked`, `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the
   proofs cannot show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. A
   count the compiler keeps itself, of a loop's rounds, a comprehension's elements or a recursion's levels, never warns:
   the compiler bounds it. Its author derives each line from the program, never from what the compiler prints: an
-  operation warns unless the types of its operands, the results its callees declare, the constants it reads, the tests
-  on the path before it, and the loops around it keep every answer inside the type. A float is known as the literal it
+  operation warns unless the types of its operands, what its callees return over the values passed, the constants it
+  reads, the elements of the constant lists it walks, the tests on the path before it, and the loops around it keep
+  every answer inside the type. What an effect operation answers comes from the world, so the proofs know it only by
+  its type, whatever its provider's body says: a cktest that needs a value the proofs cannot know reads it from an
+  operation, as `World::hide(5)` of an effect `World` whose provider answers 5. A float is known as the literal it
   holds and by the comparisons on the path before it, ordered as IEEE 754 orders floats: a comparison that holds rules
   out a NaN, since every one with a NaN fails but `!=`, and one that fails bounds only the numbers. A float from
-  arithmetic or from a call may be any float. A loop keeps a local it never writes as it entered, and a local each pass
+  arithmetic may be any float. A loop keeps a local it never writes as it entered, and a local each pass
   moves by a bounded amount within where it entered moved by that amount on each of the loop's passes, which its
   counter's test bounds: wherever a pass starts, that is up to every pass, the last one that leaves the loop included.
 - `# expected:` holds one expectation per line:

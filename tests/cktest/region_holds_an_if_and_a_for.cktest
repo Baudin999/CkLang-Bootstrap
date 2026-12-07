@@ -45,8 +45,8 @@ E0795: 23, 25
 E0795: 27, 4
 E0795: 27, 5
 E0795: 27, 6
-E0795: 27, 15
 
 # expected:
+// p.b holds the 0 its literal put or the 7 the region puts, so p.b * 2 lies from 0 to 14 and warns no more.
 check clean
 returns: 76

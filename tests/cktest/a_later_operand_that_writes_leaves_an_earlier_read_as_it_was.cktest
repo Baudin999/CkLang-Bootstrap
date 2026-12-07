@@ -25,11 +25,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 14, 4
-E0795: 14, 5
-
 # expected:
+// Nothing warns: the result of `pair(x, ...)` is its own sum over what the call passes, pair(1, 0) is 10, so the proofs
+// know sum + call is 5 + 10, 15, and same * 27 is 27 at most: 42 fits.
 // Evaluation runs left to right, so a read of x holds what x held where the source reads it, though a later operand
 // writes x: the sum is 3 + 2, the call pair(1, 0) is 10, and the compare is 4 == 4. Reading x after the write would
 // answer 3, 40 and no match.

@@ -26,11 +26,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 16, 20
-E0795: 16, 21
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the widths sum to 96, so both sums fit and nothing warns.
 // U is i32 alone, which width's guard admits, so `narrow` passes its u on;
 // the specialisation at i32 takes the i32 arm.
 check clean

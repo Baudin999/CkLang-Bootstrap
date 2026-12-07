@@ -20,10 +20,13 @@ test fn runs() -> Unit {
 # warnings
 E0795: 5, 75
 E0795: 5, 75
-E0795: 5, 86
+E0795: 5, 75
 E0795: 5, 109
 
 # expected:
+// The lambda's f(m) + n is main's k * 2 over m plus the n it captures, a value over its parameter m, so the lambda
+// requires it of its callers, and apply in turn of its own: walk's call of apply passes its own n, which the proofs do
+// not bound, so it warns at that call, @75, beside what it warned of there before, and no longer in the lambda.
 // walk recurses, stacking a frame per level, and passes its parameter f on to itself as it is, so every level is the
 // one instance `walk<main.lambda1>`, and its lambda is the one instance `walk<main.lambda1>.lambda1`. At each level the
 // lambda reads f and the level's own n: 3 * 2 + 3, 2 * 2 + 2 and 1 * 2 + 1 make 9 + 6 + 3, 18.

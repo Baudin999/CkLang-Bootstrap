@@ -27,11 +27,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 16, 4
-E0795: 16, 5
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the two picks sum from 21 to 41, and with 21 from 42 to 62, so both sums fit and nothing warns.
 // A generic body passes its own type parameter on: `pass` at u8 calls `id` at
 // u8, and at Int calls `id` at Int. Two parameters of type T pin T once, and
 // each value must be that type.

@@ -31,9 +31,8 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 20, 4
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: compute answers 250 and widen its b, so widen(r) - 200 is 50, so it fits and nothing warns.
 check clean
 returns: 50

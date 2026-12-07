@@ -7,9 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: i8) -> i8 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 // A pattern's literal may be negative, typed by the subject like any pattern literal.
 fn sign(n: Int) -> Int = match n {
   | -1 => 10
@@ -22,17 +21,27 @@ fn lowest(n: i8) -> Int = match n {
   | _ => 0
 }
 
-fn main() -> Int = (sign(hide(-1)::<Int>) + sign(hide(0)::<Int>)) + (sign(hide(5)::<Int>) + lowest(hide(-128)))
+fn main() effect World -> Int = (sign(World::hide(-1)::<Int>) + sign(World::hide(0)::<Int>)) + (sign(World::hide(5)::<Int>) + lowest(World::hide(-128)))
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 18, 20
-E0795: 18, 21
-E0795: 18, 70
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: i8) -> i8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: i8) -> i8 = v
 
 # expected:
+// A call's result is its callee's own value over what the call passes, one of its arms where it answers from several:
+// sign answers 10, 20 or 30 and lowest 100 or 0, whatever the world answers, so main's sums fit and nothing warns.
 check clean
 returns: 160

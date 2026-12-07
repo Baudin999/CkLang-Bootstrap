@@ -19,11 +19,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 9, 47
-E0795: 9, 72
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: apply(g, 5) is inc over 5, 6, and the lambda's g(m) * 2 is (m + 1) * 2 over 7, 16, so their sum, 22, fits
+// and nothing warns.
 // main's lambda writes the type of its parameter g out, and passes g on twice: to apply as it is, which runs what g
 // was passed, `apply<inc>`, and into a lambda of its own that reads it. That inner lambda takes g's function as an
 // instance takes what it reads, `main.lambda2<inc>`, and apply runs it, `apply<main.lambda2<inc>>`. inc of 5 is 6, inc

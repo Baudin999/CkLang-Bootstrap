@@ -7,23 +7,36 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: Int) -> Int = v
-
-fn hideU32(v: u32) -> u32 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 // A u32 shifts right by 0 to 31: an Int count of -1 raises.
-fn main() -> Int {
-   let n: Int = hide(-1);
-   (hideU32(7) >> n)::<Int>
+fn main() effect World -> Int {
+   let n: Int = World::hide(-1);
+   (World::hideU32(7) >> n)::<Int>
 }
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+  fn hideU32(v: u32) -> u32
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+fn hideU32(v: u32) -> u32 = v
+
 # warnings
-E0797: 11, 19
+E0797: 8, 26
 
 # expected:
 check clean

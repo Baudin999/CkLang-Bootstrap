@@ -31,12 +31,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 20, 4
-E0795: 20, 5
-E0795: 20, 92
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its bit or 0, so their sums lie from 0 to 15, so nothing warns.
 // An i64 is eight bytes, two's complement, little-endian, aligned to 8. relay flips the low six bits of its i64:
 // -9223372036854775745 comes back -9223372036854775808, the i64's least; 9223372036854775744 comes back
 // 9223372036854775807, its most; -64 comes back -1. No Int holds 10^9 times these, so main checks each value it

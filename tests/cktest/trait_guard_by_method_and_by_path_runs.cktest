@@ -23,11 +23,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 9, 45
-E0795: 11, 44
-
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
+// that passes its own parameter on requires it of its callers in turn: main passes the literal Rect, 6 and 7, so both
+// calls of `area` answer 42 and their sum, 84, fits. Nothing warns.
 // The guard gives T the trait's method, called on the value and by the trait's path alike: both name the trait's method
 // `area`, and the instance of `twice` at Rect calls `Area<Rect>::area` twice, passing the address of t each time. Its
 // temporaries are each call's address and answer, and their sum. Every word of `twice` and `area` lives in a register,

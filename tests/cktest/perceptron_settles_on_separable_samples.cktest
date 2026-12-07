@@ -105,10 +105,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 12, 12
-E0795: 12, 13
-E0795: 12, 13
-E0795: 12, 36
+E0795: 18, 16
+E0795: 18, 16
+E0795: 18, 16
+E0795: 18, 16
+E0795: 34, 16
+E0795: 34, 16
+E0795: 34, 16
+E0795: 34, 16
 E0795: 36, 25
 E0795: 36, 36
 E0795: 37, 25
@@ -121,9 +125,10 @@ E0795: 38, 27
 // and the 16th epoch has none, so training stops, 16 passes of while<epochs>, with the weights 3, 1 and -9. The sides are
 // then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
 // (1, 1), (2, 1), (1, 2) and (0, 3) give -5, -2, -4 and -6 for the label -1. All eight are right: 8.
-// The products and sums of a Model's weights and a Sample's points are Ints the proofs do not bound, so each warns at
-// its first operand: the sum at line 12 @12 and its inner sum and first product both @13, the second product @36, and
-// the three updates of lines 36 to 38.
+// `predict`'s products and sums read the fields of the Model and the Sample it is passed, so it requires all four of
+// its callers. Each call, `model.predict(sample)` in `correct` at line 18 @16 and in `train` at line 34 @16, passes a
+// model the training loop moved and a sample of the list it walks, which the proofs do not bound, so the four warn at
+// each call. The three updates of lines 36 to 38 add to the weights the loop moved, and warn where they are.
 //
 // A Sample is x1, x2 and label, three Ints, 24 bytes, and a Model w1, w2 and bias, 24 bytes.
 check clean

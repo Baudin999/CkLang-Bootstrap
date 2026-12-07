@@ -37,10 +37,13 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 8, 45
+E0795: 13, 36
 E0795: 25, 3
 
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers. The method's call
+// `t.area()` passes the payload of its Option, whose fields the proofs do not follow, so the product warns at that
+// call, @36 of line 13, and no longer in `area`. main's sum of the totals still warns.
 // The impl method is declared above `total`, the only function that reaches it, through the method its guard gives. Its
 // own guard-given call `t.area()` is resolved after `total` pins it, whatever the order: `total` at Option<Rect>
 // reaches the method at Option<Rect>, whose `where` holds, so it passes the address of its Rect on to

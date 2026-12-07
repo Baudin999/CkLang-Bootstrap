@@ -33,13 +33,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 14, 48
-E0795: 16, 50
-E0795: 21, 12
-E0795: 23, 20
-
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
+// that passes its own parameter on requires it of its callers in turn: main's literal shapes prove each product, and
+// the sum of the measures, 45. Nothing warns.
 // `T is Area and Sides` gives both traits' methods. Each instance of `measure` reaches the one impl of each trait at
 // its concrete type, with no table of methods: `measure<Rect>` calls `Area<Rect>::area` and `Sides<Rect>::sides`, and
 // `measure<Square>` `Area<Square>::area` and `Sides<Square>::sides`, each passing the address of t. Each holds t's

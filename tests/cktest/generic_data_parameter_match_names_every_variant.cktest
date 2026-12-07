@@ -26,11 +26,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 15, 3
-E0795: 15, 3
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: kind answers 1 or 2, so kind(a) * 10 + kind(b) lies from 11 to 22, so it fits and nothing warns.
 // Each instance has its own frame: `kind<i64>` takes o by address and binds x, an i64 as the instance spells T, and
 // `kind<Bool>` binds x, a Bool. Both live in registers, so neither frame takes a byte.
 check clean

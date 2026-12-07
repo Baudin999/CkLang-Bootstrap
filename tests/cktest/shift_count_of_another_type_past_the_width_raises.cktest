@@ -7,27 +7,40 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hideU8(v: u8) -> u8 = v
-
-fn hideI8(v: i8) -> i8 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 // An i8 shifts by 0 to 7, whatever the count's type: a u8 count of 8 raises.
-fn main() -> Int {
-   let n: u8 = hideU8(8);
-   (hideI8(1) << n)::<Int>
+fn main() effect World -> Int {
+   let n: u8 = World::hideU8(8);
+   (World::hideI8(1) << n)::<Int>
 }
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hideU8(v: u8) -> u8
+  fn hideI8(v: i8) -> i8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hideU8(v: u8) -> u8 = v
+
+fn hideI8(v: i8) -> i8 = v
+
 # warnings
-E0797: 11, 18
+E0797: 8, 25
 
 # expected:
 // The proofs cannot prove the claim, so the check runs. An amount outside the width not proven absent raises at run
 // time today, where the Laws want a proof or an effect: this test pins today's raise.
 check clean
-flow main 11:18 n fits 0 to 7  checked at run time
+flow main 8:25 n fits 0 to 7  checked at run time
 crashes: 101

@@ -22,11 +22,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 11, 3
-E0795: 11, 3
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the two boths answer 1 and 2, so the sum is 12 and nothing warns.
 // `T` is one type across the generic key, so `Both<Option<T>, Option<T>>` is
 // at `Both<Option<i64>, Option<i64>>` and not at `Both<Option<i64>, Option<i32>>`,
 // which the concrete impl answers. 1 * 10 + 2.

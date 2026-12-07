@@ -7,15 +7,6 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
@@ -23,9 +14,10 @@ fn hit(holds: Bool, value: Int) -> Int {
 // 2^63 lies above 2^63 - 1. Its top bit is set, so a signed comparison would read it as -2^63, below every other
 // value; each comparison here answers by the unsigned order, written into a Bool and as the test of an `if`, whose
 // jump to its else block takes the negated condition.
-fn main() -> Int {
-   let a: u64 = hide(0x8000_0000_0000_0000);
-   let b: u64 = hide(0x7FFF_FFFF_FFFF_FFFF);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let a: u64 = World::hide(0x8000_0000_0000_0000);
+   let b: u64 = World::hide(0x7FFF_FFFF_FFFF_FFFF);
    let values: Int = (((hit(a > b, 1) + hit(a >= b, 2)) + hit(b < a, 4)) + hit(b <= a, 8)) + hit(a != b, 16);
    let wrong: Int = (((hit(a < b, 1) + hit(a <= b, 2)) + hit(b > a, 4)) + hit(b >= a, 8)) + hit(a == b, 16);
    let branches: Int = ((if a > b { 32 } else { 0 }) + (if b > a { 0 } else { 64 })) + (if b < a { 128 } else { 0 });
@@ -36,19 +28,23 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 22, 22
-E0795: 22, 23
-E0795: 22, 24
-E0795: 22, 25
-E0795: 23, 21
-E0795: 23, 22
-E0795: 23, 23
-E0795: 23, 24
-E0795: 25, 20
-E0795: 25, 47
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
 
 # expected:
+// A call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its value or 0, so the sums of hits lie from 0 to the sum of their values and fit, and so
+// do the branches' constants: nothing warns.
 // values 1 + 2 + 4 + 8 + 16, then branches 32 + 64 + 128
 check clean
 returns: 255

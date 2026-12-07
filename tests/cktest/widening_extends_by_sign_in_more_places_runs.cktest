@@ -75,23 +75,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 47, 23
-E0795: 47, 24
-E0795: 48, 21
-E0795: 48, 22
-E0795: 55, 22
-E0795: 55, 23
-E0795: 59, 24
-E0795: 59, 25
-E0795: 62, 21
-E0795: 62, 22
-E0795: 64, 4
-E0795: 64, 5
-E0795: 64, 6
-E0795: 64, 36
-
 # expected:
+// A call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each of neg16, neg64 and two16 answers 1 or 0, so every sum of them lies from 0 to their count and nothing
+// warns. The values stay unknown to the checker, which folds no loop, so each widening still runs on the machine.
 // Four places, three widenings each, the result's twice: 15.
 check clean
 returns: 15

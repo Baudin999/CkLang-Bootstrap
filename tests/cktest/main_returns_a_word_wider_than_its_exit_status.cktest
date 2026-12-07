@@ -7,20 +7,25 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
-fn main() -> Int = hide(300)
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int = World::hide(300)
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
 
 # expected:
 // main returns 300, every bit of its Int, as the inspector reads it from %rax where `_start` takes it. The kernel

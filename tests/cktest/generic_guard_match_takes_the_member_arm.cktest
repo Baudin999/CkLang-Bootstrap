@@ -22,10 +22,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 12, 20
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the two widths sum to 96, so it fits and nothing warns.
 // `or` makes T the union of i32 and i64, and the match tests which member t
 // is. Each call specialises `width`, and its arm is decided at compile time.
 check clean

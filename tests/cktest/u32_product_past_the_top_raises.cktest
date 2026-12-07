@@ -7,19 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u32) -> u32 {
-   let mut n: u32 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 // (2^32 - 1) * (2^32 - 1) is 2^64 - 2^33 + 1: past u32, and past i64 too, but inside u64, so the word holds it read
 // unsigned. The product carries the check that it fits u32, which raises, never wrapping to its low 32 bits, 1.
-fn main() -> Int {
-   let a: u32 = hide(0xFFFF_FFFF) * hide(0xFFFF_FFFF);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let a: u32 = World::hide(0xFFFF_FFFF) * World::hide(0xFFFF_FFFF);
    if a == 1 { 0 } else { 1 }
 }
 
@@ -27,12 +19,25 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u32) -> u32
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u32) -> u32 = v
+
 # warnings
-E0795: 15, 17
+E0795: 7, 17
 
 # expected:
 // An overflow not proven absent raises at run time today, where the Laws want a proof or an effect: this test pins
 // today's raise.
 check clean
-flow main 15:17 hide(0xFFFF_FFFF) * hide(0xFFFF_FFFF) fits 0 to 4294967295  checked at run time
+flow main 7:17 World::hide(0xFFFF_FFFF) * World::hide(0xFFFF_FFFF) fits 0 to 4294967295  checked at run time
 crashes: 101

@@ -22,10 +22,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 12, 20
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: twice(20::<i32>, 1::<i32>) passes 20 and 1, so t + u is 21, and the sum of both calls is 42, so nothing
+// warns.
 // A type arm narrows T, not only t: in `| i32 =>` both t and u are i32s, and
 // the arm answers its i32 as the T the function returns.
 check clean

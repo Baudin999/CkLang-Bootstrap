@@ -19,13 +19,11 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 7, 57
-E0795: 7, 57
-E0795: 9, 20
-E0795: 9, 21
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the inner f(m) of twice is the lambda's own value over what twice passes, so the outer call's argument is
+// known at each of main's calls, and the three results are 41, 18 and 7, so main's sums, 59 and 66, fit and nothing
+// warns.
 // A lambda in `once` calls once's parameter f, and one in `twice` calls it twice. No function value exists at run
 // time: each lambda's instance is pinned to the function its own function's instance was passed, so `twice` called
 // with two lambdas builds two instances of its lambda, `twice<main.lambda2>.lambda1` and `twice<main.lambda3>.lambda1`,

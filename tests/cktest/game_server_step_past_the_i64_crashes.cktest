@@ -107,9 +107,9 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 17, 28
-E0795: 18, 28
 E0795: 39, 29
+E0795: 48, 65
+E0795: 48, 65
 E0795: 55, 26
 E0795: 55, 27
 E0795: 55, 28
@@ -117,6 +117,9 @@ E0795: 55, 28
 E0795: 55, 57
 
 # expected:
+// `step` requires `player.x + player.dx` and `player.y + player.dy` of its callers, over the fields of the player it is
+// passed, so neither warns in step. tick passes each player of the list, whose fields the proofs do not know, so both
+// warn at that call, `step(player)`, @65 of line 48.
 // The one player stands on 9223372036854775807, the largest i64, and its dx is 1. `tick` steps it first:
 // `player.x + player.dx` is 9223372036854775808, one past the i64, and the sum raises before any hit is resolved. That
 // sum is among the warnings every Int field's sum gets, and here it comes true.

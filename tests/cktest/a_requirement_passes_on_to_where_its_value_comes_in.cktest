@@ -17,21 +17,33 @@ fn next(p: i32) -> i32 = add(p, 1)
 // The test before the call keeps p below 1000, so the call proves the sum itself and requires nothing of its callers.
 fn guarded(p: i32) -> i32 = if p < 1000 { add(p, 1) } else { 0 }
 
-// The proofs know a call's result only by its result type: any i32.
-fn most() -> i32 = 2147483647
-
-fn main() -> Int {
+// The world answers `World::most()`, and no proof assumes what it answers: the proofs know it only by its result
+// type, any i32.
+fn main() effect World -> Int {
    let low: i32 = next(5);
-   let safe: i32 = guarded(most());
-   (next(most()))::<Int> + (low::<Int> + safe::<Int>)
+   let safe: i32 = guarded(World::most());
+   (next(World::most()))::<Int> + (low::<Int> + safe::<Int>)
 }
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn most() -> i32
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn most() -> i32 = 2147483647
+
 # warnings
-E0795: 19, 5
+E0795: 18, 5
 
 # expected:
 // main's first call of `next` passes 5, and 5 + 1 fits. Its call of `guarded` passes any i32, which `guarded` needs
@@ -39,12 +51,12 @@ E0795: 19, 5
 // the entry, so it warns at that call, where the unknown value comes in, naming the sum in `add`. Neither `add` nor
 // `next` warns. The check stays in `add`, and 2^31 - 1 + 1 crashes the run.
 check clean
-check a_requirement_passes_on_to_where_its_value_comes_in/Main.ck:19:5: warning[E0795]: `a + b` in `add` may overflow `i32` by the values `next(most())` passes, and the program crashes at run time if it does
+check a_requirement_passes_on_to_where_its_value_comes_in/Main.ck:18:5: warning[E0795]: `a + b` in `add` may overflow `i32` by the values `next(World::most())` passes, and the program crashes at run time if it does
 flow add requires a + b fits i32
 flow next requires a + b fits i32 in add
 flow next 8:26 add(p, 1) for add requires a + b fits i32  passed on to the callers of next
 flow guarded 11:43 add(p, 1) for add requires a + b fits i32  proven: the value lies in -2147483647 to 1000 by p holds -2147483648 to 2147483647 by its type; the test p < 1000 at 11:32
-flow main 17:19 next(5) for next requires a + b fits i32 in add  proven: the value is 6
-flow main 19:5 next(most()) for next requires a + b fits i32 in add  checked at run time
+flow main 16:19 next(5) for next requires a + b fits i32 in add  proven: the value is 6
+flow main 18:5 next(World::most()) for next requires a + b fits i32 in add  checked at run time
 flow add 4:33 a + b fits -2147483648 to 2147483647  checked at run time
 crashes: 101

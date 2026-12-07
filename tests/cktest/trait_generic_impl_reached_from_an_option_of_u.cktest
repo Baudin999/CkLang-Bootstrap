@@ -37,14 +37,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 21, 12
-E0795: 26, 3
-E0795: 26, 4
-E0795: 26, 4
-E0795: 26, 32
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the method answers 2 or 1, so kinds(r) * 10 + kinds(e) lies from 11 to 22, twice(e) from 2 to 4, and nothing
+// warns.
 // One impl answers `Describe` at every `Option<…>`, so `x.describe()` of an `Option<U>` reaches it, checked once, and
 // each instance reaches the impl's method at its type: `kinds<Rect>` and `kinds<i64>` each pass the address of x on to
 // it, their temporaries that address and the word it answers. `Option<Int>` is Describe, so `twice` takes it, its

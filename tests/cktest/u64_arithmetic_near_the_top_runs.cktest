@@ -7,28 +7,20 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
 
 // Each sum, difference and product lands at or near 2^64 - 1, or past 2^63, where the signed rule would overflow and
 // the unsigned rule does not: (2^63 - 1) + 2^63, 2^64 - 1 less 2^63, 2^32 times 2^31, and 2^32 times (2^32 - 1).
-fn main() -> Int {
-   let sum: u64 = hide(0x7FFF_FFFF_FFFF_FFFF) + hide(0x8000_0000_0000_0000);
-   let top: u64 = hide(0xFFFF_FFFF_FFFF_FFFE) + hide(1);
-   let difference: u64 = hide(0xFFFF_FFFF_FFFF_FFFF) - hide(0x8000_0000_0000_0000);
-   let low: u64 = hide(0x8000_0000_0000_0000) - hide(0x8000_0000_0000_0000);
-   let product: u64 = hide(0x1_0000_0000) * hide(0x8000_0000);
-   let near: u64 = hide(0x1_0000_0000) * hide(0xFFFF_FFFF);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let sum: u64 = World::hide(0x7FFF_FFFF_FFFF_FFFF) + World::hide(0x8000_0000_0000_0000);
+   let top: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFE) + World::hide(1);
+   let difference: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFF) - World::hide(0x8000_0000_0000_0000);
+   let low: u64 = World::hide(0x8000_0000_0000_0000) - World::hide(0x8000_0000_0000_0000);
+   let product: u64 = World::hide(0x1_0000_0000) * World::hide(0x8000_0000);
+   let near: u64 = World::hide(0x1_0000_0000) * World::hide(0xFFFF_FFFF);
    ((((hit(sum == 0xFFFF_FFFF_FFFF_FFFF, 1) + hit(top == 0xFFFF_FFFF_FFFF_FFFF, 2))
       + hit(difference == 0x7FFF_FFFF_FFFF_FFFF, 4)) + hit(low == 0, 8))
       + hit(product == 0x8000_0000_0000_0000, 16)) + hit(near == 0xFFFF_FFFF_0000_0000, 32)
@@ -38,19 +30,30 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
+
 # warnings
-E0795: 19, 19
-E0795: 20, 19
-E0795: 21, 26
-E0795: 22, 19
-E0795: 23, 23
-E0795: 24, 20
-E0795: 25, 4
-E0795: 25, 5
-E0795: 25, 6
-E0795: 25, 7
-E0795: 25, 8
+E0795: 11, 19
+E0795: 12, 19
+E0795: 13, 26
+E0795: 14, 19
+E0795: 15, 23
+E0795: 16, 20
 
 # expected:
+// A call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its value or 0, so the sums of hits lie from 0 to the sum of their values and fit. Only the
+// arithmetic on the world's values warns.
 check clean
 returns: 63

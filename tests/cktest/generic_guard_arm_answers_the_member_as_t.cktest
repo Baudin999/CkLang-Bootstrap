@@ -25,10 +25,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 15, 20
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: next(21::<i32>) passes 21, so t + t is 42, and the sum of both calls is 42, so nothing warns.
 // A value written as the member answers the T the function returns: the i32
 // arm's `r: i32` is its T.
 check clean

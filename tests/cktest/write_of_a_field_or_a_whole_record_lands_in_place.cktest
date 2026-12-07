@@ -24,13 +24,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 13, 4
-E0795: 13, 5
-E0795: 13, 6
-E0795: 13, 19
-
 # expected:
+// The proofs follow the value of each field a literal or a write puts, through every update and write of the record, so
+// the fields read 5, 9 and 4 and the sum is 122, and nothing warns.
 check clean
 returns: 122
 // The frame at main's return, read from the running binary. A Box is its left Pair, a @0 and b @8, then n @16; each

@@ -32,10 +32,12 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 9, 17
 E0795: 14, 25
 E0795: 20, 4
 
 # expected:
+// r is the record `pair` is passed, so `pair` requires r.a + r.b of its callers, over its fields, and main's call
+// passes the record its literal puts, 30 and 2: it proves the sum, and it no longer warns. The sum of `list` and main's
+// sum still do.
 check clean
 returns: 42

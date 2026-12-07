@@ -4,7 +4,9 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// Judges what each function requires of its callers at every call of it, from a summary of the callee: the term of
-/// each value it requires, over its parameters, read with what the facts at the call know of each argument. A call
+/// each value it requires, over its parameters, the fields of those it takes by address, the locals that choose between
+/// such terms and the results of the calls it makes over them, read with what the facts at the call know of each
+/// argument and of each field it passes. A call
 /// whose facts prove a requirement meets it. A call that does not, in a function that takes requirements itself, whose
 /// arguments for it come from that function's own parameters, passes it on to that function's callers, as a term over
 /// those parameters. Any other call is reported, where the unknown value comes in, and the claim's check stays in its
@@ -166,14 +168,14 @@ public sealed class Requirements
     private Requirement? Answer(int index, CallSite site, Requirement requirement)
     {
         var caller = _proven[index].Function.Name.Label;
-        var value = requirement.Value.Of(site.Arguments).Integer;
+        var value = requirement.Value.Of(site.Passing).Integer;
         if (value.Range.Inside(requirement.Claim.Bound))
         {
             _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Proven));
             return null;
         }
 
-        var passed = requirement.Value.Called(site.Terms, site.Arguments);
+        var passed = requirement.Value.Called(site.Passing);
         if (!_takes[index] || passed is null || !passed.Reads())
         {
             _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Unmet));

@@ -22,10 +22,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 12, 20
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: twice(6::<i32>) passes 6, so t + t is 12, and the sum of both calls is 42, so nothing warns.
 // Inside `| i32 =>`, t is an i32, so `t + t` is i32 addition, which `::`
 // widens into the Int the function returns. `10` is an Int, the i64 under another
 // name, so it pins T to a member, and its arm multiplies.

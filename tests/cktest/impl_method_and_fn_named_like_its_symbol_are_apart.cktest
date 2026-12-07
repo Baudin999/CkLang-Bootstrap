@@ -34,12 +34,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 21, 17
-E0795: 22, 17
-E0795: 23, 4
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: x.twice() is a + a over 7, 14, and impl0_twice(x) a * 3, 21, so their sums are 28 and 42, and a + b is 70,
+// so nothing warns.
 // The impl method `twice` of Main's first impl and the function `impl0_twice` are two symbols, and each call is a plain
 // call into its own function: `x.twice()` into `Double<Int>::twice`, which doubles, and `impl0_twice(x)` into the
 // function, which triples. Each holds a and b in a register each, so neither frame takes a byte.

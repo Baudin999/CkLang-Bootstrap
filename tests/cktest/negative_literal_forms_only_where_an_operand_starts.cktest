@@ -7,15 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: i8) -> i8 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 // A `-` before an integer signs it only where an operand starts. `a -5` is `a - 5`, `--3` is `-(-3)`, and `- 128`
 // with a space is the literal, which i8 holds; so is the -128 of `-128 * h`, the literal times h, where `-(128 * h)`
 // would not fit i8.
-fn main() -> Int {
-   let a: Int = (hide(9))::<Int>;
-   let h: i8 = hide(1);
+fn main() effect World -> Int {
+   let a: Int = (World::hide(9))::<Int>;
+   let h: i8 = World::hide(1);
    let spaced: i8 = - 128;
    let low: i8 = -128 * h;
    let mut n: Int = 0;
@@ -31,8 +30,21 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: i8) -> i8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: i8) -> i8 = v
+
 # warnings
-E0795: 13, 18
+E0795: 12, 18
 
 # expected:
 check clean

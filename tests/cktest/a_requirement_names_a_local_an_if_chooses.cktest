@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_requirement_names_a_local_an_if_chooses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `chosen` is a or b, whichever the test picks, so `chosen + 1` is what `pick` requires of its callers: one of a + 1
+// and b + 1.
+fn pick(a: i32, b: i32, low: Bool) -> i32 {
+   let chosen: i32 = if low { a } else { b };
+   chosen + 1
+}
+
+fn main() -> Int = (pick(5, 9, true))::<Int> + (pick(2147483647, 0, false))::<Int>
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 10, 49
+
+# expected:
+// The first call passes 5 and 9, so chosen + 1 lies in 6 to 10, and fits. The second passes 2^31 - 1 for a, so
+// chosen + 1 may pass i32, whichever the test picks: main is the entry, so it warns at that call, naming the sum in
+// `pick`, and nothing warns in `pick`. The check stays in `pick`. The second call picks b, 0, so the run passes it:
+// 5 + 1 and 0 + 1 are 6 and 1, 7.
+check clean
+flow pick requires chosen + 1 fits i32
+flow main 10:21 pick(5, 9, true) for pick requires chosen + 1 fits i32  proven: the value lies in 6 to 10
+flow main 10:49 pick(2147483647, 0, false) for pick requires chosen + 1 fits i32  checked at run time
+flow pick 7:4 chosen + 1 fits -2147483648 to 2147483647  checked at run time
+returns: 7

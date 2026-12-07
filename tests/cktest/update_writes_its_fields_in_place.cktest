@@ -22,13 +22,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 11, 4
-E0795: 11, 5
-E0795: 11, 6
-E0795: 11, 21
-
 # expected:
+// The proofs follow the value of each field a literal or a write puts, through every update and write of the record, so
+// the fields read 6, 4 and 7 and the sum is 227, and nothing warns.
 check clean
 hir fn main() -> Int { let mut p: Person = Person { age: 3, height: 4, address: Address { street: 1, number: 2 } }; mut p with { age: 6, address: Address { street: 3, number: 7 } }; (((p.age * 30) + (p.height * 10)) + p.address.number) }
 returns: 227

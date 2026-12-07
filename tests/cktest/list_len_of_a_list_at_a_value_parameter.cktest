@@ -21,10 +21,8 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 10, 3
-E0795: 10, 3
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: size(xs) is 3 and size(bs) 2, so size(xs) * 10 + size(bs) is 32 and nothing warns.
 check clean
 returns: 32

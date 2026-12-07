@@ -51,11 +51,10 @@ test fn runs() -> Unit {
 # warnings
 E0795: 19, 18
 E0795: 22, 17
-E0795: 27, 22
-E0795: 27, 23
-E0795: 27, 24
 
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its bit or 0, so the sums lie from 0 to 15, so nothing warns in `compare`.
 // values 1 + 4, then branches 16 + 32 + 64 + 128 + 1 + 2 + 4 + 8
 check clean
 flow compare 19:18 a + (1)::<u32> fits 0 to 4294967295  checked at run time

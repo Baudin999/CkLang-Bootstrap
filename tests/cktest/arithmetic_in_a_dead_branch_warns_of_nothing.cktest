@@ -19,11 +19,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 9, 20
-
 # expected:
 // `small` is a `let` over `1 > 2`, so the condition is known false and the then branch is dead: it is type-checked and
-// nothing else, so its sum is no claim and warns of nothing. `main`'s difference still warns: `pick` answers any Int.
+// nothing else, so its sum is no claim and warns of nothing. Nor does `main`'s difference: pick's result is its own value over what main passes, the a of its live branch, 2^63 - 1,
+// and 2^63 - 1 - (2^63 - 8) is 7.
 check clean
 returns: 7

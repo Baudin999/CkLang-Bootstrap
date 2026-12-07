@@ -27,11 +27,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 16, 3
-E0795: 16, 3
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the two describes answer 1 and 2, so the sum is 12 and nothing warns.
 // No key is at both `Pair<T, i64>` and `Pair<T, i32>`, so each impl answers
 // its own instances. 1 * 10 + 2.
 check clean

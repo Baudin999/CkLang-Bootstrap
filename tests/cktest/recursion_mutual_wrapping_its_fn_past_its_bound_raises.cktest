@@ -18,11 +18,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 87
 E0795: 3, 97
 E0795: 5, 85
 
 # expected:
+// The lambda's f(x) + 1 is f's own value over x, main's x + 10 or the lambda of the level before it, plus 1: a value
+// over the lambda's parameter, so the lambda requires it of its callers. The one call that runs it, f(0) or g(0) at the
+// last level, passes 0, so each level's sum lies at most a few past 10 and fits: it warns no more. Each function's `n -
+// 1` still warns.
 // even(6) needs four levels of even, n 6, 4, 2 and 0, past the three rec<3> allows. The instances are those of
 // recursion_mutual_wrapping_its_fn_runs: the third odd runs at n 1, and its call of even, at depth 4, raises the
 // exceeded bound before it would start a fourth level of even. An untrapped raise exits 101.

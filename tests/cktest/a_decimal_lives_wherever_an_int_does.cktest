@@ -27,11 +27,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 9, 35
-
 # expected:
-// The price may be any Decimal<2> and the count any Int, so their product may pass the i64 of its units: total warns.
+// The price may be any Decimal<2> and the count any Int, so `total` requires its callers to pass a product that fits
+// the i64 of its units. main's one call passes 19.99 and 3, the fields its Line literal puts: 1999 units times 3 is
+// 5997, which fits, so nothing warns.
 // A Decimal is a newtype over i64 that counts units of 10^-places: a Decimal<2> holds 19.99 as 1999. It is stored as
 // an Int is, in a field, a list's slot and a variant's payload, passed as a parameter and returned, and an instance
 // of a generic function takes it as its type: pick answers 0.5 of its two Decimal<1>, and main answers 1.

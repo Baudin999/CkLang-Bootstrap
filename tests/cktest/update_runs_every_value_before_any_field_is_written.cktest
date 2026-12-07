@@ -24,14 +24,8 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 13, 4
-E0795: 13, 5
-E0795: 13, 6
-E0795: 13, 7
-E0795: 13, 20
-E0795: 13, 34
-
 # expected:
+// The proofs follow the value of each field a literal or a write puts, through every update and write of the record, so
+// the swapped fields read 2, 1, 4 and 3 and the sum is 163, and nothing warns.
 check clean
 returns: 163

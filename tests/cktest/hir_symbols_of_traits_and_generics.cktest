@@ -17,10 +17,10 @@ fn keep<T>(t: T) where T is Double -> T = t.twice()
 
 fn main() -> Int = Double::twice(keep(21))
 
-# warnings
-E0795: 11, 20
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: keep(21) answers 21 + 21, so Double::twice(keep(21)) passes 42, and t + t is 84, so the call proves twice's
+// sum and nothing warns.
 check clean
 hir --symbols Main.ck:7:6 Double -> trait Double Main.ck:5:7
 hir --symbols Main.ck:9:9 T -> type parameter T Main.ck:9:9

@@ -7,21 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: Int) -> Int = v
-
-fn hideI8(v: i8) -> i8 = v
-
-fn hideI16(v: i16) -> i16 = v
-
-fn hideI32(v: i32) -> i32 = v
-
-fn main() -> Int {
-   let a: i8 = hideI8(5);
-   let b: i16 = hideI16(-32767);
-   let c: i32 = hideI32(2147483647);
-   let d: i64 = (hide(-9223372036854775807))::<i64>;
-   let e: Int = hide(-7);
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
+fn main() effect World -> Int {
+   let a: i8 = World::hideI8(5);
+   let b: i16 = World::hideI16(-32767);
+   let c: i32 = World::hideI32(2147483647);
+   let d: i64 = (World::hide(-9223372036854775807))::<i64>;
+   let e: Int = World::hide(-7);
    let k: i16 = -32767;
    let mut n: Int = 0;
    if -a == -5 { mut n with n + 1; }
@@ -39,16 +32,38 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+  fn hideI8(v: i8) -> i8
+  fn hideI16(v: i16) -> i16
+  fn hideI32(v: i32) -> i32
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+fn hideI8(v: i8) -> i8 = v
+
+fn hideI16(v: i16) -> i16 = v
+
+fn hideI32(v: i32) -> i32 = v
+
 # warnings
-E0795: 20, 7
-E0795: 21, 7
-E0795: 22, 7
-E0795: 23, 7
-E0795: 24, 7
-E0795: 25, 9
-E0795: 26, 7
-E0795: 26, 7
-E0795: 27, 13
+E0795: 13, 7
+E0795: 14, 7
+E0795: 15, 7
+E0795: 16, 7
+E0795: 17, 7
+E0795: 18, 9
+E0795: 19, 7
+E0795: 19, 7
+E0795: 20, 13
 
 # expected:
 // `-` negates a signed value through Prelude's `Neg`, the one-argument leaf `ineg`. Each hidden value lowers to `neg`;

@@ -10,5 +10,11 @@ namespace CkLang.Compiler.Mir;
 /// </summary>
 public sealed record MirCall(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, MirLocal? Destination, MirBlockId Return) : MirTerminator
 {
+    /// <summary>
+    /// Whether the call is an operation of an effect, which its provider answers for the world outside the program:
+    /// nothing about the program says what the world answers, so its result is known only by its type.
+    /// </summary>
+    public bool Operation { get; init; }
+
     public override T Accept<T>(IMirTerminatorVisitor<T> visitor) => visitor.VisitCall(this);
 }

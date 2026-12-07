@@ -34,12 +34,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 12, 49
-E0795: 12, 50
-E0795: 24, 20
-
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
+// that passes its own parameter on requires it of its callers in turn: main's literal Circle proves 3 * c.r and its
+// product, 12, and the sum is 19. Nothing warns.
 // `_` covers every type the arms before it leave: here a type with Sides
 // alone. Only the instance at Circle calls `area`, its impl's method at
 // Circle, so the deepest call chain runs through it. (3 * 2) * 2 + 7 = 19.

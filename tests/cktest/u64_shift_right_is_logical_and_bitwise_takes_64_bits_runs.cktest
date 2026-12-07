@@ -7,15 +7,6 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
@@ -23,10 +14,11 @@ fn hit(holds: Bool, value: Int) -> Int {
 // A shift right of a u64 with its top bit set shifts zeroes in: 2^63 >> 63 is 1 and (2^64 - 1) >> 60 is 15, where an
 // arithmetic shift would copy the top bit and answer 2^64 - 1 for both. A shift left keeps the low 64 bits. `~`, `&`,
 // `|` and `^` take all 64 bits, the top one among them.
-fn main() -> Int {
-   let top: u64 = hide(0x8000_0000_0000_0000);
-   let all: u64 = hide(0xFFFF_FFFF_FFFF_FFFF);
-   let one: u64 = hide(1);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let top: u64 = World::hide(0x8000_0000_0000_0000);
+   let all: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFF);
+   let one: u64 = World::hide(1);
    let shifts: Int = ((hit((top >> 63) == 1, 1) + hit((all >> 60) == 15, 2)) + hit((one << 63) == top, 4)) + hit((all << 63) == top, 8);
    let bits: Int = (((hit((~top) == 0x7FFF_FFFF_FFFF_FFFF, 16) + hit((all & top) == top, 32))
       + hit((top | one) == 0x8000_0000_0000_0001, 64)) + hit((all ^ top) == 0x7FFF_FFFF_FFFF_FFFF, 128));
@@ -37,15 +29,22 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 23, 22
-E0795: 23, 23
-E0795: 23, 24
-E0795: 24, 21
-E0795: 24, 22
-E0795: 24, 23
-E0795: 26, 4
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
 
 # expected:
+// A call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its value or 0, so the sums of hits lie from 0 to the sum of their values and fit: nothing
+// warns.
 check clean
 returns: 255

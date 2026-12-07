@@ -36,11 +36,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 8, 45
+E0795: 13, 36
 E0795: 24, 3
 E0795: 24, 4
 
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers. The method's call
+// `t.area()` passes the payload of its Option, whose fields the proofs do not follow, so the product warns at that
+// call, @36 of line 13, and no longer in `area`. main's sum of the methods still warns.
 // One impl answers `Describe` at every `Option<…>`; its T is a type parameter of its method, pinned by each receiver,
 // so its method takes one instance at Option<Rect>, `Describe<Option<T>>::describe<Rect>`, and one at Option<Int>,
 // `Describe<Option<T>>::describe<i64>`, each labelled by what the type its T stands for is. The arm's `where` tests T,

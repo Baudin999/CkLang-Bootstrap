@@ -26,10 +26,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 15, 3
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: first is 5, so first + 2 is 7 and nothing warns.
 // At T = i32 the i64 arm is dead: it is type-checked and lowers to nothing, so its lambda takes no instance and its
 // call of apply is no call site, and its product warns of nothing. The live arm answers 1 + 4, and main adds 2: 7.
 //

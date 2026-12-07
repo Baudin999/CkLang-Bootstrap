@@ -18,6 +18,12 @@ public abstract class Known
     /// <summary>These values, for no reason at all.</summary>
     public abstract Known Unreasoned { get; }
 
+    /// <summary>Every reason that bounds these values.</summary>
+    public abstract IReadOnlyList<Reason> By { get; }
+
+    /// <summary>These values, each end and a value left out bound by <paramref name="by"/> alone.</summary>
+    public abstract Known Because(IReadOnlyList<Reason> by);
+
     /// <summary>These values as an integer's; a compiler bug for a float's.</summary>
     public KnownInteger Integer => As<KnownInteger>();
 

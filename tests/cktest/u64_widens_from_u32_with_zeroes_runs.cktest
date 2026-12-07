@@ -7,15 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: u32) -> u32 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 fn wide(v: u64) -> u64 = v + v
 
 // The u32 2^32 - 1 has its top bit set. It widens into u64 with zeroes above it, so it stays 2^32 - 1, and doubling it
 // at u64 answers 2^33 - 2: a sign extension would have made it 2^64 - 1, whose double overflows.
-fn main() -> Int {
-   let w: u32 = hide(0xFFFF_FFFF);
+fn main() effect World -> Int {
+   let w: u32 = World::hide(0xFFFF_FFFF);
    let x: u64 = w;
    let doubled: u64 = wide(x);
    if x == 0xFFFF_FFFF && doubled < 0x8000_0000_0000_0000 { doubled::<Int> } else { 1 }
@@ -24,6 +23,19 @@ fn main() -> Int {
 test fn runs() -> Unit {
   let returned: Int = main();
 }
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u32) -> u32
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u32) -> u32 = v
 
 # expected:
 check clean

@@ -26,11 +26,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 6, 17
-E0795: 15, 4
-
 # expected:
+// `sum` requires p.x + p.y of its callers, over the fields of the record it is passed: main's two records put 3 and 4,
+// and 10 and 20, so each call proves it, and the results 7 and 30 make a + b 37: nothing warns.
 // A record parameter binds to the caller's place, never a copy: `sum` takes the address of the record in one word and
 // reads its fields where they lie. One `sum` serves both calls, each passing the address of its own record, so `a` is
 // 3 + 4 and `b` 10 + 20. Every word lives in a register, so main's frame holds its two records alone and `sum`'s holds

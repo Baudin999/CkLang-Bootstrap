@@ -19,10 +19,8 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 9, 20
-
 # expected:
+// Each call's result is its callee's own value over what main passes, 41 and 1, so main's sum is 42 and does not warn.
 // main's call of `word` passes 0 and 1, so the check leaves `word` too.
 check clean
 flow widened 5:37 a::<Int> + b::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -4294967296 to 4294967294 by a holds -2147483648 to 2147483647 by its type; b holds -2147483648 to 2147483647 by its type

@@ -23,10 +23,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 11, 45
-E0795: 13, 20
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: both(inc, 1) is 3 and both(dbl, 2) is 6, each over the value its f answers, so their sum, 9, fits and
+// nothing warns.
 check clean
 returns: 9

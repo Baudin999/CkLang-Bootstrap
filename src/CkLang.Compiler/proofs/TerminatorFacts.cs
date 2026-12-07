@@ -5,10 +5,12 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// Every block a terminator may go on to, the one list of them, each with the facts it hands that block by the facts at
-/// its end, or null when the facts prove that edge is never taken. A call's callee is read from
-/// <paramref name="functions"/>, and the type of the word it returns from <paramref name="types"/>.
+/// its end, or null when the facts prove that edge is never taken. What a call's callee proves is read from
+/// <paramref name="callees"/>, what the call passes it from <paramref name="terms"/>, and the type of the word it
+/// returns from <paramref name="types"/>.
 /// </summary>
-public sealed class TerminatorFacts(Facts facts, IReadOnlyList<MirFunction> functions, TypeTable types) : IMirTerminatorVisitor<IReadOnlyList<(MirBlockId Block, Facts? Facts)>>
+public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, TypeTable types)
+    : IMirTerminatorVisitor<IReadOnlyList<(MirBlockId Block, Facts? Facts)>>
 {
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitGoto(MirGoto jump) => [(jump.Target, facts)];
 
@@ -23,24 +25,36 @@ public sealed class TerminatorFacts(Facts facts, IReadOnlyList<MirFunction> func
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitOutput(MirOutput output) => [(output.Return, facts)];
 
     /// <summary>
-    /// The callee writes the destination alone: the caller's other locals keep their values, so their facts hold. The
-    /// destination holds what its own type holds and what the callee's result type holds, which a destination wider
-    /// than the result, as a u8 result widened into an Int, keeps.
+    /// The callee writes the destination alone, or, when it returns no word, the bytes its first argument points at: the
+    /// caller's other locals keep their values, so their facts hold. The destination holds what its own type holds,
+    /// what the callee's result type holds, which a destination wider than the result, as a u8 result widened into an
+    /// Int, keeps, and what the callee's result term computes over what the call passes; and each of its truths says of
+    /// each argument what the callee's guard says of its parameter then.
     /// </summary>
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitCall(MirCall call)
     {
-        if (call.Destination is { } destination)
+        if (call.Destination is not { } destination)
         {
-            var callee = functions[call.Callee.Index];
-            var known = facts.Declared(destination);
-            if (callee.Returns is { } returns)
-            {
-                known = known.Meet(Facts.Typed(types[returns], holds => new Reason.Returned(callee.Name.Label, holds)));
-            }
-
-            facts.Write(destination, known, null);
+            facts.Called();
+            return [(call.Return, facts)];
         }
 
+        var index = call.Callee.Index;
+        var callee = callees.Functions[index];
+        var known = facts.Declared(destination);
+        if (callee.Returns is { } returns)
+        {
+            known = known.Meet(Facts.Typed(types[returns], holds => new Reason.Returned(callee.Name.Label, holds)));
+        }
+
+        if (callees.Result(call) is { } result)
+        {
+            known = known.Meet(result.Of(new Passing(call.Arguments, facts, terms)));
+        }
+
+        var implied = facts.Guarded(call.Arguments, callees.Guard(call));
+        facts.Write(destination, known, null);
+        facts.Imply(destination, implied);
         return [(call.Return, facts)];
     }
 }

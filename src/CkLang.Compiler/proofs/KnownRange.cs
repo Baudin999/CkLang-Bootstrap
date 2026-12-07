@@ -29,11 +29,13 @@ public abstract class KnownRange<TSelf, TRange> : Known
     public IReadOnlyList<Reason> LeftOutBy { get; }
 
     /// <summary>Every reason that bounds the values.</summary>
-    public IReadOnlyList<Reason> By => Union(Union(LowBy, HighBy), LeftOutBy);
+    public override IReadOnlyList<Reason> By => Union(Union(LowBy, HighBy), LeftOutBy);
 
     public override bool None => Range.Empty;
 
     public override TSelf Unreasoned => With(Range, [], [], []);
+
+    public override TSelf Because(IReadOnlyList<Reason> by) => With(Range, by, by, by);
 
     /// <summary>What holds on either of two paths: every value either allows, each end and a value left out bound by the reasons of both.</summary>
     public override TSelf Join(Known other)

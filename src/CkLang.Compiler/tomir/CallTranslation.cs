@@ -27,7 +27,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             return new Translated.Held(frame.Unreached(State.TypeOf(call)));
         }
 
-        return new Translated.Called(runs.Function, runs.Arguments, call.Id);
+        return new Translated.Called(runs.Function, runs.Arguments, runs.Operation, call.Id);
     }
 
     /// <summary>A call of type Unit, which has no result to take: it runs for what it does.</summary>
@@ -35,7 +35,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, []) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, null, call.Id);
+            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id);
         }
     }
 
@@ -44,7 +44,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, [frame.Address(at)]) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, null, call.Id);
+            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id);
         }
     }
 
@@ -55,16 +55,16 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// counts of levels its callee takes. A call to a parameter of type `Fn` runs the instance this one was passed for
     /// it, called with what its arguments pass, and passes on the closure that arrived with it after theirs. The
     /// checker resolves every call it lets through to a function with a body: one written in the program, an impl's
-    /// method or a provider's operation. A call whose callee lies past its bound runs no function: once its arguments
-    /// ran, it raises, and the answer is null.
+    /// method or a provider's operation, which is an operation of its effect. A call whose callee lies past its bound
+    /// runs no function: once its arguments ran, it raises, and the answer is null.
     /// </summary>
-    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments)? Site(HirCalling call, IReadOnlyList<MirOperand> first)
+    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments, bool Operation)? Site(HirCalling call, IReadOnlyList<MirOperand> first)
     {
         if (call is HirCall applying && State.Applied(applying) is { } applied)
         {
             var bound = State.Applying(applying, applied);
             return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), .. Closures(applying.Arguments),
-                new MirRead(frame.Closure(applied)), .. recursion.Counts(bound, call.Span)]);
+                new MirRead(frame.Closure(applied)), .. recursion.Counts(bound, call.Span)], false);
         }
 
         if (State.Site(call) is not { Callee.Body: not null } site)
@@ -81,7 +81,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             return null;
         }
 
-        return (callee(instance), [.. first, .. values, .. closures, .. recursion.Counts(instance, call.Span)]);
+        var operation = site.Through is { Effect: not null };
+        return (callee(instance), [.. first, .. values, .. closures, .. recursion.Counts(instance, call.Span)], operation);
     }
 
     /// <summary>

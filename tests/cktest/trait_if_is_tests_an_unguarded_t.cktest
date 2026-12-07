@@ -39,13 +39,16 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 7, 45
+E0795: 17, 34
 E0795: 17, 34
 E0795: 27, 3
 E0795: 27, 4
 E0795: 27, 5
 
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers. The call
+// `t.area()` in sum at Option<Rect>, @34 of line 17, passes the payload of its Option, whose fields the proofs do not
+// follow, so the product warns there beside the sum `t.area() + 100`, and no longer in `area`. main's sums still warn.
 // `if t is Area` tests an unguarded T: its then has Area, and each instance keeps one branch, as with an arm's `where`.
 // `sum` at Option<Rect> takes the arm whose `where` holds and calls `Area<Rect>::area`, its temporaries the tag, the
 // address it passes, the word `area` answers and its result. At Option<Int> it reads t into a word and calls

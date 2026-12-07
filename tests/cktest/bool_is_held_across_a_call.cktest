@@ -28,13 +28,11 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 14, 17
-E0795: 15, 36
-E0795: 15, 51
-E0795: 18, 20
-
 # expected:
+// Nothing warns. Each call's result is its callee's own value over what it passes, a choice where its callee's branches
+// answer apart: heavy(p.size) is n * 3 or n for the size main's n puts, so k lies from 12 to 36 in held(12) and from 4
+// to 12 in held(4), and k + 1, k + 2 and n * 3 each fit at both of main's calls; held answers from 12 to 38 and from 4
+// to 14, so their sum lies from 16 to 52 and fits.
 // `big`, a word, and `p.flag`, a byte of a record in memory, are each written before the call to heavy and read after
 // it. In held(12) `big` is true and `p.flag` false, and heavy(12) is 36, so it answers 36. In held(4) `big` is false
 // and `p.flag` true, and heavy(4) is 4, so it answers 5. 36 + 5 is 41.

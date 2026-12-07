@@ -12,10 +12,21 @@ fn intoByte(c: Char) -> u8 = c::<u8>
 
 fn intoShort(c: Char) -> u16 = c::<u16>
 
-// The proofs know a call's result only by its result type: any Char.
-fn letter() -> Char = 'a'
+// The world answers `World::letter()`, and no proof assumes what it answers: the proofs know it only by its result type, any Char.
+fn main() effect World -> Int = (intoByte(World::letter()))::<Int> + (intoShort(World::letter()))::<Int>
 
-fn main() -> Int = (intoByte(letter()))::<Int> + (intoShort(letter()))::<Int>
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn letter() -> Char
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn letter() -> Char = 'a'
 
 # refusals
 E0840: 11, 21
@@ -24,10 +35,10 @@ E0840: 11, 51
 # expected:
 // A Char narrows into a smaller integer as any integer does, and is refused where the proofs cannot show it fits:
 // each function requires its callers to pass a Char that fits, and main passes any Char, so each call is refused.
-check char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:11:21: error[E0840]: `c` in `intoByte` may not fit `u8` by the values `intoByte(letter())` passes, and a coercion holds only a value the proofs show fits
-check char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:11:51: error[E0840]: `c` in `intoShort` may not fit `u16` by the values `intoShort(letter())` passes, and a coercion holds only a value the proofs show fits
-flow char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:11:21: error[E0840]: `c` in `intoByte` may not fit `u8` by the values `intoByte(letter())` passes, and a coercion holds only a value the proofs show fits
-flow char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:11:51: error[E0840]: `c` in `intoShort` may not fit `u16` by the values `intoShort(letter())` passes, and a coercion holds only a value the proofs show fits
+check char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:9:34: error[E0840]: `c` in `intoByte` may not fit `u8` by the values `intoByte(World::letter())` passes, and a coercion holds only a value the proofs show fits
+check char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:9:71: error[E0840]: `c` in `intoShort` may not fit `u16` by the values `intoShort(World::letter())` passes, and a coercion holds only a value the proofs show fits
+flow char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:9:34: error[E0840]: `c` in `intoByte` may not fit `u8` by the values `intoByte(World::letter())` passes, and a coercion holds only a value the proofs show fits
+flow char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:9:71: error[E0840]: `c` in `intoShort` may not fit `u16` by the values `intoShort(World::letter())` passes, and a coercion holds only a value the proofs show fits
 flow --verbose Test that it lies from 0 to 255 before it, or keep it in a type that holds it.
 flow --verbose Test that it lies from 0 to 65535 before it, or keep it in a type that holds it.
 typecheck: E0840

@@ -32,11 +32,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 21, 3
-E0795: 21, 3
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: depth answers from 0 to 2, so depth(wrap(5)) * 10 + depth(wrap(small)) lies from 0 to 22, so it fits and
+// nothing warns.
 // An instance names instances nobody wrote: `Option<Option<T>>` at u8 is `Option<Option<u8>>`, made by the one
 // instancing path the first time it is named and laid out like any instance, a tag and an `Option<u8>` of two bytes.
 // `wrap` and `depth` take one instance per type, at Int and at u8. `wrap<u8>` holds t in a register, and `inner`, an

@@ -10,9 +10,8 @@ mod Main
 // At each width, `~` of 0, MAX and MIN, each hidden from the compiler through `z`, which `hide` makes, and each known
 // through a `let`. Signed, `~0` is -1, `~MAX` is MIN and `~MIN` is MAX; unsigned, `~0` is MAX, and MIN is 0. A bit
 // widens into every width, so each width's MAX and MIN are its own constant moved by `z`, which is 0 or 1: they fit.
-// A parameter is known to its function by its type alone, and the compiler folds no call, so `hide` hides its bit.
-fn hide(v: bit) -> bit = v
-
+// The world answers `World::hide`, and no proof assumes what it answers, so it hides its bit: the proofs know it only
+// by its type.
 fn eights(z: bit) -> Int {
    let a: i8 = z::<i8>;
    let b: i8 = 127 - z::<i8>;
@@ -166,8 +165,8 @@ fn bits(z: bit) -> Int {
    n
 }
 
-fn main() -> Int {
-   let z: bit = hide(0);
+fn main() effect World -> Int {
+   let z: bit = World::hide(0);
    ((eights(z) + sixteens(z)) + (thirtytwos(z) + sixtyfours(z))) + (((bytes(z) + raw(z)) + (shorts(z) + words(z))) + bits(z))
 }
 
@@ -175,15 +174,28 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: bit) -> bit
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: bit) -> bit = v
+
 # warnings
-E0795: 164, 4
-E0795: 164, 5
-E0795: 164, 6
-E0795: 164, 34
-E0795: 164, 69
-E0795: 164, 70
-E0795: 164, 71
-E0795: 164, 93
+E0795: 163, 4
+E0795: 163, 5
+E0795: 163, 6
+E0795: 163, 34
+E0795: 163, 69
+E0795: 163, 70
+E0795: 163, 71
+E0795: 163, 93
 
 # expected:
 // `~` flips every bit of its type through Prelude's `BitNot`, the one-argument leaf `bnot`, total at every width; the

@@ -54,15 +54,16 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 40, 21
 E0795: 41, 22
-E0795: 41, 23
 E0795: 41, 99
 E0795: 42, 4
 E0795: 42, 5
 E0795: 42, 6
 
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: widen(five()) + widen(pick(false)) lies from 12 to 14, and two u8 widened to Int sum to at most 510, so
+// those two sums no longer warn.
 check clean
 // 5 + 9, then 10 + 2 + 3 + 4, then 6, and grade(1) - 200 is 0.
 returns: 39

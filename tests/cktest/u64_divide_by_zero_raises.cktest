@@ -7,18 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 // A u64 divisor of 0, known only at run time, raises.
-fn main() -> Int {
-   let a: u64 = hide(0xFFFF_FFFF_FFFF_FFFF) / hide(0);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let a: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFF) / World::hide(0);
    if a == 0 { 0 } else { 1 }
 }
 
@@ -26,12 +18,25 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
+
 # warnings
-E0796: 14, 47
+E0796: 6, 54
 
 # expected:
 // The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today, where
 // the Laws want a proof or an effect: this test pins today's raise.
 check clean
-flow main 14:47 hide(0) is not 0  checked at run time
+flow main 6:54 World::hide(0) is not 0  checked at run time
 crashes: 101

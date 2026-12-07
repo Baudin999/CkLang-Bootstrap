@@ -28,10 +28,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 18, 20
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: widen(20::<i32>) passes 20, so x + x is 40, and the sum of both calls is 42, so nothing warns.
 // Inside an arm a written T names the member: `let x: T` stores an i32 in the
 // i32 arm, so `x + x` adds i32s, and an i64 in the other.
 check clean

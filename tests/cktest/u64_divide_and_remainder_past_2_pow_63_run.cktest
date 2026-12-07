@@ -7,15 +7,6 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
@@ -23,11 +14,12 @@ fn hit(holds: Bool, value: Int) -> Int {
 // Each quotient and remainder has a dividend or a divisor past 2^63, which a signed division would read as negative:
 // (2^64 - 1) / 2^63 is 1 remainder 2^63 - 1, (2^63 + 11) / 3 is 3074457345618258606 remainder 1, and 2^63 / (2^64 - 1)
 // is 0 remainder 2^63.
-fn main() -> Int {
-   let top: u64 = hide(0xFFFF_FFFF_FFFF_FFFF);
-   let half: u64 = hide(0x8000_0000_0000_0000);
-   let past: u64 = hide(0x8000_0000_0000_000B);
-   let three: u64 = hide(3);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let top: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFF);
+   let half: u64 = World::hide(0x8000_0000_0000_0000);
+   let past: u64 = World::hide(0x8000_0000_0000_000B);
+   let three: u64 = World::hide(3);
    (((((hit((top / half) == 1, 1) + hit((top % half) == 0x7FFF_FFFF_FFFF_FFFF, 2))
       + hit((past / three) == 3074457345618258606, 4)) + hit((past % three) == 1, 8))
       + hit((half / top) == 0, 16)) + hit((half % top) == 0x8000_0000_0000_0000, 32))
@@ -37,16 +29,27 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
+
 # warnings
-E0795: 24, 5
-E0795: 24, 6
-E0795: 24, 7
-E0795: 24, 8
-E0795: 24, 9
-E0796: 24, 20
-E0796: 25, 21
-E0796: 26, 21
+E0796: 16, 20
+E0796: 17, 21
+E0796: 18, 21
 
 # expected:
+// A call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its value or 0, so the sums of hits lie from 0 to the sum of their values and fit. Only the
+// divisors the world answers warn.
 check clean
 returns: 63

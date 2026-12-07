@@ -34,12 +34,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 23, 4
-E0795: 23, 5
-E0795: 23, 27
-
 # expected:
+// Each call's result is its callee's own value, and each callee answers a constant, 10, 20, 5 and 7: take(a) + text(s)
+// is 30 and nested(n) + point(p) is 12, so main's sum is 42 and nothing warns.
 // An instantiation is its declaration at its type arguments, whatever names
 // they were written by: `Option<Int>` is `Option<i64>`, `Option<String<5>>` is
 // `Option<List<byte, 5>>`, and so are the instantiations that hold them or a

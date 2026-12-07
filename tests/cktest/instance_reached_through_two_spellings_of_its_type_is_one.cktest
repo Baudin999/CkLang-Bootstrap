@@ -19,10 +19,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 8, 4
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: keep(b) + keep(a) is 42, so it fits and nothing warns.
 // `Int` is a name for `i64`, so `keep(b)` and `keep(a)` reach one instance of `keep`. The instance is what its type is,
 // whichever spelling the call that reaches it first wrote: it is labelled `keep<i64>`, never `keep<Int>`, and its t is
 // an i64. 20 + 22 = 42.

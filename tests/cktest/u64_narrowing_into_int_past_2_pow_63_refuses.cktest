@@ -7,26 +7,38 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: u64) -> u64 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 // A u64 may lie past Int, from 2^63 on, though its 64 bits are a word Int could read: the proofs read the u64 by its
 // own values, 0 to 2^64 - 1, so neither narrowing is shown to fit, and each is refused, 2^63 - 1 too. A test before
 // it, `v < 0x8000_0000_0000_0000`, proves one: flow_proves_a_u64_below_2_pow_63_fits_int.
-fn main() -> Int {
-   let fits: Int = hide(0x7FFF_FFFF_FFFF_FFFF)::<Int>;
-   let past: Int = hide(0x8000_0000_0000_0000)::<Int>;
+fn main() effect World -> Int {
+   let fits: Int = World::hide(0x7FFF_FFFF_FFFF_FFFF)::<Int>;
+   let past: Int = World::hide(0x8000_0000_0000_0000)::<Int>;
    if fits == past { 1 } else { 0 }
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
+
 # refusals
+E0840: 9, 20
 E0840: 10, 20
-E0840: 11, 20
 
 # expected:
-check u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:10:20: error[E0840]: `hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
-check u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:11:20: error[E0840]: `hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
-flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:10:20: error[E0840]: `hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
-flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:11:20: error[E0840]: `hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
+check u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:9:20: error[E0840]: `World::hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
+check u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:10:20: error[E0840]: `World::hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
+flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:9:20: error[E0840]: `World::hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
+flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:10:20: error[E0840]: `World::hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
 flow --verbose Test that it lies from 0 to 9223372036854775807 before it, or keep it in a type that holds it.
 typecheck: E0840

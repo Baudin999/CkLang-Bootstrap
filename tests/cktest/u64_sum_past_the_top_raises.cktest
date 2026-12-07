@@ -7,18 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 // (2^64 - 1) + 1 is 2^64, past u64: the sum carries out of the word and raises, never wrapping to 0.
-fn main() -> Int {
-   let a: u64 = hide(0xFFFF_FFFF_FFFF_FFFF) + hide(1);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let a: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFF) + World::hide(1);
    if a == 0 { 0 } else { 1 }
 }
 
@@ -26,12 +18,25 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
+
 # warnings
-E0795: 14, 17
+E0795: 6, 17
 
 # expected:
 // The sum carries the check that it fits u64, which the proofs cannot prove, so it runs. An overflow not proven absent
 // raises at run time today, where the Laws want a proof or an effect: this test pins today's raise.
 check clean
-flow main 14:17 hide(0xFFFF_FFFF_FFFF_FFFF) + hide(1) fits 0 to 18446744073709551615  checked at run time
+flow main 6:17 World::hide(0xFFFF_FFFF_FFFF_FFFF) + World::hide(1) fits 0 to 18446744073709551615  checked at run time
 crashes: 101

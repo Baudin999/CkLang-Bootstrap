@@ -38,11 +38,13 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 16, 16
 E0795: 25, 16
 E0795: 26, 3
 
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: pick answers 1, so tally's count c + pick(keep(x)) grows by at most 1 on each pass of its loop, and fits, so
+// it warns no more: only main's two sums of tallies do.
 // Each instance stores the element as its own element type, and every function it calls runs as its own instance at
 // that type, with its own frame. Each instance of `tally` takes its list by address and holds c and x, at List<i64, 3>
 // an i64 and at String<5> and List<byte, 1> a byte, and four temporaries: the loop's occupancy word and its counter,

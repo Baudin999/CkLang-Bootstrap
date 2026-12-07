@@ -19,10 +19,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 5, 38
-
 # expected:
+// The inner f(3) is give's n + 1 over 3, 4, so the outer call passes 4, and 4 + 1 fits: both calls prove give's sum and
+// nothing warns.
 // A function whose parameter has a type `Fn` passes by its name where a `Fn(Fn(Int) -> Int) -> Int` is expected. use
 // calls h with give, so twice takes the instance a direct `twice(give)` would: `twice<give>`, whose `f(f(3))` is two
 // plain calls of give. 3 + 1 + 1 is 5.

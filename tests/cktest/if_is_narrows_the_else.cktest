@@ -29,11 +29,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 19, 20
-E0795: 19, 21
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the scores sum from 3 to 9, so nothing warns.
 // An `if` on an `is` test the compiler leaves to run time branches on the tag itself, so no word holds the answer:
 // `score` holds the address of `s`, the tag the `if` reads, the tag the `match` reads and the word of its value. All
 // four live in registers, so its frame takes no byte.

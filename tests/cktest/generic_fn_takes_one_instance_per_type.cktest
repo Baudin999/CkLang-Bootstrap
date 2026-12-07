@@ -28,11 +28,12 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 15, 4
-E0795: 15, 5
-E0795: 15, 6
 E0795: 15, 23
 
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: again and wide are the same value, so again - wide is 0, and past the check of wide + p.y the outer sum
+// fits, so only `wide + p.y` and main's last sum still warn.
 // A generic function's instance is its declaration and its concrete types, and equal types share one: `keep` takes one
 // instance at Point, one at u8 and one at Int, each labelled by what its type is, `keep<i64>` for Int, and each call is
 // a plain call into its own frame. At Point t arrives as the address of the caller's record and `held` is a record of

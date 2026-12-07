@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_guard_named_as_a_function_bounds_its_argument";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `inside` answers true only when x lies from 0 to 7, and false only when it does not.
+fn inside(x: Int) -> Bool = x >= 0 && x < 8
+
+// The test of `inside(x)` bounds x on each of its edges as the same test written inline does.
+fn scaled(x: Int) -> Int {
+   if inside(x) { x * 1000000000000000000 } else { 0 }
+}
+
+// `!` turns the answer over, and its edges with it.
+fn outside(x: Int) -> Int {
+   if !inside(x) { 0 } else { x * 1000000000000000000 }
+}
+
+fn main() -> Int = scaled(3) / 1000000000000000000 + outside(9)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// `inside` returns true only on the path where x >= 0 held and x < 8 answered true, so the branch of `scaled` that
+// `inside(x)` takes holds x in 0 to 7, and x * 10^18 lies in 0 to 7 * 10^18, inside Int. In `outside`, `!inside(x)`
+// fails only where `inside(x)` answers true, so its else branch holds x in 0 to 7 too. Nothing warns, and nothing is
+// required of the callers. scaled(3) is 3 * 10^18, which over 10^18 is 3, and outside(9) is 0, since 9 is past 7: 3.
+check clean
+flow scaled 8:19 x * 1000000000000000000 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 7000000000000000000 by the test inside(x) at 8:7
+flow outside 13:31 x * 1000000000000000000 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 7000000000000000000 by the test !inside(x) at 13:7
+returns: 3

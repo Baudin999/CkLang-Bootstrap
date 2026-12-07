@@ -28,9 +28,12 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 7, 46
+E0795: 7, 46
 E0795: 15, 15
-E0795: 15, 16
 
 # expected:
+// widen's result is small over what the lambda passes, 2, so the lambda's `(n + k) + widen(small)` is a value over its
+// parameter n: the lambda requires it of its callers, and apply's call f(a), which passes any Int, warns of it, @46 of
+// line 7, beside the sum it warned of before. The lambda's outer sum with the match still warns.
 check clean
 returns: 51

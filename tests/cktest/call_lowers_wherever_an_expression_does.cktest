@@ -31,13 +31,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 14, 18
 E0795: 16, 28
 E0795: 18, 17
 E0795: 18, 23
 E0795: 19, 4
 
 # expected:
+// The loop's test below(n, 10) answers true only where n < 10 held in `below`, so the call next(n) in the body passes
+// an n below 10 and proves its sum: it does not warn. The other calls and sums still do.
 // A call in a loop condition, in a loop body, in a record field, in a coercion that widens and on a list element,
 // each a plain call: the loop runs `next` until `below` fails at 10, so p is { 11, 2 } and s is 11 + 8.
 check clean

@@ -32,11 +32,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 5, 27
 E0795: 20, 4
+E0795: 20, 5
 E0795: 20, 5
 
 # expected:
+// `sum` requires p.x + p.y of its callers, over the fields of the Point it is passed, so it warns in no function of its
+// own. main passes `q::<Point>`, a copy whose fields the proofs do not follow through the coercion, so the call does
+// not prove the sum: it warns at that call, and main's two sums warn as before.
 // A record, a list and a data value each coerce into their own type, and the coercion is the value itself: in a let,
 // as an argument, as a returned value, from a call and as a match's subject. 7 + 6 + 9.
 check clean

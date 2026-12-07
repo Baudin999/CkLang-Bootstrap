@@ -47,13 +47,15 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 7, 45
+E0795: 25, 34
 E0795: 35, 3
 E0795: 35, 4
-E0795: 35, 4
-E0795: 35, 5
 
 # expected:
+// `area` requires r.width * r.height of its callers, over the fields of the Rect it is passed, so it warns in no
+// function of its own. `measure`'s call `t.area()` passes a payload of its option, whose fields the proofs do not
+// follow, so it warns there, @34 of line 25. main's call measure(r) proves what measure passes on, and measure(r) +
+// measure(7) is 13.
 // Where an arm's `where` holds, the arm takes every subject its pattern matches, so a later arm it covers, `_` after
 // `_` or `Some(t)` after `Some(t)`, runs only where the test fails. T is unguarded, an open type, so `_` is the honest
 // arm for every T the `where` does not take. Each instance decides the test at its T. At T = Rect neither `measure` nor

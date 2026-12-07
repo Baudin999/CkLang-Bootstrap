@@ -26,10 +26,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 10, 30
-
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
+// that passes its own parameter on requires it of its callers in turn: main's call p.area() passes the Rect its literal
+// puts, 6 and 7, and proves it, 42. Nothing warns.
 // `p.area()` is a method on a record: the impl is found from the type of `p`, `Area<Rect>`, and the call passes p's
 // address, so `area` reads each field where it lies, its one temporary the product. The address and the product live
 // in registers, so its frame takes no bytes. 6 * 7 = 42.

@@ -24,12 +24,14 @@ test fn runs() -> Unit {
 
 # expected:
 // Inside the loop the test keeps count below 100, so count + 1 lies at most at 100: the first call proves the sum fits.
-// The loop leaves once count is not below 100, so count - 100 lies from 0 up: the second call proves it too. Every call
-// proves it, so the check leaves `add`, and nothing warns. count counts from 0 to 100, and 100 - 100 is 0.
+// The result of `add(count, 1)` is that sum, so count only grows, from 0: it enters each pass from 0 to 99, and the
+// first call's sum lies from 1 to 100. The loop leaves once count is not below 100, so count is 100 there, and
+// count - 100 is 0: the second call proves it too. Every call proves it, so the check leaves `add`, and nothing warns.
+// count counts from 0 to 100, and 100 - 100 is 0.
 check clean
 flow add requires a + b fits i32
 flow add 4:33 a + b fits -2147483648 to 2147483647  proven at every call
-flow main 9:22 add(count, 1) for add requires a + b fits i32  proven: the value lies in -2147483647 to 100 by count holds -2147483648 to 2147483647 by its type; the test count < 100 at 8:15
-flow main 11:5 add(count, -100) for add requires a + b fits i32  proven: the value lies in 0 to 2147483547 by the test count < 100 at 8:15; count holds -2147483648 to 2147483647 by its type
+flow main 9:22 add(count, 1) for add requires a + b fits i32  proven: the value lies in 1 to 100 by the test count < 100 at 8:15
+flow main 11:5 add(count, -100) for add requires a + b fits i32  proven: the value is 0 by the test count < 100 at 8:15
 memory fn add    size 0  align 1   add_a i32 in register, add_b i32 in register
 returns: 0

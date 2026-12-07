@@ -22,11 +22,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 12, 20
-E0795: 12, 21
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the widths sum to 37, and with width(1) to 42, so nothing warns.
 // `_` covers the members no arm names, i8 and i64 here, and t stays a T in
 // it.
 check clean

@@ -282,12 +282,12 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// <summary>
     /// Runs <paramref name="callee"/> on <paramref name="arguments"/>, the word it returns into
     /// <paramref name="destination"/> when it returns one, and goes on in the block the call returns to. The call is of
-    /// the source at <paramref name="at"/>, the call the program writes.
+    /// the source at <paramref name="at"/>, the call the program writes, an <paramref name="operation"/> of an effect or not.
     /// </summary>
-    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, MirLocal? destination, SourceId at)
+    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, MirLocal? destination, SourceId at)
     {
         var returned = Builder.NewBlock();
-        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned)));
+        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned) { Operation = operation }));
         Builder.Start(returned);
     }
 

@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_requirement_names_a_field_of_a_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Cell { x: i32, y: i32 }
+
+// Inside `index`, the fields of cell may be any i32, so `cell.y * 8` is what `index` requires of its callers.
+fn index(cell: Cell) -> i32 = cell.y * 8
+
+// `forward` passes its own cell on, so it requires the product of its callers in turn, over its cell's field.
+fn forward(cell: Cell) -> i32 = index(cell)
+
+// `row` builds the cell from its own parameter, so it requires the product of its callers over y.
+fn row(y: i32) -> i32 = index(Cell { x: 0, y: y })
+
+fn main() -> Int = (index(Cell { x: 4, y: 3 }) + forward(Cell { x: 1, y: 2 }))::<Int> + row(5)::<Int>
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// main puts 3, 2 and 5 in the y of the cells it passes, so each product is known at its call: 24, 16 and 40, and the
+// check leaves `index`. Each call's result is its callee's term over what the call passes, so the sum of 24 and 16 is
+// known too, 40, inside i32. 40 + 40 is 80.
+check clean
+flow index requires cell.y * 8 fits i32
+flow forward requires cell.y * 8 fits i32 in index
+flow row requires cell.y * 8 fits i32 in index
+flow forward 9:33 index(cell) for index requires cell.y * 8 fits i32  passed on to the callers of forward
+flow row 12:25 index(Cell { x: 0, y: y }) for index requires cell.y * 8 fits i32  passed on to the callers of row
+flow main 14:21 index(Cell { x: 4, y: 3 }) for index requires cell.y * 8 fits i32  proven: the value is 24
+flow main 14:50 forward(Cell { x: 1, y: 2 }) for forward requires cell.y * 8 fits i32 in index  proven: the value is 16
+flow main 14:89 row(5) for row requires cell.y * 8 fits i32 in index  proven: the value is 40
+flow index 6:31 cell.y * 8 fits -2147483648 to 2147483647  proven at every call
+returns: 80

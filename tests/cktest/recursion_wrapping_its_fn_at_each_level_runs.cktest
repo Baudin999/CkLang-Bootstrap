@@ -16,10 +16,13 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 88
 E0795: 3, 98
 
 # expected:
+// The lambda's f(x) + 1 is f's own value over x, main's x + 10 or the lambda of the level before it, plus 1: a value
+// over the lambda's parameter, so the lambda requires it of its callers. The one call that runs it, f(0) or g(0) at the
+// last level, passes 0, so each level's sum lies at most a few past 10 and fits: it warns no more. Only `n - 1` still
+// warns.
 // Each level passes a new lambda that wraps the f it was passed, so each level runs another instance of wrap, one
 // level deeper, passed the lambda of the level above: `wrap<main.lambda1>` at depth 1, then
 // `wrap<wrap<main.lambda1>.lambda1>#2`, which is passed the lambda the first instance writes, and so on to depth 4. A

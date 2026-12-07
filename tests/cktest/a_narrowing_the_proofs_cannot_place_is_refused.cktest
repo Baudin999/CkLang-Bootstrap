@@ -26,17 +26,30 @@ fn passes() -> u8 {
 // A narrowing in a branch the checker knows is dead never runs, so it is not refused.
 fn dead(x: Int) -> i8 = if false { x::<i8> } else { 0 }
 
-// The proofs know a call's result only by its result type.
+// The world answers `World::one()` and `World::two()`, and no proof assumes what it answers: the proofs know each
+// only by its result type.
+fn main() effect World -> Int = ((any(World::one()))::<Int> + (sum(World::two(), World::two()))::<Int>) + ((passes())::<Int> + (dead(3))::<Int>)
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn one() -> Int
+  fn two() -> u8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
 fn one() -> Int = 1
 
 fn two() -> u8 = 2
 
-fn main() -> Int = ((any(one()))::<Int> + (sum(two(), two()))::<Int>) + ((passes())::<Int> + (dead(3))::<Int>)
-
 # refusals
 E0840: 16, 4
-E0840: 27, 22
-E0840: 27, 44
+E0840: 24, 35
+E0840: 24, 64
 
 # expected:
 // `::<T>` holds only a value whose every value here, as the proofs know it, has an exact value in T. A narrowing the
@@ -45,11 +58,11 @@ E0840: 27, 44
 // computes from its parameters is refused at the call that passes values the proofs cannot show fit: main passes
 // `any` any Int and `sum` any two u8, so both calls are refused, naming the claim and its function.
 check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:16:4: error[E0840]: `count` may not fit `u8`, and a coercion holds only a value the proofs show fits
-check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:27:22: error[E0840]: `x` in `any` may not fit `i8` by the values `any(one())` passes, and a coercion holds only a value the proofs show fits
-check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:27:44: error[E0840]: `a::<Int> + b::<Int>` in `sum` may not fit `u8` by the values `sum(two(), two())` passes, and a coercion holds only a value the proofs show fits
+check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:24:35: error[E0840]: `x` in `any` may not fit `i8` by the values `any(World::one())` passes, and a coercion holds only a value the proofs show fits
+check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:24:64: error[E0840]: `a::<Int> + b::<Int>` in `sum` may not fit `u8` by the values `sum(World::two(), World::two())` passes, and a coercion holds only a value the proofs show fits
 flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:16:4: error[E0840]: `count` may not fit `u8`, and a coercion holds only a value the proofs show fits
-flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:27:22: error[E0840]: `x` in `any` may not fit `i8` by the values `any(one())` passes, and a coercion holds only a value the proofs show fits
-flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:27:44: error[E0840]: `a::<Int> + b::<Int>` in `sum` may not fit `u8` by the values `sum(two(), two())` passes, and a coercion holds only a value the proofs show fits
+flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:24:35: error[E0840]: `x` in `any` may not fit `i8` by the values `any(World::one())` passes, and a coercion holds only a value the proofs show fits
+flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:24:64: error[E0840]: `a::<Int> + b::<Int>` in `sum` may not fit `u8` by the values `sum(World::two(), World::two())` passes, and a coercion holds only a value the proofs show fits
 flow --verbose Test that it lies from -128 to 127 before it, or keep it in a type that holds it.
 flow --verbose Test that it lies from 0 to 255 before it, or keep it in a type that holds it.
 typecheck: E0840

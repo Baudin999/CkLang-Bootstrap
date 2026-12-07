@@ -18,11 +18,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 87
 E0795: 3, 97
 E0795: 5, 85
 
 # expected:
+// The lambda's f(x) + 1 is f's own value over x, main's x + 10 or the lambda of the level before it, plus 1: a value
+// over the lambda's parameter, so the lambda requires it of its callers. The one call that runs it, f(0) or g(0) at the
+// last level, passes 0, so each level's sum lies at most a few past 10 and fits: it warns no more. Each function's `n -
+// 1` still warns.
 // even passes odd a new lambda that wraps its f, and odd passes even the g it was passed on. So each round of the cycle
 // runs another instance of even, one level deeper, passed the lambda the even above writes: `even<main.lambda1>` at
 // depth 1, `even<even<main.lambda1>.lambda1>#2` and `even<even<even<main.lambda1>.lambda1>.lambda1#2>#3`. A lambda

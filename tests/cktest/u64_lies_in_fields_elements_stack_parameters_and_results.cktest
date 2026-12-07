@@ -31,12 +31,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 20, 4
-E0795: 20, 5
-E0795: 20, 92
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its bit or 0, so their sums lie from 0 to 15, and nothing warns.
 // A u64 is eight bytes, unsigned, little-endian, aligned to 8. relay flips the low six bits of its u64:
 // 18446744073709551552 comes back 18446744073709551615, the u64's most; 9223372036854775871 comes back
 // 9223372036854775808, 2^63, its top bit alone; 9223372036854775744 comes back 9223372036854775807. No Int holds a

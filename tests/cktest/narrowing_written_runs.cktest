@@ -31,12 +31,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 15, 7
-E0795: 15, 8
-E0795: 15, 33
-
 # expected:
+// narrow(n) answers n as a u8 or 0, one of its branches, so narrow(n) + b is a value over written's n: written requires
+// it of its callers, and main's call passes 5, so it is 5 + 5 at most and fits u8. small answers its argument, which
+// the tests keep from 0 to 255, so the outer sums fit too, and nothing warns.
 // narrow answers 5, and 5 + 5 + 5 + 5 is 20. Each narrowing is proven by the test before it.
 check clean
 flow narrow 7:50 n fits 0 to 255  proven: the value lies in 0 to 255 by the test n > -1 at 7:30; the test n < 256 at 7:40

@@ -49,13 +49,10 @@ mod Tally
 
 fn count(keep: Fn(Int) -> Bool, n: Int) -> Int = if keep(n) { 1 } else { 0 }
 
-# warnings
-E0795: 10, 20
-E0795: 10, 20
-E0795: 10, 21
-E0795: 10, 58
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: the doubles sum to 6, and Tally::count(odd, 3) + Util::even(4) lies from 0 to 2, so main's sums fit and
+// nothing warns.
 // Main and Util each declare `double` and `odd`. A function outside the entry's module is labelled under its module,
 // so each label names one function: `double` and `Util::double`, their slots and their lets apart, and the instance of
 // `Tally::count` that Util passes its own `odd` to, `Tally::count<Util::odd>`, apart from `Tally::count<odd>`, the one

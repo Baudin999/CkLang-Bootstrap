@@ -24,11 +24,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 9, 18
-E0795: 13, 4
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: apply(n => n + i, 2) is 2 + i, with i from 0 to 3 in the loop, so s grows by 2 to 5 on each of its 4 passes,
+// so both sums with s fit and nothing warns.
 // A lambda reads the local it captures as it is when the lambda runs: the one in the loop reads i at each round, 0
 // to 3, and answers 2, 3, 4 and 5, 14; the one after the write reads 20: 16 + 20 is 36. 14 + 36 is 50.
 //

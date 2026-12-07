@@ -100,10 +100,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 12, 12
-E0795: 12, 13
-E0795: 12, 13
-E0795: 12, 36
+E0795: 18, 16
+E0795: 18, 16
+E0795: 18, 16
+E0795: 18, 16
+E0795: 34, 16
+E0795: 34, 16
+E0795: 34, 16
+E0795: 34, 16
 E0795: 36, 25
 E0795: 36, 36
 E0795: 37, 25
@@ -111,6 +115,10 @@ E0795: 37, 36
 E0795: 38, 27
 
 # expected:
+// `predict`'s products and sums read the fields of the Model and the Sample it is passed, so it requires all four of
+// its callers. Each call, `model.predict(sample)` in `correct` at line 18 @16 and in `train` at line 34 @16, passes a
+// model the training loop moved and a sample of the list it walks, which the proofs do not bound, so the four warn at
+// each call. The three updates of lines 36 to 38 add to the weights the loop moved, and warn where they are.
 // Exclusive or labels a point 1 when exactly one of its coordinates is 1. A line puts every point on one of its two
 // sides, and none puts (0, 1) and (1, 0) on one side and (0, 0) and (1, 1) on the other, so every epoch has at least one
 // mistake and training never reaches an epoch without one. The loop's bound while<20> allows 20 epochs, and the next

@@ -9,20 +9,19 @@ mod Main
 
 record Point { x: i8, marks: List<i16, 2> }
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: i8) -> i8 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 // `-128` is the literal minus 128, one value whose fit is checked once against its place, so i8's MIN is writable: a
 // result, a `let`, an argument, a field, a list element, an operand and Int's MIN.
 fn low() -> i8 = -128
 
 fn wide(v: i16) -> Int = v
 
-fn main() -> Int {
+fn main() effect World -> Int {
    let a: i8 = -128;
    let p: Point = Point { x: -1, marks: [-300, -2] };
    let m: Int = -9223372036854775808;
-   let h: i8 = hide(5);
+   let h: i8 = World::hide(5);
    let mut n: Int = 0;
    if a == low() { mut n with n + 1; }
    if wide(-300) == -300 { mut n with n + 2; }
@@ -39,10 +38,23 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: i8) -> i8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: i8) -> i8 = v
+
 # warnings
+E0795: 24, 7
 E0795: 25, 7
 E0795: 26, 7
-E0795: 27, 7
 
 # expected:
 check clean

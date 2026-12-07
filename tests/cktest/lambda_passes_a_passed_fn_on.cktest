@@ -31,9 +31,12 @@ test fn runs() -> Unit {
 # warnings
 E0795: 8, 22
 E0795: 8, 30
-E0795: 13, 67
+E0795: 8, 30
 
 # expected:
+// apply(f, x) is main's lambda's k * 10 over the x the lambda in shifted passes, so that lambda's apply(f, x) + 1 is a
+// value over its parameter x: it requires it, and k * 10, of its callers. sum's call f(x) passes an element of the
+// list, which the proofs do not bound, so both warn there, @30 of line 8, and neither in the lambda.
 // shifted's lambda passes shifted's parameter f on to another higher-order call, `apply(f, x)`. What shifted was
 // passed, main's lambda, is what apply runs: `apply<main.lambda1>`, the same instance a direct `apply(k => k * 10, x)`
 // in main would reach. sum calls shifted's lambda once per element of the list main holds: 1 * 10 + 1, 2 * 10 + 1 and

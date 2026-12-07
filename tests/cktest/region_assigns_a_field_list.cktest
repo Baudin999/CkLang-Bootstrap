@@ -23,11 +23,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 12, 4
-E0795: 12, 5
-
 # expected:
+// The region puts 6 in p.age and leaves p.height as its literal put it, 4, so (p.age * 10) + p.height is 64 and nothing
+// warns.
 check clean
 hir fn main() -> Int { let mut p: Person = Person { age: 3, height: 4 }; mut { mut p with { age: 6 }; }; ((p.age * 10) + p.height) }
 returns: 64

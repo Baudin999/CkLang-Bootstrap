@@ -116,12 +116,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 46, 20
-E0795: 46, 20
-
 # expected:
-// Cell (0, 8) is slot 8 * side + 0 = 64, and a Grid has the slots 0 to 63, so the write raises. `place` takes its cell
-// from its caller, so its index warns as in the other program, line 46 column 20 of Life.ck.
+// Cell (0, 8) is slot 8 * side + 0 = 64, and a Grid has the slots 0 to 63, so the write raises. `place` requires
+// `y * side` and `y * side + x` of its callers, over the cell it is passed, and main's cell puts 0 and 8: 64 fits Int,
+// so nothing warns, and the write's check of the slot, which 64 fails, stays in `place` and raises.
 check clean
 crashes: 101

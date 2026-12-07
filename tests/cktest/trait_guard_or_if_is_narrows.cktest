@@ -37,12 +37,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 10, 47
-E0795: 27, 20
-E0795: 27, 21
-
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
+// that passes its own parameter on requires it of its callers in turn: main's literal Rect proves the product, 12, and
+// the sum is 13. Nothing warns.
 // `if t is Area` is the two-arm case: its then proves Area, and its else proves nothing. `is not` swaps them. Each
 // instance keeps one branch: `area_or_zero` at Rect calls `Area<Rect>::area`, its temporaries the address it passes and
 // the word of its `if`; at Line, `area_or_zero<Line>`, it answers 0, its one temporary that word. `sides_or_zero` at

@@ -31,25 +31,22 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 17, 21
-E0795: 18, 43
 E0795: 19, 4
-E0795: 19, 29
 
 # expected:
 // The sums in `add` and `add32` are what the proofs cannot show fits from the parameters, so each is required of the
-// callers. Both of add32's calls of 1 and 2 prove it, the sum 3. Its call of 4 and the result of add32, any i32 by its
-// result type, does not: it warns there, naming the sum in add32. `main`'s first sum adds two results, each any Int by
-// its callee's type, so it warns too. Its second adds two i32 widened to Int, which fits. The call of add passes
-// 2^63 - 1 and `small + low`, any Int, so it warns at that call, and so does that last sum. `add` crashes the run:
-// 2^63 - 1 plus 4000001998 passes Int. A narrowing the proofs cannot show fits is no warning but a refusal:
+// callers. Both of add32's calls of 1 and 2 prove it, the sum 3, and a call's result is its callee's own value over
+// what the call passes, so its call of 4 and the result of add32(1, 2) proves it too: 3 + 4 is 7. `main`'s first sum
+// adds the results of `widened`, 4000000000, and `tested`, 0 or 1998, so it fits. Its second adds two i32 widened to
+// Int, 3 and 7, which fits, and so does `small + low`, from 4000000010 to 4000002008. The call of add passes 2^63 - 1
+// and that sum, which passes Int, so it warns at that call. `add` crashes the run: 2^63 - 1 plus 4000002008 passes
+// Int. A narrowing the proofs cannot show fits is no warning but a refusal:
 // a_narrowing_the_proofs_cannot_place_is_refused.
 check clean
 flow arithmetic_that_may_overflow_warns/Main.ck:19:4: warning[E0795]: `a + b` in `add` may overflow `i64` by the values `add(9223372036854775807, small + low)` passes, and the program crashes at run time if it does
-flow add32 8:35 a + b fits -2147483648 to 2147483647  checked at run time
+flow add32 8:35 a + b fits -2147483648 to 2147483647  proven at every call
 flow add requires a + b fits i64
 flow main 18:20 add32(1, 2) for add32 requires a + b fits i32  proven: the value is 3
-flow main 18:43 add32(add32(1, 2), 4) for add32 requires a + b fits i32  checked at run time
+flow main 18:43 add32(add32(1, 2), 4) for add32 requires a + b fits i32  proven: the value is 7
 flow --verbose Test the operands before it, so that every answer they leave fits `i64`.
-flow --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
 crashes: 101

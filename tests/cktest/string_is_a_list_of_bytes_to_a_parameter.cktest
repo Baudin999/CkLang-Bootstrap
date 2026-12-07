@@ -21,10 +21,8 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 10, 4
-E0795: 10, 5
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: kind answers 1, so (kind(bytes) * 10) + kind(s) is 11 and nothing warns.
 check clean
 returns: 11

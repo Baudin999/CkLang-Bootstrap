@@ -9,15 +9,6 @@ mod Main
 
 record Pair { low: u32, high: u64 }
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
@@ -31,9 +22,10 @@ fn top(p: Pair) -> u64 = p.high
 // A slot read through its Option.
 fn at(xs: List<u64, 3>, i: Int) -> u64 = match xs[i] { | Some(v) => v | None => 0 }
 
-fn main() -> Int {
-   let p: Pair = Pair { low: 0xFFFF_FFFF, high: hide(0xFFFF_FFFF_FFFF_FFFF) };
-   let xs: List<u64, 3> = [hide(0x8000_0000_0000_0000), 1, hide(0xFFFF_FFFF_FFFF_FFFE)];
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let p: Pair = Pair { low: 0xFFFF_FFFF, high: World::hide(0xFFFF_FFFF_FFFF_FFFF) };
+   let xs: List<u64, 3> = [World::hide(0x8000_0000_0000_0000), 1, World::hide(0xFFFF_FFFF_FFFF_FFFE)];
    let fields: Int = (hit(top(p) == 0xFFFF_FFFF_FFFF_FFFF, 1) + hit(p.low == 0xFFFF_FFFF, 2)) + hit(half(p.high) == 0x7FFF_FFFF_FFFF_FFFF, 4);
    let elements: Int = (hit(at(xs, 0) == 0x8000_0000_0000_0000, 8) + hit(at(xs, 2) > at(xs, 0), 16)) + hit(half(at(xs, 2)) == 0x7FFF_FFFF_FFFF_FFFF, 32);
    fields + elements
@@ -43,14 +35,23 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 30, 22
-E0795: 30, 23
-E0795: 31, 24
-E0795: 31, 25
-E0795: 32, 4
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
 
 # expected:
+// A call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: each hit answers its value or 0, so the sums of hits lie from 0 to the sum of their values and fit: nothing
+// warns.
 check clean
 returns: 63
 // The frame at main's return, read from the running binary: every bit of each u64 lies in memory, the record's low u32

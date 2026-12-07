@@ -70,11 +70,27 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
         return null;
     }
 
-    public Proof? VisitCopy(MirCopy copy) => null;
+    public Proof? VisitCopy(MirCopy copy)
+    {
+        facts.Copied(copy.From, copy.To);
+        return null;
+    }
 
-    public Proof? VisitZero(MirZero zero) => null;
+    public Proof? VisitZero(MirZero zero)
+    {
+        facts.Wrote(zero.List);
+        return null;
+    }
 
-    public Proof? VisitMark(MirMark mark) => null;
+    public Proof? VisitMark(MirMark mark)
+    {
+        facts.Wrote(mark.List);
+        return null;
+    }
 
-    public Proof? VisitOccupy(MirOccupy occupy) => null;
+    public Proof? VisitOccupy(MirOccupy occupy)
+    {
+        facts.Wrote(occupy.List);
+        return null;
+    }
 }

@@ -7,26 +7,31 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
-
 // u64 holds 0xFFFF_FFFF_FFFF_FFFF, 2^64 - 1, and the value runs with all 64 bits set: it equals itself written in
 // decimal and lies above the value one below it.
-fn main() -> Int {
-   let a: u64 = hide(0xFFFF_FFFF_FFFF_FFFF);
-   let b: u64 = hide(0xFFFF_FFFF_FFFF_FFFE);
+// The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
+fn main() effect World -> Int {
+   let a: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFF);
+   let b: u64 = World::hide(0xFFFF_FFFF_FFFF_FFFE);
    if a == 18446744073709551615 { if b < a { 7 } else { 2 } } else { 1 }
 }
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u64) -> u64
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u64) -> u64 = v
 
 # expected:
 check clean

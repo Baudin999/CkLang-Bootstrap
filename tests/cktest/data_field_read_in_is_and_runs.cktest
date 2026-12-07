@@ -30,10 +30,6 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 17, 21
-E0795: 17, 22
-E0795: 17, 48
-E0795: 17, 82
 E0795: 18, 4
 E0795: 18, 5
 E0795: 18, 14
@@ -41,5 +37,7 @@ E0795: 18, 42
 E0795: 18, 49
 
 # expected:
+// count answers 1 or 0, one of its branches, so each count(...) lies from 0 to 1 and the sum of flags, from 0 to 7,
+// fits: line 17 warns of nothing. The sums of score, whose s.r is a payload the proofs do not follow, still warn.
 check clean
 returns: 51

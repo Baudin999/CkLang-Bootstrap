@@ -24,11 +24,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 6, 23
-E0795: 7, 4
-
 # expected:
+// `scaled` requires p.x * k and product + p.y of its callers, over the fields of the record it is passed: main's record
+// puts 8 and 2 and passes k 5, so its call proves both, and nothing warns.
 // A frame holds exactly the bytes its function keeps in memory. main's record `p` is an aggregate, which `scaled` reads
 // through its address, so it lives in main's frame, 16 bytes at its base. Every word lives in a register for its whole
 // function, so it takes no byte of the frame and has no offset: main's k, the address of p it passes and the call's

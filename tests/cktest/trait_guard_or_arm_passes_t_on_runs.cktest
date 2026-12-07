@@ -38,14 +38,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 10, 47
-E0795: 12, 49
-E0795: 12, 50
-E0795: 28, 20
-E0795: 28, 21
-
 # expected:
+// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
+// that passes its own parameter on requires it of its callers in turn: main's literal shapes prove each product, and
+// the sum of the descriptions, 25. Nothing warns.
 // In `| Area =>` T has Area, so `t` passes on to a fn guarded by Area alone. Each instance of `describe` keeps the one
 // arm its type takes: at Rect and at Circle it passes t's address on to `total`, which takes an instance at each, and
 // at Line, `describe<Line>`, it calls `Sides<Line>::sides`. No instance reaches `total` at Line, which has no impl of

@@ -28,10 +28,9 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 16, 57
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: out and back are known, so the add's sum is 42, so it fits and nothing warns.
 // (19 + 2) + (19 + 2) is 42, each `+` a call of the declared add.
 check clean
 returns: 42

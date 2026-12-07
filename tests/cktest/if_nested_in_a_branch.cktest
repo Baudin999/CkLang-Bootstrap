@@ -29,9 +29,8 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 18, 4
-
 # expected:
+// Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
+// several: outer + inner lies from 12 to 18, so it fits and nothing warns.
 check clean
 returns: 15

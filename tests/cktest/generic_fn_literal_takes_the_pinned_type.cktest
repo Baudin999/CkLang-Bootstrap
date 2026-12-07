@@ -11,13 +11,12 @@ fn first<T>(a: T, b: T) -> T = a
 
 fn second<T>(a: T, b: T) -> T = b
 
-// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
-fn hide(v: u8) -> u8 = v
-
+// The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
+// by its type.
 // small, hidden from the compiler, pins T to u8 on either side, and the literal beside it is a u8: 200 and `2 + 3`
 // fit.
-fn main() -> Int {
-   let small: u8 = hide(7);
+fn main() effect World -> Int {
+   let small: u8 = World::hide(7);
    let a: u8 = second(small, 200);
    let b: u8 = first(2 + 3, small);
    let c: u8 = second(1, small);
@@ -28,10 +27,24 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: u8) -> u8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: u8) -> u8 = v
+
 # warnings
-E0795: 17, 4
-E0795: 17, 5
+E0795: 16, 4
 
 # expected:
+// A call's result is its callee's own value over what the call passes: a is second's b, 200, and b is first's a, 5, so
+// a + b is 205 and fits u8; only adding c, the world's small, may not.
 check clean
 returns: 212

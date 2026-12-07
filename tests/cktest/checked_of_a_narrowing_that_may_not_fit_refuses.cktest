@@ -12,13 +12,24 @@ mod Main
 // it of its callers, as any narrowing of a parameter.
 fn n(a: i32) -> i8 or IntegerBound = i8::checked(a::<i8> + 1)
 
-// The proofs know a call's result only by its result type: any i32.
+// The world answers `World::three()`, and no proof assumes what it answers: the proofs know it only by its result type, any i32.
+fn main() effect World -> Int = match n(World::three()) { | i8 => 0 | IntegerBound => 1 }
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn three() -> i32
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
 fn three() -> i32 = 3
 
-fn main() -> Int = match n(three()) { | i8 => 0 | IntegerBound => 1 }
-
 # refusals
-E0840: 11, 26
+E0840: 9, 39
 
 # expected:
-check `a` in `n` may not fit `i8` by the values `n(three())` passes, and a coercion holds only a value the proofs show fits
+check `a` in `n` may not fit `i8` by the values `n(World::three())` passes, and a coercion holds only a value the proofs show fits

@@ -48,9 +48,10 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 35, 4
-E0795: 35, 5
 
 # expected:
+// weigh's result is its own value over what each call passes: weigh(None, 30) + weigh(Some(1), 10) is 40, which fits.
+// Adding k.n still warns.
 // A variant of a generic data type is built through its instantiation's path, by a call for one written `Some<T>`, by
 // its bare name where the slot's type is known, or as `Option::Some(9)`, whose argument, typed by itself, gives T. A
 // let, a list element, a record field, an argument and a result all hold it in place: `weigh` takes its option as an
