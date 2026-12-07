@@ -23,27 +23,27 @@ the next header. Text before the first header is ignored.
   none. `ckc check` must report exactly these refusals, in this order, and no other, so a spurious refusal fails the
   test. A refusal pin uses it rather than `# trap`.
 - `# warnings` holds one line per warning, `<code>: <line>, <column>`. `ckc check`, which proves the program, must
-  report exactly these warnings, in this order, and no other. Every test is held to it: a test without the section
-  holds only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe: `E0795` an
-  answer that may overflow its integer type, `E0790` a float that may round to no integer of its type, past it or a
-  NaN or an infinity, as `x.truncate()` rounds it, `E0796` a divisor that may be 0, and `E0797` a shift amount that
-  may pass the width. Its line and column are where the source writes the claim: for `E0795` where the operation
-  starts, at its first operand; for `E0790` where the rounding's leaf starts; the divisor or the amount for the other
-  two. A claim of a value its function computes from its
-  parameters alone is what the function requires of its callers, unless the function is the entry, lies on a call
-  cycle or no call reaches it: each call proves it with the values it passes, or, when those come from its own
-  function's parameters, passes it on to that function's callers. The warning then lands at the call that does
-  neither, where the call starts, naming the claim and its function, and never at the claim. A claim inside
-  `T::checked`, `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the proofs
-  cannot show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. A count the compiler keeps itself, of a loop's rounds, a comprehension's
-  elements or a recursion's levels, never warns: the compiler bounds it. Its author derives each line from the
-  program, never from what the compiler prints: an operation warns unless the types of its operands, the results its
-  callees declare, the constants it reads, the tests on the path before it, and the loops around it keep every answer
-  inside the type. A float is known as the literal it holds and by the comparisons on the path before it, ordered as
-  IEEE 754 orders floats: a comparison that holds rules out a NaN, since every one with a NaN fails but `!=`, and one
-  that fails bounds only the numbers. A float from arithmetic or from a call may be any float. A loop keeps a local it never writes as it entered, and a local each pass moves by a bounded amount
-  within where it entered moved by that amount on each of the loop's passes, which its counter's test bounds: wherever
-  a pass starts, that is up to every pass, the last one that leaves the loop included.
+  report exactly these warnings, in this order, and no other. Every test is held to it: a test without the section holds
+  only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe: `E0795` an answer that
+  may overflow its integer type, `E0790` a float that may round to no integer of its type, past it or a NaN or an
+  infinity, as `x.truncate()` rounds it, `E0796` a divisor that may be 0, and `E0797` a shift amount that may pass the
+  width. Its line and column are where the source writes the claim: for `E0795` where the operation starts, at its first
+  operand; for `E0790` where the rounding's leaf starts; the divisor or the amount for the other two. A claim of a value
+  its function computes from its parameters alone is what the function requires of its callers, unless the function is
+  the entry, lies on a call cycle or no call reaches it: each call proves it with the values it passes, or, when those
+  come from its own function's parameters, passes it on to that function's callers. The warning then lands at the call
+  that does neither, where the call starts, naming the claim and its function, and never at the claim. A claim inside
+  `T::checked`, `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the
+  proofs cannot show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. A
+  count the compiler keeps itself, of a loop's rounds, a comprehension's elements or a recursion's levels, never warns:
+  the compiler bounds it. Its author derives each line from the program, never from what the compiler prints: an
+  operation warns unless the types of its operands, the results its callees declare, the constants it reads, the tests
+  on the path before it, and the loops around it keep every answer inside the type. A float is known as the literal it
+  holds and by the comparisons on the path before it, ordered as IEEE 754 orders floats: a comparison that holds rules
+  out a NaN, since every one with a NaN fails but `!=`, and one that fails bounds only the numbers. A float from
+  arithmetic or from a call may be any float. A loop keeps a local it never writes as it entered, and a local each pass
+  moves by a bounded amount within where it entered moved by that amount on each of the loop's passes, which its
+  counter's test bounds: wherever a pass starts, that is up to every pass, the last one that leaves the loop included.
 - `# expected:` holds one expectation per line:
 
 | Line | Holds when |

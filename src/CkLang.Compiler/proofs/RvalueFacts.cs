@@ -11,11 +11,12 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     /// <summary>
     /// A leaf answers inside what its operands allow, and a rounding inside the integers its float's range rounds to,
     /// each end bound by the reasons of the float's same end and those that it is no NaN. A sum, difference, product,
-    /// negation, signed quotient or rounding that carries no claim answers inside its format too: the layer that built it proved so, as the checker bounds a
-    /// comprehension's count by its list's capacity. A comparison's false or true needs no reason. A sum's end is bound
-    /// by the reasons that bound the same end of each operand, a difference's by those of the first operand's same end
-    /// and the second's other, and a negation's by those of its operand's other end. Any other end is bound by every
-    /// reason that bounds an operand. A leaf that wraps an answer that may pass its format may answer any value of it.
+    /// negation, signed quotient or rounding that carries no claim answers inside its format too: the layer that built
+    /// it proved so, as the checker bounds a comprehension's count by its list's capacity. A comparison's false or true
+    /// needs no reason. A sum's end is bound by the reasons that bound the same end of each operand, a difference's by
+    /// those of the first operand's same end and the second's other, and a negation's by those of its operand's other
+    /// end. Any other end is bound by every reason that bounds an operand. A leaf that wraps an answer that may pass
+    /// its format may answer any value of it.
     /// </summary>
     public Known VisitLeaf(MirLeaf leaf) => Leaf(leaf, [.. leaf.Arguments.Select(facts.Of)]);
 

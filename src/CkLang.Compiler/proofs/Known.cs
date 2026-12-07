@@ -74,8 +74,17 @@ public sealed record Known
         var (high, highBy) = bound.Range.Hi < Range.Hi ? (bound.Range.Hi, bound.HighBy) : (Range.Hi, HighBy);
         var met = Range.Meet(bound.Range);
         var zeroBy = Range.NoZero ? ZeroBy : bound.ZeroBy;
-        var known = new Known(met, met.Lo == low ? lowBy : Union(lowBy, zeroBy), met.Hi == high ? highBy : Union(highBy, zeroBy), zeroBy);
-        return known with { Float = MetFloat(bound.Float) };
+        if (met.Lo != low)
+        {
+            lowBy = Union(lowBy, zeroBy);
+        }
+
+        if (met.Hi != high)
+        {
+            highBy = Union(highBy, zeroBy);
+        }
+
+        return new Known(met, lowBy, highBy, zeroBy) { Float = MetFloat(bound.Float) };
     }
 
     /// <summary>What is known of the float both this and a bound that knows <paramref name="bound"/> of it say.</summary>
@@ -119,12 +128,32 @@ public sealed record Known
             return this;
         }
 
-        var (low, lowBy) = Range.Lo >= then.Range.Lo ? (Range.Lo, LowBy)
-            : Range.Lo >= declared.Range.Lo ? (declared.Range.Lo, declared.LowBy)
-            : (Interval.Any.Lo, []);
-        var (high, highBy) = Range.Hi <= then.Range.Hi ? (Range.Hi, HighBy)
-            : Range.Hi <= declared.Range.Hi ? (declared.Range.Hi, declared.HighBy)
-            : (Interval.Any.Hi, []);
+        var low = Interval.Any.Lo;
+        IReadOnlyList<Reason> lowBy = [];
+        if (Range.Lo >= then.Range.Lo)
+        {
+            low = Range.Lo;
+            lowBy = LowBy;
+        }
+        else if (Range.Lo >= declared.Range.Lo)
+        {
+            low = declared.Range.Lo;
+            lowBy = declared.LowBy;
+        }
+
+        var high = Interval.Any.Hi;
+        IReadOnlyList<Reason> highBy = [];
+        if (Range.Hi <= then.Range.Hi)
+        {
+            high = Range.Hi;
+            highBy = HighBy;
+        }
+        else if (Range.Hi <= declared.Range.Hi)
+        {
+            high = declared.Range.Hi;
+            highBy = declared.HighBy;
+        }
+
         return new(new(low, high), lowBy, highBy, []);
     }
 
@@ -170,9 +199,21 @@ public sealed record Known
     public bool SameValues(Known other) => Range == other.Range && Float?.Range == other.Float?.Range;
 
     /// <summary>Whether <paramref name="other"/> holds the same values as these for the same reasons.</summary>
-    public bool Same(Known other) =>
-        Range == other.Range && LowBy.SequenceEqual(other.LowBy) && HighBy.SequenceEqual(other.HighBy) && ZeroBy.SequenceEqual(other.ZeroBy)
-        && (Float is null ? other.Float is null : other.Float is not null && Float.Same(other.Float));
+    public bool Same(Known other)
+    {
+        var integer = Range == other.Range && LowBy.SequenceEqual(other.LowBy) && HighBy.SequenceEqual(other.HighBy) && ZeroBy.SequenceEqual(other.ZeroBy);
+        if (!integer)
+        {
+            return false;
+        }
+
+        if (Float is null || other.Float is null)
+        {
+            return Float is null && other.Float is null;
+        }
+
+        return Float.Same(other.Float);
+    }
 
     /// <summary>The reasons 0 is not among the values: those that leave it out between the ends, or those that bound an end past it.</summary>
     private IReadOnlyList<Reason> Excluding => Range.NoZero ? ZeroBy : Range.Lo > 0 ? LowBy : Range.Hi < 0 ? HighBy : [];

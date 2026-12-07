@@ -53,36 +53,91 @@ public static class Edges
     /// <paramref name="holds"/>; false when that edge cannot be taken. Every comparison with a NaN fails but `!=`, so a
     /// comparison that holds rules a NaN out of both operands, for the test, and so does `!=` that fails, which says the
     /// two are equal numbers. Any other that fails leaves a NaN as it was, and narrows the numbers by its negation:
-    /// past `x &lt; c` failing, every number x may be is c or above. A strict comparison moves the end past the other
-    /// operand's to the next binary64, which bounds a binary32 as well.
+    /// past `x &lt; c` failing, every number x may be is c or above. `!=` that holds and `==` that fails narrow nothing.
     /// </summary>
     private static bool Floats(Facts facts, MirCompare test, bool holds)
     {
-        var operation = holds ? test.Operation : Negated(test.Operation);
-        var ordered = operation == FloorOperation.FloatEqual || (holds && operation != FloorOperation.FloatNotEqual);
+        if (holds && test.Operation == FloorOperation.FloatNotEqual)
+        {
+            return true;
+        }
+
+        if (!holds && test.Operation == FloorOperation.FloatEqual)
+        {
+            return true;
+        }
+
+        var operation = test.Operation;
+        var ordered = true;
+        if (!holds)
+        {
+            operation = Negated(test.Operation);
+            ordered = test.Operation == FloorOperation.FloatNotEqual;
+        }
+
+        var tested = new Reason.Tested(test.Said);
         var left = facts.Of(test.Left).Float ?? KnownFloat.Any;
         var right = facts.Of(test.Right).Float ?? KnownFloat.Any;
-        var (l, r) = (left.Range, right.Range);
-        var tested = new Reason.Tested(test.Said);
-        IReadOnlyList<Reason> number = ordered ? [tested] : [];
-        KnownFloat Bound(double lo, double hi, IReadOnlyList<Reason> lowBy, IReadOnlyList<Reason> highBy) =>
-            new(new(lo, hi, !ordered), lowBy, highBy, number);
-        var (below, above) = (double.NegativeInfinity, double.PositiveInfinity);
-        var (leftBound, rightBound) = operation switch
-        {
-            FloorOperation.FloatLess => (Bound(below, Math.BitDecrement(r.Hi), [], [tested, .. right.HighBy]),
-                Bound(Math.BitIncrement(l.Lo), above, [tested, .. left.LowBy], [])),
-            FloorOperation.FloatLessOrEqual => (Bound(below, r.Hi, [], [tested, .. right.HighBy]), Bound(l.Lo, above, [tested, .. left.LowBy], [])),
-            FloorOperation.FloatGreater => (Bound(Math.BitIncrement(r.Lo), above, [tested, .. right.LowBy], []),
-                Bound(below, Math.BitDecrement(l.Hi), [], [tested, .. left.HighBy])),
-            FloorOperation.FloatGreaterOrEqual => (Bound(r.Lo, above, [tested, .. right.LowBy], []), Bound(below, l.Hi, [], [tested, .. left.HighBy])),
-            FloorOperation.FloatEqual => (Bound(r.Lo, r.Hi, [tested, .. right.LowBy], [tested, .. right.HighBy]),
-                Bound(l.Lo, l.Hi, [tested, .. left.LowBy], [tested, .. left.HighBy])),
-            FloorOperation.FloatNotEqual => (Bound(below, above, [], []), Bound(below, above, [], [])),
-            _ => throw new InvalidOperationException($"compiler bug: a branch tests {operation}, which is no comparison of floats"),
-        };
+        var leftBound = Against(operation, right, tested, ordered);
+        var rightBound = Against(Mirrored(operation), left, tested, ordered);
         return facts.Narrow(test.Left, Floated(leftBound)) && facts.Narrow(test.Right, Floated(rightBound));
     }
+
+    /// <summary>
+    /// What `x <paramref name="operation"/> other` says of the numbers x may be, other known as <paramref name="other"/>
+    /// is: each end it moves is bound by <paramref name="tested"/> and the reasons of other's end it moves to, and x is
+    /// no NaN, for the test, when the comparison is <paramref name="ordered"/>. A strict comparison moves the end past
+    /// other's to the next binary64, which bounds a binary32 as well.
+    /// </summary>
+    private static KnownFloat Against(FloorOperation operation, KnownFloat other, Reason.Tested tested, bool ordered)
+    {
+        var below = operation is FloorOperation.FloatLess or FloorOperation.FloatLessOrEqual or FloorOperation.FloatEqual;
+        var above = operation is FloorOperation.FloatGreater or FloorOperation.FloatGreaterOrEqual or FloorOperation.FloatEqual;
+        var lo = double.NegativeInfinity;
+        var hi = double.PositiveInfinity;
+        IReadOnlyList<Reason> lowBy = [];
+        IReadOnlyList<Reason> highBy = [];
+        IReadOnlyList<Reason> numberBy = [];
+        if (below)
+        {
+            hi = other.Range.Hi;
+            highBy = [tested, .. other.HighBy];
+        }
+
+        if (above)
+        {
+            lo = other.Range.Lo;
+            lowBy = [tested, .. other.LowBy];
+        }
+
+        if (operation == FloorOperation.FloatLess)
+        {
+            hi = Math.BitDecrement(hi);
+        }
+
+        if (operation == FloorOperation.FloatGreater)
+        {
+            lo = Math.BitIncrement(lo);
+        }
+
+        if (ordered)
+        {
+            numberBy = [tested];
+        }
+
+        return new(new(lo, hi, !ordered), lowBy, highBy, numberBy);
+    }
+
+    /// <summary>The comparison of floats that holds of `b` and `a` when <paramref name="operation"/> holds of `a` and `b`.</summary>
+    private static FloorOperation Mirrored(FloorOperation operation) => operation switch
+    {
+        FloorOperation.FloatLess => FloorOperation.FloatGreater,
+        FloorOperation.FloatLessOrEqual => FloorOperation.FloatGreaterOrEqual,
+        FloorOperation.FloatGreater => FloorOperation.FloatLess,
+        FloorOperation.FloatGreaterOrEqual => FloorOperation.FloatLessOrEqual,
+        FloorOperation.FloatEqual => FloorOperation.FloatEqual,
+        _ => throw new InvalidOperationException($"compiler bug: {operation} is no comparison of floats that narrows"),
+    };
 
     /// <summary>A word known only as the float <paramref name="bound"/> says.</summary>
     private static Known Floated(KnownFloat bound) => Known.Of(Interval.Any, []) with { Float = bound };
