@@ -12,15 +12,19 @@ namespace CkLang.Compiler.Resolve;
 /// </summary>
 public sealed class Refusals(ErrorSink sink)
 {
-    /// <summary>How many refusals the resolver has reported.</summary>
-    public int Count { get; private set; }
+    /// <summary>Where each refusal the resolver reported is placed.</summary>
+    private readonly List<SourceId> _placed = [];
+
+    /// <summary>Whether the resolver refused anything placed in one of <paramref name="files"/>.</summary>
+    public bool AnyIn(IReadOnlyList<HirFile> files) =>
+        _placed.Any(at => files.Any(file => file.Span.File == sink.Resolve(at).File));
 
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the symbol of the name it refuses.</summary>
     public UnresolvedSymbol Refuse(SourceId at, string message, string help, string? code = null)
     {
         var diagnostic = Diagnostic.Refusal(at, message, help, code);
         sink.Report(diagnostic);
-        Count++;
+        _placed.Add(at);
         return new UnresolvedSymbol(diagnostic);
     }
 

@@ -99,9 +99,10 @@ public sealed class Project
 
     /// <summary>
     /// Loads and parses a project with the operators the stdlib declares, builds its HIR and resolves its names, each
-    /// refusal reported into <paramref name="sink"/>. Null when a file does not parse, which stops the load at its first
-    /// refusal, or when the HIR builder refuses: no HIR is resolved then. Null too when the resolver refuses the stdlib:
-    /// no program is read over it. A project the resolver refuses names of is loaded, for the check to go on from. A tree with no manifest or no entry is no project, reported so.
+    /// refusal reported into <paramref name="sink"/>. Null when a file does not parse, which stops the load at its
+    /// first refusal, or when the HIR builder refuses: no HIR is resolved then. Null too when the resolver refuses the
+    /// stdlib: no program is read over it. A project the resolver refuses names of is loaded, for the check to go on
+    /// from. A tree with no manifest or no entry is no project, reported so.
     /// </summary>
     public static Project? Load(SourceTree tree, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
         Boundary.Run(sink, () => Loaded(tree, stdlib, sink, clock));

@@ -766,12 +766,11 @@ public sealed class TypeResolver
 
     /// <summary>
     /// A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes. The
-    /// resolver refused a stdlib that declares no type of the name; one of another kind is refused here.
+    /// resolver refused a stdlib that does not, and no program is checked over it.
     /// </summary>
-    public CkType Required(string name, HirFile types) =>
-        (_stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name)) ?? throw Refuse.At(_sink, types.Module.Span, types.Module.Name,
-            $"the stdlib's `{name}` is neither an alias nor a leaf", $"Declare `{name}` in Floor.ckh or Types.ck as an alias or a leaf.",
-            ErrorCodes.UnknownType);
+    public CkType Required(string name) =>
+        (_stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name))
+        ?? throw new InvalidOperationException($"the stdlib's `{name}` is no alias and no leaf, though the resolver admitted it");
 
     /// <summary>
     /// The value parameters <paramref name="alias"/> declares, each of a type that holds numbers: an alias of a type

@@ -59,4 +59,4 @@ E0301: 1, 5
 // type is reported once, at Types.ck, the unit the help names, and not at whichever unit the stdlib loads last. No
 // program is read over a refused stdlib, so Main's `-> Int` is not refused again.
 check Types.ck:1:5: error[E0301]: no stdlib unit declares the type `Int`
-check --verbose Declare `Int` in Floor.ckh or Types.ck.
+check --verbose Declare `Int` in Floor.ckh or Types.ck, as an alias or a leaf.

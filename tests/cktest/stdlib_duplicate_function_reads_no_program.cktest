@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_duplicate_function_reads_no_program";
+const deps: List<String> = [];
+
+# page: /stdlib/Crash.ck
+mod Crash provides Assert
+
+fn that(condition: Bool) -> Unit = Floor::assert<Bool>(condition)
+
+fn that(condition: Bool) -> Unit = Floor::assert<Bool>(condition)
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = missing
+
+# refusals
+E0312: 5, 4
+
+# expected:
+// The stdlib declares `that` twice, refused where the second would shadow the first. No program is read over a
+// refused stdlib, so Main's `missing`, which names nothing, is not refused.
+hir --symbols refusal error[E0312] at Crash.ck:5:4: `that` would shadow the name it already means, declared at Crash.ck:3:4

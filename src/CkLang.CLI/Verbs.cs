@@ -47,7 +47,7 @@ public static class Verbs
             [HirVerb] = (options, _) => Guard(options, sink =>
             {
                 Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;
-                return options.Symbols ? Symbols(load, Console.Out) : Hir(load, options.Spans, Console.Out);
+                return options.Symbols ? Symbols(load, sink, Console.Out) : Hir(load, options.Spans, Console.Out);
             }),
             [RoundTripVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
             [TestVerb] = (options, _) => Tests.Run(options),
@@ -207,12 +207,18 @@ public static class Verbs
 
     /// <summary>
     /// Prints what every name of the project's files resolved to, one line per name in source order, then every name the
-    /// resolver refused, the stdlib's included; it needs a parse alone.
+    /// resolver refused, the stdlib's included; it needs a parse alone. Over a refused stdlib no program is read, so it
+    /// prints each refusal <paramref name="sink"/> holds, and nothing more.
     /// </summary>
-    public static int? Symbols(Func<Project?> load, TextWriter output)
+    public static int? Symbols(Func<Project?> load, ErrorSink sink, TextWriter output)
     {
         if (load() is not { } project)
         {
+            foreach (var refusal in sink.Diagnostics.Where(diagnostic => diagnostic is { Kind: DiagnosticKind.Program, At: not null }))
+            {
+                output.WriteLine(SymbolPrinter.Refusal(refusal, sink));
+            }
+
             return null;
         }
 

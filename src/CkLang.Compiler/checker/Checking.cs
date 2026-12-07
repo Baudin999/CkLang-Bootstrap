@@ -91,10 +91,10 @@ public sealed class Checking
         var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
         {
-            var integer = resolver.Required(IntName, _types) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,
+            var integer = resolver.Required(IntName) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,
                 $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.", ErrorCodes.UnknownType);
-            _program = new CheckedProgram(_hir, _phase, set, roster, integer, resolver.Required(BoolType.BoolName, _types),
-                resolver.Required(CharType.CharName, _types), _sink);
+            _program = new CheckedProgram(_hir, _phase, set, roster, integer, resolver.Required(BoolType.BoolName),
+                resolver.Required(CharType.CharName), _sink);
         }, Fatal: true);
         if (_stopped)
         {
