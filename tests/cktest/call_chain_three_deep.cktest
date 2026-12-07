@@ -48,6 +48,6 @@ memory fn main   size 0  align 1   main_start Int in register
 memory fn first  size 0  align 1   first_n Int in register, first_doubled Int in register
 memory fn second  size 0  align 1   second_n Int in register, second_more Int in register
 memory fn third  size 0  align 1   third_n Int in register, third_small Bool in register, third_last Int in register
-memory stack     175 B   entry 8, fn runs 16, fn main 24, fn first 32, fn second 40, fn third 32, raise 23
+memory stack     175 B   entry 8, fn runs 16, fn main 24, fn first 32, fn second 40, fn third 32, crt 23
 returns: 42
 touches: 152 B

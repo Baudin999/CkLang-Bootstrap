@@ -50,6 +50,6 @@ E0795: 3, 136
 // The run takes four levels of 80 bytes and two lambdas: it touches 8 + 16 + 16 + 4 * 80 + 32 + 24, 416, within the
 // 495.
 check clean
-memory stack     495 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 80, fn wrap<wrap<main.lambda1>.lambda1>#2 80, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 80, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 72, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+memory stack     495 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 80, fn wrap<wrap<main.lambda1>.lambda1>#2 80, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 80, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 72, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, crt 23
 returns: 11
 touches: 416 B

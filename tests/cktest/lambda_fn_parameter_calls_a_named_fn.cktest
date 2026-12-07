@@ -29,6 +29,6 @@ test fn runs() -> Unit {
 // lambda 0 + 8 + 1 * 8, give 0 + 8 + 2 * 8. 8 + 16 + 16 + 16 + 16 + 24 + 23 is 119, with the entry's 8 and a raise's
 // 23. The run takes that chain and raises nothing: 119 - 23 is 96.
 check clean
-memory stack     119 B   entry 8, fn runs 16, fn main 16, fn use<main.lambda1> 16, fn main.lambda1<give> 16, fn give 24, raise 23
+memory stack     119 B   entry 8, fn runs 16, fn main 16, fn use<main.lambda1> 16, fn main.lambda1<give> 16, fn give 24, crt 23
 returns: 3
 touches: 96 B

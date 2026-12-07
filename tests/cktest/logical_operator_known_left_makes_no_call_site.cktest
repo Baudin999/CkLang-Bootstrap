@@ -48,6 +48,6 @@ check clean
 // raise's: 103 - 23 is 80.
 memory fn main   size 0  align 1   main_both Bool in register, main_either Bool in register
 memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
-memory stack     103 B   entry 8, fn runs 16, fn main 32, fn bump 24, raise 23
+memory stack     103 B   entry 8, fn runs 16, fn main 32, fn bump 24, crt 23
 returns: 5
 touches: 80 B

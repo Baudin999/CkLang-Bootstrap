@@ -7,10 +7,11 @@
 # to its one owner (scripts/check-owners.sh), checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, holds every compiler test to its expectations, runs every `test fn` of every program
 # of tests/corpus, runs each of them with `ckc run` and holds its exit status to the Int its main pins and its stdout to
-# the lines it pins, and builds every program of tests/corpus and tests/examples and holds its HIR to the invariants. A compiler test is a `.cktest` file
-# anywhere under tests/cktest, in the format tests/cktest/README.md defines. Every one of them must pass, and every
-# program must build: a test or a program the compiler does not deliver yet waits in tests/cktest_parked,
-# tests/corpus_parked or tests/examples_parked, which the gate does not run. Any failure exits 1 and names what failed.
+# the lines it pins, and builds every program of tests/corpus and tests/examples and holds its HIR to the invariants. A
+# compiler test is a `.cktest` file anywhere under tests/cktest, in the format tests/cktest/README.md defines. Every one
+# of them must pass, and every program must build: a test or a program the compiler does not deliver yet waits in
+# tests/cktest_parked, tests/corpus_parked or tests/examples_parked, which the gate does not run. Any failure exits 1
+# and names what failed.
 #
 # The compiler tests and the corpus's tests and runs go in one throwaway container of scripts/cktest.Dockerfile, so the
 # test programs' memory, linking and execution stay off the host. Without docker or the image the gate refuses: no test

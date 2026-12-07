@@ -17,10 +17,16 @@ public sealed class HirModule(HirSpan span, Token name, Token? effect) : HirNode
     /// <summary>The module it declares, which every file whose `mod` line names it shares. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
+    /// <summary>
+    /// The mock the module holds, in any of its files, or null when it holds none. The resolver writes it on the `mod`
+    /// line of every file of the module.
+    /// </summary>
+    public Slot<HirMock?> Mock { get; } = new(HirPass.Resolve, empty: null);
+
     protected override IEnumerable<HirNode?> Parts() => [];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() =>
         [(Name, Declares.Value), .. Effect is { } effect && Provides.Value is { } provided ? [(effect, provided)] : Array.Empty<(Token, Symbol)>()];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Provides];
+    protected override IEnumerable<IHirSlot> Slots() => [Declares, Provides, Mock];
 }

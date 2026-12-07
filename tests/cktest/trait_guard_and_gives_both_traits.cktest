@@ -59,6 +59,6 @@ memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in regi
 memory fn Sides<Rect>::sides  size 0  align 1   Sides<Rect>::sides_r address in register
 memory fn Area<Square>::area  size 0  align 1   Area<Square>::area_s address in register
 memory fn Sides<Square>::sides  size 0  align 1   Sides<Square>::sides_s address in register
-memory stack     199 B   entry 8, fn runs 16, fn main 72, fn measure<Rect> 56, fn Area<Rect>::area 24, raise 23
+memory stack     199 B   entry 8, fn runs 16, fn main 72, fn measure<Rect> 56, fn Area<Rect>::area 24, crt 23
 returns: 45
 touches: 176 B

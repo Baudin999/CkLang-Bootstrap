@@ -29,5 +29,5 @@ returns: 5
 // `withdraw` names three, `balance`, `amount` and `balance - amount`: 0 + 8 + 3 * 8. 8 + 16 + 16 + 32 + 23 is 95.
 // The run takes that chain and crashes nothing, and `withdraw`'s last saved register is the lowest word it writes:
 // 95 - 23 is 72.
-memory stack     95 B   entry 8, fn runs 16, fn main 16, fn withdraw 32, raise 23
+memory stack     95 B   entry 8, fn runs 16, fn main 16, fn withdraw 32, crt 23
 touches: 72 B

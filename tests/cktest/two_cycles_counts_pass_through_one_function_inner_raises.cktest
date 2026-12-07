@@ -50,6 +50,6 @@ E0795: 5, 91
 // a's lambda and a(0), which saves its three registers, 8 + 16 + 16 + 32 + 40 + 56 + 56 + 40 + 56 + 40 + 32, 392 bytes.
 // The run touches 392.
 check clean
-memory stack     1039 B   entry 8, fn runs 16, fn main 16, fn a 32 x 3, fn b<a.lambda1> 40 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 56 x 6, fn b<a.lambda1>.lambda1 56 x 4, fn a.lambda1 40 x 2, raise 23
+memory stack     1039 B   entry 8, fn runs 16, fn main 16, fn a 32 x 3, fn b<a.lambda1> 40 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 56 x 6, fn b<a.lambda1>.lambda1 56 x 4, fn a.lambda1 40 x 2, crt 23
 crashes: 101
 touches: 392 B

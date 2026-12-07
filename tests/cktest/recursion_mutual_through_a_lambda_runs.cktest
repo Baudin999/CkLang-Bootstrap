@@ -44,6 +44,6 @@ E0795: 5, 76
 // The run stacks the test, main, four frames of ping and three of apply, of the lambda and of pong, and raises nothing:
 // 8 + 16 + 16 + 4 * 56 + 3 * (40 + 48 + 48) is 672.
 check clean
-memory stack     831 B   entry 8, fn runs 16, fn main 16, fn ping 56 x 4, fn apply<ping.lambda1> 40 x 4, fn ping.lambda1 48 x 4, fn pong 48 x 4, raise 23
+memory stack     831 B   entry 8, fn runs 16, fn main 16, fn ping 56 x 4, fn apply<ping.lambda1> 40 x 4, fn ping.lambda1 48 x 4, fn pong 48 x 4, crt 23
 returns: 6
 touches: 672 B

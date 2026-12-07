@@ -41,5 +41,5 @@ E0795: 3, 106
 // walk, one per level, 1023 bytes, a stack no run can use: six of the nine levels are rounds in place.
 check clean
 memory fn walk   size 40  align 8   walk_n Int in register, walk_m Int in register, temporaries @0 (40)
-memory stack     447 B   entry 8, fn runs 16, fn main 16, fn walk 96 x 3, fn back 48 x 2, raise 23
+memory stack     447 B   entry 8, fn runs 16, fn main 16, fn walk 96 x 3, fn back 48 x 2, crt 23
 returns: 2

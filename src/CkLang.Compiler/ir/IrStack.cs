@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Ir;
 /// counts one more level of its callee, one count for each function of the recursion across its instances, and a call
 /// from one that holds none starts a run afresh, so a run nested in another runs once for each level around it and
 /// their bounds multiply. <see cref="Bytes"/> is every byte the run takes on the stack: what the root's entry takes,
-/// that chain, and the most a raise takes past it. The crt maps and commits exactly those bytes as the run's own stack
-/// before the entry runs.
+/// that chain, and the most a call into the crt takes past it, <see cref="IrTarget.CrtBytes"/>. The crt maps and
+/// commits exactly those bytes as the run's own stack before the entry runs.
 /// </summary>
 public sealed record IrStack(IReadOnlyList<long> Frames, IReadOnlyList<int> Deepest, long Bytes);

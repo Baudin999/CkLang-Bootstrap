@@ -43,6 +43,6 @@ test fn runs() -> Unit {
 // all of the chain but the raise's bytes: 64 - 23 is 41.
 check clean
 memory fn main   size 1  align 1   main_s S @0 (1)
-memory stack     64 B   entry 8, fn runs 16, fn main 17, raise 23
+memory stack     64 B   entry 8, fn runs 16, fn main 17, crt 23
 returns: 4
 touches: 41 B

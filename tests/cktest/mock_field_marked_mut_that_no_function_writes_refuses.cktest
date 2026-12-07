@@ -32,4 +32,4 @@ E0784: 4, 7
 
 # expected:
 // A field of a mock's state is marked mut only when a function of the mock writes it, as a local is.
-check Book.ck:4:7: error[E0784]: the mock's `count` is marked mut but no function of the mock changes it
+check Book.ck:4:7: error[E0784]: `count` is marked mut but never changed

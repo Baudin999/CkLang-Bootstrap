@@ -35,6 +35,6 @@ fn double(x: Int) -> Int {
 // raise's: 87 - 23 is 64.
 check clean
 memory fn Util::double  size 0  align 1   Util::double_x Int in register, Util::double_y Int in register
-memory stack     87 B   entry 8, fn runs 16, fn main 16, fn Util::double 24, raise 23
+memory stack     87 B   entry 8, fn runs 16, fn main 16, fn Util::double 24, crt 23
 returns: 8
 touches: 64 B

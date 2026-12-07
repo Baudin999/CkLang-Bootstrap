@@ -30,6 +30,6 @@ E0795: 4, 61
 // bytes below the top of the stack, which is aligned to 16. The raise leaves %rsp where it is, and its call into the
 // crt pushes 8 bytes below it: the run touches 120.
 check clean
-memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, raise 23
+memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, crt 23
 crashes: 101
 touches: 120 B

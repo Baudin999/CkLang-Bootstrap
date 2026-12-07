@@ -32,6 +32,6 @@ E0795: 5, 78
 // 8 + 16 + 16 + 4 * (48 + 32 + 40), 520 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp
 // down to 16, 528 bytes below the top, and its call into the crt pushes 8 bytes below that: the run touches 536.
 check clean
-memory stack     543 B   entry 8, fn runs 16, fn main 16, fn outer 48 x 4, fn apply<outer.lambda1> 32 x 4, fn outer.lambda1 40 x 4, raise 23
+memory stack     543 B   entry 8, fn runs 16, fn main 16, fn outer 48 x 4, fn apply<outer.lambda1> 32 x 4, fn outer.lambda1 40 x 4, crt 23
 crashes: 101
 touches: 536 B

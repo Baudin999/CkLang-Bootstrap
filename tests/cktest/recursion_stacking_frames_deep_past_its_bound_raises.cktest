@@ -30,6 +30,6 @@ E0795: 3, 73
 // raise rounds %rsp down to 16, 56000048 bytes below the top, and its call into the crt pushes 8 bytes below that: the
 // run touches 56000056, 7 short of the stack, the alignment the raise did not need.
 check clean
-memory stack     56000063 B   entry 8, fn runs 16, fn main 16, fn depth 56 x 1000000, raise 23
+memory stack     56000063 B   entry 8, fn runs 16, fn main 16, fn depth 56 x 1000000, crt 23
 crashes: 101
 touches: 56000056 B

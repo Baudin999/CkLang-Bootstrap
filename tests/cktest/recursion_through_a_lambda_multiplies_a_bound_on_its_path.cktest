@@ -44,6 +44,6 @@ E0795: 5, 81
 // 8 + 16 + 16 + 4 * 40 + 9 * 72 + 3 * 40 is 968.
 check clean
 memory fn apply<outer.lambda1>  size 16  align 8   apply<outer.lambda1>_k Int in register, apply<outer.lambda1>_n Int in register, temporaries @0 (16)
-memory stack     1247 B   entry 8, fn runs 16, fn main 16, fn outer 40 x 4, fn apply<outer.lambda1> 72 x 12, fn outer.lambda1 40 x 4, raise 23
+memory stack     1247 B   entry 8, fn runs 16, fn main 16, fn outer 40 x 4, fn apply<outer.lambda1> 72 x 12, fn outer.lambda1 40 x 4, crt 23
 returns: 6
 touches: 968 B

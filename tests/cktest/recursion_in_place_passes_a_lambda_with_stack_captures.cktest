@@ -56,6 +56,6 @@ check clean
 memory fn main   size 40  align 8   outgoing @0 (24), main_a Int in register, main_b Int in register, main_c Int in register, main_d Int in register, main_e Int in register, main_g Int in register, main_h Int @24, temporaries @32 (8)
 memory fn go<main.lambda1>  size 48  align 8   outgoing @0 (16), go<main.lambda1>_n Int in register, go<main.lambda1>_acc Int in register, temporaries @16 (32), incoming @0, incoming @8, incoming @16
 memory fn main.lambda1  size 56  align 8   main.lambda1_m Int in register, temporaries @0 (56), incoming @0, incoming @8
-memory stack     359 B   entry 8, fn runs 16, fn main 96, fn go<main.lambda1> 104, fn main.lambda1 112, raise 23
+memory stack     359 B   entry 8, fn runs 16, fn main 96, fn go<main.lambda1> 104, fn main.lambda1 112, crt 23
 returns: 21
 touches: 336 B

@@ -47,6 +47,6 @@ memory fn wrap<main.lambda1>  size 0  align 1   wrap<main.lambda1>_n Int in regi
 memory fn wrap<wrap<main.lambda1>.lambda1>#2  size 0  align 1   wrap<wrap<main.lambda1>.lambda1>_n#2 Int in register
 memory fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3  size 0  align 1   wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>_n#3 Int in register
 memory fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3  size 0  align 1   wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1_x#3 Int in register
-memory stack     367 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 48, fn wrap<wrap<main.lambda1>.lambda1>#2 48, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 48, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 40, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+memory stack     367 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 48, fn wrap<wrap<main.lambda1>.lambda1>#2 48, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 48, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 40, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, crt 23
 returns: 13
 touches: 344 B

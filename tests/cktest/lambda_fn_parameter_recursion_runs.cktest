@@ -40,6 +40,6 @@ E0795: 5, 67
 // The run stacks the test, main, four frames of down and three of use and of the lambda, and raises nothing:
 // 8 + 16 + 16 + 4 * 40 + 3 * (32 + 48) is 440.
 check clean
-memory stack     543 B   entry 8, fn runs 16, fn main 16, fn down 40 x 4, fn use<down.lambda1> 32 x 4, fn down.lambda1<down> 48 x 4, raise 23
+memory stack     543 B   entry 8, fn runs 16, fn main 16, fn down 40 x 4, fn use<down.lambda1> 32 x 4, fn down.lambda1<down> 48 x 4, crt 23
 returns: 6
 touches: 440 B

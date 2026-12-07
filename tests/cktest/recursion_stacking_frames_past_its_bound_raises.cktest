@@ -30,6 +30,6 @@ E0795: 3, 55
 // that: the run touches 776.
 check clean
 memory fn fib    size 24  align 8   fib_n Int in register, temporaries @0 (24)
-memory stack     783 B   entry 8, fn runs 16, fn main 16, fn fib 80 x 9, raise 23
+memory stack     783 B   entry 8, fn runs 16, fn main 16, fn fib 80 x 9, crt 23
 crashes: 101
 touches: 776 B

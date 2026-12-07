@@ -38,6 +38,6 @@ E0795: 9, 72
 // 8 + 16 + 16 + 16 + 32 + 24 + 32 + 24 + 23 is 191, with the entry's 8 and a raise's 23. The run takes that chain and
 // raises nothing: 191 - 23 is 168.
 check clean
-memory stack     191 B   entry 8, fn runs 16, fn main 16, fn use<main.lambda1> 16, fn main.lambda1<inc> 32, fn apply<main.lambda2<inc>> 24, fn main.lambda2<inc> 32, fn inc 24, raise 23
+memory stack     191 B   entry 8, fn runs 16, fn main 16, fn use<main.lambda1> 16, fn main.lambda1<inc> 32, fn apply<main.lambda2<inc>> 24, fn main.lambda2<inc> 32, fn inc 24, crt 23
 returns: 22
 touches: 168 B

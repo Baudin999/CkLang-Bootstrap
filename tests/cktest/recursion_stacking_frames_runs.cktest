@@ -35,6 +35,6 @@ E0795: 3, 56
 // 8 + 16 + 16 + 10 * 80 - 24 is 816.
 check clean
 memory fn fib    size 24  align 8   fib_n Int in register, temporaries @0 (24)
-memory stack     863 B   entry 8, fn runs 16, fn main 16, fn fib 80 x 10, raise 23
+memory stack     863 B   entry 8, fn runs 16, fn main 16, fn fib 80 x 10, crt 23
 returns: 55
 touches: 816 B

@@ -35,6 +35,6 @@ E0795: 4, 57
 // is aligned to 16. The raise rounds %rsp down to 16, 416 bytes below the top, and its call into the crt pushes 8 bytes
 // below that: the run touches 424.
 check clean
-memory stack     431 B   entry 8, fn runs 16, fn main 24, fn six 120 x 3, raise 23
+memory stack     431 B   entry 8, fn runs 16, fn main 24, fn six 120 x 3, crt 23
 crashes: 101
 touches: 424 B

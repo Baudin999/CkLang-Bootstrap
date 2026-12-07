@@ -59,7 +59,7 @@ E0795: 5, 70
 // 872 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp down to 16, 880 bytes below the
 // top, and its call into the crt pushes 8 bytes below that: the run touches 888.
 check clean
-memory stack     895 B   entry 8, fn runs 16, fn main 16, fn outer 32 x 2, fn w<outer.lambda1> 88 x 2, fn w<w<outer.lambda1>.lambda1>#2 88 x 2, fn w<w<w<outer.lambda1>.lambda1>.lambda1#2>#3 80 x 2, fn w<w<outer.lambda1>.lambda1>.lambda1#2 40 x 2, fn w<outer.lambda1>.lambda1 40 x 2, fn outer.lambda1 48 x 2, raise 23
+memory stack     895 B   entry 8, fn runs 16, fn main 16, fn outer 32 x 2, fn w<outer.lambda1> 88 x 2, fn w<w<outer.lambda1>.lambda1>#2 88 x 2, fn w<w<w<outer.lambda1>.lambda1>.lambda1#2>#3 80 x 2, fn w<w<outer.lambda1>.lambda1>.lambda1#2 40 x 2, fn w<outer.lambda1>.lambda1 40 x 2, fn outer.lambda1 48 x 2, crt 23
 binary stack     895 B   ck_stack_bytes, absolute
 crashes: 101
 touches: 888 B

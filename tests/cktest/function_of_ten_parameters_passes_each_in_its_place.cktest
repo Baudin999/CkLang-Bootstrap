@@ -37,7 +37,7 @@ test fn runs() -> Unit {
 check clean
 memory fn spread  size 32  align 8   outgoing @0 (32), spread_n Int in register
 memory fn digits  size 144  align 8   digits_a Int in register, digits_b Int in register, digits_c Int in register, digits_d Int in register, digits_e Int in register, digits_f Int in register, temporaries @0 (144), digits_g Int incoming @0, digits_h Int incoming @8, digits_i Int incoming @16, digits_j Int incoming @24
-memory stack     319 B   entry 8, fn runs 16, fn main 16, fn spread 56, fn digits 200, raise 23
+memory stack     319 B   entry 8, fn runs 16, fn main 16, fn spread 56, fn digits 200, crt 23
 returns: 1234567890
 touches: 296 B
 // The frame at digits' entry, read from the running binary: g to j lie in the incoming area, the words spread wrote

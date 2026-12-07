@@ -53,7 +53,7 @@ E0795: 4, 117
 check clean
 memory fn main   size 48  align 8   outgoing @0 (48)
 memory fn turn   size 192  align 8   turn_n Int in register, turn_a Int in register, turn_b Int in register, turn_c Int in register, turn_d Int in register, turn_e Int in register, temporaries @0 (192), turn_p Int incoming @0, turn_q Int incoming @8, turn_r Int incoming @16, turn_s Int incoming @24, turn_t Int incoming @32, turn_u Int incoming @40
-memory stack     359 B   entry 8, fn runs 16, fn main 64, fn turn 248, raise 23
+memory stack     359 B   entry 8, fn runs 16, fn main 64, fn turn 248, crt 23
 returns: 456234
 touches: 336 B
 // The frame at turn's entry and at its return, read from the running binary. At entry p to u hold what main wrote into

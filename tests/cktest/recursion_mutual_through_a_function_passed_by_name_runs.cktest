@@ -48,5 +48,5 @@ E0795: 17, 31
 // the test, 0 + 8 + 8 for the one word it names, the Int main answers. 8 + 16 + 24 + 4 * 112 + 3 * 80 + 23 is 759,
 // with the entry's 8 and a raise's 23.
 check clean
-memory stack     759 B   entry 8, fn runs 16, fn main 24, fn reaches 112 x 4, fn count<reaches> 80 x 3, raise 23
+memory stack     759 B   entry 8, fn runs 16, fn main 24, fn reaches 112 x 4, fn count<reaches> 80 x 3, crt 23
 returns: 42

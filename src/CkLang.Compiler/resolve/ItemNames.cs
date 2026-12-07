@@ -41,6 +41,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
         }
 
+        if (state.Declarations.Mock(module.Name.Text) is { } mock)
+        {
+            state.Write(module.Mock, mock);
+        }
+
         var scope = Scope.Root(file.Side);
         foreach (var function in modules.Functions(module.Name.Text))
         {

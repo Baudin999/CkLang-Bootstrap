@@ -55,6 +55,6 @@ E0795: 3, 127
 //
 // The run takes three frames of w, one of h and two lambdas: it touches 8 + 16 + 16 + 88 + 88 + 56 + 88 + 32 + 24, 416.
 check clean
-memory stack     495 B   entry 8, fn runs 16, fn main 16, fn w<main.lambda1> 88 x 3, fn h<main.lambda1> 56 x 3, raise 23
+memory stack     495 B   entry 8, fn runs 16, fn main 16, fn w<main.lambda1> 88 x 3, fn h<main.lambda1> 56 x 3, crt 23
 returns: 11
 touches: 416 B

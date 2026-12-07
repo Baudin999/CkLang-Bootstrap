@@ -20,7 +20,7 @@ public static class Binaries
         {
             foreach (var call in bySymbol[symbol].Blocks.Select(block => block.Terminator).OfType<IrCall>())
             {
-                if (!bySymbol.ContainsKey(call.Symbol))
+                if (call.Symbol == IrTarget.SyscallSymbol)
                 {
                     continue;
                 }

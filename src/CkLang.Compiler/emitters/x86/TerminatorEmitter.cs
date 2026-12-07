@@ -44,11 +44,11 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         if (raise.Log is { } log)
         {
             target.Writer.Op(And, AsmWriter.Immediate(StackAlignmentMask), Rsp);
-            target.Writer.Op(Mov, AsmWriter.Immediate(WriteCall), Edi);
-            target.Writer.Op(Mov, AsmWriter.Immediate(StandardError), Esi);
+            target.Writer.Op(Mov, AsmWriter.Immediate(IrTarget.WriteCall), Edi);
+            target.Writer.Op(Mov, AsmWriter.Immediate(IrTarget.StandardError), Esi);
             target.Writer.Op(Lea, $"{label(log.Label)}({Rip})", Rdx);
             target.Writer.Op(Mov, AsmWriter.Immediate(log.Bytes.Count), Rcx);
-            target.Writer.Op(Call, SyscallSymbol);
+            target.Writer.Op(Call, IrTarget.SyscallSymbol);
         }
 
         target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));

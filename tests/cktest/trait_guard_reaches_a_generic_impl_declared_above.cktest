@@ -57,6 +57,6 @@ E0795: 25, 3
 check clean
 memory fn Describe<Option<T>>::describe<Rect>  size 0  align 1   Describe<Option<T>>::describe<Rect>_o address in register
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
-memory stack     231 B   entry 8, fn runs 16, fn main 88, fn total<Option<Rect>> 32, fn Describe<Option<T>>::describe<Rect> 40, fn Area<Rect>::area 24, raise 23
+memory stack     231 B   entry 8, fn runs 16, fn main 88, fn total<Option<Rect>> 32, fn Describe<Option<T>>::describe<Rect> 40, fn Area<Rect>::area 24, crt 23
 returns: 13
 touches: 208 B

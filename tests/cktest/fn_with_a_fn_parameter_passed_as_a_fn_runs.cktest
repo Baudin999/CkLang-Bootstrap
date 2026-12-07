@@ -34,6 +34,6 @@ E0795: 5, 38
 // 0 + 8 + 2 * 8. 8 + 16 + 16 + 16 + 24 + 24 + 23 is 127, with the entry's 8 and a raise's 23. The run takes that chain
 // and raises nothing: 127 - 23 is 104.
 check clean
-memory stack     127 B   entry 8, fn runs 16, fn main 16, fn use<twice> 16, fn twice<give> 24, fn give 24, raise 23
+memory stack     127 B   entry 8, fn runs 16, fn main 16, fn use<twice> 16, fn twice<give> 24, fn give 24, crt 23
 returns: 5
 touches: 104 B

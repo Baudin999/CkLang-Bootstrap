@@ -63,7 +63,7 @@ public static class X86Emitter
             writer.Op(And, AsmWriter.Immediate(StackAlignmentMask), Rsp);
             writer.Op(Mov, AsmWriter.Immediate(ExitGroup), Edi);
             writer.Op(Mov, AsmWriter.Immediate(UntrappedRaiseStatus), Esi);
-            writer.Op(Call, SyscallSymbol);
+            writer.Op(Call, IrTarget.SyscallSymbol);
             writer.Op(Hlt);
         }
     }

@@ -13,6 +13,8 @@ mock {
    }
 }
 
+// The line written is the text, a `String`, whose 64 bytes Types.ck sets, and the line break: 65 bytes, so the
+// longest text fits. A size names no constant of a stdlib unit yet, so 65 is written out, and it follows `String`.
 fn line(text: String) -> Unit {
    let mut written: String<65> = [];
    for b in text {

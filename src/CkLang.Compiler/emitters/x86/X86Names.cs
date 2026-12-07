@@ -177,14 +177,6 @@ public static class X86Names
     /// <summary>The crt's entry hook: `_start` calls it and exits with what it returns in %rax.</summary>
     public const string EntrySymbol = IrTarget.EntrySymbol;
 
-    /// <summary>The crt's one syscall trampoline.</summary>
-    public const string SyscallSymbol = IrTarget.SyscallSymbol;
-
-    /// <summary>The number of Linux's write, which `ck_syscall` makes with its first argument.</summary>
-    public const int WriteCall = IrTarget.WriteCall;
-
-    /// <summary>The file descriptor of stderr, which a raise's log is written to.</summary>
-    public const int StandardError = IrTarget.StandardError;
 
     /// <summary>
     /// The absolute symbol whose value is the bytes of the program's own stack, as the LIR program's stack says: the crt's

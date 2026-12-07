@@ -50,10 +50,21 @@ public static class IrTarget
     /// <summary>
     /// The most bytes a raise takes on the stack past the frame it jumps from: its stub aligns %rsp down to
     /// <see cref="StackAlignment"/>, by at most 15 bytes since a frame is exactly its bytes, and its call into the crt
-    /// pushes the return address. `ck_syscall` pushes nothing. They cover a write to stdout too, whose call into the crt
-    /// takes the return address alone, past any frame of the chain, none deeper than the deepest.
+    /// pushes the return address. `ck_syscall` pushes nothing.
     /// </summary>
     public const int RaiseBytes = StackAlignment - 1 + StackWord;
+
+    /// <summary>
+    /// The most bytes a write to stdout takes on the stack past the frame it is made from: its call into the crt pushes
+    /// the return address, unaligned, and `ck_syscall` pushes nothing.
+    /// </summary>
+    public const int OutputBytes = StackWord;
+
+    /// <summary>
+    /// The most bytes any call into the crt takes on the stack past the frame it is made from, a raise's or a write's
+    /// to stdout. No frame of a chain lies deeper than the deepest, so the stack reserves them once, past it.
+    /// </summary>
+    public const int CrtBytes = RaiseBytes > OutputBytes ? RaiseBytes : OutputBytes;
 
     /// <summary>
     /// The most bytes a program's stack can take: 2^47, the user address space of x86-64 Linux with four-level paging,

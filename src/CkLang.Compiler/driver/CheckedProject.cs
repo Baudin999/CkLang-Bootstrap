@@ -1,6 +1,5 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.ToMir;
 
@@ -101,9 +100,5 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// The label of the instance of `main` the run that starts at <paramref name="root"/> calls: a test's calls `main`
     /// mocked when the calls below main reach a mock, as `main.mocked`; the run `main` starts at holds no mock.
     /// </summary>
-    public string MainLabel(HirFn root)
-    {
-        var instance = FunctionInstance.Of(Main) with { Mocked = root.Test && Program.Calls.ReachesMock(Main) };
-        return new FunctionNames(Program.Hir, Main).Of(instance).Label;
-    }
+    public string MainLabel(HirFn root) => new FunctionNames(Program.Hir, Main).Of(Program.Calls.InRunOf(Main, root)).Label;
 }

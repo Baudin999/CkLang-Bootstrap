@@ -54,7 +54,7 @@ E0795: 9, 96
 // bytes below the top of the stack, which is aligned to 16 and so is 400. Its call into the crt pushes 8 bytes below
 // that: the run touches 408.
 check clean
-memory stack     423 B   entry 8, fn runs 16, fn main 16, fn f<two> 48, fn apply<f.lambda1> 32 x 3, fn f.lambda1 40 x 3, fn f<id> 48 x 2, raise 23
+memory stack     423 B   entry 8, fn runs 16, fn main 16, fn f<two> 48, fn apply<f.lambda1> 32 x 3, fn f.lambda1 40 x 3, fn f<id> 48 x 2, crt 23
 binary stack     423 B   ck_stack_bytes, absolute
 crashes: 101
 touches: 408 B

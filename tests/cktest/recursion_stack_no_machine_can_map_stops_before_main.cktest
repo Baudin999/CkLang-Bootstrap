@@ -33,7 +33,7 @@ E0795: 3, 75
 //
 // The program stops before `_start` calls `ck_entry`, so it never runs on a stack of its own and touches none.
 check clean
-memory stack     140737488355303 B   entry 8, fn runs 16, fn main 16, fn sum 56 x 2513169434915, raise 23
+memory stack     140737488355303 B   entry 8, fn runs 16, fn main 16, fn sum 56 x 2513169434915, crt 23
 binary stack     140737488355303 B   ck_stack_bytes, absolute
 crashes: 102
 stderr ck: the machine could not give the program its stack of 140737488355303 bytes

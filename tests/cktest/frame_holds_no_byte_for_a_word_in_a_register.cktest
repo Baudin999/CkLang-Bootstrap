@@ -43,7 +43,7 @@ E0795: 7, 4
 check clean
 memory fn main   size 16  align 8   main_p Point @0 (16), main_k Int in register
 memory fn scaled  size 0  align 1   scaled_p address in register, scaled_k Int in register, scaled_product Int in register
-memory stack     135 B   entry 8, fn runs 16, fn main 48, fn scaled 40, raise 23
+memory stack     135 B   entry 8, fn runs 16, fn main 48, fn scaled 40, crt 23
 binary stack     135 B   ck_stack_bytes, absolute
 returns: 42
 touches: 112 B

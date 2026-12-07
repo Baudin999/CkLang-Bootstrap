@@ -56,6 +56,6 @@ E0795: 7, 62
 // lambda and b(f, 0), which saves its five registers, so it writes the lowest word of its frame:
 // 8 + 16 + 16 + 32 + 48 + 72 + 56 + 32 + 48 + 72 + 64 + 48 is 512.
 check clean
-memory stack     1247 B   entry 8, fn runs 16, fn main 16, fn a 32 x 3, fn b<a.lambda1> 48 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 72 x 6, fn b<a.lambda1>.lambda1 64 x 4, fn a.lambda1 56 x 2, raise 23
+memory stack     1247 B   entry 8, fn runs 16, fn main 16, fn a 32 x 3, fn b<a.lambda1> 48 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 72 x 6, fn b<a.lambda1>.lambda1 64 x 4, fn a.lambda1 56 x 2, crt 23
 returns: 7
 touches: 512 B

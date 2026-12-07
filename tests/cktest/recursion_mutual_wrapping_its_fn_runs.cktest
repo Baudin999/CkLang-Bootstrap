@@ -48,6 +48,6 @@ E0795: 5, 85
 // The run stops at the third even, n 0, so it never reaches the third odd, and f(0) there runs the lambdas of the
 // second even and the first, and main's: it touches 8 + 16 + 16 + 5 * 56 + 2 * 32 + 24, 408.
 check clean
-memory stack     511 B   entry 8, fn runs 16, fn main 16, fn even<main.lambda1> 56, fn odd<even<main.lambda1>.lambda1> 56, fn even<even<main.lambda1>.lambda1>#2 56, fn odd<even<even<main.lambda1>.lambda1>.lambda1#2> 56, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>#3 56, fn odd<even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3> 48, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn even<even<main.lambda1>.lambda1>.lambda1#2 32, fn even<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+memory stack     511 B   entry 8, fn runs 16, fn main 16, fn even<main.lambda1> 56, fn odd<even<main.lambda1>.lambda1> 56, fn even<even<main.lambda1>.lambda1>#2 56, fn odd<even<even<main.lambda1>.lambda1>.lambda1#2> 56, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>#3 56, fn odd<even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3> 48, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn even<even<main.lambda1>.lambda1>.lambda1#2 32, fn even<main.lambda1>.lambda1 32, fn main.lambda1 24, crt 23
 returns: 12
 touches: 408 B

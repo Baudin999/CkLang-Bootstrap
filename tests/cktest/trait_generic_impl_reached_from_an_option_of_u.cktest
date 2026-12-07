@@ -64,6 +64,6 @@ memory fn kinds<Rect>  size 0  align 1   kinds<Rect>_x address in register
 memory fn kinds<i64>  size 0  align 1   kinds<i64>_x address in register
 memory fn twice<Option<i64>>  size 0  align 1   twice<Option<i64>>_x address in register
 memory fn Describe<Option<T>>::describe<i64>  size 0  align 1   Describe<Option<T>>::describe<i64>_o address in register, Describe<Option<T>>::describe<i64>_t i64 in register
-memory stack     255 B   entry 8, fn runs 16, fn main 128, fn twice<Option<i64>> 40, fn Describe<Option<T>>::describe<i64> 40, raise 23
+memory stack     255 B   entry 8, fn runs 16, fn main 128, fn twice<Option<i64>> 40, fn Describe<Option<T>>::describe<i64> 40, crt 23
 returns: 221
 touches: 232 B

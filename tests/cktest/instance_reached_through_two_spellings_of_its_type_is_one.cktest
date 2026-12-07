@@ -31,6 +31,6 @@ E0795: 8, 4
 // raise's: 111 - 23 is 88.
 check clean
 memory fn keep<i64>  size 0  align 1   keep<i64>_t i64 in register
-memory stack     111 B   entry 8, fn runs 16, fn main 48, fn keep<i64> 16, raise 23
+memory stack     111 B   entry 8, fn runs 16, fn main 48, fn keep<i64> 16, crt 23
 returns: 42
 touches: 88 B

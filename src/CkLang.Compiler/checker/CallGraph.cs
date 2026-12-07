@@ -72,8 +72,9 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// The call <paramref name="call"/> where <paramref name="scopes"/> stand, in the body of a function; a constant
-    /// and a field of a mock's state refuse it. A call in dead code, as <see cref="KnownValues"/> decides it, is no site, and a call inside a test of
-    /// a type parameter is a site only in the specialisations of its caller where the test holds as the scope assumes.
+    /// and a field of a mock's state refuse it. A call in dead code, as <see cref="KnownValues"/> decides it, is no
+    /// site, and a call inside a test of a type parameter is a site only in the specialisations of its caller where the
+    /// test holds as the scope assumes.
     /// </summary>
     public void Add(HirCalling call, ResolvedCall resolved, Scopes scopes)
     {
@@ -150,14 +151,26 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         }
 
         var passed = site.Arguments.Select(argument => Passed(argument, caller)).ToList();
-        return new(callee, Pinned(site, caller.Types), passed) { Mocked = caller.Mocked && ReachesMock(callee) };
+        return InRun(new(callee, Pinned(site, caller.Types), passed), caller.Mocked);
     }
 
     /// <summary>
-    /// The instance a run starts at <paramref name="root"/>, `main` or a test: a test's is mocked when its calls reach a
-    /// mock, so each operation below it runs the provider's mock; `main`'s never is, so its run holds no mock.
+    /// The instance a run starts at <paramref name="root"/>, `main` or a test: only a test's run calls mocks.
     /// </summary>
-    public FunctionInstance Root(HirFn root) => FunctionInstance.Of(root) with { Mocked = root.Test && ReachesMock(root) };
+    public FunctionInstance Root(HirFn root) => InRun(FunctionInstance.Of(root), root.Test);
+
+    /// <summary>
+    /// The instance of <paramref name="function"/>, which takes no type parameter and no function, that the run
+    /// starting at <paramref name="root"/> calls, as `main` is in a test's run.
+    /// </summary>
+    public FunctionInstance InRunOf(HirFn function, HirFn root) => InRun(FunctionInstance.Of(function), Root(root).Mocked);
+
+    /// <summary>
+    /// <paramref name="instance"/> as a run calls it, the one rule of the routing: mocked when the run calls mocks,
+    /// <paramref name="mocking"/>, and the calls below it reach a mock, so each operation it calls runs the provider's
+    /// mock; else the instance the run `main` starts calls.
+    /// </summary>
+    private FunctionInstance InRun(FunctionInstance instance, bool mocking) => instance with { Mocked = mocking && ReachesMock(instance.Function) };
 
     /// <summary>
     /// Whether the calls of <paramref name="function"/>, through any chain of calls, its lambdas' and the functions
@@ -170,7 +183,10 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         return _mocking.Contains(function);
     }
 
-    /// <summary>Every function whose calls reach a mock, gathered from each call of an operation a mock answers out through its callers.</summary>
+    /// <summary>
+    /// Every function whose calls reach a mock, gathered from each call of an operation a mock answers out through its
+    /// callers.
+    /// </summary>
     private HashSet<HirFn> Mocking()
     {
         var reaching = new HashSet<HirFn>(ReferenceEqualityComparer.Instance);
@@ -205,7 +221,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public FunctionInstance? Passed(HirExpression argument, FunctionInstance caller) => Passes(argument) switch
     {
         Passing.Lambda lambda => Within(caller, lambda.Written),
-        Passing.Function function => FunctionInstance.Of(function.Named) with { Mocked = caller.Mocked && ReachesMock(function.Named) },
+        Passing.Function function => InRun(FunctionInstance.Of(function.Named), caller.Mocked),
         Passing.On on => caller.Bound(on.Parameter),
         _ => null,
     };

@@ -47,6 +47,6 @@ E0795: 3, 136
 // The run takes that chain and raises nothing. The words in the frame are named least, the ones the branch at n 0,
 // which answers 0, writes none of, so it touches 8 + 16 + 16 + 4 * 80 - 24, 336.
 check clean
-memory stack     383 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 80 x 4, raise 23
+memory stack     383 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 80 x 4, crt 23
 returns: 3
 touches: 336 B

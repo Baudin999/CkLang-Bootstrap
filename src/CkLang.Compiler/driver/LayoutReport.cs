@@ -108,7 +108,7 @@ public sealed class LayoutReport
         var stack = root.Stack;
         IReadOnlyList<MemoryFunction> functions = [.. mir.Functions.Select((function, index) =>
             new MemoryFunction(Label(function), lir.Functions[index].Frame.StackBytes, stack.Frames[index]))];
-        return new MemoryStack(functions, stack.Deepest, root.Entry.Frame.StackBytes, IrTarget.RaiseBytes, stack.Bytes);
+        return new MemoryStack(functions, stack.Deepest, root.Entry.Frame.StackBytes, IrTarget.CrtBytes, stack.Bytes);
     }
 
     /// <summary>

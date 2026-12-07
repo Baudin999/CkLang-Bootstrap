@@ -28,5 +28,5 @@ stderr Main.ck:8:3: Assert::that(returned == 3) failed
 // main's return address lies 8 + 16 + 8, 32 bytes below the top, the lowest the run writes before the crash. The
 // assert fails in `runs`: its %rsp lies 8 + 16, 24 bytes below the top of the stack, which is aligned to 16. The crash
 // rounds %rsp down to 16, 32, and its call into the crt pushes 8 bytes below that: the run touches 40.
-memory stack     55 B   entry 8, fn runs 16, fn main 8, raise 23
+memory stack     55 B   entry 8, fn runs 16, fn main 8, crt 23
 touches: 40 B

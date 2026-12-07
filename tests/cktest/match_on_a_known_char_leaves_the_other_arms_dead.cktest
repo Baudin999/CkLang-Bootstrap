@@ -33,6 +33,6 @@ test fn runs() -> Unit {
 // 8 + 16 + 24 + 23 is 71. The run raises nothing, so it touches 71 - 23 is 48.
 check clean
 memory fn main   size 0  align 1   main_c Char in register
-memory stack     71 B   entry 8, fn runs 16, fn main 24, raise 23
+memory stack     71 B   entry 8, fn runs 16, fn main 24, crt 23
 returns: 7
 touches: 48 B

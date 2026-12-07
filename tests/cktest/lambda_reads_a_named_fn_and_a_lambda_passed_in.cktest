@@ -40,6 +40,6 @@ E0795: 7, 78
 // raise's 23. The run takes that chain and raises nothing: 207 - 23 is 184.
 check clean
 memory fn compose<inc, main.lambda1>.lambda1  size 0  align 1   compose<inc, main.lambda1>.lambda1_m Int in register
-memory stack     207 B   entry 8, fn runs 16, fn main 24, fn compose<inc, main.lambda1> 32, fn apply<compose<inc, main.lambda1>.lambda1> 32, fn compose<inc, main.lambda1>.lambda1 40, fn main.lambda1 32, raise 23
+memory stack     207 B   entry 8, fn runs 16, fn main 24, fn compose<inc, main.lambda1> 32, fn apply<compose<inc, main.lambda1>.lambda1> 32, fn compose<inc, main.lambda1>.lambda1 40, fn main.lambda1 32, crt 23
 returns: 21
 touches: 184 B

@@ -34,6 +34,6 @@ public sealed class Paths(Effects effects)
         var effect = operation.Effect.Name.Text;
         var provider = effects.Provider(effect, Spans.Written(path));
         var answer = effects.Functions(provider).FirstOrDefault(fn => fn.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
-        return new ResolvedCall(answer, new Provided(effect, provider, effects.Mocked(provider, member.Name.Text)), arguments, 0);
+        return new ResolvedCall(answer, new Provided(effect, provider, effects.Mocked(effect, provider, member.Name.Text)), arguments, 0);
     }
 }

@@ -11,10 +11,10 @@ namespace CkLang.Compiler.Hir.Checked;
 /// instance of a <see cref="Lambda"/> is that lambda's body at the types of the function it is written in, passed what
 /// it was called with for each parameter of its own of type `Fn`, and what the instance it is written in was passed for
 /// each parameter of type `Fn` it reads, and nothing for any other. Two instances are one when their declaration,
-/// types, passed instances and lambda are equal, and both are mocked or neither is. It answers a type written in the function with each type parameter
-/// replaced, so no type parameter reaches MIR. An instance a test's run calls is <see cref="Mocked"/> when the calls
-/// below it reach an operation whose provider holds a mock: it calls the mock where the run `main` starts calls the
-/// provider, so it is an instance of its own.
+/// types, passed instances and lambda are equal, and both are mocked or neither is. It answers a type written in the
+/// function with each type parameter replaced, so no type parameter reaches MIR. An instance a test's run calls is
+/// <see cref="Mocked"/> when the calls below it reach an operation whose provider holds a mock: it calls the mock where
+/// the run `main` starts calls the provider, so it is an instance of its own.
 /// </summary>
 public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Types, IReadOnlyList<FunctionInstance?> Passed, HirLambda? Lambda = null)
 {

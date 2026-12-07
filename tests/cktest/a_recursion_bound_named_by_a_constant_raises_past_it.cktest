@@ -28,6 +28,6 @@ E0795: 6, 61
 // an untrapped raise exits 101. The frames, the stack and the bytes the run touches are that test's: the bound is
 // the same number, however it is written.
 check clean
-memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, raise 23
+memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, crt 23
 crashes: 101
 touches: 120 B

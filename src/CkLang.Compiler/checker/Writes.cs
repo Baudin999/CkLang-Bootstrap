@@ -3,6 +3,7 @@ using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Checker;
 
@@ -24,7 +25,7 @@ public sealed class Writes(CheckerState state)
     private readonly HashSet<HirNode> _changed = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each `let mut` of the function whose body is read, in source order.</summary>
-    private readonly List<HirLet> _declared = [];
+    private readonly List<Marked> _declared = [];
 
     /// <summary>Each `mut for` some write in its body writes through its element, so its `mut` changes something.</summary>
     private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
@@ -111,9 +112,9 @@ public sealed class Writes(CheckerState state)
     /// <summary>Notes <paramref name="let"/>, read in source order, when it is a `let mut`, which a write must change.</summary>
     public void Declared(HirLet let)
     {
-        if (let.Mut is not null)
+        if (let.Mut is { } mut)
         {
-            _declared.Add(let);
+            _declared.Add(new Marked(let.Binding, let.Span, mut, let.Binding.Name));
         }
     }
 
@@ -125,27 +126,47 @@ public sealed class Writes(CheckerState state)
             ?? throw new InvalidOperationException($"compiler bug: `{root.Name.Text}` is written, and names no local and no field of a mock");
     }
 
-    /// <summary>Refuses the first `let mut` field of <paramref name="mock"/>, whose functions are read whole already, that no write changes.</summary>
+    /// <summary>
+    /// Refuses the first `let mut` of the function's body, read whole already, that no write changes.
+    /// </summary>
+    public void RequireChanged() => RequireChanged(_declared);
+
+    /// <summary>
+    /// Refuses the first `let mut` field of <paramref name="mock"/>, whose functions are read whole already, that no
+    /// write changes.
+    /// </summary>
     public void RequireChanged(HirMock mock)
     {
-        if (mock.Fields.FirstOrDefault(field => field.Mut is not null && !_changed.Contains(field)) is { Mut: { } mut } unchanged)
+        var marked = new List<Marked>();
+        foreach (var field in mock.Fields)
         {
-            var name = unchanged.Name.Text;
-            throw Refuse.At(state.Sink, unchanged.Span, mut, $"the mock's `{name}` is marked mut but no function of the mock changes it",
-                $"Drop the `mut`, as in `let {name}: … = …;`, or write `{name}` in the function that should change it.", ErrorCodes.MutNeverChanged);
+            if (field.Mut is { } mut)
+            {
+                marked.Add(new Marked(field, field.Span, mut, field.Name));
+            }
         }
+
+        RequireChanged(marked);
     }
 
-    /// <summary>Refuses the first `let mut` of the function's body, read whole already, that no write changes.</summary>
-    public void RequireChanged()
+    /// <summary>
+    /// Refuses the first of <paramref name="marked"/>, each a `let mut` of a body or of a mock, that no write changes.
+    /// </summary>
+    private void RequireChanged(IEnumerable<Marked> marked)
     {
-        if (_declared.FirstOrDefault(let => !_changed.Contains(let.Binding)) is { Mut: { } mut } unchanged)
+        if (marked.FirstOrDefault(each => !_changed.Contains(each.Declares)) is { } unchanged)
         {
-            var name = unchanged.Binding.Name.Text;
-            throw Refuse.At(state.Sink, unchanged.Span, mut, $"`{name}` is marked mut but never changed",
+            var name = unchanged.Name.Text;
+            throw Refuse.At(state.Sink, unchanged.Span, unchanged.Mut, $"`{name}` is marked mut but never changed",
                 $"Drop the `mut`, as in `let {name}: … = …;`, or write `{name}` where it should change.", ErrorCodes.MutNeverChanged);
         }
     }
+
+    /// <summary>
+    /// A `let mut`, of a body or of a mock's state: the node that declares what it names, where it is written, its
+    /// `mut` and its name.
+    /// </summary>
+    private sealed record Marked(HirNode Declares, HirSpan Span, Token Mut, Token Name);
 
     /// <summary>Refuses a write of <paramref name="root"/> where it is a name the lambda around captures, or a parameter.</summary>
     public void RequireOwn(HirName root)

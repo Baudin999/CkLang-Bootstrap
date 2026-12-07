@@ -44,6 +44,6 @@ hir --symbols Main.ck:11:46 area -> open method Area::area Main.ck:4:7
 hir --symbols Main.ck:11:61 area -> method Area::area Main.ck:4:7
 memory fn twice<Rect>  size 0  align 1   twice<Rect>_t address in register
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
-memory stack     167 B   entry 8, fn runs 16, fn main 40, fn twice<Rect> 56, fn Area<Rect>::area 24, raise 23
+memory stack     167 B   entry 8, fn runs 16, fn main 40, fn twice<Rect> 56, fn Area<Rect>::area 24, crt 23
 returns: 84
 touches: 144 B

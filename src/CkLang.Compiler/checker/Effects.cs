@@ -43,32 +43,36 @@ public sealed class Effects
         }
     }
 
-    /// <summary>The mock the module <paramref name="module"/> holds, in any of its files, or null.</summary>
-    public HirMock? Mock(string module) =>
-        _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirMock>().FirstOrDefault();
-
     /// <summary>
     /// Each module that provides an effect and holds a mock, with that effect and its mock, which stands in for the
     /// module's operations in a test's run.
     /// </summary>
     public IEnumerable<(HirModule Provider, HirEffect Effect, HirMock Mock)> Mocks()
     {
-        foreach (var module in _files.Select(file => file.Module).DistinctBy(module => module.Name.Text))
+        foreach (var module in _providers.Values.SelectMany(providers => providers))
         {
-            if (module.Provides.Value is EffectSymbol provided && Mock(module.Name.Text) is { } mock)
+            if (module.Provides.Value is EffectSymbol provided && module.Mock.Value is { } mock)
             {
                 yield return (module, provided.Effect, mock);
             }
         }
     }
 
-    /// <summary>The function of the mock of <paramref name="provider"/> that answers the operation <paramref name="operation"/> in a test's run, or null when it holds no mock.</summary>
-    public HirFn? Mocked(string provider, string operation) => Mock(provider)?.Functions.FirstOrDefault(fn => fn.Name.Text == operation);
+    /// <summary>
+    /// The function of the mock of <paramref name="provider"/>, a provider of <paramref name="effect"/>, that answers
+    /// the operation <paramref name="operation"/> in a test's run, or null when the provider holds no mock.
+    /// </summary>
+    public HirFn? Mocked(string effect, string provider, string operation)
+    {
+        var module = _providers[effect].First(each => each.Name.Text == provider);
+        return module.Mock.Value?.Functions.FirstOrDefault(fn => fn.Name.Text == operation);
+    }
 
     /// <summary>
-    /// <paramref name="mock"/>, held by <paramref name="provider"/>, answers each operation of <paramref name="effect"/>
-    /// with a function of its name and exact types, as the provider does, and holds no other function: a test's run
-    /// calls the mock wherever it calls an operation. Both signatures are those the steps of <paramref name="phase"/> wrote.
+    /// <paramref name="mock"/>, held by <paramref name="provider"/>, answers each operation of
+    /// <paramref name="effect"/> with a function of its name and exact types, as the provider does, and holds no other
+    /// function: a test's run calls the mock wherever it calls an operation. Both signatures are those the steps of
+    /// <paramref name="phase"/> wrote.
     /// </summary>
     public void RequireMock(HirModule provider, HirEffect effect, HirMock mock, HirPhase phase)
     {

@@ -43,6 +43,6 @@ check clean
 memory fn outer  size 0  align 1   outer_n Int in register
 memory fn apply<outer.lambda1>  size 0  align 1   apply<outer.lambda1>_n Int in register
 memory fn outer.lambda1  size 0  align 1   outer.lambda1_m Int in register
-memory stack     543 B   entry 8, fn runs 16, fn main 16, fn outer 48 x 4, fn apply<outer.lambda1> 32 x 4, fn outer.lambda1 40 x 4, raise 23
+memory stack     543 B   entry 8, fn runs 16, fn main 16, fn outer 48 x 4, fn apply<outer.lambda1> 32 x 4, fn outer.lambda1 40 x 4, crt 23
 returns: 6
 touches: 448 B

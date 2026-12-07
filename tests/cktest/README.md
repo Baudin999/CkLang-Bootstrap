@@ -169,16 +169,18 @@ defect or the machine failing under the program, and no test states one. The pro
 stack, and a bit of main's result that the two runs read apart came from the paint, which fails the line.
 
 Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
-the deepest call chain can take, a raise's included. A `binary stack` line is what the built binary asks the crt to map
-and commit, read from its own symbol table. A `touches:` line is the machine's: the test runner runs the binary a user
-runs, unchanged, under Linux's ptrace, and `src/CkLang.CLI/StackInspector.cs` says how it measures and why the measure
-is exact to the byte. Its author derives it from the chain the run takes, from the test down: each frame on it, the
-return address its call pushes, the registers it saves, and how far down its frame the run writes. A run that raises
-nothing touches none of the raise's 23 bytes, so it touches at most the `stack` line's bytes less 23, all of them when
-it takes the deepest chain and writes the lowest word of the last frame. A raise touches its %rsp rounded down to 16,
-and the 8 bytes its call into the crt pushes below that, and so does a failed assert. The program runs twice, under two
-paints of its stack, and both runs must answer the same. Whatever its lines say, every test whose program runs holds the
-language's promise: the run touches no more of its stack than the binary reserves, else the test fails.
+the deepest call chain can take, and past it the most a call into the crt takes, a raise's 23 bytes, which cover a write
+to stdout's 8. A `binary stack` line is what the built binary asks the crt to map and commit, read from its own symbol
+table. A `touches:` line is the machine's: the test runner runs the binary a user runs, unchanged, under Linux's ptrace,
+and `src/CkLang.CLI/StackInspector.cs` says how it measures and why the measure is exact to the byte. Its author derives
+it from the chain the run takes, from the test down: each frame on it, the return address its call pushes, the registers
+it saves, and how far down its frame the run writes. A run that raises nothing and writes nothing to stdout touches none
+of those 23 bytes, so it touches at most the `stack` line's bytes less 23, all of them when it takes the deepest chain
+and writes the lowest word of the last frame. A write to stdout touches the 8 bytes its call into the crt pushes below
+its frame. A raise touches its %rsp rounded down to 16, and the 8 bytes its call into the crt pushes below that, and so
+does a failed assert. The program runs twice, under two paints of its stack, and both runs must answer the same.
+Whatever its lines say, every test whose program runs holds the language's promise: the run touches no more of its stack
+than the binary reserves, else the test fails.
 
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside main's module is labelled

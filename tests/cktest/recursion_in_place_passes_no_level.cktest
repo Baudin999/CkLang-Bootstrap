@@ -35,7 +35,7 @@ E0795: 3, 99
 // raise's: 183 - 23 is 160.
 check clean
 memory fn six    size 64  align 8   six_a Int in register, six_b Int in register, six_c Int in register, six_d Int in register, six_e Int in register, six_f Int @0, temporaries @8 (56)
-memory stack     183 B   entry 8, fn runs 16, fn main 16, fn six 120, raise 23
+memory stack     183 B   entry 8, fn runs 16, fn main 16, fn six 120, crt 23
 returns: 2
 touches: 160 B
 // The frame at six's entry and at its return, read from the running binary. f arrives in the sixth argument register

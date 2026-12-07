@@ -266,7 +266,7 @@ function list() {
 // drawn as a tower of frames, each as tall as the bytes the map gives it; a function that stacks its own frames takes
 // them all together.
 function stack() {
-  const { functions, entry, deepest, entryBytes, raiseBytes, bytes } = MAP.stack;
+  const { functions, entry, deepest, entryBytes, crtBytes, bytes } = MAP.stack;
   const frameOf = index => MAP.entries.find(each => each.kind === "Frame" && each.label === functions[index].label);
   const largest = Math.max(1, ...functions.map(fn => fn.stackBytes * fn.frames));
   const holder = document.getElementById("stack");
@@ -289,7 +289,7 @@ function stack() {
   holder.replaceChildren(el("h2", { class: "title" }, "The stack"),
     el("p", { class: "total" }, "The stack: ", el("b", { class: "mono" }, bytes + " B"), ", the entry's ", entryBytes + " B, the deepest call chain over ",
       deepest.length, deepest.length === 1 ? " frame: " : " frames: ", el("span", { class: "mono" }, deepest.map(index => functions[index].label).join(" > ")),
-      ", and at most " + raiseBytes + " B a raise takes past it."),
+      ", and at most " + crtBytes + " B a call into the crt takes past it."),
     el("div", { class: "stack" }, tower, el("div", { class: "tree" }, el("ul", {}, node(entry, 0, true)))),
     el("p", { class: "note" }, "Each function is called from the one above it in the tree. ",
       "A function takes its return address, the registers it saves and its frame, its slots as the LIR lays them out."));

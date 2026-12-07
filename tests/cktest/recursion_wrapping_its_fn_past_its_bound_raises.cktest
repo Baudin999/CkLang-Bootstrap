@@ -31,6 +31,6 @@ E0795: 3, 98
 // aligned to 16. 224 is a multiple of 16, so the raise's rounding leaves %rsp there, and its call into the crt pushes 8
 // bytes below it: the run touches 232.
 check clean
-memory stack     367 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 48, fn wrap<wrap<main.lambda1>.lambda1>#2 48, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 48, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 40, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+memory stack     367 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 48, fn wrap<wrap<main.lambda1>.lambda1>#2 48, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 48, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 40, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, crt 23
 crashes: 101
 touches: 232 B

@@ -63,6 +63,6 @@ memory fn count<isEven>  size 0  align 1   count<isEven>_xs address in register,
 memory fn count<isBig>  size 0  align 1   count<isBig>_xs address in register, count<isBig>_n Int in register, count<isBig>_x Int in register
 memory fn any<isBig>  size 0  align 1   any<isBig>_xs address in register
 memory fn isBig  size 0  align 1   isBig_n Int in register, isBig_limit Int in register
-memory stack     319 B   entry 8, fn runs 16, fn main 144, fn any<isBig> 40, fn count<isBig> 56, fn isBig 32, raise 23
+memory stack     319 B   entry 8, fn runs 16, fn main 144, fn any<isBig> 40, fn count<isBig> 56, fn isBig 32, crt 23
 returns: 23
 touches: 296 B
