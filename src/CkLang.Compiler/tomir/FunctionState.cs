@@ -147,23 +147,36 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// The N of the `rec&lt;N&gt;` of the function <paramref name="callee"/> is an instance of, which the checker knows; null
-    /// for a function that does not recurse and for a lambda's instance.
+    /// for an instance that does not recurse, which a call enters as plainly as any other, and for a lambda's instance.
     /// </summary>
-    public long? Levels(FunctionInstance callee) => callee.Lambda is null && program.Read(callee.Function.Levels) is { } levels ? (long)levels : null;
+    public long? Levels(FunctionInstance callee)
+    {
+        if (callee.Lambda is not null)
+        {
+            return null;
+        }
+
+        if (!program.Calls.Recurses(callee))
+        {
+            return null;
+        }
+
+        return program.Read(callee.Function.Levels) is { } levels ? (long)levels : null;
+    }
 
     /// <summary>
-    /// Whether <paramref name="callee"/> stacks frames of its own, which the checker decided: it lies on a cycle through
-    /// other functions, or a self-call of it is a plain call.
+    /// Whether <paramref name="callee"/> stacks frames of its own, which the checker decided: it lies on a cycle with
+    /// other instances, or a call of itself is a plain call.
     /// </summary>
-    public bool Stacks(FunctionInstance callee) => Levels(callee) is not null && program.Calls.Stacks(callee.Function);
+    public bool Stacks(FunctionInstance callee) => Levels(callee) is not null && program.Calls.Stacks(callee);
 
     /// <summary>The functions of the call cycle the function <paramref name="callee"/> is an instance of lies on, in source order, itself among them.</summary>
     public IReadOnlyList<HirFn> Cycle(FunctionInstance callee) => program.Calls.Cycle(callee.Function);
 
     /// <summary>
     /// The functions of the call cycle whose levels <paramref name="passed"/> counts though it declares no bound: of a
-    /// lambda that calls a function of the call cycle its holder lies on, that cycle, whose level it runs; null for any
-    /// other lambda and for an instance of a function.
+    /// lambda that calls an instance of the cycle its holder's instance lies on, that cycle, whose level it runs; null
+    /// for any other lambda and for an instance of a function.
     /// </summary>
     public IReadOnlyList<HirFn>? Reentered(FunctionInstance passed)
     {
@@ -172,7 +185,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
             return null;
         }
 
-        if (!program.Calls.Reenters(lambda, passed.Function))
+        if (!program.Calls.Reenters(lambda, passed))
         {
             return null;
         }

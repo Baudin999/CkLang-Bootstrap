@@ -15,6 +15,6 @@ fn main() -> Int = wrap(1, 2)
 E0906: 3, 65
 
 # expected:
-// main runs wrap at i64, whose self-call runs it at `Option<i64>`, which holds the i64 it ran at above: each level
-// wraps the type once more, another instance of wrap at every level, so its instances would never end.
-check this call runs `wrap` at `Option<i64>`, which holds `i64`, the types it runs at higher up this call chain; each round of the chain would build a bigger instance, so its instances would never end
+// main runs wrap at i64, whose self-call runs it at `Option<i64>`, which holds the i64 of the instance above it on the
+// chain: the types grow along the chain, and the compiler cannot know that such a chain ends, so the call is refused.
+check this call runs `wrap` at `Option<i64>`, which holds `i64`, the types of the instance of `wrap` above it on this call chain; a chain may reach a function again only at types that do not hold the types it runs at above, since the compiler cannot know that a chain whose types grow ends

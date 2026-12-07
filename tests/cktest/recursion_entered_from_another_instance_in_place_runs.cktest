@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_entered_from_another_instance_in_place_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> count<T>(t: T, n: Int)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => count(n, n)
+    | i64 => if n == 0 { 0 } else { count(n, n - 1) }
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 1;
+  count(a, 2)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 8, 46
+
+# expected:
+// recursion_entered_from_another_instance_stacking_frames_runs with count<i64>'s self-call in place: the same three
+// levels of count<i64>, n = 2, 1 and 0, within rec<3>, now rounds of one frame; count<i32> calls it plainly, so one
+// recursion answers the same whether its levels stack or run in place. It answers 0.
+//
+// count<i32> is the frame of the stacking test, 0 + 8 + 3 * 8. count<i64> keeps its count in a local its entry sets to
+// 1 and names six words, t, n, the count, `n - 1`, the next count and the answer, each in a register: 0 + 8 + 6 * 8,
+// one frame however many rounds. 8 + 16 + 24 + 32 + 56 + 23 is 159.
+check clean
+memory fn count<i32>  size 0  align 1   count<i32>_t i32 in register, count<i32>_n Int in register
+memory fn count<i64>  size 0  align 1   count<i64>_t i64 in register, count<i64>_n Int in register
+memory stack     159 B   entry 8, fn runs 16, fn main 24, fn count<i32> 32, fn count<i64> 56, crt 23
+returns: 0

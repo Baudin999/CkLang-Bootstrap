@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_entered_from_another_instance_stacking_frames_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> count<T>(t: T, n: Int)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => count(n, n)
+    | i64 => if n == 0 { 0 } else { 0 + count(n, n - 1) }
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 1;
+  count(a, 2)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 8, 50
+
+# expected:
+// count at i64 calls itself, so that instance recurses under rec<3>; count at i32 calls count at i64 once and nothing
+// calls it back, so it lies on no cycle and its call is a plain one: the recursion starts afresh at count<i64>, which
+// runs n = 2, 1 and 0, three levels, within the three it allows, and answers 0.
+//
+// count<i32> counts no level and takes no count: it names t, n and the answer of its call, 0 + 8 + 3 * 8. count<i64>
+// stacks its frames, so the count of its levels arrives after its parameters; it names seven words, t, n, the count,
+// `n - 1`, the next count, the answer of its call and the sum, so one of them, t, takes 8 bytes of its frame:
+// 8 + 8 + 6 * 8. The deepest chain holds count<i32> once and count<i64> three times, its N: 8 + 16 + 24 + 32 + 3 * 64
+// + 23 is 295, with main's 0 + 8 + 2 * 8, the test's 16, the entry's 8 and the crt's 23.
+check clean
+memory fn count<i32>  size 0  align 1   count<i32>_t i32 in register, count<i32>_n Int in register
+memory fn count<i64>  size 8  align 8   count<i64>_t i64 @0, count<i64>_n Int in register
+memory stack     295 B   entry 8, fn runs 16, fn main 24, fn count<i32> 32, fn count<i64> 64 x 3, crt 23
+returns: 0

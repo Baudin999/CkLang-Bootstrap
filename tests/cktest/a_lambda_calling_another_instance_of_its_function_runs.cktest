@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_lambda_calling_another_instance_of_its_function_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(g: Fn(Int) -> Int, n: Int) -> Int = g(n)
+
+fn show<T>(t: T, n: Int)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => apply(m => show(m, m), n)
+    | i64 => n
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 1;
+  show(a, 2)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// The lambda show<i32> passes to apply calls show at i64, another instance, which calls nothing back: no instance
+// reaches itself, so show does not recurse, and its lambda reenters no recursion and counts no level. show(1, 2) runs
+// the lambda at 2, which runs show<i64> at 2, which answers 2.
+check clean
+returns: 2

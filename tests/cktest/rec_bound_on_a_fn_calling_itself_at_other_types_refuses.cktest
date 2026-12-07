@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "rec_bound_on_a_fn_calling_itself_at_other_types_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> hop<T>(t: T, n: Int)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => hop(n, n)
+    | i64 => n
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 1;
+  hop(a, 2)
+}
+
+# refusals
+E0902: 3, 8
+
+# expected:
+// hop at i32 calls hop at i64, another instance, which calls nothing: no instance of hop reaches itself, so hop does
+// not recurse, and its `rec<3>` claims a recursion the code does not make.
+check `hop` declares `rec<3>` but no instance of it, the function at the types a call runs it at, ever reaches itself, directly or through other functions; a declared bound must match what the function does

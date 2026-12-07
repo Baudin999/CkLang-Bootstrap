@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "grown_instances_refuse_whichever_call_comes_first";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = grow(1) + first()
+
+fn first() -> Int = grow(Option::Some(1))
+
+trait Step<T> { fn step(x: T) -> Int }
+
+impl Step<i64> { fn step(x: i64) -> Int = grow(Option::Some(x)) }
+
+impl<T> Step<Option<T>> { fn step(x: Option<T>) -> Int = 7 }
+
+fn grow<T>(t: T)
+  where T is Step
+  -> Int = t.step()
+
+# refusals
+E0906: 9, 43
+
+# expected:
+// grow at i64 runs the i64 step, which runs grow at `Option<i64>`, which holds the i64 of the grow above it on the
+// chain: the types grow along the chain, which is refused. grow(1) comes first here, and its chain is the one the
+// walk meets first; grown_instances_refuse_whichever_call_reaches_them_first holds the same program with the
+// grown instance reached first.
+check this call runs `grow` at `Option<i64>`, which holds `i64`, the types of the instance of `grow` above it on this call chain

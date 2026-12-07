@@ -177,13 +177,14 @@ it from the chain the run takes, from the test down: each frame on it, the retur
 it saves, and how far down its frame the run writes. Each instance on the chain is a frame of its own, though several
 are instances of one function: `==` on two lists of strings stacks the list's `equals` at the string, and on it the
 list's `equals` at the byte, one frame for each level the type nests, and no `rec<N>` counts them, since no instance
-reaches itself. A function that does recurse counts the frames of all its instances under its one N. A run that raises
-nothing and writes nothing to stdout touches none of those 23 bytes, so it touches at most the `stack` line's bytes less
-23, all of them when it takes the deepest chain and writes the lowest word of the last frame. A write to stdout touches
-the 8 bytes its call into the crt pushes below its frame. A raise touches its %rsp rounded down to 16, and the 8 bytes
-its call into the crt pushes below that, and so does a failed assert. The program runs twice, under two paints of its
-stack, and both runs must answer the same. Whatever its lines say, every test whose program runs holds the language's
-promise: the run touches no more of its stack than the binary reserves, else the test fails.
+reaches itself. The instances of a function that lie on a cycle of instances count their frames together under its one
+N, and a call from an instance on no cycle enters the recursion afresh. A run that raises nothing and writes nothing to
+stdout touches none of those 23 bytes, so it touches at most the `stack` line's bytes less 23, all of them when it takes
+the deepest chain and writes the lowest word of the last frame. A write to stdout touches the 8 bytes its call into the
+crt pushes below its frame. A raise touches its %rsp rounded down to 16, and the 8 bytes its call into the crt pushes
+below that, and so does a failed assert. The program runs twice, under two paints of its stack, and both runs must
+answer the same. Whatever its lines say, every test whose program runs holds the language's promise: the run touches no
+more of its stack than the binary reserves, else the test fails.
 
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside main's module is labelled

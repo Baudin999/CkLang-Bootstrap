@@ -19,4 +19,4 @@ E0902: 3, 8
 # expected:
 // The cycle through the lambda is the recursion of outer, which holds the lambda. apply only passes it through and
 // never calls itself, so it does not recurse on its own, and its `rec<4>` claims a recursion the code does not make.
-check `apply` declares `rec<4>` but never calls itself, directly or through other functions; a declared bound must match what the function does
+check `apply` declares `rec<4>` but no instance of it, the function at the types a call runs it at, ever reaches itself, directly or through other functions; a declared bound must match what the function does

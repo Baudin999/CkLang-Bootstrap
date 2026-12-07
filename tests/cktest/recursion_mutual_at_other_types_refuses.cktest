@@ -18,7 +18,6 @@ E0906: 5, 42
 
 # expected:
 // wrap passes its x to pass wrapped in an Option, and pass hands it back to wrap: main runs wrap at i64, which runs
-// pass at `Option<i64>`, which runs wrap at `Option<i64>`, which holds the i64 wrap ran at above. Each round of the
-// cycle wraps the type once more, another instance of wrap at every level, so its instances would never end, and
-// pass's call that builds the bigger wrap is refused.
-check this call runs `wrap` at `Option<i64>`, which holds `i64`, the types it runs at higher up this call chain; each round of the chain would build a bigger instance, so its instances would never end
+// pass at `Option<i64>`, which runs wrap at `Option<i64>`, which holds the i64 of the wrap above it on the chain. The
+// types grow along the chain, and the compiler cannot know that such a chain ends, so pass's call is refused.
+check this call runs `wrap` at `Option<i64>`, which holds `i64`, the types of the instance of `wrap` above it on this call chain; a chain may reach a function again only at types that do not hold the types it runs at above, since the compiler cannot know that a chain whose types grow ends

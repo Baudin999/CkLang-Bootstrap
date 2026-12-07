@@ -17,5 +17,5 @@ E0902: 3, 8
 # expected:
 // A declared bound must match what the function does, in both directions: twice never calls itself, so it runs one
 // level, and its `rec<8>` claims a recursion the code does not make.
-check `twice` declares `rec<8>` but never calls itself, directly or through other functions; a declared bound must match what the function does
-check --verbose Drop `rec<8>`: a function that does not call itself runs one level.
+check `twice` declares `rec<8>` but no instance of it, the function at the types a call runs it at, ever reaches itself, directly or through other functions; a declared bound must match what the function does
+check --verbose Drop `rec<8>`: an instance that never reaches itself runs one level.

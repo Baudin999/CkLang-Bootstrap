@@ -152,11 +152,11 @@ public static class ErrorCodes
     public const string UnboundedRecursion = "E0901";
 
     /// <summary>
-    /// tests/cktest/recursion_at_other_types_refuses.cktest: a call that runs a function at types within which lie the
-    /// types it runs at further up the same call chain, as `wrap&lt;T&gt;` calls `wrap&lt;Option&lt;T&gt;&gt;`, so the
-    /// instances the chain builds would never end.
+    /// tests/cktest/recursion_at_other_types_refuses.cktest: a call that runs a function at types that hold the types an
+    /// instance of it above it on the same call chain runs at, as `wrap&lt;i64&gt;` calls `wrap&lt;Option&lt;i64&gt;&gt;`:
+    /// the compiler cannot know that a chain whose types grow ends.
     /// </summary>
-    public const string EndlessInstances = "E0906";
+    public const string GrowingInstances = "E0906";
 
     /// <summary>tests/cktest/recursion_bound_on_a_function_that_does_not_recurse_refuses.cktest: `rec&lt;N&gt;` on a function that lies on no call cycle.</summary>
     public const string UnusedRecursionBound = "E0902";
