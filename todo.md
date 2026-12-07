@@ -23,6 +23,12 @@ through `driver/LayoutReport.cs`, which calls `LirBuilder.Lowered` and then zips
 the frame lines, so it runs the lowering a second time beside the one the binary uses. The target is
 `ir <- layout <- tolir`, with one owner of a function's frame.
 
+The node's reason: `layout/` owns what a type is in memory, its size, alignment, offsets and strides. A function's frame
+is not a type. It depends on which values live in registers and which in slots, so it is known only after LIR has
+selected instructions and allocated registers. LIR is the step that turns the program into its actual memory layout,
+frames included. `ckc memory` reports exactly that, from the same pipeline that emits the binary, after every MIR pass
+and proof has run.
+
 This phase is large because the layer order, the owner rules and the code have to move together. A state between fails
 `scripts/test.sh`. Split it only where the gate stays green.
 
@@ -32,7 +38,10 @@ This phase is large because the layer order, the owner rules and the code have t
 - [ ] Give a function's frame one owner: fold `layout/FrameLayout.cs`, `layout/FrameSlot.cs` and the frame half of
   `ir/IrFrame.cs` into one type, built once in `tolir/FunctionLowering.cs`.
 - [ ] Make `ckc memory` read the frames of the LIR the binary is emitted from. `driver/LayoutReport.cs` stops zipping
-  `mir.Functions` with `laid` and reads `IrFrame` from `lir.Functions`.
+  `mir.Functions` with `laid` and reads `IrFrame` from `lir.Functions`. It takes that LIR from the one pipeline of
+  `driver/Compilation.cs`, after the MIR passes and `proofs` have run, never from a lowering of its own.
+- [ ] `layout/` keeps the type layouts only (`TypeLayout`, `RecordLayout`, `BoundedLayout`, `DataLayout`,
+  `ScalarLayout`, `FieldLayout`, `LayoutRules`, `Layouts`) and loses `Layouts.Frame`.
 - [ ] Update `scripts/check-owners.sh`: the `layout/` owner rows and `LAYOUT_TYPES` follow the moved types.
 - [ ] Update `CLAUDE.md`: the layer text names the new order, the line "master holds the old Rust compiler and still
   cuts pins" is replaced by what master holds now, and "lands the work on `more-ir`" becomes "lands the work on
@@ -56,6 +65,31 @@ Inlining follows as its own commit once the sum exists:
 - [ ] Add `mir/Inlining.cs` as a MIR pass of its own, run by the driver beside closure conversion and `proofs`. A cktest
   shows the inlined body in `ckc mir`.
 - [ ] `scripts/test.sh` green before committing.
+
+## 14. Every optimisation is a MIR pass of its own
+
+Graph node `ckc-mir-passes`: monomorphization, closure conversion, inlining and folding are separate MIR passes, none in
+HIR lowering or flow. Closure conversion already is one (`mir/ClosureConversion.cs`). The rest are not, and the numbers
+here are out of order on purpose: this phase sits after phase 2 and keeps the number 14 so no number moves.
+
+- Monomorphization. The checker's call graph (`checker/CallGraph.cs`) decides the instances, as
+  `hir/checked/FunctionInstance.cs` says, and `tomir/MirBuilder.cs` builds each instance once as the calls reach it, in
+  `tomir/FunctionNames.cs` and `tomir/FunctionState.cs`. The type parameters are replaced while the HIR is translated,
+  so no MIR holds a type parameter and no pass sees a generic function.
+- Known-value folding and the dead-branch rule. `checker/KnownValues.cs` decides what is known before the program runs
+  and the one dead-branch rule. It is read by `checker/TypeChecker.cs`, `Scopes.cs`, `ForLoops.cs`, `Constants.cs` and
+  `DecimalLiterals.cs`, and `tomir/BranchTranslation.cs` drops the dead branch while it translates.
+
+The checker also uses known values to refuse programs, so the part that refuses stays in `checker/`. What moves is the
+part that changes the program.
+
+- [ ] Fold known values in a MIR pass of its own, `mir/Folding.cs`: constants and a dead branch are removed from the
+  MIR, and `tomir/BranchTranslation.cs` translates both branches of an `if`.
+- [ ] Make monomorphization a MIR pass of its own: `tomir/` translates a generic function once with its type parameters
+  free, and the pass makes one function per instance the call graph names. This one is large, because the call graph,
+  `FunctionInstance` and every `tomir/` translation read the concrete types today. If it cannot land as one commit with
+  the gate green, split it where the gate stays green and add the parts here.
+- [ ] `scripts/test.sh` green before each commit.
 
 ## 3. Split `TypeChecker` along its jobs
 
@@ -93,8 +127,8 @@ Four concepts have more than one place that decides them. Do them as four commit
 how arguments pass, which is a MIR job. It is used by `checker/CallGraph.cs` (lines 140, 231 to 233, 316), by
 `hir/nodes/HirExpression.cs`, and by `tomir/CallTranslation.cs`, `FunctionState.cs`, `FunctionTranslation.cs` and
 `RecursionTranslation.cs`. The checker uses it to follow a closure to its lambda, and the checker may not name `tomir`.
-So the move first splits the two jobs: what the checker needs to resolve a call graph stays in `hir/checked/` under its
-own name, and the rule for how a word or a closure travels (`Passing.Word`) moves to `tomir/`.
+So the move splits the two jobs, and this is decided: what the checker needs to resolve a call graph stays in
+`hir/checked/` under its own name, and the rule for how a word or a closure travels (`Passing.Word`) moves to `tomir/`.
 
 - [ ] Split `Passing` and move the passing rule into `tomir/`. `scripts/check-layers.sh` shows the checker names none of
   it.
