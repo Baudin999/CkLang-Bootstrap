@@ -190,6 +190,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   `Roster` (`TraitRoster`), `Calls` (`CallGraph`) and `Known` (`KnownValues`).
 - Decides: types, traits and operators, effects, recursion bounds, narrowing, dead branches and which function instances
   exist.
+- The entry point: `EntryPoint` finds `fn main` of `mod Main` and holds its result to an `Int`. `Project.Load` asks it
+  whether the program has one, `CheckedProject` asks it for the first root, and `Checking` asks it to check the result.
 - Never does: place anything in bytes or name a machine. A `CkType` carries no size or offset.
 - How it runs: `Checking.Steps()` yields an ordered sequence of `Step` records. The driver runs each step, marked in the
   sink as working on the tree it reads. A step that refuses reports and stops with a `ReportedRefusal`. The pass

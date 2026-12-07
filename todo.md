@@ -24,6 +24,8 @@ not a plan: do not start it until the user has decided.
 - **13. Small doc lies**: the doc of `Symbols` says its refusals are the program's, the doc of
   `IrMachine.Source` says a raise stub has no source place, and `CLAUDE.md` says master holds the C# compiler and work
   lands on master.
+- **7. One owner of finding the entry point**: `checker/EntryPoint.cs` finds `main` and checks its result
+  type, and `Project`, `CheckedProject` and `Checking` ask it.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -85,14 +87,6 @@ each pick the items apart.
 `mir/MirRecursion.cs` reads the mark.
 
 - [ ] One owner decides what a tail position is, and the other places ask it.
-- [ ] `scripts/test.sh` green before committing.
-
-## 7. One owner of finding the entry point
-
-`driver/Project.cs:125` checks that `main` exists, `driver/CheckedProject.cs:50` finds it again, and
-`checker/Checking.cs:369` checks its result type.
-
-- [ ] One owner finds the entry point and checks it, and the three places ask it.
 - [ ] `scripts/test.sh` green before committing.
 
 ## 8. Stdlib units are loaded from the folder

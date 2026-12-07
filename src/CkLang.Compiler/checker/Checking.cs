@@ -327,7 +327,7 @@ public sealed class Checking
 
     /// <summary>
     /// A root is the start of a run of its own, which the crt starts: `main` answers the run's exit code, and a test
-    /// nothing, as <see cref="RequireExitCode"/> and <see cref="RequireTest"/> hold them.
+    /// nothing, as <see cref="EntryPoint.RequireExitCode"/> and <see cref="RequireTest"/> hold them.
     /// </summary>
     private void RequireRoot(HirFn root)
     {
@@ -337,7 +337,7 @@ public sealed class Checking
             return;
         }
 
-        RequireExitCode(root);
+        EntryPoint.RequireExitCode(_program!, _sink, root);
     }
 
     /// <summary>
@@ -354,20 +354,6 @@ public sealed class Checking
             throw Refuse.At(_sink, test.Span, test.Name, $"the test `{test.Name.Text}` is `{Spans.Text(test.Signature.Span)}`, not `() -> Unit`",
                 $"A test is the root of a run of its own, which passes it nothing and takes nothing back: write `test fn {test.Name.Text}() -> Unit`.",
                 ErrorCodes.TestSignature);
-        }
-    }
-
-    /// <summary>
-    /// `main` returns the program's exit code, an `Int`, which `_start` hands to exit_group; any other result type is
-    /// refused at the type its signature writes.
-    /// </summary>
-    private void RequireExitCode(HirFn main)
-    {
-        var result = _program!.Read(main.Signature.Result);
-        if (!result.Refused() && !(result is IntegerType integer && integer.Equals(_program.Int)))
-        {
-            throw Refuse.At(_sink, main.Signature.Returns.Span, $"`{main.Name.Text}` returns `{result}`, not `{IntName}`",
-                $"`{main.Name.Text}` returns the program's exit code as an `{IntName}`: declare it `-> {IntName}`.", ErrorCodes.EntryNotInt);
         }
     }
 

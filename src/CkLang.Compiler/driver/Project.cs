@@ -1,3 +1,4 @@
+using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
@@ -16,10 +17,6 @@ namespace CkLang.Compiler.Driver;
 /// </summary>
 public sealed class Project
 {
-    public const string EntryModule = "Main";
-
-    public const string EntryFunction = "main";
-
     /// <summary>The environment every build resolves its effects in. No flag chooses another yet.</summary>
     public const string Environment = "dev";
 
@@ -121,12 +118,6 @@ public sealed class Project
             return null;
         }
 
-        if (!sources.Where(file => file.Module.Name.Text == EntryModule).SelectMany(file => file.Items.OfType<FnDecl>())
-            .Any(fn => fn.Name.Text == EntryFunction && fn.Test is null))
-        {
-            return Missing(sink, $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
-        }
-
         var read = tree.Read(ConfigName);
         var config = read is null ? null : clock.Measure(PhaseNames.ParseProject, () => stdlib.ParseConfig(read, sink));
         if (read is not null && config is null)
@@ -138,6 +129,11 @@ public sealed class Project
         if (sink.Failed)
         {
             return null;
+        }
+
+        if (EntryPoint.Find(hir) is null)
+        {
+            return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry");
         }
 
         var types = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
