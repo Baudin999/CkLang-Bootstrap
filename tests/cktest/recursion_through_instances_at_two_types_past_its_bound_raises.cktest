@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_through_instances_at_two_types_past_its_bound_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> flip<T>(t: T, n: Int) where T is i32 or i64 -> Int {
+  match t {
+    | i32 => if n == 0 { 1 } else { flip(n, n - 1) }
+    | i64 => if n == 0 {
+      2
+    } else {
+      let a: i32 = 7;
+      flip(a, n - 1)
+    }
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 7;
+  flip(a, 4)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 5, 45
+E0795: 10, 15
+
+# expected:
+// flip(7, 4) needs five levels of flip, at i32 4, i64 3, i32 2, i64 1 and i32 0, past the four rec<4> allows. Both
+// instances count one bound: flip<i64> at 1 holds the count 4, and raises the exceeded bound before the call that would
+// start a fifth level, and an untrapped raise exits 101.
+//
+// The frames are those of recursion_through_instances_at_two_types_runs: 311 bytes. The raise comes in the fourth frame
+// of flip below main, flip<i64> at 1: its %rsp lies 8 + 16 + 24 + 56 + 64 + 56 + 64, 288 bytes below the top of the
+// stack, which is aligned to 16. The raise rounds %rsp down to 16, where it already is, and its call into the crt
+// pushes 8 bytes below that: the run touches 296.
+check clean
+memory stack     311 B   entry 8, fn runs 16, fn main 24, fn flip<i32> 56 x 2, fn flip<i64> 64 x 2, crt 23
+crashes: 101
+touches: 296 B

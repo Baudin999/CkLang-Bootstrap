@@ -17,7 +17,8 @@ fn main() -> Int = wrap(1, 2)
 E0906: 5, 42
 
 # expected:
-// wrap passes its x to pass wrapped in an Option, and pass hands it back to wrap: each round of the cycle runs wrap at
-// `Option<T>` of the T before, another instance of wrap at every level, so its instances would never end. A cycle runs
-// one instance of each of its functions, so pass's call that runs wrap at other types is refused.
-check this call runs `wrap` at other types than its own, another instance of it; such a recursion is not delivered yet
+// wrap passes its x to pass wrapped in an Option, and pass hands it back to wrap: main runs wrap at i64, which runs
+// pass at `Option<i64>`, which runs wrap at `Option<i64>`, which holds the i64 wrap ran at above. Each round of the
+// cycle wraps the type once more, another instance of wrap at every level, so its instances would never end, and
+// pass's call that builds the bigger wrap is refused.
+check this call runs `wrap` at `Option<i64>`, which holds `i64`, the types it runs at higher up this call chain; each round of the chain would build a bigger instance, so its instances would never end

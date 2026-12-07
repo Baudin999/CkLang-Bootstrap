@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_through_instances_at_two_types_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> flip<T>(t: T, n: Int) where T is i32 or i64 -> Int {
+  match t {
+    | i32 => if n == 0 { 1 } else { flip(n, n - 1) }
+    | i64 => if n == 0 {
+      2
+    } else {
+      let a: i32 = 7;
+      flip(a, n - 1)
+    }
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 7;
+  flip(a, 3)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 5, 45
+E0795: 10, 15
+
+# expected:
+// flip at i32 calls flip at i64, which calls flip at i32 again: two instances, each reaching the other, so a cycle among
+// instances, and flip recurses under its rec<4>. A self-call that runs the other instance runs in a frame of its own,
+// never in place. flip(7, 3) runs flip<i32> at 3, flip<i64> at 2, flip<i32> at 1 and flip<i64> at 0, which answers 2:
+// four levels of flip, within the four it allows.
+//
+// One N bounds the frames of all of flip's instances together, so the deepest chain holds four frames of flip, two of
+// each instance as the chain alternates. flip<i32> names six words: t, n, the count of flip's levels, which arrives
+// after its parameters, `n - 1`, the next count and the answer, each in one of the six registers, so its frame takes no
+// bytes: 0 + 8 + 6 * 8. flip<i64> names seven, the i32 `a` among them, so one of them, t, takes 8 bytes of its frame:
+// 8 + 8 + 6 * 8. main names a and its answer, 0 + 8 + 2 * 8, and the test 0 + 8 + 8. 8 + 16 + 24 + 2 * 56 + 2 * 64 + 23
+// is 311, with the entry's 8 and a raise's 23.
+check clean
+memory fn flip<i32>  size 0  align 1   flip<i32>_t i32 in register, flip<i32>_n Int in register
+memory fn flip<i64>  size 8  align 8   flip<i64>_t i64 @0, flip<i64>_n Int in register, flip<i64>_a i32 in register
+memory stack     311 B   entry 8, fn runs 16, fn main 24, fn flip<i32> 56 x 2, fn flip<i64> 64 x 2, crt 23
+returns: 2

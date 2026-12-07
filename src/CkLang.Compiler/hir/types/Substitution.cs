@@ -76,6 +76,65 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// <summary>Each sum <paramref name="type"/> takes anywhere, as `a + b` of `List&lt;Decimal&lt;a + b&gt;, 3&gt;`.</summary>
     public static IEnumerable<ValueSum> Sums(CkType type) => type is ValueSum sum ? [sum] : type.Accept(Shapes.Instance).Parts.SelectMany(Sums);
 
+    /// <summary>
+    /// Whether <paramref name="inner"/> lies within <paramref name="outer"/>: <paramref name="outer"/> is
+    /// <paramref name="inner"/> with parts built around it or inside its parts, as `i64` lies within `Option&lt;i64&gt;`
+    /// and `Pair&lt;i64, Bool&gt;` within `Pair&lt;List&lt;i64, 2&gt;, Option&lt;Bool&gt;&gt;`. A number lies within every
+    /// number of its sign as far from 0 or further. Of every endless sequence of types, some type lies within a later
+    /// one, so a sequence in which none does ends.
+    /// </summary>
+    public static bool Within(CkType inner, CkType outer)
+    {
+        if (Couples(inner, outer))
+        {
+            return true;
+        }
+
+        foreach (var part in outer.Accept(Shapes.Instance).Parts)
+        {
+            if (Within(inner, part))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="inner"/> lies within <paramref name="outer"/> part by part: both are of one kind, and each
+    /// part of the first lies within the part of the second at its place.
+    /// </summary>
+    private static bool Couples(CkType inner, CkType outer)
+    {
+        if (inner is ValueArgument near && outer is ValueArgument far)
+        {
+            if (Int128.Sign(near.Value) != Int128.Sign(far.Value))
+            {
+                return false;
+            }
+
+            return Int128.Abs(near.Value) <= Int128.Abs(far.Value);
+        }
+
+        var shape = inner.Accept(Shapes.Instance);
+        var around = outer.Accept(Shapes.Instance);
+        if (!Equals(shape.Kind, around.Kind) || shape.Parts.Count != around.Parts.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < shape.Parts.Count; index++)
+        {
+            if (!Within(shape.Parts[index], around.Parts[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Whether <paramref name="type"/> holds a type parameter anywhere.</summary>
     public static bool Holds(CkType type)
     {

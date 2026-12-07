@@ -15,6 +15,6 @@ fn main() -> Int = wrap(1, 2)
 E0906: 3, 65
 
 # expected:
-// The self-call pins T to `Option<T>`, another instance of wrap at every level, so its instances would never end. Only a
-// function that calls itself at its own types recurses yet.
-check this call runs `wrap` at other types than its own, another instance of it; such a recursion is not delivered yet
+// main runs wrap at i64, whose self-call runs it at `Option<i64>`, which holds the i64 it ran at above: each level
+// wraps the type once more, another instance of wrap at every level, so its instances would never end.
+check this call runs `wrap` at `Option<i64>`, which holds `i64`, the types it runs at higher up this call chain; each round of the chain would build a bigger instance, so its instances would never end

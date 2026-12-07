@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_equality_of_lists_compares_each_inner_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A String is a list of bytes, so `==` on two lists of strings runs the list's `equals` at the string, which compares
+// each pair of strings with the list's `equals` at the byte, which compares each pair of bytes with the byte's: three
+// instances, and none reaches itself, so no recursion and no `rec<N>`. The lines are equal to the same lines, not to
+// lines that differ in one string, nor to fewer lines. A list of lists of lists of Int compares the same way, one
+// instance of the list's `equals` for each level of nesting. 1 + 10 + 100 + 1000 + 10000.
+fn main() -> Int {
+   let lines: List<String, 3> = ["hello", "world"];
+   let same: List<String, 3> = ["hello", "world"];
+   let other: List<String, 3> = ["hello", "there"];
+   let fewer: List<String, 3> = ["hello"];
+   let grid: List<List<List<Int, 2>, 2>, 2> = [[[1, 2], [3]], [[4]]];
+   let copy: List<List<List<Int, 2>, 2>, 2> = [[[1, 2], [3]], [[4]]];
+   let moved: List<List<List<Int, 2>, 2>, 2> = [[[1, 2], [3]], [[5]]];
+   let mut r: Int = 0;
+   if lines == same { mut r with r + 1; }
+   if lines != other { mut r with r + 10; }
+   if lines != fewer { mut r with r + 100; }
+   if grid == copy { mut r with r + 1000; }
+   if grid != moved { mut r with r + 10000; }
+   r
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 11111

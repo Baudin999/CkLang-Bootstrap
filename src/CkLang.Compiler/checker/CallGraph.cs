@@ -18,11 +18,13 @@ namespace CkLang.Compiler.Checker;
 /// scope assumes. A function on a call cycle recurses, through itself alone or through others, and carries
 /// `rec&lt;N&gt;`: every frame's size and the deepest call chain are known at compile time, so a recursion without its
 /// bound is refused. A call from a lambda is a call of the function that holds the lambda, so a cycle through a lambda
-/// is its holder's recursion, which the holder's `rec&lt;N&gt;` bounds. A cycle runs each of its functions at one
-/// set of types; a call that passes another function for a parameter of type `Fn` runs another instance, one level
-/// deeper. The call graph marks a self-call in place by its position alone, once for every phase after it: its answer
-/// is the function's answer. Whether it runs the instance it is in, and so runs in place there, each instance decides
-/// in tomir. Every other call of a cycle stacks a frame, a call from a lambda among them.
+/// is its holder's recursion, which the holder's `rec&lt;N&gt;` bounds. A cycle is one among instances, each a function
+/// at the concrete types it runs at: a chain of distinct instances that ends is plain calls, as `==` on two lists of
+/// strings runs the list's `equals` at a string, then at a byte, then the byte's, and a chain that would build
+/// instances without end is refused. A call that passes another function for a parameter of type `Fn` runs another
+/// instance, one level deeper. The call graph marks a self-call in place by its position alone, once for every phase
+/// after it: its answer is the function's answer. Whether it runs the instance it is in, and so runs in place there,
+/// each instance decides in tomir. Every other call of a cycle stacks a frame, a call from a lambda among them.
 /// </summary>
 public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 {
@@ -33,6 +35,10 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private readonly Dictionary<HirFn, List<CallSite>> _to = new(ReferenceEqualityComparer.Instance);
     private readonly List<(HirCall Call, Deferral Deferral)> _deferrals = [];
     private readonly Dictionary<(HirCall Call, object Key), CallSite> _resolved = [];
+    private readonly Dictionary<CallSite, (Deferral Deferral, CkType Receives)> _guarded = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<CallSite> _recursive = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<CallSite> _across = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<HirFn, List<IReadOnlyList<CkType>>> _instances = new(ReferenceEqualityComparer.Instance);
     private Dictionary<HirFn, IReadOnlyList<HirFn>> _cycles = new(ReferenceEqualityComparer.Instance);
     private HashSet<HirFn>? _mocking;
 
@@ -61,7 +67,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <summary>The site of <paramref name="call"/>, the method a guard gives, at <paramref name="receives"/>, the concrete type of its receiver.</summary>
     private CallSite Site(HirCall call, CkType receives) => call.Reached.Read(phase)?.GetValueOrDefault(receives) ?? throw new InvalidOperationException(
         $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Spans.Text(call)}` at `{receives}`, "
-        + "which Reach resolved no site for: Pinnings listed fewer specialisations than lowering walks");
+        + "which Reach resolved no site for: Explore reached fewer instances than lowering walks");
 
     /// <summary>The deferred call <paramref name="call"/> is, whose callee only <see cref="Reach"/> knows, or null.</summary>
     public Deferral? Deferred(HirCall call) => call.Deferred.Read(phase);
@@ -263,20 +269,23 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// each impl method a method a guard gives reaches, which <paramref name="traits"/> resolves at each concrete
     /// receiver, the type <paramref name="program"/> holds for the receiver in each specialisation of its caller the
     /// call <see cref="Runs"/> in. A site added can give a function a caller, a specialisation or a function passed by
-    /// name that a deferred call read before, so the rounds repeat until one adds no site. Each round starts by
-    /// refusing every call cycle that breaks a rule of recursion, a cycle that runs one of its functions at other types
-    /// among them, so a cycle cannot pin types without end. Each method a guard gives then holds the site it is at each
+    /// name that a deferred call read before, so the rounds repeat until one adds no site. Each round reads the
+    /// instances the sites so far reach, which <see cref="Explore"/> keeps finite. Then each call cycle among the
+    /// instances that breaks a rule of recursion is refused, each method a guard gives holds the site it is at each
     /// concrete receiver, and each self-call in place is marked so.
     /// </summary>
     public void Reach(TraitCalls traits, CheckedProgram program)
     {
+        var graph = Explore(program);
         var before = -1;
         while (_sites.Count > before)
         {
             before = _sites.Count;
-            RequireCycles(program);
             Round(traits, program);
+            graph = Explore(program);
         }
+
+        RequireCycles(graph);
 
         foreach (var function in _from.Keys.Where(CallsItself))
         {
@@ -293,7 +302,6 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private void Round(TraitCalls traits, CheckedProgram program)
     {
         var taken = Taken();
-        var pinnings = new Dictionary<HirFn, List<IReadOnlyList<CkType>>>(ReferenceEqualityComparer.Instance);
         foreach (var (call, deferral) in _deferrals)
         {
             var (caller, under, applied, given) = deferral;
@@ -308,16 +316,19 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
                 continue;
             }
 
-            foreach (var pinned in Pinnings(caller, pinnings, program).Where(pinned => Runs(under, caller, pinned, program)))
+            foreach (var pinned in Instances(caller, program).Where(pinned => Runs(under, caller, pinned, program)))
             {
                 var receives = Receiver(deferral, pinned);
                 if (!_resolved.ContainsKey((call, receives)))
                 {
                     var resolved = traits.Specialised(given!, receives);
-                    Add(_resolved[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments, under)
+                    var site = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments, under)
                     {
                         Types = Pins(resolved.Function, receives, program),
-                    });
+                    };
+                    _resolved[(call, receives)] = site;
+                    _guarded[site] = (deferral, receives);
+                    Add(site);
                 }
             }
         }
@@ -343,87 +354,115 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private CkType Receiver(Deferral deferral, IReadOnlyList<CkType> pinned) =>
         Substitution.Of(deferral.Given!.Arguments[0].Type.Read(phase)!, deferral.Caller, pinned);
 
-    /// <summary>The concrete types each instance of <paramref name="function"/> pins its type parameters to, once <see cref="Reach"/> added every site.</summary>
-    public IReadOnlyList<IReadOnlyList<CkType>> Instances(HirFn function, CheckedProgram program) =>
-        Pinnings(function, new(ReferenceEqualityComparer.Instance), program);
-
     /// <summary>
-    /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, each list
-    /// once, gathered from every call to it in every specialisation of its caller the call runs in; one empty list for
-    /// a function without generics. The functions of a call cycle <see cref="RequireCycles"/> let through gather theirs
-    /// together, round after round until none grows: a call around the cycle runs the instance it came from, so the
-    /// rounds end. A function on no cycle checked yet gathers its own in one round, so a cycle closed by a site the
-    /// current round added reaches none through itself.
+    /// The concrete types each instance of <paramref name="function"/> pins its type parameters to, each list once, as
+    /// <see cref="Explore"/> reached them: one empty list for a function without generics.
     /// </summary>
-    private List<IReadOnlyList<CkType>> Pinnings(HirFn function, Dictionary<HirFn, List<IReadOnlyList<CkType>>> known, CheckedProgram program)
+    public IReadOnlyList<IReadOnlyList<CkType>> Instances(HirFn function, CheckedProgram program)
     {
         if (program.Read(function.Generics) is null or [])
         {
             return [[]];
         }
 
-        if (known.TryGetValue(function, out var found))
-        {
-            return found;
-        }
-
-        var cycle = Cycle(function);
-        foreach (var member in cycle)
-        {
-            known.TryAdd(member, []);
-        }
-
-        var grew = true;
-        while (grew)
-        {
-            grew = false;
-            foreach (var member in cycle)
-            {
-                var added = Pin(member, known, program);
-                if (added)
-                {
-                    grew = true;
-                }
-            }
-
-            if (!_cycles.ContainsKey(function))
-            {
-                break;
-            }
-        }
-
-        return known[function];
+        return _instances.GetValueOrDefault(function) ?? [];
     }
 
     /// <summary>
-    /// Adds to the pinnings <paramref name="known"/> holds for <paramref name="function"/> each one a call to it pins that
-    /// it lacks, from every specialisation of its caller the call runs in; whether one was added.
+    /// Every instance the sites so far reach, each with the calls it runs and the instance each reaches, walked from
+    /// every function without type parameters, the functions in source order; each generic function's instances are
+    /// kept for <see cref="Instances"/>. A chain that would build instances without end is refused, so the walk ends.
     /// </summary>
-    private bool Pin(HirFn function, Dictionary<HirFn, List<IReadOnlyList<CkType>>> known, CheckedProgram program)
+    private Dictionary<Instance, List<(CallSite Site, Instance Callee)>> Explore(CheckedProgram program)
     {
-        if (program.Read(function.Generics) is null or [])
+        var graph = new Dictionary<Instance, List<(CallSite Site, Instance Callee)>>();
+        _instances = new(ReferenceEqualityComparer.Instance);
+        foreach (var root in Callers().Where(caller => program.Read(caller.Generics) is null or []))
+        {
+            if (!graph.ContainsKey(new Instance(root, [])))
+            {
+                Visit(new Instance(root, []), [], graph, program);
+            }
+        }
+
+        return graph;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="instance"/> to <paramref name="graph"/> with each call it runs, then each instance those
+    /// calls reach that the graph lacks, at the end of <paramref name="chain"/>, the instances whose calls led here.
+    /// </summary>
+    private void Visit(Instance instance, List<Instance> chain, Dictionary<Instance, List<(CallSite Site, Instance Callee)>> graph, CheckedProgram program)
+    {
+        var calls = new List<(CallSite Site, Instance Callee)>();
+        graph[instance] = calls;
+        if (instance.Types.Count > 0)
+        {
+            var instances = _instances.TryGetValue(instance.Function, out var known) ? known : _instances[instance.Function] = [];
+            instances.Add(instance.Types);
+        }
+
+        chain.Add(instance);
+        foreach (var site in From(instance.Function))
+        {
+            if (!Runs(site, instance.Types, program))
+            {
+                continue;
+            }
+
+            var callee = new Instance(site.Callee, Pinned(site, instance.Types));
+            calls.Add((site, callee));
+            if (graph.ContainsKey(callee))
+            {
+                continue;
+            }
+
+            RequireEnds(site, callee, chain);
+            Visit(callee, chain, graph, program);
+        }
+
+        chain.RemoveAt(chain.Count - 1);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> runs in the instance of its caller at <paramref name="pinned"/>: each test it lies
+    /// under holds there, and a method a guard gives reaches the site's impl at the receiver it has there.
+    /// </summary>
+    private bool Runs(CallSite site, IReadOnlyList<CkType> pinned, CheckedProgram program)
+    {
+        if (!Runs(site.Under, site.Caller, pinned, program))
         {
             return false;
         }
 
-        var pinnings = known[function];
-        var grew = false;
-        foreach (var site in To(function).Where(site => site.Applied is null))
+        if (!_guarded.TryGetValue(site, out var guarded))
         {
-            // A copy: for a caller on the same cycle, a self-call among them, Pinnings answers the very list this loop grows.
-            var outers = Pinnings(site.Caller, known, program).Where(outer => Runs(site.Under, site.Caller, outer, program)).ToList();
-            foreach (var outer in outers)
-            {
-                var types = Pinned(site, outer);
-                if (!pinnings.Any(held => held.SequenceEqual(types)))
-                {
-                    pinnings.Add(types);
-                    grew = true;
-                }
-            }
+            return true;
         }
 
-        return grew;
+        return Receiver(guarded.Deferral, pinned).Equals(guarded.Receives);
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="site"/>, which reaches <paramref name="callee"/>, an instance no chain reached yet, when
+    /// an instance of the same function higher up <paramref name="chain"/> runs at types that lie within the callee's,
+    /// as `wrap&lt;T&gt;` calls `wrap&lt;Option&lt;T&gt;&gt;`: the chain grows its types round after round, so the instances
+    /// it builds would never end.
+    /// </summary>
+    private void RequireEnds(CallSite site, Instance callee, List<Instance> chain)
+    {
+        foreach (var above in chain.Where(above => above.Function == callee.Function))
+        {
+            if (!above.Types.Zip(callee.Types).All(pair => Substitution.Within(pair.First, pair.Second)))
+            {
+                continue;
+            }
+
+            var name = callee.Function.Name.Text;
+            throw Refuse.At(sink, site.Call,
+                $"this call runs `{name}` at `{string.Join(", ", callee.Types)}`, which holds `{string.Join(", ", above.Types)}`, the types it runs at higher up this call chain; each round of the chain would build a bigger instance, so its instances would never end",
+                $"Call `{name}` at types that do not grow along the chain.", ErrorCodes.EndlessInstances);
+        }
     }
 
     /// <summary>
@@ -508,8 +547,15 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private static List<CallSite> Of(Dictionary<HirFn, List<CallSite>> table, HirFn function) =>
         table.TryGetValue(function, out var sites) ? sites : table[function] = [];
 
-    /// <summary>Whether <paramref name="function"/> calls itself.</summary>
-    private bool CallsItself(HirFn function) => From(function).Any(site => site.Callee == function);
+    /// <summary>The functions with a call site, in source order.</summary>
+    private List<HirFn> Callers() =>
+        [.. _sites.Select(site => site.Caller).Distinct().OrderBy(caller => caller.Span.File.Order).ThenBy(caller => caller.Span.Span.Start)];
+
+    /// <summary>The calls of recursion of <paramref name="function"/>: each one that runs an instance on a cycle to another instance of that cycle.</summary>
+    private IEnumerable<CallSite> Recursive(HirFn function) => From(function).Where(_recursive.Contains);
+
+    /// <summary>Whether <paramref name="function"/> calls itself in a recursion.</summary>
+    private bool CallsItself(HirFn function) => Recursive(function).Any(site => site.Callee == function);
 
     /// <summary>Whether <paramref name="function"/> recurses: it lies on a call cycle, through itself alone or through others.</summary>
     public bool Recurses(HirFn function) => _cycles.ContainsKey(function);
@@ -534,9 +580,9 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// Whether <paramref name="function"/> stacks frames of its own: it lies on a cycle through other functions, every
-    /// call of which stacks a frame, or one of its self-calls is a plain call, not replaced in place, or passes another
-    /// function for a parameter of type `Fn`, which runs another instance in a frame of its own. Read once
-    /// <see cref="Reach"/> marked the calls in place.
+    /// call of which stacks a frame, or one of its self-calls of recursion is a plain call, not replaced in place, or
+    /// runs another instance in a frame of its own: it passes another function for a parameter of type `Fn`, or runs
+    /// the function at other types. Read once <see cref="Reach"/> marked the calls in place.
     /// </summary>
     public bool Stacks(HirFn function)
     {
@@ -545,9 +591,9 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             return true;
         }
 
-        foreach (var site in From(function).Where(site => site.Callee == function))
+        foreach (var site in Recursive(function).Where(site => site.Callee == function))
         {
-            if (!Replaced(site.Call) || PassesAnother(site))
+            if (!Replaced(site.Call) || PassesAnother(site) || _across.Contains(site))
             {
                 return true;
             }
@@ -626,16 +672,35 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>
-    /// Finds every call cycle among the sites so far, a function's call of itself among them, and refuses the first one
-    /// whose functions break a rule of recursion: a function on it that declares no `rec&lt;N&gt;`, or a call of it that
-    /// runs a function on it at other types. Cycles come callees first, each with its functions in source order.
+    /// Finds every call cycle among the instances of <paramref name="graph"/>, an instance's call of itself among them,
+    /// and refuses the first whose functions declare no `rec&lt;N&gt;`. A call that runs an instance of a cycle to
+    /// another instance of it is a call of recursion, and the functions those calls join are the cycles a function
+    /// lies on, callees first, each with its functions in source order. A self-call of recursion that runs its function
+    /// at other types runs another instance, in a frame of its own.
     /// </summary>
-    private void RequireCycles(CheckedProgram program)
+    private void RequireCycles(Dictionary<Instance, List<(CallSite Site, Instance Callee)>> graph)
     {
-        var callers = _sites.Select(site => site.Caller).Distinct().OrderBy(caller => caller.Span.File.Order).ThenBy(caller => caller.Span.Span.Start).ToList();
+        _recursive.Clear();
+        _across.Clear();
+        foreach (var component in Cycles.Of([.. graph.Keys], instance => graph[instance].Select(call => call.Callee)))
+        {
+            var members = component.ToHashSet();
+            foreach (var instance in component)
+            {
+                foreach (var (site, callee) in graph[instance].Where(call => members.Contains(call.Callee)))
+                {
+                    _recursive.Add(site);
+                    if (site.Callee == site.Caller && !callee.Equals(instance))
+                    {
+                        _across.Add(site);
+                    }
+                }
+            }
+        }
+
         var cycles = new Dictionary<HirFn, IReadOnlyList<HirFn>>(ReferenceEqualityComparer.Instance);
         var found = new List<IReadOnlyList<HirFn>>();
-        foreach (var component in Cycles.Of(callers, caller => From(caller).Select(site => site.Callee)))
+        foreach (var component in Cycles.Of(Callers(), caller => Recursive(caller).Select(site => site.Callee)))
         {
             if (component.Count == 1 && !CallsItself(component[0]))
             {
@@ -654,7 +719,6 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         foreach (var members in found)
         {
             RequireBounds(members);
-            RequireOwnTypes(members, program);
         }
     }
 
@@ -675,13 +739,13 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         var help = $"Declare the most levels `{name}` recurses, as in `fn rec<16> {name}`.";
         if (members.Count == 1)
         {
-            var self = From(unbounded).First(site => site.Callee == unbounded);
+            var self = Recursive(unbounded).First(site => site.Callee == unbounded);
             throw Refuse.At(sink, self.Call,
                 $"`{name}` calls itself without `rec<N>`; the deepest call chain must be known at compile time, so a recursion needs its bound",
                 help, ErrorCodes.UnboundedRecursion);
         }
 
-        var into = From(unbounded).First(site => site.Callee != unbounded && members.Contains(site.Callee));
+        var into = Recursive(unbounded).First(site => site.Callee != unbounded && members.Contains(site.Callee));
         throw Refuse.At(sink, into.Call,
             $"`{name}` lies on the call cycle `{Around(into, members)}` without `rec<N>`; the deepest call chain must be known at compile time, so each function of a recursion needs its bound",
             help, ErrorCodes.UnboundedRecursion);
@@ -697,7 +761,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         var pending = new Queue<HirFn>([site.Callee]);
         while (!from.ContainsKey(site.Caller) && pending.TryDequeue(out var at))
         {
-            foreach (var callee in From(at).Select(each => each.Callee).Where(members.Contains))
+            foreach (var callee in Recursive(at).Select(each => each.Callee).Where(members.Contains))
             {
                 if (callee != site.Callee && from.TryAdd(callee, at))
                 {
@@ -718,54 +782,23 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>
-    /// Refuses a call among <paramref name="members"/>, a cycle, that runs its callee at other types than the cycle
-    /// runs it, which is not delivered yet: each round of the cycle could pin new types. Its types are those
-    /// <see cref="Held"/> says the cycle runs its callee at. A call from a lambda inside a function of the cycle is
-    /// that function's call: the lambda runs at its holder's types. A call that passes another function for a
-    /// parameter of type `Fn` runs another instance of its callee, one level deeper, which the callee's
-    /// `rec&lt;N&gt;` bounds.
+    /// A function at the concrete types it runs at, one per type parameter, none for a function without them: two are
+    /// one when their function is one and their types are equal.
     /// </summary>
-    private void RequireOwnTypes(IReadOnlyList<HirFn> members, CheckedProgram program)
+    private sealed record Instance(HirFn Function, IReadOnlyList<CkType> Types)
     {
-        var held = Held(members, program);
-        foreach (var site in members.SelectMany(From).Where(site => members.Contains(site.Callee)))
+        public bool Equals(Instance? other) => other is not null && other.Function == Function && Types.SequenceEqual(other.Types);
+
+        public override int GetHashCode()
         {
-            if (!Pinned(site, held[site.Caller]).SequenceEqual(held[site.Callee]))
+            var hash = new HashCode();
+            hash.Add(ReferenceEqualityComparer.Instance.GetHashCode(Function));
+            foreach (var type in Types)
             {
-                var name = site.Callee.Name.Text;
-                throw Refuse.At(sink, site.Call, $"this call runs `{name}` at other types than its own, another instance of it; such a recursion is not delivered yet",
-                    $"Call `{name}` at its own types.", ErrorCodes.RecursionAtOtherTypes);
+                hash.Add(type);
             }
-        }
-    }
 
-    /// <summary>
-    /// The types <paramref name="members"/>, a cycle, runs each of its functions at. It starts from its first function
-    /// without type parameters, or else from its first function at its own types; each other function it runs as the
-    /// calls from there reach it first.
-    /// </summary>
-    private Dictionary<HirFn, IReadOnlyList<CkType>> Held(IReadOnlyList<HirFn> members, CheckedProgram program)
-    {
-        var first = members.FirstOrDefault(member => program.Read(member.Generics) is null or []);
-        if (first is null)
-        {
-            first = members[0];
+            return hash.ToHashCode();
         }
-
-        var held = new Dictionary<HirFn, IReadOnlyList<CkType>>(ReferenceEqualityComparer.Instance)
-        {
-            [first] = program.Read(first.Generics)?.Cast<CkType>().ToList() ?? [],
-        };
-        var pending = new Queue<HirFn>([first]);
-        while (pending.TryDequeue(out var caller))
-        {
-            foreach (var site in From(caller).Where(site => members.Contains(site.Callee) && !held.ContainsKey(site.Callee)))
-            {
-                held[site.Callee] = Pinned(site, held[caller]);
-                pending.Enqueue(site.Callee);
-            }
-        }
-
-        return held;
     }
 }
