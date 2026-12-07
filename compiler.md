@@ -18,8 +18,8 @@ Contents:
 
 ## 1. The whole pipeline
 
-The user named six steps: source, AST, HIR, MIR, LIR and the emitter. The compiler runs more. The steps those six
-names hide are marked "forgotten" in the diagram and in the table after it.
+The user named six steps: source, AST, HIR, MIR, LIR and the emitter. The compiler runs more. The steps those six names
+hide are marked "forgotten" in the diagram and in the table after it.
 
 ```mermaid
 flowchart TD
@@ -108,8 +108,8 @@ The layer order is enforced by `scripts/check-layers.sh`:
 `foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- proofs <- ir <- tolir
 <- emitters <- driver`
 
-A layer may name earlier layers, never later ones. The script narrows some layers further: `mir`, `ir` and `layout`
-name only `foundation`, `proofs` names `foundation` and `mir`, `emitters` names `foundation` and `ir`.
+A layer may name earlier layers, never later ones. The script narrows some layers further: `mir`, `ir` and `layout` name
+only `foundation`, `proofs` names `foundation` and `mir`, `emitters` names `foundation` and `ir`.
 
 ## 2. The steps, one section each
 
@@ -146,8 +146,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 - Responsibility: say what was written, nothing more.
 - Takes in: tokens, `OperatorTable`. Hands on: a `SourceFile` (the AST) for a `.ck` or `.ckh` file, or a `ConfigFile`
   for `config.<env>.ck`.
-- Decides: the tree shape. Expressions use precedence climbing over the operator table. `a::b` is always a path.
-  A `-` before an integer is the literal's sign.
+- Decides: the tree shape. Expressions use precedence climbing over the operator table. `a::b` is always a path. A `-`
+  before an integer is the literal's sign.
 - Never does: decide which items a program may declare, resolve a name or check a type. Those are the checker's.
 - Holds the round trip: every node lists its tokens and children in order, so the tree prints back as the exact file.
   `ckc roundtrip` checks it. It stops at the first error.
@@ -160,9 +160,9 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   Hands on: a `HirProgram`.
 - Decides: how each sugar becomes a core form. Parentheses go. `for`, `while` and comprehensions become one `HirLoop`
   and `HirCollect`. `mut xs with xs ++ [a]` becomes `HirAppend`. `target = value` becomes the write `mut target with
-  value` is. `a && b` and `a || b` become the `if` that `Operators.ck` writes for them. A function body written as
-  `= value` becomes a block. A node the source never wrote, such as a desugared loop, gets a synthetic span inside what
-  it came from.
+  value` is. `a && b` and `a || b` become the `if` that `Operators.ck` writes for them. A function body written as `=
+  value` becomes a block. A node the source never wrote, such as a desugared loop, gets a synthetic span inside what it
+  came from.
 - Never does: resolve a name. Every name stays as written.
 - Every HIR node carries a `HirSpan` and slots, one `Slot<T>` per fact a later pass settles. A slot names the pass that
   may write it, is written once, and is readable only after its phase is sealed. A pass cannot skip a node, because an
@@ -184,11 +184,11 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 ### 2.6 Checker
 
 - Responsibility: decide what the program means and whether it is allowed.
-- Takes in: the resolved HIR, the stdlib types file, the config name and the roots. Hands on: a `CheckedProgram` and
-  the roots (`CheckedProject`). The types and facts are in the HIR slots. `CheckedProgram` holds `Records`
-  (`RecordSet`), `Roster` (`TraitRoster`), `Calls` (`CallGraph`) and `Known` (`KnownValues`).
-- Decides: types, traits and operators, effects, recursion bounds, narrowing, dead branches and which function
-  instances exist.
+- Takes in: the resolved HIR, the stdlib types file, the config name and the roots. Hands on: a `CheckedProgram` and the
+  roots (`CheckedProject`). The types and facts are in the HIR slots. `CheckedProgram` holds `Records` (`RecordSet`),
+  `Roster` (`TraitRoster`), `Calls` (`CallGraph`) and `Known` (`KnownValues`).
+- Decides: types, traits and operators, effects, recursion bounds, narrowing, dead branches and which function instances
+  exist.
 - Never does: place anything in bytes or name a machine. A `CkType` carries no size or offset.
 - How it runs: `Checking.Steps()` yields an ordered sequence of `Step` records. The driver runs each step, marked in the
   sink as working on the tree it reads. A step that refuses reports and stops with a `ReportedRefusal`. The pass
@@ -281,11 +281,11 @@ flowchart LR
 
 - Responsibility: remove every function value from the MIR.
 - Takes in: a `MirProgram` where a parameter of type `Fn`, and each one a lambda captures, arrives as one local of a
-  closure type, and a call passes a `MirClosure`. Hands on: a `MirProgram` where a closure is the words it carries,
-  each a hidden argument after the parameters.
-- Decides: a local of closure type becomes one local per word it carries, and every later local moves up. A closure
-  that carries nothing takes no local and no argument. A call through a parameter of type `Fn` runs the function the
-  instance names, and passes the carried words.
+  closure type, and a call passes a `MirClosure`. Hands on: a `MirProgram` where a closure is the words it carries, each
+  a hidden argument after the parameters.
+- Decides: a local of closure type becomes one local per word it carries, and every later local moves up. A closure that
+  carries nothing takes no local and no argument. A call through a parameter of type `Fn` runs the function the instance
+  names, and passes the carried words.
 - Never does: change what the program computes.
 - Folder: `mir/ClosureConversion.cs`.
 
@@ -293,8 +293,8 @@ flowchart LR
 
 - Responsibility: prove what the program's run-time checks claim, and remove the checks it proves.
 - Takes in: a `MirProgram`. Hands on: `Proven` (`Program`, `Proofs`, `Requirements`, `Meetings`).
-- Decides: facts flow forward over each function's blocks as intervals of integers (`Facts`, `Interval`, `Known`).
-  A check whose claim the facts prove on every path is removed and its proof recorded. A claim a function cannot prove
+- Decides: facts flow forward over each function's blocks as intervals of integers (`Facts`, `Interval`, `Known`). A
+  check whose claim the facts prove on every path is removed and its proof recorded. A claim a function cannot prove
   from its parameters alone becomes a `Requirement` on its callers. Each call is read with what is known of its
   arguments and meets the requirement (`Meetings`): proven, passed on to the caller's own callers, or left to a check at
   run time. A claim every call proves leaves its function. A loop's pass count is bounded by `Passes`. Blocks no path
@@ -311,11 +311,11 @@ flowchart LR
   `Statics` (`IrStatic`), and the stub of each `RaiseKind` that nothing traps. It starts at every root at once, so a
   function is lowered once, whichever roots reach it.
 - Decides: everything the target decides. Local i becomes `IrSlot` i. A place becomes an address mode from the layout
-  layer's offsets and strides. A place an x86 address cannot express in one, such as a list slot at a word index,
-  first takes the address of what it reaches so far into a temporary slot. The calling convention (`CallWords`): the
-  first words go in argument registers and the rest in the caller's outgoing area. An integer check becomes a flag
-  test after the operation (`Fitting`). Each root gets an entry (`RootEntry`) that the crt calls, and the stack its
-  run needs (`StackAccount`).
+  layer's offsets and strides. A place an x86 address cannot express in one, such as a list slot at a word index, first
+  takes the address of what it reaches so far into a temporary slot. The calling convention (`CallWords`): the first
+  words go in argument registers and the rest in the caller's outgoing area. An integer check becomes a flag test after
+  the operation (`Fitting`). Each root gets an entry (`RootEntry`) that the crt calls, and the stack its run needs
+  (`StackAccount`).
 - Never does: print text, or change what the program computes.
 - Folder: `tolir/` (the lowering) and `ir/` (the LIR nodes: `IrInstruction`, `IrTerminator`, `IrMachine`, `IrFrame`,
   `IrTarget`).
@@ -338,10 +338,10 @@ flowchart TD
 - Responsibility: choose which slots live in a register for the whole function.
 - Takes in: the parameters, the lowered blocks, and which slots are floats. Hands on: a dictionary of `IrSlot` to
   `IrRegister`.
-- Decides: the scalar slots `SlotUses` finds named most take the registers of their bank first, word slots the
-  registers of `IrRegisters.Words` and float slots those of `IrRegisters.Floats`. Every other slot lives in memory: a
-  value stored whole such as a list, a slot whose address is taken, and a scalar past the registers of its bank. A
-  function saves each register it uses.
+- Decides: the scalar slots `SlotUses` finds named most take the registers of their bank first, word slots the registers
+  of `IrRegisters.Words` and float slots those of `IrRegisters.Floats`. Every other slot lives in memory: a value stored
+  whole such as a list, a slot whose address is taken, and a scalar past the registers of its bank. A function saves
+  each register it uses.
 - Never does: split a slot's life. One slot has one home for the whole function.
 
 #### Frame layout
@@ -380,8 +380,8 @@ flowchart LR
 - Decides: the function's entry (`FrameSelection`: push saved registers, reserve the frame, store float registers, move
   each parameter into its slot) and its returns. A word in a register is read and written there. Any other word goes
   through `%rax`, a second operand through `%rcx` and a place's index through `%rdx`, none of which a slot takes. Each
-  check jumps to its failure's destination. A float instruction is the one SSE instruction its format names. The bytes
-  a raise logs and the float constants an SSE instruction reads become read-only data (`ReadOnlyData`).
+  check jumps to its failure's destination. A float instruction is the one SSE instruction its format names. The bytes a
+  raise logs and the float constants an SSE instruction reads become read-only data (`ReadOnlyData`).
 - Never does: print. The emitter prints each line as it is.
 
 #### Stack account
@@ -409,8 +409,8 @@ flowchart LR
 - Responsibility: make the function the crt's `_start` calls for a root.
 - Takes in: the root's `MirFunction` and its symbol. Hands on: an `IrFunction` and its read-only data.
 - Decides: the entry calls the root and answers the run's exit status. `main` answers the `Int` it returns. A test
-  returns no word, and its run exits 0 once it returns. The entry is a function like any other, so it takes on the
-  stack what its frame takes.
+  returns no word, and its run exits 0 once it returns. The entry is a function like any other, so it takes on the stack
+  what its frame takes.
 - Never does: run the program's code of its own.
 
 ### 2.11 Binary selection
@@ -459,14 +459,14 @@ flowchart LR
     R --> U["the user"]
 ```
 
-- A `SourceId` is an opaque number that names a place. The `SourceMap` hands out ids, one per distinct span of one
-  file, counting from 1. The default id names no place.
+- A `SourceId` is an opaque number that names a place. The `SourceMap` hands out ids, one per distinct span of one file,
+  counting from 1. The default id names no place.
 - Every AST node, HIR node, MIR node and LIR node carries a `SourceId`, handed on at each lowering. So no later layer
-  needs an AST type to point at the source. `SourceRule` holds each MIR and LIR program to it as the driver builds it:
-  a node that was never stamped is a defect of the compiler.
-- A `Diagnostic` has a `DiagnosticKind`, an optional `SourceId`, an optional code, a message and a help text. The
-  kinds: `Program` (the program's fault), `Compiler` (a defect of the compiler) and `Warning` (the program's, and it
-  fails nothing). The sink holds every distinct diagnostic at a place, and drops only an exact duplicate.
+  needs an AST type to point at the source. `SourceRule` holds each MIR and LIR program to it as the driver builds it: a
+  node that was never stamped is a defect of the compiler.
+- A `Diagnostic` has a `DiagnosticKind`, an optional `SourceId`, an optional code, a message and a help text. The kinds:
+  `Program` (the program's fault), `Compiler` (a defect of the compiler) and `Warning` (the program's, and it fails
+  nothing). The sink holds every distinct diagnostic at a place, and drops only an exact duplicate.
 - `sink.Within(id, work)` marks the node a step is working on. A defect with no place of its own is reported at that
   node. `Boundary.Run` wraps each phase: a `ReportedRefusal` after a report becomes a null result, an `IOException` is
   reported as an error with no place, and any other exception is reported as a defect at the marked node.
@@ -493,8 +493,7 @@ test fn runs() -> Unit {
 ```
 
 Every output below is real. The warning lines go to stderr and the rest to stdout; both are shown. I split the test's
-two pages into a project directory `ex` and ran each verb on it. The
-stdlib is `tests/stdlib`, passed as `--stdlib`.
+two pages into a project directory `ex` and ran each verb on it. The stdlib is `tests/stdlib`, passed as `--stdlib`.
 
 No verb prints the MIR or the LIR. `ckc` has these verbs: `check`, `build`, `run`, `test`, `memory`, `binary`, `flow`,
 `hir`, `roundtrip` and `invariants`. The MIR and the LIR show only through what they decide: `flow` (proofs), `memory`
@@ -551,8 +550,7 @@ Main.ck:3:28 + -> operator infix + Operators.ck:78:16
 ```
 
 The `n in function give` line says the parameter is owned by `give`. The `n` at 3:26 points back at the parameter
-declared at 3:9. The `+` points at the operator the stdlib declares at
-`Operators.ck:78:16`.
+declared at 3:9. The `+` points at the operator the stdlib declares at `Operators.ck:78:16`.
 
 ### Check, then the proofs
 
@@ -809,8 +807,10 @@ Terms are in alphabetical order.
 - **rec<N>**: the bound on a recursive function. N counts the levels of recursion, whether in place or stacked. A
   recursion without it is refused. It travels as hidden level counts in the MIR.
 - **record**: a struct type. Fields keep source order and take natural alignment.
-- **refusal**: an error that stops a step on one tree. It is reported into the sink, and the driver goes on with the
-  next step.
+- **refusal**: an error that stops a step on one tree. It is reported into the sink. The checker abandons the tree and
+  goes on with its next step, and the resolver keeps the project for the check. In every other phase it stops the phase:
+  the pipeline stops, as for a parse error, a refused narrowing (E0840), a type past the reach or a stack past its
+  limit.
 - **register allocation**: choosing which slots live in a register. `RegisterAllocation`.
 - **requirement**: a claim a function cannot prove from its parameters alone, which its callers may prove.
   `Requirement`.
@@ -873,5 +873,5 @@ Each item says what `CLAUDE.md` or the graph says, and what the code does.
    (E0795) and refuses narrowings (E0840), which stops the pipeline. A refusal after the checker sits in a MIR pass.
 9. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
    `check-layers.sh` does not list in tomir's narrower `ALLOWED` set (`Foundation Hir Checker Mir`). The script's own
-   comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is
-   before `tomir/`.
+   comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is before
+   `tomir/`.
