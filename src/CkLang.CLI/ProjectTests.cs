@@ -61,7 +61,7 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
             return null;
         }
 
-        return CheckedProject.Load(loaded, stdlib);
+        return CheckedProject.Load(loaded);
     }
 
     /// <summary>The run of <paramref name="test"/>, linked from <paramref name="lir"/>, the one program of <paramref name="checkedProject"/>, and inspected.</summary>

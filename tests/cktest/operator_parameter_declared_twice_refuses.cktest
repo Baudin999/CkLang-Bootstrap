@@ -33,5 +33,5 @@ fn main() -> Int = 0
 E0305: 7, 10
 
 # expected:
-// The checker reads every stdlib unit's operators for this as the resolver does, so both refuse it.
-hir --symbols refusal error[E0305] at Operators.ck:7:10: `+` declares the parameter `a` twice
+// The second `a` is refused where it is declared, once. No program is read over a refused stdlib.
+check Operators.ck:7:10: error[E0305]: `+` declares the parameter `a` twice

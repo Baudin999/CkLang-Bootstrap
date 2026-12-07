@@ -21,5 +21,6 @@ E0305: 5, 18
 
 # expected:
 // A stdlib unit's function declares each parameter once, as a program's does. This Crash.ck is the stdlib's with one
-// function more, `both`, whose second `a` is refused where it is declared, line 5, column 18.
-hir --symbols refusal error[E0305] at Crash.ck:5:18: `both` declares the parameter `a` twice
+// function more, `both`, whose second `a` is refused where it is declared, line 5, column 18. No program is read
+// over a refused stdlib.
+check Crash.ck:5:18: error[E0305]: `both` declares the parameter `a` twice

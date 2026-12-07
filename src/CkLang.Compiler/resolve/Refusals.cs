@@ -12,11 +12,15 @@ namespace CkLang.Compiler.Resolve;
 /// </summary>
 public sealed class Refusals(ErrorSink sink)
 {
+    /// <summary>How many refusals the resolver has reported.</summary>
+    public int Count { get; private set; }
+
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the symbol of the name it refuses.</summary>
     public UnresolvedSymbol Refuse(SourceId at, string message, string help, string? code = null)
     {
         var diagnostic = Diagnostic.Refusal(at, message, help, code);
         sink.Report(diagnostic);
+        Count++;
         return new UnresolvedSymbol(diagnostic);
     }
 

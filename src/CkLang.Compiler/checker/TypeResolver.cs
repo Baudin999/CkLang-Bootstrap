@@ -764,10 +764,14 @@ public sealed class TypeResolver
             ErrorCodes.SizeOutsideItsType);
     }
 
-    /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>
+    /// <summary>
+    /// A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes. The
+    /// resolver refused a stdlib that declares no type of the name; one of another kind is refused here.
+    /// </summary>
     public CkType Required(string name, HirFile types) =>
         (_stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name)) ?? throw Refuse.At(_sink, types.Module.Span, types.Module.Name,
-            $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.", ErrorCodes.UnknownType);
+            $"the stdlib's `{name}` is neither an alias nor a leaf", $"Declare `{name}` in Floor.ckh or Types.ck as an alias or a leaf.",
+            ErrorCodes.UnknownType);
 
     /// <summary>
     /// The value parameters <paramref name="alias"/> declares, each of a type that holds numbers: an alias of a type

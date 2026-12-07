@@ -23,7 +23,7 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class Checking
 {
-    private const string IntName = "Int";
+    private const string IntName = IntegerType.IntName;
 
     private readonly HirProgram _hir;
     private readonly HirPhase _phase;

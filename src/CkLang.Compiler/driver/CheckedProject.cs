@@ -26,15 +26,15 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     public PhaseClock Clock => Project.Clock;
 
     /// <summary>
-    /// Type-checks a project parsed against <paramref name="stdlib"/>, every refusal reported into the project's sink
-    /// after the resolver's. Null when the resolver or the check refused.
+    /// Type-checks <paramref name="project"/>, every refusal reported into its sink after the resolver's. Null when the
+    /// resolver or the check refused.
     /// </summary>
-    public static CheckedProject? Load(Project project, Stdlib stdlib)
+    public static CheckedProject? Load(Project project)
     {
         var hir = project.Hir;
         var sink = project.Sink;
         var roots = RootsOf(hir);
-        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(project, stdlib, roots)));
+        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(project, roots)));
         if (program is null || sink.Failed)
         {
             return null;
@@ -51,11 +51,10 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
         return [main.Fn, .. functions.Where(each => each.Fn.Test).Select(each => each.Fn)];
     }
 
-    private static CheckedProgram? Checked(Project project, Stdlib stdlib, IReadOnlyList<HirFn> roots)
+    private static CheckedProgram? Checked(Project project, IReadOnlyList<HirFn> roots)
     {
         var hir = project.Hir;
-        var typesUnit = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
-        var checking = Checking.Begin(hir, typesUnit, Project.ConfigName, roots, project.Sink);
+        var checking = Checking.Begin(hir, project.Types, Project.ConfigName, roots, project.Sink);
         return Check(checking, project.Sink);
     }
 

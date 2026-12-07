@@ -107,35 +107,26 @@ public sealed class CkTest
         var expected = new List<string>();
         string? page = null;
         var body = new List<string>();
+        var sections = new Dictionary<string, List<string>>(StringComparer.Ordinal)
+        {
+            [RefusalsHeader] = refusals,
+            [WarningsHeader] = warnings,
+            [ExpectedHeader] = expected,
+        };
         List<string>? section = null;
         foreach (var line in File.ReadLines(file))
         {
             var paged = line.StartsWith(PageHeader, StringComparison.Ordinal);
-            if (!paged && line != RefusalsHeader && line != WarningsHeader && line != ExpectedHeader)
+            var opened = paged ? body : sections.GetValueOrDefault(line);
+            if (opened is null)
             {
                 section?.Add(line);
                 continue;
             }
 
             Flush(pages, page, body);
-            page = null;
-            if (paged)
-            {
-                page = line[PageHeader.Length..];
-                section = body;
-            }
-            else if (line == RefusalsHeader)
-            {
-                section = refusals;
-            }
-            else if (line == WarningsHeader)
-            {
-                section = warnings;
-            }
-            else
-            {
-                section = expected;
-            }
+            page = paged ? line[PageHeader.Length..] : null;
+            section = opened;
         }
 
         Flush(pages, page, body);

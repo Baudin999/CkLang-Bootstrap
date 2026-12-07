@@ -42,10 +42,11 @@ public sealed class Project
         return path.EndsWith(SourceExtension, StringComparison.Ordinal);
     }
 
-    private Project(string directory, HirProgram hir, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
+    private Project(string directory, HirProgram hir, HirFile types, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
     {
         Directory = directory;
         Hir = hir;
+        Types = types;
         Sink = sink;
         Clock = clock;
         Refusals = refusals;
@@ -60,6 +61,9 @@ public sealed class Project
     /// every name resolved.
     /// </summary>
     public HirProgram Hir { get; }
+
+    /// <summary>Types.ck as <see cref="Hir"/> holds it, the unit that declares the types every program needs.</summary>
+    public HirFile Types { get; }
 
     /// <summary>The sink every phase of this compile reports into.</summary>
     public ErrorSink Sink { get; }
@@ -96,8 +100,8 @@ public sealed class Project
     /// <summary>
     /// Loads and parses a project with the operators the stdlib declares, builds its HIR and resolves its names, each
     /// refusal reported into <paramref name="sink"/>. Null when a file does not parse, which stops the load at its first
-    /// refusal, or when the HIR builder refuses: no HIR is resolved then. A project the resolver refuses names of is
-    /// loaded, for the check to go on from. A tree with no manifest or no entry is no project, reported so.
+    /// refusal, or when the HIR builder refuses: no HIR is resolved then. Null too when the resolver refuses the stdlib:
+    /// no program is read over it. A project the resolver refuses names of is loaded, for the check to go on from. A tree with no manifest or no entry is no project, reported so.
     /// </summary>
     public static Project? Load(SourceTree tree, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
         Boundary.Run(sink, () => Loaded(tree, stdlib, sink, clock));
@@ -135,8 +139,13 @@ public sealed class Project
             return null;
         }
 
-        clock.Measure(PhaseNames.Resolve, () => NameResolver.Resolve(hir, sink));
-        return new Project(directory, hir, sink, clock, sink.Diagnostics);
+        var types = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
+        if (!clock.Measure(PhaseNames.Resolve, () => NameResolver.Resolve(hir, types, sink)))
+        {
+            return null;
+        }
+
+        return new Project(directory, hir, types, sink, clock, sink.Diagnostics);
     }
 
     /// <summary>

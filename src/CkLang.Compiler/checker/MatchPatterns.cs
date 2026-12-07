@@ -552,38 +552,26 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
 
     private string NeverHelp => match is null ? "Test a case the subject may be." : RemoveHelp;
 
-    /// <summary>The name <paramref name="pattern"/> names its variant by: the last of its path, its bare name, or its binding's type.</summary>
-    private static Token Name(HirPattern pattern)
+    /// <summary>
+    /// The name <paramref name="pattern"/> names its variant by, the last of its path or its bare name, and what the
+    /// resolver settled it to: the variant or the case, or the local `_` declares.
+    /// </summary>
+    private static (Token Name, Symbol Symbol) Naming(HirPattern pattern)
     {
         if (pattern is HirVariantPattern variant)
         {
-            return variant.Path[^1].Name;
-        }
-
-        if (pattern is HirBarePattern bare)
-        {
-            return bare.Name;
-        }
-
-        throw new InvalidOperationException($"the pattern `{Spans.Text(pattern.Span)}` names no variant");
-    }
-
-    /// <summary>What the resolver settled the name <paramref name="pattern"/> names its variant by: the last of its path's, its bare name's, or the local `_` declares.</summary>
-    private static Symbol Resolution(HirPattern pattern)
-    {
-        if (pattern is HirVariantPattern variant)
-        {
-            return variant.Path[^1].Symbol.Value;
+            var last = variant.Path[^1];
+            return (last.Name, last.Symbol.Value);
         }
 
         if (pattern is HirCasePattern bare)
         {
-            return bare.Symbol.Value;
+            return (bare.Name, bare.Symbol.Value);
         }
 
-        if (pattern is IHirLocalPattern local)
+        if (pattern is HirDiscardPattern discard)
         {
-            return local.Symbol.Value;
+            return (discard.Name, discard.Symbol.Value);
         }
 
         throw new InvalidOperationException($"the pattern `{Spans.Text(pattern.Span)}` names no variant");
@@ -595,8 +583,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// </summary>
     private CheckedRecord Variant(HirPattern pattern, CkType type, bool top)
     {
-        Refuse.Resolved(Resolution(pattern));
-        var name = Name(pattern);
+        var (name, symbol) = Naming(pattern);
+        Refuse.Resolved(symbol);
         var data = state.Program.Records.DataOf(type) ?? throw Refuse.At(state.Sink, pattern.Span, name,
             top ? $"this match is on {type}, which is no data type, so it has no variant `{name.Text}`"
             : $"this pattern matches a value of {type}, which is no data type, so it has no variant `{name.Text}`",

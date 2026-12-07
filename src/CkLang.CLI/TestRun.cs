@@ -387,7 +387,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return null;
         }
 
-        if (CheckedProject.Load(project, Over()!) is not { } loaded)
+        if (CheckedProject.Load(project) is not { } loaded)
         {
             return null;
         }

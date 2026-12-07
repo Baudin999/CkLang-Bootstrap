@@ -55,11 +55,30 @@ newtype List<T, size: Size>
 // point.
 newtype Decimal<places: Size> = i64
 
+# page: /stdlib/Operators.ck
+mod Operators
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+operator infix ++ {
+   precedence: 8,
+   trait: Concat<A, B, R>,
+} (a: A, b: B) -> R = trait.concat(a, b)
+
+# page: /stdlib/Prelude.ck
+mod Prelude
+
+trait Add<A, B, R> { fn add(a: A, b: B) -> R }
+trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
+
 # page: /Main.ck
 mod Main
 
-// A read of a slot answers the stdlib's Option, so a stdlib without one refuses the read. The Prelude's equality of two
-// lists reads their slots and matches the Option, so it is refused too: lines 619 to 627 of the Prelude.
+// A read of a slot answers the stdlib's Option, so a stdlib without one refuses the read. This Prelude names no
+// Option, so the stdlib holds and the program is read over it.
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2];
    let first: Int = xs[0];
@@ -67,11 +86,6 @@ fn main() -> Int {
 }
 
 # refusals
-E0301: 619, 16
-E0301: 620, 15
-E0301: 621, 15
-E0301: 626, 15
-E0301: 627, 15
 E0301: 7, 21
 
 # expected:

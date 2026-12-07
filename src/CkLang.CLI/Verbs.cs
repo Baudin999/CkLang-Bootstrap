@@ -87,7 +87,7 @@ public static class Verbs
 
     /// <summary>The project in <paramref name="project"/>, parsed against <paramref name="stdlib"/> and checked.</summary>
     private static CheckedProject? Checked(SourceTree project, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
-        Project.Load(project, stdlib, sink, clock) is { } loaded ? CheckedProject.Load(loaded, stdlib) : null;
+        Project.Load(project, stdlib, sink, clock) is { } loaded ? CheckedProject.Load(loaded) : null;
 
     /// <summary>
     /// Runs every stage that reports into the sink, to the lowering into LIR, and prints that it is clean when none
@@ -437,7 +437,7 @@ public static class Verbs
             return null;
         }
 
-        return CheckedProject.Load(project, loaded) is { } checkedProject ? Rooted.AtMain(checkedProject) : null;
+        return CheckedProject.Load(project) is { } checkedProject ? Rooted.AtMain(checkedProject) : null;
     };
 
     /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called, started at its test.</summary>
