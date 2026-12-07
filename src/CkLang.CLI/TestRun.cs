@@ -60,7 +60,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             [Verbs.BinaryVerb] = ((run, output) => Verbs.Binary(run.Load, run.Toolchain, output), false, false),
             [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true, false),
             [HirSpansVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: true, output), true, false),
-            [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, run._sink, output), true, false),
+            [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true, false),
         };
 
     private readonly ErrorSink _sink = new(stdlib.Tree.Map);
