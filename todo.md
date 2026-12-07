@@ -35,6 +35,7 @@ What a phase teaches about a later phase goes into that later phase. A question 
   false warnings.
 - **10. `StoredOf` is not a ternary chain**: `CheckedProgram.StoredOf` is guards that return, one `if` per local kind, and the throw last.
 - **9. `Passing.Word` moves into `tomir`**: the rule that says whether a parameter takes a word of its call is `tomir/ParameterWord.Taken`, beside its callers; the cases of `Passing` stay in `hir/checked/`.
+- **6. One owner of the tail-call rule**: `hir/TailPositions.cs` says what a tail position is, the checker marks the self-calls there in place, and `tomir` asks the same rule instead of walking `if` and `match` a second time.
 
 ## 2. Inlining is a MIR pass of its own
 

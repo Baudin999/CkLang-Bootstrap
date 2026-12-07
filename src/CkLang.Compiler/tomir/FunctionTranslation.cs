@@ -103,10 +103,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>Whether a self-call the checker replaced in place lies at <paramref name="tail"/>, or at the tail of a branch or an arm there.</summary>
-    private bool Replaces(HirExpression? tail) =>
-        tail is HirCall call ? _state.InPlace(call)
-        : tail is HirIf choice ? Replaces(choice.Then.Tail) || Replaces(choice.Otherwise?.Tail)
-        : tail is HirMatch match && match.Arms.Any(arm => Replaces(arm.Body.Tail));
+    private bool Replaces(HirExpression? tail) => TailPositions.Of(tail).Any(each => each is HirCall call && _state.InPlace(call));
 
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The

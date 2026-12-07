@@ -295,7 +295,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
         foreach (var function in _from.Keys.Where(CallsItself))
         {
-            Replace(function.Body!.Tail, function);
+            Replace(function);
         }
 
         foreach (var (call, _) in _deferrals.Where(deferred => deferred.Deferral.Given is not null))
@@ -720,26 +720,16 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>
-    /// Marks each self-call of <paramref name="function"/> at <paramref name="tail"/> in place: its answer is the
-    /// function's answer, and nothing waits on it. That is the body's tail, the tail of each branch of an `if` and of
-    /// each arm of a `match` there, and so on inward.
+    /// Marks each self-call of <paramref name="function"/> in place that lies in a tail position of its body, which
+    /// <see cref="TailPositions"/> says: its answer is the function's answer, and nothing waits on it.
     /// </summary>
-    private void Replace(HirExpression? tail, HirFn function)
+    private void Replace(HirFn function)
     {
-        if (tail is HirCall call && call.Site.Holds(phase) && call.Site.Read(phase)?.Callee == function)
+        foreach (var tail in TailPositions.Of(function.Body!.Tail))
         {
-            call.InPlace.Write(phase, true);
-        }
-        else if (tail is HirIf choice)
-        {
-            Replace(choice.Then.Tail, function);
-            Replace(choice.Otherwise?.Tail, function);
-        }
-        else if (tail is HirMatch match)
-        {
-            foreach (var arm in match.Arms)
+            if (tail is HirCall call && call.Site.Holds(phase) && call.Site.Read(phase)?.Callee == function)
             {
-                Replace(arm.Body.Tail, function);
+                call.InPlace.Write(phase, true);
             }
         }
     }
