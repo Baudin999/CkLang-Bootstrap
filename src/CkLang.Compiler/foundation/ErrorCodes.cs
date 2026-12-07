@@ -434,7 +434,7 @@ public static class ErrorCodes
     public const string NoConstant = "E0854";
 
     /// <summary>
-    /// tests/cktest/a_constant_list_built_by_a_call_refuses.cktest: a constant that is a list or a record whose value
+    /// tests/cktest/a_constant_list_built_by_an_operator_refuses.cktest: a constant that is a list or a record whose value
     /// holds a part that is no literal and no other constant, which has no bytes to keep in static data.
     /// </summary>
     public const string ConstantNotBuilt = "E0855";

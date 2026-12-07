@@ -1,5 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
@@ -30,7 +31,7 @@ public sealed class StaticValues(FunctionState state, Frame frame)
             return Fields(value, record);
         }
 
-        return new MirStaticScalar(Scalar(value, type), frame.Id(type));
+        return new MirStaticScalar(Literals.Of(value, type), frame.Id(type));
     }
 
     private MirStaticList Elements(HirExpression value, ListType type)
@@ -55,25 +56,24 @@ public sealed class StaticValues(FunctionState state, Frame frame)
         var fields = new MirStaticValue[declared.Count];
         foreach (var field in literal.Fields)
         {
-            var index = declared.TakeWhile(each => each.Name != field.Name.Text).Count();
+            var index = Index(declared, field.Name.Text);
             fields[index] = Of(field.Value, declared[index].Type);
         }
 
         return new MirStaticRecord(fields, frame.Id(type));
     }
 
-    /// <summary>The value of the literal <paramref name="value"/> as a scalar of <paramref name="type"/>: an integer, a Bool, a char, or a float's encoding.</summary>
-    private Int128 Scalar(HirExpression value, CkType type)
+    private static int Index(IReadOnlyList<RecordField> fields, string name)
     {
-        return value switch
+        for (var index = 0; index < fields.Count; index++)
         {
-            HirInteger integer => integer.Known,
-            HirChar character => character.Value,
-            HirBool truth => ConcreteBool.Truth(truth.Value),
-            HirFraction fraction when type is FloatType => fraction.Known,
-            HirFraction fraction => fraction.Units.Value ?? throw new InvalidOperationException($"the literal `{fraction.Literal.Text}` takes no decimal"),
-            _ => throw Unbuilt(value),
-        };
+            if (fields[index].Name == name)
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidOperationException($"compiler bug: the checker let through the unknown field `{name}`");
     }
 
     private static InvalidOperationException Unbuilt(HirExpression value) =>

@@ -27,8 +27,17 @@ public sealed class StaticLowering
     public static string Symbol(MirStaticId id) => Stem + id.Index.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The objects <paramref name="statics"/>, object i at the label <see cref="Symbol"/> names for it.</summary>
-    public static IReadOnlyList<IrStatic> Of(IReadOnlyList<MirStatic> statics, Layouts layouts) =>
-        [.. statics.Select((each, index) => new StaticLowering(layouts).Object(Symbol(new MirStaticId(index)), each))];
+    public static IReadOnlyList<IrStatic> Of(IReadOnlyList<MirStatic> statics, Layouts layouts)
+    {
+        var lowered = new List<IrStatic>();
+        for (var index = 0; index < statics.Count; index++)
+        {
+            var symbol = Symbol(new MirStaticId(index));
+            lowered.Add(new StaticLowering(layouts).Object(symbol, statics[index]));
+        }
+
+        return lowered;
+    }
 
     private IrStatic Object(string symbol, MirStatic data)
     {

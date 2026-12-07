@@ -265,16 +265,26 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    public Translated VisitInteger(HirInteger integer) => new Translated.Held(_frame.Constant(integer.Known, _state.TypeOf(integer)));
+    public Translated VisitInteger(HirInteger integer) => Literal(integer, _state.TypeOf(integer));
 
     /// <summary>A fractional literal is the constant of the float it takes, or the count of units of the decimal it takes.</summary>
-    public Translated VisitFraction(HirFraction fraction) =>
-        _state.TypeOf(fraction) is var type && type is FloatType ? new Translated.Held(_frame.Float(fraction.Known, type))
-        : new Translated.Held(_frame.Constant(fraction.Units.Value ?? throw new InvalidOperationException($"the literal `{fraction.Literal.Text}` takes no decimal"), type));
+    public Translated VisitFraction(HirFraction fraction) => Literal(fraction, _state.TypeOf(fraction));
 
-    public Translated VisitChar(HirChar literal) => new Translated.Held(_frame.Constant(literal.Value, _state.TypeOf(literal)));
+    public Translated VisitChar(HirChar literal) => Literal(literal, _state.TypeOf(literal));
 
-    public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(ConcreteBool.Truth(literal.Value), _state.Bool));
+    public Translated VisitBool(HirBool literal) => Literal(literal, _state.Bool);
+
+    /// <summary>The constant the scalar literal <paramref name="literal"/> is, a value of <paramref name="type"/>.</summary>
+    private Translated Literal(HirExpression literal, CkType type)
+    {
+        var value = Literals.Of(literal, type);
+        if (type is FloatType)
+        {
+            return new Translated.Held(_frame.Float((ulong)value, type));
+        }
+
+        return new Translated.Held(_frame.Constant(value, type));
+    }
 
     /// <summary>
     /// A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies; a
@@ -409,8 +419,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         };
     }
 
-    /// <summary>`r.a` loads the scalar field.</summary>
-    public Translated VisitField(HirField field) => new Translated.Assigned(_stored.Records.Read(field));
+    /// <summary>`r.a` loads the scalar field, or is the value of the part of a constant it reads.</summary>
+    public Translated VisitField(HirField field)
+    {
+        if (Named.ConstantPart(field) is { } part)
+        {
+            return part.Accept(this);
+        }
+
+        return new Translated.Assigned(_stored.Records.Read(field));
+    }
 
     public Translated VisitIndex(HirIndex index) => throw Stored(index);
 

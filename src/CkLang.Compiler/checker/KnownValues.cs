@@ -264,7 +264,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     public Int128? VisitRecord(HirRecord record) => null;
 
-    public Int128? VisitField(HirField field) => null;
+    public Int128? VisitField(HirField field) => Named.ConstantPart(field)?.Accept(this);
 
     public Int128? VisitIndex(HirIndex index) => null;
 

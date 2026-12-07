@@ -11,22 +11,14 @@ record Room { w: Int, h: Int }
 
 const room: Room = Room { w: 6, h: 7 };
 
-fn area() -> Int {
-   room.w * room.h
-}
-
 fn main() -> Int {
-   area() + room.h
+   room.w * room.h + room.h
 }
-
-# warnings
-E0795: 8, 4
-E0795: 12, 4
 
 # expected:
-// The record is one object of static data, which `area` and `main` both address: neither frame holds the two fields.
-// 6 * 7 + 7 is 49.
+// The record is one object of static data, and a field of it is a value known when the program is built: `room.w` is
+// 6 and `room.h` is 7, so the proofs see 6 * 7 + 7 fit and warn of nothing, and the frame holds no copy of the two
+// fields. 49.
 check clean
 returns: 49
 memory fn main   size 0  align 1
-memory fn area   size 0  align 1

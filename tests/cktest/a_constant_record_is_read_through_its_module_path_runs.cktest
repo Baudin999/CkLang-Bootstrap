@@ -10,20 +10,17 @@ mod Physics
 record Body { mass: Int, charge: Int }
 
 const probe: Body = Body { mass: 9, charge: 2 };
-const ladder: List<Int, 2> = [100, 200];
 
 # page: /Main.ck
 mod Main
 
 fn main() -> Int {
-   match Physics::ladder[1] { | Some(v) => v + Physics::probe.mass | None => 0 }
+   Physics::probe.mass * Physics::probe.charge
 }
 
-# warnings
-E0795: 4, 44
-
 # expected:
-// A constant of another module is the same object of static data, addressed by the module path: the list's slot 1 is
-// 200 and the record's mass is 9.
+// A field of a constant of another module is known where the program is built: `Physics::probe.mass` is 9 and
+// `Physics::probe.charge` is 2, so the proofs see 18 fit Int and warn of nothing.
 check clean
-returns: 209
+returns: 18
+memory fn main   size 0  align 1

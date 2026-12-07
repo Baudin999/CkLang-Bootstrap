@@ -87,6 +87,38 @@ public static class Named
         return null;
     }
 
+    /// <summary>
+    /// The value expression of the field <paramref name="expression"/> reads when it is a field, through any chain of
+    /// fields, of a constant whose value is a record literal: the part of the literal that names it. Null for any other
+    /// read, a field of a local among them, which may change.
+    /// </summary>
+    public static HirExpression? ConstantPart(HirExpression expression)
+    {
+        if (expression is not HirField field)
+        {
+            return null;
+        }
+
+        if (ConstantValue(field.Target) is not HirRecord record)
+        {
+            return null;
+        }
+
+        return record.Fields.FirstOrDefault(part => part.Name.Text == field.Name.Text)?.Value;
+    }
+
+    /// <summary>The literal <paramref name="expression"/> holds when it reads a constant, or a part of one; else null.</summary>
+    private static HirExpression? ConstantValue(HirExpression expression)
+    {
+        var value = Constant(expression)?.Value ?? ConstantPart(expression);
+        while (value is not null && Constant(value) is { } constant)
+        {
+            value = constant.Value;
+        }
+
+        return value;
+    }
+
     /// <summary>The node that declares the local <paramref name="symbol"/> refers to, which holds its type, or null for any other symbol.</summary>
     public static HirNode? Local(Symbol? symbol) =>
         symbol is ParameterSymbol parameter ? parameter.Parameter
