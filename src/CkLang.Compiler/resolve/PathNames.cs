@@ -49,8 +49,18 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     }
 
     /// <summary>The module <paramref name="owner"/> names as the first name of a value's path, when no data type bears that name.</summary>
-    private ModuleSymbol? ModuleOf(HirPathSegment owner) =>
-        Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any() ? null : _modules.Module(owner.Name.Text);
+    private ModuleSymbol? ModuleOf(HirPathSegment owner)
+    {
+        if (NamesData(owner))
+        {
+            return null;
+        }
+
+        return _modules.Module(owner.Name.Text);
+    }
+
+    /// <summary>Whether <paramref name="owner"/>, the first name of a path, names a data type, which has variants.</summary>
+    private bool NamesData(HirPathSegment owner) => Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any();
 
     /// <summary>The variant a pattern names through its data type, `Shape::Circle { r }`.</summary>
     public Symbol Pattern(IReadOnlyList<HirPathSegment> path, HirSpan pattern, Scope scope)
@@ -74,12 +84,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
             return null;
         }
 
-        if (Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any())
-        {
-            return null;
-        }
-
-        return _modules.Module(owner.Name.Text);
+        return ModuleOf(owner);
     }
 
     /// <summary>The case `Todo::Task` names in a pattern or after `is`: the type the module declares, open as a bare type is.</summary>
@@ -138,7 +143,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     public void Callee(HirPath path, HirSpan call, Scope scope)
     {
         var segments = path.Segments;
-        if (segments is [var data, _] && Declarations.Types(data.Name.Text).OfType<DataSymbol>().Any())
+        if (segments is [var data, _] && NamesData(data))
         {
             Variant(segments, call, scope, Undeclared);
         }
