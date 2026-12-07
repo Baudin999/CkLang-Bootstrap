@@ -92,8 +92,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// </summary>
     private IReadOnlyList<MirOperand> Values(IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> parameters)
     {
-        var taken = frame.Body.InOrder(arguments, (index, written) => Passing.Word(parameters[index]) ? Argument(arguments[index], parameters[index], written) : Performed(arguments[index]));
-        return [.. taken.Where((_, index) => Passing.Word(parameters[index]))];
+        var taken = frame.Body.InOrder(arguments, (index, written) => ParameterWord.Taken(parameters[index]) ? Argument(arguments[index], parameters[index], written) : Performed(arguments[index]));
+        return [.. taken.Where((_, index) => ParameterWord.Taken(parameters[index]))];
     }
 
     /// <summary>Runs <paramref name="argument"/>; the constant it answers stands in for the operand such an argument does not make, and is dropped.</summary>

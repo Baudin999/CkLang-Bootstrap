@@ -1,5 +1,4 @@
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Hir.Checked;
 
@@ -12,13 +11,6 @@ public abstract record Passing
     private Passing()
     {
     }
-
-    /// <summary>
-    /// Whether a parameter of <paramref name="type"/> takes a word of its call: every one but a parameter of type `Fn`,
-    /// whose closure arrives after every word instead, and one of type `Unit`, whose one value holds no
-    /// byte and so passes nothing.
-    /// </summary>
-    public static bool Word(CkType type) => type is not (FnType or UnitType);
 
     /// <summary>A lambda written as the argument, whose body runs where the parameter is called.</summary>
     public sealed record Lambda(HirLambda Written) : Passing;

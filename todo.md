@@ -34,6 +34,7 @@ What a phase teaches about a later phase goes into that later phase. A question 
   checked program hands them out, `LanguageNames` holds the only spelling of their names, and the resolver requires all four.
   false warnings.
 - **10. `StoredOf` is not a ternary chain**: `CheckedProgram.StoredOf` is guards that return, one `if` per local kind, and the throw last.
+- **9. `Passing.Word` moves into `tomir`**: the rule that says whether a parameter takes a word of its call is `tomir/ParameterWord.Taken`, beside its callers; the cases of `Passing` stay in `hir/checked/`.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -104,6 +105,23 @@ moves to `tomir/`, where its callers are: `tomir/CallTranslation.cs` lines 94 an
 against NAVARONE rule 5. (No failure stands behind giving it an interface, so this phase does not add one.)
 
 - [ ] Write it as guards that return, one `if` per local kind, and the throw last.
+## 7. One owner of finding the entry point
+
+`driver/Project.cs:125` checks that `main` exists, `driver/CheckedProject.cs:50` finds it again, and
+`checker/Checking.cs:369` checks its result type.
+
+- [ ] One owner finds the entry point and checks it, and the three places ask it.
+- [ ] `scripts/test.sh` green before committing.
+
+## 8. Stdlib units are loaded from the folder
+
+`driver/Stdlib.cs` names eight files in constants, fixes their order in `Units`, and reads `OperatorsUnit = 3` and
+`TypesUnit = units[1]` by position.
+
+- [ ] Read the stdlib folder, find each unit by what it declares, and keep the one parse order that `Operators.ck`
+  needs.
+- [ ] `scripts/test.sh` green before committing.
+
 ## 11. Delete the unused parameter of `Invariants.Hold`
 
 `driver/Invariants.cs:33`: `Hold(Project project, Stdlib stdlib)`. Every rule in `Rules` is `(project, _)`, so `stdlib`

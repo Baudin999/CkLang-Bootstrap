@@ -181,7 +181,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     {
         var site = State.Site(call)!;
         var computed = new List<(HirParameter Parameter, CkType Type, MirOperand? Word, MirPlace? Copied)>();
-        foreach (var (parameter, argument, type) in State.Declared.Zip(site.Arguments, State.Parameters(State.Instance)).Where(each => Passing.Word(each.Third)))
+        foreach (var (parameter, argument, type) in State.Declared.Zip(site.Arguments, State.Parameters(State.Instance)).Where(each => ParameterWord.Taken(each.Third)))
         {
             computed.Add(Frame.Passed<(HirParameter, CkType, MirOperand?, MirPlace?)>(type,
                 () => (parameter, type, frame.Kept(frame.Body.Converted(argument, type)), null),

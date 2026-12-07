@@ -118,7 +118,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
         var declared = _state.Declared;
-        var words = declared.Where(parameter => Passing.Word(_state.StoredOf(parameter))).ToList();
+        var words = declared.Where(parameter => ParameterWord.Taken(_state.StoredOf(parameter))).ToList();
         var functions = declared.Where(parameter => _state.StoredOf(parameter) is FnType).ToList();
         var parameters = new List<MirLocal>();
         if (result is not null)
