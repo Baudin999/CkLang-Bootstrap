@@ -258,6 +258,8 @@ public sealed class Starts
             }
         }
 
-        return [.. exits, .. _function.Blocks[index].Terminator.Accept(new TerminatorFacts(facts, _callees, _terms, _types))];
+        var block = _function.Blocks[index];
+        var end = new ProgramPoint(index, block.Statements.Count);
+        return [.. exits, .. block.Terminator.Accept(new TerminatorFacts(facts, _callees, _terms, _types, end))];
     }
 }

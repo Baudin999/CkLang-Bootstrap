@@ -1,41 +1,42 @@
-using CkLang.Compiler.Mir;
-
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// What the value of a Bool local says of other locals: <see cref="WhenTrue"/>, what each of them holds wherever the
-/// local holds true, and <see cref="WhenFalse"/> wherever it holds false, or null when it never holds that value. Each
-/// names only a local it knows more of than the facts it was found in, by every value the local may hold there, so it
-/// stays true however the facts narrow later, until a local it names is written.
+/// What a Bool says of other values on each of its truths: <see cref="WhenTrue"/>, what each of them holds wherever the
+/// Bool holds true, and <see cref="WhenFalse"/> wherever it holds false, or null when it never holds that truth. The
+/// values are named by <typeparamref name="T"/>: a Bool local names other locals, and a function that answers a Bool
+/// names its parameters by their index, which a call of it carries to the arguments it passes, so a guard written as a
+/// function bounds its arguments as the same test written inline does. Each names only a value it knows more of than
+/// the facts it was found in, by every value it may hold there, so it stays true however the facts narrow later, until
+/// a value it names is written.
 /// </summary>
-public sealed record Implication(IReadOnlyDictionary<MirLocal, Known>? WhenTrue, IReadOnlyDictionary<MirLocal, Known>? WhenFalse)
+public sealed record Implication<T>(IReadOnlyDictionary<T, Known>? WhenTrue, IReadOnlyDictionary<T, Known>? WhenFalse) where T : notnull
 {
-    /// <summary>What the other locals hold wherever the local holds the truth <paramref name="holds"/>, or null when it never does.</summary>
-    public IReadOnlyDictionary<MirLocal, Known>? When(bool holds) => holds ? WhenTrue : WhenFalse;
+    /// <summary>What the other values hold wherever the Bool holds the truth <paramref name="holds"/>, or null when it never does.</summary>
+    public IReadOnlyDictionary<T, Known>? When(bool holds) => holds ? WhenTrue : WhenFalse;
 
-    /// <summary>Whether it says nothing: the local may hold either value, and neither says more of any other local.</summary>
+    /// <summary>Whether it says nothing: the Bool may hold either truth, and neither says more of any other value.</summary>
     public bool Empty => WhenTrue is { Count: 0 } && WhenFalse is { Count: 0 };
 
-    /// <summary>This, once <paramref name="local"/> is written: what it says of that local no longer holds.</summary>
-    public Implication Without(MirLocal local)
+    /// <summary>This, once <paramref name="value"/> is written: what it says of that value no longer holds.</summary>
+    public Implication<T> Without(T value)
     {
-        if (WhenTrue?.ContainsKey(local) != true && WhenFalse?.ContainsKey(local) != true)
+        if (WhenTrue?.ContainsKey(value) != true && WhenFalse?.ContainsKey(value) != true)
         {
             return this;
         }
 
-        return new(Dropped(WhenTrue, local), Dropped(WhenFalse, local));
+        return new(Dropped(WhenTrue, value), Dropped(WhenFalse, value));
     }
 
-    private static Dictionary<MirLocal, Known>? Dropped(IReadOnlyDictionary<MirLocal, Known>? side, MirLocal local)
+    private static Dictionary<T, Known>? Dropped(IReadOnlyDictionary<T, Known>? side, T value)
     {
         if (side is null)
         {
             return null;
         }
 
-        var kept = new Dictionary<MirLocal, Known>(side);
-        kept.Remove(local);
+        var kept = new Dictionary<T, Known>(side);
+        kept.Remove(value);
         return kept;
     }
 }

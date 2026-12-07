@@ -16,8 +16,9 @@ namespace CkLang.Compiler.Proofs;
 /// requirement its callers may prove, and each call is read with what is known of its arguments, for
 /// <see cref="Requirements"/> to judge. A call's result takes its callee's result term over what the call passes, so a
 /// claim on it is a requirement too. A function that answers a Bool proves of its parameters what holds of them at
-/// every return that may answer each truth, its <see cref="Guard"/>, which its callers' facts carry; a function whose
-/// every return has a term gives its result one, a choice between them when there are more.
+/// every return that may answer each truth, its guard, an <see cref="Implication{T}"/> of its parameters, which its
+/// callers' facts carry; a function whose every return has a term gives its result one, a choice between them when
+/// there are more.
 /// </summary>
 public static class FunctionProofs
 {
@@ -30,10 +31,10 @@ public static class FunctionProofs
     {
         Addressing.Hold(function);
         var terms = new Terms(function);
-        var constants = new Constants(function, statics);
+        var constants = new Constants(function, terms, statics);
         var starts = Starts.Of(function, callees, terms, constants, types);
-        Returned(function, starts, callees, terms);
-        var proven = function.Blocks.Select((block, index) => Block(function, block, starts[index], callees.Functions, types, terms, constants)).ToList();
+        var proven = function.Blocks.Select((block, index) => Block(function, index, starts[index], callees.Functions, types, terms, constants)).ToList();
+        Returned(proven, callees, terms);
         var cut = function with { Blocks = [.. proven.Select(each => each.Block)] };
         var reached = ReachedBlocks.Reached(cut);
         var proofs = new List<Proof>();
@@ -50,7 +51,7 @@ public static class FunctionProofs
 
             var each = proven[index];
             proofs.AddRange(each.Proofs);
-            requirements.AddRange(each.Requirements);
+            requirements.AddRange(Required(function, each.Open, terms));
             sites.AddRange(each.Sites);
             if (each.Returning is { } returned)
             {
@@ -60,10 +61,10 @@ public static class FunctionProofs
             }
         }
 
-        Guard? guard = null;
+        Implication<int>? guard = null;
         if (function.Returns is { } result && types[result] is ConcreteBool)
         {
-            guard = new Guard(Answering(function, terms, returning, holds: true), Answering(function, terms, returning, holds: false));
+            guard = new(Answering(function, terms, returning, holds: true), Answering(function, terms, returning, holds: false));
         }
 
         var proofsInOrder = proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start).ToList();
@@ -71,33 +72,44 @@ public static class FunctionProofs
     }
 
     /// <summary>
-    /// Gives <paramref name="terms"/> the result of each call of <paramref name="function"/> that a path reaches, by
-    /// <paramref name="starts"/>, as its callee's result term in <paramref name="callees"/> at the call: over what the
-    /// call passes, each part bound by the facts at the call, which hold wherever the result is read.
+    /// Gives <paramref name="terms"/> the result of each call of the <paramref name="proven"/> blocks that a path
+    /// reaches as its callee's result term in <paramref name="callees"/> at the call: over what the call passes, each
+    /// part bound by the facts at the call, which hold wherever the result is read.
     /// </summary>
-    private static void Returned(MirFunction function, Facts?[] starts, Callees callees, Terms terms)
+    private static void Returned(IReadOnlyList<ProvenBlock> proven, Callees callees, Terms terms)
     {
-        for (var index = 0; index < function.Blocks.Count; index++)
+        foreach (var site in proven.SelectMany(each => each.Sites))
         {
-            var block = function.Blocks[index];
-            if (starts[index] is not { } start || block.Terminator is not MirCall { Destination: not null } call)
+            if (!site.Reached || site.Call.Destination is null)
             {
                 continue;
             }
 
-            if (callees.Result(call) is not { } result)
+            if (callees.Result(site.Call) is not { } result)
             {
                 continue;
             }
 
-            var facts = start.Copy();
-            foreach (var statement in block.Statements)
-            {
-                statement.Accept(new StatementFacts(facts, function.Name.Label));
-            }
-
-            terms.Returned(call, result.Called(new Passing(call.Arguments, facts, terms)));
+            terms.Returned(site.Call, result.Called(site.Passing));
         }
+    }
+
+    /// <summary>
+    /// What <paramref name="function"/>'s callers may prove of <paramref name="open"/>, the claims its facts leave
+    /// open: the claim of each whose value has a term in <paramref name="terms"/>.
+    /// </summary>
+    private static List<Requirement> Required(MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms)
+    {
+        var required = new List<Requirement>();
+        foreach (var claim in open)
+        {
+            if (terms.Claimed(claim.Check, claim.Before, claim.At) is { } value)
+            {
+                required.Add(new(function.Name.Label, claim.Proof, value));
+            }
+        }
+
+        return required;
     }
 
     /// <summary>
@@ -109,7 +121,7 @@ public static class FunctionProofs
         var choices = new List<Term>();
         foreach (var each in returning)
         {
-            if (terms.Of(each.Value, each.Facts) is not { } term)
+            if (terms.Of(each.Value, each.Facts, each.At) is not { } term)
             {
                 return null;
             }
@@ -132,39 +144,40 @@ public static class FunctionProofs
 
     /// <summary>
     /// What each parameter of <paramref name="function"/>, which answers a Bool, holds wherever it answers the truth
-    /// <paramref name="holds"/>: what holds of it at every return of <paramref name="returning"/> that may answer that
-    /// truth, once the facts there know the value returned is it, for no reason of the function's own. Null for a
-    /// parameter it writes, whose value there is no longer the one it arrived with, and null as a whole when no return
-    /// answers that truth.
+    /// <paramref name="holds"/>, by its index: what holds of it at every return of <paramref name="returning"/> that may
+    /// answer that truth, once the facts there know the value returned is it, for no reason of the function's own. A
+    /// parameter it writes, whose value there is no longer the one it arrived with, is not named, and the whole is null
+    /// when no return answers that truth.
     /// </summary>
-    private static IReadOnlyList<Known?>? Answering(MirFunction function, Terms terms, IReadOnlyList<Returning> returning, bool holds)
+    private static Dictionary<int, Known>? Answering(MirFunction function, Terms terms, IReadOnlyList<Returning> returning, bool holds)
     {
-        var truth = KnownInteger.Of(Interval.Exactly(ConcreteBool.Truth(holds)), []);
-        List<Known?>? parameters = null;
+        Dictionary<int, Known>? parameters = null;
         foreach (var each in returning)
         {
             var answering = each.Facts.Copy();
-            if (!answering.Narrow(each.Value, truth))
+            if (!answering.Narrow(each.Value, Truths.Known(holds)))
             {
                 continue;
             }
 
-            var held = new List<Known?>();
+            var held = new Dictionary<int, Known>();
             for (var index = 0; index < function.Parameters.Count; index++)
             {
                 var parameter = function.Parameters[index];
-                Known? known = null;
-                if (terms.Arrived(parameter))
+                if (!terms.Arrived(parameter))
                 {
-                    known = answering.Of(parameter).Unreasoned;
+                    continue;
                 }
 
-                if (parameters is not null)
+                var known = answering.Of(parameter).Unreasoned;
+                if (parameters is null)
                 {
-                    known = Either(parameters[index], known);
+                    held[index] = known;
                 }
-
-                held.Add(known);
+                else if (parameters.TryGetValue(index, out var before))
+                {
+                    held[index] = before.Join(known);
+                }
             }
 
             parameters = held;
@@ -173,34 +186,31 @@ public static class FunctionProofs
         return parameters;
     }
 
-    /// <summary>What holds on either of two answers, each known as <paramref name="first"/> and <paramref name="second"/>, or null when either says nothing.</summary>
-    private static Known? Either(Known? first, Known? second)
-    {
-        if (first is null || second is null)
-        {
-            return null;
-        }
-
-        return first.Join(second);
-    }
-
     /// <summary>
-    /// <paramref name="block"/> proven from <paramref name="start"/>, the facts where it starts or null when no edge
-    /// reaches it: its checks, a proven one removed, and the proof of each, and the requirement of each that is open
-    /// and has a term in <paramref name="terms"/>, the constant data it reads known by <paramref name="constants"/>; the call it ends with and the word it returns, with its facts. A claim
-    /// answered as a value that fails whenever it is reached ends the block there, with a jump to the block that answers
-    /// it: the rest of the block is dead, and no check runs.
+    /// The block at <paramref name="index"/> proven from <paramref name="start"/>, the facts where it starts or null
+    /// when no edge reaches it, the constant data it reads known by <paramref name="constants"/>: its checks, a proven
+    /// one removed, and the proof of each, and each claim left open with the facts before it; the call it ends with,
+    /// passing what <paramref name="terms"/> say, and the word it returns, with its facts. A claim answered as a value
+    /// that fails whenever it is reached ends the block there, with a jump to the block that answers it: the rest of the
+    /// block is dead, and no check runs.
     /// </summary>
-    private static ProvenBlock Block(MirFunction function, MirBlock block, Facts? start, IReadOnlyList<MirFunction> functions, TypeTable types,
+    private static ProvenBlock Block(MirFunction function, int index, Facts? start, IReadOnlyList<MirFunction> functions, TypeTable types,
         Terms terms, Constants constants)
     {
+        var block = function.Blocks[index];
         var facts = start?.Copy() ?? Facts.Entry(function, types, constants);
         var kept = new List<MirStatement>();
         var proofs = new List<Proof>();
-        var requirements = new List<Requirement>();
-        foreach (var statement in block.Statements)
+        var open = new List<OpenClaim>();
+        for (var at = 0; at < block.Statements.Count; at++)
         {
-            var value = terms.Claimed(statement, facts);
+            var statement = block.Statements[at];
+            Facts? before = null;
+            if (Terms.Claims(statement))
+            {
+                before = facts.Copy();
+            }
+
             var proof = statement.Accept(new StatementFacts(facts, function.Name.Label));
             if (proof is not null)
             {
@@ -208,15 +218,15 @@ public static class FunctionProofs
                 proofs.Add(proof);
             }
 
-            if (proof is { Open: true } && value is not null)
+            if (proof is { Open: true } && before is not null)
             {
-                requirements.Add(new(function.Name.Label, proof, value));
+                open.Add(new(statement, proof, before, new(index, at)));
             }
 
             if (proof is { Fails: true } && start is not null && MirExits.Answers(statement) is { } answers)
             {
                 var jump = new MirGoto(answers) { Source = statement.Source };
-                return new(block with { Statements = kept, Terminator = jump }, proofs, requirements, [], null);
+                return new(block with { Statements = kept, Terminator = jump }, proofs, open, [], null);
             }
 
             if (proof?.Fact is null)
@@ -229,17 +239,18 @@ public static class FunctionProofs
             }
         }
 
+        var end = new ProgramPoint(index, block.Statements.Count);
         var sites = new List<CallSite>();
         Returning? returning = null;
         if (block.Terminator is MirCall call)
         {
             Arguments(function, call, functions[call.Callee.Index], facts, types);
             Known? takes = call.Destination is { } destination ? facts.Declared(destination) : null;
-            sites.Add(new(call, takes, new Passing(call.Arguments, facts, terms), start is not null));
+            sites.Add(new(call, takes, new Passing(call.Arguments, facts, terms, end), start is not null));
         }
         else if (block.Terminator is MirReturn { Value: { } value })
         {
-            returning = new Returning(facts, value);
+            returning = new Returning(facts, value, end);
         }
 
         var terminator = block.Terminator;
@@ -248,7 +259,7 @@ public static class FunctionProofs
             terminator = Decided(terminator, facts);
         }
 
-        return new(block with { Statements = kept, Terminator = terminator }, proofs, requirements, sites, returning);
+        return new(block with { Statements = kept, Terminator = terminator }, proofs, open, sites, returning);
     }
 
     /// <summary>
@@ -290,14 +301,20 @@ public static class FunctionProofs
     }
 
     /// <summary>
-    /// A block proven: its checks as they run, the proof of each claim, the requirements its callers may prove, its
-    /// call, and the word it returns with the facts where it returns it.
+    /// A block proven: its checks as they run, the proof of each claim, the claims its facts leave open, its call, and
+    /// the word it returns with the facts where it returns it.
     /// </summary>
-    private sealed record ProvenBlock(MirBlock Block, IReadOnlyList<Proof> Proofs, IReadOnlyList<Requirement> Requirements, IReadOnlyList<CallSite> Sites,
+    private sealed record ProvenBlock(MirBlock Block, IReadOnlyList<Proof> Proofs, IReadOnlyList<OpenClaim> Open, IReadOnlyList<CallSite> Sites,
         Returning? Returning);
 
-    /// <summary>A return of <see cref="Value"/>, the word it returns, and <see cref="Facts"/>, the facts where it returns it.</summary>
-    private sealed record Returning(Facts Facts, MirOperand Value);
+    /// <summary>The claim <see cref="Check"/> at <see cref="At"/>, which <see cref="Proof"/> leaves open, and the facts <see cref="Before"/> it.</summary>
+    private sealed record OpenClaim(MirStatement Check, Proof Proof, Facts Before, ProgramPoint At);
+
+    /// <summary>
+    /// A return of <see cref="Value"/>, the word it returns, at <see cref="At"/>, and <see cref="Facts"/>, the facts
+    /// where it returns it.
+    /// </summary>
+    private sealed record Returning(Facts Facts, MirOperand Value, ProgramPoint At);
 
     /// <summary>Each argument of <paramref name="call"/> lies in the type of the parameter of <paramref name="callee"/> it arrives in.</summary>
     private static void Arguments(MirFunction function, MirCall call, MirFunction callee, Facts facts, TypeTable types)

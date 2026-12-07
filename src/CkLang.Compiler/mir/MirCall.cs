@@ -7,14 +7,11 @@ namespace CkLang.Compiler.Mir;
 /// so its destination is null. The callee runs in a frame of its own, and the caller's locals keep their values across
 /// it. Before closure conversion, a closure among the arguments stands for the words it carries, and a call through a
 /// parameter of type `Fn` passes the closure that arrived for it where the lambda it runs takes its captures.
+/// <see cref="Operation"/> says whether the call is an operation of an effect, which its provider answers for the world
+/// outside the program: nothing about the program says what the world answers, so its result is known only by its type.
 /// </summary>
-public sealed record MirCall(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, MirLocal? Destination, MirBlockId Return) : MirTerminator
+public sealed record MirCall(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, MirLocal? Destination, MirBlockId Return, bool Operation)
+    : MirTerminator
 {
-    /// <summary>
-    /// Whether the call is an operation of an effect, which its provider answers for the world outside the program:
-    /// nothing about the program says what the world answers, so its result is known only by its type.
-    /// </summary>
-    public bool Operation { get; init; }
-
     public override T Accept<T>(IMirTerminatorVisitor<T> visitor) => visitor.VisitCall(this);
 }

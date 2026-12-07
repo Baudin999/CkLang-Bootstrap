@@ -9,4 +9,4 @@ namespace CkLang.Compiler.Proofs;
 /// the word it returns over its parameters, <see cref="Result"/>, or null when it has none.
 /// </summary>
 public sealed record ProvenFunction(MirFunction Function, IReadOnlyList<Proof> Proofs, Known? Returns, IReadOnlyList<CallSite> Sites,
-    IReadOnlyList<Requirement> Requirements, Guard? Guard, Term? Result);
+    IReadOnlyList<Requirement> Requirements, Implication<int>? Guard, Term? Result);

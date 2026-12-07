@@ -14,22 +14,24 @@ namespace CkLang.Compiler.Proofs;
 public static class Proving
 {
     /// <summary>
-    /// Every function proven, each after the functions it calls, so its facts carry what each callee that answers a
-    /// Bool proves of its parameters on each answer, and its terms each callee's result term; a callee on a call cycle
-    /// with it is proven after it, and carries neither. Each function is marked in <paramref name="sink"/> as the one
-    /// worked on while it is proven. Then each is held to the rule the facts after a call rest on: the destination's
-    /// type holds every word its callee may return. One it does not hold is a compiler bug. Then what each requires of its callers is judged
-    /// at every call. Each claim of arithmetic that stays is warned of in <paramref name="sink"/>, and each narrowing
+    /// Every function proven, each after the functions it calls, the call graph's components callees' first as
+    /// <see cref="Cycles"/> gives them, so its facts carry what each callee that answers a Bool proves of its parameters
+    /// on each answer, and its terms each callee's result term; a callee on a call cycle with it that is not proven yet
+    /// carries neither. Each function is marked in <paramref name="sink"/> as the one worked on while it is proven. Then
+    /// each is held to the rule the facts after a call rest on: the destination's type holds every word its callee may
+    /// return. One it does not hold is a compiler bug. Then what each requires of its callers is judged at every call. Each claim of arithmetic that stays is warned of in <paramref name="sink"/>, and each narrowing
     /// that stays refused there, which stops the pipeline.
     /// </summary>
     public static Proven Run(MirProgram program, ErrorSink sink)
     {
         var functions = program.Functions;
         var proving = new ProvenFunction?[functions.Count];
-        var guards = new Guard?[functions.Count];
+        var guards = new Implication<int>?[functions.Count];
         var results = new Term?[functions.Count];
         var callees = new Callees(functions, guards, results);
-        foreach (var index in CalleesFirst(functions))
+        var indices = Enumerable.Range(0, functions.Count).ToList();
+        var components = Cycles.Of(indices, index => Callees(functions[index]));
+        foreach (var index in components.SelectMany(component => component))
         {
             var function = functions[index];
             var each = sink.Within(function.Source, () => FunctionProofs.Prove(function, callees, program.Statics, program.Types, sink));
@@ -59,45 +61,6 @@ public static class Proving
         Narrowings.Refuse(proofs, unmet, sink);
         var bare = proven.Select(each => Unchecked(each.Function, judged.Met)).ToList();
         return new Proven(program with { Functions = bare }, proofs, judged.Requirements, judged.Meetings);
-    }
-
-    /// <summary>
-    /// The index of each of <paramref name="functions"/>, each after every function it calls, but one that is still
-    /// waiting for it, which lies on a call cycle with it: the order a walk depth first along the calls leaves them in.
-    /// </summary>
-    private static List<int> CalleesFirst(IReadOnlyList<MirFunction> functions)
-    {
-        var order = new List<int>();
-        var entered = new bool[functions.Count];
-        for (var root = 0; root < functions.Count; root++)
-        {
-            if (entered[root])
-            {
-                continue;
-            }
-
-            entered[root] = true;
-            var walk = new Stack<(int Function, IEnumerator<int> Callees)>();
-            walk.Push((root, Callees(functions[root]).GetEnumerator()));
-            while (walk.TryPeek(out var top))
-            {
-                if (!top.Callees.MoveNext())
-                {
-                    order.Add(top.Function);
-                    walk.Pop();
-                    continue;
-                }
-
-                var callee = top.Callees.Current;
-                if (!entered[callee])
-                {
-                    entered[callee] = true;
-                    walk.Push((callee, Callees(functions[callee]).GetEnumerator()));
-                }
-            }
-        }
-
-        return order;
     }
 
     /// <summary>The index of the callee of each call <paramref name="function"/> makes.</summary>

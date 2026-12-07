@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_local_rewritten_after_its_read_proves_nothing";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// x takes the value y holds when it is read, p's, and y is then rewritten with 0. What is known of y after that says
+// nothing of x.
+fn twice(p: i32) -> i32 {
+   let mut y: i32 = p;
+   let x: i32 = y;
+   mut y with 0;
+   x * 2
+}
+
+fn main() -> Int = twice(2000000000)::<Int>
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 9, 4
+
+# expected:
+// x holds what y held when x was written, p's value; y is then rewritten with 0, so what is known of y at `x * 2` says
+// nothing of x. x has no term over p, so `x * 2` is no requirement of the callers: the check stays in `twice` and
+// warns. main passes 2000000000, and x * 2 is 4000000000, past i32, so the check crashes the run.
+check clean
+flow twice 9:4 x * 2 fits -2147483648 to 2147483647  checked at run time
+flow a_local_rewritten_after_its_read_proves_nothing/Main.ck:9:4: warning[E0795]: `x * 2` may overflow `i32`, and the program crashes at run time if it does
+flow --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
+crashes: 101

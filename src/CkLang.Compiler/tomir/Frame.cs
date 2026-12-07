@@ -287,7 +287,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, MirLocal? destination, SourceId at)
     {
         var returned = Builder.NewBlock();
-        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned) { Operation = operation }));
+        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned, operation)));
         Builder.Start(returned);
     }
 

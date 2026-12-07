@@ -11,23 +11,21 @@ public sealed class Constants
 {
     private readonly Dictionary<MirLocal, MirStaticValue> _pointed = [];
 
-    public Constants(MirFunction function, IReadOnlyList<MirStatic> statics)
+    /// <summary>
+    /// The constant data <paramref name="function"/> reads: each local whose one write, as <paramref name="terms"/> know
+    /// it, takes the address of an object of <paramref name="statics"/> nothing writes.
+    /// </summary>
+    public Constants(MirFunction function, Terms terms, IReadOnlyList<MirStatic> statics)
     {
-        var writes = new Dictionary<MirLocal, int>();
-        var addressed = new Dictionary<MirLocal, MirStaticId>();
-        foreach (var assign in function.Blocks.SelectMany(block => block.Statements).OfType<MirAssign>())
+        foreach (var local in function.Locals.Select((_, index) => new MirLocal(index)))
         {
-            writes[assign.Target] = writes.GetValueOrDefault(assign.Target) + 1;
-            if (assign.Value is MirStaticAddress address)
+            if (terms.Single(local) is not MirStaticAddress address)
             {
-                addressed[assign.Target] = address.Static;
+                continue;
             }
-        }
 
-        foreach (var (local, id) in addressed)
-        {
-            var written = statics[id.Index];
-            if (writes[local] == 1 && !written.Mutable)
+            var written = statics[address.Static.Index];
+            if (!written.Mutable)
             {
                 _pointed[local] = written.Value;
             }

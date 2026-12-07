@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Proofs;
 /// what it proves of its parameters on each of its answers when it answers a Bool; and the term of the word it returns
 /// over its parameters. A callee not proven yet, on a call cycle with its caller, has neither.
 /// </summary>
-public sealed class Callees(IReadOnlyList<MirFunction> functions, IReadOnlyList<Guard?> guards, IReadOnlyList<Term?> results)
+public sealed class Callees(IReadOnlyList<MirFunction> functions, IReadOnlyList<Implication<int>?> guards, IReadOnlyList<Term?> results)
 {
     public IReadOnlyList<MirFunction> Functions => functions;
 
@@ -15,7 +15,7 @@ public sealed class Callees(IReadOnlyList<MirFunction> functions, IReadOnlyList<
     /// What the callee of <paramref name="call"/> proves of its parameters on each of its answers, or null when it
     /// proves nothing: an operation of an effect is answered by the world, whatever its provider's body says.
     /// </summary>
-    public Guard? Guard(MirCall call)
+    public Implication<int>? Guard(MirCall call)
     {
         if (call.Operation)
         {

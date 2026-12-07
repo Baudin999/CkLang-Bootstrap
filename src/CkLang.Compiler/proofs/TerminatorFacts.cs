@@ -6,10 +6,10 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// Every block a terminator may go on to, the one list of them, each with the facts it hands that block by the facts at
 /// its end, or null when the facts prove that edge is never taken. What a call's callee proves is read from
-/// <paramref name="callees"/>, what the call passes it from <paramref name="terms"/>, and the type of the word it
-/// returns from <paramref name="types"/>.
+/// <paramref name="callees"/>, what the call passes it from <paramref name="terms"/> at <paramref name="at"/>, the
+/// terminator's point, and the type of the word it returns from <paramref name="types"/>.
 /// </summary>
-public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, TypeTable types)
+public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, TypeTable types, ProgramPoint at)
     : IMirTerminatorVisitor<IReadOnlyList<(MirBlockId Block, Facts? Facts)>>
 {
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitGoto(MirGoto jump) => [(jump.Target, facts)];
@@ -49,10 +49,10 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
 
         if (callees.Result(call) is { } result)
         {
-            known = known.Meet(result.Of(new Passing(call.Arguments, facts, terms)));
+            known = known.Meet(result.Of(new Passing(call.Arguments, facts, terms, at)));
         }
 
-        var implied = facts.Guarded(call.Arguments, callees.Guard(call));
+        var implied = Implications.Guarded(facts, call.Arguments, callees.Guard(call));
         facts.Write(destination, known, null);
         facts.Imply(destination, implied);
         return [(call.Return, facts)];
