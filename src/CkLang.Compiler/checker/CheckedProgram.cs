@@ -42,13 +42,35 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// read and write as a local. A local in a tree the checker refused holds
     /// <see cref="ErrorType"/>.
     /// </summary>
-    public CkType StoredOf(HirNode local) =>
-        local is HirLocalParameter parameter ? Read(parameter.Stored)
-        : local is HirBinding binding ? Read(binding.Stored)
-        : local is HirLoopVariable variable ? Read(variable.Stored)
-        : local is IHirLocalPattern pattern ? Read(pattern.Stored)
-        : local is HirMockField field ? Read(field.Stored)
-        : throw new InvalidOperationException($"`{local}` declares no local, so it stores no type");
+    public CkType StoredOf(HirNode local)
+    {
+        if (local is HirLocalParameter parameter)
+        {
+            return Read(parameter.Stored);
+        }
+
+        if (local is HirBinding binding)
+        {
+            return Read(binding.Stored);
+        }
+
+        if (local is HirLoopVariable variable)
+        {
+            return Read(variable.Stored);
+        }
+
+        if (local is IHirLocalPattern pattern)
+        {
+            return Read(pattern.Stored);
+        }
+
+        if (local is HirMockField field)
+        {
+            return Read(field.Stored);
+        }
+
+        throw new InvalidOperationException($"`{local}` declares no local, so it stores no type");
+    }
 
     /// <summary>
     /// Every `let` of each function of the project that takes no type parameters, in the order the checker settles

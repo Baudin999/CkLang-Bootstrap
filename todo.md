@@ -32,6 +32,8 @@ What a phase teaches about a later phase goes into that later phase. A question 
   read from; a program's files keep their names.
 - **5. One owner of the language items**: `LanguageItems` finds the stdlib's `Int`, `Bool`, `Char` and `Unit` once and the
   checked program hands them out, `LanguageNames` holds the only spelling of their names, and the resolver requires all four.
+  false warnings.
+- **10. `StoredOf` is not a ternary chain**: `CheckedProgram.StoredOf` is guards that return, one `if` per local kind, and the throw last.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -102,6 +104,14 @@ moves to `tomir/`, where its callers are: `tomir/CallTranslation.cs` lines 94 an
 against NAVARONE rule 5. (No failure stands behind giving it an interface, so this phase does not add one.)
 
 - [ ] Write it as guards that return, one `if` per local kind, and the throw last.
+## 11. Delete the unused parameter of `Invariants.Hold`
+
+`driver/Invariants.cs:33`: `Hold(Project project, Stdlib stdlib)`. Every rule in `Rules` is `(project, _)`, so `stdlib`
+is read by nothing. The `Rules` tuple type carries a `Stdlib` too.
+
+- [ ] Remove the parameter from `Hold`, from the `Rules` delegate, and from the callers in `src/CkLang.CLI/Verbs.cs:193`
+  and `src/CkLang.CLI/TestRun.cs:136`. Check whether `Over()!` in `TestRun.cs:136` becomes dead and delete it if so.
+  `loaded` in `Verbs.cs:193` stays.
 - [ ] `scripts/test.sh` green before committing.
 
 ## 12. Dense code against NAVARONE.md
