@@ -29,10 +29,13 @@ fn fly(gains: Gains, target: f64) -> f64 {
     target - craft.height
 }
 
+// The whole part of x counts at most this many units.
+const most_counted: Int = 10000;
+
 fn whole(x: f64) -> Int {
     let mut left: f64 = x;
     let mut count: Int = 0;
-    while<10000> left >= 1.0 {
+    while<most_counted> left >= 1.0 {
         mut left with left - 1.0;
         mut count with count + 1;
     }
@@ -81,6 +84,7 @@ test fn runs() -> Unit {
 // With kp -1 and no other gain the thrust is -error, so the craft is pushed away from the target. Continuing the step as
 // a differential equation, the error e obeys e'' = e - 0.5 e', whose roots r^2 + 0.5 r - 1 = 0 are one positive, 0.78,
 // so e grows like e^(0.78 t), thousands of times over in 30 seconds, far past 10 metres. A size of 10 metres is 10000
-// thousandths, which is more passes than `whole`'s while<10000> allows, so it raises. f64 arithmetic itself never raises.
+// thousandths, which is more passes than `whole`'s while<most_counted> allows, so it raises. f64 arithmetic itself
+// never raises.
 check clean
 crashes: 101

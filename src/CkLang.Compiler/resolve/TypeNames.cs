@@ -99,11 +99,18 @@ public sealed class TypeNames(ResolverState state, HirSide side)
         $"the type `{named.Span.File.Slice(named.Span.Span)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
-    /// A type argument written as a name without type arguments: the type it names, else the module constant it names
-    /// as a size, `cells`, which the scope binds, or `Life::cells`, which its module declares; refused when it is neither.
+    /// A type argument or a term of a sum: a type, or, when it is a name without type arguments that names no type, the
+    /// module constant it names as a size, `cells`, which the scope binds, or `Life::cells`, which its module declares;
+    /// refused when it is neither.
     /// </summary>
-    private void NamedArgument(HirNamedType named, Scope scope)
+    private void TypeOrSize(HirType type, Scope scope)
     {
+        if (type is not HirNamedType { Arguments: null } named)
+        {
+            Value(type, scope);
+            return;
+        }
+
         if (Of(named, scope) is not null)
         {
             Value(named, scope);
@@ -162,24 +169,18 @@ public sealed class TypeNames(ResolverState state, HirSide side)
     {
         public bool VisitType(HirType type)
         {
-            if (type is HirNamedType { Arguments: null } named)
-            {
-                names.NamedArgument(named, scope);
-                return true;
-            }
-
-            names.Value(type, scope);
+            names.TypeOrSize(type, scope);
             return true;
         }
 
         public bool VisitSize(HirSize size) => true;
 
-        /// <summary>Each term of a sum names what a value's type would, a value parameter where it holds.</summary>
+        /// <summary>Each term of a sum names what a type argument would, a value parameter or a constant where it holds.</summary>
         public bool VisitSum(HirSum sum)
         {
             foreach (var term in sum.Terms)
             {
-                names.Value(term, scope);
+                names.TypeOrSize(term, scope);
             }
 
             return true;

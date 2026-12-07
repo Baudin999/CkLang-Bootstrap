@@ -456,7 +456,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/a_size_that_names_no_integer_constant_refuses.cktest: a size of a type or a `while` bound that names
-    /// a constant that is no integer known when the program is built, or a name that is no constant.
+    /// a constant that is no integer known when the program is built, or a `while` bound that is no literal and no
+    /// constant. A size of a type that names no type and no constant is E0301, since it may be a misspelled type.
     /// </summary>
     public const string SizeNotConstant = "E0857";
 

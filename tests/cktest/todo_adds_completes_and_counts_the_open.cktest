@@ -7,18 +7,22 @@ const deps: List<String> = [];
 # page: /Todo.ck
 mod Todo
 
-record Task { id: Int, title: String<16>, done: Bool }
+// The list holds at most eight tasks, and a title at most sixteen bytes.
+const capacity: Int = 8;
+const title_size: Int = 16;
 
-fn add(tasks: List<Task, 8>, id: Int, title: String<16>) -> List<Task, 8> {
-    let mut added: List<Task, 8> = tasks;
+record Task { id: Int, title: String<title_size>, done: Bool }
+
+fn add(tasks: List<Task, capacity>, id: Int, title: String<title_size>) -> List<Task, capacity> {
+    let mut added: List<Task, capacity> = tasks;
     mut added with added ++ [Task { id: id, title: title, done: false }];
     added
 }
 
-fn complete(tasks: List<Task, 8>, id: Int) -> List<Task, 8> =
+fn complete(tasks: List<Task, capacity>, id: Int) -> List<Task, capacity> =
     [for task in tasks => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }]
 
-fn open_count(tasks: List<Task, 8>) -> Int {
+fn open_count(tasks: List<Task, capacity>) -> Int {
     let mut open: Int = 0;
     for task in tasks {
         if !task.done {
@@ -48,7 +52,7 @@ mod Main
 
 // Four tasks are added and two completed, so two stay open.
 fn main() -> Int {
-    let mut tasks: List<Task, 8> = [];
+    let mut tasks: List<Task, Todo::capacity> = [];
     mut tasks with Todo::add(tasks, 1, "write report");
     mut tasks with Todo::add(tasks, 2, "water plants");
     mut tasks with Todo::add(tasks, 3, "call the bank");

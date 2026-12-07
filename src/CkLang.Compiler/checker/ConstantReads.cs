@@ -6,8 +6,7 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// What the constants read of one another, in their values and in the sizes of their types. A value is known at compile
 /// time, so a constant cannot read itself, directly or through the constants it reads: such a constant has no value.
-/// One walk of the reads, by strongly connected components, orders the constants, each after the ones it reads, so the
-/// type of each read is settled when it is read, and finds each constant that lies on a cycle.
+/// One walk of the reads, by strongly connected components, finds each constant that lies on a cycle.
 /// </summary>
 public sealed class ConstantReads
 {
@@ -15,7 +14,6 @@ public sealed class ConstantReads
     private readonly Dictionary<HirConst, int> _low = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirConst, int> _component = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<HirConst> _open = new();
-    private readonly List<HirConst> _ordered = [];
     private int _components;
 
     /// <summary>Walks the reads of <paramref name="constants"/>, and of every constant their values read.</summary>
@@ -29,9 +27,6 @@ public sealed class ConstantReads
             }
         }
     }
-
-    /// <summary>Every constant walked, each after the constants it reads; those on one cycle stay together.</summary>
-    public IReadOnlyList<HirConst> Ordered => _ordered;
 
     /// <summary>Refuses <paramref name="constant"/> at the first read in it of a constant on its cycle, itself included.</summary>
     public void Require(HirConst constant, ErrorSink sink)
@@ -77,7 +72,6 @@ public sealed class ConstantReads
         {
             member = _open.Pop();
             _component[member] = _components;
-            _ordered.Add(member);
         }
         while (member != constant);
         _components++;

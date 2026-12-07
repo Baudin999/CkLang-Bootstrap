@@ -683,8 +683,8 @@ public sealed class TypeResolver
 
     /// <summary>
     /// Refuses <paramref name="written"/>, a name <paramref name="owner"/> takes for its value parameter
-    /// <paramref name="parameter"/>, unless it stands for a number: a value parameter, the number an instance pins it to,
-    /// or a constant whose number the parameter's type holds.
+    /// <paramref name="parameter"/>, unless it stands for a number: a value parameter, or a number the parameter's type
+    /// holds, which an instance or an alias pins it to or a constant holds.
     /// </summary>
     private void RequireNumber(string owner, HirTypeParameter parameter, HirType written)
     {
@@ -701,13 +701,10 @@ public sealed class TypeResolver
             throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
         }
 
-        if (Checker.Named.Constant(written) is null)
+        if (bound is ValueArgument { Value: var value })
         {
-            return;
+            Held(owner, parameter, value, written.Span, $"`{Spans.Text(written.Span)}`, {value},");
         }
-
-        var value = ((ValueArgument)bound).Value;
-        Held(owner, parameter, value, written.Span, $"`{Spans.Text(written.Span)}`, {value},");
     }
 
     /// <summary>
@@ -957,9 +954,7 @@ public sealed class TypeResolver
                 ErrorCodes.ValueParameter);
         }
 
-        return capacity is HirType named && Bound(named) is ValueArgument { Value: var slots }
-            ? new ValueArgument(Held(ListType.ListName, size, slots, named.Span, $"`{Spans.Text(named.Span)}`, {slots},"))
-            : Argument(ListType.ListName, size, capacity);
+        return Argument(ListType.ListName, size, capacity);
     }
 
     /// <summary>The value parameter of the stdlib's newtype <paramref name="name"/>, its capacity, `size: Size`.</summary>

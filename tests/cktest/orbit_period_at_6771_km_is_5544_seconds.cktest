@@ -19,10 +19,13 @@ fn sqrt(x: f64) -> f64 {
 // 6.283185307179586 is 2 pi and 398600441800000.0 is Earth's standard gravitational parameter mu, in m^3 / s^2.
 fn period(radius: f64) -> f64 = 6.283185307179586 * sqrt(((radius * radius) * radius) / 398600441800000.0)
 
+// The whole part of a period counts at most this many seconds.
+const most_counted: Int = 6000;
+
 fn whole(seconds: f64) -> Int {
     let mut left: f64 = seconds;
     let mut count: Int = 0;
-    while<6000> left >= 1.0 {
+    while<most_counted> left >= 1.0 {
         mut left with left - 1.0;
         mut count with count + 1;
     }
@@ -58,8 +61,8 @@ test fn runs() -> Unit {
 // 5544.855 seconds. `whole` takes seconds off one at a time until under 1 is left, which cuts the point off: 5544.
 // Newton's rounds average the guess with x / guess, 60 of them, which settles the root of 778790.5 to the last digit
 // of a binary64 long before the sixtieth. Subtracting 1.0 from a number between 1 and 8192 is exact in binary64, so
-// `whole` counts exactly 5544 passes, inside while<6000>. f64 arithmetic never raises and the passes are bounded by
-// the loop, so nothing warns.
+// `whole` counts exactly 5544 passes, inside while<most_counted>. f64 arithmetic never raises and the passes are
+// bounded by the loop, so nothing warns.
 //
 // Every local of every function is a scalar that is never addressed, so each lives in a register and no frame holds
 // a byte.

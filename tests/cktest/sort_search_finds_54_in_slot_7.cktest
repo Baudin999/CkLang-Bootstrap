@@ -7,9 +7,14 @@ const deps: List<String> = [];
 # page: /Sorting.ck
 mod Sorting
 
+// A list holds twelve numbers, and each pass of a search halves the slots that may hold its target: twelve slots take
+// at most four passes.
+const slots: Int = 12;
+const halvings: Int = 4;
+
 // The sorted list with x placed before the first element above it.
-fn insert(sorted: List<Int, 12>, x: Int) -> List<Int, 12> {
-    let mut result: List<Int, 12> = [];
+fn insert(sorted: List<Int, slots>, x: Int) -> List<Int, slots> {
+    let mut result: List<Int, slots> = [];
     let mut placed: Bool = false;
     for y in sorted {
         if !placed && x < y {
@@ -24,8 +29,8 @@ fn insert(sorted: List<Int, 12>, x: Int) -> List<Int, 12> {
     result
 }
 
-fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12> {
-    let mut sorted: List<Int, 12> = [];
+fn insertion_sort(xs: List<Int, slots>) -> List<Int, slots> {
+    let mut sorted: List<Int, slots> = [];
     for x in xs {
         mut sorted with insert(sorted, x);
     }
@@ -33,12 +38,12 @@ fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12> {
 }
 
 // The slot of the target in the sorted list, halving the slots that may hold it. An empty slot ends the search.
-fn binary_search(sorted: List<Int, 12>, target: Int) -> Option<Int> {
+fn binary_search(sorted: List<Int, slots>, target: Int) -> Option<Int> {
     let mut low: Int = 0;
     let mut high: Int = sorted.pos() - 1;
     let mut found: Option<Int> = None;
     let mut searching: Bool = true;
-    while<4> searching && low <= high {
+    while<halvings> searching && low <= high {
         let middle: Int = (low + high) / 2;
         match sorted[middle] {
         | None => { mut searching with false; }
@@ -73,8 +78,8 @@ mod Main
 
 // The ten numbers sort to 3, 7, 7, 13, 19, 25, 42, 54, 61, 88, and 54 is in slot 7.
 fn main() -> Int {
-    let xs: List<Int, 12> = [42, 7, 19, 3, 88, 61, 25, 7, 54, 13];
-    let sorted: List<Int, 12> = Sorting::insertion_sort(xs);
+    let xs: List<Int, Sorting::slots> = [42, 7, 19, 3, 88, 61, 25, 7, 54, 13];
+    let sorted: List<Int, Sorting::slots> = Sorting::insertion_sort(xs);
     match Sorting::binary_search(sorted, 54) {
     | Some(slot) => slot
     | None => -1
@@ -89,8 +94,8 @@ test fn runs() -> Unit {
 // Insertion places each element before the first sorted element above it, so the ten numbers come out as 3, 7, 7, 13,
 // 19, 25, 42, 54, 61, 88. The search starts with low 0 and high 9, the last filled slot: the middle 4 holds 19, below
 // 54, so low is 5; the middle (5 + 9) / 2 is 7, which holds 54: found at slot 7, in two passes. Twelve slots take at most
-// four passes, so while<4> holds; main matches the Some slot, 7. Nothing here warns: the loops' counters are bounded by their tests, and the sort adds
-// no number.
+// four passes, so while<halvings> holds; main matches the Some slot, 7. Nothing here warns: the loops' counters are
+// bounded by their tests, and the sort adds no number.
 //
 // A List<Int, 12> holds its 12 occupancy bits in 2 bytes, then twelve Int slots from @8: 104 bytes.
 check clean

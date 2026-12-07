@@ -7,6 +7,10 @@ const deps: List<String> = [];
 # page: /Perceptron.ck
 mod Perceptron
 
+// Training reads at most eight samples, and stops after twenty epochs whether or not it settled.
+const batch: Int = 8;
+const epochs: Int = 20;
+
 record Sample { x1: Int, x2: Int, label: Int }
 
 record Model { w1: Int, w2: Int, bias: Int }
@@ -17,10 +21,10 @@ fn predict(model: Model, sample: Sample) -> Int {
 
 // Each epoch walks the samples and nudges the model toward every one it gets wrong. Training stops at the first
 // epoch with no mistake.
-fn train(samples: List<Sample, 8>) -> Model {
+fn train(samples: List<Sample, batch>) -> Model {
     let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
     let mut mistakes: Int = 1;
-    while<20> mistakes > 0 {
+    while<epochs> mistakes > 0 {
         mut mistakes with 0;
         for sample in samples {
             if predict(model, sample) != sample.label {
@@ -36,7 +40,7 @@ fn train(samples: List<Sample, 8>) -> Model {
     model
 }
 
-fn correct(model: Model, samples: List<Sample, 8>) -> Int {
+fn correct(model: Model, samples: List<Sample, batch>) -> Int {
     let mut right: Int = 0;
     for sample in samples {
         if predict(model, sample) == sample.label {
@@ -71,7 +75,7 @@ mod Main
 // The eight points are parted by a line, so the perceptron settles, at its 16th epoch, on the weights 3, 1 and -9 and
 // every sample is right.
 fn main() -> Int {
-    let samples: List<Sample, 8> = [
+    let samples: List<Sample, Perceptron::batch> = [
         Sample { x1: 1, x2: 1, label: -1 },
         Sample { x1: 2, x2: 1, label: -1 },
         Sample { x1: 1, x2: 2, label: -1 },
@@ -90,25 +94,25 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 8, 8
-E0795: 8, 9
-E0795: 8, 9
-E0795: 8, 32
-E0795: 21, 25
-E0795: 21, 36
-E0795: 22, 25
-E0795: 22, 36
-E0795: 23, 27
+E0795: 12, 8
+E0795: 12, 9
+E0795: 12, 9
+E0795: 12, 32
+E0795: 25, 25
+E0795: 25, 36
+E0795: 26, 25
+E0795: 26, 36
+E0795: 27, 27
 
 # expected:
 // Training starts from the weights 0, 0, 0 and walks the eight samples each epoch, adding label * point to the
 // weights and label to the bias at each mistake. The mistakes per epoch run 2, 3, 2, 3, 4, 3, 3, 3, 3, 2, 2, 3, 2, 3, 1,
-// and the 16th epoch has none, so training stops, 16 passes of while<20>, with the weights 3, 1 and -9. The sides are
-// then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
+// and the 16th epoch has none, so training stops, 16 passes of while<epochs>, with the weights 3, 1 and -9. The sides
+// are then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
 // (1, 1), (2, 1), (1, 2) and (0, 3) give -5, -2, -4 and -6 for the label -1. All eight are right: 8.
 // The products and sums of a Model's weights and a Sample's points are Ints the proofs do not bound, so each warns at
-// its first operand: the sum at line 8 @8 and its inner sum and first product both @9, the second product @32, and
-// the three updates of lines 21 to 23.
+// its first operand: the sum at line 12 @8 and its inner sum and first product both @9, the second product @32, and
+// the three updates of lines 25 to 27.
 //
 // A Sample is x1, x2 and label, three Ints, 24 bytes, and a Model w1, w2 and bias, 24 bytes.
 check clean

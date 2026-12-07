@@ -7,16 +7,21 @@ const deps: List<String> = [];
 # page: /OrderBook.ck
 mod OrderBook
 
+// Each side of the book rests at most eight orders. An incoming order trades with one resting order a pass, so it
+// meets them all in eight passes, and a ninth finds none.
+const depth: Int = 8;
+const passes: Int = depth + 1;
+
 record Order { id: Int, price: Int, qty: Int }
 
-record Book { bids: List<Order, 8>, asks: List<Order, 8>, filled: Int }
+record Book { bids: List<Order, depth>, asks: List<Order, depth>, filled: Int }
 
 // A resting order and the slot it lies in.
 record Pick { slot: Int, order: Order }
 
 // What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
 // nothing took, and the volume traded.
-record Fill { resting: List<Order, 8>, left: Int, volume: Int }
+record Fill { resting: List<Order, depth>, left: Int, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
@@ -32,7 +37,7 @@ fn met_first(candidate: Order, held: Order, buying: Bool) -> Bool =
         better_price(candidate.price, held.price, buying)
     }
 
-fn best(resting: List<Order, 8>, buying: Bool) -> Option<Pick> {
+fn best(resting: List<Order, depth>, buying: Bool) -> Option<Pick> {
     let mut found: Option<Pick> = None;
     for (candidate, at) in resting {
         let better: Bool = match found {
@@ -49,13 +54,13 @@ fn best(resting: List<Order, 8>, buying: Bool) -> Option<Pick> {
 fn crosses(resting: Order, incoming: Order, buying: Bool) -> Bool =
     if buying { resting.price <= incoming.price } else { resting.price >= incoming.price }
 
-fn fill(resting: List<Order, 8>, incoming: Order, buying: Bool) -> Fill {
-    let mut book: List<Order, 8> = resting;
+fn fill(resting: List<Order, depth>, incoming: Order, buying: Bool) -> Fill {
+    let mut book: List<Order, depth> = resting;
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth finds none.
-    while<9> meeting && left > 0 {
+    // Each pass trades with one order and clears it, or ends.
+    while<passes> meeting && left > 0 {
         match best(book, buying) {
         | None => { mut meeting with false; }
         | Some(pick) => {
@@ -79,7 +84,7 @@ fn fill(resting: List<Order, 8>, incoming: Order, buying: Bool) -> Fill {
 
 fn submit_buy(book: Book, order: Order) -> Book {
     let met: Fill = fill(book.asks, order, true);
-    let mut bids: List<Order, 8> = book.bids;
+    let mut bids: List<Order, depth> = book.bids;
     if met.left > 0 {
         mut bids with bids ++ [Order { id: order.id, price: order.price, qty: met.left }];
     }
@@ -88,7 +93,7 @@ fn submit_buy(book: Book, order: Order) -> Book {
 
 fn submit_sell(book: Book, order: Order) -> Book {
     let met: Fill = fill(book.bids, order, false);
-    let mut asks: List<Order, 8> = book.asks;
+    let mut asks: List<Order, depth> = book.asks;
     if met.left > 0 {
         mut asks with asks ++ [Order { id: order.id, price: order.price, qty: met.left }];
     }
@@ -139,17 +144,17 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 57, 33
-E0795: 58, 31
-E0795: 62, 50
-E0795: 79, 51
-E0795: 88, 51
+E0795: 62, 33
+E0795: 63, 31
+E0795: 67, 50
+E0795: 84, 51
+E0795: 93, 51
 
 # expected:
 // The eight asks fill the eight slots of the ask side, order k at 99 + k for 1 in slot k - 1. The buyer at 110 for 10
 // meets the lowest ask each pass: orders 1 to 8 in turn, each 1 unit, and clears it, so eight passes trade 8 units and
-// leave 2. The ninth pass finds no ask and ends the loop, so while<9> holds; the 2 left rest as a bid in slot 0. The
-// volume is 8.
+// leave 2. The ninth pass finds no ask and ends the loop, so while<passes> holds; the 2 left rest as a bid in slot 0.
+// The volume is 8.
 check clean
 returns: 8
 // The frame at main's return: the bids hold order 9 at 110 for 2 in slot 0; the asks hold no order, and each slot keeps

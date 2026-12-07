@@ -24,20 +24,14 @@ public sealed class Constants(ConstantReads reads, ErrorSink sink)
     /// <summary>Each constant whose check runs now: a size that names one of them lies inside its own type.</summary>
     private readonly HashSet<HirConst> _checking = new(ReferenceEqualityComparer.Instance);
 
-    private TypeChecker? _checker;
-    private CheckedProgram? _program;
-    private TypeResolver? _types;
+    /// <summary>What a check reads, given once the checker is made; null before.</summary>
+    private Begun? _begun;
 
     /// <summary>
     /// Checks with <paramref name="checker"/> over <paramref name="program"/>, which are made with <paramref name="types"/>,
-    /// the resolver that reads sizes here.
+    /// the resolver that reads sizes here. The resolver is made first, so they are given here, before any step runs.
     /// </summary>
-    public void Begin(TypeChecker checker, CheckedProgram program, TypeResolver types)
-    {
-        _checker = checker;
-        _program = program;
-        _types = types;
-    }
+    public void Begin(TypeChecker checker, CheckedProgram program, TypeResolver types) => _begun = new(checker, program, types);
 
     /// <summary>Checks <paramref name="constant"/> unless it is settled, after each constant its type and its value read.</summary>
     public void Check(HirConst constant)
@@ -52,7 +46,7 @@ public sealed class Constants(ConstantReads reads, ErrorSink sink)
             return;
         }
 
-        var checker = _checker ?? throw new InvalidOperationException($"compiler bug: the constant `{constant.Name.Text}` is checked before the checker is made");
+        var begun = Started(constant);
         _settled[constant] = false;
         _checking.Add(constant);
         try
@@ -63,8 +57,8 @@ public sealed class Constants(ConstantReads reads, ErrorSink sink)
                 Check(read);
             }
 
-            RequireMade(constant);
-            checker.Const(constant);
+            RequireMade(constant, begun.Types);
+            begun.Checker.Const(constant);
         }
         finally
         {
@@ -78,9 +72,9 @@ public sealed class Constants(ConstantReads reads, ErrorSink sink)
     /// Refuses <paramref name="constant"/> when its type names a record or a data type whose fields are being made now:
     /// a size of those fields reads the constant, so the constant reads itself.
     /// </summary>
-    private void RequireMade(HirConst constant)
+    private void RequireMade(HirConst constant, TypeResolver types)
     {
-        if (_types!.Making(constant.Type) is { } making)
+        if (types.Making(constant.Type) is { } making)
         {
             throw Refuse.At(sink, constant.Type.Span,
                 $"the constant `{constant.Name.Text}` reads itself, so it has no value: a size of `{making}` reads it, and its type names `{making}`",
@@ -102,7 +96,7 @@ public sealed class Constants(ConstantReads reads, ErrorSink sink)
         }
 
         Check(constant);
-        var program = _program!;
+        var program = Started(constant).Program;
         var type = program.Read(constant.Stored);
         if (type is not IntegerType)
         {
@@ -119,4 +113,11 @@ public sealed class Constants(ConstantReads reads, ErrorSink sink)
 
         return number;
     }
+
+    /// <summary>What <see cref="Begin"/> gave, which every check of <paramref name="constant"/> reads.</summary>
+    private Begun Started(HirConst constant) =>
+        _begun ?? throw new InvalidOperationException($"compiler bug: the constant `{constant.Name.Text}` is checked before the checker is made");
+
+    /// <summary>The checker, its program and the resolver it reads types with.</summary>
+    private sealed record Begun(TypeChecker Checker, CheckedProgram Program, TypeResolver Types);
 }
