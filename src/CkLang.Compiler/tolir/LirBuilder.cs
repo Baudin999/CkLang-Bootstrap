@@ -10,9 +10,9 @@ namespace CkLang.Compiler.ToLir;
 /// the symbol of its name, and every local of a function becomes the slot of its number. A slot lives in a register or
 /// in the function's frame, which the lowering lays out by the layout layer's answers for the program's types. Each
 /// root takes the entry the crt calls, <see cref="RootEntry"/>, and once every frame is laid out, the stack its run
-/// needs, which the run reserves as its own. Once the stack is counted, <see cref="JumpThreading"/> threads every
-/// function's jumps. Every raise that nothing traps goes on at the stub of its kind, which ends the run with
-/// <see cref="ExitStatus.UntrappedRaise"/>.
+/// needs, which the run reserves as its own. Once a function's slots have their registers and its frame is laid out,
+/// <see cref="JumpThreading"/> threads its jumps and <see cref="MachineSelection"/> selects its code. Every raise that
+/// nothing traps goes on at the stub of its kind, which ends the run with <see cref="ExitStatus.UntrappedRaise"/>.
 /// </summary>
 public static class LirBuilder
 {
@@ -29,10 +29,10 @@ public static class LirBuilder
         IReadOnlyList<IrFunction> functions = [.. lowered.Select(each => each.Function)];
         IReadOnlyList<IrFunction> entries = [.. program.Roots.Select(root => RootEntry.Of(program.Functions[root.Index], symbols[root.Index]))];
         var stacks = StackAccount.Of(program, functions, entries, sink);
-        IReadOnlyList<IrRoot> roots = [.. program.Roots.Select((root, index) => new IrRoot(symbols[root.Index], JumpThreading.Of(entries[index]), stacks[index]))];
+        IReadOnlyList<IrRoot> roots = [.. program.Roots.Select((root, index) => new IrRoot(symbols[root.Index], entries[index], stacks[index]))];
         var statics = StaticLowering.Of(program.Statics, layouts);
-        IReadOnlyList<IrRaiseStub> raises = [.. Enum.GetValues<RaiseKind>().Select(kind => new IrRaiseStub(kind, ExitStatus.UntrappedRaise))];
-        return (new IrProgram([.. functions.Select(JumpThreading.Of)], roots, statics, raises), [.. lowered.Select(each => each.Frame)]);
+        var raises = MachineSelection.Raises(ExitStatus.UntrappedRaise);
+        return (new IrProgram(functions, roots, statics, raises), [.. lowered.Select(each => each.Frame)]);
     }
 
     /// <summary>
@@ -44,7 +44,7 @@ public static class LirBuilder
         ErrorSink sink)
     {
         var floats = new FloatSelection(lowering);
-        var statements = new StatementLowering(lowering, floats, new MoveSelection(lowering));
+        var statements = new StatementLowering(lowering, floats);
         var blocks = function.Blocks.Select((block, index) =>
         {
             foreach (var statement in block.Statements)
@@ -59,8 +59,21 @@ public static class LirBuilder
         IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
         var registers = RegisterAllocation.Of(parameters, blocks, slot => lowering.Float(slot) is not null);
         var frame = lowering.Frame(registers);
-        return (new IrFunction(symbol, function.Name.Label, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers, Homes(function, frame, registers)),
-            lowering.Parameters.InRegisters, lowering.Parameters.InFloatRegisters, blocks, function.Source), frame);
+        var laid = new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers, Homes(function, frame, registers));
+        var passing = lowering.Parameters;
+        return (Function(symbol, function.Name.Label, laid, passing.InRegisters, passing.InFloatRegisters, blocks, function.Source), frame);
+    }
+
+    /// <summary>
+    /// The function of <paramref name="symbol"/>, its <paramref name="blocks"/> threaded and its code selected from
+    /// them, once its slots live as <paramref name="frame"/> says.
+    /// </summary>
+    public static IrFunction Function(string symbol, string label, IrFrame frame, IReadOnlyList<IrSlot> inRegisters, IReadOnlyList<IrSlot> inFloatRegisters,
+        IReadOnlyList<IrBlock> blocks, SourceId source)
+    {
+        var threaded = JumpThreading.Of(blocks);
+        var code = MachineSelection.Of(frame, inRegisters, inFloatRegisters, threaded);
+        return new IrFunction(symbol, label, frame, inRegisters, inFloatRegisters, threaded, code, source);
     }
 
     /// <summary>

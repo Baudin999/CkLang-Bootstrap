@@ -33,7 +33,7 @@ public static class X86Emitter
             sink.Within(function.Source, new FunctionEmitter(writer, function, constants).Emit);
         }
 
-        EmitRaises(writer, program.Raises);
+        EmitRaises(writer, program.Raises, constants);
         constants.Emit(writer);
         StaticData.Emit(writer, program.Statics);
         EmitStack(writer, root.Stack);
@@ -42,20 +42,18 @@ public static class X86Emitter
         return writer.ToString();
     }
 
-    /// <summary>
-    /// Each stub of <paramref name="raises"/>: it ends the process with its status through the crt's `ck_syscall`, the
-    /// one place a syscall is made, once it aligns the stack for that call.
-    /// </summary>
-    private static void EmitRaises(AsmWriter writer, IReadOnlyList<IrRaiseStub> raises)
+    /// <summary>Each stub of <paramref name="raises"/>, at the label a raise of its kind jumps to, then its code.</summary>
+    private static void EmitRaises(AsmWriter writer, IReadOnlyList<IrRaiseStub> raises, FloatConstants constants)
     {
         foreach (var raise in raises)
         {
-            writer.Label(RaiseSymbol(raise.Kind));
-            writer.Op(And, AsmWriter.Immediate(StackAlignmentMask), Rsp);
-            writer.Op(Mov, AsmWriter.Immediate(IrTarget.ExitGroupCall), Edi);
-            writer.Op(Mov, AsmWriter.Immediate(raise.Status), Esi);
-            writer.Op(Call, IrTarget.SyscallSymbol);
-            writer.Op(Hlt);
+            var symbol = RaiseSymbol(raise.Kind);
+            writer.Label(symbol);
+            var printer = new MachinePrinter(writer, new FunctionLabels(symbol), constants);
+            foreach (var line in raise.Code)
+            {
+                line.Accept(printer);
+            }
         }
     }
 

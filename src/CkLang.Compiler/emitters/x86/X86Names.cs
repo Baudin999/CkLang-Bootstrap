@@ -2,7 +2,7 @@ using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.Emitters.X86;
 
-/// <summary>The registers, mnemonics and directives the emitter writes, in AT&amp;T syntax for GNU `as`.</summary>
+/// <summary>The registers, mnemonics and directives the emitter prints, in AT&amp;T syntax for GNU `as`.</summary>
 public static class X86Names
 {
     public const string Rax = "%rax";
@@ -40,6 +40,9 @@ public static class X86Names
     public const string R14 = "%r14";
     public const string R15 = "%r15";
     public const string Rsp = "%rsp";
+    public const string Esp = "%esp";
+    public const string Sp = "%sp";
+    public const string Spl = "%spl";
 
     /// <summary>The suffixes that name the low 32, 16 and 8 bits of %r8 to %r15.</summary>
     public const string LongSuffix = "d";
@@ -98,15 +101,6 @@ public static class X86Names
     public const string Set = "set";
     public const string Jmp = "jmp";
     public const string Jump = "j";
-    public const string Je = "je";
-    public const string Jne = "jne";
-    public const string Jo = "jo";
-    public const string Jc = "jc";
-    public const string Jl = "jl";
-    public const string Jg = "jg";
-    public const string Jae = "jae";
-    public const string Jb = "jb";
-    public const string Ja = "ja";
     public const string Sub = "sub";
     public const string Call = "call";
     public const string Push = "push";
@@ -154,9 +148,6 @@ public static class X86Names
     /// <summary>The prefix of a float register's name, as `%xmm8`.</summary>
     public const string FloatRegister = "%xmm";
 
-    /// <summary>The register a float a call returns travels in, `%xmm0`.</summary>
-    public const string FloatResult = FloatRegister + "0";
-
     /// <summary>The base a constant is addressed from: the instruction pointer, as `.Lck_float_3ff0000000000000(%rip)`.</summary>
     public const string Rip = "%rip";
 
@@ -192,7 +183,4 @@ public static class X86Names
 
     /// <summary>The section that holds the <see cref="FrameTable"/>, which the program never maps and the inspector reads.</summary>
     public const string FramesSection = ".ck_frames";
-
-    /// <summary>`and` with this rounds %rsp down to the alignment a call into the crt expects.</summary>
-    public const int StackAlignmentMask = -IrTarget.StackAlignment;
 }

@@ -11,19 +11,19 @@ namespace CkLang.Compiler.ToLir;
 /// SSE instruction that reads one takes it from any of the three, but writes a float register, so each step goes
 /// through <see cref="Scratch"/>: the float is loaded into it, worked there, and written out. %xmm0 is free for that
 /// between calls: a call's float arguments are written into the float argument registers just before it, and its
-/// result is read out of %xmm0 just after. A constant is read as the bits of its encoding, which the emitter keeps
-/// beside the code.
+/// result is read out of %xmm0 just after. A constant is read as the bits of its encoding, which is kept beside the
+/// code.
 /// </summary>
 public sealed class FloatSelection(FunctionLowering lowering)
 {
     /// <summary>The register every float step works in, and the one a float result travels in.</summary>
-    public const IrFloatRegister Scratch = IrFloatRegister.Xmm0;
+    public const IrRegister Scratch = IrRegister.Xmm0;
 
     /// <summary>The register a negation's sign mask is loaded into, beside the float it flips.</summary>
-    private const IrFloatRegister Mask = IrFloatRegister.Xmm1;
+    private const IrRegister Mask = IrRegister.Xmm1;
 
     /// <summary>The register a rounding to the nearest works out the fraction in, beside the float rounded toward 0.</summary>
-    private const IrFloatRegister Fraction = IrFloatRegister.Xmm1;
+    private const IrRegister Fraction = IrRegister.Xmm1;
 
     /// <summary>The SSE operation of each arithmetic leaf.</summary>
     private static readonly IReadOnlyDictionary<FloorOperation, IrFloatOperation> Arithmetic = new Dictionary<FloorOperation, IrFloatOperation>

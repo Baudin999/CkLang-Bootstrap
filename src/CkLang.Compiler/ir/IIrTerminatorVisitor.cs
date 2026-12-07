@@ -1,6 +1,6 @@
 namespace CkLang.Compiler.Ir;
 
-/// <summary>One method per terminator, so a new terminator is a compile error in every emitter until it handles it.</summary>
+/// <summary>One method per terminator, so a new terminator is a compile error in every pass over LIR until it handles it.</summary>
 public interface IIrTerminatorVisitor
 {
     void VisitJump(IrJump jump);

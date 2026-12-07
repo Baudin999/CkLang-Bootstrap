@@ -1,6 +1,6 @@
 namespace CkLang.Compiler.Ir;
 
-/// <summary>One method per instruction, so a new instruction is a compile error in every emitter until it handles it.</summary>
+/// <summary>One method per instruction, so a new instruction is a compile error in every pass over LIR until it handles it.</summary>
 public interface IIrInstructionVisitor
 {
     void VisitStore(IrStore store);
@@ -13,33 +13,21 @@ public interface IIrInstructionVisitor
 
     void VisitPut(IrPut put);
 
+    void VisitCopy(IrCopy copy);
+
+    void VisitZero(IrZero zero);
+
     void VisitCheckBound(IrCheckBound check);
 
     void VisitMark(IrMark mark);
 
     void VisitTestBit(IrTestBit test);
 
+    void VisitFirstClear(IrFirstClear first);
+
     void VisitAddress(IrAddress address);
 
     void VisitStaticAddress(IrStaticAddress address);
-
-    void VisitRegisterAddress(IrRegisterAddress address);
-
-    void VisitMove(IrMove move);
-
-    void VisitRegisterLoad(IrRegisterLoad load);
-
-    void VisitArithmetic(IrArithmetic arithmetic);
-
-    void VisitStringMove(IrStringMove move);
-
-    void VisitStringStore(IrStringStore store);
-
-    void VisitJumpWhen(IrJumpWhen jump);
-
-    void VisitCodePoint(IrCodePoint point);
-
-    void VisitWordStore(IrWordStore store);
 
     void VisitFloatLoad(IrFloatLoad load);
 

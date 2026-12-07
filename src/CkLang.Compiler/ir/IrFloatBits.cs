@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Ir;
 /// as many as the format has, into the word slot <see cref="Target"/>, the word's bits above them clear. A compare
 /// leaves all of them set where it holds and none where it fails, so the word is then not 0 exactly where it holds.
 /// </summary>
-public sealed record IrFloatBits(FloatFormat Format, IrSlot Target, IrFloatRegister From) : IrInstruction
+public sealed record IrFloatBits(FloatFormat Format, IrSlot Target, IrRegister From) : IrInstruction
 {
     public override void Accept(IIrInstructionVisitor visitor) => visitor.VisitFloatBits(this);
 }

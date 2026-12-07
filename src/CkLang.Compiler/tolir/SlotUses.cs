@@ -66,6 +66,14 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Operand(put.Value);
     }
 
+    public void VisitCopy(IrCopy copy)
+    {
+        Location(copy.From);
+        Location(copy.To);
+    }
+
+    public void VisitZero(IrZero zero) => Location(zero.To);
+
     public void VisitCheckBound(IrCheckBound check) => Operand(check.Index);
 
     public void VisitMark(IrMark mark)
@@ -81,6 +89,12 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Operand(test.Bit);
     }
 
+    public void VisitFirstClear(IrFirstClear first)
+    {
+        Scalar(first.Target);
+        Location(first.Bits);
+    }
+
     public void VisitAddress(IrAddress address)
     {
         Scalar(address.Target);
@@ -88,38 +102,6 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     }
 
     public void VisitStaticAddress(IrStaticAddress address) => Scalar(address.Target);
-
-    public void VisitRegisterAddress(IrRegisterAddress address) => Location(address.Of);
-
-    public void VisitMove(IrMove move)
-    {
-    }
-
-    public void VisitRegisterLoad(IrRegisterLoad load)
-    {
-    }
-
-    public void VisitArithmetic(IrArithmetic arithmetic)
-    {
-    }
-
-    public void VisitStringMove(IrStringMove move)
-    {
-    }
-
-    public void VisitStringStore(IrStringStore store)
-    {
-    }
-
-    public void VisitJumpWhen(IrJumpWhen jump)
-    {
-    }
-
-    public void VisitCodePoint(IrCodePoint point)
-    {
-    }
-
-    public void VisitWordStore(IrWordStore store) => Scalar(store.Target);
 
     public void VisitFloatLoad(IrFloatLoad load) => Operand(load.From);
 

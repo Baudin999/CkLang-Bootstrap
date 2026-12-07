@@ -9,14 +9,14 @@ namespace CkLang.Compiler.ToLir;
 /// copy between two places of one layout, one type or a newtype and its representation, copies that layout, a list's
 /// bits and every slot; a copy of a list into a list of a larger bound is rebound. A list's occupancy bits are the bit
 /// string the layout layer lays out ahead of its slots. A float takes the SSE instructions <paramref name="floats"/>
-/// selects, and a copy or a zeroing of bytes the instructions <paramref name="moves"/> selects.
+/// selects.
 /// </summary>
-public sealed class StatementLowering(FunctionLowering lowering, FloatSelection floats, MoveSelection moves) : IMirStatementVisitor<bool>
+public sealed class StatementLowering(FunctionLowering lowering, FloatSelection floats) : IMirStatementVisitor<bool>
 {
     /// <summary>The instructions the value lowers to, then the compare a leaf's check needs, as <see cref="Fitting"/> selects it.</summary>
     public bool VisitAssign(MirAssign assign)
     {
-        assign.Value.Accept(new RvalueLowering(lowering, floats, moves, assign.Target));
+        assign.Value.Accept(new RvalueLowering(lowering, floats, assign.Target));
         return assign.Value is not MirLeaf leaf || Fitting.Compare(leaf, FunctionLowering.Slot(assign.Target)) is not { } compare || Emitted(compare);
     }
 
@@ -43,8 +43,7 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
             return Rebound(from, into, source, target);
         }
 
-        moves.Copy(source, target, layout.Size);
-        return true;
+        return Emitted(new IrCopy(source, target, layout.Size));
     }
 
     /// <summary>
@@ -56,12 +55,12 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
         var (copied, zeroed) = into.Rebound(from);
         foreach (var (at, to, bytes) in copied)
         {
-            moves.Copy(source with { Offset = source.Offset + at }, target with { Offset = target.Offset + to }, bytes);
+            Emitted(new IrCopy(source with { Offset = source.Offset + at }, target with { Offset = target.Offset + to }, bytes));
         }
 
         foreach (var (at, bytes) in zeroed)
         {
-            moves.Zero(target with { Offset = target.Offset + at }, bytes);
+            Emitted(new IrZero(target with { Offset = target.Offset + at }, bytes));
         }
 
         return true;
@@ -71,8 +70,7 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
     {
         var list = (BoundedLayout)lowering.Layouts.Of(zero.List.Type);
         var at = lowering.Location(zero.List);
-        moves.Zero(at with { Offset = at.Offset + list.ElementOffset(zero.From) }, (list.Capacity - zero.From) * list.Stride);
-        return true;
+        return Emitted(new IrZero(at with { Offset = at.Offset + list.ElementOffset(zero.From) }, (list.Capacity - zero.From) * list.Stride));
     }
 
     public bool VisitCheckBound(MirCheckBound check) =>
@@ -94,12 +92,7 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
         }
 
         var (emptied, bytes) = list.Emptied(occupy.Count);
-        if (bytes != 0)
-        {
-            moves.Zero(at with { Offset = at.Offset + emptied }, bytes);
-        }
-
-        return true;
+        return bytes == 0 || Emitted(new IrZero(at with { Offset = at.Offset + emptied }, bytes));
     }
 
     private bool Emitted(IrInstruction instruction)

@@ -18,11 +18,11 @@ public sealed class FloatConstants
 
     private readonly SortedSet<ulong> _bits = [];
 
-    /// <summary>The memory operand of the constant whose encoding is <paramref name="bits"/>, which is then kept.</summary>
-    public string Operand(long bits)
+    /// <summary>The label of the constant whose encoding is <paramref name="bits"/>, which is then kept.</summary>
+    public string Label(long bits)
     {
         _bits.Add(unchecked((ulong)bits));
-        return $"{Label(unchecked((ulong)bits))}({Rip})";
+        return Label(unchecked((ulong)bits));
     }
 
     /// <summary>Every constant read, each at its label, aligned to its 8 bytes; nothing when none is read.</summary>

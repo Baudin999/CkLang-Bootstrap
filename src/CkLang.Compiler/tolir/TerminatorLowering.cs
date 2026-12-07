@@ -23,7 +23,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     public static IrLabel Label(MirBlockId id) => new($"{BlockStem}{id.Index}");
 
     /// <summary>A jump to block <paramref name="id"/>.</summary>
-    public static IrDestination To(MirBlockId id) => new IrDestination.Block(Label(id));
+    public static IrDestination To(MirBlockId id) => new IrDestination.Point(Label(id));
 
     public IrTerminator VisitGoto(MirGoto jump) => new IrJump(To(jump.Target));
 

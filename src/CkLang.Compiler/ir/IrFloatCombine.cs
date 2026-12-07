@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Ir;
 /// left operand in <see cref="Into"/>, which its answer replaces, and the right one in <see cref="Right"/>, which may be
 /// <see cref="Into"/> itself.
 /// </summary>
-public sealed record IrFloatCombine(IrFloatOperation Operation, FloatFormat Format, IrFloatRegister Into, IrFloatRegister Right) : IrInstruction
+public sealed record IrFloatCombine(IrFloatOperation Operation, FloatFormat Format, IrRegister Into, IrRegister Right) : IrInstruction
 {
     public override void Accept(IIrInstructionVisitor visitor) => visitor.VisitFloatCombine(this);
 }

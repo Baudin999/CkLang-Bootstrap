@@ -4,79 +4,51 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
 
-/// <summary>
-/// The registers by width, and how a scalar of each format loads into one and stores from one. A load extends to 64
-/// bits: a signed scalar by its sign, an unsigned one with zeroes, which a 32-bit `movl` does by itself.
-/// </summary>
+/// <summary>The names of the registers LIR names: a word register's by width, as <see cref="IrTarget.Widths"/> lists them, and a float register's one.</summary>
 public static class Registers
 {
-    /// <summary>The name of each width, as <see cref="IrTarget.Widths"/> lists them, of each word register LIR names and of each register a slot may live in.</summary>
-    private static readonly IReadOnlyDictionary<(string Quad, int Bits), string> Names =
-        new string[][]
+    /// <summary>The name of each width of each word register.</summary>
+    private static readonly IReadOnlyDictionary<(IrRegister Register, int Bits), string> Words =
+        new Dictionary<IrRegister, string[]>
             {
-                [Rax, Eax, Ax, Al], [Rcx, Ecx, Cx, Cl], [Rdx, Edx, Dx, Dl], [Rsi, Esi, Si, Sil], [Rdi, Edi, Di, Dil], [Rbx, Ebx, Bx, Bl],
-                [Rbp, Ebp, Bp, Bpl],
+                [IrRegister.Rax] = [Rax, Eax, Ax, Al],
+                [IrRegister.Rcx] = [Rcx, Ecx, Cx, Cl],
+                [IrRegister.Rdx] = [Rdx, Edx, Dx, Dl],
+                [IrRegister.Rbx] = [Rbx, Ebx, Bx, Bl],
+                [IrRegister.Rsp] = [Rsp, Esp, Sp, Spl],
+                [IrRegister.Rbp] = [Rbp, Ebp, Bp, Bpl],
+                [IrRegister.Rsi] = [Rsi, Esi, Si, Sil],
+                [IrRegister.Rdi] = [Rdi, Edi, Di, Dil],
+                [IrRegister.R8] = Numbered(R8),
+                [IrRegister.R9] = Numbered(R9),
+                [IrRegister.R12] = Numbered(R12),
+                [IrRegister.R13] = Numbered(R13),
+                [IrRegister.R14] = Numbered(R14),
+                [IrRegister.R15] = Numbered(R15),
             }
-            .Concat(new[] { R12, R13, R14, R15 }.Select(quad => new[] { quad, quad + LongSuffix, quad + ShortSuffix, quad + ByteSuffix }))
-            .SelectMany(names => names.Zip(IrTarget.Widths, (name, bits) => (Key: (names[0], bits), Name: name)))
+            .SelectMany(names => names.Value.Zip(IrTarget.Widths, (name, bits) => (Key: (names.Key, bits), Name: name)))
             .ToDictionary(named => named.Key, named => named.Name);
 
-    /// <summary>The name of each word register LIR names.</summary>
-    private static readonly IReadOnlyDictionary<IrWordRegister, string> Words = new Dictionary<IrWordRegister, string>
-    {
-        [IrWordRegister.Rax] = Rax, [IrWordRegister.Rcx] = Rcx, [IrWordRegister.Rdx] = Rdx, [IrWordRegister.Rsi] = Rsi, [IrWordRegister.Rdi] = Rdi,
-    };
+    /// <summary>The name of each float register, %xmm0 to %xmm15.</summary>
+    private static readonly IReadOnlyDictionary<IrRegister, string> Floats =
+        Enum.GetValues<IrRegister>().SkipWhile(register => register != IrRegister.Xmm0)
+            .Select((register, number) => (register, number))
+            .ToDictionary(each => each.register, each => FloatRegister + AsmWriter.Number(each.number));
 
-    /// <summary>The `mov` that loads a scalar of each format into a register, and the width of the register it names.</summary>
-    private static readonly IReadOnlyDictionary<IntegerFormat, (string Mnemonic, int Into)> Loads =
-        new Dictionary<IntegerFormat, (string Mnemonic, int Into)>
+    /// <summary>The name of the low <paramref name="bits"/> of the word register <paramref name="register"/>, or the float register's one name.</summary>
+    public static string Named(IrRegister register, int bits)
+    {
+        if (Floats.TryGetValue(register, out var name))
         {
-            [new(Word.Bits, true)] = (Movq, Word.Bits),
-            [new(Word.Bits, false)] = (Movq, Word.Bits),
-            [new(IrTarget.LongBits, true)] = (Movslq, Word.Bits),
-            [new(IrTarget.LongBits, false)] = (Movl, IrTarget.LongBits),
-            [new(IrTarget.ShortBits, true)] = (Movswq, Word.Bits),
-            [new(IrTarget.ShortBits, false)] = (Movzwq, Word.Bits),
-            [new(Word.ByteBits, true)] = (Movsbq, Word.Bits),
-            [new(Word.ByteBits, false)] = (Movzbq, Word.Bits),
-        };
+            return name;
+        }
 
-    /// <summary>The `mov` that stores an immediate of each width, which names the width itself.</summary>
-    private static readonly IReadOnlyDictionary<int, string> Stores = new Dictionary<int, string>
-    {
-        [Word.Bits] = Movq, [IrTarget.LongBits] = Movl, [IrTarget.ShortBits] = Movw, [Word.ByteBits] = Movb,
-    };
-
-    /// <summary>The name of each register a slot may live in.</summary>
-    private static readonly IReadOnlyDictionary<IrRegister, string> Quads = new Dictionary<IrRegister, string>
-    {
-        [IrRegister.Rbx] = Rbx, [IrRegister.Rbp] = Rbp, [IrRegister.R12] = R12, [IrRegister.R13] = R13,
-        [IrRegister.R14] = R14, [IrRegister.R15] = R15, [IrRegister.Xmm8] = Xmm(8), [IrRegister.Xmm9] = Xmm(9),
-        [IrRegister.Xmm10] = Xmm(10), [IrRegister.Xmm11] = Xmm(11), [IrRegister.Xmm12] = Xmm(12), [IrRegister.Xmm13] = Xmm(13),
-        [IrRegister.Xmm14] = Xmm(14), [IrRegister.Xmm15] = Xmm(15),
-    };
-
-    /// <summary>The name of <paramref name="register"/>: the 64-bit one of a word register, and a float register's own.</summary>
-    public static string Quad(IrRegister register) => Quads[register];
-
-    /// <summary>The 64-bit name of the word register <paramref name="register"/>.</summary>
-    public static string Quad(IrWordRegister register) => Words[register];
-
-    /// <summary>The name of the float register <paramref name="register"/>, %xmm i for <see cref="IrFloatRegister"/> i.</summary>
-    public static string Float(IrFloatRegister register) => Xmm((int)register);
-
-    private static string Xmm(int number) => FloatRegister + AsmWriter.Number(number);
-
-    /// <summary>The part of the register <paramref name="quad"/> names that is <paramref name="bits"/> wide.</summary>
-    public static string Named(string quad, int bits) => Names[(quad, bits)];
-
-    /// <summary>The `mov` that stores an immediate into a scalar <paramref name="bits"/> wide.</summary>
-    public static string Store(int bits) => Stores[bits];
-
-    /// <summary>Loads the scalar of <paramref name="format"/> at <paramref name="memory"/> into all 64 bits of <paramref name="quad"/>.</summary>
-    public static void Load(AsmWriter writer, IntegerFormat format, string memory, string quad)
-    {
-        var (mnemonic, into) = Loads[format];
-        writer.Op(mnemonic, memory, Named(quad, into));
+        return Words[(register, bits)];
     }
+
+    /// <summary>The name of all 64 bits of <paramref name="register"/>.</summary>
+    public static string Quad(IrRegister register) => Named(register, Word.Bits);
+
+    /// <summary>The names of one of %r8 to %r15 by width: the quad's own, then its suffixes.</summary>
+    private static string[] Numbered(string quad) => [quad, quad + LongSuffix, quad + ShortSuffix, quad + ByteSuffix];
 }

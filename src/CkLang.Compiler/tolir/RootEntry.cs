@@ -31,12 +31,12 @@ public static class RootEntry
 
         IReadOnlyList<IrBlock> blocks =
         [
-            new IrBlock(Calls, [], new IrCall(symbol, [], [], word, null, new IrDestination.Block(Returns)) { Source = root.Source }, root.Source),
+            new IrBlock(Calls, [], new IrCall(symbol, [], [], word, null, new IrDestination.Point(Returns)) { Source = root.Source }, root.Source),
             new IrBlock(Returns, [], new IrReturn(status, Return) { Source = root.Source }, root.Source),
         ];
         var registers = RegisterAllocation.Of([], blocks, _ => false);
         IReadOnlyList<int?> offsets = word is null ? [] : [null];
         var frame = new IrFrame(0, offsets, new Dictionary<IrSlot, int>(), registers, []);
-        return new IrFunction(IrTarget.EntrySymbol, IrTarget.EntrySymbol, frame, [], [], blocks, root.Source);
+        return LirBuilder.Function(IrTarget.EntrySymbol, IrTarget.EntrySymbol, frame, [], [], blocks, root.Source);
     }
 }

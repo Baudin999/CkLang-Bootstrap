@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Ir;
 /// <see cref="Below"/>, two constants of the format by their IEEE 754 bits: a NaN lies nowhere, so it fails. It changes
 /// nothing.
 /// </summary>
-public sealed record IrFloatCheckRange(FloatFormat Format, IrFloatRegister Value, IrOperand.Constant Least, IrOperand.Constant Below, IrDestination Fails)
+public sealed record IrFloatCheckRange(FloatFormat Format, IrRegister Value, IrOperand.Constant Least, IrOperand.Constant Below, IrDestination Fails)
     : IrInstruction
 {
     public override void Accept(IIrInstructionVisitor visitor) => visitor.VisitFloatCheckRange(this);
