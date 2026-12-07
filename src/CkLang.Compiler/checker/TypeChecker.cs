@@ -28,7 +28,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
     private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
-
     private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
 
     /// <summary>The stdlib's data type a read of a list slot answers.</summary>
