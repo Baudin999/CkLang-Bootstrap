@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
@@ -24,6 +25,10 @@ public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTy
         [{ Symbol.Value: ModuleSymbol }, var member] => member,
         _ => null,
     };
+
+    /// <summary>The span of the whole <paramref name="path"/>, from its first name to its last.</summary>
+    public static HirSpan SpanOf(IReadOnlyList<HirPathSegment> path) =>
+        Spans.Written(path[0].Span.File, TextSpan.Cover(path[0].Span.Span, path[^1].Span.Span));
 
     protected override IEnumerable<HirNode?> Parts() => [.. Arguments ?? []];
 

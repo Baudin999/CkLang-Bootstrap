@@ -248,8 +248,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     {
         if (path is not [var owner, { Arguments: null } member])
         {
-            var refused = state.Refusals.Refuse(at, $"`{Text(new HirSpan(at.File, new TextSpan(path[0].Span.Span.Start, path[^1].Span.Span.End), false))}` names no variant",
-                VariantHelp, ErrorCodes.UnknownType);
+            var written = HirPathSegment.SpanOf(path);
+            var refused = state.Refusals.Refuse(at, $"`{Text(written)}` names no variant", VariantHelp, ErrorCodes.UnknownType);
             foreach (var segment in path)
             {
                 Write(segment, refused, scope);
