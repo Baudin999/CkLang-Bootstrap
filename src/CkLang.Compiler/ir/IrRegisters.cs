@@ -19,6 +19,15 @@ public static class IrRegisters
         IrRegister.Xmm15,
     ];
 
+    /// <summary>The register an indirect location's address goes through when the slot that holds it lives in memory.</summary>
+    public const IrWordRegister AddressBase = IrWordRegister.Rsi;
+
+    /// <summary>
+    /// The register a location's index goes through when its slot lives in memory or its stride is no scale an address
+    /// takes, which the index is then multiplied by into it.
+    /// </summary>
+    public const IrWordRegister AddressIndex = IrWordRegister.Rdx;
+
     /// <summary>Whether <paramref name="register"/> is a float register, which a float slot takes.</summary>
     public static bool Float(IrRegister register) => Floats.Contains(register);
 }

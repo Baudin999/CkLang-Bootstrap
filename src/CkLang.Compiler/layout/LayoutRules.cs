@@ -17,13 +17,11 @@ public static class LayoutRules
 
     private const int WidthGrowth = 2;
 
-    public const int BitsPerByte = 8;
-
     /// <summary>The narrowest unsigned integer, in bytes, that holds every count up to <paramref name="most"/>.</summary>
     private static int CountWidth(int most)
     {
         var width = NarrowestWidth;
-        while ((ulong)most >> (width * BitsPerByte) != 0)
+        while ((ulong)most >> (width * Word.ByteBits) != 0)
         {
             width *= WidthGrowth;
         }
@@ -32,7 +30,7 @@ public static class LayoutRules
     }
 
     /// <summary>The whole bytes that hold <paramref name="bits"/> bits.</summary>
-    public static int BitBytes(int bits) => (bits + BitsPerByte - 1) / BitsPerByte;
+    public static int BitBytes(int bits) => (bits + Word.ByteBits - 1) / Word.ByteBits;
 
     /// <summary>
     /// A scalar takes the whole bytes that hold the bits its Floor leaf declares, so a one-bit leaf still takes a
@@ -105,7 +103,7 @@ public static class LayoutRules
     public static (FrameLayout? Layout, long Bytes) Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing, int reach)
     {
         long end = outgoing;
-        var alignment = outgoing == 0 ? NarrowestWidth : Scalar(IntegerFormat.WordBits).Alignment;
+        var alignment = outgoing == 0 ? NarrowestWidth : Scalar(Word.Bits).Alignment;
         var placed = new long?[slots.Count];
         foreach (var kind in new[] { FrameSlot.Named, FrameSlot.Temporary })
         {

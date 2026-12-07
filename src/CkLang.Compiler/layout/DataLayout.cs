@@ -15,5 +15,5 @@ public sealed record DataLayout(int Size, int Alignment, int TagWidth, int Paylo
     public const int TagOffset = 0;
 
     /// <summary>Where the tag lies and how it is stored: an unsigned scalar of the tag's width.</summary>
-    public (int Offset, IntegerFormat Format) TagPlace => (TagOffset, new(TagWidth * LayoutRules.BitsPerByte, Signed: false));
+    public (int Offset, IntegerFormat Format) TagPlace => (TagOffset, new(TagWidth * Word.ByteBits, Signed: false));
 }

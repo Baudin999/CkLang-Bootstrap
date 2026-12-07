@@ -18,9 +18,20 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public static class Fitting
 {
-    /// <summary>The flag <paramref name="leaf"/> raises on, or null when its check is no flag.</summary>
-    public static IrFlag? Flag(MirLeaf leaf) =>
-        leaf.Fits is not null && Word(leaf.At) && FloorOperations.Overflows(leaf.Operation) ? leaf.At.Signed ? IrFlag.Overflow : IrFlag.Carry : null;
+    /// <summary>
+    /// The check <paramref name="leaf"/> makes on the flag its operation leaves set, or null when its check is no flag.
+    /// A set flag is an answer past the word, which raises <see cref="RaiseKind.IntegerOverflow"/> whatever the claim.
+    /// </summary>
+    public static IrFlagCheck? Check(MirLeaf leaf)
+    {
+        if (leaf.Fits is not { } fits || !Word(leaf.At) || !FloorOperations.Overflows(leaf.Operation))
+        {
+            return null;
+        }
+
+        var flag = leaf.At.Signed ? IrFlag.Overflow : IrFlag.Carry;
+        return new IrFlagCheck(flag, Fails(fits, RaiseKind.IntegerOverflow));
+    }
 
     /// <summary>The compare of the answer <paramref name="leaf"/> writes into <paramref name="target"/>, or null when its check needs none.</summary>
     public static IrCheckFits? Compare(MirLeaf leaf, IrSlot target) =>
@@ -44,19 +55,27 @@ public static class Fitting
             return null;
         }
 
-        var answers = Answers(fits);
+        var fails = Fails(fits);
         if (signed && fits.Min == 0 && max is not null)
         {
-            return new IrCheckFits(value, Signed: false, fits.NonZero, null, max, fits.Raises) { Answers = answers };
+            return new IrCheckFits(value, Signed: false, fits.NonZero, null, max, fails);
         }
 
-        return new IrCheckFits(value, signed, fits.NonZero, min, max, fits.Raises) { Answers = answers };
+        return new IrCheckFits(value, signed, fits.NonZero, min, max, fails);
     }
 
-    /// <summary>
-    /// The block a check of <paramref name="fits"/> that fails goes on at, or null when it raises or there is no claim.
-    /// </summary>
-    public static IrLabel? Answers(MirFits? fits) => fits?.Answers is { } block ? TerminatorLowering.Label(block) : null;
+    /// <summary>Where a check of <paramref name="fits"/> that fails goes on: the block that answers the failure, or the stub of its raise.</summary>
+    public static IrDestination Fails(MirFits fits) => Fails(fits, fits.Raises);
 
-    private static bool Word(IntegerFormat format) => format.Bits == IntegerFormat.WordBits;
+    private static IrDestination Fails(MirFits fits, RaiseKind raises)
+    {
+        if (fits.Answers is { } block)
+        {
+            return TerminatorLowering.To(block);
+        }
+
+        return new IrDestination.Raise(raises);
+    }
+
+    private static bool Word(IntegerFormat format) => format.Bits == Foundation.Word.Bits;
 }

@@ -13,21 +13,33 @@ public interface IIrInstructionVisitor
 
     void VisitPut(IrPut put);
 
-    void VisitCopy(IrCopy copy);
-
-    void VisitZero(IrZero zero);
-
     void VisitCheckBound(IrCheckBound check);
 
     void VisitMark(IrMark mark);
 
     void VisitTestBit(IrTestBit test);
 
-    void VisitFirstClear(IrFirstClear first);
-
     void VisitAddress(IrAddress address);
 
     void VisitStaticAddress(IrStaticAddress address);
+
+    void VisitRegisterAddress(IrRegisterAddress address);
+
+    void VisitMove(IrMove move);
+
+    void VisitRegisterLoad(IrRegisterLoad load);
+
+    void VisitArithmetic(IrArithmetic arithmetic);
+
+    void VisitStringMove(IrStringMove move);
+
+    void VisitStringStore(IrStringStore store);
+
+    void VisitJumpWhen(IrJumpWhen jump);
+
+    void VisitCodePoint(IrCodePoint point);
+
+    void VisitWordStore(IrWordStore store);
 
     void VisitFloatLoad(IrFloatLoad load);
 

@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Ir;
 /// keeps its value across the call.
 /// </summary>
 public sealed record IrCall(string Symbol, IReadOnlyList<IrOperand> InRegisters, IReadOnlyList<IrPassed> OnStack, IrSlot? Target, IrSlot? FloatTarget,
-    IrLabel Return)
+    IrDestination Return)
     : IrTerminator
 {
     public override void Accept(IIrTerminatorVisitor visitor) => visitor.VisitCall(this);

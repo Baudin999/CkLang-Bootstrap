@@ -1,24 +1,33 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// The facts of the target, x86-64 Linux, that the stack a program needs is counted in. They are the machine's, never
-/// the language's, so they live here in LIR: the lowering into LIR counts the stack by them where it lays out the
-/// frames, and the emitter writes the code they describe.
+/// The facts of the target, x86-64 Linux: the widths its registers go by, and those the stack a program needs is counted
+/// in and its calls into the crt make. They are the machine's, never the language's, so they live here in LIR: the
+/// lowering into LIR selects its instructions and counts the stack by them, and the emitter prints the code they
+/// describe.
 /// </summary>
 public static class IrTarget
 {
-    /// <summary>The bytes a `push` or a `call` takes on the stack: one 64-bit word.</summary>
-    public const int StackWord = 8;
+    /// <summary>The bits of the low half of a word register, which a write of it clears the high half above.</summary>
+    public const int LongBits = 32;
+
+    /// <summary>The bits of the low quarter of a word register.</summary>
+    public const int ShortBits = 16;
+
+    /// <summary>The widths, in bits, a word register is named by and a move moves at once, widest first.</summary>
+    public static IReadOnlyList<int> Widths { get; } = [Word.Bits, LongBits, ShortBits, Word.ByteBits];
 
     /// <summary>
     /// The words of a call the argument registers carry, the first six. A call passes every word it declares: the
-    /// words past them go on the stack, a <see cref="StackWord"/> each.
+    /// words past them go on the stack, a word, <see cref="Word.Bytes"/>, each.
     /// </summary>
     public const int ArgumentRegisters = 6;
 
     /// <summary>
     /// The floats of a call the float argument registers carry, the first eight, apart from its words. A call passes
-    /// every float it declares: the floats past them go on the stack, a <see cref="StackWord"/> each, among its words.
+    /// every float it declares: the floats past them go on the stack, a word, <see cref="Word.Bytes"/>, each, among its words.
     /// </summary>
     public const int FloatArgumentRegisters = 8;
 
@@ -41,6 +50,9 @@ public static class IrTarget
     /// <summary>The number of Linux's write, which `ck_syscall` makes with its first argument.</summary>
     public const int WriteCall = 1;
 
+    /// <summary>The number of Linux's exit_group, which a raise's stub makes through `ck_syscall` to end the process.</summary>
+    public const int ExitGroupCall = 231;
+
     /// <summary>The file descriptor of stdout, which the Floor leaf `stdout` writes to.</summary>
     public const int StandardOutput = 1;
 
@@ -52,13 +64,13 @@ public static class IrTarget
     /// <see cref="StackAlignment"/>, by at most 15 bytes since a frame is exactly its bytes, and its call into the crt
     /// pushes the return address. `ck_syscall` pushes nothing.
     /// </summary>
-    public const int RaiseBytes = StackAlignment - 1 + StackWord;
+    public const int RaiseBytes = StackAlignment - 1 + Word.Bytes;
 
     /// <summary>
     /// The most bytes a write to stdout takes on the stack past the frame it is made from: its call into the crt pushes
     /// the return address, unaligned, and `ck_syscall` pushes nothing.
     /// </summary>
-    public const int OutputBytes = StackWord;
+    public const int OutputBytes = Word.Bytes;
 
     /// <summary>
     /// The most bytes any call into the crt takes on the stack past the frame it is made from, a raise's or a write's

@@ -35,7 +35,7 @@ public static class Binaries
         IReadOnlyList<IrFunction> functions = [.. program.Functions.Where(function => reached.Contains(function.Symbol))];
         var addressed = Addressed(functions);
         IReadOnlyList<IrStatic> statics = [.. program.Statics.Where(each => addressed.Contains(each.Symbol))];
-        return new IrProgram(functions, [root], statics);
+        return new IrProgram(functions, [root], statics, program.Raises);
     }
 
     /// <summary>The symbol of each static object one of <paramref name="functions"/> takes the address of.</summary>

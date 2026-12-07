@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
@@ -18,10 +19,10 @@ public sealed class EmitTarget(AsmWriter writer, IrFunction function, FloatConst
     private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 1, 2, 4, 8 };
 
     /// <summary>The scratch an indirect location's address goes through when its slot lives in memory.</summary>
-    private const string BaseScratch = Rsi;
+    private static readonly string BaseScratch = Registers.Quad(IrRegisters.AddressBase);
 
     /// <summary>The scratch a location's index goes through when its slot lives in memory or its stride is no address scale.</summary>
-    private const string IndexScratch = Rdx;
+    private static readonly string IndexScratch = Registers.Quad(IrRegisters.AddressIndex);
 
     public AsmWriter Writer => writer;
 
@@ -140,7 +141,7 @@ public sealed class EmitTarget(AsmWriter writer, IrFunction function, FloatConst
     /// </summary>
     public string Operand(IrOperand word, string scratch) =>
         word.Match(Slot, value => ImmediateOf(value) ?? Loaded(word, scratch),
-            place => place.Scalar.Bits == Registers.QuadBits ? Place(place) : Loaded(word, scratch));
+            place => place.Scalar.Bits == Word.Bits ? Place(place) : Loaded(word, scratch));
 
     /// <summary>
     /// Writes a word into all 64 bits of <paramref name="register"/>; a word already there costs nothing. A place's scalar

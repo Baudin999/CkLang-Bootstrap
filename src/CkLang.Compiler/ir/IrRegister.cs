@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Ir;
 /// System V requires and may clobber every other register: `ck_syscall` writes %rax, the argument registers and %r10,
 /// and its `syscall` instruction clobbers %rcx and %r11. A raise's call never returns, and a write's to stdout returns
 /// to slots it left whole, since it clobbers only %rax, the argument registers, %r10, %rcx and %r11, and no slot takes
-/// any of them. %rax and the argument registers are also the emitter's scratch, and %xmm0 to %xmm7 are the float
-/// registers LIR names as <see cref="IrFloatRegister"/>, which no slot takes.
+/// any of them. %rax and the argument registers are also the scratch: those LIR names, <see cref="IrWordRegister"/>,
+/// and those the emitter goes through. %xmm0 to %xmm7 are the float registers LIR names as
+/// <see cref="IrFloatRegister"/>, which no slot takes.
 /// </summary>
 public enum IrRegister
 {

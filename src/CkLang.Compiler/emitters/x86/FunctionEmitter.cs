@@ -14,22 +14,17 @@ public sealed class FunctionEmitter
     private readonly FunctionLabels _labels;
     private readonly InstructionEmitter _instructions;
     private readonly FunctionFrame _frame;
-    private readonly Threads _threads;
 
     public FunctionEmitter(AsmWriter writer, IrFunction function, FloatConstants constants)
     {
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
         _target = new EmitTarget(writer, function, constants);
-        _threads = new Threads(function);
-        _instructions = new InstructionEmitter(_target, _labels.Fresh, block => _threads.Destination(block, _labels.Of));
+        _instructions = new InstructionEmitter(_target, _labels);
         _frame = new FunctionFrame(_target, function, _labels);
     }
 
-    /// <summary>
-    /// Writes each block a jump lands on, in order, each ending by falling through to the next one written, then the
-    /// bytes of each log.
-    /// </summary>
+    /// <summary>Writes each block in order, each ending by falling through to the next one when it goes on there, then the bytes of each log.</summary>
     public void Emit()
     {
         Code();
@@ -39,7 +34,7 @@ public sealed class FunctionEmitter
     private void Code() => _target.Writer.Function(X86Names.Quoted(_function.Symbol), () =>
     {
         _frame.Enter();
-        var blocks = _function.Blocks.Where(block => _threads.Written(block.Label)).ToList();
+        var blocks = _function.Blocks;
         for (var index = 0; index < blocks.Count; index++)
         {
             var block = blocks[index];
@@ -50,7 +45,7 @@ public sealed class FunctionEmitter
             }
 
             IrLabel? next = index + 1 < blocks.Count ? blocks[index + 1].Label : null;
-            block.Terminator.Accept(new TerminatorEmitter(_target, _threads, _labels.Of, next, _frame));
+            block.Terminator.Accept(new TerminatorEmitter(_target, _labels, next, _frame));
         }
     });
 

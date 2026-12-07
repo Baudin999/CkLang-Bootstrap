@@ -10,12 +10,11 @@ namespace CkLang.Compiler.Emitters.X86;
 /// there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate. A leaf that
 /// raises may clobber its target first: a raise never returns. A word holds every value of the type the leaf works at,
 /// sign- or zero-extended, so a 64-bit sum, difference, product, shift or quotient of a narrower value is exact, and a
-/// u64 is its own 64 bits. A leaf raises on overflow, or goes on at the block <paramref name="destination"/> names for
-/// the one that answers it, only on the flag LIR names, right after the instruction that sets it, and raises nothing
-/// else: a divisor of 0 and a shift's amount outside the width were checked before the leaf. <see cref="Comparisons"/>
+/// u64 is its own 64 bits. A leaf jumps on overflow to the label <paramref name="labels"/> gives the destination of its
+/// flag's check, only on the flag LIR names, right after the instruction that sets it, and checks nothing else: a divisor of 0 and a shift's amount outside the width were checked before the leaf. <see cref="Comparisons"/>
 /// compares.
 /// </summary>
-public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel, Func<IrLabel, string> destination)
+public sealed class LeafEmitter(EmitTarget target, FunctionLabels labels)
 {
     private const string DivideStem = "divide";
     private const string DividedStem = "divided";
@@ -26,7 +25,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
             [FloorOperation.Add] = (emitter, leaf) => emitter.Apply(leaf, X86Names.Add),
             [FloorOperation.Subtract] = (emitter, leaf) => emitter.Apply(leaf, Sub),
             [FloorOperation.Multiply] = (emitter, leaf) =>
-                leaf.RaisesOn == IrFlag.Carry ? emitter.UnsignedMultiply(leaf) : emitter.Apply(leaf, Imul),
+                leaf.Checks?.Flag == IrFlag.Carry ? emitter.UnsignedMultiply(leaf) : emitter.Apply(leaf, Imul),
             [FloorOperation.Negate] = (emitter, leaf) => emitter.Negate(leaf),
             [FloorOperation.SignedDivide] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: false),
             [FloorOperation.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
@@ -71,18 +70,17 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     }
 
     /// <summary>
-    /// The jump on the flag <see cref="IrLeaf.RaisesOn"/> names, when it names one: to where a jump to the block that
-    /// answers the overflow goes, or else to the overflow's raise.
+    /// The jump on the flag <see cref="IrLeaf.Checks"/> names, when the leaf checks one, to the label of the check's
+    /// destination.
     /// </summary>
     private void Raise(IrLeaf leaf)
     {
-        if (leaf.RaisesOn is not { } flag)
+        if (leaf.Checks is not { } check)
         {
             return;
         }
 
-        var raise = leaf.Answers is { } answers ? destination(answers) : X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow);
-        target.Writer.Op(flag == IrFlag.Overflow ? Jo : Jc, raise);
+        target.Writer.Op(check.Flag == IrFlag.Overflow ? Jo : Jc, labels.Of(check.Fails));
     }
 
     /// <summary>
@@ -134,7 +132,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     private string Compare(IrLeaf leaf)
     {
         var into = target.Into(leaf.Target);
-        var low = Registers.Named(into, Registers.ByteBits);
+        var low = Registers.Named(into, Word.ByteBits);
         Comparisons.Compare(target, leaf.Left, leaf.Right);
         target.Writer.Op(Set + Comparisons.Condition(leaf.Operation), low);
         target.Writer.Op(Movzbq, low, into);
@@ -154,8 +152,8 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     /// </summary>
     private string SignedDivide(IrLeaf leaf, bool remainder)
     {
-        var divide = newLabel(DivideStem);
-        var divided = newLabel(DividedStem);
+        var divide = labels.Fresh(DivideStem);
+        var divided = labels.Fresh(DividedStem);
         Operands(leaf);
         target.Writer.Op(Cmp, AsmWriter.Immediate(-1), Rcx);
         target.Writer.Op(Jne, divide);
@@ -216,9 +214,9 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     /// <summary>The low bits of <paramref name="into"/> that <paramref name="at"/> keeps, extended back to the word by its sign.</summary>
     private void Extend(IntegerFormat at, string into)
     {
-        if (at.Bits < Registers.QuadBits)
+        if (at.Bits < Word.Bits)
         {
-            var spare = AsmWriter.Immediate(Registers.QuadBits - at.Bits);
+            var spare = AsmWriter.Immediate(Word.Bits - at.Bits);
             target.Writer.Op(Shl, spare, into);
             target.Writer.Op(at.Signed ? Sar : Shr, spare, into);
         }

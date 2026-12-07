@@ -14,8 +14,17 @@ public static class X86Names
     public const string Cx = "%cx";
     public const string Cl = "%cl";
     public const string Rdx = "%rdx";
+    public const string Edx = "%edx";
+    public const string Dx = "%dx";
+    public const string Dl = "%dl";
     public const string Rsi = "%rsi";
+    public const string Esi = "%esi";
+    public const string Si = "%si";
+    public const string Sil = "%sil";
     public const string Rdi = "%rdi";
+    public const string Edi = "%edi";
+    public const string Di = "%di";
+    public const string Dil = "%dil";
     public const string Rbx = "%rbx";
     public const string Ebx = "%ebx";
     public const string Bx = "%bx";
@@ -31,13 +40,11 @@ public static class X86Names
     public const string R14 = "%r14";
     public const string R15 = "%r15";
     public const string Rsp = "%rsp";
-    public const string Edi = "%edi";
-    public const string Esi = "%esi";
 
     /// <summary>The suffixes that name the low 32, 16 and 8 bits of %r8 to %r15.</summary>
     public const string LongSuffix = "d";
 
-    public const string WordSuffix = "w";
+    public const string ShortSuffix = "w";
 
     public const string ByteSuffix = "b";
 

@@ -5,11 +5,11 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Emits how each block ends. A return leaves the function as its <paramref name="frame"/> says, and a call passes its
-/// arguments as the <see cref="CallingConvention"/> says. A block that goes on to the block written after
-/// it falls through to it with no jump, and a jump goes where <paramref name="threads"/> says it lands. One emitter ends
-/// one block, the block written before <paramref name="next"/>.
+/// arguments as the <see cref="CallingConvention"/> says. A block that goes on to the block written after it falls
+/// through to it with no jump, and a jump goes to the label <paramref name="labels"/> gives its destination. One emitter
+/// ends one block, the block written before <paramref name="next"/>.
 /// </summary>
-public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<IrLabel, string> label, IrLabel? next, FunctionFrame frame)
+public sealed class TerminatorEmitter(EmitTarget target, FunctionLabels labels, IrLabel? next, FunctionFrame frame)
     : IIrTerminatorVisitor
 {
     public void VisitJump(IrJump jump) => GoTo(jump.Target);
@@ -24,11 +24,11 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         Comparisons.Compare(target, test.Left, test.Right);
         if (Next(branch.WhenTrue))
         {
-            target.Writer.Op(Jump + Comparisons.Negation(test.Operation), Destination(branch.WhenFalse));
+            target.Writer.Op(Jump + Comparisons.Negation(test.Operation), labels.Of(branch.WhenFalse));
             return;
         }
 
-        target.Writer.Op(Jump + Comparisons.Condition(test.Operation), Destination(branch.WhenTrue));
+        target.Writer.Op(Jump + Comparisons.Condition(test.Operation), labels.Of(branch.WhenTrue));
         GoTo(branch.WhenFalse);
     }
 
@@ -46,7 +46,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
             target.Writer.Op(And, AsmWriter.Immediate(StackAlignmentMask), Rsp);
             target.Writer.Op(Mov, AsmWriter.Immediate(IrTarget.WriteCall), Edi);
             target.Writer.Op(Mov, AsmWriter.Immediate(IrTarget.StandardError), Esi);
-            target.Writer.Op(Lea, $"{label(log.Label)}({Rip})", Rdx);
+            target.Writer.Op(Lea, $"{labels.Of(log.Label)}({Rip})", Rdx);
             target.Writer.Op(Mov, AsmWriter.Immediate(log.Bytes.Count), Rcx);
             target.Writer.Op(Call, IrTarget.SyscallSymbol);
         }
@@ -87,16 +87,14 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         GoTo(call.Return);
     }
 
-    /// <summary>A jump to <paramref name="block"/>, unless it lands on the block written next.</summary>
-    private void GoTo(IrLabel block)
+    /// <summary>A jump to <paramref name="destination"/>, unless it is the block written next.</summary>
+    private void GoTo(IrDestination destination)
     {
-        if (!Next(block))
+        if (!Next(destination))
         {
-            target.Writer.Op(Jmp, Destination(block));
+            target.Writer.Op(Jmp, labels.Of(destination));
         }
     }
 
-    private bool Next(IrLabel block) => threads.Lands(block) == next;
-
-    private string Destination(IrLabel block) => threads.Destination(block, label);
+    private bool Next(IrDestination destination) => destination is IrDestination.Block block && block.Label == next;
 }

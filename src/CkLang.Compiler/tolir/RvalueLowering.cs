@@ -7,10 +7,10 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// What an assignment into the local <paramref name="target"/> lowers to, emitted into <paramref name="lowering"/> with
-/// its places lowered there: a word's instruction, or the SSE instructions <paramref name="floats"/> selects for a
-/// float.
+/// its places lowered there: a word's instruction, the SSE instructions <paramref name="floats"/> selects for a float,
+/// or the scan <paramref name="moves"/> selects for a list's first empty slot.
 /// </summary>
-public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection floats, MirLocal target) : IMirRvalueVisitor<bool>
+public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection floats, MoveSelection moves, MirLocal target) : IMirRvalueVisitor<bool>
 {
     private IrSlot Slot => FunctionLowering.Slot(target);
 
@@ -38,7 +38,7 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
         }
 
         var arguments = leaf.Arguments.Select(lowering.Word).ToList();
-        return Emitted(new IrLeaf(leaf.Operation, leaf.At, Slot, arguments, Fitting.Flag(leaf)) { Answers = Fitting.Answers(leaf.Fits), Wraps = leaf.Wraps });
+        return Emitted(new IrLeaf(leaf.Operation, leaf.At, Slot, arguments, Fitting.Check(leaf)) { Wraps = leaf.Wraps });
     }
 
     public bool VisitFloat(MirFloat number)
@@ -69,8 +69,11 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
     public bool VisitStaticAddress(MirStaticAddress address) => Emitted(new IrStaticAddress(Slot, StaticLowering.Symbol(address.Static)));
 
     /// <summary>The first clear bit of the list's bits, which is its capacity when every slot is filled: every bit past it is 0.</summary>
-    public bool VisitFirstEmpty(MirFirstEmpty first) =>
-        Emitted(new IrFirstClear(Slot, lowering.Bits(first.List), ((BoundedLayout)lowering.Layouts.Of(first.List.Type)).Bits.Bytes));
+    public bool VisitFirstEmpty(MirFirstEmpty first)
+    {
+        moves.FirstClear(Slot, lowering.Bits(first.List), ((BoundedLayout)lowering.Layouts.Of(first.List.Type)).Bits.Bytes);
+        return true;
+    }
 
     public bool VisitFilled(MirFilled filled) => Emitted(new IrTestBit(Slot, lowering.Bits(filled.List), lowering.Word(filled.Slot)));
 

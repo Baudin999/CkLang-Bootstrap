@@ -30,7 +30,6 @@ public sealed partial class FrameLine
     private const char ClearBit = '0';
     private const string FloatMark = "f";
     private const string EntryPoint = "entry";
-    private const int BitsPerByte = 8;
 
     private readonly string _line;
     private readonly string _name;
@@ -81,7 +80,7 @@ public sealed partial class FrameLine
             UInt128 value = 0;
             for (var index = bytes.Length - 1; index >= 0; index--)
             {
-                value = (value << BitsPerByte) | bytes[index];
+                value = (value << Word.ByteBits) | bytes[index];
             }
 
             return value;
@@ -91,7 +90,7 @@ public sealed partial class FrameLine
     /// <summary>An integer of <see cref="Format"/>, little-endian, as `i16 @8 39`.</summary>
     private sealed record IntegerPart(long Offset, IntegerFormat Format, Int128 Value) : Part(Offset)
     {
-        public override int Width => Format.Bits / BitsPerByte;
+        public override int Width => Format.Bits / Word.ByteBits;
 
         public override string Spelled => $"{Name(Format)} @{Number(Offset)} {Value}";
 
@@ -105,7 +104,7 @@ public sealed partial class FrameLine
         private Int128 Decoded(byte[] bytes)
         {
             var value = Bits(bytes);
-            var bits = bytes.Length * BitsPerByte;
+            var bits = bytes.Length * Word.ByteBits;
             return Format.Signed && (value >> (bits - 1)) == 1 ? (Int128)value - (Int128.One << bits) : (Int128)value;
         }
     }
@@ -118,7 +117,7 @@ public sealed partial class FrameLine
     /// </summary>
     private sealed record FloatPart(long Offset, FloatFormat Format, ulong Encoding) : Part(Offset)
     {
-        public override int Width => Format.Bits / BitsPerByte;
+        public override int Width => Format.Bits / Word.ByteBits;
 
         public override string Spelled => $"{FloatMark}{Number(Format.Bits)} @{Number(Offset)} {Float(Format, Encoding)}";
 
@@ -146,14 +145,14 @@ public sealed partial class FrameLine
     /// </summary>
     private sealed record BitsPart(long Offset, string Written) : Part(Offset)
     {
-        public override int Width => (Written.Length + BitsPerByte - 1) / BitsPerByte;
+        public override int Width => (Written.Length + Word.ByteBits - 1) / Word.ByteBits;
 
         public override string Spelled => $"{BitsFormat} @{Number(Offset)} {Written}";
 
-        public override bool Holds(byte[] bytes) => Read(bytes) == Written.PadRight(Width * BitsPerByte, ClearBit);
+        public override bool Holds(byte[] bytes) => Read(bytes) == Written.PadRight(Width * Word.ByteBits, ClearBit);
 
         public override string Read(byte[] bytes) =>
-            string.Concat(Enumerable.Range(0, bytes.Length * BitsPerByte).Select(bit => ((bytes[bit / BitsPerByte] >> (bit % BitsPerByte)) & 1) == 1 ? SetBit : ClearBit));
+            string.Concat(Enumerable.Range(0, bytes.Length * Word.ByteBits).Select(bit => ((bytes[bit / Word.ByteBits] >> (bit % Word.ByteBits)) & 1) == 1 ? SetBit : ClearBit));
     }
 
     /// <summary>The line <paramref name="line"/>, or null with <paramref name="malformed"/> saying why it is none.</summary>

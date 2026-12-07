@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
@@ -25,13 +27,13 @@ public sealed record IrFrame(int Bytes, IReadOnlyList<int?> Offsets, IReadOnlyDi
     public IReadOnlyList<IrRegister> StoredFloats => [.. Saved.Where(IrRegisters.Float)];
 
     /// <summary>The offset from the frame's base of the word the <paramref name="index"/>-th of <see cref="StoredFloats"/> is stored in.</summary>
-    public int Stored(int index) => Bytes + index * IrTarget.StackWord;
+    public int Stored(int index) => Bytes + index * Word.Bytes;
 
     /// <summary>
     /// The bytes the function moves %rsp by once it has pushed its word registers: its frame and the words its float
     /// registers are stored in.
     /// </summary>
-    public int Reserved => Bytes + StoredFloats.Count * IrTarget.StackWord;
+    public int Reserved => Bytes + StoredFloats.Count * Word.Bytes;
 
     /// <summary>
     /// The bytes a call to the function takes on the stack while it runs: the return address the call pushes, a word
@@ -44,7 +46,7 @@ public sealed record IrFrame(int Bytes, IReadOnlyList<int?> Offsets, IReadOnlyDi
     /// The bytes a call to a function whose slots live in <paramref name="registers"/> takes on the stack above its
     /// frame: the return address the call pushes and a word for each register it saves.
     /// </summary>
-    public static int Above(IReadOnlyDictionary<IrSlot, IrRegister> registers) => IrTarget.StackWord * (1 + SavedOf(registers).Count);
+    public static int Above(IReadOnlyDictionary<IrSlot, IrRegister> registers) => Word.Bytes * (1 + SavedOf(registers).Count);
 
     private static IReadOnlyList<IrRegister> SavedOf(IReadOnlyDictionary<IrSlot, IrRegister> registers) =>
         [.. Enum.GetValues<IrRegister>().Where(register => registers.Values.Contains(register))];

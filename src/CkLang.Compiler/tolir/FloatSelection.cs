@@ -134,7 +134,7 @@ public sealed class FloatSelection(FunctionLowering lowering)
         {
             var least = new IrOperand.Constant(unchecked((long)format.Encode(fits.Min)));
             var below = new IrOperand.Constant(unchecked((long)format.Encode(fits.Max + 1)));
-            Emit(new IrFloatCheckRange(format, Scratch, least, below, fits.Raises) { Answers = Fitting.Answers(fits) });
+            Emit(new IrFloatCheckRange(format, Scratch, least, below, Fitting.Fails(fits)));
         }
 
         Emit(new IrFloatToWord(format, target, Scratch));

@@ -1,4 +1,5 @@
 using System.Globalization;
+using CkLang.Compiler.Foundation;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
@@ -14,7 +15,6 @@ public sealed class FloatConstants
 {
     private const string Stem = ".Lck_float_";
     private const string HexBits = "x16";
-    private const int QuadBytes = 8;
 
     private readonly SortedSet<ulong> _bits = [];
 
@@ -34,7 +34,7 @@ public sealed class FloatConstants
         }
 
         writer.Op(ReadOnlyData);
-        writer.Op(Balign, AsmWriter.Number(QuadBytes));
+        writer.Op(Balign, AsmWriter.Number(Word.Bytes));
         foreach (var bits in _bits)
         {
             writer.Label(Label(bits));

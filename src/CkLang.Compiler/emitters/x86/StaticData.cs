@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
@@ -11,8 +12,6 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public static class StaticData
 {
-    private const int BitsPerByte = 8;
-
     /// <summary>Every object of <paramref name="statics"/>, each in the section it lies in; nothing when there is none.</summary>
     public static void Emit(AsmWriter writer, IReadOnlyList<IrStatic> statics)
     {
@@ -43,8 +42,8 @@ public static class StaticData
         foreach (var run in data.Runs)
         {
             Zero(writer, run.Offset - at);
-            writer.Op(Directive(run.Format.Bits), AsmWriter.Number(unchecked((long)run.Value)));
-            at = run.Offset + (run.Format.Bits / BitsPerByte);
+            writer.Op(Directive(run.Bytes), AsmWriter.Number(unchecked((long)run.Value)));
+            at = run.Offset + run.Bytes;
         }
 
         Zero(writer, data.Size - at);
@@ -58,13 +57,14 @@ public static class StaticData
         }
     }
 
-    private static string Directive(int bits) =>
-        bits switch
+    /// <summary>The directive that writes a scalar of <paramref name="bytes"/> bytes.</summary>
+    private static string Directive(int bytes) =>
+        bytes switch
         {
-            8 => ByteData,
-            16 => ShortData,
-            32 => LongData,
-            64 => QuadData,
-            _ => throw new InvalidOperationException($"compiler bug: a static scalar of {bits} bits"),
+            1 => ByteData,
+            2 => ShortData,
+            4 => LongData,
+            Word.Bytes => QuadData,
+            _ => throw new InvalidOperationException($"compiler bug: a static scalar of {bytes} bytes"),
         };
 }

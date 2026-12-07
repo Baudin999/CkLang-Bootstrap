@@ -1,4 +1,4 @@
-using CkLang.Compiler.Emitters.X86;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.CLI;
 
@@ -26,7 +26,7 @@ public static class RunReport
 
     /// <summary>A program whose entry itself answers 101 reads the same: the status alone cannot tell them apart.</summary>
     private static string Raised(int status) =>
-        status == X86Emitter.UntrappedRaiseStatus ? RaisedNote : string.Empty;
+        status == ExitStatus.UntrappedRaise ? RaisedNote : string.Empty;
 
     private static string Milliseconds(TimeSpan span) =>
         span.TotalMilliseconds.ToString(MillisecondsFormat, System.Globalization.CultureInfo.InvariantCulture);

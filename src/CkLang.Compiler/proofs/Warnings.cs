@@ -102,6 +102,6 @@ public static class Warnings
     /// The next wider integer leaf of the same sign as <paramref name="type"/>, or null at the word, which none widens.
     /// </summary>
     private static string? Wider(ConcreteInteger type) =>
-        type.Format.Bits >= IntegerFormat.WordBits ? null
+        type.Format.Bits >= Word.Bits ? null
         : $"{(type.Format.Signed ? 'i' : 'u')}{(type.Format.Bits < 8 ? 8 : type.Format.Bits * 2)}";
 }

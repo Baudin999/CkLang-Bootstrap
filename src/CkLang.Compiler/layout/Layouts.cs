@@ -42,7 +42,7 @@ public sealed class Layouts
     }
 
     /// <summary>The layout of a word, which every scalar local of a frame takes.</summary>
-    public static TypeLayout Word { get; } = LayoutRules.Scalar(IntegerFormat.WordBits);
+    public static TypeLayout Word { get; } = LayoutRules.Scalar(Foundation.Word.Bits);
 
     /// <summary>
     /// The frame of one function: its outgoing area of <paramref name="outgoing"/> bytes at its base, then its slots,
@@ -83,7 +83,7 @@ public sealed class Layouts
     /// its sign. A float is stored as the bits of its encoding, which a read takes whole and never extends.
     /// </summary>
     public IntegerFormat Stored(TypeId type) =>
-        new(Of(type).Size * LayoutRules.BitsPerByte, _types[type] is not ConcreteFloat && _types[type].Held.Signed);
+        new(Of(type).Size * Foundation.Word.ByteBits, _types[type] is not ConcreteFloat && _types[type].Held.Signed);
 
     /// <summary>
     /// The layout of <paramref name="type"/>, computed once; null when it is past the reach, the innermost type past

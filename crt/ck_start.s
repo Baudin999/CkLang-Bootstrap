@@ -16,8 +16,8 @@
 # Exit statuses. A program that returns exits with the low 8 bits of the word
 # `ck_entry` returns, all the status exit_group keeps.
 # An untrapped raise exits 101, from the program's own raise stub
-# (X86Emitter.UntrappedRaiseStatus). A program the machine cannot give its
-# stack exits 102 (X86Emitter.NoStackStatus), from `_start`, before any of
+# (ExitStatus.UntrappedRaise). A program the machine cannot give its
+# stack exits 102 (ExitStatus.NoStack), from `_start`, before any of
 # its code runs, and says so on stderr:
 # `ck: the machine could not give the program its stack of N bytes`.
 #

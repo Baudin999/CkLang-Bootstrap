@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.ToLir;
@@ -8,7 +9,7 @@ namespace CkLang.Compiler.ToLir;
 /// first <see cref="IrTarget.ArgumentRegisters"/> words travel in the argument registers, word i in register i, and the
 /// first <see cref="IrTarget.FloatArgumentRegisters"/> floats in the float argument registers, float i in %xmm i, each a
 /// float of its own width in a register of either. Each value past its registers goes on the stack, in the order MIR
-/// lists them, the j-th of them <see cref="IrTarget.StackWord"/> times j bytes from the base of the stack area, a whole
+/// lists them, the j-th of them <see cref="Word.Bytes"/> times j bytes from the base of the stack area, a whole
 /// word each, an f32 in its low 4 bytes: the caller's outgoing area, at the base of its frame, which is the
 /// callee's incoming area. The caller and the callee both ask here, so they never disagree.
 /// </summary>
@@ -31,7 +32,7 @@ public static class CallWords
             }
             else
             {
-                stack.Add((value, stack.Count * IrTarget.StackWord));
+                stack.Add((value, stack.Count * Word.Bytes));
             }
         }
 
@@ -46,6 +47,6 @@ public static class CallWords
     public sealed record Placed<T>(IReadOnlyList<T> InRegisters, IReadOnlyList<T> InFloatRegisters, IReadOnlyList<(T Value, int Offset)> OnStack)
     {
         /// <summary>The bytes the values take in the stack area: a word for each past its registers.</summary>
-        public int StackBytes => OnStack.Count * IrTarget.StackWord;
+        public int StackBytes => OnStack.Count * Word.Bytes;
     }
 }

@@ -22,7 +22,10 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
 
     public static IrLabel Label(MirBlockId id) => new($"{BlockStem}{id.Index}");
 
-    public IrTerminator VisitGoto(MirGoto jump) => new IrJump(Label(jump.Target));
+    /// <summary>A jump to block <paramref name="id"/>.</summary>
+    public static IrDestination To(MirBlockId id) => new IrDestination.Block(Label(id));
+
+    public IrTerminator VisitGoto(MirGoto jump) => new IrJump(To(jump.Target));
 
     /// <summary>
     /// A branch compares as its test does. A comparison of floats writes its mask into a word slot of its own first,
@@ -33,12 +36,12 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
         var test = branch.Test;
         if (!FloorOperations.Floats(test.Operation))
         {
-            return new IrBranch(new IrCompare(test.Operation, lowering.Word(test.Left), lowering.Word(test.Right)), Label(branch.Then), Label(branch.Else));
+            return new IrBranch(new IrCompare(test.Operation, lowering.Word(test.Left), lowering.Word(test.Right)), To(branch.Then), To(branch.Else));
         }
 
         var mask = lowering.Temporary();
         floats.Compare(test.Operation, test.Left, test.Right, mask);
-        return new IrBranch(new IrCompare(FloorOperation.NotEqual, new IrOperand.InSlot(mask), FunctionLowering.Constant(0)), Label(branch.Then), Label(branch.Else));
+        return new IrBranch(new IrCompare(FloorOperation.NotEqual, new IrOperand.InSlot(mask), FunctionLowering.Constant(0)), To(branch.Then), To(branch.Else));
     }
 
     /// <summary>A return gives its caller a word in %rax, or a float, which it writes into %xmm0 first.</summary>
@@ -78,7 +81,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
         floats.Pass(placed);
         var destination = call.Destination is { } local ? FunctionLowering.Slot(local) : (IrSlot?)null;
         var returnsFloat = destination is { } slot && lowering.Float(slot) is not null;
-        return new IrCall(symbols[call.Callee.Index], words, stacked, returnsFloat ? null : destination, returnsFloat ? destination : null, Label(call.Return));
+        return new IrCall(symbols[call.Callee.Index], words, stacked, returnsFloat ? null : destination, returnsFloat ? destination : null, To(call.Return));
     }
 
     /// <summary>
@@ -91,6 +94,6 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     {
         IReadOnlyList<IrOperand> words =
             [FunctionLowering.Constant(IrTarget.WriteCall), FunctionLowering.Constant(IrTarget.StandardOutput), lowering.Word(output.Address), lowering.Word(output.Count)];
-        return new IrCall(IrTarget.SyscallSymbol, words, [], null, null, Label(output.Return));
+        return new IrCall(IrTarget.SyscallSymbol, words, [], null, null, To(output.Return));
     }
 }

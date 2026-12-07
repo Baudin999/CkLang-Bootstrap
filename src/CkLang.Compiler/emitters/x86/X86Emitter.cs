@@ -13,14 +13,6 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public static class X86Emitter
 {
-    /// <summary>The exit status of an untrapped raise, the code the book names for it.</summary>
-    public const int UntrappedRaiseStatus = 101;
-
-    /// <summary>The exit status of a program the machine cannot give its stack, from the crt's `_start` before main runs.</summary>
-    public const int NoStackStatus = 102;
-
-    private const int ExitGroup = 231;
-
     public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";
 
     /// <summary>The assembly of <paramref name="program"/>, each function marked in <paramref name="sink"/> as the one worked on while it is written.</summary>
@@ -41,7 +33,7 @@ public static class X86Emitter
             sink.Within(function.Source, new FunctionEmitter(writer, function, constants).Emit);
         }
 
-        EmitRaises(writer);
+        EmitRaises(writer, program.Raises);
         constants.Emit(writer);
         StaticData.Emit(writer, program.Statics);
         EmitStack(writer, root.Stack);
@@ -51,18 +43,17 @@ public static class X86Emitter
     }
 
     /// <summary>
-    /// One stub per raise kind. Nothing traps a raise yet, so each ends the process with the untrapped status through
-    /// the crt's `ck_syscall`, the one place a syscall is made. A raise may leave a frame at any depth, so the stub aligns
-    /// the stack for that call itself.
+    /// Each stub of <paramref name="raises"/>: it ends the process with its status through the crt's `ck_syscall`, the
+    /// one place a syscall is made, once it aligns the stack for that call.
     /// </summary>
-    private static void EmitRaises(AsmWriter writer)
+    private static void EmitRaises(AsmWriter writer, IReadOnlyList<IrRaiseStub> raises)
     {
-        foreach (var kind in Enum.GetValues<RaiseKind>())
+        foreach (var raise in raises)
         {
-            writer.Label(RaiseSymbol(kind));
+            writer.Label(RaiseSymbol(raise.Kind));
             writer.Op(And, AsmWriter.Immediate(StackAlignmentMask), Rsp);
-            writer.Op(Mov, AsmWriter.Immediate(ExitGroup), Edi);
-            writer.Op(Mov, AsmWriter.Immediate(UntrappedRaiseStatus), Esi);
+            writer.Op(Mov, AsmWriter.Immediate(IrTarget.ExitGroupCall), Edi);
+            writer.Op(Mov, AsmWriter.Immediate(raise.Status), Esi);
             writer.Op(Call, IrTarget.SyscallSymbol);
             writer.Op(Hlt);
         }

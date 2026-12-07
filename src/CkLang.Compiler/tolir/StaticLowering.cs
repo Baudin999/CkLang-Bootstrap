@@ -51,7 +51,7 @@ public sealed class StaticLowering
     {
         if (value is MirStaticScalar scalar)
         {
-            _runs.Add(new IrStaticRun(at, _layouts.Stored(scalar.Type), Bits(scalar.Value, _layouts.Stored(scalar.Type))));
+            _runs.Add(new IrStaticRun(at, _layouts.Of(scalar.Type).Size, Bits(scalar.Value, _layouts.Stored(scalar.Type))));
             return;
         }
 
@@ -71,9 +71,9 @@ public sealed class StaticLowering
 
     private void Elements(MirStaticList list, BoundedLayout layout, int at)
     {
-        foreach (var (offset, format, value) in layout.Filled(list.Elements.Count))
+        foreach (var (offset, bytes, _, value) in layout.Filled(list.Elements.Count))
         {
-            _runs.Add(new IrStaticRun(at + offset, format, value));
+            _runs.Add(new IrStaticRun(at + offset, bytes, value));
         }
 
         for (var index = 0; index < list.Elements.Count; index++)

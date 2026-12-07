@@ -10,7 +10,9 @@ namespace CkLang.Compiler.ToLir;
 /// the symbol of its name, and every local of a function becomes the slot of its number. A slot lives in a register or
 /// in the function's frame, which the lowering lays out by the layout layer's answers for the program's types. Each
 /// root takes the entry the crt calls, <see cref="RootEntry"/>, and once every frame is laid out, the stack its run
-/// needs, which the run reserves as its own.
+/// needs, which the run reserves as its own. Once the stack is counted, <see cref="JumpThreading"/> threads every
+/// function's jumps. Every raise that nothing traps goes on at the stub of its kind, which ends the run with
+/// <see cref="ExitStatus.UntrappedRaise"/>.
 /// </summary>
 public static class LirBuilder
 {
@@ -27,9 +29,10 @@ public static class LirBuilder
         IReadOnlyList<IrFunction> functions = [.. lowered.Select(each => each.Function)];
         IReadOnlyList<IrFunction> entries = [.. program.Roots.Select(root => RootEntry.Of(program.Functions[root.Index], symbols[root.Index]))];
         var stacks = StackAccount.Of(program, functions, entries, sink);
-        IReadOnlyList<IrRoot> roots = [.. program.Roots.Select((root, index) => new IrRoot(symbols[root.Index], entries[index], stacks[index]))];
+        IReadOnlyList<IrRoot> roots = [.. program.Roots.Select((root, index) => new IrRoot(symbols[root.Index], JumpThreading.Of(entries[index]), stacks[index]))];
         var statics = StaticLowering.Of(program.Statics, layouts);
-        return (new IrProgram(functions, roots, statics), [.. lowered.Select(each => each.Frame)]);
+        IReadOnlyList<IrRaiseStub> raises = [.. Enum.GetValues<RaiseKind>().Select(kind => new IrRaiseStub(kind, ExitStatus.UntrappedRaise))];
+        return (new IrProgram([.. functions.Select(JumpThreading.Of)], roots, statics, raises), [.. lowered.Select(each => each.Frame)]);
     }
 
     /// <summary>
@@ -41,7 +44,7 @@ public static class LirBuilder
         ErrorSink sink)
     {
         var floats = new FloatSelection(lowering);
-        var statements = new StatementLowering(lowering, floats);
+        var statements = new StatementLowering(lowering, floats, new MoveSelection(lowering));
         var blocks = function.Blocks.Select((block, index) =>
         {
             foreach (var statement in block.Statements)

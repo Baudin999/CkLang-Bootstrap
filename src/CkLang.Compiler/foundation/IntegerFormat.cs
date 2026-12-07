@@ -6,11 +6,8 @@ namespace CkLang.Compiler.Foundation;
 /// </summary>
 public readonly record struct IntegerFormat(int Bits, bool Signed)
 {
-    /// <summary>The bits of a word: the widest integer formats, i64's and u64's, and the slot every scalar local takes.</summary>
-    public const int WordBits = 64;
-
     /// <summary>The format of the word's width that is signed as <paramref name="signed"/> says: i64's or u64's.</summary>
-    public static IntegerFormat Word(bool signed) => new(WordBits, signed);
+    public static IntegerFormat Word(bool signed) => new(Foundation.Word.Bits, signed);
 
     public Int128 Min => Signed ? -(Int128.One << (Bits - 1)) : Int128.Zero;
 

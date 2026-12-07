@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using CkLang.Compiler.Emitters.X86;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.CLI;
 
@@ -59,9 +59,9 @@ public sealed partial class EndLine
         if (Crashes().Match(line) is { Success: true } crashes)
         {
             var status = int.Parse(crashes.Groups["status"].Value, CultureInfo.InvariantCulture);
-            if (status is not (X86Emitter.UntrappedRaiseStatus or X86Emitter.NoStackStatus))
+            if (status is not (ExitStatus.UntrappedRaise or ExitStatus.NoStack))
             {
-                malformed = $"a program crashes only with {X86Emitter.UntrappedRaiseStatus}, a raise, or {X86Emitter.NoStackStatus}, a stack the " +
+                malformed = $"a program crashes only with {ExitStatus.UntrappedRaise}, a raise, or {ExitStatus.NoStack}, a stack the " +
                     "machine cannot give; any other end is the compiler's defect or the machine failing, which no test states";
                 return null;
             }

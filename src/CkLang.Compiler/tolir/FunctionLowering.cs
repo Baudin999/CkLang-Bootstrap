@@ -26,6 +26,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     private readonly ErrorSink _sink;
     private List<IrInstruction> _emitted = [];
     private int _outgoing;
+    private int _points;
 
     /// <summary>The lowering of <paramref name="function"/>, each instruction it emits taking the source <paramref name="sink"/> marks as worked on.</summary>
     public FunctionLowering(MirFunction function, TypeTable types, Layouts layouts, ErrorSink sink)
@@ -99,6 +100,9 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         _slots.Add((FrameSlot.Temporary, Layouts.Word));
         return new IrSlot(_slots.Count - 1);
     }
+
+    /// <summary>A code point of the function's own, named <paramref name="stem"/> and a number no other one of it takes.</summary>
+    public IrLabel CodePoint(string stem) => new(string.Create(CultureInfo.InvariantCulture, $"{stem}_{_points++}"));
 
     public void Emit(IrInstruction instruction) => _emitted.Add(instruction with
     {

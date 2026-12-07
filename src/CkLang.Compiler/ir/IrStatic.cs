@@ -1,5 +1,3 @@
-using CkLang.Compiler.Foundation;
-
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
@@ -9,5 +7,5 @@ namespace CkLang.Compiler.Ir;
 /// </summary>
 public sealed record IrStatic(string Symbol, int Size, int Alignment, IReadOnlyList<IrStaticRun> Runs, bool Mutable);
 
-/// <summary>A scalar of <see cref="Format"/> holding <see cref="Value"/>, stored little-endian at <see cref="Offset"/>.</summary>
-public readonly record struct IrStaticRun(int Offset, IntegerFormat Format, ulong Value);
+/// <summary>The <see cref="Bytes"/> bytes at <see cref="Offset"/>, which hold <see cref="Value"/>, little-endian.</summary>
+public readonly record struct IrStaticRun(int Offset, int Bytes, ulong Value);
