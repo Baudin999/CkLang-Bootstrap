@@ -32,5 +32,5 @@ public sealed record DataType(string Declared, IReadOnlyList<CkType> Arguments) 
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitData(this);
 
-    public override string ToString() => Name;
+    public override string ToString() => Written(Name);
 }

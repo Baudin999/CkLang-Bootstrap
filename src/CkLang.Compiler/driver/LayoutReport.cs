@@ -217,8 +217,12 @@ public sealed class LayoutReport
         return new MemoryPart(text, new MemorySlot(kind, name, written, offset, extent, [], holds));
     }
 
-    private IEnumerable<MemoryPart> Parts(CkType type, TypeLayout layout)
+    /// <summary>The type a newtype is stored as: its bytes are its representation's, however many newtypes wrap it.</summary>
+    private static CkType Stored(CkType type) => type is DistinctType distinct ? Stored(distinct.Representation) : type;
+
+    private IEnumerable<MemoryPart> Parts(CkType written, TypeLayout layout)
     {
+        var type = Stored(written);
         if (layout is RecordLayout record && type is RecordType declared)
         {
             var fields = _records.Find(declared).Fields;
@@ -263,7 +267,7 @@ public sealed class LayoutReport
         var layout = _layouts.Of(field.Type);
         if (layout is BoundedLayout bounded)
         {
-            return BoundedParts($"{name}{Joiner}", field.Offset, (ListType)type, bounded,
+            return BoundedParts($"{name}{Joiner}", field.Offset, (ListType)Stored(type), bounded,
                 $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})", [], Held(type));
         }
 

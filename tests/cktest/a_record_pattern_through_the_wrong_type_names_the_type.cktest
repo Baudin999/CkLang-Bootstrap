@@ -24,5 +24,6 @@ fn main() -> Int = 0
 E0702: 4, 6
 
 # expected:
-// A pattern that names the wrong type through its module names the whole path in its message, not the module alone.
-check this pattern names `Todo::Note`, but the value it matches is `Task`, a record
+// A pattern that names the wrong type through its module names the whole path in its message, not the module alone, and
+// so does the type of the value, which the source wrote through its module.
+check this pattern names `Todo::Note`, but the value it matches is `Todo::Task`, a record

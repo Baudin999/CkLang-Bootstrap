@@ -15,7 +15,10 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
     }
 
     /// <summary><paramref name="type"/>, equal to it, with every alias inside it dropped.</summary>
-    public static CkType Of(CkType type) => type.Accept(Instance);
+    public static CkType Of(CkType type) => Plain(type);
+
+    /// <summary>A type as what it is: its alias dropped, and the module it was written through, which is no part of it.</summary>
+    private static CkType Plain(CkType type) => type.Accept(Instance) with { Through = null };
 
     public CkType VisitInteger(IntegerType integer) => integer with { Name = integer.Leaf };
 
@@ -25,19 +28,19 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitFloat(FloatType number) => number with { Name = number.Leaf };
 
-    public CkType VisitList(ListType list) => new ListType(list.Element.Accept(this), list.Capacity?.Accept(this));
+    public CkType VisitList(ListType list) => new ListType(Plain(list.Element), list.Capacity is null ? null : Plain(list.Capacity));
 
     public CkType VisitRecord(RecordType record) =>
-        record is { Union: { } union, Variant: { } variant } ? RecordType.Of((DataType)union.Accept(this), variant)
-        : record with { Arguments = [.. record.Arguments.Select(argument => argument.Accept(this))] };
+        record is { Union: { } union, Variant: { } variant } ? RecordType.Of((DataType)Plain(union), variant)
+        : record with { Arguments = [.. record.Arguments.Select(Plain)] };
 
-    public CkType VisitData(DataType data) => data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
+    public CkType VisitData(DataType data) => data with { Arguments = [.. data.Arguments.Select(Plain)] };
 
     /// <summary>A distinct type is no alias: its name and its arguments are what it is.</summary>
     public CkType VisitDistinct(DistinctType distinct) => distinct;
 
     /// <summary>A union is the set of its sides, each as what it is.</summary>
-    public CkType VisitUnion(UnionType union) => UnionType.Of(union.Sides.Select(side => side.Accept(this)), out _)!;
+    public CkType VisitUnion(UnionType union) => UnionType.Of(union.Sides.Select(Plain), out _)!;
 
     public CkType VisitUnit(UnitType unit) => unit;
 

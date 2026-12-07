@@ -37,5 +37,5 @@ public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min,
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitInteger(this);
 
-    public override string ToString() => Name;
+    public override string ToString() => Written(Name);
 }

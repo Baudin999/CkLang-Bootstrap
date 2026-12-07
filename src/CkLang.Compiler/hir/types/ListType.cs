@@ -39,5 +39,5 @@ public sealed record ListType(CkType Element, CkType? Capacity, string Name = Li
     public override string ToString() =>
         Capacity is null ? $"{ListName}<{Element}>"
         : Name == ListName ? $"{ListName}<{Element}, {Capacity}>"
-        : Name;
+        : Written(Name);
 }

@@ -113,7 +113,11 @@ public sealed class TypeResolver
     }
 
     /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
-    private CkType Named(HirNamedType named) => Named(named.Symbol.Value, named.Arguments, named.Span);
+    private CkType Named(HirNamedType named)
+    {
+        var type = Named(named.Symbol.Value, named.Arguments, named.Span);
+        return named.Module is { } module ? type with { Through = module.Text } : type;
+    }
 
     /// <summary>
     /// The type <paramref name="segment"/>, the first name of a variant's path, names with its type arguments, as

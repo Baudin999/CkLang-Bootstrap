@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_list_and_a_record_lays_out_as_itself";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// A Row has a List<Int, 2>'s bytes and a Place a Point's: the memory report lays each out as its representation.
+newtype Row = List<Int, 2>
+
+newtype Place = Point
+
+fn main() -> Int {
+   let row: Row = [4, 5]::<Row>;
+   let home: Place = (Point { x: 1, y: 2 })::<Place>;
+   0
+}
+
+# expected:
+// A List<Int, 2> holds its 2 occupancy bits in 1 byte, then two Int slots from @8: 8 + 2 * 8 = 24 bytes at align 8. A
+// Point is two Ints, 16 bytes. Neither newtype adds a byte, so the report names each local by its newtype and gives it
+// its representation's parts, as it does a plain list or record.
+check clean
+memory main.row: Row       size 24  align 8   bits @0 (1), items @8, stride 8
+memory main.home: Place     size 16  align 8   x Int @0, y Int @8
+returns: 0
+frame fn main at return: row Row @0 (24) = bits @0 11, i64 @8 4, i64 @16 5
+frame fn main at return: home Place @24 (16) = i64 @0 1, i64 @8 2

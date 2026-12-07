@@ -30,5 +30,5 @@ public sealed record FloatType(string Name, string Leaf, FloatFormat Format) : C
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitFloat(this);
 
-    public override string ToString() => Name;
+    public override string ToString() => Written(Name);
 }

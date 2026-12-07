@@ -1,3 +1,5 @@
+using CkLang.Compiler.Lexer;
+
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
@@ -8,6 +10,16 @@ namespace CkLang.Compiler.Hir.Types;
 public abstract record CkType
 {
     public abstract T Accept<T>(ICkTypeVisitor<T> visitor);
+
+    /// <summary>
+    /// The module the source names the type through, `Box` of `Box::Cells`; null for a type written bare. It is no part
+    /// of what a type is, the way an alias's name is none: two equal types differ in it, each kind leaves it out of its
+    /// equality, and <see cref="TypeIdentity"/> drops it.
+    /// </summary>
+    public string? Through { get; init; }
+
+    /// <summary><paramref name="spelled"/>, the type's own spelling, behind the module it was written through.</summary>
+    protected string Written(string spelled) => Through is null ? spelled : Syntax.Path(Through, spelled);
 
     /// <summary>
     /// Whether a value of this type is one scalar, which one register holds: an integer, a Bool, or a distinct type

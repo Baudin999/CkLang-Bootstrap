@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_written_through_its_module_prints_so_for_every_kind";
+const deps: List<String> = [];
+
+# page: /Box.ck
+mod Box
+
+newtype Cells = List<Int, 2>
+
+record Point { x: Int, y: Int }
+
+data Mark {
+   | On
+   | Off
+}
+
+type Row = List<Int, 2>
+
+type Count = Int
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let cells: Box::Cells = [4, 5]::<Box::Cells>;
+   let at: Box::Point = Box::Point { x: 1, y: 2 };
+   let mark: Box::Mark = Mark::On;
+   let row: Box::Row = [6, 7];
+   let count: Box::Count = 8;
+   0
+}
+
+# expected:
+// A local prints the type as the source writes it, the module it names it through included, whatever the type is: a
+// newtype, a record, a data type, an alias of a list or an alias of an integer. A List<Int, 2> holds its 2 occupancy
+// bits in 1 byte, then two Int slots from @8: 24 bytes. A Point is two Ints, 16 bytes. A Mark is a tag of 1 byte. An
+// Int is 8 bytes.
+check clean
+returns: 0
+memory main.cells: Box::Cells  size 24  align 8   bits @0 (1), items @8, stride 8
+memory main.at: Box::Point  size 16  align 8   x Int @0, y Int @8
+memory main.mark: Box::Mark  size 1  align 1
+memory main.row: Box::Row  size 24  align 8   bits @0 (1), items @8, stride 8
+memory main.count: Box::Count  size 8  align 8
