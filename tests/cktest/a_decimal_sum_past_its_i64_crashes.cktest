@@ -14,6 +14,10 @@ fn main() -> Int {
    if twice(most) > 0.00 { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 7
 

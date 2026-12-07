@@ -35,6 +35,10 @@ fn main() -> Int {
    ((seventy * 1000000) + (full * 1000)) + ((last * 100) + ws.pos())
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 70109964

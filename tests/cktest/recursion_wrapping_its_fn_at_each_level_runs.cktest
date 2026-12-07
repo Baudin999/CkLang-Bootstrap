@@ -11,6 +11,10 @@ fn rec<4> wrap(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else { wra
 
 fn main() -> Int = wrap(x => x + 10, 3)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 88
 E0795: 3, 98
@@ -29,19 +33,20 @@ E0795: 3, 98
 //
 // Each instance takes its count of levels after n. The first three name five words: n, the level, the `if`'s answer,
 // `n - 1` and the next level. The fourth names four: its call raises, so it counts no next level. Each lambda of wrap
-// names x, f's answer and the sum, main.lambda1 x and the sum, and main wrap's answer. Every word lives in a register,
-// so every frame holds no byte. On the stack a function takes its frame, the 8-byte return address its call pushes and
-// 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, the first three
-// instances 0 + 8 + 5 * 8, the fourth 0 + 8 + 4 * 8, each lambda of wrap 0 + 8 + 3 * 8 and main.lambda1 0 + 8 + 2 * 8.
-// The deepest chain is every instance's frame, then the chain of the lambdas f(0) runs at the bottom, three of wrap and
-// main's: 8 + 16 + 3 * 48 + 40 + 3 * 32 + 24 + 23 is 351, with the entry's 8 and a raise's 23.
+// names x, f's answer and the sum, main.lambda1 x and the sum, main wrap's answer, and `runs`, the test, the Int main
+// answers. Every word lives in a register, so every frame holds no byte. On the stack a function takes its frame, the
+// 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has:
+// `runs` 0 + 8 + 8, main 0 + 8 + 8, the first three instances 0 + 8 + 5 * 8, the fourth 0 + 8 + 4 * 8, each lambda of
+// wrap 0 + 8 + 3 * 8 and main.lambda1 0 + 8 + 2 * 8. The deepest chain is the test's frame, main's, every instance's,
+// then the chain of the lambdas f(0) runs at the bottom, three of wrap and main's:
+// 8 + 16 + 16 + 3 * 48 + 40 + 3 * 32 + 24 + 23 is 367, with the entry's 8 and a raise's 23.
 //
-// The run takes that chain and raises nothing: it touches 8 + 16 + 3 * 48 + 40 + 3 * 32 + 24, 328.
+// The run takes that chain and raises nothing: it touches 8 + 16 + 16 + 3 * 48 + 40 + 3 * 32 + 24, 344.
 check clean
 memory fn wrap<main.lambda1>  size 0  align 1   wrap<main.lambda1>_n Int in register
 memory fn wrap<wrap<main.lambda1>.lambda1>#2  size 0  align 1   wrap<wrap<main.lambda1>.lambda1>_n#2 Int in register
 memory fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3  size 0  align 1   wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>_n#3 Int in register
 memory fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3  size 0  align 1   wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1_x#3 Int in register
-memory stack     351 B   entry 8, fn main 16, fn wrap<main.lambda1> 48, fn wrap<wrap<main.lambda1>.lambda1>#2 48, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 48, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 40, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+memory stack     367 B   entry 8, fn runs 16, fn main 16, fn wrap<main.lambda1> 48, fn wrap<wrap<main.lambda1>.lambda1>#2 48, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 48, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 40, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
 returns: 13
-touches: 328 B
+touches: 344 B

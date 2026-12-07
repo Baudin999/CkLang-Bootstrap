@@ -18,6 +18,10 @@ fn main() -> Int {
    apply((m, n) => ((((m * v) - (n * w)) + (x * 50)) + (y * 10)) + z, 7, 3)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Each local the lambda reads passes as a word of its own, after the words of its call. apply takes seven words: a,
 // b, then the lambda's five captures, v to z; the registers carry a, b, v, w, x and y, and z goes on the stack, in
@@ -32,15 +36,16 @@ fn main() -> Int {
 // m, n, and as temporaries the four captures the registers carry and its eight products, differences and sums, fourteen
 // words: m, n and four temporaries live in registers, and eight temporaries live in its frame; z lies in apply's
 // outgoing area. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for
-// each register it saves, one per word slot up to the six it has: main 8 + 8 + 6 * 8, apply 16 + 8 + 6 * 8, the lambda
-// 64 + 8 + 6 * 8. 8 + 64 + 72 + 120 + 23 is 287, with the entry's 8 and a raise's 23.
+// each register it saves, one per word slot up to the six it has: the test, `runs`, 0 + 8 + 1 * 8, main 8 + 8 + 6 * 8,
+// apply 16 + 8 + 6 * 8, the lambda 64 + 8 + 6 * 8. 8 + 16 + 64 + 72 + 120 + 23 is 303, with the entry's 8 and a raise's
+// 23.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 287 - 23 is 264.
+// raise's: 303 - 23 is 280.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8), main_v Int in register, main_w Int in register, main_x Int in register, main_y Int in register, main_z Int in register
 memory fn apply<main.lambda1>  size 16  align 8   outgoing @0 (8), apply<main.lambda1>_a Int in register, apply<main.lambda1>_b Int in register, temporaries @8 (8), incoming @0
 memory fn main.lambda1  size 64  align 8   main.lambda1_m Int in register, main.lambda1_n Int in register, temporaries @0 (64), incoming @0
-memory stack     287 B   entry 8, fn main 64, fn apply<main.lambda1> 72, fn main.lambda1 120, raise 23
+memory stack     303 B   entry 8, fn runs 16, fn main 64, fn apply<main.lambda1> 72, fn main.lambda1 120, raise 23
 returns: 196
-touches: 264 B
+touches: 280 B

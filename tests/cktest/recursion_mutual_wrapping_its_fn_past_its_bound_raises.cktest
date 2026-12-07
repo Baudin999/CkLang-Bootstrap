@@ -13,6 +13,10 @@ fn rec<3> odd(g: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { g(0) } else { even
 
 fn main() -> Int = even(x => x + 10, 6)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 87
 E0795: 3, 97
@@ -23,10 +27,10 @@ E0795: 5, 85
 // recursion_mutual_wrapping_its_fn_runs: the third odd runs at n 1, and its call of even, at depth 4, raises the
 // exceeded bound before it would start a fourth level of even. An untrapped raise exits 101.
 //
-// The stack is that test's, 495 bytes. The raise comes in the third odd's frame: its %rsp lies
-// 8 + 16 + 5 * 56 + 48, 352 bytes below the top of the stack, which is aligned to 16. 352 is a multiple of 16, so the
-// raise's rounding leaves %rsp there, and its call into the crt pushes 8 bytes below it: the run touches 360.
+// The stack is that test's, 511 bytes. The raise comes in the third odd's frame: its %rsp lies
+// 8 + 16 + 16 + 5 * 56 + 48, 368 bytes below the top of the stack, which is aligned to 16. 368 is a multiple of 16, so
+// the raise's rounding leaves %rsp there, and its call into the crt pushes 8 bytes below it: the run touches 376.
 check clean
-memory stack     495 B   entry 8, fn main 16, fn even<main.lambda1> 56, fn odd<even<main.lambda1>.lambda1> 56, fn even<even<main.lambda1>.lambda1>#2 56, fn odd<even<even<main.lambda1>.lambda1>.lambda1#2> 56, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>#3 56, fn odd<even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3> 48, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn even<even<main.lambda1>.lambda1>.lambda1#2 32, fn even<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+memory stack     511 B   entry 8, fn runs 16, fn main 16, fn even<main.lambda1> 56, fn odd<even<main.lambda1>.lambda1> 56, fn even<even<main.lambda1>.lambda1>#2 56, fn odd<even<even<main.lambda1>.lambda1>.lambda1#2> 56, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>#3 56, fn odd<even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3> 48, fn even<even<even<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn even<even<main.lambda1>.lambda1>.lambda1#2 32, fn even<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
 crashes: 101
-touches: 360 B
+touches: 376 B

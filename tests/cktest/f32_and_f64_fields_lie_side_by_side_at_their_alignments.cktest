@@ -16,6 +16,10 @@ fn main() -> Int {
    if widened(m) == m.b { 1 } else { if widened(m) == 0.100000001490116119384765625 { 42 } else { 2 } }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // One literal, two formats: 0.1 in an f32 field is the binary32 nearest it, 13421773 * 2^-27, and in an f64 field the
 // binary64 nearest it, 3602879701896397 * 2^-55; the two are different numbers. The f32 widens into f64 exactly, as

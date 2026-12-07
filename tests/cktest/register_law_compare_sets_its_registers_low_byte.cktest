@@ -23,6 +23,10 @@ fn main() -> Int {
    n
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // main's words i and n live in registers. The comparison reads the product i * i from its register and sets
 // the low byte of the register its target lives in, which the Bool list stores. A comparison writes a new word, so its

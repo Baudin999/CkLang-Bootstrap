@@ -27,6 +27,10 @@ fn main() -> Int {
    if both(f, boom(z)) { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0796: 20, 15
 

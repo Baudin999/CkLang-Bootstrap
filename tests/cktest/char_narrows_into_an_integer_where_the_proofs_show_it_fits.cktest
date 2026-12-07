@@ -15,6 +15,10 @@ fn signed(c: Char) -> i8 = if c <= 'z' { c::<i8> } else { -1 }
 
 fn main() -> Int = ((fits('a'))::<Int> + (fits('é'))::<Int>) + ((signed('z'))::<Int> + (signed('😀'))::<Int>)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // 'a' is 97 and 'z' 122; 'é' and the emoji pass 'z', so they take the else: 97 + 0 + 122 - 1 is 218.
 check clean

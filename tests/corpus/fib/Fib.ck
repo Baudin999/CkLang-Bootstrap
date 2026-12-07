@@ -12,3 +12,6 @@ fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int {
         fib_acc(remaining - 1, b, a + b)
     }
 }
+
+// The sequence from fib(0) runs 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55: fib(10) is 55.
+test fn fib_of_ten_is_fifty_five() -> Unit = Assert::that(fib(10) == 55)

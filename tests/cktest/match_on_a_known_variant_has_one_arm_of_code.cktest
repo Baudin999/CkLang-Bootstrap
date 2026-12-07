@@ -25,6 +25,10 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `s` is a `let` without `mut` that builds `P`, so the subject is known: the `P` arm is the one arm of the match that is
 // code, and the `Q` arm is dead. Its `dead` local takes no slot, and its call `weigh(dead)` is no call site, so no
@@ -32,12 +36,13 @@ fn main() -> Int {
 //
 // main holds s in its frame, a 1-byte tag, and names one word, the match's answer, in a register. On the stack main
 // takes its frame, the 8-byte return address its call pushes and 8 bytes for the register it saves: 1 + 8 + 8 is 17.
-// With the entry's 8 and a raise's 23, 8 + 17 + 23 is 48.
+// The test `runs` above it names one word, the Int main answers: 0 + 8 + 1 * 8 is 16. With the entry's 8 and a raise's
+// 23, 8 + 16 + 17 + 23 is 64.
 //
 // The run takes that chain and raises nothing, and building s writes its tag at the frame's lowest byte, so it touches
-// all of the chain but the raise's bytes: 48 - 23 is 25.
+// all of the chain but the raise's bytes: 64 - 23 is 41.
 check clean
 memory fn main   size 1  align 1   main_s S @0 (1)
-memory stack     48 B   entry 8, fn main 17, raise 23
+memory stack     64 B   entry 8, fn runs 16, fn main 17, raise 23
 returns: 4
-touches: 25 B
+touches: 41 B

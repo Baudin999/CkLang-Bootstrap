@@ -14,6 +14,10 @@ fn big<T>(t: T)
 
 fn main() -> Int = (big(3::<i32>) + (2 * big(1::<i32>))) + (4 * big(9::<i64>))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 20
 E0795: 8, 21

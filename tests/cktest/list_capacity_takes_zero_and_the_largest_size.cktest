@@ -14,6 +14,10 @@ fn main() -> Int {
    none.pos() + (most.pos() + match most[2] { | Some(v) => v | None => 0 })
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 18
 

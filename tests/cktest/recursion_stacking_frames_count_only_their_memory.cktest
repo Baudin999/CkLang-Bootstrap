@@ -18,6 +18,10 @@ fn rec<500000> climb(n: Int) -> Int {
 
 fn main() -> Int = climb(499999) - 499957
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 9, 27
 E0795: 9, 47
@@ -32,22 +36,23 @@ E0795: 12, 20
 // address, so it lies in the frame, 16 bytes at its base. climb names eight words, n and seven temporaries: six live in
 // the six registers and take no byte of the frame, and the two they leave over lie after step, 16 bytes. On the stack
 // a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has: main 0 + 8 + 2 * 8, climb 32 + 8 + 6 * 8, weigh 0 + 8 + 2 * 8. The deepest chain
-// stacks 500000 frames of climb and then calls weigh: 8 + 24 + 88 * 500000 + 24 + 23 is 44000079, with the entry's 8
-// and a raise's 23. The binary asks the crt for exactly those bytes as its own stack, which `_start` maps and commits
-// before main, as its own symbol table shows.
+// word slot up to the six it has: `runs`, the test, 0 + 8 + 8 for the Int main answers, main 0 + 8 + 2 * 8, climb
+// 32 + 8 + 6 * 8, weigh 0 + 8 + 2 * 8. The deepest chain stacks 500000 frames of climb and then calls weigh:
+// 8 + 16 + 24 + 88 * 500000 + 24 + 23 is 44000095, with the entry's 8 and a raise's 23. The binary asks the crt for
+// exactly those bytes as its own stack, which `_start` maps and commits before the test runs, as its own symbol table
+// shows.
 //
 // The run stacks all 500000 frames of climb and raises nothing, but it never calls weigh below the last of them:
 // climb(0) answers 0, and each climb above it calls weigh before it stacks the next. Each climb, climb(0) too, writes
-// step at the base of its frame, so the run touches 8 + 24 + 88 * 500000, 44000032, which is 47 short of the stack:
-// weigh's 24 and the raise's 23.
+// step at the base of its frame, so the run touches 8 + 16 + 24 + 88 * 500000, 44000048, which is 47 short of the
+// stack: weigh's 24 and the raise's 23.
 check clean
 memory fn climb  size 32  align 8   climb_n Int in register, climb_step Step @0 (16), temporaries @16 (16)
 memory fn weigh  size 0  align 1   weigh_s address in register
-memory stack     44000079 B   entry 8, fn main 24, fn climb 88 x 500000, fn weigh 24, raise 23
-binary stack     44000079 B   ck_stack_bytes, absolute
+memory stack     44000095 B   entry 8, fn runs 16, fn main 24, fn climb 88 x 500000, fn weigh 24, raise 23
+binary stack     44000095 B   ck_stack_bytes, absolute
 returns: 42
-touches: 44000032 B
+touches: 44000048 B
 // The frame at climb's first return, read from the running binary: climb(0), the innermost of the 500000 frames and
 // the first to return, wrote its step at its frame's base before it answered, n 0 and w 1.
 frame fn climb at return: step Step @0 (16) = i64 @0 0, i64 @8 1

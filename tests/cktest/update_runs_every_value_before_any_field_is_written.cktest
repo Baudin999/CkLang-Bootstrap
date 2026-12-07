@@ -20,6 +20,10 @@ fn main() -> Int {
    (((p.a * 64) + (p.b * 16)) + (x.left.a * 4)) + x.right.a
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 13, 4
 E0795: 13, 5

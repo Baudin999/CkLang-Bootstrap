@@ -2,6 +2,7 @@ mod Main
 
 // Three accounts hold 500, 300 and 0, 800 in all. Seven transfers run, two of them overdrafts and one of an account to
 // itself, which are refused, and the accounts end at 0, 350 and 450: still 800.
+// returns: 800
 fn main() -> Int {
     let mut accounts: List<Account, 4> = [
         Account { id: 1, balance: 500 },

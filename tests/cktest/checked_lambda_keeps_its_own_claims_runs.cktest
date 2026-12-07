@@ -32,6 +32,10 @@ fn main() -> Int {
    if (l == 1 && f == 2002) && (n == 0 && m == 9) { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 flow lambda.lambda1 9:68 x * 2 fits -2147483648 to 2147483647  proven at every call

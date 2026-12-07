@@ -11,6 +11,10 @@ const four: Int = 4;
 
 fn main() -> Int = four + 1
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A constant of the module is read by its name in a function of it. `four + 1` is 5, and the proofs read four as 4,
 // so the sum is shown to fit Int and warns nothing.

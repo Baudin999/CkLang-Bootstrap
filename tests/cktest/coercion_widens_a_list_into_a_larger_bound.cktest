@@ -23,6 +23,10 @@ fn main() -> Int {
       + (match zs[1] { | Some(v) => v | None => 0 } + match wide[2] { | Some(v) => v | None => 0 })
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 15, 4
 E0795: 15, 5

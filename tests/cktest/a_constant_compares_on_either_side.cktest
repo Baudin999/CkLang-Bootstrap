@@ -22,6 +22,10 @@ fn main() -> Int {
    score * 7
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A constant compares on either side, as an immediate or through a register past 32 bits, as a branch's test and as a
 // value. Each of the six tests holds, so main returns 6 * 7.

@@ -113,6 +113,10 @@ fn main() -> Int {
     Ledger::total(accounts)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 30, 42
 E0795: 32, 42
@@ -121,8 +125,8 @@ E0795: 63, 22
 
 # expected:
 // Account 1 holds 5 and account 2 holds the largest i64. The transfer of 1 from 1 to 2 is in range: 5 is not under 1,
-// both accounts exist and the amount is above 0, so `apply` moves it. `move` rebuilds account 2: `account.balance +
-// transfer.amount` is 9223372036854775807 + 1, one past the i64, and the sum raises. A transfer's overdraft is a value,
-// `Overdrawn`, but a balance past the Int is not: the proofs warn of it, and here it comes true.
+// both accounts exist and the amount is above 0, so `apply` moves it. `move` rebuilds account 2:
+// `account.balance + transfer.amount` is 9223372036854775807 + 1, one past the i64, and the sum raises. A transfer's
+// overdraft is a value, `Overdrawn`, but a balance past the Int is not: the proofs warn of it, and here it comes true.
 check clean
 crashes: 101

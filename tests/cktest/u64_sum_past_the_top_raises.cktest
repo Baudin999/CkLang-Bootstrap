@@ -22,6 +22,10 @@ fn main() -> Int {
    if a == 0 { 0 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 17
 

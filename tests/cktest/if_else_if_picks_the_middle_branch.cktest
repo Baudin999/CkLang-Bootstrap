@@ -22,6 +22,10 @@ fn main() -> Int {
    top + low
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 19
 E0795: 15, 4

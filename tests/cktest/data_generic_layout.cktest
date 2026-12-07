@@ -19,6 +19,10 @@ fn main() -> Int {
    0
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A generic data type is a type once its type arguments are written, one type
 // per instantiation: `Option<Int>` is not `Option<String<5>>`. Each lays out

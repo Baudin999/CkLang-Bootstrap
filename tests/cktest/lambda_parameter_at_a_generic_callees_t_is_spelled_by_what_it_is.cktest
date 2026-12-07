@@ -14,6 +14,10 @@ fn main() -> Int {
    apply(n => n * k, 5)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // apply at Int is `apply<i64, main.lambda1>`, and its x is an i64. The lambda's n takes T from that slot, so it is the
 // same i64, spelled as the instance spells it and not as the `Int` the call wrote.

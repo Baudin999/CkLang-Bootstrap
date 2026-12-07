@@ -39,6 +39,10 @@ fn main() -> Int {
    fields + elements
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 30, 22
 E0795: 30, 23

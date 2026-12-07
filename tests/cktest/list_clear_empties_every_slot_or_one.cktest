@@ -29,6 +29,10 @@ fn main() -> Int {
    ((hole * 1000) + (refilled * 100)) + ((xs.pos() * 10) + ys.pos())
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 22, 4
 E0795: 22, 5

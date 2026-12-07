@@ -48,6 +48,10 @@ mod Main
 // A geostationary orbit, 42164 km from the centre of the Earth, takes 86163 seconds, past what `whole` counts.
 fn main() -> Int = Orbit::whole(Orbit::period(42164000.0))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // At 42164000 m, r^3 is 7.4965e22 and over mu, 398600441800000, 1.8807e8; its root is 13713.9 and 2 pi times that is
 // 86163.6 seconds. `whole` takes off one second a pass and allows 6000 passes, so it raises on its 6001st.

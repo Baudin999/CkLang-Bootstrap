@@ -31,6 +31,10 @@ fn unsigned(e: u8, f: u16, g: u32, h: u64) -> Int {
 
 fn main() -> Int = signed(-1, 5, -3, 7) * 10 + unsigned(200, 0, 4000000000, 1)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 25
 E0795: 9, 20

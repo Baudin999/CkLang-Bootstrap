@@ -44,6 +44,10 @@ fn main() -> Int {
    if ((up == 3 && one == 3) && (two == 3 && three == 1)) && (four == 0 && five == 999) { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0790: 34, 21
 

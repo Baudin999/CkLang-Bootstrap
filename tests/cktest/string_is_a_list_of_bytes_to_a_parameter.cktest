@@ -17,6 +17,10 @@ fn main() -> Int {
    (kind(bytes) * 10) + kind(s)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 4
 E0795: 10, 5

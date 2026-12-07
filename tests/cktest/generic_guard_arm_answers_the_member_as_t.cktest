@@ -21,6 +21,10 @@ fn next<T>(t: T)
 
 fn main() -> Int = next(21::<i32>)::<Int> + next(0)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 15, 20
 

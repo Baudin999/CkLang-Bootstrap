@@ -24,6 +24,10 @@ fn main() -> Int {
    if (a == 1) && ((e == 2) && ((n == 3) && ((s == 4) && (other == 5)))) { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A Char is an open type, so a match over it ends with `_`, and its arms are char literals. Each literal takes the arm
 // of its scalar value; 'z' is none of them and takes the `_`. main answers 42.

@@ -87,6 +87,10 @@ fn main() -> Int {
     Life::live_count(grid)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Cell (0, 8) is slot 8 * 8 + 0 = 64, and a List<Bool, 64> has the slots 0 to 63, so the write raises.
 check clean

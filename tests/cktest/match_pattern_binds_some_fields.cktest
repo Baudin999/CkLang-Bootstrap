@@ -21,6 +21,10 @@ fn width(s: Shape) -> Int =
 
 fn main() -> Int = width(Rect { w: 7, h: 3 }) + width(Circle { r: 1 })
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 22
 E0795: 15, 20

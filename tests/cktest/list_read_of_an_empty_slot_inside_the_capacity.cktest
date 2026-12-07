@@ -18,6 +18,10 @@ fn main() -> Int {
   sum + match xs[2] { | Some(v) => v | None => 100 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 18
 E0795: 11, 3

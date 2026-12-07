@@ -37,6 +37,10 @@ fn main() -> Int {
    base + (match word[0] { | Some(b) => b::<Int> | None => 0 } - 104)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 28, 31
 E0795: 29, 20

@@ -24,6 +24,10 @@ fn main() -> Int {
    if (a == b) && ((a < 'b') && (p.first != p.second)) { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A Char is a value wherever a value goes: a `let`, a parameter and a result (`next`), an instance's `T` (`id` at
 // Char), a record's fields, a data variant's payload and a list's elements. `b` is `a` through both calls, so it

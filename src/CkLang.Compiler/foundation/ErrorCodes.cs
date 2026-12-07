@@ -94,6 +94,12 @@ public static class ErrorCodes
     /// </summary>
     public const string HoldsItself = "E0798";
 
+    /// <summary>tests/cktest/a_test_that_takes_a_parameter_refuses.cktest: a `test fn` with a parameter or a type parameter, or whose result is not `Unit`.</summary>
+    public const string TestSignature = "E0861";
+
+    /// <summary>tests/cktest/a_call_of_a_test_refuses.cktest: a call of a `test fn`, or its name passed as a function; no call reaches a test.</summary>
+    public const string TestCalled = "E0862";
+
     /// <summary>tests/cktest/main_returning_no_int_refuses.cktest: a `main` whose result type is not `Int`, the exit code it returns.</summary>
     public const string EntryNotInt = "E0799";
 

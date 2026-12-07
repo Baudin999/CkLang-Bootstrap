@@ -33,6 +33,10 @@ fn main() -> Int {
   a + tally(bs)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 16, 16
 E0795: 25, 16

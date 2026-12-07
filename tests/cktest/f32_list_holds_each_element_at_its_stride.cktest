@@ -24,11 +24,15 @@ fn main() -> Int {
    if total(xs) == 6.1 { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // An f32 is an element like any other: the literal writes three, `mut xs[1] with` writes the second again, twice 2.25,
 // and `for` reads each filled one back. 0.1 is the binary32 13421773 * 2^-27. 1.5 + 4.5 is 6, exact, and 6 plus that
-// 0.1 is 805306368 * 2^-27 + 13421773 * 2^-27 = 818728141 * 2^-27, which needs 30 bits; rounded to 24 it is 12792627 *
-// 2^-21, the binary32 nearest 6.1 too. main answers 42.
+// 0.1 is 805306368 * 2^-27 + 13421773 * 2^-27 = 818728141 * 2^-27, which needs 30 bits; rounded to 24 it is
+// 12792627 * 2^-21, the binary32 nearest 6.1 too. main answers 42.
 check clean
 returns: 42
 // The frame at main's return, read from the running binary. A list holds its occupancy bits first, one per slot in the

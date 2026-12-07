@@ -27,6 +27,10 @@ fn main() -> Int {
    ((wide + half) + (sums + word)) + 42
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 19, 35
 E0795: 20, 4

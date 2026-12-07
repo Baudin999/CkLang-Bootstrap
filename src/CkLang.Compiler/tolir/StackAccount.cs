@@ -7,8 +7,8 @@ using System.Numerics;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// Counts the stack a program needs, once its frames are laid out: from the entry, the chain of calls that takes the
-/// most bytes on the stack together, with what the entry takes and the most a raise takes past it. The calls allow a
+/// Counts the stack each run of a program needs, once its frames are laid out: from its root, the chain of calls that
+/// takes the most bytes on the stack together, with what the root's entry takes and the most a raise takes past it. The calls allow a
 /// chain whose every function holds no more frames than its own `rec&lt;N&gt;` allows in one run of its recursion.
 /// <para>
 /// A recursion counts its levels, one count for each function of its cycle across its instances. The functions that
@@ -28,7 +28,7 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public sealed class StackAccount
 {
-    private const string Help = "The program commits its whole stack before main runs: every frame its deepest call chain can stack. A smaller N of `rec<N>` stacks fewer frames.";
+    private const string Help = "A run commits its whole stack before its root runs: every frame its deepest call chain can stack. A smaller N of `rec<N>` stacks fewer frames.";
 
     private readonly IReadOnlyList<MirFunction> _functions;
     private readonly IReadOnlyList<IrFunction> _lowered;
@@ -44,18 +44,26 @@ public sealed class StackAccount
     }
 
     /// <summary>
-    /// The stack of <paramref name="program"/>, whose function i lowered to <paramref name="functions"/>[i]; a stack
-    /// the target cannot reserve is refused into <paramref name="sink"/>.
+    /// The stack of each run of <paramref name="program"/>, whose function i lowered to <paramref name="functions"/>[i],
+    /// one per root, whose entry is the one of <paramref name="entries"/> at its place; a stack the target cannot reserve
+    /// is refused into <paramref name="sink"/>.
     /// </summary>
-    public static IrStack Of(MirProgram program, IReadOnlyList<IrFunction> functions, ErrorSink sink)
+    public static IReadOnlyList<IrStack> Of(MirProgram program, IReadOnlyList<IrFunction> functions, IReadOnlyList<IrFunction> entries, ErrorSink sink)
     {
         var account = new StackAccount(program.Functions, functions);
-        var deepest = account.From(program.Entry.Index).Deepest;
-        var total = IrTarget.EntryBytes + deepest.Bytes + IrTarget.RaiseBytes;
+        return [.. program.Roots.Select((root, index) => account.Of(root, entries[index], sink))];
+    }
+
+    /// <summary>The stack of the run that starts at <paramref name="root"/>, whose entry is <paramref name="entry"/>.</summary>
+    private IrStack Of(MirFunctionId root, IrFunction entry, ErrorSink sink)
+    {
+        var functions = _lowered;
+        var deepest = From(root.Index).Deepest;
+        var total = entry.Frame.StackBytes + deepest.Bytes + IrTarget.RaiseBytes;
         if (total > IrTarget.MostStackBytes)
         {
             var most = deepest.Order.MaxBy(index => deepest.Frames[index] * functions[index].Frame.StackBytes);
-            var function = program.Functions[most];
+            var function = _functions[most];
             throw sink.Refuse(function.Source, string.Create(CultureInfo.InvariantCulture,
                     $"the stack needs {total} bytes, past the {IrTarget.MostStackBytes} bytes of the x86-64 Linux user address space, so no machine can reserve it: `{function.Name.Label}` takes {deepest.Frames[most]} frames of {functions[most].Frame.StackBytes} bytes on its deepest call chain"),
                 Help, ErrorCodes.StackPastTheTarget);

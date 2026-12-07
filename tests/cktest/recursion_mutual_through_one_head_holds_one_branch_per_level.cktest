@@ -15,6 +15,10 @@ fn rec<4> b(n: Int) -> Int = 2 + f(n)
 
 fn main() -> Int = f(4)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 82
 E0795: 5, 30
@@ -32,21 +36,23 @@ E0795: 7, 30
 // f names nine words: n, the counts of f's, a's and b's levels, which arrive after its parameter, the next count of a's
 // and `n - 1` for the call of a, the next count of b's and `n - 1` for the call of b, and the `if`'s answer, which each
 // call writes. Six live in the six registers and three in its frame, 24 bytes. a names seven: n, the three counts, the
-// next count of f's, f's answer and the sum, one in its frame, 8 bytes; b is the same. main names f's answer. On the
-// stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves,
-// one per word slot up to the six it has: main 0 + 8 + 8, f 24 + 8 + 6 * 8, a and b 8 + 8 + 6 * 8.
+// next count of f's, f's answer and the sum, one in its frame, 8 bytes; b is the same. main names f's answer, and
+// `runs`, the test, the Int main answers. On the stack a function takes its frame, the 8-byte return address its call
+// pushes and 8 bytes for each register it saves, one per word slot up to the six it has: runs and main 0 + 8 + 8, f
+// 24 + 8 + 6 * 8, a and b 8 + 8 + 6 * 8.
 //
 // The deepest chain takes f's four levels, each through the heavier path; a and b weigh the same, so the first, a:
-// 8 + 16 + 4 * 80 + 4 * 64 + 23 is 623, with the entry's 8 and a raise's 23. Counting four frames of each of f, a and b,
-// as if both paths stacked together, would take 879 bytes, a stack no run can use.
+// 8 + 16 + 16 + 4 * 80 + 4 * 64 + 23 is 639, with the entry's 8 and a raise's 23. Counting four frames of each of f, a
+// and b, as if both paths stacked together, would take 895 bytes, a stack no run can use.
 //
 // The run takes that deepest chain, four frames of f and two each of a and b, and raises in the last frame of b: its
-// %rsp lies 8 + 16 + 4 * 80 + 4 * 64, 600 bytes below the top of the stack, which is aligned to 16. The raise rounds
-// %rsp down to 16, 608 bytes below the top, and its call into the crt pushes 8 bytes below that: the run touches 616.
+// %rsp lies 8 + 16 + 16 + 4 * 80 + 4 * 64, 616 bytes below the top of the stack, which is aligned to 16. The raise
+// rounds %rsp down to 16, 624 bytes below the top, and its call into the crt pushes 8 bytes below that: the run
+// touches 632.
 check clean
 memory fn f      size 24  align 8   f_n Int in register, temporaries @0 (24)
 memory fn a      size 8  align 8   a_n Int in register, temporaries @0 (8)
-memory stack     623 B   entry 8, fn main 16, fn f 80 x 4, fn a 64 x 4, raise 23
-binary stack     623 B   ck_stack_bytes, absolute
+memory stack     639 B   entry 8, fn runs 16, fn main 16, fn f 80 x 4, fn a 64 x 4, raise 23
+binary stack     639 B   ck_stack_bytes, absolute
 crashes: 101
-touches: 616 B
+touches: 632 B

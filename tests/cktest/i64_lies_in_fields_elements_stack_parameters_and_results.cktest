@@ -27,6 +27,10 @@ fn main() -> Int {
    (hit(s.value == -9223372036854775808, 1) + hit(at(xs, 0) == 9223372036854775807, 2)) + (hit(at(xs, 1) == -1, 4) + hit(at(xs, 2) == -9223372036854775808, 8))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 20, 4
 E0795: 20, 5

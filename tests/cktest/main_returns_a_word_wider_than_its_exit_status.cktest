@@ -18,6 +18,10 @@ fn hide(v: Int) -> Int {
 
 fn main() -> Int = hide(300)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // main returns 300, every bit of its Int, as the inspector reads it from %rax where `_start` takes it. The kernel
 // keeps only the low 8 bits for the exit status, so the program exits 44, and the line holds that too: a status alone

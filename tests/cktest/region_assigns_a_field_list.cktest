@@ -19,6 +19,10 @@ fn main() -> Int {
    (p.age * 10) + p.height
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 4
 E0795: 12, 5

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "assert_needs_assert_in_the_row";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = withdraw(10, 5)
+
+// Only code with `Assert` in its row may assert: `withdraw` names none, so its call of `Assert::that` is refused.
+fn withdraw(balance: Int, amount: Int) -> Int {
+  let enough: Unit = Assert::that(amount <= balance);
+  balance - amount
+}
+
+# refusals
+E0413: 7, 22

@@ -23,6 +23,10 @@ fn main() -> Int {
    if half == 0.5 { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 9, 35
 

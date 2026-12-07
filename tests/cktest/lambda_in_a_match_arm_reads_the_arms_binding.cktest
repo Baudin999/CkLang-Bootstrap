@@ -17,6 +17,10 @@ fn main() -> Int {
    (pick(o) + pick(None)) + inner
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 5, 57
 E0795: 9, 55

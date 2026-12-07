@@ -25,6 +25,10 @@ fn main() -> Int {
    (flags + (10 * score(big_circle))) + (100 * (score(small_circle) + score(square)))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 17, 21
 E0795: 17, 22

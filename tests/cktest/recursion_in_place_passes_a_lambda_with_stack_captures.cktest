@@ -20,6 +20,10 @@ fn main() -> Int {
    go(m => m + (((a + b) + (c + d)) + ((e + g) + h)), 3, 0)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 91
 E0795: 3, 98
@@ -44,13 +48,14 @@ E0795: 3, 98
 // The lambda names m, and as temporaries the five captures the registers carry and its seven sums, thirteen words: m
 // and five temporaries live in the registers, and seven temporaries lie in its frame; g and h lie in go's outgoing
 // area. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
-// register it saves, one per word slot up to the six it has: main 40 + 8 + 6 * 8, go 48 + 8 + 6 * 8, the lambda
-// 56 + 8 + 6 * 8. 8 + 96 + 104 + 112 + 23 is 343, with the entry's 8 and a raise's 23. The run takes that chain and
-// raises nothing, and writes the lowest word of the lambda's frame: 343 - 23 is 320.
+// register it saves, one per word slot up to the six it has: the test `runs` 0 + 8 + 1 * 8, for the Int main answers,
+// main 40 + 8 + 6 * 8, go 48 + 8 + 6 * 8, the lambda 56 + 8 + 6 * 8. 8 + 16 + 96 + 104 + 112 + 23 is 359, with the
+// entry's 8 and a raise's 23. The run takes that chain and raises nothing, and writes the lowest word of the lambda's
+// frame: 359 - 23 is 336.
 check clean
 memory fn main   size 40  align 8   outgoing @0 (24), main_a Int in register, main_b Int in register, main_c Int in register, main_d Int in register, main_e Int in register, main_g Int in register, main_h Int @24, temporaries @32 (8)
 memory fn go<main.lambda1>  size 48  align 8   outgoing @0 (16), go<main.lambda1>_n Int in register, go<main.lambda1>_acc Int in register, temporaries @16 (32), incoming @0, incoming @8, incoming @16
 memory fn main.lambda1  size 56  align 8   main.lambda1_m Int in register, temporaries @0 (56), incoming @0, incoming @8
-memory stack     343 B   entry 8, fn main 96, fn go<main.lambda1> 104, fn main.lambda1 112, raise 23
+memory stack     359 B   entry 8, fn runs 16, fn main 96, fn go<main.lambda1> 104, fn main.lambda1 112, raise 23
 returns: 21
-touches: 320 B
+touches: 336 B

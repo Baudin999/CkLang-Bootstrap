@@ -9,6 +9,29 @@ runs. A parked test moves here, ported to the format below, when the compiler
 passes it. A test of what the compiler delivers is never parked to turn the
 gate green: the compiler or the test gets fixed.
 
+## The run of a test
+
+A `test fn` is a root, as `main` is: the start of a run of its own, with its own bounded stack, which `ckc test` builds
+and runs as `ckc run` builds and runs main's. It takes nothing and answers `Unit`, and it has `Assert` in its row
+without writing it. The check, the proofs and the lowering start at every root at once, so a function several roots
+reach is proven once, and a claim of a root is judged at the root, which no call reaches. A binary starts at one root
+and holds only what it reaches, so the program `main` starts holds no test. A test whose program runs holds one
+`test fn`, which calls main and takes its word:
+
+```
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+```
+
+Every line that speaks of the run speaks of that run: `returns:` is what main returned to the test, and `crashes:`,
+`frame`, `touches`, `stderr`, `binary` and `memory` hold of it. The test's frame sits under main on the stack, so the
+`stack` line counts it: it names one word, `returned`, so it takes 0 + 8 + 8, its return address and the register it
+saves, as `entry 8, fn runs 16, fn main …`. The entry is the function the crt's `_start` calls, which calls the root and
+answers the run's exit status; a test's entry names no word, and takes the 8 bytes of its return address, while main's
+takes the Int main returns into a register it saves, 0 + 8 + 8. A test that only checks, pinning refusals, warnings, HIR
+or flow and running nothing, holds no `test fn`, and its lines speak of the program main starts.
+
 ## Format
 
 A line that is exactly one of these headers starts a section. A section runs to
@@ -30,7 +53,7 @@ the next header. Text before the first header is ignored.
   width. Its line and column are where the source writes the claim: for `E0795` where the operation starts, at its first
   operand; for `E0790` where the rounding's leaf starts; the divisor or the amount for the other two. A claim of a value
   its function computes from its parameters alone is what the function requires of its callers, unless the function is
-  the entry, lies on a call cycle or no call reaches it: each call proves it with the values it passes, or, when those
+  a root, lies on a call cycle or no call reaches it: each call proves it with the values it passes, or, when those
   come from its own function's parameters, passes it on to that function's callers. The warning then lands at the call
   that does neither, where the call starts, naming the claim and its function, and never at the claim. A claim inside
   `T::checked`, `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the
@@ -58,8 +81,8 @@ the next header. Text before the first header is ignored.
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
 | `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:81:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |
 | `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
-| `returns: <n>` | the built program, run under the inspector, returns from main, and the Int main returns holds `<n>` in all 64 bits, as `returns: 78498`; the program then exits with the status the crt gives it: see below |
-| `crashes: <status>` | the built program, run under the inspector, never returns from main and exits `<status>`, one of two: a raise is `crashes: 101`, and a program the machine cannot give its stack is `crashes: 102` |
+| `returns: <n>` | the test's run, under the inspector, reaches main's return to the test, and the Int main returns holds `<n>` in all 64 bits, as `returns: 78498`; the test then returns, and the run exits 0: see below |
+| `crashes: <status>` | the test's run, under the inspector, crashes, in main or in the test after main returns, and exits `<status>`, one of two: a raise or a failed assert is `crashes: 101`, and a run the machine cannot give its stack is `crashes: 102` |
 | `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
 | `frame fn <label> at entry: <local>` | when the first call of the function enters, in the real built binary run under the inspector, with its frame entered and every parameter in its slot, the frame holds the local as `<local>` says: see below |
 | `frame fn <label> at return: <local>` | the same, when the first call of the function that returns begins to return, while its frame still holds every slot; when calls of it nest, that is the innermost |
@@ -118,35 +141,36 @@ stacks frames nests them. The program runs twice, under two paints of its stack,
 read apart holds the paint, a byte the program never wrote, which fails the line: a padding byte, or a slot no write
 reached, holds no value. A local in a register is not read: a `frame` line names only a local the frame holds.
 
-Two lines say how a program ends, and a test whose program runs holds exactly one of them. main returns an `Int`,
-the program's exit code, and the checker refuses any other result type with E0799. A `returns:` line is the machine's
-account of that Int: the test runner runs the binary a user runs, unchanged, under Linux's ptrace, and reads the word
-main returned from %rax at the crt's `ck_exit`, the instruction after `_start`'s call into `ck_entry`, before any
-instruction reads it, as `src/CkLang.CLI/StackInspector.cs` says. Its author derives the value from the program and
-the language's rules, never from what the compiler or the binary prints. The line reads all 64 bits, so a main that
-returns 300 fails `returns: 44`. A value no Int holds, as a u64 past 2^63 - 1, is checked inside the program, which
-returns what its check answers. The exit status is a separate fact the line also holds: the crt hands the Int to
-exit_group, and the kernel keeps its low 8 bits, so a main that returns 78498 exits 162 and one that returns -1 exits
-255. A `crashes:` line says the program never returns from main: a raise exits 101 from the program's raise stub, and a
-program the machine cannot give its stack exits 102 from `_start`, before main runs. Those are the only two ways the
-language ends a program early, so a `crashes:` line names no other status: a fatal signal is the compiler's defect or
-the machine failing under the program, and no test states one. The program runs twice, under two paints of its stack,
-and a bit of main's result that the two runs read apart came from the paint, which fails the line.
+Two lines say how the run of a test ends, and a test whose program runs holds exactly one of them. main returns an
+`Int`, and the checker refuses any other result type with E0799. A `returns:` line is the machine's account of the Int
+main returns to the test: the test runner runs the binary a user runs, unchanged, under Linux's ptrace, and reads the
+word main returned from %rax at main's first return, where the word is whole in %rax and main's frame still holds every
+slot, before any instruction reads it, as `src/CkLang.CLI/StackInspector.cs` says. The test calls main once. Its author
+derives the value from the program and the language's rules, never from what the compiler or the binary prints. The line
+reads all 64 bits, so a main that returns 300 fails `returns: 44`. A value no Int holds, as a u64 past 2^63 - 1, is
+checked inside the program, which returns what its check answers. The test then returns, and its run exits 0: the line
+holds that too. A `crashes:` line says the run crashes, in main or in the test after main returns: a raise exits 101
+from the program's raise stub, a failed `Assert::that` writes on stderr its file, line and column and the call as the
+source writes it, `Main.ck:7:22: Assert::that(amount <= balance) failed`, and exits 101 from the raise stub, which
+nothing traps, and a run the machine cannot give its stack exits 102 from `_start`, before the test runs. Those are the
+only ways the language ends a run early, so a `crashes:` line names no other status: a fatal signal is the compiler's
+defect or the machine failing under the program, and no test states one. The program runs twice, under two paints of its
+stack, and a bit of main's result that the two runs read apart came from the paint, which fails the line.
 
 Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
 the deepest call chain can take, a raise's included. A `binary stack` line is what the built binary asks the crt to map
 and commit, read from its own symbol table. A `touches:` line is the machine's: the test runner runs the binary a user
 runs, unchanged, under Linux's ptrace, and `src/CkLang.CLI/StackInspector.cs` says how it measures and why the measure
-is exact to the byte. Its author derives it from the chain the run takes: each frame on it, the return address its call
-pushes, the registers it saves, and how far down its frame the run writes. A run that raises nothing touches none of the
-raise's 23 bytes, so it touches at most the `stack` line's bytes less 23, all of them when it takes the deepest chain
-and writes the lowest word of the last frame. A raise touches its %rsp rounded down to 16, and the 8 bytes its call into
-the crt pushes below that. The program runs twice, under two paints of its stack, and both runs must answer the same.
-Whatever its lines say, every test whose program runs holds the language's promise: the run touches no more of its stack
-than the binary reserves, else the test fails.
+is exact to the byte. Its author derives it from the chain the run takes, from the test down: each frame on it, the
+return address its call pushes, the registers it saves, and how far down its frame the run writes. A run that raises
+nothing touches none of the raise's 23 bytes, so it touches at most the `stack` line's bytes less 23, all of them when
+it takes the deepest chain and writes the lowest word of the last frame. A raise touches its %rsp rounded down to 16,
+and the 8 bytes its call into the crt pushes below that, and so does a failed assert. The program runs twice, under two
+paints of its stack, and both runs must answer the same. Whatever its lines say, every test whose program runs holds the
+language's promise: the run touches no more of its stack than the binary reserves, else the test fails.
 
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
-impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside the entry's module is labelled
+impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside main's module is labelled
 under its module, as the source writes the path to it: `fn Util::double`. An instance follows its declaration with what
 makes it that instance, in angle brackets: the concrete type of each type parameter or the number of each value
 parameter, then the function passed for each parameter of type `Fn`, each labelled the same way, as `fn keep<Point>`,

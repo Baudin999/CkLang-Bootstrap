@@ -17,6 +17,10 @@ fn main() -> Int {
    (rows.pos() * 10) + sum
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Writing inside `rows[2]` writes slot 2 of `rows`, so the write fills slot 2 of `rows` and slot 1 of `rows[2]`. The
 // loop visits the filled slots of `rows`, 0 and 2, and passes over slot 1 between them: slot 0's first empty slot is

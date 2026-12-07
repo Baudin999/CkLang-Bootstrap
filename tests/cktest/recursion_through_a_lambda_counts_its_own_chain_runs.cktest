@@ -13,6 +13,10 @@ fn rec<4> ping(n: Int) -> Int = if n == 0 { 0 } else { pong(m => ping(m - 1), n)
 
 fn main() -> Int = ping(2)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 5, 56
 E0795: 5, 71
@@ -24,11 +28,11 @@ E0795: 5, 71
 // ping 3, which answers 0. Two frames of pong are live at once, what rec<2> allows, and three of ping, within its four.
 // Each ping adds 1 on the way back: it answers 2.
 //
-// The frames and the stack are that test's: main 16, ping 56, pong 48 and the lambda 56, 423 bytes. The run takes the
-// deepest chain: main, three frames of ping, two of pong and two of the lambda, and raises nothing. The last ping saves
-// its six registers, so it writes the lowest word of its frame: 8 + 16 + 3 * 56 + 2 * 48 + 2 * 56 is 400, the stack's
-// 423 less a raise's 23.
+// The frames and the stack are that test's: the test 16, main 16, ping 56, pong 48 and the lambda 56, 439 bytes. The
+// run takes the deepest chain: the test, main, three frames of ping, two of pong and two of the lambda, and raises
+// nothing. The last ping saves its six registers, so it writes the lowest word of its frame:
+// 8 + 16 + 16 + 3 * 56 + 2 * 48 + 2 * 56 is 416, the stack's 439 less a raise's 23.
 check clean
-memory stack     423 B   entry 8, fn main 16, fn ping 56 x 3, fn pong<ping.lambda1> 48 x 2, fn ping.lambda1 56 x 2, raise 23
+memory stack     439 B   entry 8, fn runs 16, fn main 16, fn ping 56 x 3, fn pong<ping.lambda1> 48 x 2, fn ping.lambda1 56 x 2, raise 23
 returns: 2
-touches: 400 B
+touches: 416 B

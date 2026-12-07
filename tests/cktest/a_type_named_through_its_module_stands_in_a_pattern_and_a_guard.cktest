@@ -20,6 +20,10 @@ fn same<T>(x: T) where T is Units::Age -> T = x
 
 fn main() -> Int = value(same(42::<Units::Age>))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A type named through its module stands in a binding pattern, `v: Units::Age`, and in the guard of a `where`,
 // `T is Units::Age`, and means the type `Age` the module `Units` declares.

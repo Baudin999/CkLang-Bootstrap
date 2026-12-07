@@ -81,6 +81,10 @@ fn main() -> Int {
     }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The sorted list is 3, 7, 7, 13, 19, 25, 42, 54, 61, 88. Searching 55: low 0 and high 9, the middle 4 holds 19, below 55,
 // so low is 5; the middle 7 holds 54, below 55, so low is 8; the middle 8 holds 61, above 55, so high is 7. Low is past

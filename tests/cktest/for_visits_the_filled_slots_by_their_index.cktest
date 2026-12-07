@@ -25,6 +25,10 @@ fn main() -> Int {
    ((doubled.pos() * 1000000) + (visits * 100000)) + indexes
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 48
 E0795: 16, 24

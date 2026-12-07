@@ -17,6 +17,10 @@ fn half(a: u8, b: u8) -> u8 = if a < 128 && b < 128 { (a::<Int> + b::<Int>)::<u8
 
 fn main() -> Int = ((small(-128))::<Int> + (small(127))::<Int>) + ((small(300))::<Int> + (half(100, 27))::<Int>)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // -128 and 127 narrow, 300 takes the else, and 100 + 27 is 127: -128 + 127 + 0 + 127 is 126. Neither narrowing
 // carries a check: the proofs show each fits, so neither warns, and nothing is checked at run time.

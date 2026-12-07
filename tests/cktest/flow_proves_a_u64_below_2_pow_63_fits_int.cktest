@@ -14,6 +14,10 @@ fn signed(v: u64) -> Int = if v < 0x8000_0000_0000_0000 { v::<Int> } else { -1 }
 
 fn main() -> Int = signed(0x8000_0000_0000_0000)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 flow signed 6:59 v fits 0 to 9223372036854775807  proven: the value lies in 0 to 9223372036854775807 by v holds 0 to 18446744073709551615 by its type; the test v < 0x8000_0000_0000_0000 at 6:31

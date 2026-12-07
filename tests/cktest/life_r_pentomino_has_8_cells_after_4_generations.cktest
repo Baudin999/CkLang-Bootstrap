@@ -94,6 +94,10 @@ fn main() -> Int {
     Life::live_count(grid)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The R-pentomino, (4, 3), (5, 3), (3, 4), (4, 4) and (4, 5), lives on an 8 by 8 world with a dead edge. Counting the
 // neighbours of each cell and applying the rules, it has 6, 7 and 9 live cells after one, two and three generations

@@ -44,6 +44,10 @@ fn compare(start: u32) -> Int {
    if values == 5 { branches } else { values }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 19, 18
 E0795: 22, 17

@@ -18,6 +18,10 @@ fn main() -> Int {
    sum(p) + sum(Packet::Empty)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 44
 E0795: 7, 45

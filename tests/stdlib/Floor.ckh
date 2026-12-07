@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves,
-// `f32`, `f64`, `Bool`, `usize`, and the leaf functions the impls in Prelude.ck call, each
+// `f32`, `f64`, `Bool`, `usize`, and the leaf functions the impls in Prelude.ck and Crash.ck call, each
 // from tests/stdlib_parked/Floor.ckh with its `where` before the result, as the grammar
-// reads it, but the shifts, whose amount is any integer type, the floats, over f32 and f64, and `Unit`.
+// reads it, but the shifts, whose amount is any integer type, the floats, over f32 and f64, `Unit` and `assert`.
 
 mod Floor
 
@@ -108,6 +108,11 @@ fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N i
 fn slots<T, n: Size>(c: List<T, n>) -> Int
 fn first_empty<T, n: Size>(c: List<T, n>) -> Int
 fn cleared<T, n: Size>(c: List<T, n>) -> List<T, n>
+
+// ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
+// fails logs and crashes the program, which nothing traps; one that holds does
+// nothing. ──
+fn assert<B>(condition: B) where B is Bool -> Unit
 
 // ── `Unit` — the leaf of no bits, which the old stdlib named and never declared.
 // Its one value is what a block that ends without a value answers, as the body

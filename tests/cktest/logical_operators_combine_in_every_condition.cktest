@@ -37,6 +37,10 @@ fn main() -> Int {
    n - 1300
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 28, 18
 E0795: 30, 4

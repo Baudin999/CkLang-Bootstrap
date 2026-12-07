@@ -8,17 +8,20 @@
 # (scripts/check-owners.sh),
 # checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, holds every compiler test to its
-# expectations, and builds every program of tests/corpus and tests/examples and
-# holds its HIR to the invariants. A compiler test is a `.cktest` file anywhere
+# expectations, runs every `test fn` of every program of tests/corpus, runs
+# each of them with `ckc run` and holds its exit status to the Int its main
+# pins, and builds every program of tests/corpus and tests/examples and holds its HIR to
+# the invariants. A compiler test is a `.cktest` file anywhere
 # under tests/cktest, in the format tests/cktest/README.md defines. Every one of
 # them must pass, and every program must build: a test or a program the
 # compiler does not deliver yet waits in tests/cktest_parked,
 # tests/corpus_parked or tests/examples_parked, which the gate does not run.
 # Any failure exits 1 and names what failed.
 #
-# The compiler tests run in one throwaway container of scripts/cktest.Dockerfile,
-# so the test programs' memory, linking and execution stay off the host. Without
-# docker or the image the gate refuses: the compiler tests never run on the host.
+# The compiler tests and the corpus's tests and runs go in one throwaway
+# container of scripts/cktest.Dockerfile, so the test programs' memory, linking and execution
+# stay off the host. Without docker or the image the gate refuses: no test runs
+# on the host.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -66,14 +69,17 @@ for file in "$STDLIB"/*; do
     run "$CKC" roundtrip "$file" --stdlib "$STDLIB" || fail "stdlib: $(basename "$file") does not round-trip"
 done
 
-echo "== compiler tests"
+echo "== tests"
 # `ckc test` reads every compiler test in memory and holds it to its
-# expectations in one process, against a stdlib it parses once. It runs in one
-# container: no network, a read-only root and read-only mounts, its scratch in
-# a tmpfs that may execute the binaries it links. dockerd starts the container,
-# so taskset does not reach it; --cpuset-cpus keeps it on the gate's CPUs. The
-# container marks its start and ckc's exit on /proc/uptime, the clock it shares
-# with the host, so start, tests and teardown are timed apart.
+# expectations, and runs each `test fn` of every corpus program as a run of its
+# own, in one process, against a stdlib it parses once. Then `ckc run` runs each
+# corpus program from main, and its exit status is marked by the program's name.
+# It runs in one container: no network, a read-only root and read-only mounts,
+# its scratch in a tmpfs that may execute the binaries it links. dockerd starts
+# the container, so taskset does not reach it; --cpuset-cpus keeps it on the
+# gate's CPUs. The container marks its start, ckc test's exit and the last run's
+# on /proc/uptime, the clock it shares with the host, so start, tests, runs and
+# teardown are timed apart.
 uptime_now() { cut -d' ' -f1 /proc/uptime; }
 cpus() { tr , '\n' <<<"$1" | awk -F- '{ for (c = $1; c <= ($2 == "" ? $1 : $2); c++) print c }' | sort -n | paste -sd,; }
 ms() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%d", (b - a) * 1000 }'; }
@@ -85,30 +91,63 @@ out="$(docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
     -e DOTNET_EnableDiagnostics=0 \
     -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" "$IMAGE" \
     sh -c 'echo "@@ $(cut -d" " -f1 /proc/uptime) $(grep Cpus_allowed_list /proc/self/status | cut -f2)"
-        dotnet /ckc/ckc.dll test /tests/cktest --stdlib /tests/stdlib 2>&1
+        dotnet /ckc/ckc.dll test /tests/cktest /tests/corpus/*/ --stdlib /tests/stdlib 2>&1
         status=$?
+        echo "@@ $(cut -d" " -f1 /proc/uptime)"
+        for dir in /tests/corpus/*/; do
+            dotnet /ckc/ckc.dll run "$dir" --stdlib /tests/stdlib >/dev/null 2>&1
+            echo "@run $(basename "$dir") $?"
+        done
         echo "@@ $(cut -d" " -f1 /proc/uptime)"
         exit $status')" || status=$?
 ended="$(uptime_now)"
 # Every failure prints, each with its detail.
-grep -vE '^(@@ |ok    )' <<<"$out" || true
+grep -vE '^(@@ |@run |ok    )' <<<"$out" || true
 read -r -a marks <<<"$(grep '^@@ ' <<<"$out" | cut -d' ' -f2- | paste -sd' ')"
-if [[ "${#marks[@]}" -ne 3 ]]; then
-    fail "compiler tests: the container did not run ckc test, status $status"
+if [[ "${#marks[@]}" -ne 4 ]]; then
+    fail "tests: the container did not run ckc test, status $status"
 else
-    echo "compiler tests: CPUs ${marks[1]}, container start $(ms "$started" "${marks[0]}") ms," \
-        "tests $(ms "${marks[0]}" "${marks[2]}") ms, teardown $(ms "${marks[2]}" "$ended") ms"
+    echo "tests: CPUs ${marks[1]}, container start $(ms "$started" "${marks[0]}") ms," \
+        "tests $(ms "${marks[0]}" "${marks[2]}") ms, runs $(ms "${marks[2]}" "${marks[3]}") ms," \
+        "teardown $(ms "${marks[3]}" "$ended") ms"
     [[ "$(cpus "${marks[1]}")" == "$(cpus "$cpu_list")" ]] ||
-        fail "compiler tests: the container may run on CPUs ${marks[1]}, not $cpu_list"
-    # The summary reads N of N: every compiler test passed.
-    if summary="$(grep -E '^ckc test: [0-9]+ of [0-9]+ passed$' <<<"$out")"; then
-        read -r passed total <<<"$(awk '{ print $3, $5 }' <<<"$summary")"
-        [[ "$passed" == "$total" && "$status" -eq 0 ]] ||
-            fail "compiler tests: $passed of $total passed, status $status"
+        fail "tests: the container may run on CPUs ${marks[1]}, not $cpu_list"
+    # The summary reads N passed, 0 failed: every test passed.
+    if summary="$(grep -E '^tests: [0-9]+ passed, [0-9]+ failed$' <<<"$out")"; then
+        read -r passed failed <<<"$(awk '{ print $2, $4 }' <<<"$summary")"
+        [[ "$failed" == 0 && "$status" -eq 0 ]] ||
+            fail "tests: $passed passed, $failed failed, status $status"
     else
-        fail "compiler tests: ckc test stopped before its summary, status $status"
+        fail "tests: ckc test stopped before its summary, status $status"
     fi
 fi
+
+echo "== runs"
+# `ckc run` hands the Int main returns to exit_group, which keeps its low 8 bits
+# as the run's exit status. Each corpus program pins that Int in its Main.ck,
+# one line `// returns: <Int>` after the comment that derives it from the
+# language's rules, never from a run; the run above must exit with its low 8
+# bits.
+ran=0
+for dir in "$root"/tests/corpus/*/; do
+    name="$(basename "$dir")"
+    mapfile -t pins < <(grep -E '^// returns: -?[0-9]+$' "$dir/Main.ck" || true)
+    if [[ "${#pins[@]}" -ne 1 ]]; then
+        fail "runs: $name/Main.ck pins main's Int in ${#pins[@]} \`// returns:\` lines, not one"
+        continue
+    fi
+
+    pin="${pins[0]#// returns: }"
+    want=$((pin & 255))
+    got="$(grep "^@run $name " <<<"$out" | cut -d' ' -f3)"
+    if [[ "$got" != "$want" ]]; then
+        fail "runs: $name exits ${got:-nothing}, not $want, the low 8 bits of the $pin main returns"
+        continue
+    fi
+
+    ran=$((ran + 1))
+done
+echo "runs: $ran exited with the low 8 bits of main's Int"
 
 echo "== programs"
 # Every program of tests/corpus and tests/examples builds through the whole

@@ -63,6 +63,7 @@ public static class FloorLeaves
     private const string SlotsName = "slots";
     private const string FirstEmptyName = "first_empty";
     private const string ClearedName = "cleared";
+    private const string AssertName = "assert";
 
     private const int UnaryArity = 1;
     private const int BinaryArity = 2;
@@ -122,13 +123,16 @@ public static class FloorLeaves
     public static readonly FloorLeaf FloatCeil = new(FloatCeilName, UnaryArity, null, FloorOperation.FloatCeil);
     public static readonly FloorLeaf FloatRound = new(FloatRoundName, UnaryArity, null, FloorOperation.FloatRound);
 
+    // A Bool held as a condition, unfolded: a condition that fails crashes the program, which no fold answers.
+    public static readonly FloorLeaf Assert = new(AssertName, UnaryArity, null, FloorOperation.Assert);
+
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
         Add, Subtract, Multiply, Negate, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
         SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
-        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound,
+        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert,
     ];
 
     /// <summary>

@@ -24,6 +24,10 @@ fn widen<T>(t: T)
 
 fn main() -> Int = widen(20::<i32>) + widen(1)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 18, 20
 

@@ -18,6 +18,10 @@ fn hide(v: Int) -> Int {
 
 fn main() -> Int = hide(0 - 300)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // main returns -300, all 64 bits of it set as two's complement writes it. Its low 8 bits are 0xD4, so the program
 // exits 212.

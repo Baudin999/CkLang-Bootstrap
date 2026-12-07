@@ -9,8 +9,8 @@ namespace CkLang.CLI;
 /// The test runner's inspector of the stack. It runs a built binary, the very one a user runs, under Linux's ptrace,
 /// and measures the deepest stack the run touched: the bytes from the top of the stack the crt committed down to the
 /// lowest byte the run changed. It also pauses the run where a compiler test asks, at a function's entry or at its
-/// return, and reads the frame's bytes there, and it reads the word main returns, whole. Nothing in the binary changes,
-/// and a run outside a test pays nothing.
+/// return, and reads the frame's bytes there, and it reads the word a function returns, whole, as main's to its test.
+/// Nothing in the binary changes, and a run outside a test pays nothing.
 ///
 /// How. `/bin/sh` starts the binary: it waits for a line on its stdin, then execs the binary in its own process, so
 /// the inspector seizes that process before the program's first instruction. The seize may land while the spawn still
@@ -37,30 +37,28 @@ namespace CkLang.CLI;
 ///
 /// How it pauses. The binary's own table, <see cref="BinaryFrames"/>, names the address of each function's entry code
 /// point and of each return's. At the exec the inspector writes a breakpoint, the one byte of `int3`, at each address a
-/// pause asks for and at the crt's `ck_exit`, into the traced process's own copy of the code: the kernel copies the
-/// page for that process alone, and the file on disk stays as it is. When the program reaches one, the kernel stops it
-/// there; the inspector reads the frame's bytes from %rsp, or main's result from %rax, puts back the byte of every breakpoint no pause still waits for, the one it stopped at
-/// among them, and lets the program go on from that very instruction, as the binary holds it. Each pause reads the
-/// first time the program reaches its point: at entry, the first call of the function that enters; at return, the first
-/// call of it that returns, which is the innermost when calls of it nest. So no breakpoint is ever written twice and
-/// the program is never stepped one instruction at a time. A pause stops the program in the kernel and writes no byte
+/// pause asks for and at each return of the function whose word it reads, into the traced process's own copy of the
+/// code: the kernel copies the page for that process alone, and the file on disk stays as it is. When the program
+/// reaches one, the kernel stops it there; the inspector reads the frame's bytes from %rsp, or the function's result
+/// from %rax, puts back the byte of every breakpoint no pause still waits for, the one it stopped at among them, and
+/// lets the program go on from that very instruction, as the binary holds it. Each pause reads the first time the
+/// program reaches its point: at entry, the first call of the function that enters; at return, the first call of it
+/// that returns, which is the innermost when calls of it nest. So no breakpoint is ever written twice and the program
+/// is never stepped one instruction at a time. A pause stops the program in the kernel and writes no byte
 /// of its memory but the breakpoints, so the stack it measures and the values it reads are the run's own. Both runs
 /// pause alike, and a byte of a frame that holds another value in each holds the paint, a byte the program never wrote.
 ///
-/// How it reads main's result. `_start` calls `ck_entry`, which calls main and returns at once, so when the program
-/// reaches `ck_exit`, the instruction after that call, %rax holds the word main returned, every bit of it as main left
-/// it. No instruction has read or changed it since: the one at `ck_exit` hands it to exit_group, and the kernel keeps
-/// only its low 8 bits for the exit status. The inspector reads the 8 bytes of %rax there, before that instruction runs. A run that raises, or that the
-/// machine cannot give its stack, exits through the crt from elsewhere and never reaches `ck_exit`, so it returns
-/// nothing. Both runs read the word, and a byte of it that differs between them came from the paint.
+/// How it reads a function's result. A return's code point lies where the word the function returns is in %rax, every
+/// bit of it, and its frame is still whole: what follows gives the frame back and returns. The inspector reads the 8
+/// bytes of %rax at the first return of the function the run reaches, as it reads a pause at return: main's, when a
+/// test calls main once and takes its word. A run that raises in it, or that the machine cannot give its stack, never
+/// reaches that return, so the function returns nothing. Both runs read the word, and a byte of it that differs
+/// between them came from the paint.
 /// </summary>
 public static class StackInspector
 {
     /// <summary>The crt's label on the instruction in `_start` that calls `ck_entry`, on the committed stack.</summary>
     public const string EnterSymbol = "ck_enter";
-
-    /// <summary>The crt's label on the instruction in `_start` after its call into `ck_entry`, where %rax holds main's result.</summary>
-    public const string ExitSymbol = "ck_exit";
 
     private const string Shell = "/bin/sh";
     private const string StartOnALine = "read -r start && exec \"$0\"";
@@ -106,8 +104,8 @@ public static class StackInspector
     /// What one inspected program did: the status it exited with, 128 and the signal's number for a fatal signal as a
     /// shell spells it; what it wrote on stderr; the deepest stack it touched, null when it never reached `ck_enter`; the
     /// stack the binary reserves, its `ck_stack_bytes`; the binary's frame table; the frame each pause read, by its
-    /// pause, which holds none for a pause the run never reached; and the 8 bytes of the word main returned, null when
-    /// the run never returned from main.
+    /// pause, which holds none for a pause the run never reached; and the 8 bytes of the word the function whose result
+    /// the run reads returned the first time it returned, null when the run never returned from it.
     /// </summary>
     public sealed record Inspection(int Status, string Errors, long? Deepest, long Reserved, IReadOnlyList<BinaryFrames.Function> Frames,
         IReadOnlyDictionary<Pause, Reading> Paused, Reading? Returned);
@@ -123,11 +121,12 @@ public static class StackInspector
 
     /// <summary>
     /// Runs <paramref name="binary"/> twice under the inspector, with what it writes on stderr in a file of
-    /// <paramref name="scratch"/>, pausing at each of <paramref name="pauses"/> whose function the binary's table holds.
+    /// <paramref name="scratch"/>, pausing at each of <paramref name="pauses"/> whose function the binary's table holds,
+    /// and reading the word the function labelled <paramref name="returns"/> returns, when the table holds it.
     /// Throws an <see cref="IOException"/> that says why when the binary cannot be inspected or the two runs answer
     /// differently.
     /// </summary>
-    public static Inspection Inspect(string binary, string scratch, IReadOnlyList<Pause> pauses)
+    public static Inspection Inspect(string binary, string scratch, IReadOnlyList<Pause> pauses, string? returns)
     {
         if (Environment.ProcessId == 1)
         {
@@ -142,7 +141,6 @@ public static class StackInspector
         }
 
         var enter = elf.Find(EnterSymbol) ?? throw new IOException($"{binary} defines no {EnterSymbol}, the crt's label where _start calls ck_entry");
-        var exit = elf.Find(ExitSymbol) ?? throw new IOException($"{binary} defines no {ExitSymbol}, the crt's label where ck_entry has returned");
         var reserved = elf.Find(X86Names.StackBytesSymbol) ?? throw new IOException($"{binary} defines no {X86Names.StackBytesSymbol}");
         var errors = Path.Combine(scratch, ErrorsFile);
         var frames = BinaryFrames.Read(elf);
@@ -151,7 +149,9 @@ public static class StackInspector
             .. pauses.Select(pause => frames.FirstOrDefault(frame => frame.Label == pause.Function) is { } frame
                 ? new Stop(pause.At == Point.Entry ? [frame.Entry] : frame.Returns, (memory, registers) => Frame(memory, registers[Libc.Rsp], frame.Extent))
                 : null),
-            new Stop([(long)exit.Value], (_, registers) => BitConverter.GetBytes(registers[Libc.Rax])),
+            frames.FirstOrDefault(frame => frame.Label == returns) is { } returning
+                ? new Stop(returning.Returns, (_, registers) => BitConverter.GetBytes(registers[Libc.Rax]))
+                : null,
         ];
         var first = Traced(binary, (long)enter.Value, FirstPaint, errors, stops);
         var second = Traced(binary, (long)enter.Value, SecondPaint, errors, stops);

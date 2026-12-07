@@ -30,6 +30,10 @@ fn area_or_seven<T>(t: T)
 
 fn main() -> Int = area_or_seven(Circle { r: 2 }) + area_or_seven(Line { n: 9 })
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 49
 E0795: 12, 50
@@ -40,18 +44,18 @@ E0795: 24, 20
 // alone. Only the instance at Circle calls `area`, its impl's method at
 // Circle, so the deepest call chain runs through it. (3 * 2) * 2 + 7 = 19.
 check clean
-// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
-// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
-// them, and a raise at most 23 past them.
-// `main` holds the Circle and the Line it builds as temporaries, a word each, and names five words, the address of
-// each, the Int each call answers, and the sum: 16 + 8 + 5 * 8. `area_or_seven<Circle>` names three, `t`, the address
-// it passes on and the Int `area` answers: 0 + 8 + 3 * 8. `area_or_seven<Line>` names two, `t` and the 7 it answers.
-// `Area<Circle>::area` names three, `c`, `3 * c.r` and the product: 0 + 8 + 3 * 8. The chain is main,
-// `area_or_seven<Circle>` and `area`: 8 + 64 + 32 + 32 + 23 is 159. The run takes it and raises nothing, and `area`'s
-// last saved register is the lowest word it writes: 159 - 23 is 136.
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before them,
+// and a raise at most 23 past them. `runs`, the test, names one word, the Int `main` answers: 0 + 8 + 1 * 8. `main`
+// holds the Circle and the Line it builds as temporaries, a word each, and names five words, the address of each, the
+// Int each call answers, and the sum: 16 + 8 + 5 * 8. `area_or_seven<Circle>` names three, `t`, the address it passes
+// on and the Int `area` answers: 0 + 8 + 3 * 8. `area_or_seven<Line>` names two, `t` and the 7 it answers.
+// `Area<Circle>::area` names three, `c`, `3 * c.r` and the product: 0 + 8 + 3 * 8. The chain is the test, main,
+// `area_or_seven<Circle>` and `area`: 8 + 16 + 64 + 32 + 32 + 23 is 175. The run takes it and raises nothing, and
+// `area`'s last saved register is the lowest word it writes: 175 - 23 is 152.
 memory fn area_or_seven<Circle>  size 0  align 1   area_or_seven<Circle>_t address in register
 memory fn area_or_seven<Line>  size 0  align 1   area_or_seven<Line>_t address in register
 memory fn Area<Circle>::area  size 0  align 1   Area<Circle>::area_c address in register
-memory stack     159 B   entry 8, fn main 64, fn area_or_seven<Circle> 32, fn Area<Circle>::area 32, raise 23
+memory stack     175 B   entry 8, fn runs 16, fn main 64, fn area_or_seven<Circle> 32, fn Area<Circle>::area 32, raise 23
 returns: 19
-touches: 136 B
+touches: 152 B

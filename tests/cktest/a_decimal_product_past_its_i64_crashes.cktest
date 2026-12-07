@@ -14,6 +14,10 @@ fn main() -> Int {
    if square(large) > 0.0000 { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 7
 

@@ -14,6 +14,10 @@ fn main() -> Int {
    small
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A constant past 32 bits goes through a register and takes no slot: each leaf writes its local itself, so main keeps
 // no temporary, and 7 + 6000000000 - 5999999965 is 42 only when no bit of either constant is lost. Both locals live

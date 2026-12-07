@@ -25,6 +25,10 @@ fn main() -> Int {
    count_up(5)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 3

@@ -15,6 +15,10 @@ fn main() -> Int {
   xs.pos()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // ch.3 — capacity is not length: slot 2 of a `List<Int, 2>` lies outside the
 // capacity, so the write raises `IndexBound::WriteOutsideBounds`; untrapped, the

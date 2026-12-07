@@ -34,6 +34,10 @@ fn main() -> Int {
    ((total + (p.b * 2)) + (xs.pos() * 10)) + match xs[3] { | Some(v) => v | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 18
 E0795: 17, 18

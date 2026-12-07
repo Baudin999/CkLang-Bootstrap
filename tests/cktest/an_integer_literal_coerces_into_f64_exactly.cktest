@@ -18,6 +18,10 @@ fn main() -> Int {
    if (t.beside + t.two) + (t.five + t.negative) == 2.5 { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Each literal is an Int, and `::<f64>` converts it to the f64 equal to it: 2, 10, 5 and -7 lie within 2^53 of zero,
 // and 2^60 is a power of two, which binary64 holds. `x * 10::<f64>` multiplies the 0.25 take's caller passes by 10 when

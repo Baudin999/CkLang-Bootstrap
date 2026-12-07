@@ -24,6 +24,10 @@ fn main() -> Int {
    shifted(k => k * 10, xs)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 22
 E0795: 8, 30
@@ -39,14 +43,15 @@ E0795: 13, 67
 // byte 8, of which the first three hold 1, 2 and 3; it names the address of xs it passes and the answer. shifted names
 // xs, the address it passes on and the answer; sum names xs, total, x, its loop's counter, the bit it reads of each
 // slot and the answer of f, and writes the sum straight into total. shifted's lambda names x, the answer of apply and
-// its sum; apply its n and the answer of f; main's lambda its k and `k * 10`. On the stack a function takes its frame,
-// the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it
-// has: main 40 + 8 + 2 * 8, shifted 0 + 8 + 3 * 8, sum 0 + 8 + 6 * 8, shifted's lambda 0 + 8 + 3 * 8, apply and main's
-// lambda 0 + 8 + 2 * 8. 8 + 64 + 32 + 56 + 32 + 24 + 24 + 23 is 263, with the entry's 8 and a raise's 23. The run takes
-// that chain and raises nothing: 263 - 23 is 240.
+// its sum; apply its n and the answer of f; main's lambda its k and `k * 10`; the test `runs` the Int main answers. On
+// the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word slot up to the six it has: the test 0 + 8 + 1 * 8, main 40 + 8 + 2 * 8, shifted 0 + 8 + 3 * 8,
+// sum 0 + 8 + 6 * 8, shifted's lambda 0 + 8 + 3 * 8, apply and main's lambda 0 + 8 + 2 * 8.
+// 8 + 16 + 64 + 32 + 56 + 32 + 24 + 24 + 23 is 279, with the entry's 8 and a raise's 23. The run takes that chain and
+// raises nothing: 279 - 23 is 256.
 check clean
 memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
-memory stack     263 B   entry 8, fn main 64, fn shifted<main.lambda1> 32, fn sum<shifted<main.lambda1>.lambda1> 56, fn shifted<main.lambda1>.lambda1 32, fn apply<main.lambda1> 24, fn main.lambda1 24, raise 23
+memory stack     279 B   entry 8, fn runs 16, fn main 64, fn shifted<main.lambda1> 32, fn sum<shifted<main.lambda1>.lambda1> 56, fn shifted<main.lambda1>.lambda1 32, fn apply<main.lambda1> 24, fn main.lambda1 24, raise 23
 frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3
 returns: 63
-touches: 240 B
+touches: 256 B

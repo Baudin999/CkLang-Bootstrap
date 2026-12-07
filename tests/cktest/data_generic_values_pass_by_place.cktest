@@ -42,6 +42,10 @@ fn main() -> Int {
    (weigh(None, 30) + weigh(Some(1), 10)) + k.n
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 35, 4
 E0795: 35, 5

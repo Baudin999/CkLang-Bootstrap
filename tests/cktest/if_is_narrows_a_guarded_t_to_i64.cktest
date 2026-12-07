@@ -22,6 +22,10 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(14)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The call pins T to i64, so the instance of `width` at i64 takes the else at compile time: the then lowers to nothing,
 // and `narrow` takes no slot. Its slots are t and `wide`, and its one temporary is the word the `if` answers. All

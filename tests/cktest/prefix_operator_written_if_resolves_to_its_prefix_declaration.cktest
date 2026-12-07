@@ -24,6 +24,10 @@ mod Main
 
 fn main() -> Int = if !false { 3 } else { 4 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 hir --symbols Main.ck:3:23 ! -> operator prefix ! Operators.ck:5:17

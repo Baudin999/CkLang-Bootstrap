@@ -20,6 +20,10 @@ fn three(a: i32, b: i32) -> i32 = if a < 0 { two(a, b) } else { two(a, b) }
 
 fn main() -> Int = (three(1, 2))::<Int> + (three(-5, 4))::<Int>
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Each level's two calls pass the same sum on, a + b over its own parameters, so each level holds one requirement,
 // and the lines grow with the calls, never with the paths through them: two calls a level, not 2, 4 and 8. main's

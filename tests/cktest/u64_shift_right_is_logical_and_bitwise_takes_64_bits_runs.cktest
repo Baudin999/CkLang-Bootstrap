@@ -33,6 +33,10 @@ fn main() -> Int {
    shifts + bits
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 23, 22
 E0795: 23, 23

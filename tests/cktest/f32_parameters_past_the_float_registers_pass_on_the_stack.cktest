@@ -15,6 +15,10 @@ fn spread(n: i16, x: f32, m: i16) -> f32 = digits(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 
 
 fn main() -> Int = if spread(9, 7.5, 7) == 2026.5 { 42 } else { 1 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A call passes every value it declares, each in its place: an f32 in the next of the eight float argument registers,
 // %xmm0 to %xmm7, a word in the next of the six argument registers, and a value past its registers on the stack, in

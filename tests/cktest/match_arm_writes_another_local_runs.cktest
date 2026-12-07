@@ -41,6 +41,10 @@ fn main() -> Int {
    t
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 29, 38
 E0795: 30, 39

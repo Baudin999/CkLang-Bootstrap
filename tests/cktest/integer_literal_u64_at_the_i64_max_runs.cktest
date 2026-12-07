@@ -13,6 +13,10 @@ fn main() -> Int {
    if a == (9223372036854775807)::<u64> { a::<Int> } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 // main returns 2^63 - 1, 9223372036854775807, every bit of its Int but the sign set.

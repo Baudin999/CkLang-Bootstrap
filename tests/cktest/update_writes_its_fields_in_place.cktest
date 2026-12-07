@@ -18,6 +18,10 @@ fn main() -> Int {
    ((p.age * 30) + (p.height * 10)) + p.address.number
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 4
 E0795: 11, 5

@@ -16,6 +16,10 @@ fn main() -> Int {
    (match s[0] { | Some(b) => b::<Int> | None => 0 }) + match bytes[1] { | Some(b) => b::<Int> | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A String is a List<byte, N>: one layout, one index path, two display names.
 check clean

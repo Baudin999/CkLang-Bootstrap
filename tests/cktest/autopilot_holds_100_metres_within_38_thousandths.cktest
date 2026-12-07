@@ -73,6 +73,10 @@ fn main() -> Int {
     Autopilot::rounded_thousandths(Autopilot::fly(gains, 100.0))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Each step reads the error e = target - height and moves the craft by a tenth of a second: the error's sum over time
 // gains e * 0.1, the thrust is 6 e + 1 integral + 2 slope with slope the change of e over 0.1, and the climb rate

@@ -20,6 +20,10 @@ fn main() -> Int {
    (a + b)::<u8>::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 13, 5
 

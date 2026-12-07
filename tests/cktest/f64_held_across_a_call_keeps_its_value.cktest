@@ -30,6 +30,10 @@ fn main() -> Int {
    if (kept + p.left) + after == 13.5 { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Every call keeps its caller's values: a callee saves each register its slots take and restores it before it
 // returns, a float register as surely as a word one. main holds `kept` in a float register across the call to churn,

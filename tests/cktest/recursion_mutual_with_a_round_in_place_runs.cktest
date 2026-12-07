@@ -13,6 +13,10 @@ fn rec<2> back(m: Int) -> Int = walk(2, m)
 
 fn main() -> Int = walk(2, 2)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 97
 E0795: 3, 106
@@ -30,12 +34,12 @@ E0795: 3, 106
 // next count of walk's and `n - 1` for its round, m read apart from the parameter it overwrites, the next count of
 // back's, `m - 1`, the call's answer and the sum `1 + back(m - 1)`. Six live in the six registers and the five left
 // over in its frame, 40 bytes. back names five words, m, the two counts, the next count of walk's and walk's answer,
-// all in registers, and main the answer of its call. On the stack a function takes its frame, the 8-byte return address
-// its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, walk
-// 40 + 8 + 6 * 8, back 0 + 8 + 5 * 8. 8 + 16 + 3 * 96 + 2 * 48 + 23 is 431, with the entry's 8 and a raise's 23. The
-// account once took nine frames of walk, one per level, 1007 bytes, a stack no run can use: six of the nine levels are
-// rounds in place.
+// all in registers, main the answer of its call, and `runs`, the test, the Int main answers. On the stack a function
+// takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot
+// up to the six it has: runs and main 0 + 8 + 8, walk 40 + 8 + 6 * 8, back 0 + 8 + 5 * 8.
+// 8 + 16 + 16 + 3 * 96 + 2 * 48 + 23 is 447, with the entry's 8 and a raise's 23. The account once took nine frames of
+// walk, one per level, 1023 bytes, a stack no run can use: six of the nine levels are rounds in place.
 check clean
 memory fn walk   size 40  align 8   walk_n Int in register, walk_m Int in register, temporaries @0 (40)
-memory stack     431 B   entry 8, fn main 16, fn walk 96 x 3, fn back 48 x 2, raise 23
+memory stack     447 B   entry 8, fn runs 16, fn main 16, fn walk 96 x 3, fn back 48 x 2, raise 23
 returns: 2

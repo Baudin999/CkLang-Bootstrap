@@ -19,6 +19,10 @@ fn main() -> Int {
   keep(o, 0)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 
 # expected:

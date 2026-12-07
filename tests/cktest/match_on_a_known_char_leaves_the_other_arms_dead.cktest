@@ -18,16 +18,21 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `c` is a `let` without `mut` over 'b', so the subject is known: the arm `| 'b' =>` is the one arm that is code, and
 // the arms 'a' and `_` are dead. A dead arm is checked but is not code, so its calls of keep are no call sites. No
-// chain holds a frame of keep, so the deepest chain is main's alone. The run answers 7.
+// chain holds a frame of keep, so the deepest chain is the test's and main's. The run answers 7.
 //
 // main names two words: c and the `match`'s answer. Each lives in a register, so the frame takes no byte. On the stack
-// main takes the 8-byte return address its call pushes and 8 bytes for each register it saves: 8 + 2 * 8 is 24. With
-// the entry's 8 and a raise's 23, 8 + 24 + 23 is 55. The run raises nothing, so it touches 55 - 23 is 32.
+// main takes the 8-byte return address its call pushes and 8 bytes for each register it saves: 8 + 2 * 8 is 24. The
+// test `runs` names one word, the Int main answers: 0 + 8 + 1 * 8 is 16. With the entry's 8 and a raise's 23,
+// 8 + 16 + 24 + 23 is 71. The run raises nothing, so it touches 71 - 23 is 48.
 check clean
 memory fn main   size 0  align 1   main_c Char in register
-memory stack     55 B   entry 8, fn main 24, raise 23
+memory stack     71 B   entry 8, fn runs 16, fn main 24, raise 23
 returns: 7
-touches: 32 B
+touches: 48 B

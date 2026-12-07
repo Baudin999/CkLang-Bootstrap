@@ -13,6 +13,10 @@ fn apply(h: Fn(Int, Int, Int, Int, Int, Int, Int) -> Int, x: Int) -> Int = h(x, 
 
 fn main() -> Int = apply(weigh, 10)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // weigh passes by its name to apply's parameter h, of type `Fn`, and apply's call of h runs weigh on seven words:
 // x, 1, 9, 2, 8 and 3 in the registers, and 7, the seventh, on the stack, in apply's outgoing area. weigh answers
@@ -23,14 +27,14 @@ fn main() -> Int = apply(weigh, 10)
 // differences, its product and two sums: a to f take the six registers, so its frame holds the six temporaries, and g
 // stays at its incoming home. main's one word lives in a register, so its frame holds no byte. On the stack a function
 // takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot
-// up to the six it has: main 0 + 8 + 8, apply 8 + 8 + 2 * 8, weigh 48 + 8 + 6 * 8. 8 + 16 + 32 + 104 + 23 is 183, with
-// the entry's 8 and a raise's 23.
+// up to the six it has: the test, `runs`, 0 + 8 + 8, main 0 + 8 + 8, apply 8 + 8 + 2 * 8, weigh 48 + 8 + 6 * 8.
+// 8 + 16 + 16 + 32 + 104 + 23 is 199, with the entry's 8 and a raise's 23.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 183 - 23 is 160.
+// raise's: 199 - 23 is 176.
 check clean
 memory fn apply<weigh>  size 8  align 8   outgoing @0 (8), apply<weigh>_x Int in register
 memory fn weigh  size 48  align 8   weigh_a Int in register, weigh_b Int in register, weigh_c Int in register, weigh_d Int in register, weigh_e Int in register, weigh_f Int in register, temporaries @0 (48), weigh_g Int incoming @0
-memory stack     183 B   entry 8, fn main 16, fn apply<weigh> 32, fn weigh 104, raise 23
+memory stack     199 B   entry 8, fn runs 16, fn main 16, fn apply<weigh> 32, fn weigh 104, raise 23
 returns: 51
-touches: 160 B
+touches: 176 B

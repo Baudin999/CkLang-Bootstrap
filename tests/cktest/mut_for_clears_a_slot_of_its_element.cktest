@@ -20,6 +20,10 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // rows keeps slots 0 and 1, so its first empty slot is 2, and row 1's first empty slot is now 0: 2 * 10 + 0.
 check clean

@@ -157,6 +157,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         var first = signature.Generics?.Span ?? signature.Parameters.Span;
         return new HirFn(
             Spans.Of(fn),
+            fn.Test is not null,
             signature.Name,
             signature.Rec?.Bound,
             new HirSignature(

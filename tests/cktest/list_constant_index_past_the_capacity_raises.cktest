@@ -14,6 +14,10 @@ fn main() -> Int {
    at(xs, 1) + at(xs, 9)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 4
 

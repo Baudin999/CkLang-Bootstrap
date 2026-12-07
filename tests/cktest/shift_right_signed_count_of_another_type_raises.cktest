@@ -18,6 +18,10 @@ fn main() -> Int {
    (hideI16(-1) >> n)::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0797: 11, 20
 

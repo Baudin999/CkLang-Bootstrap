@@ -18,6 +18,10 @@ fn main() -> Int {
   }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 
 # expected:

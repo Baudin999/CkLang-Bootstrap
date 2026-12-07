@@ -87,7 +87,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         _exceeded = Builder.NewBlock();
         Builder.Seal(new MirGoto(_start));
         Builder.Start(_exceeded);
-        Builder.Seal(new MirRaise(RaiseKind.RecursionBoundExceeded));
+        Builder.Seal(new MirRaise(RaiseKind.RecursionBoundExceeded, null));
         Builder.Start(_start);
     }
 

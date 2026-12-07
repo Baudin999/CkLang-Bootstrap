@@ -17,6 +17,10 @@ fn main() -> Int {
    total
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The bytes sum to 97 + 0 + 39 + 98, 234.
 check clean

@@ -19,6 +19,10 @@ fn both(f: Fn(Int) -> Int, a: Int) -> Int = apply(n => n + a, f(a))
 
 fn main() -> Int = both(inc, 1) + both(dbl, 2)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 45
 E0795: 13, 20

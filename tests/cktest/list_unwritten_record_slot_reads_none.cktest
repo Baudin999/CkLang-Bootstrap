@@ -18,6 +18,10 @@ fn main() -> Int {
    ((people.pos() * 10) + third) + (second + last)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 9, 52
 E0795: 11, 4

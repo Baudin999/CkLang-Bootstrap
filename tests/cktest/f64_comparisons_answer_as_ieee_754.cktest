@@ -37,6 +37,10 @@ fn main() -> Int {
    else { 42 } } } } }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Each comparison answers as IEEE 754 says, on values the callee does not know, as a Bool a field holds and as the test
 // a branch takes. 1 is below 2, so <, <= and != hold, bits 1, 2 and 32 of `branches`: 35. 2 equals 2: <=, >= and ==,

@@ -23,6 +23,10 @@ fn score(s: S, t: S) -> Int {
 
 fn main() -> Int = (score(S::P, S::Q) + score(S::P, S::Z)) + score(S::Q, S::Q)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 17, 20
 E0795: 17, 21

@@ -27,6 +27,10 @@ fn main() -> Int {
    r
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 1110

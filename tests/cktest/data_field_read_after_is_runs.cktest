@@ -19,6 +19,10 @@ fn main() -> Int {
    (radius(Shape::Circle { r: 3 }) + radius(Shape::Dot)) + (10 * side)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 4
 E0795: 12, 5

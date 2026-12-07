@@ -23,6 +23,10 @@ fn main() -> Int {
    (pick(wide, other, 1 == 2) + pick(1, 21, 1 == 1)) + 21
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 16, 4
 E0795: 16, 5

@@ -1,6 +1,7 @@
 mod Main
 
 // Four tasks are added and two completed, so two stay open.
+// returns: 2
 fn main() -> Int {
     let mut tasks: List<Task, 8> = [];
     mut tasks with Todo::add(tasks, 1, "write report");

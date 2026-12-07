@@ -57,25 +57,26 @@ public sealed class LayoutReport
 
     /// <summary>
     /// Every record, a data type's variants among them, every data type, every local and every function frame, or only
-    /// the types, locals and functions named <paramref name="subject"/> when one is given, and the stack every function
+    /// the types, locals and functions named <paramref name="subject"/> when one is given, of the program whose runs
+    /// start at <paramref name="roots"/>, and the stack the run that starts at <paramref name="root"/>, one of them,
     /// builds. The frames and the stack are the lowering's into LIR of the MIR builder's functions, so `memory` refuses
     /// what the lowering refuses, into <paramref name="sink"/>, and answers null. They are built
     /// first: the builder reaches the instances of generic data the records list.
     /// </summary>
-    public static MemoryMap? Map(CheckedProgram program, HirFn entry, string? subject, ErrorSink sink) =>
-        Boundary.Run(sink, () => Report(program, entry, subject, sink));
+    public static MemoryMap? Map(CheckedProgram program, IReadOnlyList<HirFn> roots, HirFn root, string? subject, ErrorSink sink) =>
+        Boundary.Run(sink, () => Report(program, roots, roots.ToList().IndexOf(root), subject, sink));
 
-    private static MemoryMap Report(CheckedProgram program, HirFn entry, string? subject, ErrorSink sink)
+    private static MemoryMap Report(CheckedProgram program, IReadOnlyList<HirFn> roots, int root, string? subject, ErrorSink sink)
     {
         var ids = new TypeTableBuilder(program.Records);
-        var mir = Compilation.Mir(program, entry, ids, sink);
+        var mir = Compilation.Mir(program, roots, ids, sink);
         var (lir, laid) = LirBuilder.Lowered(mir, sink);
         var frames = mir.Functions.Select((function, index) => (Function: function, Laid: laid[index], Lowered: lir.Functions[index].Frame))
             .Where(each => subject is null || each.Function.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject)
             .Select(record => (record.Type.Name, (CkType)record.Type, record.Declaration.Span.Id));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type, union.Declaration.Id));
-        var names = new FunctionNames(program.Hir, entry);
+        var names = new FunctionNames(program.Hir, roots[0]);
         var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type,
                 At: local.Declaration.Binding.Type.Id))
             .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();
@@ -94,20 +95,20 @@ public sealed class LayoutReport
         }
 
         entries.AddRange(frames.Select(each => report.Frame(each.Function, each.Laid, each.Lowered)));
-        return new MemoryMap(entries, report._held, Stack(mir, lir));
+        return new MemoryMap(entries, report._held, Stack(mir, lir, lir.Roots[root]));
     }
 
     /// <summary>
-    /// The stack the lowering into LIR counted for <paramref name="lir"/>, which the program reserves, each function
-    /// labelled as <paramref name="mir"/> names it: the bytes each of its frames takes and the frames of it the deepest
-    /// chain holds at once.
+    /// The stack the lowering into LIR counted for the run of <paramref name="lir"/> that starts at
+    /// <paramref name="root"/>, which that run reserves, each function labelled as <paramref name="mir"/> names it: what
+    /// the root's entry takes, the bytes each frame takes and the frames of it the deepest chain holds at once.
     /// </summary>
-    private static MemoryStack Stack(MirProgram mir, IrProgram lir)
+    private static MemoryStack Stack(MirProgram mir, IrProgram lir, IrRoot root)
     {
-        var stack = lir.Stack;
+        var stack = root.Stack;
         IReadOnlyList<MemoryFunction> functions = [.. mir.Functions.Select((function, index) =>
             new MemoryFunction(Label(function), lir.Functions[index].Frame.StackBytes, stack.Frames[index]))];
-        return new MemoryStack(functions, stack.Deepest, IrTarget.EntryBytes, IrTarget.RaiseBytes, stack.Bytes);
+        return new MemoryStack(functions, stack.Deepest, root.Entry.Frame.StackBytes, IrTarget.RaiseBytes, stack.Bytes);
     }
 
     /// <summary>

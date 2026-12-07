@@ -15,6 +15,10 @@ fn main() -> Int {
    apply(n => n / z, 4)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0796: 8, 4
 

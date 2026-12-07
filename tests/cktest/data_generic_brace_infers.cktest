@@ -19,6 +19,10 @@ fn main() -> Int {
    0
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A variant built in braces through a generic data type's path without type
 // arguments takes each one from the field that type parameter types bare, the

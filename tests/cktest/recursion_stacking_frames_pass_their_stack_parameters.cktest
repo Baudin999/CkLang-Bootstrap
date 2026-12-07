@@ -12,6 +12,10 @@ fn rec<3> spread(n: Int, a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int)
 
 fn main() -> Int = spread(2, 1, 2, 3, 4, 5, 6, 7)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 4, 16
 E0795: 4, 16

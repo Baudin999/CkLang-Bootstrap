@@ -9,6 +9,9 @@ public static class Syntax
 {
     public const string Mod = "mod";
     public const string Fn = "fn";
+
+    /// <summary>`test fn name() -> Unit { … }`, a function `ckc test` runs as a root entry of its own run.</summary>
+    public const string TestWord = "test";
     public const string Const = "const";
     public const string Let = "let";
     public const string Mut = "mut";
@@ -64,6 +67,9 @@ public static class Syntax
     /// <summary>The module that alone may name a machine instruction.</summary>
     public const string FloorModule = "Floor";
 
+    /// <summary>The stdlib's effect a program guards itself with, `Assert::that(condition)`, which every test's row has.</summary>
+    public const string AssertEffect = "Assert";
+
     public const string Arrow = "->";
 
     /// <summary>`Fn(Int) -> Bool`, the type of a lambda, which only a function's parameter has.</summary>
@@ -117,7 +123,7 @@ public static class Syntax
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
     public static IReadOnlySet<string> Keywords { get; } = new HashSet<string>(
     [
-        Mod, Fn, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
+        Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
         Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
     ], StringComparer.Ordinal);
 

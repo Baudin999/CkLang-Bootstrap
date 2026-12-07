@@ -52,7 +52,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(exceeded);
-        Builder.Seal(new MirRaise(RaiseKind.IterationBoundExceeded));
+        Builder.Seal(new MirRaise(RaiseKind.IterationBoundExceeded, null));
 
         Builder.Start(exit);
     }

@@ -31,6 +31,10 @@ fn both<U>(u: U) where U is Sides and Area -> Int = measure(u) + area(u)
 
 fn main() -> Int = both(Rect { width: 3, height: 4 }) + both(Square { side: 5 })
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 48
 E0795: 16, 50

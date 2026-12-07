@@ -20,6 +20,10 @@ fn main() -> Int {
   get(Option::Some(4), 0) * 10 + b
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 13, 3
 E0795: 13, 3

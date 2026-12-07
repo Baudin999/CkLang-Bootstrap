@@ -13,6 +13,10 @@ fn main() -> Int {
    (match xs[1] { | Some(v) => v | None => 0 }) + 41
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 6, 4
 

@@ -31,6 +31,10 @@ fn main() -> Int {
    j * 2 - k
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 22, 17
 E0795: 22, 18

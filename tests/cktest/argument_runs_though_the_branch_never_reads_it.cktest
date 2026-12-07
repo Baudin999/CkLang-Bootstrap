@@ -15,22 +15,26 @@ fn divide(n: Int, d: Int) -> Int = pick(1, n / d)
 
 fn main() -> Int = divide(9, 0)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0796: 9, 20
 
 # expected:
 check clean
-// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
-// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
-// them, and a raise at most 23 past them.
-// `main` names one word, the Int `divide` answers: 0 + 8 + 1 * 8. `divide` names four, `n`, `d`, `n / d` and the Int
-// `pick` answers: 0 + 8 + 4 * 8. `pick` names three, `c`, `b` and the Int its branch answers: 0 + 8 + 3 * 8. The
-// deepest chain is main, `divide` and `pick`: 8 + 16 + 40 + 32 + 23 is 119. The run raises in `divide`, before it calls
-// `pick`: its %rsp lies 8 + 16 + 40, 64 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp
-// down to 16, still 64, and its call into the crt pushes 8 bytes below that: the run touches 72.
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before them,
+// and a raise at most 23 past them. `runs`, the test, names one word, the Int `main` answers: 0 + 8 + 1 * 8. `main`
+// names one word, the Int `divide` answers: 0 + 8 + 1 * 8. `divide` names four, `n`, `d`, `n / d` and the Int `pick`
+// answers: 0 + 8 + 4 * 8. `pick` names three, `c`, `b` and the Int its branch answers: 0 + 8 + 3 * 8. The deepest chain
+// is the test, main, `divide` and `pick`: 8 + 16 + 16 + 40 + 32 + 23 is 135. The run raises in `divide`, before it
+// calls `pick`: its %rsp lies 8 + 16 + 16 + 40, 80 bytes below the top of the stack, which is aligned to 16. The raise
+// rounds %rsp down to 16, still 80, and its call into the crt pushes 8 bytes below that: the run touches 88.
 memory fn main   size 0  align 1
 memory fn divide  size 0  align 1   divide_n Int in register, divide_d Int in register
 memory fn pick   size 0  align 1   pick_c Int in register, pick_b Int in register
-memory stack     119 B   entry 8, fn main 16, fn divide 40, fn pick 32, raise 23
+memory stack     135 B   entry 8, fn runs 16, fn main 16, fn divide 40, fn pick 32, raise 23
 crashes: 101
-touches: 72 B
+touches: 88 B

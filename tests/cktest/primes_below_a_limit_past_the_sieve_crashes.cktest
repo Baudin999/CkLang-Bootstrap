@@ -42,6 +42,10 @@ mod Main
 // A limit of 101 asks the sieve about the number 100, one past its last slot.
 fn main() -> Int = Primes::primes_below(101)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The sieve's slots are the numbers 0 to 99. The limit 101 lets n reach 100, and reading slot 100 of a list of 100
 // slots raises. Every earlier read is inside, so the run raises at its 99th round, after counting the primes below 100.

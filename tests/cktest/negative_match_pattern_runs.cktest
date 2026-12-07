@@ -24,6 +24,10 @@ fn lowest(n: i8) -> Int = match n {
 
 fn main() -> Int = (sign(hide(-1)::<Int>) + sign(hide(0)::<Int>)) + (sign(hide(5)::<Int>) + lowest(hide(-128)))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 18, 20
 E0795: 18, 21

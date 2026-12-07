@@ -79,6 +79,10 @@ fn main() -> Int {
     Game::checksum(players)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 28
 E0795: 9, 28
@@ -90,8 +94,8 @@ E0795: 45, 24
 E0795: 45, 52
 
 # expected:
-// The one player stands on 9223372036854775807, the largest i64, and its dx is 1. `tick` steps it first: `player.x +
-// player.dx` is 9223372036854775808, one past the i64, and the sum raises before any hit is resolved. That sum is among
-// the warnings every Int field's sum gets, and here it comes true.
+// The one player stands on 9223372036854775807, the largest i64, and its dx is 1. `tick` steps it first:
+// `player.x + player.dx` is 9223372036854775808, one past the i64, and the sum raises before any hit is resolved. That
+// sum is among the warnings every Int field's sum gets, and here it comes true.
 check clean
 crashes: 101

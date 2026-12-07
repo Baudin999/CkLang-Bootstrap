@@ -32,6 +32,10 @@ fn main() -> Int {
    (relay(8::<Meters>)::<Int> + p.x) + p.y
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 25, 4
 E0795: 25, 5

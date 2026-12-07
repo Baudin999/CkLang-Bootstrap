@@ -30,6 +30,10 @@ fn main() -> Int {
    (take(a) + text(s)) + (nested(n) + point(p))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 23, 4
 E0795: 23, 5

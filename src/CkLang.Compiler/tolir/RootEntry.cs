@@ -1,0 +1,42 @@
+using CkLang.Compiler.Ir;
+using CkLang.Compiler.Mir;
+
+namespace CkLang.Compiler.ToLir;
+
+/// <summary>
+/// The function the crt's `_start` calls for a root, <see cref="IrTarget.EntrySymbol"/>: it calls the root and answers
+/// the run's exit status, which `_start` hands to exit_group. `main` answers it as the Int it returns, which the entry
+/// takes into a slot of its own and returns; a test returns no word, and its run exits 0 once it returns. The entry
+/// is a function like any other, so it takes on the stack what its frame takes: the return address `_start`'s call
+/// pushes, and for `main` the register its slot lives in.
+/// </summary>
+public static class RootEntry
+{
+    private const int Passed = 0;
+    private static readonly IrLabel Calls = new("calls");
+    private static readonly IrLabel Returns = new("returns");
+    private static readonly IrLabel Return = new("return");
+
+    /// <summary>The entry of <paramref name="root"/>, the function of symbol <paramref name="symbol"/>.</summary>
+    public static IrFunction Of(MirFunction root, string symbol)
+    {
+        IrSlot? word = null;
+        IrOperand status = FunctionLowering.Constant(Passed);
+        if (root.Returns is not null)
+        {
+            var slot = new IrSlot(0);
+            word = slot;
+            status = new IrOperand.InSlot(slot);
+        }
+
+        IReadOnlyList<IrBlock> blocks =
+        [
+            new IrBlock(Calls, [], new IrCall(symbol, [], [], word, null, Returns) { Source = root.Source }, root.Source),
+            new IrBlock(Returns, [], new IrReturn(status, Return) { Source = root.Source }, root.Source),
+        ];
+        var registers = RegisterAllocation.Of([], blocks, _ => false);
+        IReadOnlyList<int?> offsets = word is null ? [] : [null];
+        var frame = new IrFrame(0, offsets, new Dictionary<IrSlot, int>(), registers, []);
+        return new IrFunction(IrTarget.EntrySymbol, IrTarget.EntrySymbol, frame, [], [], blocks, root.Source);
+    }
+}

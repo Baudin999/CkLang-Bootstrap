@@ -79,6 +79,10 @@ fn main() -> Int {
    ((lets + arguments) + (fields + arms)) + ((appends + bodies) + index)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 35, 20
 E0795: 35, 21

@@ -16,6 +16,10 @@ fn main() -> Int {
    (ys.pos() + (match ys[2] { | Some(v) => v | None => 0 })::<Int>) + (zs.pos() + (match zs[1] { | Some(v) => v | None => 0 })::<Int>)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A list copies as one block, its bits and every slot, of a list of 65535 slots, the largest Size, too: a let, an
 // element written and a let from an element, through the Option its read answers. Each copy's first empty slot is 3:

@@ -18,6 +18,10 @@ fn main() -> Int {
    (add(most(), 3))::<Int> + small::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 5
 

@@ -20,6 +20,10 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A record has a fixed layout, so a copy moves its bytes as they lie, its string among them, 8 at a time through a
 // register and a tail of 2: no field and no element of the string takes a temporary. The read of `c[1]` answers an

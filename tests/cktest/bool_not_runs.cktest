@@ -17,6 +17,10 @@ fn main() -> Int {
    n
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `!` negates a Bool value through Prelude's `Not<Bool>`, `ieq` against `false`. `a` is a let mut, so each `!` lowers;
 // `!!a` is `!(!a)`.

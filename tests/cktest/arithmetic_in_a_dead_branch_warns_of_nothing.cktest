@@ -15,6 +15,10 @@ fn pick(a: Int, b: Int) -> Int {
 
 fn main() -> Int = pick(9223372036854775807, 1) - 9223372036854775800
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 9, 20
 

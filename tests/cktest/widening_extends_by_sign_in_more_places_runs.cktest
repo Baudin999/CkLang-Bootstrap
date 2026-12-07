@@ -71,6 +71,10 @@ fn main() -> Int {
    ((results + again) + writes) + (branches + lists)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 47, 23
 E0795: 47, 24

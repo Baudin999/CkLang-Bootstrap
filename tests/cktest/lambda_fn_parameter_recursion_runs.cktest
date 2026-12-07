@@ -13,6 +13,10 @@ fn rec<4> down(n: Int) -> Int = if n == 0 { 0 } else { use(g => g(n - 1)) + n }
 
 fn main() -> Int = down(3)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 5, 56
 E0795: 5, 67
@@ -25,16 +29,17 @@ E0795: 5, 67
 //
 // down names four words: n, the level it runs at, use's answer and the sum, the `if`'s answer. Its lambda's closure
 // carries n. use<down.lambda1> names n, which the closure brings, the level it passes on, and h's answer. The lambda
-// names five: n, the level it takes, `n - 1`, the next level of down and g's answer. main names down's answer. Every
-// word lives in a register, so every frame holds no byte. On the stack a function takes its frame, the 8-byte return
-// address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main
-// 0 + 8 + 8, down 0 + 8 + 4 * 8, use 0 + 8 + 3 * 8 and the lambda 0 + 8 + 5 * 8. Each of down's levels stacks one
-// frame of every function on the path to its next call, so the stack holds four of each:
-// 8 + 16 + 4 * (40 + 32 + 48) + 23 is 527, with the entry's 8 and a raise's 23.
+// names five: n, the level it takes, `n - 1`, the next level of down and g's answer. main names down's answer, and the
+// test `runs` the Int main answers. Every word lives in a register, so every frame holds no byte. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has: the test and main 0 + 8 + 8, down 0 + 8 + 4 * 8, use 0 + 8 + 3 * 8 and the lambda
+// 0 + 8 + 5 * 8. Each of down's levels stacks one frame of every function on the path to its next call, so the stack
+// holds four of each:
+// 8 + 16 + 16 + 4 * (40 + 32 + 48) + 23 is 543, with the entry's 8 and a raise's 23.
 //
-// The run stacks main, four frames of down and three of use and of the lambda, and raises nothing:
-// 8 + 16 + 4 * 40 + 3 * (32 + 48) is 424.
+// The run stacks the test, main, four frames of down and three of use and of the lambda, and raises nothing:
+// 8 + 16 + 16 + 4 * 40 + 3 * (32 + 48) is 440.
 check clean
-memory stack     527 B   entry 8, fn main 16, fn down 40 x 4, fn use<down.lambda1> 32 x 4, fn down.lambda1<down> 48 x 4, raise 23
+memory stack     543 B   entry 8, fn runs 16, fn main 16, fn down 40 x 4, fn use<down.lambda1> 32 x 4, fn down.lambda1<down> 48 x 4, raise 23
 returns: 6
-touches: 424 B
+touches: 440 B

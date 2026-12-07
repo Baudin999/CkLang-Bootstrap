@@ -17,6 +17,10 @@ fn main() -> Int {
    (at(rows, 2, 1) * 10) + at(rows, 1, 0)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 4
 E0795: 10, 5

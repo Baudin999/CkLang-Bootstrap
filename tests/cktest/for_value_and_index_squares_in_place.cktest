@@ -24,6 +24,10 @@ fn main() -> Int {
    (total * 10) + indexes
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 11
 E0795: 15, 22

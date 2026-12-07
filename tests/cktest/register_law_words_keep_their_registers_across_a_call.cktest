@@ -27,6 +27,10 @@ fn main() -> Int {
    (kept + spin(5)) + 28
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 17, 21
 E0795: 20, 4

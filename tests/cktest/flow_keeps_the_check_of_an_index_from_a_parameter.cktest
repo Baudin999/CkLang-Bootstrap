@@ -18,6 +18,10 @@ fn main() -> Int {
    pick(xs, one())
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // main's call passes any Int, so it does not prove the index lies inside 5: the check stays in `pick` and runs.
 check clean

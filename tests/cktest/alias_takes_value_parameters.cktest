@@ -17,6 +17,10 @@ fn main() -> Int {
    (match r[2] { | Some(v) => v | None => 0 }) + xs.pos()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 4
 

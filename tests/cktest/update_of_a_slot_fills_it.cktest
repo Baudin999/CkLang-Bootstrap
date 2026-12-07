@@ -17,6 +17,10 @@ fn main() -> Int {
    (rs.pos() * 10) + match rs[2] { | Some(r) => (r.a * 2) + r.b | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 4
 E0795: 10, 49

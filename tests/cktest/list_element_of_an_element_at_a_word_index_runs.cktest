@@ -22,6 +22,10 @@ fn main() -> Int {
    ((cell(rows, i, j) * 20) + (cell(rows, k, j) * 2)) + rows.len()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 13, 24
 E0795: 15, 4

@@ -24,6 +24,10 @@ fn held(n: Int) -> Int {
 
 fn main() -> Int = held(12) + held(4)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 17
 E0795: 15, 36

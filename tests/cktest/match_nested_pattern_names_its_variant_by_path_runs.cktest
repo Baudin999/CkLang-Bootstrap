@@ -45,6 +45,10 @@ fn main() -> Int {
   ((radius(a) * 1000) + (depth(b) * 100)) + ((depth(c) * 10) + hue(d))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 38, 3
 E0795: 38, 4

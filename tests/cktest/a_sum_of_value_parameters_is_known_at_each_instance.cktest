@@ -16,6 +16,10 @@ fn main() -> Int {
    if made.square == 0.0025 { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `a + b` is a sum of value parameters: product's result is computed from the numbers its parameters pin, never
 // matched. Each call pins a and b from its arguments, and the sum is the number they add up to there: product of two

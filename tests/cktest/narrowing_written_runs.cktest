@@ -27,6 +27,10 @@ fn written(n: Int, field: Int, argument: Int) -> Int {
 
 fn main() -> Int = written(5, 5, 5)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 15, 7
 E0795: 15, 8

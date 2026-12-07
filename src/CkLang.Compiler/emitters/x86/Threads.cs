@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// Where a jump to each block of one function lands. A block with no instructions that only jumps passes a jump to it
 /// on to its own target, and one that only raises sends it to the stub of its raise, so a branch to either goes straight
-/// on. Every jump to such a block goes past it, so it is written only when it is the entry.
+/// on, unless it logs before it raises. Every jump to such a block goes past it, so it is written only when it is the entry.
 /// </summary>
 public sealed class Threads : IIrTerminatorVisitor
 {
@@ -52,7 +52,14 @@ public sealed class Threads : IIrTerminatorVisitor
 
     public void VisitJump(IrJump jump) => _passes[_block] = jump.Target;
 
-    public void VisitRaise(IrRaise raise) => _raises[_block] = raise.Kind;
+    /// <summary>A block that only raises sends a jump to the raise's stub, unless it logs first, which the block itself does.</summary>
+    public void VisitRaise(IrRaise raise)
+    {
+        if (raise.Log is null)
+        {
+            _raises[_block] = raise.Kind;
+        }
+    }
 
     public void VisitBranch(IrBranch branch)
     {

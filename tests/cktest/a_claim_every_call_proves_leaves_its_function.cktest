@@ -18,6 +18,10 @@ fn main() -> Int {
    (add(count, -100))::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Inside the loop the test keeps count below 100, so count + 1 lies at most at 100: the first call proves the sum fits.
 // The loop leaves once count is not below 100, so count - 100 lies from 0 up: the second call proves it too. Every call

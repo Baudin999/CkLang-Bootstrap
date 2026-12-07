@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_test_that_takes_a_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+// A test is the root of a run of its own: nothing passes it a value and nothing takes one back.
+test fn takes(n: Int) -> Unit = Assert::that(n == 0)
+
+test fn answers() -> Int = 0
+
+# refusals
+E0861: 6, 9
+E0861: 8, 9

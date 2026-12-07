@@ -26,6 +26,10 @@ fn main() -> Int {
    (next(most()))::<Int> + (low::<Int> + safe::<Int>)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 19, 5
 

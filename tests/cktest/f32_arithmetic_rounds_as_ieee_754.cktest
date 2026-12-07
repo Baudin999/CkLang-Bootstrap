@@ -17,6 +17,10 @@ fn main() -> Int {
    if r.tenths == 0.3 { if r.quotient == 6.0 { 42 } else { 2 } } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Each answer of `arith` is IEEE 754's: the exact answer rounded to the nearest binary32. arith's parameters are values
 // its caller passes, unknown where arith is checked, so the machine computes every one. 1.5 and 0.25 are binary32

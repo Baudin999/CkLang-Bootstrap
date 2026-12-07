@@ -4,9 +4,11 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.CLI;
 
 /// <summary>
-/// `ckc test`: holds every compiler test given, or under each directory given, to its expectations in one process.
-/// The stdlib is read and parsed once and the crt assembled once; only a line that runs the program or a `binary` line writes a binary, to the
-/// toolchain's scratch directory. Prints `ok` or `FAIL` per test, then a summary, and exits 1 when any test fails.
+/// `ckc test`: runs every test given, in one process. A project directory's tests are its `test fn`s, each the root of
+/// a run of its own, as <see cref="ProjectTests"/> runs them. A `.cktest` file is a compiler test held to its
+/// expectations, the run of its one `test fn` among them, and a directory that is no project holds compiler tests. The
+/// stdlib is read and parsed once and the crt assembled once; a binary is written only to the toolchain's scratch
+/// directory. Prints `ok` or `FAIL` per test, then `tests: N passed, M failed`, and exits 1 when any test fails.
 /// </summary>
 public static class Tests
 {
@@ -14,18 +16,25 @@ public static class Tests
     private const string Fail = "FAIL  ";
     private const string Detail = "      ";
 
+    /// <summary>What a path given holds: a project's directory, or compiler tests by file and name.</summary>
+    private sealed record Given(string? Project, IReadOnlyList<(string File, string Name)> CompilerTests);
+
     public static int Run(Options options)
     {
-        var tests = new List<(string File, string Name)>();
+        var given = new List<Given>();
         foreach (var path in options.Paths)
         {
-            if (Directory.Exists(path))
+            if (Directory.Exists(path) && Project.IsProject(path))
             {
-                tests.AddRange(CkTest.Under(path));
+                given.Add(new Given(path, []));
+            }
+            else if (Directory.Exists(path))
+            {
+                given.Add(new Given(null, [.. CkTest.Under(path)]));
             }
             else if (CkTest.Is(path))
             {
-                tests.Add((path, CkTest.NameOf(path)));
+                given.Add(new Given(null, [(path, CkTest.NameOf(path))]));
             }
             else
             {
@@ -36,9 +45,9 @@ public static class Tests
         var sink = new ErrorSink(new SourceMap());
         return Failures.Guard(options.Verbose, Console.Error, sink, () =>
         {
-            if (tests.Count == 0)
+            if (given.All(each => each.Project is null && each.CompilerTests.Count == 0))
             {
-                sink.Report($"no .cktest file under {string.Join(", ", options.Paths)}");
+                sink.Report($"no project and no .cktest file under {string.Join(", ", options.Paths)}");
                 return null;
             }
 
@@ -53,30 +62,62 @@ public static class Tests
             }
 
             using var toolchain = opened;
+            var passed = 0;
             var failed = 0;
-            foreach (var (file, name) in tests)
+            foreach (var (name, failures) in given.SelectMany(each => Results(each, stdlib, toolchain)))
             {
-                var failures = new TestRun(CkTest.Read(file, name), stdlib, toolchain).Failed();
-                if (failures.Count == 0)
+                if (Report(name, failures))
                 {
-                    Console.WriteLine(Pass + name);
+                    passed++;
                     continue;
                 }
 
                 failed++;
-                foreach (var failure in failures)
-                {
-                    var lines = failure.Split('\n');
-                    Console.Error.WriteLine($"{Fail}{name}: {lines[0]}");
-                    foreach (var line in lines.Skip(1))
-                    {
-                        Console.Error.WriteLine(Detail + line);
-                    }
-                }
             }
 
-            Console.WriteLine($"ckc test: {tests.Count - failed} of {tests.Count} passed");
+            Console.WriteLine($"tests: {passed} passed, {failed} failed");
             return failed == 0 ? 0 : 1;
         });
+    }
+
+    /// <summary>Each test <paramref name="given"/> holds, by name, with why it failed, empty when it passed; run as it is reached.</summary>
+    private static IEnumerable<(string Name, IReadOnlyList<string> Failures)> Results(Given given, Stdlib stdlib, Toolchain toolchain)
+    {
+        if (given.Project is { } project)
+        {
+            foreach (var result in new ProjectTests(project, stdlib, toolchain).Run())
+            {
+                yield return (result.Name, result.Failures);
+            }
+
+            yield break;
+        }
+
+        foreach (var (file, name) in given.CompilerTests)
+        {
+            yield return (name, new TestRun(CkTest.Read(file, name), stdlib, toolchain).Failed());
+        }
+    }
+
+    /// <summary>Prints the test <paramref name="name"/>: `ok`, or `FAIL` with each of its <paramref name="failures"/>; answers whether it passed.</summary>
+    private static bool Report(string name, IReadOnlyList<string> failures)
+    {
+        if (failures.Count == 0)
+        {
+            Console.WriteLine(Pass + name);
+            return true;
+        }
+
+        foreach (var failure in failures)
+        {
+            var lines = failure.Split('\n');
+            Console.Error.WriteLine($"{Fail}{name}: {lines[0]}");
+            foreach (var line in lines.Skip(1))
+            {
+                Console.Error.WriteLine(Detail + line);
+            }
+        }
+
+        return false;
     }
 }

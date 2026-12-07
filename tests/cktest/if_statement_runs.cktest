@@ -23,6 +23,10 @@ fn main() -> Int {
    fired + quiet
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 16, 4
 

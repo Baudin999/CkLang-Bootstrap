@@ -25,6 +25,10 @@ fn steer(go: Bool, n: Int) -> Int {
 
 fn main() -> Int = steer(true, 4) + steer(false, 4)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 19, 20
 

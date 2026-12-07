@@ -24,6 +24,10 @@ fn main() -> Int {
    (p.x + p.y) - 1
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 16
 E0795: 17, 4

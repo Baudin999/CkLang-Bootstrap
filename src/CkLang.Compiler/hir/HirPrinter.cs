@@ -58,7 +58,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         }
     }
 
-    public string VisitFn(HirFn fn) => $"fn {(fn.Rec is { } rec ? $"rec<{rec.Text}> " : string.Empty)}{fn.Name.Text}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
+    public string VisitFn(HirFn fn) => $"{(fn.Test ? "test " : string.Empty)}fn {(fn.Rec is { } rec ? $"rec<{rec.Text}> " : string.Empty)}{fn.Name.Text}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
 
     public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
 

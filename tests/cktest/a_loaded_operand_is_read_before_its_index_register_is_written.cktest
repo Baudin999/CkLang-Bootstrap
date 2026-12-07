@@ -14,6 +14,10 @@ fn main() -> Int {
    i
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 6, 15
 

@@ -17,6 +17,10 @@ fn main() -> Int {
    if p.bare + p.written == 3.5 { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `2.` and `3.` each take the f64 their place gives them, 2 and 3 exactly. 2 + 0.5 * 3 is 3.5, and main answers 42.
 check clean

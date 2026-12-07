@@ -13,6 +13,10 @@ fn main() -> Int {
    (xs.pos() * 10) + match xs[3] { | Some(v) => v | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 6, 4
 

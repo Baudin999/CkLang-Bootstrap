@@ -34,6 +34,10 @@ fn main() -> Int {
       + hit(product == 0x8000_0000_0000_0000, 16)) + hit(near == 0xFFFF_FFFF_0000_0000, 32)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 19, 19
 E0795: 20, 19

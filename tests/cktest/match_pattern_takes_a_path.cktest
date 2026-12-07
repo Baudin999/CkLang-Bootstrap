@@ -34,6 +34,10 @@ fn twice(o: Option<Int>) -> Int =
 
 fn main() -> Int = (area(Rect { w: 2, h: 5 }) + unwrap(Some(4))) + twice(Some(3))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 29
 E0795: 12, 30

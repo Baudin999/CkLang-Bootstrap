@@ -13,8 +13,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// or a parameter's arrival, moves its low 64 bits with `movsd`, which hold an f32 or an f64 whole. %rsp is the frame's
 /// base from then on. A return reads the float registers back, gives the frame and their words back and pops the word
 /// registers. Nothing reserved moves %rsp by none, so no instruction reserves it or gives it back. The function's
-/// entry code point is labelled once the frame is entered, and each return's where it begins: a label names an address
-/// and takes no byte of the code.
+/// entry code point is labelled once the frame is entered, and each return's once the word it returns is in %rax, while
+/// the frame still holds every slot, since %rax holds none: a label names an address and takes no byte of the code.
 /// </summary>
 public sealed class FunctionFrame(EmitTarget target, IrFunction function, FunctionLabels labels)
 {
@@ -57,11 +57,12 @@ public sealed class FunctionFrame(EmitTarget target, IrFunction function, Functi
     /// <summary>Returns the word of <paramref name="ret"/> to the caller, or no word when it has none.</summary>
     public void Return(IrReturn ret)
     {
-        target.Writer.Label(labels.Of(ret.Point));
         if (ret.Value is { } value)
         {
             target.Load(value, CallingConvention.Result);
         }
+
+        target.Writer.Label(labels.Of(ret.Point));
 
         foreach (var (register, index) in _frame.StoredFloats.Select((register, index) => (register, index)))
         {

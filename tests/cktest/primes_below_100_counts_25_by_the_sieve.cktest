@@ -42,6 +42,10 @@ mod Main
 // There are 25 primes below 100.
 fn main() -> Int = Primes::primes_below(100)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The sieve walks n from 2 up to the limit. An unmarked n is a prime, and its multiples from n * n on are marked: a
 // composite below 100 has a prime factor of at most 7, since 11 * 11 is 121, so the sieve marks 4, 6, 8, 9, 10, ... and

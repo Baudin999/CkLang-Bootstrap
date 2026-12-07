@@ -35,6 +35,10 @@ mod Main
 
 fn main() -> Int = Fib::fib_linear(92)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 35
 

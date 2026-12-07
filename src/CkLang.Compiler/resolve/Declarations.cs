@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Resolve;
 /// <summary>
 /// The names every file of a compile sees, read from every item before any name is resolved, so a name may refer to
 /// an item declared after it: the types and the traits of the stdlib and the project, every variant by its name, the
-/// modules of each side, the project's effects, and the operators Operators.ck declares, and by its name each field and
+/// modules of each side, the effects of both, and the operators Operators.ck declares, and by its name each field and
 /// each method a trait declares, which an open symbol lists. Each declaration's symbol is made once, here, and written
 /// into the node that declares it; every name that refers to it points at that same symbol. Each name a module, a type,
 /// a trait, an effect or a type parameter bears is claimed once, program-wide, and a function or a constant once in its
@@ -182,11 +182,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
             Declare(operation.Operation.Declares, operation);
         }
 
-        if (!InStdlib)
-        {
-            _effects.TryAdd(effect.Name.Text, symbol);
-        }
-
+        _effects.TryAdd(effect.Name.Text, symbol);
         return true;
     }
 

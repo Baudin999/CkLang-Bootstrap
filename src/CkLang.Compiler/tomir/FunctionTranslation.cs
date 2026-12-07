@@ -720,12 +720,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// <paramref name="unit"/>, an expression of type Unit or null for a block that ends without a value, run for what it
     /// does: Unit's one value holds no byte, so nothing is stored and no operand is made. A call runs without a
-    /// destination, an `if` or a `match` runs the one block it takes, and a name or a field does nothing.
+    /// destination, an `if` or a `match` runs the one block it takes, and a name or a field does nothing. A call that
+    /// reaches `Floor::assert` in place holds its condition.
     /// </summary>
     public void Perform(HirExpression? unit)
     {
         var value = unit is null ? null : _state.Bare(unit);
-        if (value is HirCalling call)
+        if (Asserted(value) is { } asserted)
+        {
+            Assert(asserted.Call, asserted.Condition);
+        }
+        else if (value is HirCalling call)
         {
             _calls.Perform(call);
         }
@@ -733,6 +738,42 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             choose(Perform);
         }
+    }
+
+    /// <summary>The call <paramref name="value"/> is and the condition it asserts, when it reaches `Floor::assert` in place; else null.</summary>
+    private (HirCall Call, HirExpression Condition)? Asserted(HirExpression? value)
+    {
+        if (value is not HirCall call)
+        {
+            return null;
+        }
+
+        if (_state.Floor(call) is not { Leaf.Operation: FloorOperation.Assert } leaf)
+        {
+            return null;
+        }
+
+        return (call, leaf.Arguments[0]);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, `Assert::that(condition)`: a jump on the condition, on to the code after it when it
+    /// holds, and else to a block that crashes the program, which nothing traps, once it logs where the assert is and
+    /// what it asserts, as the source writes them: `Main.ck:7:5: Assert::that(amount <= balance) failed`.
+    /// </summary>
+    private void Assert(HirCall call, HirExpression condition)
+    {
+        var holds = _frame.Builder.NewBlock();
+        var fails = _frame.Builder.NewBlock();
+        Branch(condition, holds, fails);
+
+        var written = Refuse.Written(call);
+        var (line, column) = written.File.Position(written.Span.Start);
+        var log = $"{written.File.Path}:{line}:{column}: {Refuse.Text(written)} failed";
+        _frame.Builder.Start(fails);
+        _frame.Builder.Seal(new MirRaise(RaiseKind.AssertFailed, log));
+
+        _frame.Builder.Start(holds);
     }
 
     public void Statements(IEnumerable<HirStatement> statements)

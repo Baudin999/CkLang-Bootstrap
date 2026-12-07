@@ -1,5 +1,6 @@
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.CLI;
 
@@ -66,6 +67,27 @@ public sealed class CkTest
     {
         var pages = StdlibPages;
         return pages.Count == 0 ? stdlib : Stdlib.Load(stdlib.Tree.With(pages), sink);
+    }
+
+    /// <summary>
+    /// The run a compiler test speaks of: the run of its one `test fn`, which calls main, when it holds one, and else
+    /// the run of main, for a test that only checks. A test holds at most one `test fn`, the one run its lines speak of;
+    /// more is refused into <paramref name="sink"/>, and answers null.
+    /// </summary>
+    public static Rooted? Started(CheckedProject project, ErrorSink sink)
+    {
+        if (project.Tests is not [var only, ..] tests)
+        {
+            return Rooted.AtMain(project);
+        }
+
+        if (tests.Count > 1)
+        {
+            sink.Report($"a compiler test holds one `test fn`, the run its lines speak of, and this one holds {tests.Count}");
+            return null;
+        }
+
+        return new Rooted(project, only);
     }
 
     public static bool Is(string path) => path.EndsWith(Extension, StringComparison.Ordinal) && File.Exists(path);

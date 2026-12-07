@@ -33,6 +33,10 @@ fn main() -> Int {
       + hit((half / top) == 0, 16)) + hit((half % top) == 0x8000_0000_0000_0000, 32))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 24, 5
 E0795: 24, 6

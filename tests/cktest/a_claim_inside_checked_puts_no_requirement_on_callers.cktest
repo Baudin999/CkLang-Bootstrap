@@ -12,6 +12,10 @@ fn next(a: i32) -> i32 or IntegerBound = i32::checked(a + 1)
 
 fn main() -> Int = match next(5) { | v: i32 => v::<Int> | IntegerBound => 0 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The one call passes 5, whose successor fits, yet the claim stays `next`'s own: its check runs, answering Overflow
 // when it fails, and nothing warns. 5 + 1 is 6.

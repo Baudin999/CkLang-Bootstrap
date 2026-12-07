@@ -20,6 +20,10 @@ fn main() -> Int {
    (first(rows, 0) * 10) + first(rows, 1)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 13, 4
 E0795: 13, 5

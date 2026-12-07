@@ -73,6 +73,10 @@ fn main() -> Int {
     Autopilot::rounded_thousandths(Autopilot::fly(gains, 100.0))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // With kp -1 and no other gain the thrust is -error, so the craft is pushed away from the target. Continuing the step as
 // a differential equation, the error e obeys e'' = e - 0.5 e', whose roots r^2 + 0.5 r - 1 = 0 are one positive, 0.78,

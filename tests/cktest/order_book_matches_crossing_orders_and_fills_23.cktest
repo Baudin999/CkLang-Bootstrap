@@ -134,6 +134,10 @@ fn main() -> Int {
     book.filled
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 57, 33
 E0795: 58, 31

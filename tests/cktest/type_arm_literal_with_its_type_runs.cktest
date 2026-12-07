@@ -19,6 +19,10 @@ fn five<T>(t: T)
 
 fn main() -> Int = (five(1::<i32>))::<Int>
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 5

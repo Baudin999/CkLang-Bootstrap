@@ -19,6 +19,10 @@ fn main() -> Int {
    product
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 23
 

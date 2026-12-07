@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_failed_assert_in_a_test_crashes_its_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 4
+
+// A test has `Assert` in its row without writing it. main answers 4, not 3, so the test's own assert fails.
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(returned == 3)
+}
+
+# expected:
+// main returns 4 to the test, and the assert after it fails: the run logs the assert's place, line 8 and column 3 of
+// Main.ck, and its call as written, and crashes with 101. `returns:` and `crashes:` are one or the other, and this run
+// crashes, so the test states the crash.
+check clean
+crashes: 101
+stderr Main.ck:8:3: Assert::that(returned == 3) failed
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
+// it saves, one per word it names; the entry's call takes 8 bytes before them, and a raise at most 23 past them.
+// The test `runs` names one word, `returned`: 0 + 8 + 8. main names none: 0 + 8. 8 + 16 + 8 + 23 is 55.
+// main's return address lies 8 + 16 + 8, 32 bytes below the top, the lowest the run writes before the crash. The
+// assert fails in `runs`: its %rsp lies 8 + 16, 24 bytes below the top of the stack, which is aligned to 16. The crash
+// rounds %rsp down to 16, 32, and its call into the crt pushes 8 bytes below that: the run touches 40.
+memory stack     55 B   entry 8, fn runs 16, fn main 8, raise 23
+touches: 40 B

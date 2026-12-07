@@ -20,6 +20,10 @@ fn main() -> Int {
    if (0.15 + 0.05) == 0.20 { 17 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The sum is a Decimal<2>, as `0.20` is, so `==` takes them, and the sum is 0.20: main answers 17. A Decimal<2>
 // counts hundredths, so the box of `0.15` holds 15 units, and the box of `2.` in a Decimal<0> holds 2.

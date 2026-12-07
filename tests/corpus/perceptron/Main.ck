@@ -1,7 +1,8 @@
 mod Main
 
 // The eight points are parted by a line, so the perceptron settles, at its 16th epoch, on the weights 3, 1 and -9 and
-// every sample is right.
+// all 8 samples are right.
+// returns: 8
 fn main() -> Int {
     let samples: List<Sample, 8> = [
         Sample { x1: 1, x2: 1, label: -1 },

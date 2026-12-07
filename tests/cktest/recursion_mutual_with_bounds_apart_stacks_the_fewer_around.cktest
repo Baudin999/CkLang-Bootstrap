@@ -13,6 +13,10 @@ fn rec<3> odd(n: Int) -> Bool = if n == 0 { false } else { even(n - 1) }
 
 fn main() -> Int = if even(8) { 42 } else { 0 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 65
 E0795: 5, 65
@@ -25,15 +29,16 @@ E0795: 5, 65
 // even(8) runs even(8), odd(7), even(6), odd(5), even(4), odd(3) and even(2), whose call of odd(1) would be odd's
 // fourth level, past its rec<3>: it raises the exceeded bound, and an untrapped raise exits 101.
 //
-// The frames are those of recursion_mutual_runs: on the stack main takes 0 + 8 + 2 * 8, even and odd 0 + 8 + 6 * 8 each.
-// The deepest chain is the run's, four frames of even and three of odd: 8 + 24 + 4 * 56 + 3 * 56 + 23 is 447, with the
-// entry's 8 and a raise's 23. Counting ten frames of even, its own N, would take 783 bytes, a stack no run can use.
+// The frames are those of recursion_mutual_runs: on the stack the test takes 0 + 8 + 8, main 0 + 8 + 2 * 8, even and
+// odd 0 + 8 + 6 * 8 each. The deepest chain is the run's, the test, main, four frames of even and three of odd:
+// 8 + 16 + 24 + 4 * 56 + 3 * 56 + 23 is 463, with the entry's 8 and a raise's 23. Counting ten frames of even, its own
+// N, would take 799 bytes, a stack no run can use.
 //
-// The raise comes in the fourth frame of even: its %rsp lies 8 + 24 + 7 * 56, 424 bytes below the top of the stack,
-// which is aligned to 16. The raise rounds %rsp down to 16, 432 bytes below the top, and its call into the crt pushes 8
-// bytes below that: the run touches 440.
+// The raise comes in the fourth frame of even: its %rsp lies 8 + 16 + 24 + 7 * 56, 440 bytes below the top of the
+// stack, which is aligned to 16. The raise rounds %rsp down to 16, 448 bytes below the top, and its call into the crt
+// pushes 8 bytes below that: the run touches 456.
 check clean
-memory stack     447 B   entry 8, fn main 24, fn even 56 x 4, fn odd 56 x 3, raise 23
-binary stack     447 B   ck_stack_bytes, absolute
+memory stack     463 B   entry 8, fn runs 16, fn main 24, fn even 56 x 4, fn odd 56 x 3, raise 23
+binary stack     463 B   ck_stack_bytes, absolute
 crashes: 101
-touches: 440 B
+touches: 456 B

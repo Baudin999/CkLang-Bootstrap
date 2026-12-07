@@ -4,9 +4,20 @@ using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Driver;
 
-/// <summary>A project that type-checked over its HIR, with what the checker settled and the function it starts at.</summary>
-public sealed record CheckedProject(Project Project, CheckedProgram Program, HirFn Entry)
+/// <summary>
+/// A project that type-checked over its HIR, with what the checker settled and its roots: `main`, then every test of
+/// its files in source order, each the start of a run of its own, which no call reaches. The pipeline after the check
+/// starts at every root at once, so a function every root reaches is one function, proven and lowered once; a binary
+/// starts at one root and holds only what that root reaches, so the program `main` starts at holds no test.
+/// </summary>
+public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyList<HirFn> Roots)
 {
+    /// <summary>`main`, the first root, which `ckc build` and `ckc run` start at.</summary>
+    public HirFn Main => Roots[0];
+
+    /// <summary>Every test of the project's files, in source order, each the root of a run of its own.</summary>
+    public IReadOnlyList<HirFn> Tests => [.. Roots.Skip(1)];
+
     /// <summary>The sink every phase of this compile reports into.</summary>
     public ErrorSink Sink => Project.Sink;
 
@@ -21,22 +32,29 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
     {
         var hir = project.Hir;
         var sink = project.Sink;
-        var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
-            .First(fn => fn.Name.Text == Project.EntryFunction);
-        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(project, stdlib, entry)));
+        var roots = RootsOf(hir);
+        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(project, stdlib, roots)));
         if (program is null || sink.Failed)
         {
             return null;
         }
 
-        return new CheckedProject(project, program, entry);
+        return new CheckedProject(project, program, roots);
     }
 
-    private static CheckedProgram? Checked(Project project, Stdlib stdlib, HirFn entry)
+    /// <summary>The roots of <paramref name="hir"/>: `fn main` of `mod Main`, then every test of its files, in source order.</summary>
+    private static IReadOnlyList<HirFn> RootsOf(HirProgram hir)
+    {
+        var functions = hir.Files.SelectMany(file => file.Items.OfType<HirFn>().Select(fn => (file.Module, Fn: fn))).ToList();
+        var main = functions.First(each => each.Module.Name.Text == Project.EntryModule && each.Fn.Name.Text == Project.EntryFunction && !each.Fn.Test);
+        return [main.Fn, .. functions.Where(each => each.Fn.Test).Select(each => each.Fn)];
+    }
+
+    private static CheckedProgram? Checked(Project project, Stdlib stdlib, IReadOnlyList<HirFn> roots)
     {
         var hir = project.Hir;
         var typesUnit = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
-        var checking = Checking.Begin(hir, typesUnit, Project.ConfigName, entry, project.Sink);
+        var checking = Checking.Begin(hir, typesUnit, Project.ConfigName, roots, project.Sink);
         return Check(checking, project.Sink);
     }
 
@@ -71,8 +89,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
 
     /// <summary>
     /// The memory `ckc memory` prints and draws: every record, data type, local and function frame, or the record, data
-    /// type, local or function named <paramref name="subject"/>, and the stack the functions build. Null when the
-    /// lowering into LIR refuses the program, its refusal reported into the sink.
+    /// type, local or function named <paramref name="subject"/>, and the stack the run that starts at
+    /// <paramref name="root"/> builds. Null when the lowering into LIR refuses the program, its refusal reported into
+    /// the sink.
     /// </summary>
-    public MemoryMap? Memory(string? subject) => LayoutReport.Map(Program, Entry, subject, Sink);
+    public MemoryMap? Memory(HirFn root, string? subject) => LayoutReport.Map(Program, Roots, root, subject, Sink);
 }

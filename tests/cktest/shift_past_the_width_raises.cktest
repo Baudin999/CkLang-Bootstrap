@@ -16,6 +16,10 @@ fn shifted(eight: i8) -> Int {
 
 fn main() -> Int = shifted(8)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0797: 10, 20
 

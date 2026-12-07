@@ -5,11 +5,15 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
-/// A function: its name, the bound of its recursion when it calls itself, its signature, and its body, or none for a
-/// Floor leaf or a method a trait declares.
+/// A function: whether it is a test, its name, the bound of its recursion when it calls itself, its signature, and its
+/// body, or none for a Floor leaf or a method a trait declares. A test is a root entry of a run of its own, as `main` is
+/// of the program: no call reaches it.
 /// </summary>
-public sealed class HirFn(HirSpan span, Token name, Token? rec, HirSignature signature, HirBlock? body) : HirItem(span)
+public sealed class HirFn(HirSpan span, bool test, Token name, Token? rec, HirSignature signature, HirBlock? body) : HirItem(span)
 {
+    /// <summary>Whether it is written `test fn`, a test `ckc test` runs.</summary>
+    public bool Test { get; } = test;
+
     public Token Name { get; } = name;
 
     /// <summary>The written N of `rec&lt;N&gt;`, or null for a function that declares no recursion.</summary>

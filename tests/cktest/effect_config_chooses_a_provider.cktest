@@ -17,6 +17,10 @@ fn main() effect Meter -> Int {
   n + 1
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # page: /Gauge.ck
 mod Gauge provides Meter
 
@@ -43,14 +47,14 @@ E0795: 5, 3
 // and the deepest call chain runs through it. 20 + 20 + 1 = 41, where Gauge
 // would answer 23.
 check clean
-// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
-// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
-// them, and a raise at most 23 past them.
-// `main` names two words, `n` and `n + 1`: 0 + 8 + 2 * 8. `Doubled::reading` names two, `base` and `base + base`: 0 + 8
-// + 2 * 8. The chain is main and `Doubled::reading`: 8 + 24 + 24 + 23 is 79. The run takes that chain and raises
-// nothing, and the provider's last saved register is the lowest word it writes: 79 - 23 is 56.
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before them,
+// and a raise at most 23 past them. `runs`, the test, names one word, the Int `main` answers: 0 + 8 + 1 * 8. `main`
+// names two words, `n` and `n + 1`: 0 + 8 + 2 * 8. `Doubled::reading` names two, `base` and `base + base`:
+// 0 + 8 + 2 * 8. The chain is the test, main and `Doubled::reading`: 8 + 16 + 24 + 24 + 23 is 95. The run takes that
+// chain and raises nothing, and the provider's last saved register is the lowest word it writes: 95 - 23 is 72.
 memory fn main   size 0  align 1   main_n Int in register
 memory fn Doubled::reading  size 0  align 1   Doubled::reading_base Int in register
-memory stack     79 B   entry 8, fn main 24, fn Doubled::reading 24, raise 23
+memory stack     95 B   entry 8, fn runs 16, fn main 24, fn Doubled::reading 24, raise 23
 returns: 41
-touches: 56 B
+touches: 72 B

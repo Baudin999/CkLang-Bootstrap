@@ -12,16 +12,19 @@ namespace CkLang.Compiler.Checker;
 /// transitive rows would stack through every part of the application. A function passed by its name, as in
 /// `count(isEven, xs)`, runs for whoever passed it, so the passer's row names each effect the passed function's row
 /// names, and the function it is passed to names none of them. A missing effect is refused at the call or the name
-/// that uses it, and an effect the row names but the body never uses at its name. Which effect a row names, the
-/// resolver settled, and refused where it names none.
+/// that uses it, and an effect the row names but the body never uses at its name. A call of an operation whose stdlib
+/// provider the call reaches in place is no site, and uses its effect as a site does. A test has `Assert` in its row
+/// without writing it, and the body of a test need not use it. Which effect a row names, the resolver settled, and
+/// refused where it names none.
 /// </summary>
 public static class EffectRows
 {
     private const string CallUses = "this call uses";
 
-    public static void Require(HirFn fn, IReadOnlyList<CallSite> sites, IEnumerable<(HirExpression Argument, HirFn Function)> passed, ErrorSink sink)
+    public static void Require(HirFn fn, IReadOnlyList<CallSite> sites, IEnumerable<(HirExpression Argument, HirFn Function)> passed,
+        IReadOnlyList<(string Effect, HirExpression At)> inPlace, ErrorSink sink)
     {
-        var row = Names(fn);
+        var row = Row(fn);
         var incurred = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in sites)
         {
@@ -32,16 +35,22 @@ public static class EffectRows
             }
         }
 
+        foreach (var (effect, at) in inPlace)
+        {
+            Require(fn, row, effect, at, CallUses, sink);
+            incurred.Add(effect);
+        }
+
         foreach (var (argument, function) in passed)
         {
-            foreach (var effect in Names(function))
+            foreach (var effect in Row(function))
             {
-                Require(fn, row, effect.Text, argument, $"`{function.Name.Text}`, passed here, uses", sink);
-                incurred.Add(effect.Text);
+                Require(fn, row, effect, argument, $"`{function.Name.Text}`, passed here, uses", sink);
+                incurred.Add(effect);
             }
         }
 
-        if (row.FirstOrDefault(named => !incurred.Contains(named.Text)) is { } idle)
+        if (Written(fn).FirstOrDefault(named => !incurred.Contains(named.Text)) is { } idle)
         {
             throw Refuse.At(sink, fn.Span, idle, $"`{fn.Name.Text}` names the effect `{idle.Text}`, but its body calls none of its operations",
                 $"A row names exactly the effects its own body calls; remove `{idle.Text}`.", ErrorCodes.IdleEffect);
@@ -49,16 +58,31 @@ public static class EffectRows
     }
 
     /// <summary>Refuses <paramref name="at"/>, which <paramref name="uses"/> <paramref name="effect"/>, unless the row of <paramref name="fn"/> names it.</summary>
-    private static void Require(HirFn fn, IReadOnlyList<Token> row, string effect, HirExpression at, string uses, ErrorSink sink)
+    private static void Require(HirFn fn, IReadOnlyList<string> row, string effect, HirExpression at, string uses, ErrorSink sink)
     {
-        if (row.All(named => named.Text != effect))
+        if (!row.Contains(effect, StringComparer.Ordinal))
         {
             throw Refuse.At(sink, at, $"{uses} the effect `{effect}`, which the row of `{fn.Name.Text}` does not name",
                 $"Name it in the row, before the result: `fn {fn.Name.Text}(…) effect {effect} -> …`.", ErrorCodes.MissingEffect);
         }
     }
 
-    /// <summary>Each effect the row of <paramref name="fn"/> names by its bare name, which the resolver settled.</summary>
-    private static IReadOnlyList<Token> Names(HirFn fn) => [.. fn.Signature.Row?.Effects.Select(entry =>
+    /// <summary>
+    /// Each effect the row of <paramref name="fn"/> has, by name: those it writes, and for a test `Assert`, which every
+    /// test has without writing it.
+    /// </summary>
+    private static IReadOnlyList<string> Row(HirFn fn)
+    {
+        var row = Written(fn).Select(named => named.Text).ToList();
+        if (fn.Test)
+        {
+            row.Add(Syntax.AssertEffect);
+        }
+
+        return row;
+    }
+
+    /// <summary>Each effect the row of <paramref name="fn"/> writes, by its bare name, which the resolver settled.</summary>
+    private static IReadOnlyList<Token> Written(HirFn fn) => [.. fn.Signature.Row?.Effects.Select(entry =>
         entry.Segments is [var bare] && Refuse.Resolved(bare.Symbol.Value) is EffectSymbol ? bare.Name : throw new ReportedRefusal()) ?? []];
 }

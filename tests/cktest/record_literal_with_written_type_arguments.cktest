@@ -16,6 +16,10 @@ fn main() -> Int {
    p.second
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 2

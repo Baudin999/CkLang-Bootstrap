@@ -15,6 +15,10 @@ fn main() -> Int {
    i
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The fourth round finds the counter at the bound 3, so the guard raises the exceeded bound, and an untrapped raise
 // exits 101. The guard's branch goes straight to the raise's stub: the block that only raises is not written.

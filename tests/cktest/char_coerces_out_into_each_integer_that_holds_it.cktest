@@ -16,6 +16,10 @@ fn main() -> Int {
    if (a::<Int> == 128512) && ((b == 128512) && ((d == 128512) && (e::<Int> == 128512))) { d } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Every Char is a value of u32, i64, Int and u64, so `::<T>` out of it loses nothing: the emoji, U+1F600, is 128512
 // in each. main answers it.

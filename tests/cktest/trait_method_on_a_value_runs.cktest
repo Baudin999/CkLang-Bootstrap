@@ -20,6 +20,10 @@ fn main() -> Int {
    x.twice()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `x.twice()` is a method on the value: the impl is found from the type of `x`, its first parameter, and the call is a
 // plain call into `Double<Int>::twice`, which holds a in a word and `a * 2` in its one temporary. Both live in

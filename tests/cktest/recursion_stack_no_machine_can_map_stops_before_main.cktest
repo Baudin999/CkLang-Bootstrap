@@ -14,23 +14,27 @@ fn main() -> Int {
    total
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 67
 E0795: 3, 75
 
 # expected:
-// sum's frames are those of recursion_stacking_frames_counts_them_on_the_stack: 8 + 16 + 56 * N + 23 is 47 + 56 * N.
-// N = 2513169434915 is the largest whose stack, 140737488355287 bytes, fits the 2^47 bytes of x86-64 Linux user address
-// space, 140737488355328, so the program builds and its binary asks the crt for exactly that stack. `_start` rounds it
-// up to 16 and maps it before main runs. Rounded up to a page it is all 2^47 bytes, which no process can map beside its
-// own binary, so the kernel refuses the mapping on every machine, at once, whatever its memory. The program never runs
-// a line of sum: it says on stderr that the machine could not give it its stack, with the bytes it needed, and exits
-// with the crt's status for that, 102.
+// sum's frames are those of recursion_stacking_frames_counts_them_on_the_stack, under the test's 16 and main's 16:
+// 8 + 16 + 16 + 56 * N + 23 is 63 + 56 * N. N = 2513169434915 is the largest whose stack, 140737488355303 bytes, fits
+// the 2^47 bytes of x86-64 Linux user address space, 140737488355328, so the program builds and its binary asks the crt
+// for exactly that stack. `_start` rounds it up to 16 and maps it before the test runs. Rounded up to a page it is all
+// 2^47 bytes, which no process can map beside its own binary, so the kernel refuses the mapping on every machine, at
+// once, whatever its memory. The program never runs a line of sum: it says on stderr that the machine could not give
+// it its stack, with the bytes it needed, and exits with the crt's status for that, 102.
 //
 // The program stops before `_start` calls `ck_entry`, so it never runs on a stack of its own and touches none.
 check clean
-memory stack     140737488355287 B   entry 8, fn main 16, fn sum 56 x 2513169434915, raise 23
-binary stack     140737488355287 B   ck_stack_bytes, absolute
+memory stack     140737488355303 B   entry 8, fn runs 16, fn main 16, fn sum 56 x 2513169434915, raise 23
+binary stack     140737488355303 B   ck_stack_bytes, absolute
 crashes: 102
-stderr ck: the machine could not give the program its stack of 140737488355287 bytes
+stderr ck: the machine could not give the program its stack of 140737488355303 bytes
 touches: none

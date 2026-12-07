@@ -15,6 +15,10 @@ fn main() -> Int {
    at
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // ch.4 — mut … with on a scalar local, counted up by a loop
 check clean

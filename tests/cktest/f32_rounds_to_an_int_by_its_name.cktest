@@ -15,6 +15,10 @@ fn main() -> Int {
    0
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // An f32 rounds to an Int by the same names as an f64, each through `Rounding<f32>`. Each local holds the one float its
 // literal is, so each call proves the integer it rounds to fits the Int: no call warns, every check is removed, and

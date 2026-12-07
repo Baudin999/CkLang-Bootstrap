@@ -25,6 +25,10 @@ fn main() -> Int {
    if a.weight() < b.weight() { 9 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Each call pins the value parameter to the number of its argument's type: two instances of the impl's method, at 2
 // and at 3, and two of `keep`, at 1 and at 3, each answering the Decimal of its places. 5 is less than 7.

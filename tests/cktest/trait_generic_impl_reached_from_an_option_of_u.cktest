@@ -33,6 +33,10 @@ fn main() -> Int {
   (kinds(r) * 10 + kinds(e)) + twice(e) * 100
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 21, 12
 E0795: 26, 3
@@ -47,19 +51,19 @@ E0795: 26, 32
 // temporaries the address, the word the method answers and `* 2`. The method at Option<Int>,
 // `Describe<Option<T>>::describe<i64>`, reads its tag and t into a word each, and answers 2 or 1. Every word of both
 // instances of `kinds`, `twice` and the method lives in a register, so their frames take no bytes. main's frame holds r
-// and e and the temporaries past the six registers. The deepest call chain is main, `twice` and that instance. On the
-// stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves,
-// one per word slot up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them.
-// main 72 + 8 + 6 * 8, `twice` 0 + 8 + 4 * 8, the method 0 + 8 + 4 * 8: 8 + 128 + 40 + 40 + 23 is 239. 20 + 1 + 200 =
-// 221.
+// and e and the temporaries past the six registers. The deepest call chain is the test, main, `twice` and that
+// instance. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
+// register it saves, one per word slot up to the six it has; the entry's call takes 8 bytes before them, and a raise at
+// most 23 past them. `runs` 0 + 8 + 8, main 72 + 8 + 6 * 8, `twice` 0 + 8 + 4 * 8, the method 0 + 8 + 4 * 8:
+// 8 + 16 + 128 + 40 + 40 + 23 is 255. 20 + 1 + 200 = 221.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 239 - 23 is 216.
+// raise's: 255 - 23 is 232.
 check clean
 memory fn kinds<Rect>  size 0  align 1   kinds<Rect>_x address in register
 memory fn kinds<i64>  size 0  align 1   kinds<i64>_x address in register
 memory fn twice<Option<i64>>  size 0  align 1   twice<Option<i64>>_x address in register
 memory fn Describe<Option<T>>::describe<i64>  size 0  align 1   Describe<Option<T>>::describe<i64>_o address in register, Describe<Option<T>>::describe<i64>_t i64 in register
-memory stack     239 B   entry 8, fn main 128, fn twice<Option<i64>> 40, fn Describe<Option<T>>::describe<i64> 40, raise 23
+memory stack     255 B   entry 8, fn runs 16, fn main 128, fn twice<Option<i64>> 40, fn Describe<Option<T>>::describe<i64> 40, raise 23
 returns: 221
-touches: 216 B
+touches: 232 B

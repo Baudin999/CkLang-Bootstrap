@@ -42,6 +42,10 @@ fn main() -> Int {
    ((result(a) + signed(w)) + (take(a) + m)) + (((r.n + match xs[0] { | Some(v) => v | None => 0 }) + (apply(n => n, a) + pick(1 == 1, a, l))) + s)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 35, 4
 E0795: 35, 5

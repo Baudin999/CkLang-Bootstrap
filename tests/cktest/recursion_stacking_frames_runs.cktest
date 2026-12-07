@@ -11,6 +11,10 @@ fn rec<10> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
 
 fn main() -> Int = fib(10)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 56
 
@@ -22,14 +26,15 @@ E0795: 3, 56
 // fib names nine words: n, the level it runs at, for each self-call `n - 1` or `n - 2`, the next level and the call's
 // answer, and the sum, the `if`'s answer. Six live in the six registers, and the three they leave over, the first
 // call's answer, `n - 2` and the second call's answer, lie in its frame, 24 bytes. main names the answer of its call,
-// which lives in a register. On the stack a function takes its frame, the 8-byte return address its call pushes and 8
-// bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 8, fib 24 + 8 + 6 * 8. rec<10>
-// lets ten frames of fib be live at once: 8 + 16 + 10 * 80 + 23 is 847, with the entry's 8 and a raise's 23. The run
-// stacks those ten frames and raises nothing. The innermost, fib(1) and fib(0) called from fib(2), answer n and write
-// none of the three words in their frame, which only the else branch writes, so the run touches 24 bytes less than ten
-// whole frames: 8 + 16 + 10 * 80 - 24 is 800.
+// which lives in a register, and so does `runs`, the test, the Int main answers. On the stack a function takes its
+// frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the
+// six it has: runs and main 0 + 8 + 8, fib 24 + 8 + 6 * 8. rec<10> lets ten frames of fib be live at once:
+// 8 + 16 + 16 + 10 * 80 + 23 is 863, with the entry's 8 and a raise's 23. The run stacks those ten frames and raises
+// nothing. The innermost, fib(1) and fib(0) called from fib(2), answer n and write none of the three words in their
+// frame, which only the else branch writes, so the run touches 24 bytes less than ten whole frames:
+// 8 + 16 + 16 + 10 * 80 - 24 is 816.
 check clean
 memory fn fib    size 24  align 8   fib_n Int in register, temporaries @0 (24)
-memory stack     847 B   entry 8, fn main 16, fn fib 80 x 10, raise 23
+memory stack     863 B   entry 8, fn runs 16, fn main 16, fn fib 80 x 10, raise 23
 returns: 55
-touches: 800 B
+touches: 816 B

@@ -16,6 +16,10 @@ fn flip(v: i8) -> i8 = v / -1
 
 fn main() -> Int = (half((-128)::<i8>))::<Int> + (flip((-128)::<i8>))::<Int>
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 51
 

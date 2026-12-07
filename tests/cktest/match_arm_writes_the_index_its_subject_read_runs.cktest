@@ -29,6 +29,10 @@ fn main() -> Int {
    (x * 10) + i
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 18, 29
 E0795: 22, 4

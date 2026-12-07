@@ -17,6 +17,10 @@ fn main() -> Int {
    if (r.least + r.most) + r.constant == -8.0 { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `::<f64>` converts an integer whose every value f64 holds exactly: i32, u32 and i8 lie within 2^53 of 0, so no value
 // of them rounds, the least and the greatest included. A literal converts as the one value it writes, -7, which f64

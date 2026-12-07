@@ -21,6 +21,10 @@ fn main() -> Int {
    shifted + above(0, 1)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 13, 23
 E0795: 14, 4

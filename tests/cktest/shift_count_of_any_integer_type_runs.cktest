@@ -28,6 +28,10 @@ fn main() -> Int {
    (((a + b) + (c + d)) + (e + f)) + g
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0797: 14, 30
 E0797: 15, 30

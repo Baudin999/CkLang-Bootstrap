@@ -14,6 +14,10 @@ impl Double<Int> { fn twice(t: Int) -> Int = t * 2 }
 // A name after the dot makes it a method read on the integer 21, never the fraction `21.` and a stray name.
 fn main() -> Int = 21.twice()
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 42

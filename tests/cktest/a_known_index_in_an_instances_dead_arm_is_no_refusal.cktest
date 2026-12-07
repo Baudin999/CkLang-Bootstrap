@@ -26,6 +26,10 @@ fn main() -> Int {
   first + at(b, ys)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 19, 3
 

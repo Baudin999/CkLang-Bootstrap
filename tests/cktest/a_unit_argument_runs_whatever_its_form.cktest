@@ -19,6 +19,10 @@ fn main() -> Int {
    if first == 1 { if second == 2 { x } else { 0 } } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 27

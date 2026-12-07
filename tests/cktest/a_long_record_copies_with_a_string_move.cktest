@@ -20,6 +20,10 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A record of 686 bytes is past the moves through a register, so its copies are one string move of 85 quads and a tail
 // of 6 bytes, its string, its i16 after the string and its u8 in the tail among them. The body's first empty slot is

@@ -14,6 +14,10 @@ fn radius(s: Shape) -> Int = if s is Circle { (s).r } else { 0 }
 
 fn main() -> Int = radius(Shape::Circle { r: 6 }) + radius(Shape::Dot)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 20
 

@@ -32,6 +32,10 @@ fn collatz(start: Int) -> Int {
 
 fn main() -> Int = collatz(7)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 15, 21
 E0795: 15, 21

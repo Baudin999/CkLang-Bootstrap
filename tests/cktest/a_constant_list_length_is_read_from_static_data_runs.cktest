@@ -13,6 +13,10 @@ fn main() -> Int {
    steps.len() * 10 + steps.pos()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The list has eight slots and holds three, which the occupancy bits in static data say: `len` answers the slots and
 // `pos` the first empty one, each without a copy of the list in the frame. 8 * 10 + 3 is 83.

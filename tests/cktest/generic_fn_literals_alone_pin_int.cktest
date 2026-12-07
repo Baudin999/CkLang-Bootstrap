@@ -15,6 +15,10 @@ fn main() -> Int {
    wide - 258
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 4
 

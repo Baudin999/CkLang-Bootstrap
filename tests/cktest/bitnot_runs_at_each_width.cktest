@@ -171,6 +171,10 @@ fn main() -> Int {
    ((eights(z) + sixteens(z)) + (thirtytwos(z) + sixtyfours(z))) + (((bytes(z) + raw(z)) + (shorts(z) + words(z))) + bits(z))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 164, 4
 E0795: 164, 5

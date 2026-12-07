@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_of_a_test_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A test is the root of a run of its own, which `ckc test` starts: no call reaches it, so the program main starts
+// never holds it.
+fn main() -> Int {
+  let done: Unit = holds();
+  0
+}
+
+test fn holds() -> Unit = Assert::that(1 == 1)
+
+# refusals
+E0862: 6, 20

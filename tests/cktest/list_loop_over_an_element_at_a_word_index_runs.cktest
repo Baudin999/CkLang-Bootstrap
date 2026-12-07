@@ -22,6 +22,10 @@ fn main() -> Int {
    total
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 28
 

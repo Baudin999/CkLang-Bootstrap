@@ -7,7 +7,7 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// What every function of a program is, one name per declaration: its unit, its module, the impl of its module it is a
 /// method of, counted from 0 in source order across the module's files, the trait that impl answers as the source
-/// writes it, and its own name. A function outside the module of the program's entry is labelled under its module. A
+/// writes it, and its own name. A function outside the module of `main`, the program's first root, is labelled under its module. A
 /// lambda is counted from 1 in source order among the lambdas its function holds, those inside another lambda among
 /// them. An instance adds what makes it one: its types, as they print, the functions passed to it, and its depth. A
 /// lambda's instance adds, after the lambda, the functions passed to its own parameters and to those of the lambdas
@@ -18,12 +18,12 @@ public sealed class FunctionNames
     private readonly Dictionary<HirFn, MirFunctionName> _names = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirLambda, int> _lambdas = new(ReferenceEqualityComparer.Instance);
 
-    private readonly string _entry;
+    private readonly string _main;
 
-    /// <summary>The names of every function of <paramref name="program"/>, which starts at <paramref name="entry"/>.</summary>
-    public FunctionNames(HirProgram program, HirFn entry)
+    /// <summary>The names of every function of <paramref name="program"/>, whose first root is <paramref name="main"/>.</summary>
+    public FunctionNames(HirProgram program, HirFn main)
     {
-        _entry = program.Files.First(file => file.Items.Contains(entry)).Module.Name.Text;
+        _main = program.Files.First(file => file.Items.Contains(main)).Module.Name.Text;
         Name(program.Stdlib, inStdlib: true);
         Name(program.Files, inStdlib: false);
     }
@@ -75,7 +75,7 @@ public sealed class FunctionNames
 
     private void Name(HirFn function, MirFunctionName name)
     {
-        _names[function] = name with { Qualified = name.InStdlib || name.Module != _entry };
+        _names[function] = name with { Qualified = name.InStdlib || name.Module != _main };
         foreach (var (lambda, index) in Lambdas(function).Select((lambda, index) => (lambda, index)))
         {
             _lambdas[lambda] = index + 1;

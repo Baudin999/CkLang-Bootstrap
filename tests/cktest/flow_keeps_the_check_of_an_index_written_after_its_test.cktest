@@ -24,6 +24,10 @@ fn main() -> Int {
    pick(xs, 1)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 flow pick 10:16 xs[j] inside 5  checked at run time

@@ -22,6 +22,10 @@ fn main() -> Int {
    ((again - wide) + (wide + p.y)) + p.x
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 15, 4
 E0795: 15, 5

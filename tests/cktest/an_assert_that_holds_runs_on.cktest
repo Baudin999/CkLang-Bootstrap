@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_assert_that_holds_runs_on";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = withdraw(10, 5)
+
+// `withdraw` guards itself: it names `Assert` in its row, so it may assert.
+fn withdraw(balance: Int, amount: Int) effect Assert -> Int {
+  let enough: Unit = Assert::that(amount <= balance);
+  balance - amount
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// 5 is no more than 10, so the assert holds, does nothing, and `withdraw` answers 10 - 5.
+check clean
+returns: 5
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
+// it saves, one per word it names; the entry's call takes 8 bytes before them, and a raise at most 23 past them.
+// The test `runs` names one word, `returned`: 0 + 8 + 8. main names one, the Int `withdraw` answers: 0 + 8 + 8.
+// `withdraw` names three, `balance`, `amount` and `balance - amount`: 0 + 8 + 3 * 8. 8 + 16 + 16 + 32 + 23 is 95.
+// The run takes that chain and crashes nothing, and `withdraw`'s last saved register is the lowest word it writes:
+// 95 - 23 is 72.
+memory stack     95 B   entry 8, fn runs 16, fn main 16, fn withdraw 32, raise 23
+touches: 72 B

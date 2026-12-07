@@ -19,6 +19,10 @@ fn main() -> Int {
    age::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `::<` is one token, and the `Units::Age` after it is a type named through its module, not a second coercion: the
 // coercion narrows the i32 to the `u8` the alias names, and a 42 passes the test the narrowing needs.

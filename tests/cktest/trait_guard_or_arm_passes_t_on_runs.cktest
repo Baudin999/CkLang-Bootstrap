@@ -34,6 +34,10 @@ fn describe<T>(t: T)
 
 fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r: 2 })) + describe(Line { n: 9 })
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 47
 E0795: 12, 49
@@ -48,13 +52,14 @@ E0795: 28, 21
 // Area, so the program checks clean. Each `describe` and `total` holds t's address, and its temporaries are the address
 // it passes and the word it answers. `Area<Circle>::area` holds `3 * c.r` and the product. Every word but main's lives
 // in a register, so those frames take no bytes, and main's frame holds the temporaries past the six registers. The
-// deepest call chain is main, `describe` at Circle, `total` at Circle and Circle's `area`. On the stack a function
-// takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot
-// up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main 48 + 8 + 6 *
-// 8, each of the others its 0 + 8 + 3 * 8: 8 + 104 + 32 + 32 + 32 + 23 is 231. 12 + 12 + 1 = 25.
+// deepest call chain is the test, main, `describe` at Circle, `total` at Circle and Circle's `area`. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. `runs`
+// 0 + 8 + 8, main 48 + 8 + 6 * 8, each of the others its 0 + 8 + 3 * 8: 8 + 16 + 104 + 32 + 32 + 32 + 23 is 247.
+// 12 + 12 + 1 = 25.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 231 - 23 is 208.
+// raise's: 247 - 23 is 224.
 check clean
 memory fn total<Rect>  size 0  align 1   total<Rect>_u address in register
 memory fn total<Circle>  size 0  align 1   total<Circle>_u address in register
@@ -62,6 +67,6 @@ memory fn describe<Line>  size 0  align 1   describe<Line>_t address in register
 memory fn Sides<Line>::sides  size 0  align 1   Sides<Line>::sides_l address in register
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
 memory fn Area<Circle>::area  size 0  align 1   Area<Circle>::area_c address in register
-memory stack     231 B   entry 8, fn main 104, fn describe<Circle> 32, fn total<Circle> 32, fn Area<Circle>::area 32, raise 23
+memory stack     247 B   entry 8, fn runs 16, fn main 104, fn describe<Circle> 32, fn total<Circle> 32, fn Area<Circle>::area 32, raise 23
 returns: 25
-touches: 208 B
+touches: 224 B

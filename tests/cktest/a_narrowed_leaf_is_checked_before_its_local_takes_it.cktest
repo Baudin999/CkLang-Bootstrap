@@ -16,6 +16,10 @@ fn main() -> Int {
    (c)::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 16
 

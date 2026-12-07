@@ -19,6 +19,10 @@ fn main() -> Int {
    (bag.total * 10) + bag.items.pos()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 26
 E0795: 12, 4

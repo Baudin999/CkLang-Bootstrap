@@ -25,6 +25,10 @@ fn main() -> Int {
    sum(xs, 4)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 8, 38
 

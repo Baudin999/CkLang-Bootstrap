@@ -16,6 +16,10 @@ fn main() -> Int {
    xs.pos()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 flow main 8:23 append 2 finds an empty slot inside 4  checked at run time

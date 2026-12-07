@@ -39,6 +39,10 @@ fn main() -> Int {
     if naive == linear { naive } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 57
 E0795: 12, 35

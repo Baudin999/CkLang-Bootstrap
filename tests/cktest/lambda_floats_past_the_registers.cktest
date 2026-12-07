@@ -27,6 +27,10 @@ fn main() -> Int {
    if r == 45.5 { if s == 17.0 { 1 } else { 3 } } else { 2 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The calling convention passes the first eight f64 words in the eight float registers and the rest on the stack.
 // The first lambda takes v and its nine captures, a to j: ten words, so apply passes the last two on the stack, in

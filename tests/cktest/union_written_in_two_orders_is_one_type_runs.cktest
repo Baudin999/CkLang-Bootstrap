@@ -31,6 +31,10 @@ fn main() -> Int {
    if steps(r) == 2 && steps(five) == 5 { known } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 5

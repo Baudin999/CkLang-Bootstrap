@@ -17,8 +17,9 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     public Slot<ListCall?> OfList { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>
-    /// The Floor leaf a call of `Floor::leaf&lt;T&gt;(…)` reaches, a stdlib body's last word, with the type it works at and
-    /// the type it answers, or null for any other call. The checker writes it.
+    /// The Floor leaf a call of `Floor::leaf&lt;T&gt;(…)` reaches, a stdlib body's last word, or a call of an effect's
+    /// operation reaches in place through its stdlib provider, as `Assert::that(c)` reaches `Floor::assert`, with the
+    /// type it works at and the type it answers, or null for any other call. The checker writes it.
     /// </summary>
     public Slot<ResolvedOperator?> Floor { get; } = new(HirPass.Check, empty: null);
 

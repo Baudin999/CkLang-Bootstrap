@@ -26,9 +26,9 @@ public static class MemoryPage
     /// directory by the project's name, prints its path to <paramref name="printed"/> and opens it. A machine without
     /// xdg-open keeps the page, and <paramref name="errors"/> says so.
     /// </summary>
-    public static int? Show(Func<CheckedProject?> load, string? output, TextWriter printed, TextWriter errors)
+    public static int? Show(Func<Rooted?> load, string? output, TextWriter printed, TextWriter errors)
     {
-        if (load() is not { } project || project.Memory(null) is not { } map)
+        if (load() is not { Project: var project, Root: var root } || project.Memory(root, null) is not { } map)
         {
             return null;
         }

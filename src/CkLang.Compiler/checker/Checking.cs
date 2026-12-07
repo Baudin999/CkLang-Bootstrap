@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
@@ -28,29 +29,29 @@ public sealed class Checking
     private readonly HirPhase _phase;
     private readonly HirFile _types;
     private readonly string _configName;
-    private readonly HirFn _entry;
+    private readonly IReadOnlyList<HirFn> _roots;
     private readonly ErrorSink _sink;
     private readonly HashSet<HirNode> _abandoned = new(ReferenceEqualityComparer.Instance);
     private CheckedProgram? _program;
     private bool _stopped;
 
-    private Checking(HirProgram hir, HirFile types, string configName, HirFn entry, ErrorSink sink)
+    private Checking(HirProgram hir, HirFile types, string configName, IReadOnlyList<HirFn> roots, ErrorSink sink)
     {
         _hir = hir;
         _types = types;
         _configName = configName;
-        _entry = entry;
+        _roots = roots;
         _sink = sink;
         _phase = hir.Begin(HirPass.Check);
     }
 
     /// <summary>
     /// The check pass over <paramref name="hir"/>, whose stdlib's unit <paramref name="types"/> declares the types every
-    /// program needs, whose effects <paramref name="configName"/> chooses the providers of, and whose program starts at
-    /// <paramref name="entry"/>, every refusal reported into <paramref name="sink"/>.
+    /// program needs, whose effects <paramref name="configName"/> chooses the providers of, and whose runs start at
+    /// <paramref name="roots"/>, `main` and every test, every refusal reported into <paramref name="sink"/>.
     /// </summary>
-    public static Checking Begin(HirProgram hir, HirFile types, string configName, HirFn entry, ErrorSink sink) =>
-        new(hir, types, configName, entry, sink);
+    public static Checking Begin(HirProgram hir, HirFile types, string configName, IReadOnlyList<HirFn> roots, ErrorSink sink) =>
+        new(hir, types, configName, roots, sink);
 
     /// <summary>One step of the pass: what it runs, and the tree it reads, which its refusal abandons; a fatal step's refusal ends the pass.</summary>
     public sealed record Step(HirNode? Tree, Action Run, bool Fatal = false);
@@ -65,7 +66,7 @@ public sealed class Checking
             yield return new Step(item, () => ProgramItems.Require(item, _sink));
         }
 
-        var effects = new Effects(files, _configName, _sink);
+        var effects = new Effects([.. _hir.Stdlib, .. files], _configName, _sink);
         foreach (var binding in _hir.Config?.Bindings ?? [])
         {
             yield return new Step(null, () => effects.Choose(binding));
@@ -102,7 +103,7 @@ public sealed class Checking
             yield return new Step(impl.Trait, () => ImplSignatures.Head(impl, resolver, _phase));
         }
 
-        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, files.Contains(unit))));
+        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, files.Contains(unit))));
         foreach (var fn in signed)
         {
             yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
@@ -126,9 +127,9 @@ public sealed class Checking
             yield break;
         }
 
-        if (Read(_entry))
+        foreach (var root in _roots.Where(Read))
         {
-            yield return new Step(_entry.Signature.Returns, RequireExitCode);
+            yield return new Step(root, () => RequireRoot(root));
         }
 
         var traits = items.OfType<HirTrait>().ToList();
@@ -192,28 +193,78 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// The functions of <paramref name="item"/> whose signature a step writes: each method of a trait or an impl, and a
-    /// function or each operation of an effect a program file declares. A Floor leaf's types are read where it is applied.
+    /// The functions of <paramref name="item"/>, an item of <paramref name="unit"/>, whose signature a step writes: each
+    /// method of a trait or an impl, each operation of an effect, and a function a program file declares or a stdlib
+    /// module that provides an effect answers with. A Floor leaf's types are read where it is applied.
     /// </summary>
-    private static IEnumerable<HirFn> Signed(HirItem item, bool program) =>
-        item is HirTrait trait ? trait.Methods
-        : item is HirImpl impl ? impl.Methods
-        : !program ? []
-        : item is HirFn fn ? [fn]
-        : item is HirEffect effect ? effect.Operations
-        : [];
+    private static IEnumerable<HirFn> Signed(HirItem item, HirFile unit, bool program)
+    {
+        if (item is HirTrait trait)
+        {
+            return trait.Methods;
+        }
+
+        if (item is HirImpl impl)
+        {
+            return impl.Methods;
+        }
+
+        if (item is HirEffect effect)
+        {
+            return effect.Operations;
+        }
+
+        if (item is HirFn fn && (program || unit.Module.Provides.Value is EffectSymbol))
+        {
+            return [fn];
+        }
+
+        return [];
+    }
 
     /// <summary>
-    /// The entry returns the program's exit code, an `Int`, which `_start` hands to exit_group; any other result type is
+    /// A root is the start of a run of its own, which the crt starts: `main` answers the run's exit code, and a test
+    /// nothing, as <see cref="RequireExitCode"/> and <see cref="RequireTest"/> hold them.
+    /// </summary>
+    private void RequireRoot(HirFn root)
+    {
+        if (root.Test)
+        {
+            RequireTest(root);
+            return;
+        }
+
+        RequireExitCode(root);
+    }
+
+    /// <summary>
+    /// A test is the root of a run of its own, which nothing calls and nothing passes a value to: it takes no parameter
+    /// and no type parameter, and answers `Unit`; anything else is refused at its name.
+    /// </summary>
+    private void RequireTest(HirFn test)
+    {
+        var result = _program!.Read(test.Signature.Result);
+        var takes = test.Signature.Generics is not null || test.Signature.Parameters.Parameters.Count > 0;
+        var answersUnit = result.Refused() || result is UnitType;
+        if (takes || !answersUnit)
+        {
+            throw Refuse.At(_sink, test.Span, test.Name, $"the test `{test.Name.Text}` is `{Refuse.Text(test.Signature.Span)}`, not `() -> Unit`",
+                $"A test is the root of a run of its own, which passes it nothing and takes nothing back: write `test fn {test.Name.Text}() -> Unit`.",
+                ErrorCodes.TestSignature);
+        }
+    }
+
+    /// <summary>
+    /// `main` returns the program's exit code, an `Int`, which `_start` hands to exit_group; any other result type is
     /// refused at the type its signature writes.
     /// </summary>
-    private void RequireExitCode()
+    private void RequireExitCode(HirFn main)
     {
-        var result = _program!.Read(_entry.Signature.Result);
+        var result = _program!.Read(main.Signature.Result);
         if (!result.Refused() && !(result is IntegerType integer && integer.Equals(_program.Int)))
         {
-            throw Refuse.At(_sink, _entry.Signature.Returns.Span, $"`{_entry.Name.Text}` returns `{result}`, not `{IntName}`",
-                $"`{_entry.Name.Text}` returns the program's exit code as an `{IntName}`: declare it `-> {IntName}`.", ErrorCodes.EntryNotInt);
+            throw Refuse.At(_sink, main.Signature.Returns.Span, $"`{main.Name.Text}` returns `{result}`, not `{IntName}`",
+                $"`{main.Name.Text}` returns the program's exit code as an `{IntName}`: declare it `-> {IntName}`.", ErrorCodes.EntryNotInt);
         }
     }
 

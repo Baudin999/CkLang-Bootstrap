@@ -31,7 +31,7 @@ public static class Proving
             }
         }
 
-        var judged = Requirements.Judge(proven, program.Entry);
+        var judged = Requirements.Judge(proven, program.Roots);
         var proofs = new List<Proof>();
         foreach (var proof in proven.SelectMany(each => each.Proofs))
         {

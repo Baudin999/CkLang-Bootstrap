@@ -16,6 +16,10 @@ fn main() -> Int {
    guarded(nan)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A comparison with a NaN fails, so a test that holds says its float is a number, and the guard proves the rounding as
 // it does of any float: nothing warns, and its check is removed. 0 / 0 is a NaN, which fails `x >= 0.0`, so it never

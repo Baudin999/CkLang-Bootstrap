@@ -34,7 +34,25 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
 
     public void VisitReturn(IrReturn ret) => frame.Return(ret);
 
-    public void VisitRaise(IrRaise raise) => target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
+    /// <summary>
+    /// A raise goes to the stub of its kind, once it writes its log on stderr when it has one: write(2, the log's bytes,
+    /// their count), through the crt's `ck_syscall`, on the stack aligned for that call as the stub aligns it, so the
+    /// write takes no byte of the stack the stub's own call does not take.
+    /// </summary>
+    public void VisitRaise(IrRaise raise)
+    {
+        if (raise.Log is { } log)
+        {
+            target.Writer.Op(And, AsmWriter.Immediate(StackAlignmentMask), Rsp);
+            target.Writer.Op(Mov, AsmWriter.Immediate(WriteCall), Edi);
+            target.Writer.Op(Mov, AsmWriter.Immediate(StandardError), Esi);
+            target.Writer.Op(Lea, $"{label(log.Label)}({Rip})", Rdx);
+            target.Writer.Op(Mov, AsmWriter.Immediate(log.Bytes.Count), Rcx);
+            target.Writer.Op(Call, SyscallSymbol);
+        }
+
+        target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
+    }
 
     /// <summary>
     /// Each word on the stack at its offset in the outgoing area, as an immediate or through %rax, then each word into

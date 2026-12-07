@@ -22,6 +22,10 @@ fn main() -> Int {
    (first + kept) + read
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 15, 4
 E0795: 15, 5

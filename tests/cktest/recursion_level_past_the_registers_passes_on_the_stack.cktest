@@ -12,6 +12,10 @@ fn rec<3> six(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Int =
 
 fn main() -> Int = six(2, 1, 2, 3, 4, 5)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 4, 16
 E0795: 4, 17
@@ -30,18 +34,19 @@ E0795: 4, 57
 // main's frame holds the outgoing area, one word, at its base; the call's answer lives in a register. six's holds the
 // outgoing area of its self-call and seven temporaries: the next level, `a - 1`, `b + c`, `d + e`, the product, the
 // call's answer and the `if`'s answer, which the last sum of each branch writes. a to f take the six
-// registers, and its own level lies in its caller's outgoing area, the one word of its incoming area. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has: main 8 + 8 + 8, six 64 + 8 + 6 * 8. rec<3> lets three frames of six be live at once,
-// each with its outgoing area: 8 + 24 + 3 * 120 + 23 is 415, with the entry's 8 and a raise's 23. The binary asks
-// the crt for exactly those bytes as its own stack, which `_start` maps and commits before main.
+// registers, and its own level lies in its caller's outgoing area, the one word of its incoming area. `runs`, the test,
+// names one word, the Int main answers, in a register. On the stack a function takes its frame, the 8-byte return
+// address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: runs
+// 0 + 8 + 8, main 8 + 8 + 8, six 64 + 8 + 6 * 8. rec<3> lets three frames of six be live at once, each with its
+// outgoing area: 8 + 16 + 24 + 3 * 120 + 23 is 431, with the entry's 8 and a raise's 23. The binary asks the crt for
+// exactly those bytes as its own stack, which `_start` maps and commits before the test runs.
 //
 // The run stacks all three frames of six and raises nothing, but the innermost, at a 0, makes no call, so it never
-// writes its outgoing area, the lowest word of its frame: 415 - 23 - 8 is 384.
+// writes its outgoing area, the lowest word of its frame: 431 - 23 - 8 is 400.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8)
 memory fn six    size 64  align 8   outgoing @0 (8), six_a Int in register, six_b Int in register, six_c Int in register, six_d Int in register, six_e Int in register, six_f Int in register, temporaries @8 (56), incoming @0
-memory stack     415 B   entry 8, fn main 24, fn six 120 x 3, raise 23
-binary stack     415 B   ck_stack_bytes, absolute
+memory stack     431 B   entry 8, fn runs 16, fn main 24, fn six 120 x 3, raise 23
+binary stack     431 B   ck_stack_bytes, absolute
 returns: 40
-touches: 384 B
+touches: 400 B

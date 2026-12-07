@@ -37,6 +37,10 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 25, 17
 
@@ -47,12 +51,13 @@ check clean
 // On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
 // it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
 // them, and a raise at most 23 past them.
-// `main` holds `o`, 16 bytes, in its frame, and names two words, `v` and the Int `bump` answers: 16 + 8 + 2 * 8. `bump`
-// names a and b, so it saves 2 registers: 0 + 8 + 2 * 8. The chain is main and `bump`: 8 + 40 + 24 + 23 is 95. The run
-// takes that chain and raises nothing, and `bump`'s last saved register is the lowest word it writes, so it touches the
-// chain down to its last byte and none of the raise's: 95 - 23 is 72.
+// The test `runs` names one word, the Int `main` answers: 0 + 8 + 1 * 8. `main` holds `o`, 16 bytes, in its frame, and
+// names two words, `v` and the Int `bump` answers: 16 + 8 + 2 * 8. `bump` names a and b, so it saves 2 registers:
+// 0 + 8 + 2 * 8. The chain is the test, main and `bump`: 8 + 16 + 40 + 24 + 23 is 111. The run takes that chain and
+// raises nothing, and `bump`'s last saved register is the lowest word it writes, so it touches the chain down to its
+// last byte and none of the raise's: 111 - 23 is 88.
 memory fn main   size 16  align 8   main_o Option<Int> @0 (16), main_v i64 in register
 memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
-memory stack     95 B   entry 8, fn main 40, fn bump 24, raise 23
+memory stack     111 B   entry 8, fn runs 16, fn main 40, fn bump 24, raise 23
 returns: 5
-touches: 72 B
+touches: 88 B

@@ -11,6 +11,10 @@ record Halves { low: List<List<Int, 65535>, 4000>, high: List<List<Int, 65535>, 
 
 fn main() -> Int = 7
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Halves takes 4259777008 bytes, past the 2147483647 bytes an x86-64 address reaches from the start of a value, as in
 // layout_record_past_the_reach_refuses. No value of it is ever held, so the program never addresses one: it builds and

@@ -26,6 +26,10 @@ fn main() -> Int {
    s + p.y::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 18
 E0795: 16, 28

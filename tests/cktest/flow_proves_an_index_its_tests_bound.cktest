@@ -19,6 +19,10 @@ fn main() -> Int {
    pick(xs, 1)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 flow pick 6:31 xs[i] inside 5  proven: the index lies in 0 to 4 by the test i >= 0 at 5:7; the test i < xs.len() at 6:10

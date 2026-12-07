@@ -38,6 +38,10 @@ fn main() -> Int {
    (field(h))::<Int> + ((element(xs))::<Int> + ((payload(Mark { c: hide('😀') }))::<Int> + (result(hide('😀')))::<Int>))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A Char is a Unicode scalar value, 0 to U+10FFFF, 1114111. The proofs know it from the type at each place a Char
 // enters, with no test: a field read, a list element, a variant's payload and a call's result all narrow `::<i32>`.

@@ -18,6 +18,10 @@ fn main() -> Int {
    compose(inc, k => k * factor, 5)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 78
 
@@ -27,15 +31,15 @@ E0795: 7, 78
 // carries factor, which travels from main through compose and apply into compose's lambda, and on into g. 5 * 4 is 20,
 // and inc answers 21.
 //
-// main names factor and the answer. compose and apply each name their n, factor and the answer of their call;
-// compose's lambda m, factor, g(m) and f(g(m)); main's lambda k, factor and `k * factor`, and inc its n and `n + 1`.
-// Every word lives in a register, so no frame holds a byte. On the stack a function takes the 8-byte return address its
-// call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 8 + 2 * 8, compose
-// and apply 8 + 3 * 8, compose's lambda 8 + 4 * 8, and below it main's lambda 8 + 3 * 8, deeper than inc's 8 + 2 * 8.
-// 8 + 24 + 32 + 32 + 40 + 32 + 23 is 191, with the entry's 8 and a raise's 23. The run takes that chain and raises
-// nothing: 191 - 23 is 168.
+// The test `runs` names the Int main answers, main factor and the answer. compose and apply each name their n, factor
+// and the answer of their call; compose's lambda m, factor, g(m) and f(g(m)); main's lambda k, factor and `k * factor`,
+// and inc its n and `n + 1`. Every word lives in a register, so no frame holds a byte. On the stack a function takes
+// the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it
+// has: the test 8 + 1 * 8, main 8 + 2 * 8, compose and apply 8 + 3 * 8, compose's lambda 8 + 4 * 8, and below it main's
+// lambda 8 + 3 * 8, deeper than inc's 8 + 2 * 8. 8 + 16 + 24 + 32 + 32 + 40 + 32 + 23 is 207, with the entry's 8 and a
+// raise's 23. The run takes that chain and raises nothing: 207 - 23 is 184.
 check clean
 memory fn compose<inc, main.lambda1>.lambda1  size 0  align 1   compose<inc, main.lambda1>.lambda1_m Int in register
-memory stack     191 B   entry 8, fn main 24, fn compose<inc, main.lambda1> 32, fn apply<compose<inc, main.lambda1>.lambda1> 32, fn compose<inc, main.lambda1>.lambda1 40, fn main.lambda1 32, raise 23
+memory stack     207 B   entry 8, fn runs 16, fn main 24, fn compose<inc, main.lambda1> 32, fn apply<compose<inc, main.lambda1>.lambda1> 32, fn compose<inc, main.lambda1>.lambda1 40, fn main.lambda1 32, raise 23
 returns: 21
-touches: 168 B
+touches: 184 B

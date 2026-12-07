@@ -26,6 +26,10 @@ fn main() -> Int {
    add(9223372036854775807, small + low)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 17, 21
 E0795: 18, 43
@@ -37,8 +41,8 @@ E0795: 19, 29
 // callers. Both of add32's calls of 1 and 2 prove it, the sum 3. Its call of 4 and the result of add32, any i32 by its
 // result type, does not: it warns there, naming the sum in add32. `main`'s first sum adds two results, each any Int by
 // its callee's type, so it warns too. Its second adds two i32 widened to Int, which fits. The call of add passes
-// 2^63 - 1 and `small + low`, any Int, so it warns at that call, and so does that last sum. `add` crashes the run: 2^63
-// - 1 plus 4000001998 passes Int. A narrowing the proofs cannot show fits is no warning but a refusal:
+// 2^63 - 1 and `small + low`, any Int, so it warns at that call, and so does that last sum. `add` crashes the run:
+// 2^63 - 1 plus 4000001998 passes Int. A narrowing the proofs cannot show fits is no warning but a refusal:
 // a_narrowing_the_proofs_cannot_place_is_refused.
 check clean
 flow arithmetic_that_may_overflow_warns/Main.ck:19:4: warning[E0795]: `a + b` in `add` may overflow `i64` by the values `add(9223372036854775807, small + low)` passes, and the program crashes at run time if it does

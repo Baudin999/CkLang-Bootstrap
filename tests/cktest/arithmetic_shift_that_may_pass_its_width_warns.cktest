@@ -19,6 +19,10 @@ fn main() -> Int {
    (high(low, 8))::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0797: 12, 5
 

@@ -37,6 +37,10 @@ fn main() -> Int {
    (unwrap(a) + unwrap(b)) + total
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 18, 22
 E0795: 18, 23

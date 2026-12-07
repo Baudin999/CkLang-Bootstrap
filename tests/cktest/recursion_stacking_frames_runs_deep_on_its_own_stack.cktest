@@ -11,6 +11,10 @@ fn rec<1000000> depth(n: Int) -> Int = if n == 0 { 0 } else { 1 + depth(n - 1) }
 
 fn main() -> Int = depth(999999) - 999957
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 63
 E0795: 3, 73
@@ -24,16 +28,17 @@ E0795: 5, 20
 // bytes: a level takes the return address its call pushes and the six registers it saves, 0 + 8 + 6 * 8 is 56. A
 // million frames of 56 bytes take about 56 MB, far past the 8 MB stack Linux hands a process by default. The program
 // never runs on that stack: `_start` maps and commits exactly the stack the compiler counts, every page backed, and
-// switches to it before main.
-// main names two temporaries, the call's answer and the difference, each in a register, so it takes 0 + 8 + 2 * 8, and
-// the stack is 8 + 24 + 56 * 1000000 + 23 bytes with the entry's 8 and a raise's 23. The binary's own symbol table
-// holds the bytes it asks the crt for, the very bytes `ckc memory` counts.
+// switches to it before the test runs.
+// main names two temporaries, the call's answer and the difference, each in a register, so it takes 0 + 8 + 2 * 8;
+// `runs`, the test, names the Int main answers, 0 + 8 + 8. The stack is 8 + 16 + 24 + 56 * 1000000 + 23 bytes with the
+// entry's 8 and a raise's 23. The binary's own symbol table holds the bytes it asks the crt for, the very bytes
+// `ckc memory` counts.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 56000055 - 23 is 56000032.
+// raise's: 56000071 - 23 is 56000048.
 check clean
 memory fn depth  size 0  align 1   depth_n Int in register
-memory stack     56000055 B   entry 8, fn main 24, fn depth 56 x 1000000, raise 23
-binary stack     56000055 B   ck_stack_bytes, absolute
+memory stack     56000071 B   entry 8, fn runs 16, fn main 24, fn depth 56 x 1000000, raise 23
+binary stack     56000071 B   ck_stack_bytes, absolute
 returns: 42
-touches: 56000032 B
+touches: 56000048 B

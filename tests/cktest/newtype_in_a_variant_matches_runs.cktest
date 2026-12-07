@@ -26,6 +26,10 @@ fn main() -> Int {
    (distance(a) + distance(b)) + 2
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 19, 4
 E0795: 19, 5

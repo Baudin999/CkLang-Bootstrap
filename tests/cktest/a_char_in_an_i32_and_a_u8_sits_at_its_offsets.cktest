@@ -17,6 +17,10 @@ fn main() -> Int {
    (n.wide)::<Int> - (n.small)::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // 'é' is U+00E9, 233, which i32 and u8 both hold. The record lays out wide, an i32, at 0 and small, a u8, at 4, and
 // main answers 233 - 233.

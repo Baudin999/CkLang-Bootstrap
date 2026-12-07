@@ -18,6 +18,10 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i32>) + width(1::<i64>)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 20
 

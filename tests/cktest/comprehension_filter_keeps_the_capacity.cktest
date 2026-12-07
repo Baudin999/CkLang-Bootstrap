@@ -21,6 +21,10 @@ fn main() -> Int {
    count * 16 + total
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 22
 E0795: 14, 4

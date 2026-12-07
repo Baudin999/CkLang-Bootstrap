@@ -28,8 +28,8 @@ public static class IrTarget
     /// </summary>
     public const int StackAlignment = 16;
 
-    /// <summary>The bytes the program takes on the stack before its entry runs: the return address `_start`'s call into `ck_entry` pushes.</summary>
-    public const int EntryBytes = StackWord;
+    /// <summary>The function the crt's `_start` calls once the run's stack is mapped, the entry of the run's root.</summary>
+    public const string EntrySymbol = "ck_entry";
 
     /// <summary>
     /// The most bytes a raise takes on the stack past the frame it jumps from: its stub aligns %rsp down to

@@ -12,6 +12,10 @@ fn main() -> Int {
    below.floor()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0790: 5, 4
 

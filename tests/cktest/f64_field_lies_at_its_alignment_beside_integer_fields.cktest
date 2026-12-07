@@ -16,6 +16,10 @@ fn main() -> Int {
    if weigh(s) == -10.0 { if s.tag == 7 { 42 } else { 2 } } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // An f64 is a field like any other: written into the record where the literal builds it, read back where weigh reads
 // it through the address its caller passes. 2.5 times -4 is -10 exactly, and main answers 42.

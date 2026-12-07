@@ -23,6 +23,10 @@ fn main() -> Int {
   p.describe() * 10 + q.describe()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 16, 3
 E0795: 16, 3

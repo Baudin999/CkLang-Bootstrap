@@ -12,6 +12,10 @@ fn rec<5> walk(n: Int) -> Int =
 
 fn main() -> Int = walk(4)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 4, 57
 E0795: 4, 66
@@ -26,15 +30,16 @@ E0795: 4, 66
 // temporaries: the level it runs at, and for each of its two self-calls the next level and `n - 1`, then the answer of
 // the call that stacks and the inner `if`'s answer; the outer `if` ends each branch on its own. Six of the words live
 // in the six registers, and the two they leave over live in its frame, 16 bytes. main names the answer of its call,
-// which lives in a register. Each function takes its frame, the 8-byte return address and 8 bytes for each register it
-// saves, one per word slot up to the six it has: main 0 + 8 + 8, walk 16 + 8 + 6 * 8. 8 + 16 + 5 * 72 + 23 is 407, with
-// the entry's 8 and a raise's 23.
+// which lives in a register, and so does `runs`, the test, the Int main answers. Each function takes its frame, the
+// 8-byte return address and 8 bytes for each register it saves, one per word slot up to the six it has: runs
+// 0 + 8 + 8, main 0 + 8 + 8, walk 16 + 8 + 6 * 8. 8 + 16 + 16 + 5 * 72 + 23 is 423, with the entry's 8 and a raise's
+// 23.
 //
 // The run stacks three frames of walk, not five: n 4 runs its rounds in place down to n 2, which stacks n 1, which
 // stacks n 0. The two words in walk's frame are written only on the branch that stacks a frame, so n 0, which answers
-// 0, writes neither, and the run raises nothing: it touches 8 + 16 + 3 * 72 - 16, 224.
+// 0, writes neither, and the run raises nothing: it touches 8 + 16 + 16 + 3 * 72 - 16, 240.
 check clean
 memory fn walk   size 16  align 8   walk_n Int in register, temporaries @0 (16)
-memory stack     407 B   entry 8, fn main 16, fn walk 72 x 5, raise 23
+memory stack     423 B   entry 8, fn runs 16, fn main 16, fn walk 72 x 5, raise 23
 returns: 2
-touches: 224 B
+touches: 240 B

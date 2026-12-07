@@ -22,6 +22,10 @@ fn main() -> Int {
    if y == -4 { x } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 300

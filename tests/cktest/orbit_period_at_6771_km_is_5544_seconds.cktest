@@ -48,6 +48,10 @@ mod Main
 // The space station's orbit, 6771 km from the centre of the Earth, takes 5544 whole seconds, about 92 minutes.
 fn main() -> Int = Orbit::whole(Orbit::period(6771000.0))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Kepler's third law gives the period of a circular orbit: T = 2 pi * sqrt(r^3 / mu). At r = 6771000 m, mu being
 // 398600441800000 m^3 / s^2, r^3 is 3.10426e20, over mu 778790.5, whose square root is 882.491, and 2 pi times that is

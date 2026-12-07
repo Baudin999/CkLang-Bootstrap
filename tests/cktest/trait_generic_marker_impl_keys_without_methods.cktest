@@ -20,6 +20,10 @@ fn main() -> Int {
   tagged(e)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // An impl's key names its own type parameters, so a generic impl of a trait
 // without methods still answers `Tagged` at every `Option<…>`.

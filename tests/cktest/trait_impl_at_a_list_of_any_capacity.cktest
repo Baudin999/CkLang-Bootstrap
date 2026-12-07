@@ -24,6 +24,10 @@ fn main() -> Int {
   xs.describe() + twice(ys) * 10
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 17, 3
 E0795: 17, 19

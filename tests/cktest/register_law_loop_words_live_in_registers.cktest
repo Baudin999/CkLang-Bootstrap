@@ -41,6 +41,10 @@ fn main() -> Int {
    ((((a + b) + (c + d)) + ((e + f) + (g + h))) + ((k + m) + n)) - 6445
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The register law: each word the loops name lives in a register, the words named most first. Thirteen named words
 // and the loop temporaries outnumber the six registers, so i and a to e take them and the rest live in the frame, and

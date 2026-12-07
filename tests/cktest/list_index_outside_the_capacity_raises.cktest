@@ -15,6 +15,10 @@ fn main() -> Int {
    xs.pos()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // An index is compared unsigned with the capacity, so -1 lies outside `List<Int, 4>` and the write raises
 // `IndexBound::WriteOutsideBounds`; untrapped, the program exits 101.

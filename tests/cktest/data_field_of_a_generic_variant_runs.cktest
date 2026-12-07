@@ -20,6 +20,10 @@ fn main() -> Int {
    ((a + b) + (10 * either(Option<Int>::None, 3))) + (50 * c)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 17
 E0795: 13, 4

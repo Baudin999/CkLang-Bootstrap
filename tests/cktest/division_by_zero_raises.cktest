@@ -18,6 +18,10 @@ fn main() -> Int {
    a / zero
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0796: 11, 8
 

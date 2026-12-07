@@ -15,6 +15,10 @@ fn main() -> Int {
    room.w * room.h + room.h
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The record is one object of static data, and a field of it is a value known when the program is built: `room.w` is
 // 6 and `room.h` is 7, so the proofs see 6 * 7 + 7 fit and warn of nothing, and the frame holds no copy of the two

@@ -28,6 +28,10 @@ fn main() -> Int {
    sum + high
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 20, 19
 E0795: 21, 4

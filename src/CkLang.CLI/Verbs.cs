@@ -93,9 +93,9 @@ public static class Verbs
     /// Runs every stage that reports into the sink, to the lowering into LIR, and prints that it is clean when none
     /// refuses. The warnings print after it, as in a build.
     /// </summary>
-    public static int? Check(Func<CheckedProject?> load, TextWriter output)
+    public static int? Check(Func<Rooted?> load, TextWriter output)
     {
-        if (load() is not { } project || Compilation.Check(project) is null)
+        if (load() is not { Project: var project } || Compilation.Check(project) is null)
         {
             return null;
         }
@@ -108,9 +108,9 @@ public static class Verbs
     /// Prints the layout of every record, local and frame, then every byte the stack takes along its deepest call chain; or the layout of each
     /// one in <paramref name="subjects"/>.
     /// </summary>
-    public static int? Memory(Func<CheckedProject?> load, IReadOnlyList<string> subjects, TextWriter output)
+    public static int? Memory(Func<Rooted?> load, IReadOnlyList<string> subjects, TextWriter output)
     {
-        if (load() is not { } project)
+        if (load() is not { Project: var project, Root: var root })
         {
             return null;
         }
@@ -118,7 +118,7 @@ public static class Verbs
         IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
         foreach (var subject in wanted)
         {
-            if (project.Memory(subject) is not { } map)
+            if (project.Memory(root, subject) is not { } map)
             {
                 return null;
             }
@@ -144,9 +144,9 @@ public static class Verbs
     }
 
     /// <summary>Prints one line per claim a check of the program makes, in each function's source order: proven, failing and answered without a check, or checked at run time.</summary>
-    public static int? Flow(Func<CheckedProject?> load, TextWriter output)
+    public static int? Flow(Func<Rooted?> load, TextWriter output)
     {
-        if (load() is not { } project || Compilation.Flow(project) is not { } lines)
+        if (load() is not { Project: var project } || Compilation.Flow(project) is not { } lines)
         {
             return null;
         }
@@ -233,7 +233,7 @@ public static class Verbs
     /// Builds the program into the toolchain's scratch directory and prints the stack the built binary asks the crt to
     /// map and commit, read from the binary itself, apart from the compiler's account of it.
     /// </summary>
-    public static int? Binary(Func<CheckedProject?> load, Toolchain toolchain, TextWriter output)
+    public static int? Binary(Func<Rooted?> load, Toolchain toolchain, TextWriter output)
     {
         if (Built(load, toolchain) is not { } binary)
         {
@@ -248,15 +248,15 @@ public static class Verbs
     /// The binary of the program, built into the toolchain's scratch directory under its project's name; null when it
     /// does not load or does not build, and why is in the sink.
     /// </summary>
-    private static string? Built(Func<CheckedProject?> load, Toolchain toolchain)
+    private static string? Built(Func<Rooted?> load, Toolchain toolchain)
     {
-        if (load() is not { } project)
+        if (load() is not { Project: var project, Root: var root })
         {
             return null;
         }
 
         var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
-        return Compilation.Build(project, toolchain, binary) ? binary : null;
+        return Compilation.Build(project, root, toolchain, binary) ? binary : null;
     }
 
     /// <summary>
@@ -265,7 +265,7 @@ public static class Verbs
     /// fails or the program does not start, why in the sink, and the report line, which the caller prints after the
     /// sink.
     /// </summary>
-    public static (int? Status, string Report, TimeSpan? Ran) Run(Func<CheckedProject?> load, Toolchain toolchain, Func<string, int?> execute, PhaseClock clock)
+    public static (int? Status, string Report, TimeSpan? Ran) Run(Func<Rooted?> load, Toolchain toolchain, Func<string, int?> execute, PhaseClock clock)
     {
         var (binary, built) = clock.Timed(() => Built(load, toolchain));
         if (binary is null)
@@ -290,8 +290,8 @@ public static class Verbs
     {
         var clock = new PhaseClock(TimeProvider.System);
         var directory = options.Paths[0];
-        Func<ErrorSink, PhaseClock, Func<CheckedProject?>> loader = (loadSink, loadClock) => Disk(directory, options.Stdlib, loadSink, loadClock);
-        if (loader(sink, clock)() is not { } project)
+        Func<ErrorSink, PhaseClock, Func<Rooted?>> loader = (loadSink, loadClock) => Disk(directory, options.Stdlib, loadSink, loadClock);
+        if (loader(sink, clock)() is not { Project: var project, Root: var root })
         {
             return null;
         }
@@ -303,7 +303,7 @@ public static class Verbs
 
         using (toolchain)
         {
-            if (!Compilation.Build(project, toolchain, options.Output ?? ProjectName(directory)))
+            if (!Compilation.Build(project, root, toolchain, options.Output ?? ProjectName(directory)))
             {
                 return null;
             }
@@ -322,7 +322,7 @@ public static class Verbs
     /// compile ran is already compiled. <paramref name="loader"/> is how the verb loaded its project the first time. The
     /// compile has a sink of its own: whatever it reports, the first compile reported already.
     /// </summary>
-    private static PhaseClock Warm(Func<ErrorSink, PhaseClock, Func<CheckedProject?>> loader)
+    private static PhaseClock Warm(Func<ErrorSink, PhaseClock, Func<Rooted?>> loader)
     {
         var clock = new PhaseClock(TimeProvider.System);
         var sink = new ErrorSink(new SourceMap());
@@ -350,7 +350,7 @@ public static class Verbs
         {
             var path = options.Paths[0];
             var (test, setup) = clock.Timed(() => ReadTest(path));
-            Func<ErrorSink, PhaseClock, Func<CheckedProject?>> loader = (loadSink, loadClock) => Loader(path, test, options.Stdlib, loadSink, loadClock);
+            Func<ErrorSink, PhaseClock, Func<Rooted?>> loader = (loadSink, loadClock) => Loader(path, test, options.Stdlib, loadSink, loadClock);
             if (Toolchain.Open(CrtSource, sink, clock) is not { } opened)
             {
                 return null;
@@ -421,16 +421,40 @@ public static class Verbs
     private static CkTest? ReadTest(string path) => CkTest.Is(path) ? CkTest.Read(path, CkTest.NameOf(path)) : null;
 
     /// <summary>The project at <paramref name="path"/>: <paramref name="test"/>'s pages when it is a compiler test, else the directory.</summary>
-    private static Func<CheckedProject?> Loader(string path, CkTest? test, string stdlib, ErrorSink sink, PhaseClock clock) =>
+    private static Func<Rooted?> Loader(string path, CkTest? test, string stdlib, ErrorSink sink, PhaseClock clock) =>
         test is null ? Disk(path, stdlib, sink, clock) : InMemory(test, stdlib, sink, clock);
 
-    /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
-    private static Func<CheckedProject?> Disk(string directory, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
-        Stdlib.Load(stdlib, sink, clock) is { } loaded && Project.Load(directory, loaded, sink, clock) is { } project ? CheckedProject.Load(project, loaded) : null;
+    /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called, started at `main`.</summary>
+    private static Func<Rooted?> Disk(string directory, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
+    {
+        if (Stdlib.Load(stdlib, sink, clock) is not { } loaded)
+        {
+            return null;
+        }
 
-    /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
-    private static Func<CheckedProject?> InMemory(CkTest test, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
-        Stdlib.Load(stdlib, sink, clock) is { } loaded && test.Over(loaded, sink) is { } over ? Checked(test.Project(sink.Map), over, sink, clock) : null;
+        if (Project.Load(directory, loaded, sink, clock) is not { } project)
+        {
+            return null;
+        }
+
+        return CheckedProject.Load(project, loaded) is { } checkedProject ? Rooted.AtMain(checkedProject) : null;
+    };
+
+    /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called, started at its test.</summary>
+    private static Func<Rooted?> InMemory(CkTest test, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
+    {
+        if (Stdlib.Load(stdlib, sink, clock) is not { } loaded)
+        {
+            return null;
+        }
+
+        if (test.Over(loaded, sink) is not { } over)
+        {
+            return null;
+        }
+
+        return Checked(test.Project(sink.Map), over, sink, clock) is { } project ? CkTest.Started(project, sink) : null;
+    };
 
     public static string ProjectName(string directory) =>
         Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));

@@ -11,6 +11,10 @@ fn rec<9> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
 
 fn main() -> Int = fib(10)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 55
 
@@ -19,12 +23,13 @@ E0795: 3, 55
 // allows 9: the call of fib(1) from fib(2) would make the tenth, so it raises the exceeded bound before the frame is
 // pushed, and an untrapped raise exits 101.
 //
-// fib's frames are those of recursion_stacking_frames_runs, 80 bytes each, and main takes 16: 8 + 16 + 9 * 80 + 23 is
-// 767, with the entry's 8 and a raise's 23. The raise comes in the ninth frame, fib(2), before it pushes a tenth: its
-// %rsp lies 8 + 16 + 9 * 80, 744 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp down
-// to 16, 752 bytes below the top, and its call into the crt pushes 8 bytes below that: the run touches 760.
+// fib's frames are those of recursion_stacking_frames_runs, 80 bytes each, and main and the test take 16 each:
+// 8 + 16 + 16 + 9 * 80 + 23 is 783, with the entry's 8 and a raise's 23. The raise comes in the ninth frame, fib(2),
+// before it pushes a tenth: its %rsp lies 8 + 16 + 16 + 9 * 80, 760 bytes below the top of the stack, which is aligned
+// to 16. The raise rounds %rsp down to 16, 768 bytes below the top, and its call into the crt pushes 8 bytes below
+// that: the run touches 776.
 check clean
 memory fn fib    size 24  align 8   fib_n Int in register, temporaries @0 (24)
-memory stack     767 B   entry 8, fn main 16, fn fib 80 x 9, raise 23
+memory stack     783 B   entry 8, fn runs 16, fn main 16, fn fib 80 x 9, raise 23
 crashes: 101
-touches: 760 B
+touches: 776 B

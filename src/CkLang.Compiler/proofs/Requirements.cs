@@ -9,8 +9,8 @@ namespace CkLang.Compiler.Proofs;
 /// arguments for it come from that function's own parameters, passes it on to that function's callers, as a term over
 /// those parameters. Any other call is reported, where the unknown value comes in, and the claim's check stays in its
 /// function, which no instance splits per call. A claim every call that reaches it proves loses its check.
-/// A function takes requirements of its callers when a call reaches it and it is not the entry, which no call reaches,
-/// nor on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
+/// A function takes requirements of its callers when a call reaches it and it is no root, where a run starts and which
+/// takes none, nor on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
 /// </summary>
 public sealed class Requirements
 {
@@ -20,7 +20,7 @@ public sealed class Requirements
     private readonly bool[] _holding;
     private readonly List<Meeting> _meetings = [];
 
-    private Requirements(IReadOnlyList<ProvenFunction> proven, MirFunctionId entry)
+    private Requirements(IReadOnlyList<ProvenFunction> proven, IReadOnlyList<MirFunctionId> roots)
     {
         _proven = proven;
         _takes = new bool[proven.Count];
@@ -37,7 +37,11 @@ public sealed class Requirements
             }
         }
 
-        _takes[entry.Index] = false;
+        foreach (var root in roots)
+        {
+            _takes[root.Index] = false;
+        }
+
         for (var index = 0; index < proven.Count; index++)
         {
             if (proven[index].Function.Recursion is not null)
@@ -47,10 +51,10 @@ public sealed class Requirements
         }
     }
 
-    /// <summary>Every requirement of the functions of <paramref name="proven"/>, which starts at <paramref name="entry"/>, judged at every call.</summary>
-    public static Judged Judge(IReadOnlyList<ProvenFunction> proven, MirFunctionId entry)
+    /// <summary>Every requirement of the functions of <paramref name="proven"/>, whose runs start at <paramref name="roots"/>, judged at every call.</summary>
+    public static Judged Judge(IReadOnlyList<ProvenFunction> proven, IReadOnlyList<MirFunctionId> roots)
     {
-        var requirements = new Requirements(proven, entry);
+        var requirements = new Requirements(proven, roots);
         var held = new List<Requirement>();
         for (var index = 0; index < proven.Count; index++)
         {

@@ -28,6 +28,10 @@ fn main() -> Int {
    if (score(a) == 3 && score(b) == 1) && score(c) == 2 { 3 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 // The HIR keeps each union as written, a union inside one in its parentheses; the checker adds its sides to the outer.

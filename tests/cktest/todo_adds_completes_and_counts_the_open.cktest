@@ -58,6 +58,10 @@ fn main() -> Int {
     Todo::open_count(tasks)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Four tasks are added, then ids 2 and 4 are completed: `complete` rebuilds each slot, and only the tasks of those ids
 // come back with done set. Tasks 1 and 3 stay open, so the count is 2.

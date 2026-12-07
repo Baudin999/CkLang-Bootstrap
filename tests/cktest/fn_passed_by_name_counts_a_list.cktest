@@ -33,6 +33,10 @@ fn main() -> Int {
    if has { even * 10 + count(isBig, xs) } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 26, 13
 E0795: 26, 13
@@ -45,19 +49,20 @@ E0795: 26, 13
 // and x, its temporaries its loop's counter, the bit it reads of each slot and the Bool `keep` answers. `any` passes
 // the address of `xs` on, its temporaries that address, the word `count` answers and `> 0`. Each of these words lives
 // in a register, so the frames of both instances of `count`, `any` and `isBig` hold no byte; main's holds its list and
-// the two words past the six registers. The deepest call chain is main, `any`, `count<isBig>` and `isBig`. On the stack
-// a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has; a slot in a register takes no byte of the frame. The entry's call takes 8 bytes
-// before them, and a raise at most 23 past them. main 88 + 8 + 6 * 8, `any` 0 + 8 + 4 * 8, `count<isBig>` 0 + 8 + 6 *
-// 8, `isBig` 0 + 8 + 3 * 8: 8 + 144 + 40 + 56 + 32 + 23 is 303. 2 even values, 3 above 4: 20 + 3.
+// the two words past the six registers. The deepest call chain is the test, main, `any`, `count<isBig>` and `isBig`. On
+// the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word slot up to the six it has; a slot in a register takes no byte of the frame. The entry's call
+// takes 8 bytes before them, and a raise at most 23 past them. The test, `runs`, 0 + 8 + 1 * 8, main 88 + 8 + 6 * 8,
+// `any` 0 + 8 + 4 * 8, `count<isBig>` 0 + 8 + 6 * 8, `isBig` 0 + 8 + 3 * 8: 8 + 16 + 144 + 40 + 56 + 32 + 23 is 319. 2
+// even values, 3 above 4: 20 + 3.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 303 - 23 is 280.
+// raise's: 319 - 23 is 296.
 check clean
 memory fn count<isEven>  size 0  align 1   count<isEven>_xs address in register, count<isEven>_n Int in register, count<isEven>_x Int in register
 memory fn count<isBig>  size 0  align 1   count<isBig>_xs address in register, count<isBig>_n Int in register, count<isBig>_x Int in register
 memory fn any<isBig>  size 0  align 1   any<isBig>_xs address in register
 memory fn isBig  size 0  align 1   isBig_n Int in register, isBig_limit Int in register
-memory stack     303 B   entry 8, fn main 144, fn any<isBig> 40, fn count<isBig> 56, fn isBig 32, raise 23
+memory stack     319 B   entry 8, fn runs 16, fn main 144, fn any<isBig> 40, fn count<isBig> 56, fn isBig 32, raise 23
 returns: 23
-touches: 280 B
+touches: 296 B

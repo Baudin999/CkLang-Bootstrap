@@ -20,6 +20,10 @@ fn main() -> Int {
    n
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `==` and `!=` run at Bool: `b`, a known let, folds, while `a`, a let mut, lowers, so both paths run.
 check clean

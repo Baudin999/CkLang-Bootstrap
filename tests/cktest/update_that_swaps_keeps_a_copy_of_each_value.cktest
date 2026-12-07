@@ -18,6 +18,10 @@ fn main() -> Int {
    (x.left.a * 10) + x.right.a
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 4
 E0795: 11, 5

@@ -25,6 +25,10 @@ fn main() -> Int {
    outer + inner
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 18, 4
 

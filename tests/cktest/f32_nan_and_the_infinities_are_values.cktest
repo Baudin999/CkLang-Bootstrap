@@ -29,6 +29,10 @@ fn main() -> Int {
       if s.zero == s.negative { if s.overflow == s.infinity { 42 } else { 6 } } else { 5 } } else { 4 } } else { 3 } } else { 2 } }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // NaN and the infinities are values an f32 holds, and dividing by 0 is no error: IEEE 754 answers 0 / 0 with a NaN, and
 // 1 / 0 and -1 / 0 with the infinity of the dividend's sign. No check runs and nothing raises. A NaN is equal to no

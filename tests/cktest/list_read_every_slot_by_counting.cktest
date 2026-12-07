@@ -27,6 +27,10 @@ fn main() -> Int {
    (filled * 1000) + total
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 16, 38
 E0795: 17, 35

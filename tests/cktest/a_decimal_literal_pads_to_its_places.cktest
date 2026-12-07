@@ -16,6 +16,10 @@ fn main() -> Int {
    if p.sum > p.half { 7 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // 0.5 is 500 units of a thousandth, -2.25 is -2250, and 0.5 + 0.125 is 625: more than 500, so main answers 7.
 check clean

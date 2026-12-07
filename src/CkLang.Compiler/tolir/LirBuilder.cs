@@ -8,8 +8,9 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>
 /// Lowers a MIR program to LIR, one function at a time and each block to the block of its number. Every function takes
 /// the symbol of its name, and every local of a function becomes the slot of its number. A slot lives in a register or
-/// in the function's frame, which the lowering lays out by the layout layer's answers for the program's types. Once
-/// every frame is laid out, it counts the stack the program needs, which the program reserves as its own.
+/// in the function's frame, which the lowering lays out by the layout layer's answers for the program's types. Each root
+/// takes the entry the crt calls, <see cref="RootEntry"/>, and once every frame is laid out, the stack its run needs,
+/// which the run reserves as its own.
 /// </summary>
 public static class LirBuilder
 {
@@ -24,8 +25,11 @@ public static class LirBuilder
         IReadOnlyList<(IrFunction Function, FrameLayout Frame)> lowered = [.. program.Functions.Select((function, index) =>
             sink.Within(function.Source, () => Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts, sink), symbols, sink)))];
         IReadOnlyList<IrFunction> functions = [.. lowered.Select(each => each.Function)];
-        var stack = StackAccount.Of(program, functions, sink);
-        return (new IrProgram(functions, symbols[program.Entry.Index], stack, StaticLowering.Of(program.Statics, layouts)), [.. lowered.Select(each => each.Frame)]);
+        IReadOnlyList<IrFunction> entries = [.. program.Roots.Select(root => RootEntry.Of(program.Functions[root.Index], symbols[root.Index]))];
+        var stacks = StackAccount.Of(program, functions, entries, sink);
+        IReadOnlyList<IrRoot> roots = [.. program.Roots.Select((root, index) => new IrRoot(symbols[root.Index], entries[index], stacks[index]))];
+        var statics = StaticLowering.Of(program.Statics, layouts);
+        return (new IrProgram(functions, roots, statics), [.. lowered.Select(each => each.Frame)]);
     }
 
     /// <summary>

@@ -12,6 +12,10 @@ fn rec<11> fib_acc(remaining: Int, a: Int, b: Int) -> Int =
 
 fn main() -> Int = fib_acc(10, 0, 1)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 4, 43
 E0795: 4, 61
@@ -22,20 +26,21 @@ E0795: 4, 61
 // to (55, 89), and answers a, 55. It runs 11 levels, remaining 10 down to 0, each a round, and rec<11> allows 11 of
 // them: the bound is met exactly and nothing raises.
 //
-// One frame serves every round. fib_acc names eight words, its three parameters and five temporaries: the level it
-// runs at, which its entry sets to 1, since no caller has to pass it, the next level, `remaining - 1`, `b` read apart
-// from the parameter it overwrites, and `a + b`. Each branch ends on its own, the first returning a and the second
-// jumping back, so the `if` takes no answer of its own. Six of the words live in the six registers, and the two they
-// leave over live in its frame, 16 bytes. main names the answer of its call, which lives in a register. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has: main 0 + 8 + 8, fib_acc 16 + 8 + 6 * 8. The deepest chain holds fib_acc once, however
-// deep it recurses: 8 + 16 + 72 + 23 is 119, with the entry's 8 and a raise's 23.
+// One frame serves every round. fib_acc names eight words, its three parameters and five temporaries: the level it runs
+// at, which its entry sets to 1, since no caller has to pass it, the next level, `remaining - 1`, `b` read apart from
+// the parameter it overwrites, and `a + b`. Each branch ends on its own, the first returning a and the second jumping
+// back, so the `if` takes no answer of its own. Six of the words live in the six registers, and the two they leave over
+// live in its frame, 16 bytes. main names the answer of its call, which lives in a register, and so does `runs`, the
+// test, the Int main answers. On the stack a function takes its frame, the 8-byte return address its call pushes and 8
+// bytes for each register it saves, one per word slot up to the six it has: runs 0 + 8 + 8, main 0 + 8 + 8, fib_acc
+// 16 + 8 + 6 * 8. The deepest chain holds fib_acc once, however deep it recurses: 8 + 16 + 16 + 72 + 23 is 135, with
+// the entry's 8 and a raise's 23.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 119 - 23 is 96.
+// raise's: 135 - 23 is 112.
 check clean
 memory fn fib_acc  size 16  align 8   fib_acc_remaining Int in register, fib_acc_a Int in register, fib_acc_b Int in register, temporaries @0 (16)
-memory stack     119 B   entry 8, fn main 16, fn fib_acc 72, raise 23
+memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, raise 23
 hir fn rec<11> fib_acc(remaining: Int, a: Int, b: Int) -> Int { if (remaining == 0) { a } else { fib_acc((remaining - 1), b, (a + b)) } }
 returns: 55
-touches: 96 B
+touches: 112 B

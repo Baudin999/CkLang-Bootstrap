@@ -21,6 +21,10 @@ fn main() -> Int {
    (byte_at(s, 1) * 1000) + byte_at(s, 3)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 4
 E0795: 14, 5

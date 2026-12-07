@@ -33,6 +33,10 @@ fn sides_or_zero<T>(t: T)
 
 fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Line { n: 9 })) + sides_or_zero(Line { n: 9 })
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 47
 E0795: 27, 20
@@ -43,20 +47,20 @@ E0795: 27, 21
 // instance keeps one branch: `area_or_zero` at Rect calls `Area<Rect>::area`, its temporaries the address it passes and
 // the word of its `if`; at Line, `area_or_zero<Line>`, it answers 0, its one temporary that word. `sides_or_zero` at
 // Line calls `Sides<Line>::sides` the same way. Every word of those functions lives in a register, so their frames take
-// no bytes, and main's frame holds the temporaries past the six registers. The deepest call chain is main,
+// no bytes, and main's frame holds the temporaries past the six registers. The deepest call chain is the test, main,
 // `area_or_zero` at Rect and Rect's `area`. On the stack a function takes its frame, the 8-byte return address its call
 // pushes and 8 bytes for each register it saves, one per word slot up to the six it has; the entry's call takes 8 bytes
-// before them, and a raise at most 23 past them. main 48 + 8 + 6 * 8, `area_or_zero` 0 + 8 + 3 * 8, `area` 0 + 8 + 2 *
-// 8: 8 + 104 + 32 + 24 + 23 is 191. 12 + 0 + 1 = 13.
+// before them, and a raise at most 23 past them. `runs` 0 + 8 + 8, main 48 + 8 + 6 * 8, `area_or_zero` 0 + 8 + 3 * 8,
+// `area` 0 + 8 + 2 * 8: 8 + 16 + 104 + 32 + 24 + 23 is 207. 12 + 0 + 1 = 13.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 191 - 23 is 168.
+// raise's: 207 - 23 is 184.
 check clean
 memory fn area_or_zero<Rect>  size 0  align 1   area_or_zero<Rect>_t address in register
 memory fn area_or_zero<Line>  size 0  align 1   area_or_zero<Line>_t address in register
 memory fn area_or_zero<Rect>  size 0  align 1   area_or_zero<Rect>_t address in register
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
 memory fn Sides<Line>::sides  size 0  align 1   Sides<Line>::sides_l address in register
-memory stack     191 B   entry 8, fn main 104, fn area_or_zero<Rect> 32, fn Area<Rect>::area 24, raise 23
+memory stack     207 B   entry 8, fn runs 16, fn main 104, fn area_or_zero<Rect> 32, fn Area<Rect>::area 24, raise 23
 returns: 13
-touches: 168 B
+touches: 184 B

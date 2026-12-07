@@ -15,6 +15,10 @@ fn f<T>(x: T) where T is Tag -> Int = x.tag()
 
 fn main() -> Int = 0
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The body is checked once, at the declaration, against its guard; with no
 // call, no specialisation reaches an impl, and Tag needs none.

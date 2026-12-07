@@ -14,18 +14,23 @@ fn main() -> Int {
    if 1 < 2 { n } else { keep(n) }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
-// `1 < 2` is known true, so the else branch is dead: it lowers to nothing, and its call `keep(n)` is no call. No
-// chain holds a frame of keep, so the deepest chain is main's alone, and the stack reserves only what can run. The run
-// answers n.
+// `1 < 2` is known true, so the else branch is dead: it lowers to nothing, and its call `keep(n)` is no call. No chain
+// holds a frame of keep, so the deepest chain is the test's and main's alone, and the stack reserves only what can run.
+// The run answers n.
 //
 // main names two words: n and the `if`'s answer. Each lives in a register, so the frame takes no byte. On the stack
-// main takes the 8-byte return address its call pushes and 8 bytes for each register it saves: 8 + 2 * 8 is 24. With
-// the entry's 8 and a raise's 23, 8 + 24 + 23 is 55.
+// main takes the 8-byte return address its call pushes and 8 bytes for each register it saves: 8 + 2 * 8 is 24. Under
+// the test's 16, 0 + 8 + 1 * 8 for the one word it names, the Int main answers, and with the entry's 8 and a raise's
+// 23, 8 + 16 + 24 + 23 is 71.
 //
-// The run takes that chain and raises nothing, so it touches all of it but the raise's bytes: 55 - 23 is 32.
+// The run takes that chain and raises nothing, so it touches all of it but the raise's bytes: 71 - 23 is 48.
 check clean
 memory fn main   size 0  align 1   main_n Int in register
-memory stack     55 B   entry 8, fn main 24, raise 23
+memory stack     71 B   entry 8, fn runs 16, fn main 24, raise 23
 returns: 4
-touches: 32 B
+touches: 48 B

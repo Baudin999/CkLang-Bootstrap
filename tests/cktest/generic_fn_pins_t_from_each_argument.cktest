@@ -18,6 +18,10 @@ fn main() -> Int {
    (wide + id(p).y) + p.x
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 11, 4
 E0795: 11, 5

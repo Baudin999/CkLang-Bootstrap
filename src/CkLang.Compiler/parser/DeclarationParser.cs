@@ -24,7 +24,8 @@ public sealed class DeclarationParser
         _expressions = expressions;
         _items = new Dictionary<string, Func<Item>>(StringComparer.Ordinal)
         {
-            [Fn] = ParseFn,
+            [Fn] = () => ParseFn(),
+            [TestWord] = () => ParseFn(_cursor.Take()),
             [Const] = () => new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
                 _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
                 _cursor.Expect(Semicolon)),
@@ -50,9 +51,12 @@ public sealed class DeclarationParser
             ? parse()
             : throw _cursor.Unexpected(Expectations.Item);
 
-    /// <summary>`fn rec&lt;N&gt; name&lt;T&gt;(a: T) where T is … effect Row -> R` and its body, when one follows.</summary>
-    private FnDecl ParseFn() =>
-        new(File, new FnSignature(File, _cursor.Take(), ParseRecursion(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
+    /// <summary>
+    /// `fn rec&lt;N&gt; name&lt;T&gt;(a: T) where T is … effect Row -> R` and its body, when one follows, after
+    /// <paramref name="test"/>, the `test` that makes it a test, when it is one.
+    /// </summary>
+    private FnDecl ParseFn(Token? test = null) =>
+        new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
                 _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
                 _types.ParseWhere(),
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,

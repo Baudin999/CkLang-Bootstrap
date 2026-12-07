@@ -21,6 +21,10 @@ fn main() -> Int {
    (kept(s::<String<32>>) + match t[0] { | Some(b) => b::<Int> | None => 0 }) - match u[1] { | Some(b) => b::<Int> | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 4
 E0795: 14, 5

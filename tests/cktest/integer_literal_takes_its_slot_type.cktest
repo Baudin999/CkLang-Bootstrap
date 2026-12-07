@@ -49,6 +49,10 @@ fn main() -> Int {
    ((small + fields) + found) + ((grade(1))::<Int> - 200)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 40, 21
 E0795: 41, 22

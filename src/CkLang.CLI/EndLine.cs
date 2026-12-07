@@ -6,13 +6,13 @@ using CkLang.Compiler.Emitters.X86;
 namespace CkLang.CLI;
 
 /// <summary>
-/// The line of a compiler test that says how its program ends, which tests/cktest/README.md defines: it returns from
-/// main, and `returns: 78498` states every bit of the Int main returns, its exit code; or it crashes and never returns
-/// from main, and `crashes: 101` states the status it exits with: 101 for a raise and 102 for a stack the machine
-/// cannot give, the two ways the language ends a program early. The inspector reads main's result from the real
-/// running binary, so the line holds of the machine, never of the compiler's account. A program that returns exits
-/// with the status the crt gives it, the low 8 bits of that Int, and the line holds that too: one line never means
-/// both a value and a crash.
+/// The line of a compiler test that says how the run of its test ends, which tests/cktest/README.md defines: main
+/// returns to the test, and `returns: 78498` states every bit of the Int main returns; or the run crashes, in main or
+/// in the test after main returns, and `crashes: 101` states the status it exits with: 101 for a raise or a failed
+/// assert and 102 for a stack the machine cannot give, the ways the language ends a run early. The inspector reads
+/// main's result from the real running binary, so the line holds of the machine, never of the compiler's account. A run
+/// in which main returns goes on in the test, which returns and exits 0, and the line holds that too: one line never
+/// means both a value and a crash.
 /// </summary>
 public sealed partial class EndLine
 {
@@ -22,7 +22,8 @@ public sealed partial class EndLine
     /// <summary>The start of a line that says the program crashes.</summary>
     public const string CrashesPrefix = "crashes: ";
 
-    private const int StatusMask = 0xFF;
+    /// <summary>The status of a run whose test returned.</summary>
+    private const int Passed = 0;
 
     private readonly string _line;
     private readonly bool _returns;
@@ -82,14 +83,17 @@ public sealed partial class EndLine
 
         if (!_returns)
         {
-            return inspection.Returned is { } word ? $"the program returns {Value(word.First)} from main, so it does not crash: `{_line}`"
-                : inspection.Status != _value ? $"the program crashes with exit {inspection.Status}, not `{_line}`"
-                : null;
+            if (inspection.Status != _value)
+            {
+                return $"the run crashes with exit {inspection.Status}, not `{_line}`";
+            }
+
+            return null;
         }
 
         if (inspection.Returned is not { } reading)
         {
-            return $"the program never returns from main: it exits {inspection.Status}, not `{_line}`";
+            return $"main never returns to the test: the run exits {inspection.Status}, not `{_line}`";
         }
 
         if (reading.Bytes(0, sizeof(long)) is not { } bytes)
@@ -103,10 +107,12 @@ public sealed partial class EndLine
             return $"main returns {value}, not `{_line}`\n{Machine(reading)}";
         }
 
-        var status = value & StatusMask;
-        return inspection.Status != status
-            ? $"main returns {value}, and the program exits {inspection.Status}, not {status}, the low 8 bits of its Int, the status the crt gives it: `{_line}`"
-            : null;
+        if (inspection.Status != Passed)
+        {
+            return $"main returns {value}, and the run exits {inspection.Status}, not {Passed}: the test does not return: `{_line}`";
+        }
+
+        return null;
     }
 
     /// <summary>The Int the 8 bytes of %rax hold, little-endian.</summary>

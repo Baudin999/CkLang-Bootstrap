@@ -27,6 +27,10 @@ fn main() -> Int {
    (total - 30) + steps::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 17, 22
 E0795: 18, 22

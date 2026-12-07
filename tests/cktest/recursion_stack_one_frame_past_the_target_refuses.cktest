@@ -20,14 +20,14 @@ E0795: 3, 75
 
 # expected:
 // The limit is the target's, the 2^47 bytes of x86-64 Linux user address space, 140737488355328, and no smaller number.
-// sum's frames are those of recursion_stacking_frames_counts_them_on_the_stack: 8 + 16 + 56 * N + 23 is 47 + 56 * N.
-// recursion_stack_no_machine_can_map_stops_before_main builds the largest such stack, N = 2513169434915; one frame more,
-// 140737488355343 bytes, is past the limit, so the build refuses it.
+// sum's frames are those of recursion_stacking_frames_counts_them_on_the_stack, under main's 16 and main's entry's 16,
+// its return address and the register it takes main's Int into: 16 + 16 + 56 * N + 23 is 55 + 56 * N. N =
+// 2513169434916 makes it 140737488355351 bytes, past the limit, so the build refuses it.
 // The proofs, which `check` runs before the lowering that refuses the stack, know sum's arithmetic: both claims stay,
 // checked at run time, and `check` prints their warnings beside the refusal, as the build does.
 flow sum 3:67 n + sum(n - 1) fits -9223372036854775808 to 9223372036854775807  checked at run time
 flow sum 3:75 n - 1 fits -9223372036854775808 to 9223372036854775807  checked at run time
 check Main.ck:3:67: warning[E0795]: `n + sum(n - 1)` may overflow `i64`, and the program crashes at run time if it does
-check Main.ck:3:1: error[E0907]: the stack needs 140737488355343 bytes, past the 140737488355328 bytes of the x86-64 Linux user address space, so no machine can reserve it: `sum` takes 2513169434916 frames of 56 bytes on its deepest call chain
-memory Main.ck:3:1: error[E0907]: the stack needs 140737488355343 bytes, past the 140737488355328 bytes of the x86-64 Linux user address space, so no machine can reserve it: `sum` takes 2513169434916 frames of 56 bytes on its deepest call chain
+check Main.ck:3:1: error[E0907]: the stack needs 140737488355351 bytes, past the 140737488355328 bytes of the x86-64 Linux user address space, so no machine can reserve it: `sum` takes 2513169434916 frames of 56 bytes on its deepest call chain
+memory Main.ck:3:1: error[E0907]: the stack needs 140737488355351 bytes, past the 140737488355328 bytes of the x86-64 Linux user address space, so no machine can reserve it: `sum` takes 2513169434916 frames of 56 bytes on its deepest call chain
 typecheck: E0907

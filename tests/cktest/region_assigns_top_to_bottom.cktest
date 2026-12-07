@@ -19,6 +19,10 @@ fn main() -> Int {
    (x * 10) + y
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 hir fn main() -> Int { let mut x: Int = 0; let mut y: Int = 2; mut { mut x with 12; mut y with (x + y); }; ((x * 10) + y) }

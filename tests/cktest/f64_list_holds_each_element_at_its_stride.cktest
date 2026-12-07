@@ -24,6 +24,10 @@ fn main() -> Int {
    if total(xs) == 6.125 { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // An f64 is an element like any other: the literal writes three, `mut xs[1] with` writes the second again, twice 2.25,
 // and `for` reads each filled one back. 1.5 + 4.5 + 0.125 is 6.125, exact in binary64, and main answers 42.

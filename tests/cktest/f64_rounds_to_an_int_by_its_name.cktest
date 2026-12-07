@@ -19,6 +19,10 @@ fn main() -> Int {
    0
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A float loses its fraction only through a function whose name says how: `truncate` rounds toward 0, `floor` down,
 // `ceil` up, and `round` to the nearest, a half away from 0. Each answers an Int, and each call is what

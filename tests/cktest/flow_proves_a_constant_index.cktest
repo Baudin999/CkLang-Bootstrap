@@ -13,6 +13,10 @@ fn main() -> Int {
    match xs[2] { | Some(v) => v | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 flow main 6:10 xs[2] inside 5  proven: the index is the constant 2

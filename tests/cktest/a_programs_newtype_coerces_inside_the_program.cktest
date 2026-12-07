@@ -17,6 +17,10 @@ fn main() -> Int {
    grown(n)::<Int>
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // 3 grows to 4, and main reads its Int.
 check clean

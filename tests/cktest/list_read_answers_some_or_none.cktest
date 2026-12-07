@@ -24,6 +24,10 @@ fn main() -> Int {
    (((at(xs, 0) * 1000) + (at(xs, 1) * 100)) + (at(xs, 2) * 10)) + (at(xs, 3) + at(xs, 4))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 20
 E0795: 17, 4

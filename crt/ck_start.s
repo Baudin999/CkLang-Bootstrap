@@ -8,11 +8,10 @@
 # function the emitter writes can be, so they live here and only here. The crt
 # meets the program at two symbols the program defines: `ck_entry`, which
 # `_start` calls, and `ck_stack_bytes`, the bytes of the stack it maps for it.
-# It names two points inside `_start` for the test runner's inspector:
+# It names one point inside `_start` for the test runner's inspector:
 # `ck_enter`, the instruction that calls `ck_entry`, once %rsp is the top of the
-# committed stack, and `ck_exit`, the instruction after that call, where %rax
-# holds every bit of the word `ck_entry` returned. Each label is a symbol, not an
-# instruction: the code is the same with them or without them.
+# committed stack. The label is a symbol, not an instruction: the code is the
+# same with it or without it.
 #
 # Exit statuses. A program that returns exits with the low 8 bits of the word
 # `ck_entry` returns, all the status exit_group keeps.
@@ -33,7 +32,7 @@
 # switch %rsp to its top, zero the frame-pointer to mark the outermost frame,
 # call the compiler-emitted program entry (`ck_entry`), then tear the process
 # down with exit_group(status). `ck_entry` returns its exit code in %rax (0 for
-# a `-> Unit` main; a real code for a `-> Int` main), so this stub is
+# a test, the root of a run that returns Unit; main's Int for main), so this stub is
 # generic across both — it never inspects the return value, only forwards it as
 # the exit status.
 #
@@ -105,8 +104,6 @@ _start:
 	.globl ck_enter
 ck_enter:                       # on the committed stack, about to call ck_entry
 	call ck_entry           # ck_entry() -> i64 exit code in %rax
-	.globl ck_exit
-ck_exit:                        # main has returned, its word whole in %rax
 	mov %rax, %rdi          # exit code -> exit_group arg1
 	mov $231, %rax          # exit_group
 	syscall

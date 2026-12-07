@@ -1,3 +1,4 @@
+using System.Text;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Mir;
@@ -7,7 +8,7 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>
 /// The terminator of <paramref name="block"/> as its LIR terminator, its operands lowered by <paramref name="lowering"/>.
 /// Block i is the label `block{i}`, a branch compares as its test does, a return that ends block i begins at the code
-/// point `return{i}`, and a call names its callee by the symbol of its function, function i taking <c>symbols[i]</c>.
+/// point `return{i}`, a raise that ends block i logs the bytes labelled `log{i}`, and a call names its callee by the symbol of its function, function i taking <c>symbols[i]</c>.
 /// The floats a terminator reads take the SSE instructions <paramref name="floats"/> selects, before it.
 /// </summary>
 public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection floats, IReadOnlyList<string> symbols, MirBlockId block)
@@ -15,6 +16,8 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
 {
     private const string BlockStem = "block";
     private const string ReturnStem = "return";
+    private const string LogStem = "log";
+    private const string LineBreak = "\n";
 
     public static IrLabel Label(MirBlockId id) => new($"{BlockStem}{id.Index}");
 
@@ -50,7 +53,17 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
         return new IrReturn(ret.Value is { } word ? lowering.Word(word) : null, point);
     }
 
-    public IrTerminator VisitRaise(MirRaise raise) => new IrRaise(raise.Kind);
+    /// <summary>A raise, with the line it logs as the bytes it writes: the line, as UTF-8, and its line break.</summary>
+    public IrTerminator VisitRaise(MirRaise raise)
+    {
+        if (raise.Log is not { } line)
+        {
+            return new IrRaise(raise.Kind, null);
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(line + LineBreak);
+        return new IrRaise(raise.Kind, new IrLog(new IrLabel($"{LogStem}{block.Index}"), bytes));
+    }
 
     /// <summary>
     /// A call passes its values as <see cref="CallWords"/> says: its floats written where they travel before it, and

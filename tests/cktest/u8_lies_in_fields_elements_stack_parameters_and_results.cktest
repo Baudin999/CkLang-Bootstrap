@@ -27,6 +27,10 @@ fn main() -> Int {
    digits(s.value, at(xs, 0), at(xs, 1), at(xs, 2))
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A u8 is one byte, unsigned, aligned to 1. relay flips the low six bits of its u8: 192, 0xC0, comes back 0xFF, 255,
 // the u8's most; 191, 0xBF, comes back 0x80, 128, its top bit alone; 64, 0x40, comes back 0x7F, 127. digits widens

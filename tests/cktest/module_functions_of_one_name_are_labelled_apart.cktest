@@ -18,6 +18,10 @@ fn count(keep: Fn(Int) -> Bool, n: Int) -> Int = if keep(n) { 1 } else { 0 }
 
 fn main() -> Int = (double(1) + Util::double(2)) * 10 + (count(odd, 3) + Util::even(4))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # page: /Util.ck
 mod Util
 

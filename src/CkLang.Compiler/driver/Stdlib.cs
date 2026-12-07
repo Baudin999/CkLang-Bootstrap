@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// The stdlib units a program needs, read from the stdlib's source tree by the one parser: Floor.ckh for the machine
 /// leaves and the Floor functions, Types.ck for the aliases and the names of String and List, Prelude.ck for the
-/// operator traits and their impls, and Operators.ck for the operators. Operators.ck is parsed first, with the
+/// operator traits and their impls, Operators.ck for the operators, Assert.ck for the `Assert` effect and Crash.ck for
+/// its provider. Operators.ck is parsed first, with the
 /// structural glyphs alone: the operators it declares decide how every other unit and every program lexes and parses.
 /// One Stdlib serves many compiles, so it holds the parse alone: each compile builds the HIR of these units itself.
 /// </summary>
@@ -18,6 +19,11 @@ public sealed class Stdlib
     private const string Types = "Types.ck";
     private const string Prelude = "Prelude.ck";
     private const string Operators = "Operators.ck";
+    private const string Assert = "Assert.ck";
+    private const string Crash = "Crash.ck";
+
+    /// <summary>The place of Operators.ck among <see cref="Units"/>, parsed first and with the structural glyphs alone.</summary>
+    private const int OperatorsUnit = 3;
 
     private Stdlib(SourceTree tree, LexerRules rules, OperatorTable operators, IReadOnlyList<SourceFile> units)
     {
@@ -31,7 +37,7 @@ public sealed class Stdlib
     /// <summary>The source tree the units were read from.</summary>
     public SourceTree Tree { get; }
 
-    /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
+    /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck, Assert.ck, Crash.ck.</summary>
     public IReadOnlyList<SourceFile> Units { get; }
 
     /// <summary>Types.ck, which declares the types every program needs, such as `Int`.</summary>
@@ -68,21 +74,33 @@ public sealed class Stdlib
     /// </summary>
     public static Stdlib? Load(SourceTree tree, ErrorSink sink) => Boundary.Run(sink, () =>
     {
-        var units = new[] { Floor, Types, Prelude, Operators };
+        var units = new[] { Floor, Types, Prelude, Operators, Assert, Crash };
         if (units.FirstOrDefault(unit => !tree.Holds(unit)) is { } missing)
         {
             return Missing(sink, $"the stdlib {tree.Root} has no {missing}");
         }
 
         IReadOnlyList<SourceText> files = [.. units.Select(unit => tree.Read(unit)!)];
-        var operators = SourceParser.Parse(files[3], LexerRules.Structural, OperatorTable.None, sink);
+        var operators = SourceParser.Parse(files[OperatorsUnit], LexerRules.Structural, OperatorTable.None, sink);
         if (OperatorTable.Of(operators.Items.OfType<OperatorDecl>(), sink) is not { } table)
         {
             return null;
         }
 
         var rules = LexerRules.WithOperators(operators.Items.OfType<OperatorDecl>().Select(declaration => declaration.Glyph));
-        return new Stdlib(tree, rules, table, [.. files.Take(3).Select(file => SourceParser.Parse(file, rules, table, sink)), operators]);
+        var parsed = new List<SourceFile>();
+        foreach (var (file, index) in files.Select((file, index) => (file, index)))
+        {
+            if (index == OperatorsUnit)
+            {
+                parsed.Add(operators);
+                continue;
+            }
+
+            parsed.Add(SourceParser.Parse(file, rules, table, sink));
+        }
+
+        return new Stdlib(tree, rules, table, parsed);
     });
 
     /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no stdlib.</summary>

@@ -22,6 +22,10 @@ fn flags(n: Int) -> Int {
 
 fn main() -> Int = if neg(2 < 1) { flags(3) + 2 } else { 1 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 16, 36
 

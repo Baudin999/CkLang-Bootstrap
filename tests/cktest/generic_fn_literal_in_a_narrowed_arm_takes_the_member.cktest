@@ -20,6 +20,10 @@ fn pick<T>(t: T)
 
 fn main() -> Int = pick(7::<u8>) + pick(10)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 20
 

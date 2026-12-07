@@ -23,6 +23,10 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The owner's layout model: inline storage, natural alignment, source order.
 // Person names Address before Address is declared.

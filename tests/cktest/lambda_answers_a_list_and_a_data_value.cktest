@@ -21,6 +21,10 @@ fn main() -> Int {
    side + match xs[1] { | Some(w) => w + (xs.pos() * 8) | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 14, 4
 E0795: 14, 38

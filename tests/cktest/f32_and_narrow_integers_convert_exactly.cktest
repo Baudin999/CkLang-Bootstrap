@@ -27,6 +27,10 @@ fn main() -> Int {
    if r.tenth == 0.1 { 1 } else { if r.short + r.word == 32767.0 { 42 } else { 2 } }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `::<f64>` widens an f32 to the binary64 of the same value, and `::<f32>` an integer of at most 16 bits to the
 // binary32 of the same value; nothing rounds, so each converts without a named function. f32's 0.1 is 13421773 * 2^-27,

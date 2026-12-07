@@ -17,6 +17,10 @@ fn rec<3> f(h: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { h(0) } else { apply(
 
 fn main() -> Int = f(two, 5)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 9, 75
 E0795: 9, 96
@@ -32,25 +36,25 @@ E0795: 9, 96
 // whose call of f would be its fourth level, past its rec<3>: it raises the exceeded bound, and an untrapped raise
 // exits 101.
 //
-// Each instance of f stacks frames, so its count arrives after its words. It names five: n, its level, `n - 1`,
-// apply's answer and the `if`'s answer, which h's answer and the sum both write. apply<f.lambda1> names three: n, the
-// count it passes on and g's answer. The lambda names four: x, the level it takes, the next level of f and f's
-// answer. id names x, and main f's answer. Every word lives in a register, so every frame holds no byte. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has: main 0 + 8 + 8, each f 0 + 8 + 5 * 8, apply 0 + 8 + 3 * 8, the lambda 0 + 8 + 4 * 8
-// and id 0 + 8 + 8.
+// Each instance of f stacks frames, so its count arrives after its words. It names five: n, its level, `n - 1`, apply's
+// answer and the `if`'s answer, which h's answer and the sum both write. apply<f.lambda1> names three: n, the count it
+// passes on and g's answer. The lambda names four: x, the level it takes, the next level of f and f's answer. id names
+// x, main f's answer, and the test `runs` the Int main answers. Every word lives in a register, so every frame holds no
+// byte. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
+// register it saves, one per word slot up to the six it has: the test and main 0 + 8 + 8, each f 0 + 8 + 5 * 8, apply
+// 0 + 8 + 3 * 8, the lambda 0 + 8 + 4 * 8 and id 0 + 8 + 8.
 //
 // The deepest chain takes the three levels and the call of the fourth: one frame of `f<two>`, two of `f<id>`, and three
-// of apply and of the lambda. 8 + 16 + 3 * 48 + 3 * 32 + 3 * 40 + 23 is 407, with the entry's 8 and a raise's 23. A
-// chain that ends in id instead takes 48 + 2 * (32 + 40 + 48) + 16, 304, less than the 360 of the three levels and the
-// fourth's call. Counting three levels of `f<id>` on top of the level of `f<two>`, as if the lambda's call started the
-// count afresh, would take 471 bytes, a stack no run can use.
+// of apply and of the lambda. 8 + 16 + 16 + 3 * 48 + 3 * 32 + 3 * 40 + 23 is 423, with the entry's 8 and a raise's 23.
+// A chain that ends in id instead takes 48 + 2 * (32 + 40 + 48) + 16, 304, less than the 360 of the three levels and
+// the fourth's call. Counting three levels of `f<id>` on top of the level of `f<two>`, as if the lambda's call started
+// the count afresh, would take 487 bytes, a stack no run can use.
 //
-// The run takes that deepest chain, and raises in the third frame of the lambda: its %rsp lies 8 + 16 + 360, 384 bytes
-// below the top of the stack, which is aligned to 16 and so is 384. Its call into the crt pushes 8 bytes below that:
-// the run touches 392.
+// The run takes that deepest chain, and raises in the third frame of the lambda: its %rsp lies 8 + 16 + 16 + 360, 400
+// bytes below the top of the stack, which is aligned to 16 and so is 400. Its call into the crt pushes 8 bytes below
+// that: the run touches 408.
 check clean
-memory stack     407 B   entry 8, fn main 16, fn f<two> 48, fn apply<f.lambda1> 32 x 3, fn f.lambda1 40 x 3, fn f<id> 48 x 2, raise 23
-binary stack     407 B   ck_stack_bytes, absolute
+memory stack     423 B   entry 8, fn runs 16, fn main 16, fn f<two> 48, fn apply<f.lambda1> 32 x 3, fn f.lambda1 40 x 3, fn f<id> 48 x 2, raise 23
+binary stack     423 B   ck_stack_bytes, absolute
 crashes: 101
-touches: 392 B
+touches: 408 B

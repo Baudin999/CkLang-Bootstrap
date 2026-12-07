@@ -19,6 +19,10 @@ fn rem8(a: Int, b: Int) -> u8 {
 
 fn main() -> Int = rem32(47, 5)::<Int> * rem8(200, 30)::<Int>
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Nothing in either function keeps b from 0, so each requires its callers to pass a divisor that is not, and main's
 // calls pass 5 and 30: each call proves it, and the divisor's check leaves its function. 47 % 5 is 2 and 200 % 30 is

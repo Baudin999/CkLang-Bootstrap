@@ -18,6 +18,10 @@ fn again(done: Unit) -> Unit = done
 // The call that gives the Unit still runs; its value passes nothing.
 fn main() -> Int = pick(again(sync()), 3, 10)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 check clean
 returns: 10

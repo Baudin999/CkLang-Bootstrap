@@ -19,6 +19,10 @@ fn main() -> Int {
    if last == 0x8000_0000_0000_0002 { sum::<Int> } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // sum is (0 + 0) + (1 + 1) + (2 + 2), 6
 check clean

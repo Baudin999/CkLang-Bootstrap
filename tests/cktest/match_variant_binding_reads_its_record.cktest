@@ -34,6 +34,10 @@ fn bump(k: Int) -> Int =
 
 fn main() -> Int = (area(Square { side: 4 }) + radius(Square { side: 2 })) + bump(radius(Circle { r: 6 }))
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 22
 E0795: 12, 23

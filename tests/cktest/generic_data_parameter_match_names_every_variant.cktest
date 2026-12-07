@@ -22,6 +22,10 @@ fn main() -> Int {
   kind(a) * 10 + kind(b)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 15, 3
 E0795: 15, 3

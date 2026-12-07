@@ -19,6 +19,10 @@ fn pick(n: Int) -> Int {
 
 fn main() -> Int = pick(6)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `on` is a `let` without `mut` over `1 < 2`, so it is known true, and the `false` arm is the arm the subject fails:
 // it is dead, so its call `spin(n)` is no call site, and it closes no cycle `pick -> spin -> pick`, which the program

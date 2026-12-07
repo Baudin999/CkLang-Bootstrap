@@ -13,6 +13,10 @@ fn rec<4> ping(n: Int) -> Int = if n == 0 { 0 } else { pong(m => ping(m - 1), n)
 
 fn main() -> Int = ping(3)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 5, 56
 E0795: 5, 71
@@ -29,17 +33,18 @@ E0795: 5, 71
 // ping names six words: n, the two counts, pong's next count, pong's answer and the `if`'s answer, which `+ 1` writes.
 // pong<ping.lambda1> names five: n, the two counts, ping's next count and the `if`'s answer, which each call writes;
 // its closure of the lambda captures nothing. The lambda names six: m, the two counts, `m - 1`, ping's next count and
-// ping's answer. main names ping's answer. Every word lives in a register, so every frame holds no byte. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word up to six: main 0 + 8 + 8, ping 0 + 8 + 6 * 8, pong 0 + 8 + 5 * 8 and the lambda 0 + 8 + 6 * 8. Each ping after
-// the first is entered from a pong, through its lambda, so two pong frames bound the chain to three of ping and two of
-// the lambda: 8 + 16 + 3 * 56 + 2 * 48 + 2 * 56 + 23 is 423, with the entry's 8 and a raise's 23.
+// ping's answer. main names ping's answer, and `runs`, the test, the Int main answers. Every word lives in a register,
+// so every frame holds no byte. On the stack a function takes its frame, the 8-byte return address its call pushes and
+// 8 bytes for each register it saves, one per word up to six: runs and main 0 + 8 + 8, ping 0 + 8 + 6 * 8, pong
+// 0 + 8 + 5 * 8 and the lambda 0 + 8 + 6 * 8. Each ping after the first is entered from a pong, through its lambda, so
+// two pong frames bound the chain to three of ping and two of the lambda: 8 + 16 + 16 + 3 * 56 + 2 * 48 + 2 * 56 + 23
+// is 439, with the entry's 8 and a raise's 23.
 //
-// The raise comes in the third ping's frame, below main, two frames of ping, two of pong and two of the lambda: its
-// %rsp lies 8 + 16 + 3 * 56 + 2 * 48 + 2 * 56, 400 bytes below the top of the stack, which is aligned to 16. 400 is a
-// multiple of 16, so the raise's rounding leaves %rsp there, and its call into the crt pushes 8 bytes below it: the run
-// touches 408, within the 423 the stack reserves.
+// The raise comes in the third ping's frame, below the test, main, two frames of ping, two of pong and two of the
+// lambda: its %rsp lies 8 + 16 + 16 + 3 * 56 + 2 * 48 + 2 * 56, 416 bytes below the top of the stack, which is aligned
+// to 16. 416 is a multiple of 16, so the raise's rounding leaves %rsp there, and its call into the crt pushes 8 bytes
+// below it: the run touches 424, within the 439 the stack reserves.
 check clean
-memory stack     423 B   entry 8, fn main 16, fn ping 56 x 3, fn pong<ping.lambda1> 48 x 2, fn ping.lambda1 56 x 2, raise 23
+memory stack     439 B   entry 8, fn runs 16, fn main 16, fn ping 56 x 3, fn pong<ping.lambda1> 48 x 2, fn ping.lambda1 56 x 2, raise 23
 crashes: 101
-touches: 408 B
+touches: 424 B

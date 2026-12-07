@@ -18,6 +18,10 @@ fn main() -> Int {
    if ascending && (descending && same) { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Chars order by their scalar value, unsigned: 'a' 97 < 'é' 233 < '€' 8364 < '😀' 128512, and equal Chars are equal.
 // main answers 42.

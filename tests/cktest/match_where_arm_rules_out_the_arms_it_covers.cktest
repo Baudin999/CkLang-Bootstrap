@@ -42,6 +42,10 @@ fn main() -> Int {
   ((measure(r) + measure(7)) * 10 + kind(s)) + kind(n)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 7, 45
 E0795: 35, 3
@@ -58,19 +62,20 @@ E0795: 35, 5
 // that address and its result. At T = Int `measure<i64>` holds t in a word and `kind<i64>` reads t into a word of its
 // own, and each calls `fallback`, which has its one instance at Int. There its own test fails, so it answers 1, its one
 // temporary the word of its match. Every word of those instances lives in a register, so none of their frames takes a
-// byte. The deepest call chain is main, `kind` at Option<Rect> and Rect's `area`. On the stack a function takes its
-// frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the
-// six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main 96 + 8 + 6 * 8, `kind`
-// 0 + 8 + 4 * 8, `area` 0 + 8 + 2 * 8: 8 + 152 + 40 + 24 + 23 is 247. 13 * 10 + 12 + 1 = 143.
+// byte. The deepest call chain is the test, main, `kind` at Option<Rect> and Rect's `area`. On the stack a function
+// takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot
+// up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. The test `runs`
+// 0 + 8 + 1 * 8, for the Int main answers, main 96 + 8 + 6 * 8, `kind` 0 + 8 + 4 * 8, `area` 0 + 8 + 2 * 8:
+// 8 + 16 + 152 + 40 + 24 + 23 is 263. 13 * 10 + 12 + 1 = 143.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 247 - 23 is 224.
+// raise's: 263 - 23 is 240.
 check clean
 memory fn measure<Rect>  size 0  align 1   measure<Rect>_t address in register
 memory fn measure<i64>  size 0  align 1   measure<i64>_t i64 in register
 memory fn kind<Rect>  size 0  align 1   kind<Rect>_o address in register
 memory fn kind<i64>  size 0  align 1   kind<i64>_o address in register, kind<i64>_t i64 in register
 memory fn fallback<i64>  size 0  align 1   fallback<i64>_t i64 in register
-memory stack     247 B   entry 8, fn main 152, fn kind<Rect> 40, fn Area<Rect>::area 24, raise 23
+memory stack     263 B   entry 8, fn runs 16, fn main 152, fn kind<Rect> 40, fn Area<Rect>::area 24, raise 23
 returns: 143
-touches: 224 B
+touches: 240 B

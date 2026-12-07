@@ -19,6 +19,10 @@ fn main() -> Int {
    (ys.pos() + filled) + match ys[3] { | Some(v) => v | None => 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 10, 23
 E0795: 12, 4

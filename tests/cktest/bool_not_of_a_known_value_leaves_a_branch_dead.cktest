@@ -18,17 +18,22 @@ fn main() -> Int {
    }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `small` is a `let` without `mut` over `1 > 2`, so it is known false and `!small` is known true: the then branch is
 // the one branch of the `if` that is code, and the else is dead. Its `dead` local takes no slot. The run answers 4 + 3.
 //
 // main names three words: small, live and the `if`'s answer, which `live + 3` writes. Each lives in a register, so the
 // frame takes no byte. On the stack main takes the 8-byte return address its call pushes and 8 bytes for each register
-// it saves: 8 + 3 * 8 is 32. With the entry's 8 and a raise's 23, 8 + 32 + 23 is 63.
+// it saves: 8 + 3 * 8 is 32. Under the test's 16, 0 + 8 + 1 * 8 for the one word it names, the Int main answers, and
+// with the entry's 8 and a raise's 23, 8 + 16 + 32 + 23 is 79.
 //
-// The run takes that chain and raises nothing, so it touches all of it but the raise's bytes: 63 - 23 is 40.
+// The run takes that chain and raises nothing, so it touches all of it but the raise's bytes: 79 - 23 is 56.
 check clean
 memory fn main   size 0  align 1   main_small Bool in register, main_live Int in register
-memory stack     63 B   entry 8, fn main 32, raise 23
+memory stack     79 B   entry 8, fn runs 16, fn main 32, raise 23
 returns: 7
-touches: 40 B
+touches: 56 B

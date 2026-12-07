@@ -24,6 +24,9 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string Bytes = " B";
     private const string Untouched = "none";
     private const string BuildFailed = "ckc run: build failed";
+
+    /// <summary>The label of main, whose word the run reads where main returns to the test.</summary>
+    private const string MainLabel = "main";
     private const string PageExtension = ".ck";
     private const string CodeEnd = ":";
     private const string InvariantEnd = ":";
@@ -68,7 +71,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private readonly ErrorSink _sink = new(stdlib.Tree.Map);
     private Lazy<Stdlib?>? _stdlib;
     private Lazy<Project?>? _parsed;
-    private Lazy<CheckedProject?>? _checked;
+    private Lazy<Rooted?>? _checked;
     private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
     private (string Output, string Report, StackInspector.Inspection? Inspection)? _run;
 
@@ -103,6 +106,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         if (Unended() is { } unended)
         {
             failures.Add(unended);
+        }
+
+        if (Untested() is { } untested)
+        {
+            failures.Add(untested);
         }
 
         if (_sink.Defective)
@@ -312,6 +320,25 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     }
 
     /// <summary>
+    /// A test whose program runs runs it through its `test fn`, which calls main, so the run is a test's own run, as
+    /// `ckc test` runs one; a program run from main itself fails the test.
+    /// </summary>
+    private string? Untested()
+    {
+        if (_run?.Inspection is null)
+        {
+            return null;
+        }
+
+        if (Load() is not { Root.Test: false })
+        {
+            return null;
+        }
+
+        return "the program runs, and the test holds no `test fn` to run it: write one that calls main, as `test fn runs() -> Unit { let returned: Int = main(); }`";
+    }
+
+    /// <summary>
     /// The run of the test's program, once: what `run` prints, its report, and what the inspector saw, null when the
     /// program was not built or not inspected. The run pauses where each of the test's `frame` lines reads.
     /// </summary>
@@ -330,7 +357,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             int? status;
             (status, report, _) = Verbs.Run(Load, toolchain, binary =>
             {
-                inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses());
+                inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses(), MainLabel);
                 return inspection.Status;
             }, new PhaseClock(TimeProvider.System));
             return status;
@@ -369,8 +396,26 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     /// <summary>The test's project, parsed with its HIR once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
     private Project? Parsed() => (_parsed ??= new(() => Over() is { } over ? Project.Load(test.Project(_sink.Map), over, _sink, PhaseClock.Unmeasured) : null)).Value;
 
-    /// <summary>The test's project, checked once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
-    private CheckedProject? Load() => (_checked ??= new(() => Parsed() is { } project ? CheckedProject.Load(project, Over()!) : null)).Value;
+    /// <summary>
+    /// The test's project, checked once for every verb and started at its `test fn`; a refusal stays in the sink, which
+    /// each verb reports alike.
+    /// </summary>
+    private Rooted? Load() => (_checked ??= new(Started)).Value;
+
+    private Rooted? Started()
+    {
+        if (Parsed() is not { } project)
+        {
+            return null;
+        }
+
+        if (CheckedProject.Load(project, Over()!) is not { } loaded)
+        {
+            return null;
+        }
+
+        return CkTest.Started(loaded, _sink);
+    }
 
     /// <summary>
     /// Runs a verb into <paramref name="output"/>: what stops it prints there from <paramref name="sink"/>, the test's

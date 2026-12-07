@@ -18,6 +18,10 @@ fn main() -> Int {
    Physics::probe.mass * Physics::probe.charge
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A field of a constant of another module is known where the program is built: `Physics::probe.mass` is 9 and
 // `Physics::probe.charge` is 2, so the proofs see 18 fit Int and warn of nothing.

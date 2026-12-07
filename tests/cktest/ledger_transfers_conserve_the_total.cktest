@@ -126,6 +126,10 @@ fn main() -> Int {
     Ledger::total(accounts)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 30, 42
 E0795: 32, 42

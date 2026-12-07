@@ -13,6 +13,10 @@ fn rec<3> h(f: Fn(Int) -> Int, n: Int) -> Int = w(f, n) + 0
 
 fn main() -> Int = w(x => x + 10, 2)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 96
 E0795: 3, 106
@@ -34,22 +38,23 @@ E0795: 3, 127
 // `n - 1` and the next level of the call to h, and h's answer. The third names nine: its call that wraps raises, so it
 // counts no next level for it. Six words live in the six registers and the rest in the frame: 32 bytes, and 24 for the
 // third. Each h names six, n, the two counts, the next level, w's answer and the sum, all in registers. Each lambda of
-// w names x, f's answer and the sum, main.lambda1 x and the sum, and main w's answer. On the stack a function takes its
-// frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the
-// six it has: main 0 + 8 + 8, the first two w 32 + 8 + 6 * 8, the third 24 + 8 + 6 * 8, each h 0 + 8 + 6 * 8, each
-// lambda of w 0 + 8 + 3 * 8 and main.lambda1 0 + 8 + 2 * 8.
+// w names x, f's answer and the sum, main.lambda1 x and the sum, main w's answer, and `runs`, the test, the Int main
+// answers. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
+// register it saves, one per word slot up to the six it has: `runs` 0 + 8 + 8, main 0 + 8 + 8, the first two w
+// 32 + 8 + 6 * 8, the third 24 + 8 + 6 * 8, each h 0 + 8 + 6 * 8, each lambda of w 0 + 8 + 3 * 8 and main.lambda1
+// 0 + 8 + 2 * 8.
 //
-// One count of w and one of h run across every instance, so the deepest chain is the heaviest way three levels of w
-// and three of h fall over the pairs, the calls between them as they allow. w and h alternating three times in the
-// first pair, its w and h the heaviest of each, take 3 * 88 + 3 * 56, 432. A chain down to the third pair spends a
-// level of w on each instance, so no h stacks above the third w, and under it the lambdas take 32 + 32 + 24: at most
+// One count of w and one of h run across every instance, so the deepest chain is the heaviest way three levels of w and
+// three of h fall over the pairs, the calls between them as they allow. w and h alternating three times in the first
+// pair, its w and h the heaviest of each, take 3 * 88 + 3 * 56, 432. A chain down to the third pair spends a level of w
+// on each instance, so no h stacks above the third w, and under it the lambdas take 32 + 32 + 24: at most
 // 88 + 88 + 80 + 88, 344. A chain that stays in the second pair weighs no more than one in the first.
-// 8 + 16 + 3 * 88 + 3 * 56 + 23 is 479, with the entry's 8 and a raise's 23. The account once laid the three levels of
-// w and of h on the first pair and the lambdas of the third under them, 567 bytes, a stack no run can use: those
-// lambdas run only after three levels of w on three instances.
+// 8 + 16 + 16 + 3 * 88 + 3 * 56 + 23 is 495, with the entry's 8 and a raise's 23. The account once laid the three
+// levels of w and of h on the first pair and the lambdas of the third under them, 583 bytes, a stack no run can use:
+// those lambdas run only after three levels of w on three instances.
 //
-// The run takes three frames of w, one of h and two lambdas: it touches 8 + 16 + 88 + 88 + 56 + 88 + 32 + 24, 400.
+// The run takes three frames of w, one of h and two lambdas: it touches 8 + 16 + 16 + 88 + 88 + 56 + 88 + 32 + 24, 416.
 check clean
-memory stack     479 B   entry 8, fn main 16, fn w<main.lambda1> 88 x 3, fn h<main.lambda1> 56 x 3, raise 23
+memory stack     495 B   entry 8, fn runs 16, fn main 16, fn w<main.lambda1> 88 x 3, fn h<main.lambda1> 56 x 3, raise 23
 returns: 11
-touches: 400 B
+touches: 416 B

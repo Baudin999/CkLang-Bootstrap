@@ -17,6 +17,10 @@ fn main() -> Int {
    if receipt.raw == 2.9985 { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `Decimal<a> * Decimal<b>` is `Decimal<a + b>`, the exact product: its units are the product of the operands' units,
 // and its places the sum of theirs, so nothing is rounded. The product of two Decimal<2> may pass the i64 of its units

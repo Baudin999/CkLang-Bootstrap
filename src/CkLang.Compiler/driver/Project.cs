@@ -60,6 +60,9 @@ public sealed class Project
     /// </summary>
     public IReadOnlyList<Diagnostic> Refusals { get; }
 
+    /// <summary>Whether <paramref name="directory"/> holds a project: a directory with a `project.ck`.</summary>
+    public static bool IsProject(string directory) => File.Exists(System.IO.Path.Combine(directory, Manifest));
+
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
     /// <summary>Loads and parses the project in <paramref name="directory"/>, its files read into the map of <paramref name="sink"/>. Null when it is refused.</summary>
@@ -101,7 +104,7 @@ public sealed class Project
         }
 
         if (!files.Where(file => file.Module.Name.Text == EntryModule).SelectMany(file => file.Items.OfType<FnDecl>())
-            .Any(fn => fn.Name.Text == EntryFunction))
+            .Any(fn => fn.Name.Text == EntryFunction && fn.Test is null))
         {
             return Missing(sink, $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
         }

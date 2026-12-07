@@ -18,6 +18,10 @@ fn twice<T>(t: T, u: T)
 
 fn main() -> Int = twice(20::<i32>, 1::<i32>)::<Int> + twice(10, 11)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 20
 

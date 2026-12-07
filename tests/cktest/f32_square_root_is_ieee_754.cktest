@@ -16,6 +16,10 @@ fn main() -> Int {
    if r.nine == 3.0 { 42 } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `x.sqrt()` over an f32 is IEEE 754's squareRoot at binary32: the exact square root rounded to the nearest binary32,
 // computed where it runs. The square root of 9 is 3 exactly, so main answers 42.

@@ -24,6 +24,10 @@ fn main() -> Int {
    if t.change > t.total { 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `+`, `-` and `*` by an Int are the i64's over a Decimal's units, so each may pass the i64 where its operands may
 // be any Decimal<2>: each is what `till` requires of its callers, as an Int's is. The one call passes 19.99, 50.00 and

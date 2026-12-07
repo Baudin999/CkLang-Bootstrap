@@ -13,6 +13,10 @@ fn main() -> Int {
    match t[4] { | Some(b) => b::<Int> | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Every String<200> is a String<300>, though the larger bound holds more occupancy bits ahead of its bytes. 'o' is 111.
 check clean

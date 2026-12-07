@@ -25,6 +25,10 @@ fn main() -> Int {
    } else { 1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A char literal reads the escapes a string literal reads, from the same table: \t is 9, \n is 10, \0 is 0, \\ is 92,
 // \' is 39 and \" is 34. A character written itself is its Unicode scalar value: the euro sign is U+20AC, 8364, and the

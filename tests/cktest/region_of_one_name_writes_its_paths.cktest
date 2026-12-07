@@ -24,6 +24,10 @@ fn main() -> Int {
    ((p.age + (p.address.street * 2)) + (p.scores.pos() * 10)) + match p.scores[2] { | Some(v) => v | None => 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 17, 4
 E0795: 17, 5

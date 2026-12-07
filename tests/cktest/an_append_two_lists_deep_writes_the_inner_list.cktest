@@ -19,6 +19,10 @@ fn main() -> Int {
    (match inner[1] { | Some(v) => v | None => 0 } * 10) + inner.pos()
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 12, 4
 E0795: 12, 5

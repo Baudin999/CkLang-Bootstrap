@@ -16,6 +16,10 @@ fn main() -> Int {
    if width == 4.0 { scaled + 1 } else { 0 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A constant reads a constant its module declares later, and a float constant is read like an integer one:
 // scaled is 7 * 3, half * 8.0 is 4.0, so main answers 22.

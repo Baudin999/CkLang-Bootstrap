@@ -29,6 +29,10 @@ fn answers(a: Bool, b: Bool, d: Int) -> Int {
 
 fn main() -> Int = answers(true, false, 0) + answers(false, true, 2)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 23, 20
 E0796: 23, 20

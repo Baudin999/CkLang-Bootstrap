@@ -26,4 +26,10 @@ public enum RaiseKind
 
     /// <summary>`mut xs[i] with v` wrote an element outside the capacity, or an append wrote to a full list.</summary>
     WriteOutsideBounds,
+
+    /// <summary>
+    /// `Assert::that(condition)` held a condition that failed. It logs and crashes the program on purpose, and nothing
+    /// ever traps it: the programmer said the condition must hold, and it did not.
+    /// </summary>
+    AssertFailed,
 }

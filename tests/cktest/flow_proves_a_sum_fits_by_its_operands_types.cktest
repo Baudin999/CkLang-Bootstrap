@@ -18,6 +18,10 @@ fn narrow(a: u8, b: u8) -> u8 = a + b
 
 fn main() -> Int = ((wide(200::<u8>, 100::<u8>))::<Int> - 250) + (narrow(0::<u8>, 0::<u8>))::<Int>
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // main's call of `narrow` passes 0 and 0, so the check leaves `narrow` too.
 check clean

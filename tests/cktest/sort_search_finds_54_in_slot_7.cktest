@@ -81,6 +81,10 @@ fn main() -> Int {
     }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Insertion places each element before the first sorted element above it, so the ten numbers come out as 3, 7, 7, 13,
 // 19, 25, 42, 54, 61, 88. The search starts with low 0 and high 9, the last filled slot: the middle 4 holds 19, below

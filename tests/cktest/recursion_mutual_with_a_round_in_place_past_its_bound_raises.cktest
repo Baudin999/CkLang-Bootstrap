@@ -13,6 +13,10 @@ fn rec<2> back(m: Int) -> Int = walk(2, m)
 
 fn main() -> Int = walk(2, 2)
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 3, 97
 E0795: 3, 106
@@ -24,15 +28,15 @@ E0795: 3, 106
 // bound before it overwrites a parameter, and an untrapped raise exits 101. The count the round tests arrived with the
 // frame, as a stacking self-call's does: the rounds of the earlier frames count against the same N.
 //
-// The frames are those of recursion_mutual_with_a_round_in_place_runs, and so is the deepest chain, three frames of walk
-// and two of back: walk stacks a frame only when main or back calls it. 8 + 16 + 3 * 96 + 2 * 48 + 23 is 431, with the
-// entry's 8 and a raise's 23. The account once took eight frames of walk, one per level, 911 bytes, a stack no run can
-// use: the rounds in place take no frame.
+// The frames are those of recursion_mutual_with_a_round_in_place_runs, and so is the deepest chain, the test, main,
+// three frames of walk and two of back: walk stacks a frame only when main or back calls it.
+// 8 + 16 + 16 + 3 * 96 + 2 * 48 + 23 is 447, with the entry's 8 and a raise's 23. The account once took eight frames
+// of walk, one per level, 927 bytes, a stack no run can use: the rounds in place take no frame.
 //
-// The run takes that deepest chain and raises in the third frame of walk: its %rsp lies 8 + 16 + 3 * 96 + 2 * 48, 408
-// bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp down to 16, 416 bytes below the top,
-// and its call into the crt pushes 8 bytes below that: the run touches 424.
+// The run takes that deepest chain and raises in the third frame of walk: its %rsp lies
+// 8 + 16 + 16 + 3 * 96 + 2 * 48, 424 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp
+// down to 16, 432 bytes below the top, and its call into the crt pushes 8 bytes below that: the run touches 440.
 check clean
-memory stack     431 B   entry 8, fn main 16, fn walk 96 x 3, fn back 48 x 2, raise 23
+memory stack     447 B   entry 8, fn runs 16, fn main 16, fn walk 96 x 3, fn back 48 x 2, raise 23
 crashes: 101
-touches: 424 B
+touches: 440 B

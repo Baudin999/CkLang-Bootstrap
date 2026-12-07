@@ -19,6 +19,10 @@ fn main() -> Int {
    x
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // Ten outer passes of twelve inner ones each: x ends at 120. One more of x is at most 133, which Int holds, and the
 // count of each loop is proven by its own test.

@@ -27,6 +27,10 @@ fn main() -> Int {
    (p.xs.len() * 10) + ones
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # warnings
 E0795: 18, 21
 E0795: 20, 4

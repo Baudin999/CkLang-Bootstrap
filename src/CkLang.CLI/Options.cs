@@ -12,8 +12,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    Exits with the program's status, or 1 when the build fails
           ckc run <file.cktest>    split the test's pages in memory and run them as above; the report adds
                                    the setup time
-          ckc test <dir|file>...   hold every compiler test given, or under each directory, to its
-                                   expectations in one process; one line per test, then a summary.
+          ckc test <dir|file>...   run every test given: each `test fn` of a project directory, each a
+                                   run of its own that passes when it returns, and every compiler test
+                                   given, or under a directory that is no project, held to its
+                                   expectations; one line per test, then `tests: N passed, M failed`.
                                    Exits 1 when any test fails
           ckc memory <dir|file.cktest> [name]
                                    the layout of every record, data type, local and function frame,
@@ -39,7 +41,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    agreeing on every name; exits 3 when one breaks
 
           --stdlib <dir>           the stdlib, required: its Floor.ckh, Types.ck, Prelude.ck and Operators.ck
-                                   declare the primitive types and the operators; the compiler holds none
+                                   declare the primitive types and the operators, and Assert.ck and
+                                   Crash.ck the `Assert` effect and its provider; the compiler holds none
           --verbose                explain errors with the source line and help, instead of one line each
           --spans                  with `hir`: mark every node with its span, synthetic and grouped, and
                                    print the fields the plain HIR leaves out

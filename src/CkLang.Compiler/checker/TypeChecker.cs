@@ -49,6 +49,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly TraitCalls _traits;
     private readonly DecimalLiterals _decimals;
     private readonly FloorCalls _floors;
+    private readonly FloorBodies _bodies;
     private readonly ArithmeticCalls _arithmetic;
     private readonly IReadOnlyList<HirTrait> _allTraits;
 
@@ -57,6 +58,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// claims it answers as values; null where every claim raises.
     /// </summary>
     private ArithmeticSpelling? _answering;
+
+    /// <summary>
+    /// Each effect the function read now uses through a call that reaches its stdlib provider's Floor leaf in place, with
+    /// that call: such a call is no site of the call graph, and its effect is used all the same.
+    /// </summary>
+    private readonly List<(string Effect, HirExpression At)> _inPlace = [];
 
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
     private readonly Stack<CkType> _yields = new();
@@ -92,6 +99,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _traits = new TraitCalls(program.Roster, Given, program.Phase, sink);
         _decimals = new DecimalLiterals(resolver, sink);
         _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
+        _bodies = new FloorBodies(resolver, program.Phase, sink);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
         _allTraits = traits;
     }
@@ -171,6 +179,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "End the body with an expression of the return type, without a `;`.");
         }
 
+        _inPlace.Clear();
         _scopes.Enter(fn);
         _written = _resolver.Within(fn);
         _writes.Enter();
@@ -183,7 +192,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _writes.RequireChanged();
         _written = _resolver;
         _scopes.Pop();
-        EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _sink);
+        EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _inPlace, _sink);
     }
 
     /// <summary>The N of `rec&lt;N&gt;` on <paramref name="fn"/>, a positive Int: a function runs one level at least.</summary>
@@ -798,7 +807,43 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return Dispatched(call, resolved);
         }
 
+        if (InPlace(call, resolved) is { } reached)
+        {
+            return reached;
+        }
+
         return Called(call, resolved);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/> of a stdlib function whose body is one Floor leaf over its parameters, which the call
+    /// reaches in place, as `Assert::that(c)` reaches `Floor::assert` through the stdlib's provider: its values are
+    /// fitted to the function's parameters as any call's are, and a call of an effect's operation uses the effect as a
+    /// call of a program's provider does. Null for any other call, which calls its function.
+    /// </summary>
+    private CkType? InPlace(HirCall call, ResolvedCall resolved)
+    {
+        var function = resolved.Function;
+        if (_program.Roster.InProgram(function))
+        {
+            return null;
+        }
+
+        var result = Refuse.Usable(_program.Read(function.Signature.Result));
+        var leaf = _bodies.Leaf(function, call.Arguments, result, function.Span, function.Name, Refuse.Text(call.Span));
+        if (leaf is null)
+        {
+            return null;
+        }
+
+        FitArguments(call, resolved);
+        Write(call.Floor, leaf);
+        if (resolved.Through is { Effect: { } effect })
+        {
+            _inPlace.Add((effect, call));
+        }
+
+        return Typed(call, result);
     }
 
     /// <summary>
@@ -895,9 +940,24 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private CkType Called(HirCalling call, ResolvedCall resolved)
     {
+        RequireNoTest(call, resolved.Function);
         var types = FitArguments(call, resolved);
         _program.Calls.Add(call, resolved with { Types = types }, _scopes);
         return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="at"/>, a call of <paramref name="function"/> or a name that passes it, when it is a test:
+    /// a test is a root entry, the start of a run of its own, and no call reaches it.
+    /// </summary>
+    private void RequireNoTest(HirExpression at, HirFn function)
+    {
+        if (function.Test)
+        {
+            throw Refuse.At(_sink, at, $"`{function.Name.Text}` is a test, which no call reaches",
+                "A test is the root of a run of its own, which `ckc test` starts; move what it does into a function both call.",
+                ErrorCodes.TestCalled);
+        }
     }
 
     /// <summary>
@@ -1753,6 +1813,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Pass(HirName name, HirFn function, FnType fn)
     {
+        RequireNoTest(name, function);
         var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => Refuse.Usable(_program.Read(parameter.Stored)))],
             Refuse.Usable(_program.Read(function.Signature.Result)));
         if (signature != fn)
