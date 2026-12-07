@@ -44,15 +44,9 @@ public static class SourceRule
         foreach (var function in program.Functions)
         {
             Require(sink, function.Source, function.Symbol);
-            foreach (var block in function.Blocks)
+            foreach (var (line, index) in function.Code.Select((line, index) => (line, index)))
             {
-                var where = $"the block {block.Label} of {function.Symbol}";
-                Require(sink, block.Source, where);
-                Require(sink, block.Terminator.Source, $"the terminator of {where}");
-                foreach (var instruction in block.Instructions)
-                {
-                    Require(sink, instruction.Source, $"an instruction of {where}");
-                }
+                Require(sink, line.Source, $"line {index} of the code of {function.Symbol}");
             }
         }
 

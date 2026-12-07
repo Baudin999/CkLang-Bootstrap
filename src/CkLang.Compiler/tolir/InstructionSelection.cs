@@ -27,19 +27,19 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
     /// <summary>The `mov` that stores an immediate of each width, which names the width itself.</summary>
     private static readonly IReadOnlyDictionary<int, IrOpcode> Stores = new Dictionary<int, IrOpcode>
     {
-        [Word.Bits] = IrOpcode.Movq, [IrTarget.LongBits] = IrOpcode.Movl, [IrTarget.ShortBits] = IrOpcode.Movw, [Word.ByteBits] = IrOpcode.Movb,
+        [Word.Bits] = IrOpcode.Movq, [Word.HalfBits] = IrOpcode.Movl, [Word.QuarterBits] = IrOpcode.Movw, [Word.ByteBits] = IrOpcode.Movb,
     };
 
     /// <summary>The string move of each width, which copies from (%rsi) to (%rdi) and steps both past what it copied.</summary>
     private static readonly IReadOnlyDictionary<int, IrOpcode> StringMoves = new Dictionary<int, IrOpcode>
     {
-        [Word.Bits] = IrOpcode.Movsq, [IrTarget.LongBits] = IrOpcode.Movsl, [IrTarget.ShortBits] = IrOpcode.Movsw, [Word.ByteBits] = IrOpcode.Movsb,
+        [Word.Bits] = IrOpcode.Movsq, [Word.HalfBits] = IrOpcode.Movsl, [Word.QuarterBits] = IrOpcode.Movsw, [Word.ByteBits] = IrOpcode.Movsb,
     };
 
     /// <summary>The string store of each width, which writes %rax's low bytes to (%rdi) and steps it past what it wrote.</summary>
     private static readonly IReadOnlyDictionary<int, IrOpcode> StringStores = new Dictionary<int, IrOpcode>
     {
-        [Word.Bits] = IrOpcode.Stosq, [IrTarget.LongBits] = IrOpcode.Stosl, [IrTarget.ShortBits] = IrOpcode.Stosw, [Word.ByteBits] = IrOpcode.Stosb,
+        [Word.Bits] = IrOpcode.Stosq, [Word.HalfBits] = IrOpcode.Stosl, [Word.QuarterBits] = IrOpcode.Stosw, [Word.ByteBits] = IrOpcode.Stosb,
     };
 
     private readonly LeafSelection _leaves = new(code, operands);
@@ -49,8 +49,8 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
     private static readonly IrMachineOperand Rdx = Quad(IrRegister.Rdx);
     private static readonly IrMachineOperand Rsi = Quad(IrRegister.Rsi);
     private static readonly IrMachineOperand Rdi = Quad(IrRegister.Rdi);
-    private static readonly IrMachineOperand Eax = Named(IrRegister.Rax, IrTarget.LongBits);
-    private static readonly IrMachineOperand Ecx = Named(IrRegister.Rcx, IrTarget.LongBits);
+    private static readonly IrMachineOperand Eax = Named(IrRegister.Rax, Word.HalfBits);
+    private static readonly IrMachineOperand Ecx = Named(IrRegister.Rcx, Word.HalfBits);
 
     /// <summary>
     /// A target that lives in a register is loaded straight from the word; one at its home is stored as
@@ -219,7 +219,7 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
     {
         var runs = new List<(int Offset, int Bits)>();
         var offset = 0;
-        foreach (var bits in IrTarget.Widths)
+        foreach (var bits in Word.Widths)
         {
             var bytes = bits / Word.ByteBits;
             while (size - offset >= bytes)

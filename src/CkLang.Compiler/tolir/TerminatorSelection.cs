@@ -35,20 +35,19 @@ public sealed class TerminatorSelection(MachineCode code, SlotOperands operands,
 
     /// <summary>
     /// A raise goes to the stub of its kind, once it writes its log on stderr when it has one: write(2, the log's
-    /// bytes, their count), through the crt's `ck_syscall`, which reads them from %edi, %esi, %rdx and %rcx, on the stack
-    /// aligned for that call as the stub aligns it, so the write takes no byte of the stack the stub's own call does
-    /// not take.
+    /// bytes, their count), the bytes' address in %rdx and their count in %rcx, on the stack aligned as the stub aligns
+    /// it, so the write takes no byte of the stack the stub's own call does not take.
     /// </summary>
     public void VisitRaise(IrRaise raise)
     {
         if (raise.Log is { } log)
         {
-            code.Op(IrOpcode.And, Immediate(-IrTarget.StackAlignment), Quad(IrRegister.Rsp));
-            code.Op(IrOpcode.Mov, Immediate(IrTarget.WriteCall), Named(IrRegister.Rdi, IrTarget.LongBits));
-            code.Op(IrOpcode.Mov, Immediate(IrTarget.StandardError), Named(IrRegister.Rsi, IrTarget.LongBits));
-            code.Op(IrOpcode.Lea, new IrMachineOperand.Log(log.Label), Quad(IrRegister.Rdx));
-            code.Op(IrOpcode.Mov, Immediate(log.Bytes.Count), Quad(IrRegister.Rcx));
-            code.Call(IrTarget.SyscallSymbol);
+            IReadOnlyList<IrMachine.Op> rest =
+            [
+                new(IrOpcode.Lea, [code.Log(log), Quad(IrRegister.Rdx)]),
+                new(IrOpcode.Mov, [Immediate(log.Bytes.Count), Quad(IrRegister.Rcx)]),
+            ];
+            AlignedSyscall.Select(code, IrTarget.WriteCall, IrTarget.StandardError, rest);
         }
 
         code.Jump(new IrDestination.Raise(raise.Kind));

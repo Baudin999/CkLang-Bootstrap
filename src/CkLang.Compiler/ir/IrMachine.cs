@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
@@ -10,6 +12,9 @@ public abstract record IrMachine
     private IrMachine()
     {
     }
+
+    /// <summary>The source of the instruction, terminator or block the line is selected from, or of its function for its frame's entry.</summary>
+    public SourceId Source { get; init; }
 
     public abstract void Accept(IIrMachineVisitor visitor);
 

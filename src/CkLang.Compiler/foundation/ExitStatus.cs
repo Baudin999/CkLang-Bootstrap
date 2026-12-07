@@ -2,8 +2,8 @@ namespace CkLang.Compiler.Foundation;
 
 /// <summary>
 /// The exit statuses a run ends early with, the ways the language ends a run before main returns. The lowering into LIR
-/// gives every raise's stub <see cref="UntrappedRaise"/>, the emitter prints it, and the CLI reads both back from a run
-/// that ended.
+/// writes <see cref="UntrappedRaise"/> into the code of every raise's stub, and the CLI reads both back from a run that
+/// ended.
 /// </summary>
 public static class ExitStatus
 {

@@ -96,7 +96,7 @@ public sealed partial class EndLine
             return $"main never returns to the test: the run exits {inspection.Status}, not `{_line}`";
         }
 
-        if (reading.Bytes(0, sizeof(long)) is not { } bytes)
+        if (reading.Bytes(0, Word.Bytes) is not { } bytes)
         {
             return $"the bits of main's result hold no value the program wrote: the two runs read them apart, under two paints: `{_line}`\n{Machine(reading)}";
         }

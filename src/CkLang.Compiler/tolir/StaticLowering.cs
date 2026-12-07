@@ -71,9 +71,9 @@ public sealed class StaticLowering
 
     private void Elements(MirStaticList list, BoundedLayout layout, int at)
     {
-        foreach (var (offset, bytes, _, value) in layout.Filled(list.Elements.Count))
+        foreach (var (offset, format, value) in layout.Filled(list.Elements.Count))
         {
-            _runs.Add(new IrStaticRun(at + offset, bytes, value));
+            _runs.Add(new IrStaticRun(at + offset, format.Bits / Word.ByteBits, value));
         }
 
         for (var index = 0; index < list.Elements.Count; index++)

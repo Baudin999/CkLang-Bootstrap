@@ -3,7 +3,7 @@ using CkLang.Compiler.Ir;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// The assembly labels of one function: those of its code points and its logs, each local to the object and quoted as
+/// The assembly labels of one function: those of its code points, each local to the object and quoted as
 /// its function's symbol is; and where each of its jumps goes.
 /// </summary>
 public sealed class FunctionLabels(string symbol)

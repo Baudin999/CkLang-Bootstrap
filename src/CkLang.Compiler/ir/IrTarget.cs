@@ -3,22 +3,13 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// The facts of the target, x86-64 Linux: the widths its registers go by, and those the stack a program needs is counted
-/// in and its calls into the crt make. They are the machine's, never the language's, so they live here in LIR: the
+/// The facts of the target, x86-64 Linux: its calling convention, and the facts the stack a program needs is counted in
+/// and its calls into the crt make. They are the machine's, never the language's, so they live here in LIR: the
 /// lowering into LIR selects its instructions and counts the stack by them, and the emitter prints the code they
 /// describe.
 /// </summary>
 public static class IrTarget
 {
-    /// <summary>The bits of the low half of a word register, which a write of it clears the high half above.</summary>
-    public const int LongBits = 32;
-
-    /// <summary>The bits of the low quarter of a word register.</summary>
-    public const int ShortBits = 16;
-
-    /// <summary>The widths, in bits, a word register is named by and a move moves at once, widest first.</summary>
-    public static IReadOnlyList<int> Widths { get; } = [Word.Bits, LongBits, ShortBits, Word.ByteBits];
-
     /// <summary>
     /// The words of a call the argument registers carry, the first six. A call passes every word it declares: the
     /// words past them go on the stack, a word, <see cref="Word.Bytes"/>, each.

@@ -25,16 +25,14 @@ public static class X86Emitter
 
         var writer = new AsmWriter();
         writer.Op(Text);
-        writer.Op(Globl, EntrySymbol);
-        var constants = new FloatConstants();
-        sink.Within(root.Entry.Source, new FunctionEmitter(writer, root.Entry, constants).Emit);
+        writer.Op(Globl, IrTarget.EntrySymbol);
+        sink.Within(root.Entry.Source, () => EmitFunction(writer, root.Entry));
         foreach (var function in program.Functions)
         {
-            sink.Within(function.Source, new FunctionEmitter(writer, function, constants).Emit);
+            sink.Within(function.Source, () => EmitFunction(writer, function));
         }
 
-        EmitRaises(writer, program.Raises, constants);
-        constants.Emit(writer);
+        EmitRaises(writer, program.Raises);
         StaticData.Emit(writer, program.Statics);
         EmitStack(writer, root.Stack);
         FrameTable.Emit(writer, program);
@@ -43,17 +41,28 @@ public static class X86Emitter
     }
 
     /// <summary>Each stub of <paramref name="raises"/>, at the label a raise of its kind jumps to, then its code.</summary>
-    private static void EmitRaises(AsmWriter writer, IReadOnlyList<IrRaiseStub> raises, FloatConstants constants)
+    private static void EmitRaises(AsmWriter writer, IReadOnlyList<IrRaiseStub> raises)
     {
         foreach (var raise in raises)
         {
             var symbol = RaiseSymbol(raise.Kind);
             writer.Label(symbol);
-            var printer = new MachinePrinter(writer, new FunctionLabels(symbol), constants);
-            foreach (var line in raise.Code)
-            {
-                line.Accept(printer);
-            }
+            Print(writer, new FunctionLabels(symbol), raise.Code);
+        }
+    }
+
+    /// <summary>The code of <paramref name="function"/>, one line of assembly for each line LIR selected, between the directives that give its extent.</summary>
+    private static void EmitFunction(AsmWriter writer, IrFunction function)
+    {
+        writer.Function(Quoted(function.Symbol), () => Print(writer, new FunctionLabels(function.Symbol), function.Code));
+    }
+
+    private static void Print(AsmWriter writer, FunctionLabels labels, IReadOnlyList<IrMachine> code)
+    {
+        var printer = new MachinePrinter(writer, labels);
+        foreach (var line in code)
+        {
+            line.Accept(printer);
         }
     }
 

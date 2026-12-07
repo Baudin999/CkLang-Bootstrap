@@ -19,6 +19,11 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public sealed class FrameSelection(MachineCode code, SlotOperands operands, IrFrame frame)
 {
+    private readonly List<IrLabel> _returns = [];
+
+    /// <summary>The code point each return selected so far begins at, in order.</summary>
+    public IReadOnlyList<IrLabel> Returns => _returns;
+
     public void Enter(IReadOnlyList<IrSlot> inRegisters, IReadOnlyList<IrSlot> inFloatRegisters)
     {
         foreach (var register in frame.Pushed)
@@ -76,6 +81,7 @@ public sealed class FrameSelection(MachineCode code, SlotOperands operands, IrFr
         }
 
         code.Point(ret.Point);
+        _returns.Add(ret.Point);
         foreach (var (register, index) in frame.StoredFloats.Select((register, index) => (register, index)))
         {
             code.Op(IrOpcode.Movsd, Stored(index), Quad(register));

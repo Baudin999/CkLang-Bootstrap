@@ -86,7 +86,7 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
     {
         var list = (BoundedLayout)lowering.Layouts.Of(occupy.List.Type);
         var at = lowering.Location(occupy.List);
-        foreach (var (offset, _, format, value) in list.Filled(occupy.Count))
+        foreach (var (offset, format, value) in list.Filled(occupy.Count))
         {
             Emitted(new IrPut(new IrPlace(at with { Offset = at.Offset + offset }, format), FunctionLowering.Constant(value)));
         }

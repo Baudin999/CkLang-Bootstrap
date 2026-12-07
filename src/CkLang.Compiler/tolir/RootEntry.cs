@@ -17,8 +17,8 @@ public static class RootEntry
     private static readonly IrLabel Returns = new("returns");
     private static readonly IrLabel Return = new("return");
 
-    /// <summary>The entry of <paramref name="root"/>, the function of symbol <paramref name="symbol"/>.</summary>
-    public static IrFunction Of(MirFunction root, string symbol)
+    /// <summary>The entry of <paramref name="root"/>, the function of symbol <paramref name="symbol"/>, and the read-only data its code reads.</summary>
+    public static (IrFunction Function, IReadOnlyList<IrStatic> Data) Of(MirFunction root, string symbol)
     {
         IrSlot? word = null;
         IrOperand status = FunctionLowering.Constant(Passed);

@@ -1,9 +1,8 @@
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// An operand of an instruction of the machine: a register at a width, memory at an address, an immediate, or memory
-/// addressed from %rip: a static object, a log of the function, or a float constant kept beside the code, which an SSE
-/// instruction reads since it takes no immediate. The cases are closed.
+/// An operand of an instruction of the machine: a register at a width, memory at an address, an immediate, or a static
+/// object, addressed from %rip. The cases are closed.
 /// </summary>
 public abstract record IrMachineOperand
 {
@@ -22,12 +21,6 @@ public abstract record IrMachineOperand
 
     public sealed record Immediate(long Value) : IrMachineOperand;
 
-    /// <summary>The static object of <see cref="Symbol"/>.</summary>
+    /// <summary>The static object of <see cref="Symbol"/>: one of the program's, a raise's log, or a float constant.</summary>
     public sealed record Static(string Symbol) : IrMachineOperand;
-
-    /// <summary>The bytes of the function's log at <see cref="Label"/>.</summary>
-    public sealed record Log(IrLabel Label) : IrMachineOperand;
-
-    /// <summary>The float constant whose IEEE 754 encoding is <see cref="Bits"/>.</summary>
-    public sealed record FloatConstant(long Bits) : IrMachineOperand;
 }

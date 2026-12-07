@@ -14,9 +14,6 @@ public sealed record BoundedLayout(int Size, int Alignment, int BitsExtent, int 
     /// <summary>The occupancy bits come first.</summary>
     private const int BitsOffset = 0;
 
-    /// <summary>The widths, in bytes, a run of the bits is written in, widest first.</summary>
-    private static readonly int[] Widths = [Word.Bytes, 4, 2, 1];
-
     /// <summary>Where the occupancy bits lie and the bytes they take.</summary>
     public (int Offset, int Bytes) Bits => (BitsOffset, BitsExtent);
 
@@ -28,20 +25,21 @@ public sealed record BoundedLayout(int Size, int Alignment, int BitsExtent, int 
 
     /// <summary>
     /// The bits of a list whose first <paramref name="count"/> slots are filled and every other empty: the bytes from
-    /// <see cref="BitsOffset"/> that hold a 1, each run by its offset, the bytes it takes, how it is stored, an unsigned
-    /// scalar of its width, widest first, and the value its bytes hold; every byte of the bits past them holds 0, the
-    /// run <see cref="Emptied"/> answers.
+    /// <see cref="BitsOffset"/> that hold a 1, each run by its offset, how it is stored, an unsigned scalar of one of
+    /// <see cref="Word.Widths"/>, widest first, and the value its bytes hold; every byte of the bits past them holds 0,
+    /// the run <see cref="Emptied"/> answers.
     /// </summary>
-    public IEnumerable<(int Offset, int Bytes, IntegerFormat Format, ulong Value)> Filled(int count)
+    public IEnumerable<(int Offset, IntegerFormat Format, ulong Value)> Filled(int count)
     {
         var bytes = LayoutRules.BitBytes(count);
         var at = 0;
-        foreach (var width in Widths)
+        foreach (var bits in Word.Widths)
         {
+            var width = bits / Word.ByteBits;
             for (; bytes - at >= width; at += width)
             {
-                var below = Math.Clamp(count - (at * Word.ByteBits), 0, width * Word.ByteBits);
-                yield return (BitsOffset + at, width, new(width * Word.ByteBits, Signed: false), below == 0 ? 0 : ~0UL >> (Word.Bits - below));
+                var below = Math.Clamp(count - (at * Word.ByteBits), 0, bits);
+                yield return (BitsOffset + at, new(bits, Signed: false), below == 0 ? 0 : ~0UL >> (Word.Bits - below));
             }
         }
     }

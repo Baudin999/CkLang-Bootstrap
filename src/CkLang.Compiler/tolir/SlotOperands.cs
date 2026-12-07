@@ -9,7 +9,7 @@ namespace CkLang.Compiler.ToLir;
 /// the lines that bring a word into a register or a slot. A slot is the register the allocation gave it, or else its
 /// home in the frame, addressed from %rsp, which the function's entry set to the frame's base. A constant word is an
 /// immediate when it fits the 32 bits an instruction sign-extends, and otherwise goes through a register; a constant
-/// float is read from beside the code. A location's index is scaled in the address, from its register or through
+/// float is read from read-only data. A location's index is scaled in the address, from its register or through
 /// <see cref="AddressIndex"/>, or multiplied into it when its stride is no address scale, and an indirect location's
 /// base comes from its register or through <see cref="AddressBase"/>.
 /// </summary>
@@ -40,10 +40,10 @@ public sealed class SlotOperands(MachineCode code, IrFrame frame)
         {
             [new(Word.Bits, true)] = (IrOpcode.Movq, Word.Bits),
             [new(Word.Bits, false)] = (IrOpcode.Movq, Word.Bits),
-            [new(IrTarget.LongBits, true)] = (IrOpcode.Movslq, Word.Bits),
-            [new(IrTarget.LongBits, false)] = (IrOpcode.Movl, IrTarget.LongBits),
-            [new(IrTarget.ShortBits, true)] = (IrOpcode.Movswq, Word.Bits),
-            [new(IrTarget.ShortBits, false)] = (IrOpcode.Movzwq, Word.Bits),
+            [new(Word.HalfBits, true)] = (IrOpcode.Movslq, Word.Bits),
+            [new(Word.HalfBits, false)] = (IrOpcode.Movl, Word.HalfBits),
+            [new(Word.QuarterBits, true)] = (IrOpcode.Movswq, Word.Bits),
+            [new(Word.QuarterBits, false)] = (IrOpcode.Movzwq, Word.Bits),
             [new(Word.ByteBits, true)] = (IrOpcode.Movsbq, Word.Bits),
             [new(Word.ByteBits, false)] = (IrOpcode.Movzbq, Word.Bits),
         };
@@ -61,8 +61,8 @@ public sealed class SlotOperands(MachineCode code, IrFrame frame)
     /// <summary>The memory of the scalar at <paramref name="place"/>.</summary>
     public IrMachineOperand.Memory Place(IrPlace place) => Memory(place.At);
 
-    /// <summary>The operand an SSE instruction reads a float from: a float slot's register or home, a constant kept beside the code, or a place.</summary>
-    public IrMachineOperand Float(IrOperand value) => value.Match(Slot, bits => new IrMachineOperand.FloatConstant(bits), Place);
+    /// <summary>The operand an SSE instruction reads a float from: a float slot's register or home, a constant in read-only data, or a place.</summary>
+    public IrMachineOperand Float(IrOperand value) => value.Match<IrMachineOperand>(Slot, code.FloatConstant, Place);
 
     /// <summary>
     /// The memory of <paramref name="at"/>: its slot's home plus its offset, or for an indirect location the address its

@@ -33,6 +33,6 @@ public static class IrRegisters
         IrRegister.Xmm15,
     ];
 
-    /// <summary>Whether <paramref name="register"/> is a float register, which a float slot takes.</summary>
-    public static bool Float(IrRegister register) => Floats.Contains(register);
+    /// <summary>Whether <paramref name="register"/> is a float register, %xmm0 to %xmm15: one a call's floats travel in, or one a float slot takes.</summary>
+    public static bool Float(IrRegister register) => FloatArguments.Contains(register) || Floats.Contains(register);
 }
