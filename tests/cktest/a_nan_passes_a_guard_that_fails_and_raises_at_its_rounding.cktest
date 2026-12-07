@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_nan_passes_a_guard_that_fails_and_raises_at_its_rounding";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let nan: f64 = 0.0 / 0.0;
+   if nan < 0.0 || nan >= 1000.0 { -1 } else { nan.truncate() }
+}
+
+# warnings
+E0790: 5, 48
+
+# expected:
+// The rounding lies where both tests fail. A comparison with a NaN fails, so a test that fails leaves its float a
+// number past it or a NaN: past both tests nan is a number from 0 up to below 1000, or a NaN, which rounds to no Int.
+// The guard bounds the numbers alone, so the rounding still warns where its call starts. 0 / 0 is a NaN: it fails both
+// tests, reaches the rounding, and its check raises before main returns.
+check clean
+flow main 5:48 nan.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  checked at run time
+crashes: 101

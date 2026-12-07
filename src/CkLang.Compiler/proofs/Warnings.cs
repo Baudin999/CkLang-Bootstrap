@@ -79,7 +79,7 @@ public static class Warnings
                 break;
             case RaiseKind.RoundedPastType:
                 sink.Warn(at, $"`{text}`{placing.In} may round to no `{type}`{placing.By}, and {Crashes} it does",
-                    $"A NaN, an infinity and a float whose integer lies outside {fits.Min} to {fits.Max} round to no `{type}`, and the proofs know no value of a float.",
+                    $"A NaN, an infinity and a float whose integer lies outside {fits.Min} to {fits.Max} round to no `{type}`. Test the float before it, as `if x >= 0.0 && x < 1000.0 {{ … }}` does, so that every float it leaves rounds into `{type}`.",
                     ErrorCodes.MayRoundPastType);
                 break;
             case RaiseKind.DivideByZero:

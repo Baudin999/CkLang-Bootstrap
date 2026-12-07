@@ -17,19 +17,20 @@ fn main() -> Int {
 }
 
 # warnings
-E0790: 7, 20
 E0790: 8, 20
 
 # expected:
-// `whole` takes x from its callers, so the claim that x rounds to an Int is passed on to main, the entry, which proves
-// it at neither call: a float is no integer, and the proofs know no value of one. Each call warns where it starts,
-// naming the claim in `Rounding<f64>::truncate`.
+// `whole` takes x from its callers, so the claim that x rounds to an Int is passed on to main, the entry. Each call
+// passes a literal, the one float it is. 2^63 - 1024 truncates to itself, an Int, so the first call proves the claim.
+// 2^63 truncates to one past the greatest Int, so the second does not, and warns where it starts, naming the claim in
+// `Rounding<f64>::truncate`.
 check clean
 check a_float_rounded_to_an_int_warns_and_raises_past_it/Main.ck:8:20: warning[E0790]: `Floor::ftrunc<f64>(a)` in `Prelude::Rounding<f64>::truncate` may round to no `i64` by the values `whole(9223372036854775808.0)` passes, and the program crashes at run time if it does
 flow Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64
 flow whole requires Floor::ftrunc<f64>(a) fits i64 in Prelude::Rounding<f64>::truncate
 flow whole 4:27 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  passed on to the callers of whole
+flow main 7:20 whole(9223372036854774784.0) for whole requires Floor::ftrunc<f64>(a) fits i64 in Prelude::Rounding<f64>::truncate  proven: the value is 9223372036854774784
 flow main 8:20 whole(9223372036854775808.0) for whole requires Floor::ftrunc<f64>(a) fits i64 in Prelude::Rounding<f64>::truncate  checked at run time
-// The binary64 below 2^63 is 2^63 - 1024, the greatest Int a binary64 holds, so the first call rounds to an Int. 2^63
-// is a binary64 one past the greatest Int, 2^63 - 1: it rounds to no Int, so the check raises before main returns.
+// The check stays in `Rounding<f64>::truncate`, since one call leaves it open, so both calls run it: the first rounds to
+// an Int, and the second rounds to none, so the check raises before main returns.
 crashes: 101

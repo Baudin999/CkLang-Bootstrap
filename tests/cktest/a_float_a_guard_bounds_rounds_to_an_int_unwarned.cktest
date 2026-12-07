@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_float_a_guard_bounds_rounds_to_an_int_unwarned";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn guarded(x: f64) -> Int {
+   if x >= 0.0 && x < 1000.0 { x.truncate() } else { -1 }
+}
+
+fn unguarded(x: f64) -> Int = x.truncate()
+
+fn main() -> Int {
+   let x: f64 = 2.5 * 3.0;
+   let kept: Int = guarded(x);
+   let open: Int = unguarded(x);
+   if kept == open { kept } else { 0 }
+}
+
+# warnings
+E0790: 12, 20
+
+# expected:
+// x comes from arithmetic, so the proofs know no range of it. `guarded` tests it before it rounds: past both tests x is
+// a number from 0 up to below 1000, which truncates to 0 to 999, inside the Int, so the claim is proven in `guarded`
+// and its callers owe nothing. `unguarded` rounds x untested, so its claim is passed on to main, which proves it no
+// better at the call, and warns where the call starts.
+check clean
+flow guarded 4:32 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  proven: the value lies in 0 to 999 by the test x >= 0.0 at 4:7; the test x < 1000.0 at 4:19
+flow unguarded 7:31 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  passed on to the callers of unguarded
+flow main 12:20 unguarded(x) for unguarded requires Floor::ftrunc<f64>(a) fits i64 in Prelude::Rounding<f64>::truncate  checked at run time
+check a_float_a_guard_bounds_rounds_to_an_int_unwarned/Main.ck:12:20: warning[E0790]: `Floor::ftrunc<f64>(a)` in `Prelude::Rounding<f64>::truncate` may round to no `i64` by the values `unguarded(x)` passes, and the program crashes at run time if it does
+check --verbose Test the float before it, as `if x >= 0.0 && x < 1000.0 { … }` does, so that every float it leaves rounds into `i64`.
+// 2.5 * 3 is 7.5 exactly, which passes both tests and truncates to 7 either way, so main returns 7.
+returns: 7

@@ -5,8 +5,9 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// What is known of the value a local holds at a point: the values it may hold, and apart from them the reasons that
 /// bound each end, and the reasons that leave 0 out from between them, each once, in the order they first bound it. An
-/// end at an end of <see cref="Interval.Any"/> needs no reason. Only <see cref="Range"/> decides a proof and the walk's
-/// fixed point; the reasons only name it.
+/// end at an end of <see cref="Interval.Any"/> needs no reason. A float's word is no integer, so of a float the range
+/// is any word, and <see cref="Float"/> knows its value. Only <see cref="Range"/> and the float's range decide a proof
+/// and the walk's fixed point; the reasons only name it.
 /// </summary>
 public sealed record Known
 {
@@ -27,6 +28,12 @@ public sealed record Known
     /// <summary>The reasons 0 is not among the values that lie between the ends, when it is not.</summary>
     public IReadOnlyList<Reason> ZeroBy { get; }
 
+    /// <summary>What is known of the float the word holds, or null when nothing is: any float, as of an integer's word.</summary>
+    public KnownFloat? Float { get; init; }
+
+    /// <summary>Whether no value is known to lie here, an integer or a float: no path reaches the point.</summary>
+    public bool None => Range.Empty || Float is { Range.Empty: true };
+
     /// <summary>The values of <paramref name="range"/>, both ends and any 0 left out bound by <paramref name="by"/>.</summary>
     public static Known Of(Interval range, IReadOnlyList<Reason> by) => new(range, by, by, by);
 
@@ -34,15 +41,32 @@ public sealed record Known
     public IReadOnlyList<Reason> By => Union(Union(LowBy, HighBy), ZeroBy);
 
     /// <summary>What holds on either of two paths: every value either allows, each end and a 0 left out bound by the reasons of both.</summary>
-    public Known Join(Known other) =>
-        Range.Empty ? other
-        : other.Range.Empty ? this
-        : new(Range.Hull(other.Range), Union(LowBy, other.LowBy), Union(HighBy, other.HighBy), Union(Excluding, other.Excluding));
+    public Known Join(Known other)
+    {
+        if (Range.Empty)
+        {
+            return other;
+        }
+
+        if (other.Range.Empty)
+        {
+            return this;
+        }
+
+        var joined = new Known(Range.Hull(other.Range), Union(LowBy, other.LowBy), Union(HighBy, other.HighBy), Union(Excluding, other.Excluding));
+        if (Float is not { } mine || other.Float is not { } theirs)
+        {
+            return joined;
+        }
+
+        return joined with { Float = mine.Join(theirs) };
+    }
 
     /// <summary>
     /// The values that also lie in <paramref name="bound"/>: each end it moves takes the bound's reasons, and an end it
     /// leaves keeps its own, so a reason that bounds nothing is not named. A 0 either leaves out stays out, for the
-    /// reasons of the one that left it out first, and an end at 0 moves past it for those reasons too.
+    /// reasons of the one that left it out first, and an end at 0 moves past it for those reasons too. A float lies in
+    /// what both know of it.
     /// </summary>
     public Known Meet(Known bound)
     {
@@ -50,15 +74,45 @@ public sealed record Known
         var (high, highBy) = bound.Range.Hi < Range.Hi ? (bound.Range.Hi, bound.HighBy) : (Range.Hi, HighBy);
         var met = Range.Meet(bound.Range);
         var zeroBy = Range.NoZero ? ZeroBy : bound.ZeroBy;
-        return new(met, met.Lo == low ? lowBy : Union(lowBy, zeroBy), met.Hi == high ? highBy : Union(highBy, zeroBy), zeroBy);
+        var known = new Known(met, met.Lo == low ? lowBy : Union(lowBy, zeroBy), met.Hi == high ? highBy : Union(highBy, zeroBy), zeroBy);
+        return known with { Float = MetFloat(bound.Float) };
+    }
+
+    /// <summary>What is known of the float both this and a bound that knows <paramref name="bound"/> of it say.</summary>
+    private KnownFloat? MetFloat(KnownFloat? bound)
+    {
+        if (Float is null)
+        {
+            return bound;
+        }
+
+        if (bound is null)
+        {
+            return Float;
+        }
+
+        return Float.Meet(bound);
     }
 
     /// <summary>
     /// These values once a loop came back to them as <paramref name="then"/> and they still grow: each end that moved
     /// goes to <paramref name="declared"/>'s end and its reasons, and past that to the end of <see cref="Interval.Any"/>.
-    /// Values whose ends did not move stay as they are; once an end moves, a 0 left out is let in again.
+    /// Values whose ends did not move stay as they are; once an end moves, a 0 left out is let in again. A float that
+    /// still grows may be any float.
     /// </summary>
     public Known Widened(Known then, Known declared)
+    {
+        var known = WidenedRange(then, declared);
+        if (Float is { } now && then.Float is { } before && now.Range.Inside(before.Range))
+        {
+            return known with { Float = now };
+        }
+
+        return known with { Float = null };
+    }
+
+    /// <summary>These values, the integer range widened as <see cref="Widened"/> says.</summary>
+    private Known WidenedRange(Known then, Known declared)
     {
         if (Range.Lo >= then.Range.Lo && Range.Hi <= then.Range.Hi)
         {
@@ -110,11 +164,15 @@ public sealed record Known
     }
 
     /// <summary>These values, for no reason at all.</summary>
-    public Known Unreasoned => new(Range, [], [], []);
+    public Known Unreasoned => new(Range, [], [], []) { Float = Float?.Unreasoned };
+
+    /// <summary>Whether <paramref name="other"/> holds the same values as these, an integer's and a float's, whatever reasons bound them.</summary>
+    public bool SameValues(Known other) => Range == other.Range && Float?.Range == other.Float?.Range;
 
     /// <summary>Whether <paramref name="other"/> holds the same values as these for the same reasons.</summary>
     public bool Same(Known other) =>
-        Range == other.Range && LowBy.SequenceEqual(other.LowBy) && HighBy.SequenceEqual(other.HighBy) && ZeroBy.SequenceEqual(other.ZeroBy);
+        Range == other.Range && LowBy.SequenceEqual(other.LowBy) && HighBy.SequenceEqual(other.HighBy) && ZeroBy.SequenceEqual(other.ZeroBy)
+        && (Float is null ? other.Float is null : other.Float is not null && Float.Same(other.Float));
 
     /// <summary>The reasons 0 is not among the values: those that leave it out between the ends, or those that bound an end past it.</summary>
     private IReadOnlyList<Reason> Excluding => Range.NoZero ? ZeroBy : Range.Lo > 0 ? LowBy : Range.Hi < 0 ? HighBy : [];

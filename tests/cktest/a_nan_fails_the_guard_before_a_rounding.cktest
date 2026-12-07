@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_nan_fails_the_guard_before_a_rounding";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn guarded(x: f64) -> Int {
+   if x >= 0.0 && x < 1000.0 { x.truncate() } else { -1 }
+}
+
+fn main() -> Int {
+   let nan: f64 = 0.0 / 0.0;
+   guarded(nan)
+}
+
+# expected:
+// A comparison with a NaN fails, so a test that holds says its float is a number, and the guard proves the rounding as
+// it does of any float: nothing warns, and its check is removed. 0 / 0 is a NaN, which fails `x >= 0.0`, so it never
+// reaches the rounding, and `guarded` answers -1.
+check clean
+flow guarded 4:32 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  proven: the value lies in 0 to 999 by the test x >= 0.0 at 4:7; the test x < 1000.0 at 4:19
+returns: -1

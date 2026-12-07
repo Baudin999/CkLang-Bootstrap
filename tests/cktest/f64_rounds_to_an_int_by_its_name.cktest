@@ -19,32 +19,18 @@ fn main() -> Int {
    0
 }
 
-# warnings
-E0790: 9, 32
-E0790: 9, 49
-E0790: 9, 63
-E0790: 9, 76
-E0790: 10, 7
-E0790: 10, 25
-E0790: 10, 40
-E0790: 10, 54
-E0790: 11, 32
-E0790: 11, 49
-E0790: 11, 63
-E0790: 11, 76
-E0790: 11, 90
-E0790: 11, 105
-
 # expected:
 // A float loses its fraction only through a function whose name says how: `truncate` rounds toward 0, `floor` down,
-// `ceil` up, and `round` to the nearest, a half away from 0. Each answers an Int. The proofs know no value of a float,
-// so none of them can show the float rounds to an Int rather than past it or to none, as a NaN and an infinity do: each
-// call is what `Rounding<f64>`'s method requires of its callers, main is the entry, and each warns where the call
-// starts. Every float here rounds to an Int, so nothing raises.
+// `ceil` up, and `round` to the nearest, a half away from 0. Each answers an Int, and each call is what
+// `Rounding<f64>`'s method requires of its callers: that the float rounds to an Int rather than past it or to none, as
+// a NaN and an infinity do. Each local holds the one float its literal is, so the proofs round it themselves and each
+// call proves the claim: nothing warns, the checks are removed, and nothing raises.
 check clean
-check f64_rounds_to_an_int_by_its_name/Main.ck:9:32: warning[E0790]: `Floor::ftrunc<f64>(a)` in `Prelude::Rounding<f64>::truncate` may round to no `i64` by the values `half.truncate()` passes, and the program crashes at run time if it does
-check --verbose A NaN, an infinity and a float whose integer lies outside -9223372036854775808 to 9223372036854775807 round to no `i64`, and the proofs know no value of a float.
 flow Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64
+flow main 9:76 half.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is 3
+flow main 10:25 below.floor() for Prelude::Rounding<f64>::floor requires Floor::ffloor<f64>(a) fits i64  proven: the value is -3
+flow main 11:90 under.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is 0
+flow main 11:105 least.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is -9223372036854775808
 returns: 0
 // Each list lies in main's frame in source order: a byte of occupancy bits, then its Ints from offset 8. 2.5 lies
 // halfway between 2 and 3: toward 0 and down is 2, up and to the nearest away from 0 is 3. -2.5 mirrors it: toward 0

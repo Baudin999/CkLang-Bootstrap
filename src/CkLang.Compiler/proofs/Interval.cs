@@ -20,7 +20,7 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
 
     /// <summary>
     /// Every integer Int128 holds, which lie past every bound a check claims: what is known of an answer of which
-    /// nothing is known, as the integer a float rounds to.
+    /// nothing is known, as the integer a float that may be a NaN rounds to.
     /// </summary>
     public static Interval Unbounded { get; } = new(Int128.MinValue, Int128.MaxValue);
 
@@ -88,16 +88,10 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// operation never leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there,
     /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
     /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached. A
-    /// rounding's operand is a float, of which the proofs know no value, so the integer it rounds to may be any, past
-    /// every format, or none at all for a NaN or an infinity: <see cref="Unbounded"/>.
+    /// rounding's operand is a float, no integer: <see cref="FloatRange.Rounded"/> answers it.
     /// </summary>
     public static Interval Leaf(FloorOperation operation, IntegerFormat at, IReadOnlyList<Interval> operands)
     {
-        if (FloorOperations.Rounds(operation))
-        {
-            return Unbounded;
-        }
-
         var shifts = FloorOperations.Shifts(operation);
         if (!operands.All(operand => operand.Inside(Any)) || !operands.Take(shifts ? 1 : operands.Count).All(operand => operand.Inside(Of(at))))
         {

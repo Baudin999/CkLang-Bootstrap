@@ -9,8 +9,9 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     public Known VisitUse(MirUse use) => facts.Of(use.Operand);
 
     /// <summary>
-    /// A leaf answers inside what its operands allow. A sum, difference, product, negation, signed quotient or rounding
-    /// that carries no claim answers inside its format too: the layer that built it proved so, as the checker bounds a
+    /// A leaf answers inside what its operands allow, and a rounding inside the integers its float's range rounds to,
+    /// each end bound by the reasons of the float's same end and those that it is no NaN. A sum, difference, product,
+    /// negation, signed quotient or rounding that carries no claim answers inside its format too: the layer that built it proved so, as the checker bounds a
     /// comprehension's count by its list's capacity. A comparison's false or true needs no reason. A sum's end is bound
     /// by the reasons that bound the same end of each operand, a difference's by those of the first operand's same end
     /// and the second's other, and a negation's by those of its operand's other end. Any other end is bound by every
@@ -24,6 +25,17 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     /// </summary>
     public static Known Leaf(MirLeaf leaf, IReadOnlyList<Known> operands)
     {
+        if (FloorOperations.Rounds(leaf.Operation))
+        {
+            var rounded = (operands[0].Float ?? KnownFloat.Any).Rounded(leaf.Operation);
+            if (leaf.Fits is not null)
+            {
+                return rounded;
+            }
+
+            return rounded.Meet(Known.Of(Interval.Of(leaf.At), []));
+        }
+
         var answers = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
         if (leaf.Wraps && !answers.Inside(Interval.Of(leaf.At)))
         {

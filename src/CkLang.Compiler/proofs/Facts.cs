@@ -117,7 +117,17 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     public Known VisitRead(MirRead read) => Of(read.Local);
 
-    public Known VisitConstant(MirConstant constant) => Known.Of(Interval.Exactly(constant.Value), []);
+    /// <summary>A constant is the one value it holds: an integer's, or a float's, whose word is its encoding.</summary>
+    public Known VisitConstant(MirConstant constant)
+    {
+        var known = Known.Of(Interval.Exactly(constant.Value), []);
+        if (_types[constant.Type] is not ConcreteFloat { Format: var format })
+        {
+            return known;
+        }
+
+        return known with { Float = KnownFloat.Exactly(format.Decode((ulong)constant.Value)) };
+    }
 
     public Known VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
 
@@ -156,12 +166,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
     {
         if (operand is not MirRead read)
         {
-            return !Of(operand).Range.Meet(bound.Range).Empty;
+            return !Of(operand).Meet(bound).None;
         }
 
         var narrowed = Of(read.Local).Meet(bound);
         _known[read.Local] = narrowed;
-        return !narrowed.Range.Empty;
+        return !narrowed.None;
     }
 
     /// <summary>
@@ -208,7 +218,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// the same against the head of the same loops.
     /// </summary>
     public bool Same(Facts other) =>
-        _known.Keys.Union(other._known.Keys).All(local => Of(local).Range == other.Of(local).Range)
+        _known.Keys.Union(other._known.Keys).All(local => Of(local).SameValues(other.Of(local)))
         && _drifts.Keys.ToHashSet().SetEquals(other._drifts.Keys)
         && _drifts.Keys.All(head => _drifts[head].Keys.Union(other._drifts[head].Keys).All(local =>
             (Since(head, local), other.Since(head, local)) is var (mine, theirs)

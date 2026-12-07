@@ -15,18 +15,14 @@ fn main() -> Int {
    0
 }
 
-# warnings
-E0790: 7, 33
-E0790: 7, 50
-E0790: 7, 64
-E0790: 7, 79
-E0790: 7, 94
-
 # expected:
-// An f32 rounds to an Int by the same names as an f64, each through `Rounding<f32>`; none can be shown to round to an
-// Int, so each warns at its call, and none raises.
+// An f32 rounds to an Int by the same names as an f64, each through `Rounding<f32>`. Each local holds the one float its
+// literal is, so each call proves the integer it rounds to fits the Int: no call warns, every check is removed, and
+// none raises.
 check clean
-check f32_rounds_to_an_int_by_its_name/Main.ck:7:33: warning[E0790]: `Floor::ftrunc<f32>(a)` in `Prelude::Rounding<f32>::truncate` may round to no `i64` by the values `half.truncate()` passes, and the program crashes at run time if it does
+flow main 7:33 half.truncate() for Prelude::Rounding<f32>::truncate requires Floor::ftrunc<f32>(a) fits i64  proven: the value is 2
+flow main 7:94 most.ceil() for Prelude::Rounding<f32>::ceil requires Floor::fceil<f32>(a) fits i64  proven: the value is 9223371487098961920
+flow Prelude::Rounding<f32>::ceil 142:33 Floor::fceil<f32>(a) fits -9223372036854775808 to 9223372036854775807  proven at every call
 returns: 0
 // rounded lies at main's frame's base: a byte of occupancy bits, then its Ints from offset 8. 2.5 rounds toward 0 to 2
 // and to the nearest, away from 0, to 3; -2.5 rounds down and to the nearest to -3. The largest binary32 below 2^63 is

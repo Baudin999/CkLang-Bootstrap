@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Proofs;
 /// end it moves is bound by the test and by the reasons that bound the other operand's end it was moved to. Past a test
 /// that a local is not one value, an end that is the value moves past it, and 0 between the ends is left out. An
 /// unsigned comparison proves what the signed one does once both operands are known never negative, and nothing
-/// otherwise. A comparison of floats proves nothing: a float is no integer, so the proofs know no value of it.
+/// otherwise. A comparison of floats narrows each float operand that reads a local the same way, by IEEE 754's order,
+/// as <see cref="Floats"/> says.
 /// </summary>
 public static class Edges
 {
@@ -19,7 +20,7 @@ public static class Edges
         var facts = before.Copy();
         if (FloorOperations.Floats(test.Operation))
         {
-            return facts;
+            return Floats(facts, test, holds) ? facts : null;
         }
 
         var (left, right) = (facts.Of(test.Left), facts.Of(test.Right));
@@ -48,6 +49,45 @@ public static class Edges
     }
 
     /// <summary>
+    /// <paramref name="facts"/> narrowed by the comparison of floats <paramref name="test"/> when it
+    /// <paramref name="holds"/>; false when that edge cannot be taken. Every comparison with a NaN fails but `!=`, so a
+    /// comparison that holds rules a NaN out of both operands, for the test, and so does `!=` that fails, which says the
+    /// two are equal numbers. Any other that fails leaves a NaN as it was, and narrows the numbers by its negation:
+    /// past `x &lt; c` failing, every number x may be is c or above. A strict comparison moves the end past the other
+    /// operand's to the next binary64, which bounds a binary32 as well.
+    /// </summary>
+    private static bool Floats(Facts facts, MirCompare test, bool holds)
+    {
+        var operation = holds ? test.Operation : Negated(test.Operation);
+        var ordered = operation == FloorOperation.FloatEqual || (holds && operation != FloorOperation.FloatNotEqual);
+        var left = facts.Of(test.Left).Float ?? KnownFloat.Any;
+        var right = facts.Of(test.Right).Float ?? KnownFloat.Any;
+        var (l, r) = (left.Range, right.Range);
+        var tested = new Reason.Tested(test.Said);
+        IReadOnlyList<Reason> number = ordered ? [tested] : [];
+        KnownFloat Bound(double lo, double hi, IReadOnlyList<Reason> lowBy, IReadOnlyList<Reason> highBy) =>
+            new(new(lo, hi, !ordered), lowBy, highBy, number);
+        var (below, above) = (double.NegativeInfinity, double.PositiveInfinity);
+        var (leftBound, rightBound) = operation switch
+        {
+            FloorOperation.FloatLess => (Bound(below, Math.BitDecrement(r.Hi), [], [tested, .. right.HighBy]),
+                Bound(Math.BitIncrement(l.Lo), above, [tested, .. left.LowBy], [])),
+            FloorOperation.FloatLessOrEqual => (Bound(below, r.Hi, [], [tested, .. right.HighBy]), Bound(l.Lo, above, [tested, .. left.LowBy], [])),
+            FloorOperation.FloatGreater => (Bound(Math.BitIncrement(r.Lo), above, [tested, .. right.LowBy], []),
+                Bound(below, Math.BitDecrement(l.Hi), [], [tested, .. left.HighBy])),
+            FloorOperation.FloatGreaterOrEqual => (Bound(r.Lo, above, [tested, .. right.LowBy], []), Bound(below, l.Hi, [], [tested, .. left.HighBy])),
+            FloorOperation.FloatEqual => (Bound(r.Lo, r.Hi, [tested, .. right.LowBy], [tested, .. right.HighBy]),
+                Bound(l.Lo, l.Hi, [tested, .. left.LowBy], [tested, .. left.HighBy])),
+            FloorOperation.FloatNotEqual => (Bound(below, above, [], []), Bound(below, above, [], [])),
+            _ => throw new InvalidOperationException($"compiler bug: a branch tests {operation}, which is no comparison of floats"),
+        };
+        return facts.Narrow(test.Left, Floated(leftBound)) && facts.Narrow(test.Right, Floated(rightBound));
+    }
+
+    /// <summary>A word known only as the float <paramref name="bound"/> says.</summary>
+    private static Known Floated(KnownFloat bound) => Known.Of(Interval.Any, []) with { Float = bound };
+
+    /// <summary>
     /// The values of <paramref name="range"/> that may differ from <paramref name="other"/>: when the other is one
     /// value, an end that is that value cut off, or 0 left out from between the ends.
     /// </summary>
@@ -58,7 +98,10 @@ public static class Edges
         : other.Lo == 0 ? range.WithoutZero
         : range;
 
-    /// <summary>The comparison that holds when <paramref name="operation"/> fails.</summary>
+    /// <summary>
+    /// The comparison that holds when <paramref name="operation"/> fails; of floats, the one that holds of the numbers
+    /// when it fails, since a NaN fails each but `!=`.
+    /// </summary>
     private static FloorOperation Negated(FloorOperation operation) => operation switch
     {
         FloorOperation.Equal => FloorOperation.NotEqual,
@@ -71,6 +114,12 @@ public static class Edges
         FloorOperation.UnsignedGreaterOrEqual => FloorOperation.UnsignedLess,
         FloorOperation.UnsignedLessOrEqual => FloorOperation.UnsignedGreater,
         FloorOperation.UnsignedGreater => FloorOperation.UnsignedLessOrEqual,
+        FloorOperation.FloatEqual => FloorOperation.FloatNotEqual,
+        FloorOperation.FloatNotEqual => FloorOperation.FloatEqual,
+        FloorOperation.FloatLess => FloorOperation.FloatGreaterOrEqual,
+        FloorOperation.FloatGreaterOrEqual => FloorOperation.FloatLess,
+        FloorOperation.FloatLessOrEqual => FloorOperation.FloatGreater,
+        FloorOperation.FloatGreater => FloorOperation.FloatLessOrEqual,
         _ => throw new InvalidOperationException($"compiler bug: a branch tests {operation}, which is no comparison"),
     };
 
