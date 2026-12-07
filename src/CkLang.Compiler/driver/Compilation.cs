@@ -61,9 +61,9 @@ public static class Compilation
     }
 
     /// <summary>
-    /// Links the binary whose run starts at <paramref name="root"/>, one of the roots of <paramref name="lir"/>, the LIR
-    /// <see cref="Check"/> answered for <paramref name="project"/>, into <paramref name="output"/>; false when it does not
-    /// link, and why is in the sink.
+    /// Links the binary whose run starts at <paramref name="root"/>, one of the roots of <paramref name="lir"/>, the
+    /// LIR <see cref="Check"/> answered for <paramref name="project"/>, into <paramref name="output"/>; false when it
+    /// does not link, and why is in the sink.
     /// </summary>
     public static bool Link(CheckedProject project, IrProgram lir, HirFn root, Toolchain toolchain, string output)
     {
@@ -106,9 +106,9 @@ public static class Compilation
     }
 
     /// <summary>
-    /// The MIR of <paramref name="program"/>, whose runs start at <paramref name="roots"/>, `main` first, each type taking
-    /// its id from <paramref name="types"/>: built from the HIR, then every closure spread into the words it carries,
-    /// each node of both leading back to its source.
+    /// The MIR of <paramref name="program"/>, whose runs start at <paramref name="roots"/>, `main` first, each type
+    /// taking its id from <paramref name="types"/>: built from the HIR, then every closure spread into the words it
+    /// carries, each node of both leading back to its source.
     /// </summary>
     public static MirProgram Mir(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
     {

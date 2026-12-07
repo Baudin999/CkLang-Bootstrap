@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -232,7 +233,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         if (owner.Arguments is not null)
         {
             return state.Program.Records.DataOf(resolver.Resolve(owner)) ?? throw Refuse.At(state.Sink, owner.Span,
-                $"`{Refuse.Text(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
+                $"`{Spans.Text(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
                 "Only a data type has variants; reach one through its data type, as in `Option<Int>::None`.", ErrorCodes.NotData);
         }
 
@@ -266,7 +267,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// <summary>The one value a call fills a variant written `Some&lt;T&gt;` with, its field `value`.</summary>
     private IEnumerable<(HirExpression Value, CkType Type)> Fills(HirCall call, CheckedRecord declared, CkType named)
     {
-        VariantFields.RequireOneValue(declared, named, Refuse.Written(call.Callee), state.Sink);
+        VariantFields.RequireOneValue(declared, named, Spans.Written(call.Callee), state.Sink);
         if (call.Arguments.Count != 1)
         {
             throw ArgumentCount(call);
@@ -277,7 +278,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
     private ReportedRefusal ArgumentCount(HirCall call) =>
         Refuse.At(state.Sink, call, $"a variant written `<T>` holds one value, and this call passes {call.Arguments.Count}",
-            $"Pass its one value, as in `{Refuse.Text(call.Callee)}(5)`.", ErrorCodes.Arity);
+            $"Pass its one value, as in `{Spans.Text(call.Callee)}(5)`.", ErrorCodes.Arity);
 
     private IEnumerable<(HirExpression Value, CkType Type)> Fields(HirExpression literal, CheckedRecord declared, CkType named)
     {

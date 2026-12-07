@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -101,8 +102,8 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     {
         var parameters = declaration.Signature.Parameters.Parameters;
         var generics = trait.Head.Generics?.Parameters ?? [];
-        string Taken(string name) => (parameters.Zip(operands).FirstOrDefault(pair => Refuse.Text(pair.First.Type!.Span) == name).Second ?? operands[0]).ToString();
-        string Spelled(HirType type) => Refuse.Text(type.Span) is var written && generics.Any(parameter => parameter.Name.Text == written) ? Taken(written) : written;
+        string Taken(string name) => (parameters.Zip(operands).FirstOrDefault(pair => Spans.Text(pair.First.Type!.Span) == name).Second ?? operands[0]).ToString();
+        string Spelled(HirType type) => Spans.Text(type.Span) is var written && generics.Any(parameter => parameter.Name.Text == written) ? Taken(written) : written;
         var signature = string.Join(", ", parameters.Select(parameter => $"{parameter.Name.Text}: {Spelled(parameter.Type!)}"));
         return $"impl {trait.Head.Name.Text}<{string.Join(", ", generics.Select(parameter => Taken(parameter.Name.Text)))}> "
             + $"{{ fn {Method(declaration)!.Text}({signature}) -> {Spelled(declaration.Signature.Returns)} = … }}";

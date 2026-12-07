@@ -8,10 +8,10 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// The stdlib units a program needs, read from the stdlib's source tree by the one parser: Floor.ckh for the machine
 /// leaves and the Floor functions, Types.ck for the aliases and the names of String and List, Prelude.ck for the
-/// operator traits and their impls, Operators.ck for the operators, Assert.ck for the `Assert` effect and Crash.ck for
-/// its provider. Operators.ck is parsed first, with the
-/// structural glyphs alone: the operators it declares decide how every other unit and every program lexes and parses.
-/// One Stdlib serves many compiles, so it holds the parse alone: each compile builds the HIR of these units itself.
+/// operator traits and their impls, Operators.ck for the operators, Assertions.ck for the `Assert` effect and Crash.ck
+/// for its provider. Operators.ck is parsed first, with the structural glyphs alone: the operators it declares decide
+/// how every other unit and every program lexes and parses. One Stdlib serves many compiles, so it holds the parse
+/// alone: each compile builds the HIR of these units itself.
 /// </summary>
 public sealed class Stdlib
 {
@@ -19,7 +19,7 @@ public sealed class Stdlib
     private const string Types = "Types.ck";
     private const string Prelude = "Prelude.ck";
     private const string Operators = "Operators.ck";
-    private const string Assert = "Assert.ck";
+    private const string Assertions = "Assertions.ck";
     private const string Crash = "Crash.ck";
 
     /// <summary>The place of Operators.ck among <see cref="Units"/>, parsed first and with the structural glyphs alone.</summary>
@@ -37,7 +37,7 @@ public sealed class Stdlib
     /// <summary>The source tree the units were read from.</summary>
     public SourceTree Tree { get; }
 
-    /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck, Assert.ck, Crash.ck.</summary>
+    /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck, Assertions.ck, Crash.ck.</summary>
     public IReadOnlyList<SourceFile> Units { get; }
 
     /// <summary>Types.ck, which declares the types every program needs, such as `Int`.</summary>
@@ -74,7 +74,7 @@ public sealed class Stdlib
     /// </summary>
     public static Stdlib? Load(SourceTree tree, ErrorSink sink) => Boundary.Run(sink, () =>
     {
-        var units = new[] { Floor, Types, Prelude, Operators, Assert, Crash };
+        var units = new[] { Floor, Types, Prelude, Operators, Assertions, Crash };
         if (units.FirstOrDefault(unit => !tree.Holds(unit)) is { } missing)
         {
             return Missing(sink, $"the stdlib {tree.Root} has no {missing}");

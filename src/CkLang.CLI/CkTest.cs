@@ -71,8 +71,8 @@ public sealed class CkTest
 
     /// <summary>
     /// The run a compiler test speaks of: the run of its one `test fn`, which calls main, when it holds one, and else
-    /// the run of main, for a test that only checks. A test holds at most one `test fn`, the one run its lines speak of;
-    /// more is refused into <paramref name="sink"/>, and answers null.
+    /// the run of main, for a test that only checks. A test holds at most one `test fn`, the one run its lines speak
+    /// of; more is refused into <paramref name="sink"/>, and answers null.
     /// </summary>
     public static Rooted? Started(CheckedProject project, ErrorSink sink)
     {

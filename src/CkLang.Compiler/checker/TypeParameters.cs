@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -51,7 +52,7 @@ public static class TypeParameters
         [.. given.Where(declared => trait is null || declared == trait)
             .SelectMany(declared => declared.Methods.Where(candidate => candidate.Name.Text == method)
                 .Select(candidate => ResolvedCall.Bare(declared, candidate, 0) ? (declared, candidate) : throw Refuse.At(sink, receiver,
-                    $"`{Refuse.Text(receiver)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{declared.Head.Name.Text}::{method}` takes no `{declared.Head.Generics!.Parameters[0].Name.Text}` first, so `{Refuse.Text(receiver)}` cannot reach its impl",
+                    $"`{Spans.Text(receiver)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{declared.Head.Name.Text}::{method}` takes no `{declared.Head.Generics!.Parameters[0].Name.Text}` first, so `{Spans.Text(receiver)}` cannot reach its impl",
                     $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {declared.Head.Generics!.Parameters[0].Name.Text}, …)`.")))];
 
     /// <summary>
@@ -65,7 +66,7 @@ public static class TypeParameters
             return null;
         }
 
-        var slice = Refuse.Text(value);
+        var slice = Spans.Text(value);
         var (message, help) = parameter.Guard.Accept(new Lack(parameter, slice, missing));
         return Refuse.At(sink, value, message, help);
     }
@@ -88,7 +89,7 @@ public static class TypeParameters
         private string Traits(TypeGuard guard, string arm)
         {
             var owner = parameter.OwnerName;
-            var slice = Refuse.Text(argument);
+            var slice = Spans.Text(argument);
             return TypeParameter.Choosing(pinned) is not null
                 ? $"Pass it where an arm or a test proves {guard.Written}, as in `match {slice} {{ | {arm} => {owner}({slice}) … }}`."
                 : lacking.Count == 0 ? $"Guard `{pinned}` with {guard.Written} too, as `{owner}` does."

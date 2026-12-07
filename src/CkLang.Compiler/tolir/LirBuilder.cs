@@ -8,9 +8,9 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>
 /// Lowers a MIR program to LIR, one function at a time and each block to the block of its number. Every function takes
 /// the symbol of its name, and every local of a function becomes the slot of its number. A slot lives in a register or
-/// in the function's frame, which the lowering lays out by the layout layer's answers for the program's types. Each root
-/// takes the entry the crt calls, <see cref="RootEntry"/>, and once every frame is laid out, the stack its run needs,
-/// which the run reserves as its own.
+/// in the function's frame, which the lowering lays out by the layout layer's answers for the program's types. Each
+/// root takes the entry the crt calls, <see cref="RootEntry"/>, and once every frame is laid out, the stack its run
+/// needs, which the run reserves as its own.
 /// </summary>
 public static class LirBuilder
 {

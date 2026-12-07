@@ -21,8 +21,8 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
     public sealed record Result(string Name, IReadOnlyList<string> Failures);
 
     /// <summary>
-    /// Every test of the project, in source order. The project is checked, proven and lowered once, from every root, and
-    /// each test's binary is linked from that one program; a project that does not check, or does not lower, is one
+    /// Every test of the project, in source order. The project is checked, proven and lowered once, from every root,
+    /// and each test's binary is linked from that one program; a project that does not check, or does not lower, is one
     /// failed result of its own name.
     /// </summary>
     public IReadOnlyList<Result> Run()

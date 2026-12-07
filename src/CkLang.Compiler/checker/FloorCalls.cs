@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -64,7 +65,7 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
     {
         var declared = (Refuse.Resolved(leaf.Symbol.Value) as FunctionSymbol)?.Function ?? throw new ReportedRefusal();
         var name = leaf.Name.Text;
-        RequireTypeArguments(sink, call.Span, leaf.Name, Refuse.Text(call.Span), declared, leaf.Arguments!.Count);
+        RequireTypeArguments(sink, call.Span, leaf.Name, Spans.Text(call.Span), declared, leaf.Arguments!.Count);
         var types = written().Values($"Floor::{name}", declared.Signature.Generics!.Parameters, leaf.Arguments, call.Span);
         var within = resolver.Within(declared);
         var generics = program.Read(declared.Generics)!;

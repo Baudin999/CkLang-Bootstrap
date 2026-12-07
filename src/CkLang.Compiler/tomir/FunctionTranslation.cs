@@ -1,5 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -718,8 +719,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// <paramref name="unit"/>, an expression of type Unit or null for a block that ends without a value, run for what it
-    /// does: Unit's one value holds no byte, so nothing is stored and no operand is made. A call runs without a
+    /// <paramref name="unit"/>, an expression of type Unit or null for a block that ends without a value, run for what
+    /// it does: Unit's one value holds no byte, so nothing is stored and no operand is made. A call runs without a
     /// destination, an `if` or a `match` runs the one block it takes, and a name or a field does nothing. A call that
     /// reaches `Floor::assert` in place holds its condition.
     /// </summary>
@@ -767,9 +768,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var fails = _frame.Builder.NewBlock();
         Branch(condition, holds, fails);
 
-        var written = Refuse.Written(call);
+        var written = Spans.Written(call);
         var (line, column) = written.File.Position(written.Span.Start);
-        var log = $"{written.File.Path}:{line}:{column}: {Refuse.Text(written)} failed";
+        var log = $"{written.File.Path}:{line}:{column}: {Spans.Text(written)} failed";
         _frame.Builder.Start(fails);
         _frame.Builder.Seal(new MirRaise(RaiseKind.AssertFailed, log));
 

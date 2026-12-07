@@ -10,50 +10,44 @@ namespace CkLang.CLI;
 /// and measures the deepest stack the run touched: the bytes from the top of the stack the crt committed down to the
 /// lowest byte the run changed. It also pauses the run where a compiler test asks, at a function's entry or at its
 /// return, and reads the frame's bytes there, and it reads the word a function returns, whole, as main's to its test.
-/// Nothing in the binary changes, and a run outside a test pays nothing.
-///
-/// How. `/bin/sh` starts the binary: it waits for a line on its stdin, then execs the binary in its own process, so
-/// the inspector seizes that process before the program's first instruction. The seize may land while the spawn still
-/// execs the shell, so the inspector acts only at the exec whose image is the binary. A hardware breakpoint, set in a
-/// debug register and in no byte of the code, stops the program at the crt's `ck_enter`, where `_start` has committed the
-/// stack, set %rsp to its top and is about to call `ck_entry`. There the inspector paints every byte of the stack's
-/// mapping below %rsp with one byte. When the process exits, by return, raise or a fatal signal, the kernel stops it once
-/// more with its memory whole, and the inspector finds the lowest byte that no longer holds the paint. The inspector
-/// waits for the program on the thread that seized it; it cannot run in process 1, where .NET reaps every child and so
-/// takes the program's stops.
-///
-/// Why it is exact to the byte. Every frame lies below the top, so every byte of the stack the program writes is a
-/// painted byte. At the exit a byte holds the paint or the last value the program wrote there. The lowest byte the run
-/// wrote, W, is the first byte of the last write that covers it, because that write covers no byte below W. One run
-/// misses W only when that first byte of the value equals the paint. So the program runs twice, under two paints that
-/// differ, and the deeper of the two measurements is the depth. Both runs write the same values: the binary is linked to
-/// fixed addresses, which <see cref="ElfFile.FixedAddresses"/> checks, so its code and data lie at the same addresses in
-/// both, and the kernel maps the stack at another page in each, which moves every stack address by whole pages and keeps
-/// its first byte. The first byte of every value is then the same in both runs and cannot equal both paints, so one run
-/// sees W, and neither sees deeper, because no byte below W changes. A program that read a stack byte it never wrote
-/// would read the paint; when that changes what the run does, the two runs answer differently and the inspection
+/// Nothing in the binary changes, and a run outside a test pays nothing.  How. `/bin/sh` starts the binary: it waits
+/// for a line on its stdin, then execs the binary in its own process, so the inspector seizes that process before the
+/// program's first instruction. The seize may land while the spawn still execs the shell, so the inspector acts only at
+/// the exec whose image is the binary. A hardware breakpoint, set in a debug register and in no byte of the code, stops
+/// the program at the crt's `ck_enter`, where `_start` has committed the stack, set %rsp to its top and is about to
+/// call `ck_entry`. There the inspector paints every byte of the stack's mapping below %rsp with one byte. When the
+/// process exits, by return, raise or a fatal signal, the kernel stops it once more with its memory whole, and the
+/// inspector finds the lowest byte that no longer holds the paint. The inspector waits for the program on the thread
+/// that seized it; it cannot run in process 1, where .NET reaps every child and so takes the program's stops.  Why it
+/// is exact to the byte. Every frame lies below the top, so every byte of the stack the program writes is a painted
+/// byte. At the exit a byte holds the paint or the last value the program wrote there. The lowest byte the run wrote,
+/// W, is the first byte of the last write that covers it, because that write covers no byte below W. One run misses W
+/// only when that first byte of the value equals the paint. So the program runs twice, under two paints that differ,
+/// and the deeper of the two measurements is the depth. Both runs write the same values: the binary is linked to fixed
+/// addresses, which <see cref="ElfFile.FixedAddresses"/> checks, so its code and data lie at the same addresses in
+/// both, and the kernel maps the stack at another page in each, which moves every stack address by whole pages and
+/// keeps its first byte. The first byte of every value is then the same in both runs and cannot equal both paints, so
+/// one run sees W, and neither sees deeper, because no byte below W changes. A program that read a stack byte it never
+/// wrote would read the paint; when that changes what the run does, the two runs answer differently and the inspection
 /// fails. A copy of a byte the run never wrote carries the paint and holds no value of the program's, so it is no
-/// change.
-///
-/// How it pauses. The binary's own table, <see cref="BinaryFrames"/>, names the address of each function's entry code
-/// point and of each return's. At the exec the inspector writes a breakpoint, the one byte of `int3`, at each address a
-/// pause asks for and at each return of the function whose word it reads, into the traced process's own copy of the
-/// code: the kernel copies the page for that process alone, and the file on disk stays as it is. When the program
-/// reaches one, the kernel stops it there; the inspector reads the frame's bytes from %rsp, or the function's result
-/// from %rax, puts back the byte of every breakpoint no pause still waits for, the one it stopped at among them, and
-/// lets the program go on from that very instruction, as the binary holds it. Each pause reads the first time the
+/// change.  How it pauses. The binary's own table, <see cref="BinaryFrames"/>, names the address of each function's
+/// entry code point and of each return's. At the exec the inspector writes a breakpoint, the one byte of `int3`, at
+/// each address a pause asks for and at each return of the function whose word it reads, into the traced process's own
+/// copy of the code: the kernel copies the page for that process alone, and the file on disk stays as it is. When the
+/// program reaches one, the kernel stops it there; the inspector reads the frame's bytes from %rsp, or the function's
+/// result from %rax, puts back the byte of every breakpoint no pause still waits for, the one it stopped at among them,
+/// and lets the program go on from that very instruction, as the binary holds it. Each pause reads the first time the
 /// program reaches its point: at entry, the first call of the function that enters; at return, the first call of it
 /// that returns, which is the innermost when calls of it nest. So no breakpoint is ever written twice and the program
-/// is never stepped one instruction at a time. A pause stops the program in the kernel and writes no byte
-/// of its memory but the breakpoints, so the stack it measures and the values it reads are the run's own. Both runs
-/// pause alike, and a byte of a frame that holds another value in each holds the paint, a byte the program never wrote.
-///
-/// How it reads a function's result. A return's code point lies where the word the function returns is in %rax, every
-/// bit of it, and its frame is still whole: what follows gives the frame back and returns. The inspector reads the 8
-/// bytes of %rax at the first return of the function the run reaches, as it reads a pause at return: main's, when a
-/// test calls main once and takes its word. A run that raises in it, or that the machine cannot give its stack, never
-/// reaches that return, so the function returns nothing. Both runs read the word, and a byte of it that differs
-/// between them came from the paint.
+/// is never stepped one instruction at a time. A pause stops the program in the kernel and writes no byte of its memory
+/// but the breakpoints, so the stack it measures and the values it reads are the run's own. Both runs pause alike, and
+/// a byte of a frame that holds another value in each holds the paint, a byte the program never wrote.  How it reads a
+/// function's result. A return's code point lies where the word the function returns is in %rax, every bit of it, and
+/// its frame is still whole: what follows gives the frame back and returns. The inspector reads the 8 bytes of %rax at
+/// the first return of the function the run reaches, as it reads a pause at return: main's, when a test calls main once
+/// and takes its word. A run that raises in it, or that the machine cannot give its stack, never reaches that return,
+/// so the function returns nothing. Both runs read the word, and a byte of it that differs between them came from the
+/// paint.
 /// </summary>
 public static class StackInspector
 {

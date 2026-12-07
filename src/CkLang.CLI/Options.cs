@@ -41,7 +41,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    agreeing on every name; exits 3 when one breaks
 
           --stdlib <dir>           the stdlib, required: its Floor.ckh, Types.ck, Prelude.ck and Operators.ck
-                                   declare the primitive types and the operators, and Assert.ck and
+                                   declare the primitive types and the operators, and Assertions.ck and
                                    Crash.ck the `Assert` effect and its provider; the compiler holds none
           --verbose                explain errors with the source line and help, instead of one line each
           --spans                  with `hir`: mark every node with its span, synthetic and grouped, and

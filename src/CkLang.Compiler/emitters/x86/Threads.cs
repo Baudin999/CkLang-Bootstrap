@@ -5,8 +5,9 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Where a jump to each block of one function lands. A block with no instructions that only jumps passes a jump to it
-/// on to its own target, and one that only raises sends it to the stub of its raise, so a branch to either goes straight
-/// on, unless it logs before it raises. Every jump to such a block goes past it, so it is written only when it is the entry.
+/// on to its own target, and one that only raises sends it to the stub of its raise, so a branch to either goes
+/// straight on, unless it logs before it raises. Every jump to such a block goes past it, so it is written only when it
+/// is the entry.
 /// </summary>
 public sealed class Threads : IIrTerminatorVisitor
 {

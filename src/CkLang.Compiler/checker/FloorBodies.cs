@@ -17,9 +17,9 @@ public sealed class FloorBodies(TypeResolver resolver, HirPhase phase, ErrorSink
 {
     /// <summary>
     /// The leaf <paramref name="function"/>, a stdlib function, names over <paramref name="operands"/>, at the type its
-    /// first type argument writes, answering <paramref name="result"/>, which what reaches the function reaches in place;
-    /// null when its body is more than one Floor leaf over its parameters, which what reaches it then calls. A body that
-    /// gives the leaf other than one type argument per type parameter Floor.ckh declares is refused at
+    /// first type argument writes, answering <paramref name="result"/>, which what reaches the function reaches in
+    /// place; null when its body is more than one Floor leaf over its parameters, which what reaches it then calls. A
+    /// body that gives the leaf other than one type argument per type parameter Floor.ckh declares is refused at
     /// <paramref name="word"/> of <paramref name="at"/>, which reaches the function by <paramref name="named"/>.
     /// </summary>
     public ResolvedOperator? Leaf(HirFn function, IReadOnlyList<HirExpression> operands, CkType result, HirSpan at, Token word, string named)
@@ -41,11 +41,11 @@ public sealed class FloorBodies(TypeResolver resolver, HirPhase phase, ErrorSink
     /// <summary>
     /// The leaf's segment, its type arguments, the first of which is the type it works at, and its arguments with the
     /// <paramref name="operands"/> standing for the method's parameters, when the body is `Floor::leaf&lt;T&gt;(…)`, or
-    /// `Floor::ishl&lt;T, N&gt;(…)` with the shift's count type, over the method's own parameters in order, with `true` or
-    /// `false` among them; else null. A coercion between a newtype over a leaf type and that type changes no byte, so
-    /// the body may read a parameter of a newtype as its representation, `a::&lt;i64&gt;`, and the leaf's answer as the
-    /// method's result, a newtype over the type the leaf answers, `Floor::iadd&lt;i64&gt;(…)::&lt;Decimal&lt;p&gt;&gt;`: each
-    /// is the operand, or the answer, in place.
+    /// `Floor::ishl&lt;T, N&gt;(…)` with the shift's count type, over the method's own parameters in order, with `true`
+    /// or `false` among them; else null. A coercion between a newtype over a leaf type and that type changes no byte,
+    /// so the body may read a parameter of a newtype as its representation, `a::&lt;i64&gt;`, and the leaf's answer as
+    /// the method's result, a newtype over the type the leaf answers,
+    /// `Floor::iadd&lt;i64&gt;(…)::&lt;Decimal&lt;p&gt;&gt;`: each is the operand, or the answer, in place.
     /// </summary>
     private (HirPathSegment Leaf, IReadOnlyList<HirTypeArgument> Given, IReadOnlyList<HirExpression> Arguments)? Of(HirFn method,
         IReadOnlyList<HirExpression> operands)

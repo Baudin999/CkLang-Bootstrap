@@ -8,8 +8,9 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// Builds the MIR of a checked program from its HIR alone: its roots, and every function instance a call in a function
-/// it builds reaches, each once. An instance takes the next function id when a call first reaches it, and is
-/// built and named by what it is, its types free of the aliases that call wrote, as <see cref="FunctionNames"/> names it. Every type its functions name takes its id in one table, which the program owns.
+/// it builds reaches, each once. An instance takes the next function id when a call first reaches it, and is built and
+/// named by what it is, its types free of the aliases that call wrote, as <see cref="FunctionNames"/> names it. Every
+/// type its functions name takes its id in one table, which the program owns.
 /// </summary>
 public sealed class MirBuilder
 {
@@ -23,8 +24,8 @@ public sealed class MirBuilder
     }
 
     /// <summary>
-    /// The program whose runs start at <paramref name="roots"/>, `main` first, whose module names its functions, each type
-    /// it names taking its id from <paramref name="types"/>. Every program the checker lets through lowers:
+    /// The program whose runs start at <paramref name="roots"/>, `main` first, whose module names its functions, each
+    /// type it names taking its id from <paramref name="types"/>. Every program the checker lets through lowers:
     /// <paramref name="sink"/> marks the node each translation works on.
     /// </summary>
     public static MirProgram Build(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)

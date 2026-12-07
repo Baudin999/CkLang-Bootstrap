@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 
@@ -48,7 +49,7 @@ public sealed class ForLoops(CheckerState state)
     {
         public (CkType Element, CkType Bound) VisitInteger(IntegerType integer) =>
             over.Iterable.Accept(known) is { } count && count > 0
-                ? (integer, new ValueArgument(KnownValues.Fit(count, integer, Refuse.Written(over.Iterable), sink)))
+                ? (integer, new ValueArgument(KnownValues.Fit(count, integer, Spans.Written(over.Iterable), sink)))
                 : throw Refused(integer);
 
         public (CkType Element, CkType Bound) VisitBool(BoolType truth) => throw Refused(truth);

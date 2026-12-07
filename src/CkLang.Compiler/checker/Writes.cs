@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
@@ -77,7 +78,7 @@ public sealed class Writes(CheckerState state)
     {
         if (!_walksChanged.Contains(over))
         {
-            var (element, list) = (over.Value.Name.Text, Refuse.Text(over.Iterable));
+            var (element, list) = (over.Value.Name.Text, Spans.Text(over.Iterable));
             throw Refuse.At(state.Sink, over.Span, over.Mut!, $"this `mut for` is marked mut but never changes `{element}`",
                 $"Drop the `mut`, as in `for {element} in {list} {{ … }}`, or write `{element}` where it should change.", ErrorCodes.MutNeverChanged);
         }
@@ -177,13 +178,13 @@ public sealed class Writes(CheckerState state)
 
         if (write is HirWrite { Called: true } called)
         {
-            throw Refuse.At(state.Sink, write.Span, assigned, $"`{Refuse.Text(called.Value)};` changes `{Refuse.Text(write.Target)}` in place only inside an imperative region, `mut {{ … }}`",
-                $"Write `mut {Refuse.Text(write.Target)} with {Refuse.Text(called.Value)};`, or put the call in a `mut {{ … }}` block.",
+            throw Refuse.At(state.Sink, write.Span, assigned, $"`{Spans.Text(called.Value)};` changes `{Spans.Text(write.Target)}` in place only inside an imperative region, `mut {{ … }}`",
+                $"Write `mut {Spans.Text(write.Target)} with {Spans.Text(called.Value)};`, or put the call in a `mut {{ … }}` block.",
                 ErrorCodes.AssignOutsideRegion);
         }
 
         throw Refuse.At(state.Sink, write.Span, assigned, "`target = value` assigns only inside an imperative region, `mut { … }`",
-            $"Write `mut {Refuse.Text(write.Target)} with value;`, or put the assignment in a `mut {{ … }}` block.",
+            $"Write `mut {Spans.Text(write.Target)} with value;`, or put the assignment in a `mut {{ … }}` block.",
             ErrorCodes.AssignOutsideRegion);
     }
 
@@ -225,8 +226,8 @@ public sealed class Writes(CheckerState state)
             return;
         }
 
-        var list = Refuse.Text(walking.Iterable);
-        var written = Refuse.Text(place);
+        var list = Spans.Text(walking.Iterable);
+        var written = Spans.Text(place);
         var variable = walking.Value.Name.Text;
         if (walking.Mut is null)
         {
@@ -263,7 +264,7 @@ public sealed class Writes(CheckerState state)
         if (state.Scopes.Held.FirstOrDefault(held => Holds(place, held)) is { } list)
         {
             throw Refuse.At(state.Sink, place,
-                $"`{Refuse.Text(list)}` is the list this value is written into, so the value cannot write `{Refuse.Text(place)}` whole: an append or a replacement would change the list's shape while the write uses it",
+                $"`{Spans.Text(list)}` is the list this value is written into, so the value cannot write `{Spans.Text(place)}` whole: an append or a replacement would change the list's shape while the write uses it",
                 "Write the list before or after this write, or overwrite one element by its index, as in `mut xs[i] with v;`.",
                 ErrorCodes.WriteToWritten);
         }
@@ -295,7 +296,7 @@ public sealed class Writes(CheckerState state)
         if (!Places.Same(state.Phase, read, target, (slot, twin) => Slots(slot, twin) == true))
         {
             throw Refuse.At(state.Sink, read,
-                $"{what} the list it writes, so `{Refuse.Text(read)}` must be `{Refuse.Text(target)}`, each index the same one the compiler knows",
+                $"{what} the list it writes, so `{Spans.Text(read)}` must be `{Spans.Text(target)}`, each index the same one the compiler knows",
                 $"Write it as `{spelled}`.", code);
         }
     }

@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -37,7 +38,7 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>The type of <paramref name="expression"/>, whose value is used.</summary>
     public CkType TypeOf(HirExpression expression) =>
-        Read(expression.Type) ?? throw new InvalidOperationException($"`{Refuse.Text(expression)}` answers no value, so it has no type");
+        Read(expression.Type) ?? throw new InvalidOperationException($"`{Spans.Text(expression)}` answers no value, so it has no type");
 
     /// <summary>
     /// The type of the value the local <paramref name="local"/> declares holds: a parameter's, a `let`'s binding's, a

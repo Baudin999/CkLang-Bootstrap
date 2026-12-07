@@ -6,10 +6,11 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// The terminator of <paramref name="block"/> as its LIR terminator, its operands lowered by <paramref name="lowering"/>.
-/// Block i is the label `block{i}`, a branch compares as its test does, a return that ends block i begins at the code
-/// point `return{i}`, a raise that ends block i logs the bytes labelled `log{i}`, and a call names its callee by the symbol of its function, function i taking <c>symbols[i]</c>.
-/// The floats a terminator reads take the SSE instructions <paramref name="floats"/> selects, before it.
+/// The terminator of <paramref name="block"/> as its LIR terminator, its operands lowered by <paramref
+/// name="lowering"/>. Block i is the label `block{i}`, a branch compares as its test does, a return that ends block i
+/// begins at the code point `return{i}`, a raise that ends block i logs the bytes labelled `log{i}`, and a call names
+/// its callee by the symbol of its function, function i taking <c>symbols[i]</c>. The floats a terminator reads take
+/// the SSE instructions <paramref name="floats"/> selects, before it.
 /// </summary>
 public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection floats, IReadOnlyList<string> symbols, MirBlockId block)
     : IMirTerminatorVisitor<IrTerminator>

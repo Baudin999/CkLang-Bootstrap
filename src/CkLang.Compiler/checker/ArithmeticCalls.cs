@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -45,10 +46,10 @@ public sealed class ArithmeticCalls(CheckedProgram program, Func<HirPathSegment,
     /// </summary>
     public IntegerType Check(HirCall call, HirPathSegment named, ArithmeticSpelling spelling)
     {
-        var form = $"{Refuse.Text(named.Span)}::{spelling.Name()}";
+        var form = $"{Spans.Text(named.Span)}::{spelling.Name()}";
         if (owner(named) is not IntegerType type)
         {
-            throw Refuse.At(sink, named.Span, $"`{form}` is {spelling.Kind()} arithmetic, which an integer type has, and `{Refuse.Text(named.Span)}` is none",
+            throw Refuse.At(sink, named.Span, $"`{form}` is {spelling.Kind()} arithmetic, which an integer type has, and `{Spans.Text(named.Span)}` is none",
                 $"Name an integer type, as in `i32::{spelling.Name()}(a + b)`.", ErrorCodes.ArithmeticOfNoInteger);
         }
 
@@ -78,7 +79,7 @@ public sealed class ArithmeticCalls(CheckedProgram program, Func<HirPathSegment,
     /// <summary>The stdlib's `IntegerBound`, refused at <paramref name="at"/> when no unit declares it.</summary>
     private CheckedData Bound(HirSpan at) =>
         program.Records.NamedData(BoundName) ?? throw Refuse.At(sink, at,
-            $"`{Refuse.Text(at)}` answers an `{BoundName}` when its arithmetic fails, and no stdlib unit declares `data {BoundName}`",
+            $"`{Spans.Text(at)}` answers an `{BoundName}` when its arithmetic fails, and no stdlib unit declares `data {BoundName}`",
             DeclareHelp, ErrorCodes.UnknownType);
 
     /// <summary>
@@ -87,6 +88,6 @@ public sealed class ArithmeticCalls(CheckedProgram program, Func<HirPathSegment,
     /// </summary>
     private CheckedRecord Case(CheckedData bound, string name, HirSpan at) =>
         bound.Variant(name) is { Fields.Count: 0 } variant ? variant : throw Refuse.At(sink, at,
-            $"`{Refuse.Text(at)}` answers `{BoundName}::{name}` when that claim fails, and the stdlib's `{BoundName}` declares no such variant without fields",
+            $"`{Spans.Text(at)}` answers `{BoundName}::{name}` when that claim fails, and the stdlib's `{BoundName}` declares no such variant without fields",
             DeclareHelp, ErrorCodes.UnknownType);
 }

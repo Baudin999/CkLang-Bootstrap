@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -60,8 +61,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private ArithmeticSpelling? _answering;
 
     /// <summary>
-    /// Each effect the function read now uses through a call that reaches its stdlib provider's Floor leaf in place, with
-    /// that call: such a call is no site of the call graph, and its effect is used all the same.
+    /// Each effect the function read now uses through a call that reaches its stdlib provider's Floor leaf in place,
+    /// with that call: such a call is no site of the call graph, and its effect is used all the same.
     /// </summary>
     private readonly List<(string Effect, HirExpression At)> _inPlace = [];
 
@@ -260,8 +261,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>The refusal of <paramref name="write"/>, a method call written as a statement, `p.m();`, that is no clear of a list.</summary>
     private ReportedRefusal NoClear(HirWrite write) =>
-        Refuse.At(_sink, write.Value, $"`{Refuse.Text(write.Value)};` stands as a statement only as a clear, which empties its list in place",
-            $"Write the call as the value of a write, as in `mut {Refuse.Text(write.Target)} with {Refuse.Text(write.Value)};`.", ErrorCodes.CallStatementNoClear);
+        Refuse.At(_sink, write.Value, $"`{Spans.Text(write.Value)};` stands as a statement only as a clear, which empties its list in place",
+            $"Write the call as the value of a write, as in `mut {Spans.Text(write.Target)} with {Spans.Text(write.Value)};`.", ErrorCodes.CallStatementNoClear);
 
     /// <summary>
     /// `mut p with { a: x, b: y };` writes those fields of the record p in place, each value of its field's type.
@@ -319,7 +320,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Refuse.At(_sink, append.Added, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
         }
 
-        _writes.RequireWritten(append.Extended, append.Target, "an append extends", $"mut {Refuse.Text(append.Target)} with {Refuse.Text(append.Target)} ++ [v];",
+        _writes.RequireWritten(append.Extended, append.Target, "an append extends", $"mut {Spans.Text(append.Target)} with {Spans.Text(append.Target)} ++ [v];",
             ErrorCodes.AppendOfAnotherList);
 
         _scopes.Hold(append.Target);
@@ -521,7 +522,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (!IntegerLiterals.TryRead(literal.Literal, out var digits))
         {
-            throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
+            throw Refuse.At(_sink, literal.Span, $"`{Spans.Text(literal.Span)}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
                 "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit);
         }
 
@@ -564,7 +565,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var nearest = FractionLiterals.Nearest(literal.Literal, format);
         if (!format.Finite(nearest))
         {
-            throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` lies past the largest finite `{type}`, {format.Decimal(format.Largest)}",
+            throw Refuse.At(_sink, literal.Span, $"`{Spans.Text(literal.Span)}` lies past the largest finite `{type}`, {format.Decimal(format.Largest)}",
                 "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit);
         }
 
@@ -614,9 +615,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (ExpectedLiterals.Operands(application).OfType<HirTypeTest>().FirstOrDefault() is { } test)
         {
             throw application.Infix
-                ? Refuse.At(_sink, test.Span, $"`{Refuse.Text(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
+                ? Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
                     "Test alone, as in `if s is P { … }`, or join the test with `&&` or `||`, as in `s is P && n > 0`.")
-                : Refuse.At(_sink, test.Span, $"`{Refuse.Text(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
+                : Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
                     "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
@@ -686,7 +687,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (data is null && TypeParameter.Testing(subject) is null && subject is not UnionType)
         {
             throw Refuse.At(_sink, test.Subject,
-                $"`{Refuse.Text(test.Subject)}` is {subject}, and `is` tests the variant of a data value, the side of a union or the member of a guarded type parameter",
+                $"`{Spans.Text(test.Subject)}` is {subject}, and `is` tests the variant of a data value, the side of a union or the member of a guarded type parameter",
                 "Test a data value, as in `s is P`, a union, as in `r is Int`, or a value of a type parameter guarded by a union, as in `t is i32`.",
                 ErrorCodes.Mismatch);
         }
@@ -724,7 +725,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             var converted = new HirSpan(path.Span.File, TextSpan.Cover(path.Span.Span, owner.Span.Span), false);
             throw Refuse.At(_sink, path.Span,
-                $"`{Refuse.Text(path.Span)}` is a path, and `{last.Name.Text}` is a type; a coercion is `{Refuse.Text(converted)}::<{last.Name.Text}>`",
+                $"`{Spans.Text(path.Span)}` is a path, and `{last.Name.Text}` is a type; a coercion is `{Spans.Text(converted)}::<{last.Name.Text}>`",
                 "`a::b` is always a path, and `::<T>` always a coercion.");
         }
 
@@ -742,8 +743,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (call.Callee is HirCoercion { Value: HirPath path } coercion)
         {
-            var named = $"{Refuse.Text(path.Span)}<{Refuse.Text(coercion.Target.Span)}>";
-            throw Refuse.At(_sink, coercion.Span, $"`{Refuse.Text(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
+            var named = $"{Spans.Text(path.Span)}<{Spans.Text(coercion.Target.Span)}>";
+            throw Refuse.At(_sink, coercion.Span, $"`{Spans.Text(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
         }
 
@@ -830,7 +831,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var result = Refuse.Usable(_program.Read(function.Signature.Result));
-        var leaf = _bodies.Leaf(function, call.Arguments, result, function.Span, function.Name, Refuse.Text(call.Span));
+        var leaf = _bodies.Leaf(function, call.Arguments, result, function.Span, function.Name, Spans.Text(call.Span));
         if (leaf is null)
         {
             return null;
@@ -913,11 +914,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         Write(call.OfList, new ListCall(leaf, list, slot));
         if (_writing is not var (value, target) || value != call)
         {
-            throw Refuse.At(_sink, call.Span, $"`{Refuse.Text(call.Span)}` empties its list in place, so it stands only as the value of the write of that list",
-                $"Write `mut {Refuse.Text(list)} with {Refuse.Text(call.Span)};`.", ErrorCodes.ClearOutsideItsWrite);
+            throw Refuse.At(_sink, call.Span, $"`{Spans.Text(call.Span)}` empties its list in place, so it stands only as the value of the write of that list",
+                $"Write `mut {Spans.Text(list)} with {Spans.Text(call.Span)};`.", ErrorCodes.ClearOutsideItsWrite);
         }
 
-        _writes.RequireWritten(list, target, "a clear empties", $"mut {Refuse.Text(target)} with {Refuse.Text(target)}.{name}();",
+        _writes.RequireWritten(list, target, "a clear empties", $"mut {Spans.Text(target)} with {Spans.Text(target)}.{name}();",
             ErrorCodes.ClearOfAnotherList);
 
         var receives = _state.Read(list.Type) ?? throw new InvalidOperationException("compiler bug: the receiver that found a leaf of every list is not typed");
@@ -947,8 +948,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// Refuses <paramref name="at"/>, a call of <paramref name="function"/> or a name that passes it, when it is a test:
-    /// a test is a root entry, the start of a run of its own, and no call reaches it.
+    /// Refuses <paramref name="at"/>, a call of <paramref name="function"/> or a name that passes it, when it is a
+    /// test: a test is a root entry, the start of a run of its own, and no call reaches it.
     /// </summary>
     private void RequireNoTest(HirExpression at, HirFn function)
     {
@@ -1037,7 +1038,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return null;
         }
 
-        var target = Refuse.Text(field.Target);
+        var target = Spans.Text(field.Target);
         var name = field.Name.Text;
         if (Narrows(field.Target, type) is not { } narrowing)
         {
@@ -1108,7 +1109,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return option;
     }
 
-    private ReportedRefusal NoOption(HirIndex read) => Refuse.At(_sink, read, $"`{Refuse.Text(read)}` reads a slot, which answers an `{OptionName}`, and no stdlib unit declares `data {OptionName}<T> {{ | Some<T> | None }}`",
+    private ReportedRefusal NoOption(HirIndex read) => Refuse.At(_sink, read, $"`{Spans.Text(read)}` reads a slot, which answers an `{OptionName}`, and no stdlib unit declares `data {OptionName}<T> {{ | Some<T> | None }}`",
         $"Declare it in Types.ck, as `data {OptionName}<T> {{ | Some<T> | None }}`.", ErrorCodes.UnknownType);
 
     /// <summary>
@@ -1143,14 +1144,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (expression is HirFraction fraction && actual is DistinctType taken)
         {
-            var text = Refuse.Text(fraction.Span);
+            var text = Spans.Text(fraction.Span);
             throw Refuse.At(_sink, fraction.Span, $"`{text}` is a fractional literal, a {taken}, and {expected} is expected here",
                 $"Write it where a Decimal or a float type is expected, as in `let x: {taken} = {text}` or `let x: f64 = {text}`.", ErrorCodes.Mismatch);
         }
 
         if (expression is HirInteger integer && _decimals.Places(expected) is { } places)
         {
-            var text = Refuse.Text(integer.Span);
+            var text = Spans.Text(integer.Span);
             throw Refuse.At(_sink, integer.Span, $"`{text}` is an integer literal, an integer, and {expected} is expected here",
                 $"Write it with its point, as `{text}.{new string('0', places)}`.", ErrorCodes.Mismatch);
         }
@@ -1180,7 +1181,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private ReportedRefusal NoFloat(HirInteger literal, FloatType expected)
     {
-        var text = Refuse.Text(literal.Span);
+        var text = Spans.Text(literal.Span);
         return Refuse.At(_sink, literal.Span, $"`{text}` is an integer literal, an integer, and {expected} is expected here",
             $"Write `{text}::<{expected}>` or `{text}.0`.", ErrorCodes.Mismatch);
     }
@@ -1202,7 +1203,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private static string Converted(HirExpression expression)
     {
-        var text = Refuse.Text(expression);
+        var text = Spans.Text(expression);
         return Places.Postfix(expression) || expression is HirCoercion || expression.Parens.Value is not null ? text : $"({text})";
     }
 
@@ -1244,7 +1245,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (actual is IntegerType or CharType && target is IntegerType integer)
         {
-            _state.Known.Held(expression, integer, Refuse.Written(expression));
+            _state.Known.Held(expression, integer, Spans.Written(expression));
             return;
         }
 
@@ -1268,7 +1269,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             }
 
             throw Refuse.At(_sink, expression,
-                $"`{Refuse.Text(literal.Span)}` is no {real} exactly: the nearest {real} is {real.Format.Nearest(value).ToString(CultureInfo.InvariantCulture)}",
+                $"`{Spans.Text(literal.Span)}` is no {real} exactly: the nearest {real} is {real.Format.Nearest(value).ToString(CultureInfo.InvariantCulture)}",
                 LossyHelp, ErrorCodes.LossyCoercion);
         }
 
@@ -1600,7 +1601,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (call.Callee is not HirName callee)
         {
-            throw Refuse.At(_sink, call.Callee, $"a call is not delivered in programs yet through `{Refuse.Text(call.Callee)}`",
+            throw Refuse.At(_sink, call.Callee, $"a call is not delivered in programs yet through `{Spans.Text(call.Callee)}`",
                 "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
         }
 
@@ -1861,7 +1862,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (Places.Chain(over.Iterable).Last() is not HirName)
         {
             throw Refuse.At(_sink, over.Iterable,
-                $"a `mut for` writes each element where it lies, and `{Refuse.Text(over.Iterable)}` is no place a write may write",
+                $"a `mut for` writes each element where it lies, and `{Spans.Text(over.Iterable)}` is no place a write may write",
                 "Walk a `let mut` list or a path of one, as in `mut for n in xs { … }`, or drop the `mut`.", ErrorCodes.MutForWalksNoPlace);
         }
 
@@ -1949,7 +1950,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>Where <paramref name="block"/> answers its value: its tail, or the block itself where it ends without one and answers Unit.</summary>
-    private static HirSpan Answer(HirBlock block) => block.Tail is { } tail ? Refuse.Written(tail) : block.Span;
+    private static HirSpan Answer(HirBlock block) => block.Tail is { } tail ? Spans.Written(tail) : block.Span;
 
     /// <summary>
     /// <paramref name="expected"/> when a block that ends without a value answers it: Unit, or a union with a Unit side,

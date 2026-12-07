@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -85,7 +86,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         {
             // Only a function takes a value parameter, so a capacity known in its instances alone lies in one.
             var owner = function ?? throw new InvalidOperationException(
-                $"compiler bug: the index `{Refuse.Text(index.Span)}` into {list} lies outside every function, though only a function takes a value parameter");
+                $"compiler bug: the index `{Spans.Text(index.Span)}` into {list} lies outside every function, though only a function takes a value parameter");
             if (!_byInstance.TryGetValue(owner, out var indexes))
             {
                 indexes = [];
@@ -189,7 +190,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
             var operands = string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)));
             throw Refuse.At(sink, application.Span,
-                $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {operands}, which are known at compile time",
+                $"`{Spans.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {operands}, which are known at compile time",
                 "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
         }
 
@@ -274,7 +275,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     /// <summary>The value the literal of <paramref name="pattern"/> matches: its integer, or the integer its truth is.</summary>
     public Int128 Matched(HirLiteralPattern pattern) =>
-        pattern.Literal.Accept(this) ?? throw new InvalidOperationException($"the pattern `{Refuse.Text(pattern.Span)}` lies in a tree the checker did not read");
+        pattern.Literal.Accept(this) ?? throw new InvalidOperationException($"the pattern `{Spans.Text(pattern.Span)}` lies in a tree the checker did not read");
 
     public Int128? VisitLambda(HirLambda lambda) => null;
 

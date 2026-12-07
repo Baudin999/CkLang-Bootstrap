@@ -7,11 +7,11 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// What every function of a program is, one name per declaration: its unit, its module, the impl of its module it is a
 /// method of, counted from 0 in source order across the module's files, the trait that impl answers as the source
-/// writes it, and its own name. A function outside the module of `main`, the program's first root, is labelled under its module. A
-/// lambda is counted from 1 in source order among the lambdas its function holds, those inside another lambda among
-/// them. An instance adds what makes it one: its types, as they print, the functions passed to it, and its depth. A
-/// lambda's instance adds, after the lambda, the functions passed to its own parameters and to those of the lambdas
-/// around it that it reads.
+/// writes it, and its own name. A function outside the module of `main`, the program's first root, is labelled under
+/// its module. A lambda is counted from 1 in source order among the lambdas its function holds, those inside another
+/// lambda among them. An instance adds what makes it one: its types, as they print, the functions passed to it, and its
+/// depth. A lambda's instance adds, after the lambda, the functions passed to its own parameters and to those of the
+/// lambdas around it that it reads.
 /// </summary>
 public sealed class FunctionNames
 {

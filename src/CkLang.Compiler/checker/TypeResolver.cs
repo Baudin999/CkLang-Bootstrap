@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -74,7 +75,7 @@ public sealed class TypeResolver
     {
         HirNamedType named => Named(named),
         HirUnionType union => Union(union),
-        _ => throw Refuse.At(_sink, type.Span, $"`{Refuse.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
+        _ => throw Refuse.At(_sink, type.Span, $"`{Spans.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
             "Only a parameter, of a function or of a lambda, has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`."),
     };
 
@@ -90,14 +91,14 @@ public sealed class TypeResolver
             var side = Resolve(written);
             if (Substitution.Holds(side))
             {
-                throw Refuse.At(_sink, written.Span, $"the side `{Refuse.Text(written.Span)}` holds a type parameter, and a union over one is not delivered yet",
+                throw Refuse.At(_sink, written.Span, $"the side `{Spans.Text(written.Span)}` holds a type parameter, and a union over one is not delivered yet",
                     "Write each side as a named type, as in `Int or NoPath`.", ErrorCodes.SideOfTypeParameter);
             }
 
             sides.Add(side);
             if (UnionType.Of(sides, out var twice) is null)
             {
-                throw Refuse.At(_sink, written.Span, $"the union `{Refuse.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
+                throw Refuse.At(_sink, written.Span, $"the union `{Spans.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
                     "Name each side once; an alias is the type it names, and a union inside a union adds its sides.", ErrorCodes.SideTwice);
             }
         }
@@ -149,7 +150,7 @@ public sealed class TypeResolver
             var declared = generic.Head.Name.Text;
             return _making.TryGetValue(declared, out var making) && making != instance
                 ? throw Refuse.At(_sink, at,
-                    $"`{Refuse.Text(at)}` names `{declared}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
+                    $"`{Spans.Text(at)}` names `{declared}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
                     "A record or a data type cannot contain itself, at any type arguments, directly or through another type or a list.",
                     ErrorCodes.HoldsItself)
                 : Instance(generic, given);
@@ -193,7 +194,7 @@ public sealed class TypeResolver
                 Declared(distinct);
                 break;
             default:
-                throw new InvalidOperationException($"compiler bug: `{Refuse.Text(declared.Span)}` declares no alias and no distinct type");
+                throw new InvalidOperationException($"compiler bug: `{Spans.Text(declared.Span)}` declares no alias and no distinct type");
         }
     }
 
@@ -436,7 +437,7 @@ public sealed class TypeResolver
                 throw trait
                     ? Refuse.At(_sink, guard.Span, joiner, $"this guard joins its traits with `{word}`, and `and` and `or` in one guard are not delivered yet",
                         $"Join every trait of the guard with one word, as in `where T is Area {word} Sides`.")
-                    : Refuse.At(_sink, guard.Span, joiner, $"`and` joins traits in a guard, and `{Refuse.Text(written.Span)}` is no trait: a type is never two floor types at once",
+                    : Refuse.At(_sink, guard.Span, joiner, $"`and` joins traits in a guard, and `{Spans.Text(written.Span)}` is no trait: a type is never two floor types at once",
                         "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.");
             }
 
@@ -492,12 +493,12 @@ public sealed class TypeResolver
         }
 
         var parameters = head?.Generics?.Parameters ?? [];
-        var form = head is null ? $"fn f(x: {Refuse.Text(written.Span)})"
+        var form = head is null ? $"fn f(x: {Spans.Text(written.Span)})"
             : parameters.Count == 0 ? $"fn f(x: {head.Name.Text})"
-            : $"fn f<{string.Join(", ", parameters.Select(parameter => parameter.Type is { } type ? $"{parameter.Name.Text}: {Refuse.Text(type.Span)}" : parameter.Name.Text))}>"
+            : $"fn f<{string.Join(", ", parameters.Select(parameter => parameter.Type is { } type ? $"{parameter.Name.Text}: {Spans.Text(type.Span)}" : parameter.Name.Text))}>"
                 + $"(x: {DataType.Applied(head.Name.Text, parameters.Select(parameter => parameter.Name.Text))})";
         throw Refuse.At(_sink, written.Span,
-            $"the guard of `{guard.Name.Text}` names `{Refuse.Text(written.Span)}`, which is no trait, and a guard names traits, never a data type, a record, a newtype or a list",
+            $"the guard of `{guard.Name.Text}` names `{Spans.Text(written.Span)}`, which is no trait, and a guard names traits, never a data type, a record, a newtype or a list",
             $"Write the type out in the parameter, as in `{form}`; a guard asks for a trait, as in `where {guard.Name.Text} is Area`.",
             ErrorCodes.GuardNamesValueType);
     }
@@ -529,7 +530,7 @@ public sealed class TypeResolver
         {
             var arguments = new HirSpan(written.Span.File, new TextSpan(written.Name.Span.End, written.Span.Span.End - written.Name.Span.End), false);
             throw Refuse.At(_sink, arguments,
-                $"a guard of the application `{Refuse.Text(written.Span)}` is not delivered yet: a guard names a trait of one type parameter bare so far",
+                $"a guard of the application `{Spans.Text(written.Span)}` is not delivered yet: a guard names a trait of one type parameter bare so far",
                 $"Guard with a trait of one type parameter, as in `where {guard.Name.Text} is {(arity == 1 ? trait.Head.Name.Text : "Area")}`.");
         }
 
@@ -553,7 +554,7 @@ public sealed class TypeResolver
         if ((named is not null) != trait)
         {
             throw Refuse.At(_sink, written.Span,
-                $"the guard of `{guard.Name.Text}` mixes floor types and traits, and `{Refuse.Text(written.Span)}` is {(named is not null ? "a trait" : "no trait")}: not delivered yet",
+                $"the guard of `{guard.Name.Text}` mixes floor types and traits, and `{Spans.Text(written.Span)}` is {(named is not null ? "a trait" : "no trait")}: not delivered yet",
                 "Guard with floor types joined by `or`, as in `where T is i32 or i64`, or with traits joined by `and`, as in `where T is Area and Sides`.");
         }
     }
@@ -585,7 +586,7 @@ public sealed class TypeResolver
         }
 
         return Resolve(written) is IntegerType integer ? integer : throw Refuse.At(_sink, written.Span,
-            $"`{owner}` declares `{parameter.Name.Text}` of `{Refuse.Text(written.Span)}`, which holds no number",
+            $"`{owner}` declares `{parameter.Name.Text}` of `{Spans.Text(written.Span)}`, which holds no number",
             $"Declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.", ErrorCodes.SizeOutsideItsType);
     }
 
@@ -642,7 +643,7 @@ public sealed class TypeResolver
             if (Bound(written) is not (TypeParameter { Value: not null } or ValueArgument))
             {
                 throw Bound(written) is TypeParameter
-                    ? Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, and `{Refuse.Text(written.Span)}` is a type parameter, which stands for a type",
+                    ? Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, and `{Spans.Text(written.Span)}` is a type parameter, which stands for a type",
                         $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
                         ErrorCodes.TypeArgumentKind)
                     : Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
@@ -732,7 +733,7 @@ public sealed class TypeResolver
         if (values.Zip(arguments, parameters).FirstOrDefault(each => each.First is ValueSum) is ({ } _, { } open, { } parameter))
         {
             throw Refuse.At(_sink, open.Span,
-                $"`{alias.Name.Text}` takes its `{parameter.Name.Text}` from the sum of value parameters `{Refuse.Text(open.Span)}`, which is not delivered yet",
+                $"`{alias.Name.Text}` takes its `{parameter.Name.Text}` from the sum of value parameters `{Spans.Text(open.Span)}`, which is not delivered yet",
                 "Write the number, as in `8`, or one value parameter, as `n` of `fn name<n: Size>(s: String<n>)`.", ErrorCodes.ValueParameter);
         }
 
@@ -821,7 +822,7 @@ public sealed class TypeResolver
         // Each term is a value parameter of the wanted type, which `ValueOf` held to an integer type, or its number.
         IReadOnlyList<CkType> terms = [.. sum.Terms.Select(term => Number(owner, parameter, wanted, term))];
         return ValueSum.Of(terms, wanted as IntegerType
-            ?? throw new InvalidOperationException($"compiler bug: `{Refuse.Text(sum.Span)}` adds value parameters of `{wanted}`, which holds no number"));
+            ?? throw new InvalidOperationException($"compiler bug: `{Spans.Text(sum.Span)}` adds value parameters of `{wanted}`, which holds no number"));
     }
 
     /// <summary>
@@ -834,8 +835,8 @@ public sealed class TypeResolver
         var value = Bound(written)!;
         return value is TypeParameter { Value: { } kind } && kind != wanted
             ? throw Refuse.At(_sink, written.Span,
-                $"`{Refuse.Text(written.Span)}` stands for a `{kind}`, and `{owner}` takes a `{wanted}` for `{parameter.Name.Text}`",
-                $"Declare a value parameter of `{wanted}` for it, as `{Refuse.Text(written.Span)}: {Refuse.Text(parameter.Type!.Span)}`.", ErrorCodes.ValueOfTwoTypes)
+                $"`{Spans.Text(written.Span)}` stands for a `{kind}`, and `{owner}` takes a `{wanted}` for `{parameter.Name.Text}`",
+                $"Declare a value parameter of `{wanted}` for it, as `{Spans.Text(written.Span)}: {Spans.Text(parameter.Type!.Span)}`.", ErrorCodes.ValueOfTwoTypes)
             : value;
     }
 
@@ -882,13 +883,13 @@ public sealed class TypeResolver
         if (capacity is HirSum)
         {
             throw Refuse.At(_sink, capacity.Span,
-                $"`{ListType.ListName}` takes its capacity from the sum of value parameters `{Refuse.Text(capacity.Span)}`, which is not delivered yet",
+                $"`{ListType.ListName}` takes its capacity from the sum of value parameters `{Spans.Text(capacity.Span)}`, which is not delivered yet",
                 "Write the capacity as a size, as in `8`, or as one value parameter, as `n` of `fn count<U, n: Size>(xs: List<U, n>)`.",
                 ErrorCodes.ValueParameter);
         }
 
         return capacity is HirType named && Bound(named) is ValueArgument { Value: var slots }
-            ? new ValueArgument(Held(ListType.ListName, size, slots, named.Span, $"`{Refuse.Text(named.Span)}`, {slots},"))
+            ? new ValueArgument(Held(ListType.ListName, size, slots, named.Span, $"`{Spans.Text(named.Span)}`, {slots},"))
             : Argument(ListType.ListName, size, capacity);
     }
 
@@ -896,7 +897,7 @@ public sealed class TypeResolver
     private HirTypeParameter Size(string name) => _stdlib.Newtype(name)!.Head.Generics!.Parameters.Single(parameter => parameter.Type is not null);
 
     private ReportedRefusal Unknown(HirSpan type) =>
-        Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
+        Refuse.At(_sink, type, $"the type `{Spans.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
     /// An alias's target under the alias's name: an integer, a float or a list prints the name it was written as, and a

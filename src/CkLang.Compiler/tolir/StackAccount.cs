@@ -8,8 +8,9 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// Counts the stack each run of a program needs, once its frames are laid out: from its root, the chain of calls that
-/// takes the most bytes on the stack together, with what the root's entry takes and the most a raise takes past it. The calls allow a
-/// chain whose every function holds no more frames than its own `rec&lt;N&gt;` allows in one run of its recursion.
+/// takes the most bytes on the stack together, with what the root's entry takes and the most a raise takes past it. The
+/// calls allow a chain whose every function holds no more frames than its own `rec&lt;N&gt;` allows in one run of its
+/// recursion.
 /// <para>
 /// A recursion counts its levels, one count for each function of its cycle across its instances. The functions that
 /// count its levels are the functions of its cycle and each lambda that reenters it; a function between that only
@@ -44,9 +45,9 @@ public sealed class StackAccount
     }
 
     /// <summary>
-    /// The stack of each run of <paramref name="program"/>, whose function i lowered to <paramref name="functions"/>[i],
-    /// one per root, whose entry is the one of <paramref name="entries"/> at its place; a stack the target cannot reserve
-    /// is refused into <paramref name="sink"/>.
+    /// The stack of each run of <paramref name="program"/>, whose function i lowered to <paramref
+    /// name="functions"/>[i], one per root, whose entry is the one of <paramref name="entries"/> at its place; a stack
+    /// the target cannot reserve is refused into <paramref name="sink"/>.
     /// </summary>
     public static IReadOnlyList<IrStack> Of(MirProgram program, IReadOnlyList<IrFunction> functions, IReadOnlyList<IrFunction> entries, ErrorSink sink)
     {

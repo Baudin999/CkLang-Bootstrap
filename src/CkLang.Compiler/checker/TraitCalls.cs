@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -31,7 +32,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         var (owner, member) = Method(path);
         return call.Arguments.FirstOrDefault() ?? throw Refuse.At(sink, call,
-            $"`{Refuse.Text(path)}` takes the impl from its first argument, and has none",
+            $"`{Spans.Text(path)}` takes the impl from its first argument, and has none",
             $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
     }
 
@@ -54,7 +55,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         }
 
         var impl = roster.Impl(trait, types, owner.Span) ?? throw Refuse.At(sink, owner.Span,
-            $"`{Refuse.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
+            $"`{Spans.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
         var checkedMethod = Checked(impl, method, member.Span, member.Name);
         return new ResolvedCall(checkedMethod, null, call.Arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
@@ -180,7 +181,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var (impl, method) = roster.Method(trait, given.Function.Name.Text, [receives], receiver.Span, given.Function.Name)
             ?? throw new InvalidOperationException(
                 $"`{trait.Head.Name.Text}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
-        return Answered(impl, method, Refuse.Written(receiver), null, given.Arguments);
+        return Answered(impl, method, Spans.Written(receiver), null, given.Arguments);
     }
 
     /// <summary>

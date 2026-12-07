@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -27,11 +28,11 @@ public sealed class Paths(Effects effects)
 
         if (settled is not OperationSymbol operation)
         {
-            throw new InvalidOperationException($"the path `{Refuse.Text(path)}` settles to `{settled}`, which is no function and no operation");
+            throw new InvalidOperationException($"the path `{Spans.Text(path)}` settles to `{settled}`, which is no function and no operation");
         }
 
         var effect = operation.Effect.Name.Text;
-        var provider = effects.Provider(effect, Refuse.Written(path));
+        var provider = effects.Provider(effect, Spans.Written(path));
         var answer = effects.Functions(provider).FirstOrDefault(fn => fn.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
         return new ResolvedCall(answer, new Provided(effect, provider), arguments, 0);
     }

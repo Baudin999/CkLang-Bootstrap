@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -39,7 +40,7 @@ public static class RecordDeclarations
                 ? new CheckedRecord(type, variant, [new RecordField(ValueField, resolver.Parameter(only))])
                 : throw Refuse.At(sink, generics.Span,
                     $"`{variant.Name.Text}` uses {generics.Parameters.Count} type parameters, so its fields are written out",
-                    $"Write its fields, as in `{variant.Name.Text}{Refuse.Text(generics.Span)} {{ a: …, b: … }}`.");
+                    $"Write its fields, as in `{variant.Name.Text}{Spans.Text(generics.Span)} {{ a: …, b: … }}`.");
         }
 
         return new CheckedRecord(type, variant, variant.Fields is { } fields ? Fields(fields, resolver) : []);

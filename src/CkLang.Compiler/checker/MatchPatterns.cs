@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -223,7 +224,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         var named = written is null ? null : resolver.Case(written.Symbol.Value, written.Arguments, written.Span, stored: true);
         var at = HirPathSegment.SpanOf(pattern.Path);
         return named == record.Type ? record : throw Refuse.At(state.Sink, at,
-            $"this pattern names `{Refuse.Text(at)}`, but the value it matches is `{type}`, a record",
+            $"this pattern names `{Spans.Text(at)}`, but the value it matches is `{type}`, a record",
             $"Name the record, as in `{record.Name} {{ {record.Fields[0].Name} }}`.", ErrorCodes.Mismatch);
     }
 
@@ -284,7 +285,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         var help = $"Name the binding apart from the cases, or match the side by its type, as in `{name.ToLowerInvariant()}: {name}`.";
         if (binding.Type is { } written)
         {
-            help = $"Name the binding apart from the cases, as in `| {name.ToLowerInvariant()}: {Refuse.Text(written.Span)} =>`.";
+            help = $"Name the binding apart from the cases, as in `| {name.ToLowerInvariant()}: {Spans.Text(written.Span)} =>`.";
         }
         else if (data is not null)
         {
@@ -564,7 +565,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             return bare.Name;
         }
 
-        throw new InvalidOperationException($"the pattern `{Refuse.Text(pattern.Span)}` names no variant");
+        throw new InvalidOperationException($"the pattern `{Spans.Text(pattern.Span)}` names no variant");
     }
 
     /// <summary>
@@ -638,7 +639,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         if (!through)
         {
             throw Refuse.At(state.Sink, path[0].Span,
-                $"this pattern names its variant through `{Refuse.Text(path[0].Span)}`, but {(type == subject ? "the match is on" : "the value it matches is")} `{type}`",
+                $"this pattern names its variant through `{Spans.Text(path[0].Span)}`, but {(type == subject ? "the match is on" : "the value it matches is")} `{type}`",
                 $"Name a variant of `{type}` by its path through that type, or bare.", ErrorCodes.Mismatch);
         }
     }

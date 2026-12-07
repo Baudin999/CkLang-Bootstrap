@@ -1,5 +1,6 @@
 using System.Numerics;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
@@ -29,7 +30,7 @@ public sealed class DecimalLiterals(TypeResolver resolver, ErrorSink sink)
     /// </summary>
     public DistinctType Unplaced(HirFraction literal) =>
         resolver.Stdlib.Distinct(DecimalName) is { } declared ? resolver.Distinct(declared, [new ValueArgument(FractionLiterals.Places(literal.Literal))])
-        : throw Refuse.At(sink, literal.Span, $"`{Refuse.Text(literal.Span)}` is a fractional literal, a `{DecimalName}`, which no stdlib unit declares",
+        : throw Refuse.At(sink, literal.Span, $"`{Spans.Text(literal.Span)}` is a fractional literal, a `{DecimalName}`, which no stdlib unit declares",
             $"Declare `{DecimalName}` in Types.ck, or write the literal where a float type is expected, as in `let x: f64 = 2.5`.", ErrorCodes.UnknownType);
 
     /// <summary>
@@ -44,7 +45,7 @@ public sealed class DecimalLiterals(TypeResolver resolver, ErrorSink sink)
         if (written > places)
         {
             throw Refuse.At(sink, literal.Span,
-                $"`{Refuse.Text(literal.Span)}` writes {Plural.Of(written, "place")} after its point, and `{type}` holds {Plural.Of(places, "place")}",
+                $"`{Spans.Text(literal.Span)}` writes {Plural.Of(written, "place")} after its point, and `{type}` holds {Plural.Of(places, "place")}",
                 $"Write at most {places} digits after the point, or take a `{DecimalName}<{written}>`; a literal is never rounded.", ErrorCodes.PastItsPlaces);
         }
 

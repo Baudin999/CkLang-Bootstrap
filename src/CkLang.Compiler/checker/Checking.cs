@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
@@ -46,9 +47,9 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// The check pass over <paramref name="hir"/>, whose stdlib's unit <paramref name="types"/> declares the types every
-    /// program needs, whose effects <paramref name="configName"/> chooses the providers of, and whose runs start at
-    /// <paramref name="roots"/>, `main` and every test, every refusal reported into <paramref name="sink"/>.
+    /// The check pass over <paramref name="hir"/>, whose stdlib's unit <paramref name="types"/> declares the types
+    /// every program needs, whose effects <paramref name="configName"/> chooses the providers of, and whose runs start
+    /// at <paramref name="roots"/>, `main` and every test, every refusal reported into <paramref name="sink"/>.
     /// </summary>
     public static Checking Begin(HirProgram hir, HirFile types, string configName, IReadOnlyList<HirFn> roots, ErrorSink sink) =>
         new(hir, types, configName, roots, sink);
@@ -193,9 +194,9 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// The functions of <paramref name="item"/>, an item of <paramref name="unit"/>, whose signature a step writes: each
-    /// method of a trait or an impl, each operation of an effect, and a function a program file declares or a stdlib
-    /// module that provides an effect answers with. A Floor leaf's types are read where it is applied.
+    /// The functions of <paramref name="item"/>, an item of <paramref name="unit"/>, whose signature a step writes:
+    /// each method of a trait or an impl, each operation of an effect, and a function a program file declares or a
+    /// stdlib module that provides an effect answers with. A Floor leaf's types are read where it is applied.
     /// </summary>
     private static IEnumerable<HirFn> Signed(HirItem item, HirFile unit, bool program)
     {
@@ -248,7 +249,7 @@ public sealed class Checking
         var answersUnit = result.Refused() || result is UnitType;
         if (takes || !answersUnit)
         {
-            throw Refuse.At(_sink, test.Span, test.Name, $"the test `{test.Name.Text}` is `{Refuse.Text(test.Signature.Span)}`, not `() -> Unit`",
+            throw Refuse.At(_sink, test.Span, test.Name, $"the test `{test.Name.Text}` is `{Spans.Text(test.Signature.Span)}`, not `() -> Unit`",
                 $"A test is the root of a run of its own, which passes it nothing and takes nothing back: write `test fn {test.Name.Text}() -> Unit`.",
                 ErrorCodes.TestSignature);
         }

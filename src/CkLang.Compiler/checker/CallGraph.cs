@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -42,7 +43,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public IReadOnlyList<CallSite> To(HirFn callee) => Of(_to, callee);
 
     public CallSite Site(HirCalling call) => call.Site.Read(phase)
-        ?? throw new InvalidOperationException($"`{Refuse.Text(call)}` is no call site the checker read");
+        ?? throw new InvalidOperationException($"`{Spans.Text(call)}` is no call site the checker read");
 
     /// <summary>
     /// The site <paramref name="call"/> is in the instance of its caller at <paramref name="pinned"/>, or null where the
@@ -58,7 +59,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>The site of <paramref name="call"/>, the method a guard gives, at <paramref name="receives"/>, the concrete type of its receiver.</summary>
     private CallSite Site(HirCall call, CkType receives) => call.Reached.Read(phase)?.GetValueOrDefault(receives) ?? throw new InvalidOperationException(
-        $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Refuse.Text(call)}` at `{receives}`, "
+        $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Spans.Text(call)}` at `{receives}`, "
         + "which Reach resolved no site for: Pinnings listed fewer specialisations than lowering walks");
 
     /// <summary>The deferred call <paramref name="call"/> is, whose callee only <see cref="Reach"/> knows, or null.</summary>

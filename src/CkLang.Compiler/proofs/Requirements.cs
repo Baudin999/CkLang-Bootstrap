@@ -8,9 +8,9 @@ namespace CkLang.Compiler.Proofs;
 /// whose facts prove a requirement meets it. A call that does not, in a function that takes requirements itself, whose
 /// arguments for it come from that function's own parameters, passes it on to that function's callers, as a term over
 /// those parameters. Any other call is reported, where the unknown value comes in, and the claim's check stays in its
-/// function, which no instance splits per call. A claim every call that reaches it proves loses its check.
-/// A function takes requirements of its callers when a call reaches it and it is no root, where a run starts and which
-/// takes none, nor on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
+/// function, which no instance splits per call. A claim every call that reaches it proves loses its check. A function
+/// takes requirements of its callers when a call reaches it and it is no root, where a run starts and which takes none,
+/// nor on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
 /// </summary>
 public sealed class Requirements
 {

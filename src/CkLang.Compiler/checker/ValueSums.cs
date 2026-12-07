@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 
@@ -45,7 +46,7 @@ public static class ValueSums
         if (Substitution.Sums(type).FirstOrDefault(sum => sum.Past) is { } past)
         {
             throw Refuse.At(sink, at.Span,
-                $"`{Refuse.Text(at.Span)}` is a `{type}`{instance}, and the sum it takes, {past}, is past what a `{past.Kind}` holds, {past.Kind.Min} to {past.Kind.Max}",
+                $"`{Spans.Text(at.Span)}` is a `{type}`{instance}, and the sum it takes, {past}, is past what a `{past.Kind}` holds, {past.Kind.Min} to {past.Kind.Max}",
                 "A sum of value parameters is a number of their type: pass values whose numbers add up to one it holds.",
                 ErrorCodes.SumPastItsType);
         }

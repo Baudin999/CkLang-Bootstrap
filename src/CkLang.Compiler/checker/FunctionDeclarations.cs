@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 
@@ -45,8 +46,8 @@ public static class FunctionDeclarations
                 if (computed.Terms.FirstOrDefault(term => !pinned.Contains(term)) is { } loose)
                 {
                     throw Refuse.At(sink, sum.Span,
-                        $"the parameter type of `{fn.Name.Text}` writes the sum `{Refuse.Text(sum.Span)}`, which a call would have to solve from its argument: no other parameter pins `{loose.Name}`; a sum is computed, never solved",
-                        $"Pin `{loose.Name}` by another parameter, as `y: Decimal<{loose.Name}>`, or write the sum where it is computed, as the result `-> Decimal<{Refuse.Text(sum.Span)}>`.",
+                        $"the parameter type of `{fn.Name.Text}` writes the sum `{Spans.Text(sum.Span)}`, which a call would have to solve from its argument: no other parameter pins `{loose.Name}`; a sum is computed, never solved",
+                        $"Pin `{loose.Name}` by another parameter, as `y: Decimal<{loose.Name}>`, or write the sum where it is computed, as the result `-> Decimal<{Spans.Text(sum.Span)}>`.",
                         ErrorCodes.SumSolved);
                 }
             }

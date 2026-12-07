@@ -35,9 +35,9 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
     public void VisitReturn(IrReturn ret) => frame.Return(ret);
 
     /// <summary>
-    /// A raise goes to the stub of its kind, once it writes its log on stderr when it has one: write(2, the log's bytes,
-    /// their count), through the crt's `ck_syscall`, on the stack aligned for that call as the stub aligns it, so the
-    /// write takes no byte of the stack the stub's own call does not take.
+    /// A raise goes to the stub of its kind, once it writes its log on stderr when it has one: write(2, the log's
+    /// bytes, their count), through the crt's `ck_syscall`, on the stack aligned for that call as the stub aligns it,
+    /// so the write takes no byte of the stack the stub's own call does not take.
     /// </summary>
     public void VisitRaise(IrRaise raise)
     {
