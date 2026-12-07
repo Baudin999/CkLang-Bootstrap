@@ -37,7 +37,7 @@ public static class DiagnosticRenderer
 
         var place = sink.Resolve(at);
         var (line, column) = place.File.Position(place.Span.Start);
-        var terse = $"{place.File.Path}:{line}:{column}: {head}: {diagnostic.Message}";
+        var terse = $"{place.File.Shown}:{line}:{column}: {head}: {diagnostic.Message}";
         return verbose ? Explain(diagnostic, place, terse, line, column) : terse;
     }
 

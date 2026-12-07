@@ -190,7 +190,12 @@ public static class Verbs
     /// </summary>
     private static int? Hold(string directory, string stdlib, ErrorSink sink, TextWriter output)
     {
-        if (Stdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded || Project.Load(directory, loaded, sink, PhaseClock.Unmeasured) is not { } project)
+        if (Stdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+        {
+            return null;
+        }
+
+        if (Project.Load(directory, loaded, sink, PhaseClock.Unmeasured) is not { } project)
         {
             return null;
         }
@@ -396,7 +401,7 @@ public static class Verbs
             return null;
         }
 
-        var unit = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(Path.Combine(stdlib, Path.GetFileName(unit.File.Path))) == Path.GetFullPath(path));
+        var unit = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(unit.File.Path) == Path.GetFullPath(path));
         if ((unit ?? Parsed(loaded, sink.Map.Load(path), sink)) is not { } tree)
         {
             return null;

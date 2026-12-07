@@ -17,9 +17,12 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
     private uint? _scalar;
 
     /// <summary>Every token of <paramref name="source"/>; a refusal stops the lexer with a <see cref="ReportedRefusal"/>.</summary>
-    public static IReadOnlyList<Token> Lex(SourceText source, LexerRules rules, ErrorSink sink) => new CoreLexer(source, rules, sink).LexAll();
+    public static IReadOnlyList<Token> Lex(SourceText source, LexerRules rules, ErrorSink sink) => new CoreLexer(source, rules, sink).LexAll(int.MaxValue);
 
-    private List<Token> LexAll()
+    /// <summary>The first <paramref name="count"/> tokens of <paramref name="source"/>, or all of them when it has fewer.</summary>
+    public static IReadOnlyList<Token> LexFirst(SourceText source, LexerRules rules, ErrorSink sink, int count) => new CoreLexer(source, rules, sink).LexAll(count);
+
+    private List<Token> LexAll(int count)
     {
         var tokens = new List<Token>();
         Token token;
@@ -28,7 +31,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
             token = Next();
             tokens.Add(token);
         }
-        while (token.Kind != TokenKind.EndOfFile);
+        while (token.Kind != TokenKind.EndOfFile && tokens.Count < count);
 
         return tokens;
     }

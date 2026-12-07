@@ -36,23 +36,27 @@ public sealed class SourceParser
     /// The name of the module <paramref name="file"/> declares, read from its header alone with the structural glyphs, so
     /// before the operators of the stdlib are known. A malformed header is refused as <see cref="Parse"/> refuses it.
     /// </summary>
-    public static string ModuleName(SourceText file, ErrorSink sink)
-    {
-        var cursor = new TokenCursor(file, CoreLexer.Lex(file, LexerRules.Structural, sink), sink);
-        cursor.ExpectWord(Mod);
-        return cursor.ExpectName(Expectations.ModuleName).Text;
-    }
+    public static string ModuleName(SourceText file, ErrorSink sink) =>
+        Header(new TokenCursor(file, CoreLexer.LexFirst(file, LexerRules.Structural, sink, HeaderTokens), sink)).Name.Text;
 
     /// <summary>A config file, `config { File &lt;- FileSystem }`, which has no module header. A refusal stops it as above.</summary>
     public static ConfigFile ParseConfig(SourceText file, LexerRules rules, OperatorTable operators, ErrorSink sink) =>
         new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules, sink), sink), operators).ParseConfigFile();
 
+    /// <summary>The module header, `mod Name` and then `provides Effect` for a provider: at most this many tokens.</summary>
+    private const int HeaderTokens = 4;
+
+    private static ModuleDecl Header(TokenCursor cursor)
+    {
+        var mod = cursor.ExpectWord(Mod);
+        var name = cursor.ExpectName(Expectations.ModuleName);
+        var provides = cursor.Current.Is(Provides) ? cursor.Take() : null;
+        return new ModuleDecl(cursor.File, mod, name, provides, provides is null ? null : cursor.ExpectName(Expectations.EffectName));
+    }
+
     private SourceFile ParseFile()
     {
-        var mod = _cursor.ExpectWord(Mod);
-        var name = _cursor.ExpectName(Expectations.ModuleName);
-        var provides = _cursor.Current.Is(Provides) ? _cursor.Take() : null;
-        var module = new ModuleDecl(File, mod, name, provides, provides is null ? null : _cursor.ExpectName(Expectations.EffectName));
+        var module = Header(_cursor);
         var items = new List<Item>();
         while (_cursor.Current.Kind != TokenKind.EndOfFile)
         {

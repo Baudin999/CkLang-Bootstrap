@@ -22,7 +22,7 @@ public static class RoundTrip
         }
 
         var (line, column) = file.File.Position(Math.Min(at, original.Length));
-        return $"{file.File.Path}:{line}:{column}: the printed tree differs from the file here";
+        return $"{file.File.Shown}:{line}:{column}: the printed tree differs from the file here";
     }
 
     private static string? Walk(Node node)
@@ -30,7 +30,7 @@ public static class RoundTrip
         if (node.Source != node.ToString())
         {
             var (line, column) = node.File.Position(node.FullSpan.Start);
-            return $"{node.File.Path}:{line}:{column}: {node.GetType().Name} prints text that differs from its source";
+            return $"{node.File.Shown}:{line}:{column}: {node.GetType().Name} prints text that differs from its source";
         }
 
         return node.Parts().OfType<Node>().Select(Walk).FirstOrDefault(failure => failure is not null);

@@ -39,10 +39,11 @@ public sealed class Project
         return path.EndsWith(SourceExtension, StringComparison.Ordinal);
     }
 
-    private Project(string directory, HirProgram hir, HirFile types, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
+    private Project(string directory, HirProgram hir, HirFn main, HirFile types, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
     {
         Directory = directory;
         Hir = hir;
+        Main = main;
         Types = types;
         Sink = sink;
         Clock = clock;
@@ -58,6 +59,9 @@ public sealed class Project
     /// every name resolved.
     /// </summary>
     public HirProgram Hir { get; }
+
+    /// <summary>The entry, `fn main` of `mod Main`, as <see cref="Hir"/> holds it, found once by <see cref="EntryPoint"/>.</summary>
+    public HirFn Main { get; }
 
     /// <summary>Types.ck as <see cref="Hir"/> holds it, the unit that declares the types every program needs.</summary>
     public HirFile Types { get; }
@@ -131,7 +135,7 @@ public sealed class Project
             return null;
         }
 
-        if (EntryPoint.Find(hir) is null)
+        if (EntryPoint.Find(hir) is not { } main)
         {
             return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry");
         }
@@ -142,7 +146,7 @@ public sealed class Project
             return null;
         }
 
-        return new Project(directory, hir, types, sink, clock, sink.Diagnostics);
+        return new Project(directory, hir, main, types, sink, clock, sink.Diagnostics);
     }
 
     /// <summary>

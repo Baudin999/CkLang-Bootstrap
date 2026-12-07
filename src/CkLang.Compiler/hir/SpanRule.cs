@@ -23,6 +23,6 @@ public static class SpanRule
     {
         var (line, column) = span.File.Position(span.Span.Start);
         var (endLine, endColumn) = span.File.Position(span.Span.End);
-        return $"{span.File.Path}:{line}:{column}-{endLine}:{endColumn}";
+        return $"{span.File.Shown}:{line}:{column}-{endLine}:{endColumn}";
     }
 }

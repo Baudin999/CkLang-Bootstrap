@@ -29,4 +29,4 @@ E0312: 9, 7
 
 # expected:
 check `Util` would shadow the name it already means, declared at Util.ck:1:5
-check `Floor` would shadow the name it already means, declared at Floor.ckh:6:5
+check `Floor` would shadow the name it already means, declared at stdlib/Floor.ckh:6:5

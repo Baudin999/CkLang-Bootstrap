@@ -47,7 +47,12 @@ public static class EntryPoint
     public static void RequireExitCode(CheckedProgram program, ErrorSink sink, HirFn main)
     {
         var result = program.Read(main.Signature.Result);
-        if (result.Refused() || (result is IntegerType integer && integer.Equals(program.Int)))
+        if (result.Refused())
+        {
+            return;
+        }
+
+        if (result.Equals(program.Int))
         {
             return;
         }

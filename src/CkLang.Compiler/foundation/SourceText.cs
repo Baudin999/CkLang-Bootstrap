@@ -12,11 +12,14 @@ public sealed class SourceText
     private readonly SourceMap _map;
     private readonly int[] _lineStarts;
 
-    internal SourceText(SourceMap map, int order, string path, string text)
+    private readonly string? _shown;
+
+    internal SourceText(SourceMap map, int order, string path, string text, string? shown)
     {
         _map = map;
         Order = order;
         Path = path;
+        _shown = shown;
         Text = text;
         _lineStarts = LineStarts(text);
     }
@@ -38,7 +41,14 @@ public sealed class SourceText
     /// <summary>Where the file stands among the files of its map, in the order they were read: the order diagnostics sort by.</summary>
     public int Order { get; }
 
+    /// <summary>The file's identity: where it was read from.</summary>
     public string Path { get; }
+
+    /// <summary>
+    /// How a diagnostic, a printed tree or a log names the file: <see cref="Path"/>, unless its tree gave it a name of
+    /// its own, as the stdlib's tree gives `stdlib/Crash.ck`.
+    /// </summary>
+    public string Shown => _shown ?? Path;
 
     public string Text { get; }
 
@@ -55,11 +65,14 @@ public sealed class SourceText
         return (line + 1, offset - _lineStarts[line] + 1);
     }
 
-    /// <summary>`Main.ck:4:9`: the file's name, without the folders around it, and the line and column of <paramref name="offset"/>.</summary>
+    /// <summary>
+    /// `Main.ck:4:9`: the file's name, without the folders around it, and the line and column of
+    /// <paramref name="offset"/>. A file with a name of its own keeps it whole: `stdlib/Crash.ck:3:4`.
+    /// </summary>
     public string At(int offset)
     {
         var (line, column) = Position(offset);
-        return $"{System.IO.Path.GetFileName(Path)}:{line}:{column}";
+        return $"{_shown ?? System.IO.Path.GetFileName(Path)}:{line}:{column}";
     }
 
     /// <summary>The text of a 1-based line, without its line break.</summary>

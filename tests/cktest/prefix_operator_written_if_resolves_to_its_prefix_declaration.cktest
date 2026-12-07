@@ -30,5 +30,5 @@ test fn runs() -> Unit {
 
 # expected:
 check clean
-hir --symbols Main.ck:3:23 ! -> operator prefix ! Operators.ck:5:17
+hir --symbols Main.ck:3:23 ! -> operator prefix ! stdlib/Operators.ck:5:17
 returns: 3

@@ -31,9 +31,8 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// </summary>
     public static CheckedProject? Load(Project project)
     {
-        var hir = project.Hir;
         var sink = project.Sink;
-        var roots = RootsOf(hir);
+        var roots = RootsOf(project);
         var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(project, roots)));
         if (program is null || sink.Failed)
         {
@@ -43,11 +42,11 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
         return new CheckedProject(project, program, roots);
     }
 
-    /// <summary>The roots of <paramref name="hir"/>: `fn main` of `mod Main`, then every test of its `.ck` files, in source order.</summary>
-    private static IReadOnlyList<HirFn> RootsOf(HirProgram hir)
+    /// <summary>The roots of <paramref name="project"/>: its `main`, then every test of its `.ck` files, in source order.</summary>
+    private static IReadOnlyList<HirFn> RootsOf(Project project)
     {
-        var tests = hir.Sources.SelectMany(file => file.Items.OfType<HirFn>()).Where(fn => fn.Test);
-        return [EntryPoint.Find(hir)!, .. tests];
+        var tests = project.Hir.Sources.SelectMany(file => file.Items.OfType<HirFn>()).Where(fn => fn.Test);
+        return [project.Main, .. tests];
     }
 
     private static CheckedProgram? Checked(Project project, IReadOnlyList<HirFn> roots)

@@ -12,8 +12,11 @@ public sealed class SourceMap
     private readonly Dictionary<SourcePlace, SourceId> _ids = [];
     private int _files;
 
-    /// <summary>The file at <paramref name="path"/> with the text <paramref name="text"/>, the next in the order of the map.</summary>
-    public SourceText Add(string path, string text) => new(this, _files++, path, text);
+    /// <summary>
+    /// The file at <paramref name="path"/> with the text <paramref name="text"/>, the next in the order of the map. It is
+    /// shown by <paramref name="shown"/> when that is given, and else by its path.
+    /// </summary>
+    public SourceText Add(string path, string text, string? shown = null) => new(this, _files++, path, text, shown);
 
     /// <summary>The file at <paramref name="path"/>, read from disk.</summary>
     public SourceText Load(string path) => Add(path, File.ReadAllText(path));

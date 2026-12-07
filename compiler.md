@@ -122,11 +122,11 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 - Responsibility: read the stdlib once and give every compile the parse of its units.
 - Takes in: the stdlib directory (`tests/stdlib` today), as a `SourceTree`. Hands on: a `Stdlib` holding `Units`
   (`IReadOnlyList<SourceFile>`), `Rules` (`LexerRules`), `OperatorTable` and `TypesUnit`.
-- Decides: which glyphs are operators, and which files are units: every `.ck` and `.ckh` file of the folder, each found
-  by the module it declares, in the ordinal order of the names. The unit of `mod Operators` is parsed first with the
-  structural glyphs alone. The operators it
-  declares decide how every other unit and every program lexes and parses. Deleting an operator declaration makes its
-  symbol a lex error. A unit's path in a refusal is `stdlib/<file>`, whatever directory it was read from.
+- Decides: which glyphs are operators, and which files are units: every `.ck` and `.ckh` file of the folder, in the
+  ordinal order of the names. Only two units are looked up, each by the module it declares: `mod Operators`, parsed
+  first with the structural glyphs alone, and `mod Types`, which `TypesUnit` holds. The operators the first declares
+  decide how every other unit and every program lexes and parses. Deleting an operator declaration makes its symbol a
+  lex error. A unit is shown as `stdlib/<file>` in a refusal, whatever directory it was read from.
 - Never does: build HIR. One `Stdlib` serves many compiles, so it holds the parse alone and each compile builds its own
   HIR of these units.
 - Units: `Floor.ckh` (machine leaves), `Types.ck` (aliases, String, List), `Prelude.ck` (operator traits and impls),
@@ -553,11 +553,11 @@ Main.ck:3:9 n in function give Main.ck:3:4
 Main.ck:3:12 Int -> alias Int Types.ck:17:6
 Main.ck:3:20 Int -> alias Int Types.ck:17:6
 Main.ck:3:26 n -> parameter n Main.ck:3:9
-Main.ck:3:28 + -> operator infix + Operators.ck:78:16
+Main.ck:3:28 + -> operator infix + stdlib/Operators.ck:78:16
 ```
 
 The `n in function give` line says the parameter is owned by `give`. The `n` at 3:26 points back at the parameter
-declared at 3:9. The `+` points at the operator the stdlib declares at `Operators.ck:78:16`.
+declared at 3:9. The `+` points at the operator the stdlib declares at `stdlib/Operators.ck:78:16`.
 
 ### Check, then the proofs
 
@@ -861,17 +861,14 @@ Terms are in alphabetical order.
 
 Each item says what `CLAUDE.md` or the graph says, and what the code does.
 
-1. Monomorphization is not a MIR pass. The decision `ckc-mir-passes` lists monomorphization, closure conversion,
-   inlining and folding as separate MIR passes. In the code the checker's call graph decides the instances and
-   `MirBuilder` builds one function for each as it translates. No separate pass runs.
-2. Inlining does not exist. No MIR pass inlines a call.
-3. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
+1. Inlining does not exist. No MIR pass inlines a call.
+2. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
    decides the dead-branch rule. The MIR builder reads it. `CLAUDE.md` says every optimisation is a MIR pass of its own.
-4. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
+3. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
    jumps, inside its one pass. `JumpThreading` runs in `tolir/`, as a step of the lowering to LIR.
-5. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
+4. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
    (E0795) and refuses narrowings (E0840), which stops the pipeline. A refusal after the checker sits in a MIR pass.
-6. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
+5. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
    `check-layers.sh` does not list in tomir's narrower `ALLOWED` set (`Foundation Hir Checker Mir`). The script's own
    comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is before
    `tomir/`.

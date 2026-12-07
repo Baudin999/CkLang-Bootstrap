@@ -40,7 +40,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         {
             if (withSpans)
             {
-                yield return printer.Mark(file, $"file {file.Span.File.Path}");
+                yield return printer.Mark(file, $"file {file.Span.File.Shown}");
             }
 
             var module = file.Module;

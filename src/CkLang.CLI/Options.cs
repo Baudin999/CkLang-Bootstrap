@@ -40,10 +40,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    span, slot, identity and owner rules, and the resolver and the checker
                                    agreeing on every name; exits 3 when one breaks
 
-          --stdlib <dir>           the stdlib, required: its Floor.ckh, Types.ck, Prelude.ck and Operators.ck
-                                   declare the primitive types and the operators, Assertions.ck and
-                                   Crash.ck the `Assert` effect and its provider, and Terminal.ck and
-                                   StdioConsole.ck the `Console` effect and its provider, with its mock;
+          --stdlib <dir>           the stdlib, required: every `.ck` and `.ckh` file of the folder is a
+                                   unit, and it needs a unit of `mod Operators`, which declares the
+                                   operators, and one of `mod Types`, which declares the primitive types;
                                    the compiler holds none
           --verbose                explain errors with the source line and help, instead of one line each
           --spans                  with `hir`: mark every node with its span, synthetic and grouped, and

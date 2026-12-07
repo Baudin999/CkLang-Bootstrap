@@ -26,4 +26,4 @@ error: 5, 1
 check `operator` is not delivered in programs yet; only a stdlib unit declares it
 hir --symbols Main.ck:8:29 lambda in operator infix + Main.ck:5:16 captures parameter b Main.ck:8:10
 hir --symbols Main.ck:8:34 trait -> witness trait Main.ck:7:4
-hir --symbols Main.ck:8:40 add -> method Add::add Prelude.ck:12:7
+hir --symbols Main.ck:8:40 add -> method Add::add stdlib/Prelude.ck:12:7

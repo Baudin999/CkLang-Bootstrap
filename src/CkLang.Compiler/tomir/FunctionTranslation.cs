@@ -786,7 +786,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         var written = Spans.Written(call);
         var (line, column) = written.File.Position(written.Span.Start);
-        var log = $"{written.File.Path}:{line}:{column}: {Spans.Text(written)} failed";
+        var log = $"{written.File.Shown}:{line}:{column}: {Spans.Text(written)} failed";
         _frame.Builder.Start(fails);
         _frame.Builder.Seal(new MirRaise(RaiseKind.AssertFailed, log));
 

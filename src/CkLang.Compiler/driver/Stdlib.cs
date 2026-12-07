@@ -17,7 +17,7 @@ namespace CkLang.Compiler.Driver;
 /// </summary>
 public sealed class Stdlib
 {
-    /// <summary>The name the stdlib goes by in a place: a unit is `stdlib/Crash.ck`, whatever directory it was read from.</summary>
+    /// <summary>The name a stdlib unit is shown by: `stdlib/Crash.ck`, whatever directory it was read from.</summary>
     public const string Name = "stdlib";
 
     private const string OperatorsModule = "Operators";
@@ -91,7 +91,13 @@ public sealed class Stdlib
         var parsed = new List<SourceFile>();
         foreach (var file in files)
         {
-            parsed.Add(file == operatorsFile ? operators : SourceParser.Parse(file, rules, table, sink));
+            if (file == operatorsFile)
+            {
+                parsed.Add(operators);
+                continue;
+            }
+
+            parsed.Add(SourceParser.Parse(file, rules, table, sink));
         }
 
         if (parsed.FirstOrDefault(unit => unit.Module.Name.Text == TypesModule) is not { } types)

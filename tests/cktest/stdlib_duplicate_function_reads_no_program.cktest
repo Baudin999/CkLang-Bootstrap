@@ -22,4 +22,4 @@ E0312: 5, 4
 # expected:
 // The stdlib declares `that` twice, refused where the second would shadow the first. No program is read over a
 // refused stdlib, so Main's `missing`, which names nothing, is not refused.
-hir --symbols stdlib/Crash.ck:5:4: error[E0312]: `that` would shadow the name it already means, declared at Crash.ck:3:4
+hir --symbols stdlib/Crash.ck:5:4: error[E0312]: `that` would shadow the name it already means, declared at stdlib/Crash.ck:3:4
