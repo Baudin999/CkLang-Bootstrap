@@ -19,30 +19,35 @@ public sealed class PathReader(TokenCursor cursor)
     /// The names of a path, `a::b`, each with the type arguments <paramref name="arguments"/> reads after it; the first
     /// is read as <paramref name="first"/>.
     /// </summary>
-    public List<PathSegment> Segments(string first, Func<TypeArguments?> arguments)
+    public List<PathSegment> Segments(string first, Func<TypeArguments?> arguments) =>
+        Path(separator => Segment(separator, first, arguments));
+
+    /// <summary>The names of an effect, `Log` or `console::Terminal`, each as <paramref name="name"/> reads.</summary>
+    public List<EffectSegment> Effect(Func<Token> name) =>
+        Path(separator => new EffectSegment(cursor.File, separator, name()));
+
+    /// <summary>
+    /// The segments of a path: the first, then one after each `::`, each as <paramref name="segment"/> builds it.
+    /// </summary>
+    private List<T> Path<T>(Func<Token?, T> segment)
     {
-        var segments = new List<PathSegment> { new(cursor.File, null, cursor.ExpectName(first), arguments()) };
+        var segments = new List<T> { segment(null) };
         while (cursor.Current.Is(PathSeparator))
         {
-            segments.Add(new(cursor.File, cursor.Take(), cursor.ExpectName(Expectations.PathName), arguments()));
+            segments.Add(segment(cursor.Take()));
         }
 
         return segments;
     }
 
-    /// <summary>The names of an effect, `Log` or `console::Terminal`, each as <paramref name="name"/> reads it.</summary>
-    public List<EffectSegment> Effect(Func<Token> name)
+    private PathSegment Segment(Token? separator, string first, Func<TypeArguments?> arguments)
     {
-        var segments = new List<EffectSegment> { new(cursor.File, null, name()) };
-        while (cursor.Current.Is(PathSeparator))
-        {
-            segments.Add(new(cursor.File, cursor.Take(), name()));
-        }
-
-        return segments;
+        var expected = separator is null ? first : Expectations.PathName;
+        var name = cursor.ExpectName(expected);
+        return new PathSegment(cursor.File, separator, name, arguments());
     }
 
-    /// <summary>The `::` and the type name that follow a module in a type written through it, `Todo::Task`, or null.</summary>
+    /// <summary>The `::` and the type name that follow a module in a type written through it, `Todo::Task`.</summary>
     public (Token Separator, Token Name)? QualifiedTypeName()
     {
         if (cursor.TakeIf(PathSeparator) is not { } separator)

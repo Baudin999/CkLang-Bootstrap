@@ -69,7 +69,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     /// </summary>
     private ModuleSymbol? ThroughModule(IReadOnlyList<HirPathSegment> path)
     {
-        if (path is not [{ Arguments: null } owner, { Arguments: null }])
+        if (path is not [{ Arguments: null } owner, _])
         {
             return null;
         }
@@ -87,7 +87,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     {
         Write(path[0], module, scope);
         var member = path[1];
-        var type = types.Of(module.Name, member.Name.Text, generic: false);
+        var type = types.Of(module.Name, member.Name.Text, generic: member.Arguments is not null);
         if (type is null)
         {
             return Write(member, NoTypeIn(module, member), scope);

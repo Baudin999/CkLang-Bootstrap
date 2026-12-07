@@ -29,9 +29,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private readonly HashSet<string> _stdlibTypes = new(StringComparer.Ordinal);
     private readonly HirPhase _phase;
     private readonly Refusals _refusals;
-    private bool _stdlib;
-    private ModuleTable _declaring = null!;
-    private string _module = "";
+    private HirFile? _declaring;
 
     private Declarations(HirProgram program, HirPhase phase, Refusals refusals)
     {
@@ -41,9 +39,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         Project = new ModuleTable(program.Files, phase, refusals);
         foreach (var file in program.Stdlib.Concat(program.Files))
         {
-            _stdlib = file.Side == HirSide.Stdlib;
-            _declaring = Modules(file.Side);
-            _module = file.Module.Name.Text;
+            _declaring = file;
             foreach (var item in file.Items)
             {
                 item.Accept(this);
@@ -52,6 +48,11 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
         RequireOnce(program);
     }
+
+    /// <summary>The file whose items are being declared.</summary>
+    private HirFile Declaring => _declaring ?? throw new InvalidOperationException("no file is being declared");
+
+    private bool InStdlib => Declaring.Side == HirSide.Stdlib;
 
     /// <summary>The modules of the stdlib, which a stdlib unit's paths name.</summary>
     public ModuleTable Stdlib { get; }
@@ -130,7 +131,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
             Declare(operation.Operation.Declares, operation);
         }
 
-        if (!_stdlib && !_effects.TryAdd(effect.Name.Text, symbol))
+        if (!InStdlib && !_effects.TryAdd(effect.Name.Text, symbol))
         {
             _refusals.Refuse(effect.Span, effect.Name, $"the effect `{effect.Name.Text}` is declared twice", "Declare each effect once.");
         }
@@ -176,7 +177,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitOperator(HirOperatorDecl declaration)
     {
         var symbol = Declare(declaration.Declares, new OperatorSymbol(declaration));
-        if (_stdlib)
+        if (InStdlib)
         {
             _operators.TryAdd((string.Concat(declaration.Glyph.Select(token => token.Text)), declaration.Fixity.Is(Syntax.Infix)), symbol);
         }
@@ -215,7 +216,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Notes <paramref name="name"/> among the stdlib's leaves, aliases and newtypes when a stdlib unit declares it.</summary>
     private bool Stdlibs(Token name)
     {
-        if (_stdlib)
+        if (InStdlib)
         {
             _stdlibTypes.Add(name.Text);
         }
@@ -227,7 +228,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         var name = SymbolNames.Of(symbol)!.Value.Name.Text;
         Add(_types, name, symbol);
-        _declaring.AddType(_module, name, symbol);
+        Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol);
         return true;
     }
 

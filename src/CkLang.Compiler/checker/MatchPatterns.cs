@@ -219,9 +219,11 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// </summary>
     private CheckedRecord Record(HirVariantPattern pattern, CheckedRecord record, CkType type)
     {
-        var named = HirPathSegment.TypeIn(pattern.Path) is { } only ? resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true) : null;
-        return named == record.Type ? record : throw Refuse.At(state.Sink, pattern.Path[0].Span,
-            $"this pattern names `{Refuse.Text(pattern.Path[0].Span)}`, but the value it matches is `{type}`, a record",
+        var written = HirPathSegment.TypeIn(pattern.Path);
+        var named = written is null ? null : resolver.Case(written.Symbol.Value, written.Arguments, written.Span, stored: true);
+        var at = new HirSpan(pattern.Span.File, new TextSpan(pattern.Path[0].Span.Span.Start, pattern.Path[^1].Span.Span.End), false);
+        return named == record.Type ? record : throw Refuse.At(state.Sink, at,
+            $"this pattern names `{Refuse.Text(at)}`, but the value it matches is `{type}`, a record",
             $"Name the record, as in `{record.Name} {{ {record.Fields[0].Name} }}`.", ErrorCodes.Mismatch);
     }
 

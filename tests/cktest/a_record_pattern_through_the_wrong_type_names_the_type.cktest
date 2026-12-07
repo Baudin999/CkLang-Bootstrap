@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_record_pattern_through_the_wrong_type_names_the_type";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+record Task { id: Int }
+
+record Note { id: Int }
+
+# page: /Main.ck
+mod Main
+
+fn id_of(x: Todo::Task) -> Int = match x {
+   | Todo::Note { id } => id
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 4, 6
+
+# expected:
+// A pattern that names the wrong type through its module names the whole path in its message, not the module alone.
+check this pattern names `Todo::Note`, but the value it matches is `Task`, a record

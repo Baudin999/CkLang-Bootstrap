@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_generic_type_named_through_its_module_builds_and_tests_a_value";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+record Box<T> { v: T }
+
+# page: /Main.ck
+mod Main
+
+fn open(x: Todo::Box<Int> or Int) -> Int = match x {
+   | Todo::Box<Int> { v } => v
+   | n: Int => n
+}
+
+fn is_box(x: Todo::Box<Int> or Int) -> Bool = x is Todo::Box<Int>
+
+fn main() -> Int {
+   let boxed: Todo::Box<Int> = Todo::Box<Int> { v: 42 };
+   if is_box(boxed) { open(boxed) } else { 0 }
+}
+
+# expected:
+// A generic type named through its module writes its type arguments after its name, `Todo::Box<Int>`, in a record
+// literal, in a test with `is` and in a pattern, as the bare `Box<Int>` does. The literal builds a box of 42, `is`
+// finds it a box, and the pattern reads its value.
+check clean
+returns: 42

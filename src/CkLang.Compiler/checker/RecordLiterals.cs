@@ -29,7 +29,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// </summary>
     public (CheckedRecord Built, CkType Type) Check(HirRecord literal, IReadOnlyList<CkType> inferred)
     {
-        if (literal.Name is [{ Arguments: not null } written])
+        if (HirPathSegment.TypeIn(literal.Name) is { Arguments: not null } written)
         {
             var built = state.Program.Records.Find((RecordType)resolver.Resolve(written));
             Write(literal, built);
