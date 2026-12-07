@@ -33,7 +33,7 @@ public static class FunctionProofs
         var proofs = new List<Proof>();
         var requirements = new List<Requirement>();
         var sites = new List<CallSite>();
-        Interval? returns = null;
+        Known? returns = null;
         for (var index = 0; index < proven.Count; index++)
         {
             if (!reached[index])
@@ -47,7 +47,7 @@ public static class FunctionProofs
             sites.AddRange(each.Sites);
             if (each.Returns is { } returned)
             {
-                returns = returns is { } before ? before.Hull(returned) : returned;
+                returns = returns is { } before ? before.Join(returned) : returned;
             }
         }
 
@@ -57,7 +57,7 @@ public static class FunctionProofs
     /// <summary>
     /// <paramref name="block"/> proven from <paramref name="start"/>, the facts where it starts or null when no edge
     /// reaches it: its checks, a proven one removed, and the proof of each, and the requirement of each that is open
-    /// and has a term in <paramref name="terms"/>; the call it ends with and the range of the word it returns. A claim
+    /// and has a term in <paramref name="terms"/>; the call it ends with and what is known of the word it returns. A claim
     /// answered as a value that fails whenever it is reached ends the block there, with a jump to the block that answers
     /// it: the rest of the block is dead, and no check runs.
     /// </summary>
@@ -100,18 +100,18 @@ public static class FunctionProofs
         }
 
         var sites = new List<CallSite>();
-        Interval? returns = null;
+        Known? returns = null;
         if (block.Terminator is MirCall call)
         {
             Arguments(function, call, functions[call.Callee.Index], facts, types);
-            Interval? takes = call.Destination is { } destination ? facts.Declared(destination).Range : null;
+            Known? takes = call.Destination is { } destination ? facts.Declared(destination) : null;
             var arguments = call.Arguments.Select(facts.Of).ToList();
             var passed = call.Arguments.Select(argument => terms.Of(argument, facts)).ToList();
             sites.Add(new(call, takes, arguments, passed, start is not null));
         }
         else if (block.Terminator is MirReturn { Value: { } value })
         {
-            returns = facts.Of(value).Range;
+            returns = facts.Of(value);
         }
 
         var terminator = block.Terminator;
@@ -163,10 +163,10 @@ public static class FunctionProofs
 
     /// <summary>
     /// A block proven: its checks as they run, the proof of each claim, the requirements its callers may prove, its
-    /// call, and the range it returns.
+    /// call, and what is known of the word it returns.
     /// </summary>
     private sealed record ProvenBlock(MirBlock Block, IReadOnlyList<Proof> Proofs, IReadOnlyList<Requirement> Requirements, IReadOnlyList<CallSite> Sites,
-        Interval? Returns);
+        Known? Returns);
 
     /// <summary>Each argument of <paramref name="call"/> lies in the type of the parameter of <paramref name="callee"/> it arrives in.</summary>
     private static void Arguments(MirFunction function, MirCall call, MirFunction callee, Facts facts, TypeTable types)
@@ -179,11 +179,12 @@ public static class FunctionProofs
 
         foreach (var (argument, parameter) in call.Arguments.Zip(callee.Parameters))
         {
-            var known = facts.Of(argument).Range;
-            if (!known.Inside(Interval.Of(types[callee.Locals[parameter.Index].Type])))
+            var known = facts.Of(argument);
+            var declaration = callee.Locals[parameter.Index];
+            if (!known.Inside(Facts.Typed(types[declaration.Type], holds => new Reason.Typed(declaration.Name, holds))))
             {
-                throw new InvalidOperationException($"compiler bug: {function.Name.Label} passes {callee.Name.Label} a value known only in "
-                    + $"{known.Lo} to {known.Hi}, which its parameter {callee.Locals[parameter.Index].Name} does not hold");
+                throw new InvalidOperationException($"compiler bug: {function.Name.Label} passes {callee.Name.Label} a value known only as "
+                    + $"{known}, which its parameter {declaration.Name} does not hold");
             }
         }
     }

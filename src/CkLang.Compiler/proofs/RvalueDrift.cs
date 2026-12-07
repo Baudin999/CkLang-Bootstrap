@@ -17,8 +17,8 @@ public sealed class RvalueDrift(Facts facts, MirBlockId head) : IMirRvalueVisito
     {
         { Wraps: true } => null,
         { Operation: FloorOperation.Add, Arguments: [var left, var right] } =>
-            Of(left)?.Plus(facts.Of(right)) ?? Of(right)?.Plus(facts.Of(left)),
-        { Operation: FloorOperation.Subtract, Arguments: [var left, var right] } => Of(left)?.Minus(facts.Of(right)),
+            Of(left)?.Plus(facts.Of(right).Integer) ?? Of(right)?.Plus(facts.Of(left).Integer),
+        { Operation: FloorOperation.Subtract, Arguments: [var left, var right] } => Of(left)?.Minus(facts.Of(right).Integer),
         _ => null,
     };
 

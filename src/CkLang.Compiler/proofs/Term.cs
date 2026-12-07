@@ -59,16 +59,16 @@ public abstract record Term
         public override Term Joined(Term other) => this with { Within = Within.Join(((Parameter)other).Within) };
     }
 
-    /// <summary>The value <see cref="Value"/>, which no call changes.</summary>
-    public sealed record Constant(Int128 Value) : Term
+    /// <summary>The constant whose word is <see cref="Word"/>, known as <see cref="Value"/>, which no call changes.</summary>
+    public sealed record Constant(Int128 Word, Known Value) : Term
     {
-        public override Known Of(IReadOnlyList<Known> arguments) => Known.Of(Interval.Exactly(Value), []);
+        public override Known Of(IReadOnlyList<Known> arguments) => Value;
 
         public override Term? Called(IReadOnlyList<Term?> terms, IReadOnlyList<Known> arguments) => this;
 
         public override bool Reads() => false;
 
-        public override string Shape => $"c{Value}";
+        public override string Shape => $"c{Word}";
 
         public override Term Joined(Term other) => this;
     }

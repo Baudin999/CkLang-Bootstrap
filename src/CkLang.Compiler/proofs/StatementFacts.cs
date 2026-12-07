@@ -19,7 +19,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
             return null;
         }
 
-        var proof = Held(assign, fits.Claim, known, Bound(fits));
+        var proof = Held(assign, fits.Claim, known.Integer, Bound(fits));
         facts.Write(assign.Target, proof.Fact is null ? known.Meet(Passed(fits.Claim, Bound(fits))) : known, assign.Value);
         return proof;
     }
@@ -36,7 +36,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
     /// </summary>
     private Proof Checked(MirStatement check, SourceId at, MirOperand operand, Interval bound)
     {
-        var proof = Held(check, at, facts.Of(operand), bound);
+        var proof = Held(check, at, facts.Of(operand).Integer, bound);
         if (proof.Fact is null)
         {
             facts.Narrow(operand, Passed(at, bound));
@@ -50,7 +50,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
     /// <paramref name="bound"/>, proven, refuted when no value it may hold lies there, or neither. A value known by
     /// none is never reached: a check before it always raises.
     /// </summary>
-    private Proof Held(MirStatement check, SourceId at, Known known, Interval bound)
+    private Proof Held(MirStatement check, SourceId at, KnownInteger known, Interval bound)
     {
         var reached = !known.Range.Empty;
         var proven = known.Range.Within(bound) ? known : null;
@@ -59,7 +59,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
     }
 
     /// <summary>What holds past a check of the claim at <paramref name="at"/> that runs: its bound.</summary>
-    private static Known Passed(SourceId at, Interval bound) => Known.Of(bound, [new Reason.Passed(at)]);
+    private static KnownInteger Passed(SourceId at, Interval bound) => KnownInteger.Of(bound, [new Reason.Passed(at)]);
 
     /// <summary>The values <paramref name="fits"/> claims: from its least to its greatest, and 0 left out when it claims a value is not 0.</summary>
     private static Interval Bound(MirFits fits) => fits.NonZero ? new Interval(fits.Min, fits.Max).WithoutZero : new(fits.Min, fits.Max);

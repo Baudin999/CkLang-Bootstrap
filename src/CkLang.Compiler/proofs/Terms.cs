@@ -70,7 +70,7 @@ public sealed class Terms
     {
         if (operand is MirConstant constant)
         {
-            return new Term.Constant(constant.Value);
+            return new Term.Constant(constant.Value, facts.Of(constant));
         }
 
         if (operand is not MirRead read)

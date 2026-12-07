@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Proofs;
 /// past the type of the local it is assigned to: the leaf's check holds it before the local takes it. Only an interval
 /// 0 lies strictly inside leaves 0 out by <see cref="NoZero"/>; <see cref="WithoutZero"/> moves an end that is 0.
 /// </summary>
-public readonly record struct Interval(Int128 Lo, Int128 Hi)
+public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
 {
     /// <summary>Whether 0, which lies strictly between the ends, is not among the values, as past a test that a value is not 0.</summary>
     public bool NoZero { get; private init; }
@@ -45,6 +45,19 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     public Interval Negated => new(-Hi, -Lo);
 
     public bool Empty => Lo > Hi;
+
+    /// <summary>0 is the value the integers may leave out.</summary>
+    bool IRange<Interval>.LeavesOut => NoZero;
+
+    bool IRange<Interval>.LowLeavesOut => Lo > 0;
+
+    bool IRange<Interval>.HighLeavesOut => Hi < 0;
+
+    static Interval IRange<Interval>.Between(Interval low, Interval high) => new(low.Lo, high.Hi);
+
+    int IRange<Interval>.CompareLow(Interval other) => Lo.CompareTo(other.Lo);
+
+    int IRange<Interval>.CompareHigh(Interval other) => Hi.CompareTo(other.Hi);
 
     /// <summary>Whether <paramref name="value"/> is among the values.</summary>
     public bool Holds(Int128 value) => Lo <= value && value <= Hi && !(value == 0 && NoZero);

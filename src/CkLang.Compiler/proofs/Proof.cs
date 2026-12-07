@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Proofs;
 /// leave the checked value, proven or not, and <see cref="Bound"/> the values the claim says it lies in.
 /// <see cref="ProofText"/> words it.
 /// </summary>
-public sealed record Proof(string Function, SourceId At, MirStatement Check, Known? Fact, bool Reached, Interval Range, Interval Bound)
+public sealed record Proof(string Function, SourceId At, MirStatement Check, KnownInteger? Fact, bool Reached, Interval Range, Interval Bound)
 {
     /// <summary>
     /// Whether the claim may fail when the program runs: it is not proven, neither here nor at every call, and a path
@@ -42,7 +42,7 @@ public sealed record Proof(string Function, SourceId At, MirStatement Check, Kno
     /// What is known of the checked value that shows the claim fails whenever a path reaches it: values, none of which
     /// lies in its bounds; null when it may hold.
     /// </summary>
-    public Known? Refutes { get; init; }
+    public KnownInteger? Refutes { get; init; }
 
     /// <summary>
     /// Whether the claim is answered and fails whenever it is reached, so the path past it is dead: its block goes on

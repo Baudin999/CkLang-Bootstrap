@@ -7,5 +7,5 @@ namespace CkLang.Compiler.Proofs;
 /// returns none, each call it makes, and what it requires of its callers: each claim it cannot prove whose value it
 /// computes from its parameters alone.
 /// </summary>
-public sealed record ProvenFunction(MirFunction Function, IReadOnlyList<Proof> Proofs, Interval? Returns, IReadOnlyList<CallSite> Sites,
+public sealed record ProvenFunction(MirFunction Function, IReadOnlyList<Proof> Proofs, Known? Returns, IReadOnlyList<CallSite> Sites,
     IReadOnlyList<Requirement> Requirements);

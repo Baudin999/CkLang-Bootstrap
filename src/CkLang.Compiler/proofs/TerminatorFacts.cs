@@ -29,10 +29,13 @@ public sealed class TerminatorFacts(Facts facts, IReadOnlyList<MirFunction> func
         if (call.Destination is { } destination)
         {
             var callee = functions[call.Callee.Index];
-            var declared = facts.Declared(destination);
-            facts.Write(destination, callee.Returns is { } returns
-                ? declared.Meet(Known.Of(Interval.Of(types[returns]), [new Reason.Returned(callee.Name.Label, Interval.Of(types[returns]))]))
-                : declared, null);
+            var known = facts.Declared(destination);
+            if (callee.Returns is { } returns)
+            {
+                known = known.Meet(Facts.Typed(types[returns], holds => new Reason.Returned(callee.Name.Label, holds)));
+            }
+
+            facts.Write(destination, known, null);
         }
 
         return [(call.Return, facts)];

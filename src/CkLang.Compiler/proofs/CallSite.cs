@@ -8,4 +8,4 @@ namespace CkLang.Compiler.Proofs;
 /// parameters, null for one it has none of. <see cref="Reached"/> says whether the facts let any path reach it: a call
 /// no path reaches never runs, so it meets every requirement of its callee.
 /// </summary>
-public sealed record CallSite(MirCall Call, Interval? Takes, IReadOnlyList<Known> Arguments, IReadOnlyList<Term?> Terms, bool Reached);
+public sealed record CallSite(MirCall Call, Known? Takes, IReadOnlyList<Known> Arguments, IReadOnlyList<Term?> Terms, bool Reached);

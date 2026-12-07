@@ -28,11 +28,25 @@ public sealed record Passes(Int128 Most, IReadOnlyList<Reason> By)
                 continue;
             }
 
-            var (start, back, each) = (entering.Of(local), returning.Of(local), drift.By);
-            Passes? counted = each.Range.Lo > 0 ? Counted(back.Range.Hi - start.Range.Lo, each.Range.Lo, [.. back.HighBy, .. start.LowBy, .. each.LowBy])
-                : each.Range.Hi < 0 ? Counted(start.Range.Hi - back.Range.Lo, -each.Range.Hi, [.. start.HighBy, .. back.LowBy, .. each.HighBy])
-                : null;
-            if (counted is not null && (fewest is null || counted.Most < fewest.Most))
+            var each = drift.By;
+            if (each.Range.Lo <= 0 && each.Range.Hi >= 0)
+            {
+                continue;
+            }
+
+            var start = entering.Of(local).Integer;
+            var back = returning.Of(local).Integer;
+            Passes counted;
+            if (each.Range.Lo > 0)
+            {
+                counted = Counted(back.Range.Hi - start.Range.Lo, each.Range.Lo, [.. back.HighBy, .. start.LowBy, .. each.LowBy]);
+            }
+            else
+            {
+                counted = Counted(start.Range.Hi - back.Range.Lo, -each.Range.Hi, [.. start.HighBy, .. back.LowBy, .. each.HighBy]);
+            }
+
+            if (fewest is null || counted.Most < fewest.Most)
             {
                 fewest = counted;
             }

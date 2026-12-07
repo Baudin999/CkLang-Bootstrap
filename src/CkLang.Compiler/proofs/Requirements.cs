@@ -162,7 +162,7 @@ public sealed class Requirements
     private Requirement? Answer(int index, CallSite site, Requirement requirement)
     {
         var caller = _proven[index].Function.Name.Label;
-        var value = requirement.Value.Of(site.Arguments);
+        var value = requirement.Value.Of(site.Arguments).Integer;
         if (value.Range.Inside(requirement.Claim.Bound))
         {
             _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Proven));

@@ -137,7 +137,7 @@ public static class ProofText
     /// The fact that proves the claim of <paramref name="check"/>: what is known of the value it checks, and the
     /// reasons that bound it.
     /// </summary>
-    private static string Fact(MirStatement check, Known known, ErrorSink sink) => check switch
+    private static string Fact(MirStatement check, KnownInteger known, ErrorSink sink) => check switch
     {
         MirCheckBound { Slot.Index: MirConstant constant } => $"the index is the constant {constant.Value}",
         MirCheckBound { Appends: true } => Bounded("first empty slot", known, sink),
@@ -154,7 +154,7 @@ public static class ProofText
         fits.Raises == RaiseKind.DivideByZero ? $"{Text(fits.Claim, sink)} is not 0"
         : $"{(fits.Count ? Count : string.Empty)}{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}";
 
-    private static string Bounded(string what, Known known, ErrorSink sink) =>
+    private static string Bounded(string what, KnownInteger known, ErrorSink sink) =>
         $"the {what} {(known.Range.Lo == known.Range.Hi ? $"is {known.Range.Lo}" : $"lies in {known.Range.Lo} to {known.Range.Hi}")}"
         + (known.Range.NoZero ? ButZero : string.Empty)
         + (known.By.Count == 0 ? string.Empty : " by " + string.Join(FactSeparator, known.By.Select(reason => Words(reason, sink))));

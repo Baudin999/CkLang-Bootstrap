@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Proofs;
 /// How the call at <see cref="Call"/> in <see cref="Function"/> meets <see cref="Requirement"/> of its callee, by
 /// <see cref="Value"/>, what is known of the required value with the arguments it passes.
 /// </summary>
-public sealed record Meeting(string Function, SourceId Call, Requirement Requirement, Known Value, Meets Meets);
+public sealed record Meeting(string Function, SourceId Call, Requirement Requirement, KnownInteger Value, Meets Meets);
 
 /// <summary>How a call meets a requirement of its callee.</summary>
 public enum Meets

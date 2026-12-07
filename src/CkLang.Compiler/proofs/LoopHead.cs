@@ -60,11 +60,17 @@ public static class LoopHead
     /// <summary>
     /// What a local that entered the loop holding <paramref name="entering"/> holds at the head when each pass moves it by
     /// a value of <paramref name="each"/>: where it entered, moved by what the passes add up to, as
-    /// <see cref="Known.Across"/> words it with <paramref name="moved"/>. Moved by nothing, it holds what entered, 0 left
-    /// out too.
+    /// <see cref="KnownInteger.Across"/> words it with <paramref name="moved"/>. Moved by nothing, as a float always is,
+    /// it holds what entered, 0 left out too.
     /// </summary>
-    private static Known Bound(Known entering, Known each, Passes? passes, Func<Int128?, Reason> moved) =>
-        each.Range is { Lo: var still, Hi: var too } && still == 0 && too == 0
-            ? entering
-            : entering.Plus(each.Across(passes, moved, Drift.Span)).Meet(Known.Of(Interval.Any, []));
+    private static Known Bound(Known entering, KnownInteger each, Passes? passes, Func<Int128?, Reason> moved)
+    {
+        if (each.Range.Lo == 0 && each.Range.Hi == 0)
+        {
+            return entering;
+        }
+
+        var moves = each.Across(passes, moved, Drift.Span);
+        return entering.Integer.Plus(moves).Meet(KnownInteger.Of(Interval.Any, []));
+    }
 }

@@ -23,24 +23,24 @@ public static class Edges
             return Floats(facts, test, holds) ? facts : null;
         }
 
-        var (left, right) = (facts.Of(test.Left), facts.Of(test.Right));
+        var (left, right) = (facts.Of(test.Left).Integer, facts.Of(test.Right).Integer);
         var operation = Signed(holds ? test.Operation : Negated(test.Operation), left.Range, right.Range);
         var tested = new Reason.Tested(test.Said);
         var (any, l, r) = (Interval.Any, left.Range, right.Range);
         var reachable = operation switch
         {
-            FloorOperation.SignedLess => facts.Narrow(test.Left, new(any with { Hi = r.Hi - 1 }, [], [tested, .. right.HighBy], []))
-                && facts.Narrow(test.Right, new(any with { Lo = l.Lo + 1 }, [tested, .. left.LowBy], [], [])),
-            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new(any with { Hi = r.Hi }, [], [tested, .. right.HighBy], []))
-                && facts.Narrow(test.Right, new(any with { Lo = l.Lo }, [tested, .. left.LowBy], [], [])),
-            FloorOperation.SignedGreater => facts.Narrow(test.Right, new(any with { Hi = l.Hi - 1 }, [], [tested, .. left.HighBy], []))
-                && facts.Narrow(test.Left, new(any with { Lo = r.Lo + 1 }, [tested, .. right.LowBy], [], [])),
-            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new(any with { Hi = l.Hi }, [], [tested, .. left.HighBy], []))
-                && facts.Narrow(test.Left, new(any with { Lo = r.Lo }, [tested, .. right.LowBy], [], [])),
-            FloorOperation.Equal => facts.Narrow(test.Left, new(r, [tested, .. right.LowBy], [tested, .. right.HighBy], [tested, .. right.ZeroBy]))
-                && facts.Narrow(test.Right, new(l, [tested, .. left.LowBy], [tested, .. left.HighBy], [tested, .. left.ZeroBy])),
-            FloorOperation.NotEqual => facts.Narrow(test.Left, Known.Of(Apart(l, r), [tested, .. right.By]))
-                && facts.Narrow(test.Right, Known.Of(Apart(r, l), [tested, .. left.By])),
+            FloorOperation.SignedLess => facts.Narrow(test.Left, new KnownInteger(any with { Hi = r.Hi - 1 }, [], [tested, .. right.HighBy], []))
+                && facts.Narrow(test.Right, new KnownInteger(any with { Lo = l.Lo + 1 }, [tested, .. left.LowBy], [], [])),
+            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new KnownInteger(any with { Hi = r.Hi }, [], [tested, .. right.HighBy], []))
+                && facts.Narrow(test.Right, new KnownInteger(any with { Lo = l.Lo }, [tested, .. left.LowBy], [], [])),
+            FloorOperation.SignedGreater => facts.Narrow(test.Right, new KnownInteger(any with { Hi = l.Hi - 1 }, [], [tested, .. left.HighBy], []))
+                && facts.Narrow(test.Left, new KnownInteger(any with { Lo = r.Lo + 1 }, [tested, .. right.LowBy], [], [])),
+            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new KnownInteger(any with { Hi = l.Hi }, [], [tested, .. left.HighBy], []))
+                && facts.Narrow(test.Left, new KnownInteger(any with { Lo = r.Lo }, [tested, .. right.LowBy], [], [])),
+            FloorOperation.Equal => facts.Narrow(test.Left, new KnownInteger(r, [tested, .. right.LowBy], [tested, .. right.HighBy], [tested, .. right.LeftOutBy]))
+                && facts.Narrow(test.Right, new KnownInteger(l, [tested, .. left.LowBy], [tested, .. left.HighBy], [tested, .. left.LeftOutBy])),
+            FloorOperation.NotEqual => facts.Narrow(test.Left, KnownInteger.Of(Apart(l, r), [tested, .. right.By]))
+                && facts.Narrow(test.Right, KnownInteger.Of(Apart(r, l), [tested, .. left.By])),
             FloorOperation.UnsignedLess or FloorOperation.UnsignedLessOrEqual or FloorOperation.UnsignedGreater
                 or FloorOperation.UnsignedGreaterOrEqual => true,
             _ => throw new InvalidOperationException($"compiler bug: a branch tests {operation}, which is no comparison"),
@@ -76,11 +76,11 @@ public static class Edges
         }
 
         var tested = new Reason.Tested(test.Said);
-        var left = facts.Of(test.Left).Float ?? KnownFloat.Any;
-        var right = facts.Of(test.Right).Float ?? KnownFloat.Any;
+        var left = facts.Of(test.Left).Float;
+        var right = facts.Of(test.Right).Float;
         var leftBound = Against(operation, right, tested, ordered);
         var rightBound = Against(Mirrored(operation), left, tested, ordered);
-        return facts.Narrow(test.Left, Floated(leftBound)) && facts.Narrow(test.Right, Floated(rightBound));
+        return facts.Narrow(test.Left, leftBound) && facts.Narrow(test.Right, rightBound);
     }
 
     /// <summary>
@@ -138,9 +138,6 @@ public static class Edges
         FloorOperation.FloatEqual => FloorOperation.FloatEqual,
         _ => throw new InvalidOperationException($"compiler bug: {operation} is no comparison of floats that narrows"),
     };
-
-    /// <summary>A word known only as the float <paramref name="bound"/> says.</summary>
-    private static Known Floated(KnownFloat bound) => Known.Of(Interval.Any, []) with { Float = bound };
 
     /// <summary>
     /// The values of <paramref name="range"/> that may differ from <paramref name="other"/>: when the other is one

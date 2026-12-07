@@ -40,12 +40,26 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// <summary>What is known of <paramref name="local"/> here.</summary>
     public Known Of(MirLocal local) => _known.TryGetValue(local, out var known) ? known : Declared(local);
 
-    /// <summary>What <paramref name="local"/> holds by its type alone: the values its type declares.</summary>
+    /// <summary>What <paramref name="local"/> holds by its type alone.</summary>
     public Known Declared(MirLocal local)
     {
         var declaration = _function.Locals[local.Index];
-        var holds = Interval.Of(_types[declaration.Type]);
-        return Known.Of(holds, [new Reason.Typed(declaration.Name, holds)]);
+        return Typed(_types[declaration.Type], holds => new Reason.Typed(declaration.Name, holds));
+    }
+
+    /// <summary>
+    /// What a word of <paramref name="type"/> holds by its type alone: any float of a float type, and of any other the
+    /// values the type declares, bound by the reason <paramref name="by"/> gives of them.
+    /// </summary>
+    public static Known Typed(ConcreteType type, Func<Interval, Reason> by)
+    {
+        if (type is ConcreteFloat)
+        {
+            return KnownFloat.Any;
+        }
+
+        var holds = Interval.Of(type);
+        return KnownInteger.Of(holds, [by(holds)]);
     }
 
     /// <summary>
@@ -82,12 +96,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// </summary>
     public void Write(MirLocal local, Known known, MirRvalue? value)
     {
-        if (!known.Range.Inside(Declared(local).Range))
+        if (!known.Inside(Declared(local)))
         {
             var declaration = _function.Locals[local.Index];
             throw new InvalidOperationException(
                 $"compiler bug: {_function.Name.Label} writes {declaration.Name ?? "a temporary"}, local {local.Index}, a value known only "
-                + $"in {known.Range.Lo} to {known.Range.Hi}, which its type does not hold");
+                + $"as {known}, which its type does not hold");
         }
 
         foreach (var (head, drifts) in _drifts)
@@ -104,11 +118,11 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// </summary>
     public void Put(MirPlace place, MirOperand value)
     {
-        var known = Of(value).Range;
-        if (!known.Inside(Scalar(place)))
+        var known = Of(value);
+        if (!known.Inside(Place(place)))
         {
             throw new InvalidOperationException(
-                $"compiler bug: {_function.Name.Label} puts a value known only in {known.Lo} to {known.Hi} at a place of `{_types[place.Type].Name}`");
+                $"compiler bug: {_function.Name.Label} puts a value known only as {known} at a place of `{_types[place.Type].Name}`");
         }
     }
 
@@ -117,16 +131,15 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     public Known VisitRead(MirRead read) => Of(read.Local);
 
-    /// <summary>A constant is the one value it holds: an integer's, or a float's, whose word is its encoding.</summary>
+    /// <summary>A constant is the one value it holds: an integer's, or the float its word encodes.</summary>
     public Known VisitConstant(MirConstant constant)
     {
-        var known = Known.Of(Interval.Exactly(constant.Value), []);
-        if (_types[constant.Type] is not ConcreteFloat { Format: var format })
+        if (_types[constant.Type] is ConcreteFloat { Format: var format })
         {
-            return known;
+            return KnownFloat.Exactly(format.Decode((ulong)constant.Value));
         }
 
-        return known with { Float = KnownFloat.Exactly(format.Decode((ulong)constant.Value)) };
+        return KnownInteger.Of(Interval.Exactly(constant.Value), []);
     }
 
     public Known VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
@@ -134,27 +147,27 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// <summary>The proofs run after closure conversion, which spreads every closure into the words it carries.</summary>
     public Known VisitClosure(MirClosure closure) => throw ClosureConversion.Remaining();
 
-    /// <summary>A scalar read from a place holds what the type of the place holds, since a place never holds a value its type forbids.</summary>
+    /// <summary>
+    /// A scalar read from a place holds what the type of the place holds, since a place never holds a value its type
+    /// forbids: the values an integer type declares, or any float; a place of no integer or float type holds no scalar.
+    /// </summary>
     public Known Place(MirPlace place)
     {
-        var holds = Scalar(place);
-        return Known.Of(holds, [new Reason.Placed(_types[place.Type].Name, holds)]);
+        var type = _types[place.Type];
+        if (type is not ConcreteFloat && type.Values is null)
+        {
+            throw new InvalidOperationException($"compiler bug: {_function.Name.Label} reads a scalar at a place of `{type.Name}`");
+        }
+
+        return Typed(type, holds => new Reason.Placed(type.Name, holds));
     }
 
     /// <summary>The first empty slot of the list at <paramref name="list"/> lies from 0 to its capacity.</summary>
     public Known FirstEmpty(MirPlace list)
     {
         var most = Capacity(list.Type);
-        return Known.Of(new(0, most), [new Reason.FirstEmpty(most)]);
+        return KnownInteger.Of(new(0, most), [new Reason.FirstEmpty(most)]);
     }
-
-    /// <summary>
-    /// The values the type of the scalar at <paramref name="place"/> declares, or any word for a float, which is no
-    /// integer; a place of no integer or float type holds no scalar.
-    /// </summary>
-    private Interval Scalar(MirPlace place) => _types[place.Type] is { Values: not null } or ConcreteFloat
-        ? Interval.Of(_types[place.Type])
-        : throw new InvalidOperationException($"compiler bug: {_function.Name.Label} reads a scalar at a place of `{_types[place.Type].Name}`");
 
     /// <summary>
     /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, for its reasons;

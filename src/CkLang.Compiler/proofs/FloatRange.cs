@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Proofs;
 /// NaN when <see cref="Nan"/> holds. No number lies in it when Lo passes Hi. Every value of either format is a binary64
 /// exactly, so a double holds each end; an end may lie between two values of the format, which bounds them all the same.
 /// </summary>
-public readonly record struct FloatRange(double Lo, double Hi, bool Nan)
+public readonly record struct FloatRange(double Lo, double Hi, bool Nan) : IRange<FloatRange>
 {
     /// <summary>Every float: each number, both infinities and a NaN.</summary>
     public static FloatRange Any { get; } = new(double.NegativeInfinity, double.PositiveInfinity, true);
@@ -29,6 +29,20 @@ public readonly record struct FloatRange(double Lo, double Hi, bool Nan)
 
     /// <summary>Whether no float lies in it, a number or a NaN: no value reaches this point.</summary>
     public bool Empty => !Numbers && !Nan;
+
+    /// <summary>A NaN is the value the floats may leave out; no end leaves it out, since it lies at none.</summary>
+    bool IRange<FloatRange>.LeavesOut => !Nan;
+
+    bool IRange<FloatRange>.LowLeavesOut => false;
+
+    bool IRange<FloatRange>.HighLeavesOut => false;
+
+    /// <summary>The numbers between the ends, and a NaN, which no end leaves out.</summary>
+    static FloatRange IRange<FloatRange>.Between(FloatRange low, FloatRange high) => new(low.Lo, high.Hi, true);
+
+    int IRange<FloatRange>.CompareLow(FloatRange other) => Lo.CompareTo(other.Lo);
+
+    int IRange<FloatRange>.CompareHigh(FloatRange other) => Hi.CompareTo(other.Hi);
 
     /// <summary>The floats both hold.</summary>
     public FloatRange Meet(FloatRange other) => new(Math.Max(Lo, other.Lo), Math.Min(Hi, other.Hi), Nan && other.Nan);
