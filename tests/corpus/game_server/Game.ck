@@ -3,11 +3,12 @@ mod Game
 record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
 
 fn step(player: Player) -> Player {
+    let mut stepped: Player = player;
     if player.health > 0 {
-        Player { id: player.id, x: player.x + player.dx, y: player.y + player.dy, dx: player.dx, dy: player.dy, health: player.health }
-    } else {
-        player
+        mut stepped.x with player.x + player.dx;
+        mut stepped.y with player.y + player.dy;
     }
+    stepped
 }
 
 fn same_square(a: Player, b: Player) -> Bool = a.x == b.x && a.y == b.y
@@ -24,8 +25,13 @@ fn damage_taken(player: Player, everyone: List<Player, 4>) -> Int {
 
 fn resolve_hits(player: Player, everyone: List<Player, 4>) -> Player {
     let damage: Int = damage_taken(player, everyone);
-    let health: Int = if player.health > damage { player.health - damage } else { 0 };
-    Player { id: player.id, x: player.x, y: player.y, dx: player.dx, dy: player.dy, health: health }
+    let mut hit: Player = player;
+    if player.health > damage {
+        mut hit.health with player.health - damage;
+    } else {
+        mut hit.health with 0;
+    }
+    hit
 }
 
 fn tick(players: List<Player, 4>) -> List<Player, 4> {

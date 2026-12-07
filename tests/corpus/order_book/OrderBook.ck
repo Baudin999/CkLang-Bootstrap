@@ -4,25 +4,36 @@ record Order { id: Int, price: Int, qty: Int }
 
 record Book { bids: List<Order, 8>, asks: List<Order, 8>, filled: Int }
 
+// A resting order and the slot it lies in.
+record Pick { slot: Int, order: Order }
+
 // What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
 // nothing took, and the volume traded.
 record Fill { resting: List<Order, 8>, left: Int, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
-// The slot of the resting order the incoming one meets first: the lowest ask for a buyer, the highest bid for a
-// seller, the earliest of equal prices. -1 when nothing rests.
-fn best_slot(resting: List<Order, 8>, buying: Bool) -> Int {
-    let mut slot: Int = -1;
-    let mut price: Int = 0;
+fn better_price(candidate: Int, held: Int, buying: Bool) -> Bool = if buying { candidate < held } else { candidate > held }
+
+// An order is met before another when its price is better for the incoming order, or the prices are equal and it
+// arrived first: ids grow with arrival, and a slot freed by a trade may be refilled by a later order.
+fn met_first(candidate: Order, held: Order, buying: Bool) -> Bool =
+    if candidate.price == held.price { candidate.id < held.id } else { better_price(candidate.price, held.price, buying) }
+
+fn best(resting: List<Order, 8>, buying: Bool) -> Option<Pick> {
+    let mut found: Option<Pick> = None;
     for (candidate, at) in resting {
-        let better: Bool = if slot < 0 { true } else if buying { candidate.price < price } else { candidate.price > price };
-        if better {
-            mut slot with at;
-            mut price with candidate.price;
+        let held: Option<Pick> = found;
+        match held {
+        | None => { mut found with Some(Pick { slot: at, order: candidate }); }
+        | Some(first) => {
+            if met_first(candidate, first.order, buying) {
+                mut found with Some(Pick { slot: at, order: candidate });
+            }
+        }
         }
     }
-    slot
+    found
 }
 
 fn crosses(resting: Order, incoming: Order, buying: Bool) -> Bool =
@@ -33,28 +44,24 @@ fn fill(resting: List<Order, 8>, incoming: Order, buying: Bool) -> Fill {
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    while<8> meeting && left > 0 {
-        let slot: Int = best_slot(book, buying);
-        if slot < 0 {
-            mut meeting with false;
-        } else {
-            match book[slot] {
-            | None => { mut meeting with false; }
-            | Some(rest) => {
-                if crosses(rest, incoming, buying) {
-                    let take: Int = if left < rest.qty { left } else { rest.qty };
-                    mut volume with volume + take;
-                    mut left with left - take;
-                    if take == rest.qty {
-                        mut book with book.clear(slot);
-                    } else {
-                        mut book[slot] with Order { id: rest.id, price: rest.price, qty: rest.qty - take };
-                    }
+    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth pass finds none.
+    while<9> meeting && left > 0 {
+        match best(book, buying) {
+        | None => { mut meeting with false; }
+        | Some(pick) => {
+            if crosses(pick.order, incoming, buying) {
+                let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
+                mut volume with volume + take;
+                mut left with left - take;
+                if take == pick.order.qty {
+                    mut book with book.clear(pick.slot);
                 } else {
-                    mut meeting with false;
+                    mut book[pick.slot].qty with pick.order.qty - take;
                 }
+            } else {
+                mut meeting with false;
             }
-            }
+        }
         }
     }
     Fill { resting: book, left: left, volume: volume }

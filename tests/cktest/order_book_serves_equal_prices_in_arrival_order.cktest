@@ -1,0 +1,147 @@
+# page: /project.ck
+mod Project
+
+const name: String = "order_book_serves_equal_prices_in_arrival_order";
+const deps: List<String> = [];
+
+# page: /OrderBook.ck
+mod OrderBook
+
+record Order { id: Int, price: Int, qty: Int }
+
+record Book { bids: List<Order, 8>, asks: List<Order, 8>, filled: Int }
+
+// A resting order and the slot it lies in.
+record Pick { slot: Int, order: Order }
+
+// What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
+// nothing took, and the volume traded.
+record Fill { resting: List<Order, 8>, left: Int, volume: Int }
+
+fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
+
+fn better_price(candidate: Int, held: Int, buying: Bool) -> Bool = if buying { candidate < held } else { candidate > held }
+
+// An order is met before another when its price is better for the incoming order, or the prices are equal and it
+// arrived first: ids grow with arrival, and a slot freed by a trade may be refilled by a later order.
+fn met_first(candidate: Order, held: Order, buying: Bool) -> Bool =
+    if candidate.price == held.price { candidate.id < held.id } else { better_price(candidate.price, held.price, buying) }
+
+fn best(resting: List<Order, 8>, buying: Bool) -> Option<Pick> {
+    let mut found: Option<Pick> = None;
+    for (candidate, at) in resting {
+        let held: Option<Pick> = found;
+        match held {
+        | None => { mut found with Some(Pick { slot: at, order: candidate }); }
+        | Some(first) => {
+            if met_first(candidate, first.order, buying) {
+                mut found with Some(Pick { slot: at, order: candidate });
+            }
+        }
+        }
+    }
+    found
+}
+
+fn crosses(resting: Order, incoming: Order, buying: Bool) -> Bool =
+    if buying { resting.price <= incoming.price } else { resting.price >= incoming.price }
+
+fn fill(resting: List<Order, 8>, incoming: Order, buying: Bool) -> Fill {
+    let mut book: List<Order, 8> = resting;
+    let mut left: Int = incoming.qty;
+    let mut volume: Int = 0;
+    let mut meeting: Bool = true;
+    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth pass finds none.
+    while<9> meeting && left > 0 {
+        match best(book, buying) {
+        | None => { mut meeting with false; }
+        | Some(pick) => {
+            if crosses(pick.order, incoming, buying) {
+                let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
+                mut volume with volume + take;
+                mut left with left - take;
+                if take == pick.order.qty {
+                    mut book with book.clear(pick.slot);
+                } else {
+                    mut book[pick.slot].qty with pick.order.qty - take;
+                }
+            } else {
+                mut meeting with false;
+            }
+        }
+        }
+    }
+    Fill { resting: book, left: left, volume: volume }
+}
+
+fn submit_buy(book: Book, order: Order) -> Book {
+    let met: Fill = fill(book.asks, order, true);
+    let mut bids: List<Order, 8> = book.bids;
+    if met.left > 0 {
+        mut bids with bids ++ [Order { id: order.id, price: order.price, qty: met.left }];
+    }
+    Book { bids: bids, asks: met.resting, filled: book.filled + met.volume }
+}
+
+fn submit_sell(book: Book, order: Order) -> Book {
+    let met: Fill = fill(book.bids, order, false);
+    let mut asks: List<Order, 8> = book.asks;
+    if met.left > 0 {
+        mut asks with asks ++ [Order { id: order.id, price: order.price, qty: met.left }];
+    }
+    Book { bids: met.resting, asks: asks, filled: book.filled + met.volume }
+}
+
+# page: /OrderBook.ckh
+mod OrderBook
+
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
+// arrival.
+record Order { id: Int, price: Int, qty: Int }
+
+// The resting orders of each side and the volume traded so far.
+record Book { bids: List<Order, 8>, asks: List<Order, 8>, filled: Int }
+
+// A book with nothing in it.
+fn empty() -> Book
+
+// A buyer meets the lowest asks at or under its price, the earliest of equal prices first, each trade at the resting
+// order's price. What it does not buy rests as a bid. A ninth resting order on one side raises.
+fn submit_buy(book: Book, order: Order) -> Book
+
+// A seller meets the highest bids at or over its price, the earliest of equal prices first, each trade at the resting
+// order's price. What it does not sell rests as an ask. A ninth resting order on one side raises.
+fn submit_sell(book: Book, order: Order) -> Book
+
+# page: /Main.ck
+mod Main
+
+// Two asks rest at 100. A buyer takes the earlier, order 1, and its slot 0 frees. A seller at 100 rests in that slot,
+// as order 4. A second buyer must take order 2, which arrived before 4 though it lies in slot 1. Order 4 is left.
+fn main() -> Int {
+    let mut book: Book = OrderBook::empty();
+    mut book with OrderBook::submit_sell(book, Order { id: 1, price: 100, qty: 1 });
+    mut book with OrderBook::submit_sell(book, Order { id: 2, price: 100, qty: 1 });
+    mut book with OrderBook::submit_buy(book, Order { id: 3, price: 100, qty: 1 });
+    mut book with OrderBook::submit_sell(book, Order { id: 4, price: 100, qty: 1 });
+    mut book with OrderBook::submit_buy(book, Order { id: 5, price: 100, qty: 1 });
+    match book.asks[0] {
+    | Some(order) => order.id
+    | None => 0
+    }
+}
+
+# warnings
+E0795: 54, 33
+E0795: 55, 31
+E0795: 59, 50
+E0795: 76, 51
+E0795: 85, 51
+
+# expected:
+// Orders 1 and 2 rest at 100 in ask slots 0 and 1. Buy 3 meets the earlier of equal prices, order 1, and clears slot 0.
+// Sell 4 meets no bid and rests as an ask in the first empty slot, 0. Buy 5 meets order 2, in slot 1, and order 4, in
+// slot 0, at one price: the smaller id arrived first, so order 2 is taken, and slot 1 is cleared. Order 4 stays in slot
+// 0, and main returns its id. A choice by slot would have taken order 4 and left 2.
+check clean
+returns: 4

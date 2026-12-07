@@ -25,27 +25,26 @@ fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12> {
     sorted
 }
 
-fn at(xs: List<Int, 12>, slot: Int) -> Int {
-    match xs[slot] {
-    | Some(x) => x
-    | None => 0
-    }
-}
-
-// The slot of the target in the sorted list, halving the slots that may hold it, or -1.
-fn binary_search(sorted: List<Int, 12>, target: Int) -> Int {
+// The slot of the target in the sorted list, halving the slots that may hold it. An empty slot ends the search.
+fn binary_search(sorted: List<Int, 12>, target: Int) -> Option<Int> {
     let mut low: Int = 0;
     let mut high: Int = sorted.pos() - 1;
-    let mut found: Int = -1;
-    while<4> low <= high && found < 0 {
+    let mut found: Option<Int> = None;
+    let mut searching: Bool = true;
+    while<4> searching && low <= high {
         let middle: Int = (low + high) / 2;
-        let value: Int = at(sorted, middle);
-        if value == target {
-            mut found with middle;
-        } else if value < target {
-            mut low with middle + 1;
-        } else {
-            mut high with middle - 1;
+        match sorted[middle] {
+        | None => { mut searching with false; }
+        | Some(value) => {
+            if value == target {
+                mut found with Some(middle);
+                mut searching with false;
+            } else if value < target {
+                mut low with middle + 1;
+            } else {
+                mut high with middle - 1;
+            }
+        }
         }
     }
     found

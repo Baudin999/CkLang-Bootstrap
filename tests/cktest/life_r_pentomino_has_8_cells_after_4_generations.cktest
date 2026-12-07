@@ -9,22 +9,31 @@ mod Life
 
 // A filled slot is a live cell. The grid is 8 by 8, row by row, and the world ends at its edge: past it every cell is dead.
 
-fn alive(grid: List<Bool, 64>, x: Int, y: Int) -> Int {
+fn alive(grid: List<Bool, 64>, x: Int, y: Int) -> Bool {
     if (x < 0 || x >= 8) || (y < 0 || y >= 8) {
-        0
+        false
     } else {
         match grid[y * 8 + x] {
-        | Some(live) => 1
-        | None => 0
+        | Some(live) => live
+        | None => false
         }
     }
 }
 
+// The live cells among the eight around (x, y): the three rows above, level with and below it, by the three columns.
+// A cell off the grid has none counted.
 fn neighbours(grid: List<Bool, 64>, x: Int, y: Int) -> Int {
-    let above: Int = (alive(grid, x - 1, y - 1) + alive(grid, x, y - 1)) + alive(grid, x + 1, y - 1);
-    let beside: Int = alive(grid, x - 1, y) + alive(grid, x + 1, y);
-    let below: Int = (alive(grid, x - 1, y + 1) + alive(grid, x, y + 1)) + alive(grid, x + 1, y + 1);
-    (above + beside) + below
+    let mut count: Int = 0;
+    if (x >= 0 && x < 8) && (y >= 0 && y < 8) {
+        for row in 3 {
+            for column in 3 {
+                if (row != 1 || column != 1) && alive(grid, (x + column) - 1, (y + row) - 1) {
+                    mut count with count + 1;
+                }
+            }
+        }
+    }
+    count
 }
 
 fn place(grid: List<Bool, 64>, x: Int, y: Int) -> List<Bool, 64> {
@@ -38,8 +47,7 @@ fn next(grid: List<Bool, 64>) -> List<Bool, 64> {
     for y in 8 {
         for x in 8 {
             let around: Int = neighbours(grid, x, y);
-            let lives: Bool = alive(grid, x, y) == 1;
-            if around == 3 || (lives && around == 2) {
+            if around == 3 || (alive(grid, x, y) && around == 2) {
                 mut world[y * 8 + x] with true;
             }
         }
@@ -85,24 +93,13 @@ fn main() -> Int {
     Life::live_count(grid)
 }
 
-# warnings
-E0795: 17, 22
-E0795: 17, 23
-E0795: 18, 23
-E0795: 19, 22
-E0795: 19, 23
-E0795: 20, 5
-E0795: 20, 6
-
 # expected:
 // The R-pentomino, (4, 3), (5, 3), (3, 4), (4, 4) and (4, 5), lives on an 8 by 8 world with a dead edge. Counting the
 // neighbours of each cell and applying the rules, it has 6, 7 and 9 live cells after one, two and three generations
 // and the 8 cells (2, 3), (2, 4), (3, 2), (3, 5), (4, 5), (5, 2), (5, 3) and (5, 4) after the fourth: main returns 8.
-// Each `alive` answers an Int the proofs know only as any i64, so a sum of its answers may overflow. Each sum warns at
-// its first operand: the outer and the inner sum of line 17 at @22 and @23, line 18's single sum at @23, line 19's
-// outer and inner at @22 and @23, and line 20's outer and inner at @5 and @6. The grid index `y * 8 + x`, and `x - 1`
-// and its like, are bounded by the loops over 8 and by `alive`'s own tests, and place's index by its callers, which pass
-// constants.
+// `alive` answers a Bool, and `neighbours` counts the live ones among the eight around a cell in two loops over 3,
+// so a count is at most 8 and `count + 1` fits. The guard on x and y bounds them to 0 to 7, and the loops add 0 to 2 and
+// take 1, so `(x + column) - 1` and its like fit, and place's index by its callers, which pass constants. Nothing warns.
 //
 // A List<Bool, 64> holds its 64 bits in 8 bytes, then 64 Bool slots from @8: 72 bytes. Cell (x, y) is slot y * 8 + x:
 // (2, 3) is slot 26.

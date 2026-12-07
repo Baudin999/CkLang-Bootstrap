@@ -23,7 +23,7 @@ fn step(gains: Gains, craft: Craft, target: f64) -> Craft {
 
 fn fly(gains: Gains, target: f64) -> f64 {
     let mut craft: Craft = Craft { height: 0.0, velocity: 0.0, integral: 0.0, error: target };
-    for second in 300 {
+    for tick in 300 {
         mut craft with step(gains, craft, target);
     }
     target - craft.height

@@ -10,11 +10,12 @@ mod Game
 record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
 
 fn step(player: Player) -> Player {
+    let mut stepped: Player = player;
     if player.health > 0 {
-        Player { id: player.id, x: player.x + player.dx, y: player.y + player.dy, dx: player.dx, dy: player.dy, health: player.health }
-    } else {
-        player
+        mut stepped.x with player.x + player.dx;
+        mut stepped.y with player.y + player.dy;
     }
+    stepped
 }
 
 fn same_square(a: Player, b: Player) -> Bool = a.x == b.x && a.y == b.y
@@ -31,8 +32,13 @@ fn damage_taken(player: Player, everyone: List<Player, 4>) -> Int {
 
 fn resolve_hits(player: Player, everyone: List<Player, 4>) -> Player {
     let damage: Int = damage_taken(player, everyone);
-    let health: Int = if player.health > damage { player.health - damage } else { 0 };
-    Player { id: player.id, x: player.x, y: player.y, dx: player.dx, dy: player.dy, health: health }
+    let mut hit: Player = player;
+    if player.health > damage {
+        mut hit.health with player.health - damage;
+    } else {
+        mut hit.health with 0;
+    }
+    hit
 }
 
 fn tick(players: List<Player, 4>) -> List<Player, 4> {
@@ -80,14 +86,14 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 7, 36
-E0795: 7, 61
-E0795: 27, 51
-E0795: 39, 22
-E0795: 39, 23
-E0795: 39, 24
-E0795: 39, 24
-E0795: 39, 52
+E0795: 8, 28
+E0795: 9, 28
+E0795: 30, 29
+E0795: 45, 22
+E0795: 45, 23
+E0795: 45, 24
+E0795: 45, 24
+E0795: 45, 52
 
 # expected:
 // Players 0 and 1 start at (0, 0) and (4, 0) stepping toward each other along row 0, and player 2 at (2, 2) steps up the
@@ -102,7 +108,7 @@ E0795: 39, 52
 //   player 3: 83079 * 31 + 100 + 28 + 4 = 2575581
 // Every sum and product on a player's field or an unbounded sum warns: a Player holds Ints, any i64, so `x + dx`,
 // `y + dy`, `health - damage` and each step of the checksum may pass the i64. The checksum's five operations all start
-// in line 39, the outer one at its opening parenthesis, @22, and each inner one at its own first operand. The damage
+// in line 45, the outer one at its opening parenthesis, @22, and each inner one at its own first operand. The damage
 // count, `damage + 25`, adds at most 25 for each of the four players, and the loop proves it fits.
 //
 // A Player holds six Ints, 48 bytes, aligned to 8. A List<Player, 4> holds its 4 bits in 1 byte, then four slots of

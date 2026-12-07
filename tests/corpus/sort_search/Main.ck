@@ -4,5 +4,8 @@ mod Main
 fn main() -> Int {
     let xs: List<Int, 12> = [42, 7, 19, 3, 88, 61, 25, 7, 54, 13];
     let sorted: List<Int, 12> = Sorting::insertion_sort(xs);
-    Sorting::binary_search(sorted, 54)
+    match Sorting::binary_search(sorted, 54) {
+    | Some(slot) => slot
+    | None => -1
+    }
 }

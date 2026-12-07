@@ -5,11 +5,11 @@ stays does so for a **named reason that was reproduced**, recorded below so the
 next agent does not re-derive it. A stale API call is never such a reason — that
 is a bug in the app, and it gets fixed.
 
-**One app remains: `route`.** The actor `todo` is gone: `tests/corpus/todo`, a plain list of records, replaced it. Every reason below was reproduced at
-`cc21493f` (T16, 2026-08-12) and, where it is a fact about the compiler rather
-than about the app, it is pinned as a machine-checked cell in
-`tests/capability/`. **Read the cell, not this file** — the cells reconcile
-against the compiler on every `cargo test`, and this file does not.
+**One app remains: `route`.** The actor `todo` is gone: `tests/corpus/todo`, a plain list of
+records, replaced it. Every reason below was reproduced at `cc21493f` (T16, 2026-08-12)
+and, where it is a fact about the compiler rather than about the app, it is pinned as a
+machine-checked cell in `tests/capability/`. **Read the cell, not this file** — the cells
+reconcile against the compiler on every `cargo test`, and this file does not.
 
 ## What T16 did to this directory (2026-08-12)
 
