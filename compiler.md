@@ -857,19 +857,17 @@ Terms are in alphabetical order.
 
 Each item says what `CLAUDE.md` or the graph says, and what the code does.
 
-1. `CLAUDE.md` opens with two stale statements: that master holds the old Rust compiler, and that work lands on
-   `more-ir`. The C# compiler is on master.
-2. Monomorphization is not a MIR pass. The decision `ckc-mir-passes` lists monomorphization, closure conversion,
+1. Monomorphization is not a MIR pass. The decision `ckc-mir-passes` lists monomorphization, closure conversion,
    inlining and folding as separate MIR passes. In the code the checker's call graph decides the instances and
    `MirBuilder` builds one function for each as it translates. No separate pass runs.
-3. Inlining does not exist. No MIR pass inlines a call.
-4. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
+2. Inlining does not exist. No MIR pass inlines a call.
+3. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
    decides the dead-branch rule. The MIR builder reads it. `CLAUDE.md` says every optimisation is a MIR pass of its own.
-5. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
+4. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
    jumps, inside its one pass. `JumpThreading` runs in `tolir/`, as a step of the lowering to LIR.
-6. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
+5. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
    (E0795) and refuses narrowings (E0840), which stops the pipeline. A refusal after the checker sits in a MIR pass.
-7. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
+6. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
    `check-layers.sh` does not list in tomir's narrower `ALLOWED` set (`Foundation Hir Checker Mir`). The script's own
    comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is before
    `tomir/`.

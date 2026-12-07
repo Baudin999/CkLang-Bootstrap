@@ -1,8 +1,7 @@
 # CkLang-Bootstrap
 
-The bootstrap compiler `ckc` for CkLang, rewritten in C# on this branch. master
-holds the old Rust compiler and still cuts pins for `~/Projects/CkLang`, whose
-`CLAUDE.md` carries the Laws; they decide what CkLang is, and they govern here.
+The bootstrap compiler `ckc` for CkLang, written in C#. master holds it. The
+Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is, and they govern here.
 
 - Spec: tests/cktest (compiler tests), tests/corpus (canonical programs), tests/examples (little apps) and the stdlib
   tests/stdlib (what the compiler delivers, and where the new, correct stdlib grows). The compiler answers to them.
@@ -51,7 +50,7 @@ and none throws to the user. Every node carries an opaque source id, and the sin
 ## How we work
 
 - The open agent picks a task and sends a builder, `BUILDER.md`. A validator, `VALIDATOR.md`, reviews the work and
-  sends findings back until it is satisfied. Then it lands the work on `more-ir`. Landing is the one sign of success.
+  sends findings back until it is satisfied. Then it lands the work on master. Landing is the one sign of success.
 - `todo.md`, when there is one, is a suggestion: a path, not the end state. The next task is the one that makes the
   compiler most beautiful now, not the next line of the todo.
 - Every feature runs from source to emitter: one vertical, verified by cktests. No parser without an emitter, no layer

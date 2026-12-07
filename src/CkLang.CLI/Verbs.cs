@@ -212,7 +212,7 @@ public static class Verbs
 
     /// <summary>
     /// Prints what every name of the project's files resolved to, one line per name in source order, then every name the
-    /// resolver refused, the stdlib's included; it needs a parse alone. Over a refused stdlib no program is read, so it
+    /// resolver refused in the program; it needs a parse alone. Over a refused stdlib no program is read, so it
     /// prints nothing, and the verb's guard prints the stdlib's refusals.
     /// </summary>
     public static int? Symbols(Func<Project?> load, TextWriter output)

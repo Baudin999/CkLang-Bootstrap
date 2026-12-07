@@ -21,6 +21,9 @@ not a plan: do not start it until the user has decided.
   false warnings. 636effae
 - **11. Delete the unused parameter of `Invariants.Hold`**: `Hold` and its rules take the project alone; no rule read
   the stdlib.
+- **13. Small doc lies**: the doc of `Symbols` says its refusals are the program's, the doc of
+  `IrMachine.Source` says a raise stub has no source place, and `CLAUDE.md` says master holds the C# compiler and work
+  lands on master.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -129,16 +132,6 @@ per file. One file, one commit, until none is left. `navarone` shows the signals
 - [ ] Start with the largest: `checker/TypeChecker.cs` after phase 4, then `checker/CallGraph.cs`,
   `checker/MatchPatterns.cs`, `checker/TypeResolver.cs`, `checker/KnownValues.cs`.
 - [ ] `scripts/test.sh` green before each commit.
-
-## 13. Small doc lies
-
-- [ ] `src/CkLang.CLI/Verbs.cs:210`, the doc of `Symbols`, says it prints the refusals "the stdlib's included". The
-  next sentence says that over a refused stdlib it prints nothing. Say that the refusals it prints are the program's.
-- [ ] `src/CkLang.Compiler/ir/IrMachine.cs:16`, the doc on `Source`, does not say that a raise stub's lines have no
-  source place. Say it.
-- [ ] `CLAUDE.md` still says master holds the old Rust compiler and cuts pins (line 4), and that a validator lands work
-  on `more-ir` (line 54). Say what master holds now and that work lands on master.
-- [ ] `scripts/test.sh` green before committing.
 
 ## 15. The strings corpus entry
 

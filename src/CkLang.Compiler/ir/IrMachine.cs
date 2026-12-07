@@ -13,7 +13,7 @@ public abstract record IrMachine
     {
     }
 
-    /// <summary>The source of the instruction, terminator or block the line is selected from, or of its function for its frame's entry.</summary>
+    /// <summary>The source of the instruction, terminator or block the line is selected from, or of its function for its frame's entry. A raise stub's lines have no source place: the field is the default.</summary>
     public SourceId Source { get; init; }
 
     public abstract void Accept(IIrMachineVisitor visitor);
