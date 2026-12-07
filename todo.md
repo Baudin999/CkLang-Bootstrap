@@ -126,8 +126,8 @@ each pick the items apart.
 `hir/checked/Passing.cs` holds the cases `Lambda`, `Function` and `On`, and the rule `Word`. The cases stay in
 `hir/checked/`: the checker writes them (`checker/TypeChecker.cs` lines 1216, 1545 and 1552) and
 `checker/CallGraph.cs` reads them. Only `Passing.Word`, which says whether a parameter takes a word of its call,
-moves to `tomir/`, where its callers are: `tomir/CallTranslation.cs` lines 94 and 95, `tomir/FunctionTranslation.cs:121` and
-`tomir/RecursionTranslation.cs:184`.
+moves to `tomir/`, where its callers are: `tomir/CallTranslation.cs` lines 94 and 95,
+`tomir/FunctionTranslation.cs:121` and `tomir/RecursionTranslation.cs:184`.
 
 - [ ] Move `Word` to `tomir/`. Done when no `Passing.Word` is left in `hir/`.
 - [ ] `scripts/test.sh` green before committing.
@@ -175,7 +175,8 @@ per file. One file, one commit, until none is left. `navarone` shows the signals
 `tests/cktest/operator_division_runs.cktest` pins three warnings under `# warnings`: `E0795: 11, 22`, `E0795: 11, 44`
 and `E0795: 13, 4`. The program divides and takes the remainder of known operands, so the language rules give each a
 known result and the warnings are false. The proofs lose them in `proofs/Interval.cs` lines 140 to 147:
-`SignedRemainder` and `UnsignedRemainder` (and the unsigned divide beside them) answer `Of(at)`, the whole range of the type.
+`SignedRemainder` and `UnsignedRemainder` (and the unsigned divide beside them) answer `Of(at)`, the whole range of the
+type.
 
 - [ ] Give `SignedRemainder` and `UnsignedRemainder` an interval of known operands in `proofs/Interval.cs`, the signed
   one with the sign of the dividend. Derive the expected results from the rules, not from a run.
@@ -202,8 +203,9 @@ Open questions. None is a plan yet.
 `checker/TypeChecker.cs:326` (`VisitAppend`) reads `++` as an append in place, the one place the stdlib's `Concat` is
 read. Routing it through the trait is not settled: `tests/stdlib/Operators.ck` lines 89 to 91 give `++` a summed bound
 (`String<2> ++ String<3> -> String<5>`), `tests/stdlib/Prelude.ck`
-lines 590 to 600 say the `Concat` impl waits on OQ#25, and an append in place keeps the capacity of its list. The question: does `++` stay an append in place, or become a
-`Concat` call with a summed bound, and what does that cost the in-place append?
+lines 590 to 600 say the `Concat` impl waits on OQ#25, and an append in place keeps the capacity of its list. The
+question: does `++` stay an append in place, or become a `Concat` call with a summed bound, and what does that cost
+the in-place append?
 
 ### 17. Monomorphization as a MIR pass
 
