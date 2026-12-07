@@ -90,10 +90,11 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// <summary>
     /// The memory `ckc memory` prints and draws: every record, data type, local and function frame, or the record, data
     /// type, local or function named <paramref name="subject"/>, and the stack the run that starts at
-    /// <paramref name="root"/> builds. Null when the lowering into LIR refuses the program, its refusal reported into
-    /// the sink.
+    /// <paramref name="root"/> builds, the frames and the stack those of <paramref name="lowering"/>, which
+    /// <see cref="Compilation.Lower"/> answered for this project. Null when a type it names lies past the reach, its
+    /// refusal reported into the sink.
     /// </summary>
-    public MemoryMap? Memory(HirFn root, string? subject) => LayoutReport.Map(this, root, subject);
+    public MemoryMap? Memory(Lowering lowering, HirFn root, string? subject) => LayoutReport.Map(this, lowering, root, subject);
 
     /// <summary>
     /// The label of the instance of `main` the run that starts at <paramref name="root"/> calls: a test's calls `main`

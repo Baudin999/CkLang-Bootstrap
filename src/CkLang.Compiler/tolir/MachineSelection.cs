@@ -18,7 +18,7 @@ public static class MachineSelection
     /// <paramref name="inFloatRegisters"/>, as the code selected from <paramref name="blocks"/>, the first being the
     /// entry; and the read-only data that code reads.
     /// </summary>
-    public static (IrFunction Function, IReadOnlyList<IrStatic> Data) Of(string symbol, string label, IrFrame frame, IReadOnlyList<IrSlot> inRegisters,
+    public static (IrFunction Function, IReadOnlyList<IrStatic> Data) Of(string symbol, string name, string label, IrFrame frame, IReadOnlyList<IrSlot> inRegisters,
         IReadOnlyList<IrSlot> inFloatRegisters, IReadOnlyList<IrBlock> blocks, SourceId source)
     {
         var code = new MachineCode(source);
@@ -48,7 +48,7 @@ public static class MachineSelection
             block.Terminator.Accept(new TerminatorSelection(code, operands, data, entry, next));
         }
 
-        return (new IrFunction(symbol, label, frame, code.Lines, entry.Returns, source), data.Objects);
+        return (new IrFunction(symbol, name, label, frame, code.Lines, entry.Returns, source), data.Objects);
     }
 
     /// <summary>

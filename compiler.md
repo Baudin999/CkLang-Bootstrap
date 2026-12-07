@@ -221,8 +221,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 
 - Responsibility: be the one owner of sizes, alignments, offsets and strides, of types and of function frames.
 - Takes in: a `TypeTable` and the target's reach (`IrTarget.Reach`); for a frame, the layout of each `IrSlot`, the
-  homes, the passed slots and the registers the lowering into LIR allocated. Hands on: `TypeLayout`, `FieldLayout`,
-  `RecordLayout`, `DataLayout`, `BoundedLayout`, and the `IrFrame` of a function.
+  named locals, the passed slots and the registers the lowering into LIR allocated. Hands on: `TypeLayout`,
+  `FieldLayout`, `RecordLayout`, `DataLayout`, `BoundedLayout`, and the `IrFrame` of a function.
 - Decides: every field takes its natural alignment and keeps source order. A record's size rounds up to its most-aligned
   field. A data or union value stores its tag first, in the narrowest unsigned integer that counts its cases, then its
   case. A bounded list stores one occupancy bit per slot first, then its elements inline. A type past the reach has no
@@ -233,6 +233,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   `tolir/FunctionLowering.cs` and `tolir/RootEntry.cs` ask `Layouts.Frame` then, and only `layout/` builds an
   `IrFrame`. The checker and the MIR builder place nothing in bytes. `ckc memory` (`driver/LayoutReport.cs`) reports
   the frames and the stack of the LIR that `Compilation.Lower` hands the binary, after every MIR pass and the proofs.
+  It reads only that LIR and its type table: each frame carries every local the source names, in a register or in
+  memory.
 - Folder: `layout/`.
 
 ### 2.8 MIR builder, with monomorphization
@@ -326,7 +328,7 @@ flowchart TD
     F0["MirFunction"] --> F1["lower each block:<br/>statements, then the terminator's operands,<br/>then the terminator"]
     F1 --> F2["register allocation<br/>the most-named scalar slots take registers"]
     F2 --> F3["frame layout<br/>slots left in memory get offsets"]
-    F3 --> F4["IrFrame: bytes, offsets, passed,<br/>registers, homes"]
+    F3 --> F4["IrFrame: bytes, offsets, passed,<br/>registers, locals"]
     F4 --> F5["jump threading"]
     F5 --> F6["MachineSelection:<br/>frame entry and exit, instructions,<br/>read-only data"]
     F6 --> F7["IrFunction: code as IrMachine lines"]
@@ -346,9 +348,10 @@ flowchart TD
 #### Frame layout
 
 - Responsibility: give every slot that lives in memory its own offset.
-- Takes in: every slot with its `TypeLayout`, the homes of the slots the source names, the passed slots, the
+- Takes in: every slot with its `TypeLayout`, the locals the source names (`IrLocal`), the passed slots, the
   registers, and the outgoing area's size. Hands on: the `IrFrame` (`Bytes`, `Alignment`, `Outgoing`, `Offsets`,
-  `Passed`, `Registers`, `Homes`), which `layout/` builds (`Layouts.Frame`).
+  `Passed`, `Registers`, `Locals`), which `layout/` builds (`Layouts.Frame`). Its `Homes` are the locals that live in
+  memory, which the frame table prints.
 - Decides: the outgoing area sits at the frame's base, where the function writes the words its calls pass on the stack.
   Every slot it stores follows, each at its own offset, no two sharing one. A passed slot lies in its caller's frame and
   a register slot lives in a register, so each has no offset.
@@ -599,8 +602,8 @@ stack     119 B   entry 16, fn main 16, fn use<twice> 16, fn twice<give> 24, fn 
 
 The first lines are type layouts, which `layout/` answers. A data type holds its tag first, then its case. The `fn`
 lines are the frames of the LIR the binary is emitted from. Every local of this program lives in a register, so every
-frame holds no byte. The `stack` line is the stack account: the deepest chain of calls. Each function's number is its saved registers
-and return address, 8 bytes each. The crt's 23 is what a call into it takes.
+frame holds no byte. The `stack` line is the stack account: the deepest chain of calls. Each function's number is its
+saved registers and return address, 8 bytes each. The crt's 23 is what a call into it takes.
 
 `ckc binary ex` builds the program and reads `ck_stack_bytes` back from the binary's symbol table:
 

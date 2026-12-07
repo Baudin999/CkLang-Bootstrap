@@ -16,10 +16,7 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public static class LirBuilder
 {
-    /// <summary>
-    /// The LIR of <paramref name="program"/>, function i of it lowered from function i of the MIR, each node it lowers
-    /// marked in <paramref name="sink"/> as the one worked on.
-    /// </summary>
+    /// <summary>The LIR of <paramref name="program"/>, each node it lowers marked in <paramref name="sink"/> as the one worked on.</summary>
     public static IrProgram Lower(MirProgram program, ErrorSink sink)
     {
         var layouts = new Layouts(program.Types, IrTarget.Reach, sink);
@@ -62,17 +59,17 @@ public static class LirBuilder
         var registers = RegisterAllocation.Of(parameters, blocks, slot => lowering.Float(slot) is not null);
         var frame = lowering.Frame(registers);
         var passing = lowering.Parameters;
-        return Function(symbol, function.Name.Label, frame, passing.InRegisters, passing.InFloatRegisters, blocks, function.Source);
+        return Function(symbol, function.Name.Name, function.Name.Label, frame, passing.InRegisters, passing.InFloatRegisters, blocks, function.Source);
     }
 
     /// <summary>
     /// The function of <paramref name="symbol"/>, its <paramref name="blocks"/> threaded and its code selected from
     /// them, once its slots live as <paramref name="frame"/> says; and the read-only data its code reads.
     /// </summary>
-    public static (IrFunction Function, IReadOnlyList<IrStatic> Data) Function(string symbol, string label, IrFrame frame, IReadOnlyList<IrSlot> inRegisters,
+    public static (IrFunction Function, IReadOnlyList<IrStatic> Data) Function(string symbol, string name, string label, IrFrame frame, IReadOnlyList<IrSlot> inRegisters,
         IReadOnlyList<IrSlot> inFloatRegisters, IReadOnlyList<IrBlock> blocks, SourceId source)
     {
         var threaded = JumpThreading.Of(blocks);
-        return MachineSelection.Of(symbol, label, frame, inRegisters, inFloatRegisters, threaded, source);
+        return MachineSelection.Of(symbol, name, label, frame, inRegisters, inFloatRegisters, threaded, source);
     }
 }

@@ -27,7 +27,7 @@ public static class Compilation
 
     /// <summary>
     /// The LIR of <paramref name="project"/> from every root, lowered from its MIR once every pass and the proofs have
-    /// run, with that MIR and the types it names: the one lowering a binary is emitted from and `ckc memory` reports.
+    /// run, with the table of the types it names: the one lowering a binary is emitted from and `ckc memory` reports.
     /// </summary>
     public static Lowering? Lower(CheckedProject project)
     {
@@ -43,7 +43,7 @@ public static class Compilation
             return null;
         }
 
-        return new Lowering(types, proven.Program, lir);
+        return new Lowering(types, lir);
     }
 
     private static IrProgram Lowered(Proven proven, ErrorSink sink)
@@ -95,7 +95,8 @@ public static class Compilation
     /// </summary>
     public static IReadOnlyList<string>? Flow(CheckedProject project)
     {
-        if (Prove(project, new TypeTableBuilder(project.Program.Records)) is not { } proven)
+        var table = new TypeTableBuilder(project.Program.Records);
+        if (Prove(project, table) is not { } proven)
         {
             return null;
         }

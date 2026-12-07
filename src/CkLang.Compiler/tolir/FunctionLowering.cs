@@ -71,32 +71,29 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     {
         var above = IrFrame.Above(registers) + Parameters.StackBytes;
         var name = _function.Name.Label;
-        var (frame, bytes) = Layouts.Frame(_slots, Homes(registers), Passed, registers, _outgoing, IrTarget.Reach - above);
+        var (frame, bytes) = Layouts.Frame(_slots, Locals(), Passed, registers, _outgoing, IrTarget.Reach - above);
         return frame ?? throw _sink.Refuse(_function.Source, string.Create(CultureInfo.InvariantCulture,
                     $"the frame of `{name}` takes {bytes} bytes, and with the {above} above it, its return address, the registers it saves and the words passed to it, `{name}` reaches {bytes + above}, past the {IrTarget.Reach} bytes an address of the target reaches"),
                 FrameHelp, ErrorCodes.PastTheReach);
     }
 
-    /// <summary>
-    /// Each local the source names that lives in memory, in the frame or at its home in the incoming area, and not in
-    /// one of <paramref name="registers"/>, with the bytes its layout takes.
-    /// </summary>
-    private IReadOnlyList<IrHome> Homes(IReadOnlyDictionary<IrSlot, IrRegister> registers)
+    /// <summary>Each local the source names, in the order of its slot, with the bytes its layout takes.</summary>
+    private IReadOnlyList<IrLocal> Locals()
     {
-        var homes = new List<IrHome>();
+        var locals = new List<IrLocal>();
         for (var index = 0; index < _function.Locals.Count; index++)
         {
             var local = _function.Locals[index];
-            var slot = new IrSlot(index);
-            if (local.Name is null || registers.ContainsKey(slot))
+            if (local.Name is not { } name)
             {
                 continue;
             }
 
-            homes.Add(new IrHome(slot, local.Source, local.Written, _slots[index].Size));
+            var label = _function.Name.Slot(name);
+            locals.Add(new IrLocal(new IrSlot(index), local.Source, label, local.Written, local.Type, _slots[index].Size));
         }
 
-        return homes;
+        return locals;
     }
 
     /// <summary>Where the values of a call of <paramref name="arguments"/> travel; the outgoing area holds those it passes on the stack.</summary>

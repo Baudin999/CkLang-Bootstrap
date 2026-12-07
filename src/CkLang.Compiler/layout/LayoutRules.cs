@@ -98,15 +98,15 @@ public static class LayoutRules
     /// registers: the outgoing area of <paramref name="outgoing"/> bytes at its base, which holds words, then every slot
     /// that lives in memory, each at its own alignment. A slot of <paramref name="passed"/> lies in its caller's frame
     /// and a slot of <paramref name="registers"/> lives there, so neither takes a place. First come the slots the source
-    /// names, <paramref name="homes"/>, in the order of their slots, then every other slot, a temporary, in the order of
+    /// names, <paramref name="locals"/>, in the order of their slots, then every other slot, a temporary, in the order of
     /// its slot, so the temporaries lie together after the names. The frame's alignment is its most-aligned part's, and
     /// its size is rounded up to it. Null when the frame takes more than <paramref name="reach"/> bytes. The bytes it
     /// takes come with it.
     /// </summary>
-    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrHome> homes, IReadOnlyDictionary<IrSlot, int> passed,
+    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrLocal> locals, IReadOnlyDictionary<IrSlot, int> passed,
         IReadOnlyDictionary<IrSlot, IrRegister> registers, int outgoing, int reach)
     {
-        var named = homes.Select(home => home.Slot).ToHashSet();
+        var named = locals.Select(local => local.Slot).ToHashSet();
         var inMemory = Enumerable.Range(0, slots.Count).Select(index => new IrSlot(index))
             .Where(slot => !passed.ContainsKey(slot) && !registers.ContainsKey(slot)).ToList();
         long end = outgoing;
@@ -133,7 +133,7 @@ public static class LayoutRules
         }
 
         IReadOnlyList<int?> offsets = [.. placed.Select(offset => (int?)offset)];
-        return (new IrFrame((int)bytes, alignment, outgoing, offsets, passed, registers, homes), bytes);
+        return (new IrFrame((int)bytes, alignment, outgoing, offsets, passed, registers, locals), bytes);
     }
 
     /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>

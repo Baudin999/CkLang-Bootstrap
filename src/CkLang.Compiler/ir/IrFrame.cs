@@ -7,14 +7,17 @@ namespace CkLang.Compiler.Ir;
 /// its bytes; its alignment, its most-aligned part's; the bytes of the outgoing area at its base, where its calls pass
 /// words on the stack; the offset from the frame's base of slot i, <c>Offsets[i]</c>, for a slot that lives in the
 /// frame; the offset in the incoming area of each parameter its caller passes on the stack, <see cref="Passed"/>, whose
-/// offset in the frame is null; the register each slot that lives in one takes; and <see cref="Homes"/>, each local the
-/// source names that lives in memory, in the order of its slot. A slot in a register lives there for the whole
+/// offset in the frame is null; the register each slot that lives in one takes; and <see cref="Locals"/>, each local the
+/// source names, in a register or in memory, in the order of its slot. A slot in a register lives there for the whole
 /// function, so it takes no byte of the frame and its offset is null; a passed parameter in a register arrives at its
 /// home in the incoming area all the same.
 /// </summary>
 public sealed record IrFrame(int Bytes, int Alignment, int Outgoing, IReadOnlyList<int?> Offsets, IReadOnlyDictionary<IrSlot, int> Passed,
-    IReadOnlyDictionary<IrSlot, IrRegister> Registers, IReadOnlyList<IrHome> Homes)
+    IReadOnlyDictionary<IrSlot, IrRegister> Registers, IReadOnlyList<IrLocal> Locals)
 {
+    /// <summary>Each local the source names that lives in memory, in the frame or at its home in the incoming area, in the order of its slot.</summary>
+    public IReadOnlyList<IrLocal> Homes => [.. Locals.Where(local => !Registers.ContainsKey(local.Slot))];
+
     /// <summary>Each register a slot lives in, in the order of <see cref="IrRegister"/>: the function saves them on entry.</summary>
     public IReadOnlyList<IrRegister> Saved => SavedOf(Registers);
 

@@ -4,7 +4,6 @@ using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Mir;
 using CkLang.Compiler.ToMir;
 using System.Globalization;
 
@@ -58,27 +57,20 @@ public sealed class LayoutReport
     /// Every record, a data type's variants among them, every data type, every local and every function frame, or only
     /// the types, locals and functions named <paramref name="subject"/> when one is given, of <paramref name="project"/>,
     /// and the stack the run that starts at <paramref name="root"/>, one of its roots, builds. The frames and the stack
-    /// are those of the one lowering of <see cref="Compilation.Lower"/>, the LIR the binary is emitted from, each frame
-    /// labelled by the MIR function it is lowered from. The map is null when the pipeline refuses the program, or a type
-    /// it names lies past the reach, the refusal reported into the project's sink. The lowering comes first: it reaches
-    /// the instances of generic data the records list.
+    /// are those of <paramref name="lowering"/>, the LIR the binary is emitted from, and every type takes its id in the
+    /// table of its types. The map is null when a type it names lies past the reach, the refusal reported into the
+    /// project's sink.
     /// </summary>
-    public static MemoryMap? Map(CheckedProject project, HirFn root, string? subject)
+    public static MemoryMap? Map(CheckedProject project, Lowering lowering, HirFn root, string? subject)
     {
-        if (Compilation.Lower(project) is not { } lowering)
-        {
-            return null;
-        }
-
         var index = project.Roots.ToList().IndexOf(root);
         return Boundary.Run(project.Sink, () => Report(project.Program, project.Main, lowering, index, subject, project.Sink));
     }
 
     private static MemoryMap Report(CheckedProgram program, HirFn main, Lowering lowering, int root, string? subject, ErrorSink sink)
     {
-        var (ids, mir, lir) = lowering;
-        var frames = mir.Functions.Select((function, index) => (Function: function, lir.Functions[index].Frame))
-            .Where(each => subject is null || each.Function.Name.Name == subject).ToList();
+        var (ids, lir) = lowering;
+        var functions = lir.Functions.Where(function => subject is null || function.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject)
             .Select(record => (record.Type.Name, (CkType)record.Type, record.Declaration.Span.Id));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type, union.Declaration.Id));
@@ -100,20 +92,20 @@ public sealed class LayoutReport
             report.Held(type);
         }
 
-        entries.AddRange(frames.Select(each => report.Frame(each.Function, each.Frame)));
-        return new MemoryMap(entries, report._held, Stack(mir, lir, lir.Roots[root]));
+        entries.AddRange(functions.Select(report.Frame));
+        return new MemoryMap(entries, report._held, Stack(lir, lir.Roots[root]));
     }
 
     /// <summary>
     /// The stack the lowering into LIR counted for the run of <paramref name="lir"/> that starts at <paramref
-    /// name="root"/>, which that run reserves, each function labelled as <paramref name="mir"/> names it: what the
-    /// root's entry takes, the bytes each frame takes and the frames of it the deepest chain holds at once.
+    /// name="root"/>, which that run reserves: what the root's entry takes, the bytes each frame takes and the frames of
+    /// it the deepest chain holds at once.
     /// </summary>
-    private static MemoryStack Stack(MirProgram mir, IrProgram lir, IrRoot root)
+    private static MemoryStack Stack(IrProgram lir, IrRoot root)
     {
         var stack = root.Stack;
-        IReadOnlyList<MemoryFunction> functions = [.. mir.Functions.Select((function, index) =>
-            new MemoryFunction(Label(function), lir.Functions[index].Frame.StackBytes, stack.Frames[index]))];
+        IReadOnlyList<MemoryFunction> functions = [.. lir.Functions.Select((function, index) =>
+            new MemoryFunction(Label(function), function.Frame.StackBytes, stack.Frames[index]))];
         return new MemoryStack(functions, stack.Deepest, root.Entry.Frame.StackBytes, IrTarget.CrtBytes, stack.Bytes);
     }
 
@@ -121,47 +113,46 @@ public sealed class LayoutReport
     /// The label of a function, its name's: `fn first`, `fn keep&lt;Point&gt;`, `fn count&lt;isOdd&gt;`,
     /// `fn Area&lt;Rect&gt;::area`, `fn main.lambda1`.
     /// </summary>
-    private static string Label(MirFunction function) => $"{FunctionLabel}{function.Name.Label}";
+    private static string Label(IrFunction function) => $"{FunctionLabel}{function.Label}";
 
     /// <summary>
-    /// The frame of an instance of <paramref name="function"/>, <paramref name="frame"/>, as the layout layer laid it out
-    /// once the lowering into LIR allocated its registers: its outgoing area, where its calls pass the words past the
-    /// registers, at its base; each named slot as `function_name`, where it lives: at its offset in the frame, as
-    /// `function_name Int @8`, or in a register, which takes no byte of the frame, as `function_name Int in register`, a
-    /// register the allocator chose and the line does not name; then the temporaries that live in the frame, the MIR
-    /// builder's and the lowering's, which lie together after the names, as one span; then
-    /// each parameter its caller passes on the stack, which lies in the caller's outgoing area, at its offset in the
-    /// incoming area, as `function_name Int incoming @0`, or `incoming @0` for one the source does not name, followed by
-    /// `in register` for one that lives in a register once it arrives.
+    /// The frame of <paramref name="function"/>, as the layout layer laid it out once the lowering into LIR allocated its
+    /// registers: its outgoing area, where its calls pass the words past the registers, at its base; each local the
+    /// source names, as `function_name`, where it lives: at its offset in the frame, as `function_name Int @8`, or in a
+    /// register, which takes no byte of the frame, as `function_name Int in register`, a register the allocator chose
+    /// and the line does not name; then the temporaries that live in the frame, the MIR builder's and the lowering's,
+    /// which lie together after the names, as one span; then each parameter its caller passes on the stack, which lies
+    /// in the caller's outgoing area, at its offset in the incoming area, as `function_name Int incoming @0`, or
+    /// `incoming @0` for one the source does not name, followed by `in register` for one that lives in a register once
+    /// it arrives.
     /// </summary>
-    private MemoryEntry Frame(MirFunction function, IrFrame frame)
+    private MemoryEntry Frame(IrFunction function)
     {
+        var frame = function.Frame;
         IEnumerable<MemoryPart> outgoing = frame.Outgoing == 0
             ? []
             : [new($"{Outgoing} @0 ({Number(frame.Outgoing)})", new(MemorySlotKind.Outgoing, Outgoing, string.Empty, 0, frame.Outgoing, [], null))];
-        var homes = frame.Homes.ToDictionary(home => home.Slot, home => home.Bytes);
         var named = new List<MemoryPart>();
-        for (var index = 0; index < function.Locals.Count; index++)
+        foreach (var local in frame.Locals)
         {
-            var local = function.Locals[index];
-            if (local.Name is not { } given || frame.Passed.ContainsKey(new IrSlot(index)))
+            if (frame.Passed.ContainsKey(local.Slot))
             {
                 continue;
             }
 
-            var slot = function.Name.Slot(given);
-            if (frame.Offsets[index] is { } offset)
+            if (frame.Offsets[local.Slot.Index] is { } offset)
             {
                 TypeId? holds = _held.ContainsKey(local.Type) ? local.Type : null;
-                named.Add(SlotPart(MemorySlotKind.Field, slot, local.Written, offset, local.Type, homes[new IrSlot(index)], holds));
+                named.Add(SlotPart(MemorySlotKind.Field, local.Label, local.Written, offset, local.Type, local.Bytes, holds));
             }
             else
             {
-                named.Add(new MemoryPart($"{slot} {local.Written} {InRegister}", null));
+                named.Add(new MemoryPart($"{local.Label} {local.Written} {InRegister}", null));
             }
         }
 
-        var temporaries = frame.Offsets.Where((_, index) => index >= function.Locals.Count || function.Locals[index].Name is null).OfType<int>().ToList();
+        var locals = frame.Locals.ToDictionary(local => local.Slot);
+        var temporaries = frame.Offsets.Where((_, index) => !locals.ContainsKey(new IrSlot(index))).OfType<int>().ToList();
         IEnumerable<MemoryPart> span = temporaries.Count == 0
             ? []
             : [new($"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Bytes - temporaries.Min())})",
@@ -169,8 +160,8 @@ public sealed class LayoutReport
         var incoming = frame.Passed.OrderBy(passed => passed.Value).Select(passed =>
         {
             var arrives = $"{Incoming} @{Number(passed.Value)}{(frame.Registers.ContainsKey(passed.Key) ? $" {InRegister}" : string.Empty)}";
-            return new MemoryPart(function.Locals[passed.Key.Index] is { Name: { } local } declared
-                ? $"{function.Name.Slot(local)} {declared.Written} {arrives}"
+            return new MemoryPart(locals.TryGetValue(passed.Key, out var declared)
+                ? $"{declared.Label} {declared.Written} {arrives}"
                 : arrives, null);
         });
         var label = Label(function);

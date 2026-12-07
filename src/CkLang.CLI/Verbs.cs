@@ -115,10 +115,15 @@ public static class Verbs
             return null;
         }
 
+        if (Compilation.Lower(project) is not { } lowering)
+        {
+            return null;
+        }
+
         IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
         foreach (var subject in wanted)
         {
-            if (project.Memory(root, subject) is not { } map)
+            if (project.Memory(lowering, root, subject) is not { } map)
             {
                 return null;
             }

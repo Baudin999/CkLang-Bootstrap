@@ -47,6 +47,6 @@ public static class RootEntry
             throw new InvalidOperationException("compiler bug: the frame of an entry, at most one word, lies past the reach of the target");
         }
 
-        return LirBuilder.Function(IrTarget.EntrySymbol, IrTarget.EntrySymbol, frame, [], [], blocks, root.Source);
+        return LirBuilder.Function(IrTarget.EntrySymbol, IrTarget.EntrySymbol, IrTarget.EntrySymbol, frame, [], [], blocks, root.Source);
     }
 }
