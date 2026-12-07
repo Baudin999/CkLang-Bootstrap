@@ -219,7 +219,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// </summary>
     private CheckedRecord Record(HirVariantPattern pattern, CheckedRecord record, CkType type)
     {
-        var named = pattern.Path is [var only] ? resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true) : null;
+        var named = HirPathSegment.TypeIn(pattern.Path) is { } only ? resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true) : null;
         return named == record.Type ? record : throw Refuse.At(state.Sink, pattern.Path[0].Span,
             $"this pattern names `{Refuse.Text(pattern.Path[0].Span)}`, but the value it matches is `{type}`, a record",
             $"Name the record, as in `{record.Name} {{ {record.Fields[0].Name} }}`.", ErrorCodes.Mismatch);
@@ -233,7 +233,6 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// whole value of an open type, or inside another pattern `s: Shape`, which binds the whole value there. Any other
     /// type is refused, and so is a binding named like a variant, since nothing shadows.
     /// </summary>
-    // navarone: 0000202
     private (Space?, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Typed(HirBindingPattern binding, CkType type, bool top)
     {
         var written = binding.Type!;
@@ -401,7 +400,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             HirBindingPattern { Type: { } type } => (type is HirNamedType each ? resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true)
                 : resolver.ResolveStored(type), type.Span),
             HirCasePattern bare when Single(bare, union) => (resolver.Case(bare.Symbol.Value, null, bare.Span, stored: true), bare.Span),
-            HirVariantPattern { Path: [var only] } => (resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true), only.Span),
+            HirVariantPattern variant when HirPathSegment.TypeIn(variant.Path) is { } only =>
+                (resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true), only.Span),
             _ => throw Refuse.At(state.Sink, pattern.Span, $"this pattern is on `{union}`, a union, and names a side by its type",
                 $"Name one side, as in `| {union.Sides[0]} =>`.", ErrorCodes.Mismatch),
         };

@@ -9,17 +9,27 @@ mod Todo
 
 record Task { id: Int }
 
+fn make(id: Int) -> Task = Task { id: id }
+
 # page: /Main.ck
 mod Main
 
-fn f(a: List<Todo::Task, 8>) -> List<Todo::Task, 8> = a::<List<Todo::Task, 8>>
+fn same(a: List<Todo::Task, 8>) -> List<Todo::Task, 8> = a::<List<Todo::Task, 8>>
 
-fn g(a: List<Task, 8>) -> List<Task, 8> = a::<List<Task, 8>>
+fn main() -> Int {
+   let tasks: List<Todo::Task, 8> = [Todo::make(40), Todo::make(2)];
+   let mut sum: Int = 0;
+   for t in same(tasks) {
+      mut sum with sum + t.id;
+   }
+   sum
+}
 
-fn main() -> Int = 0
+# warnings
+E0795: 9, 20
 
 # expected:
-// `Todo::Task` inside the arguments of a coercion's target is a path, not a second `::<`, and the `>>` closes both lists.
-// It coerces to the same list the bare `Task` does.
+// `Todo::Task` inside the arguments of a coercion's target is a path, not a second `::<`, and the `>>` closes both
+// lists. The coercion hands back the list it was given, so the two ids it holds, 40 and 2, still sum to 42.
 check clean
-returns: 0
+returns: 42

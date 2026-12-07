@@ -53,8 +53,46 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any() ? null : _modules.Module(owner.Name.Text);
 
     /// <summary>The variant a pattern names through its data type, `Shape::Circle { r }`.</summary>
-    public Symbol Pattern(IReadOnlyList<HirPathSegment> path, HirSpan pattern, Scope scope) =>
-        Variant(path, pattern, scope, owner => Undeclared(owner));
+    public Symbol Pattern(IReadOnlyList<HirPathSegment> path, HirSpan pattern, Scope scope)
+    {
+        if (ThroughModule(path) is { } module)
+        {
+            return ModuleCase(path, module, scope);
+        }
+
+        return Variant(path, pattern, scope, owner => Undeclared(owner));
+    }
+
+    /// <summary>
+    /// The module a path of two names, `Todo::Task`, goes through to a type: its first name is a module of this side
+    /// and no data type; a data type of that name keeps its variants, as `Color::Red`. Null for any other path.
+    /// </summary>
+    private ModuleSymbol? ThroughModule(IReadOnlyList<HirPathSegment> path)
+    {
+        if (path is not [{ Arguments: null } owner, { Arguments: null }])
+        {
+            return null;
+        }
+
+        if (Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any())
+        {
+            return null;
+        }
+
+        return _modules.Module(owner.Name.Text);
+    }
+
+    /// <summary>The case `Todo::Task` names in a pattern or after `is`: the type the module declares, open as a bare type is.</summary>
+    private Symbol ModuleCase(IReadOnlyList<HirPathSegment> path, ModuleSymbol module, Scope scope)
+    {
+        Write(path[0], module, scope);
+        var member = path[1];
+        var type = types.Of(module.Name, member.Name.Text, generic: false);
+        return Write(path[1], type is null ? NoTypeIn(module, member) : new OpenCaseSymbol([type]), scope);
+    }
+
+    private UnresolvedSymbol NoTypeIn(ModuleSymbol module, HirPathSegment member) => state.Refusals.Refuse(member.Span, member.Name,
+        $"the module `{module.Name}` declares no type `{member.Name.Text}`", "Name a type the module declares.", ErrorCodes.UnknownType);
 
     /// <summary>
     /// The record or the variant a literal builds: a record, which may write its type arguments, or a variant named bare,
@@ -62,6 +100,13 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     /// </summary>
     public Symbol Record(HirRecord record, Scope scope)
     {
+        if (ThroughModule(record.Name) is { } module)
+        {
+            Write(record.Name[0], module, scope);
+            var declared = _modules.Types(module.Name, record.Name[1].Name.Text).OfType<RecordSymbol>().FirstOrDefault();
+            return Write(record.Name[1], (Symbol?)declared ?? NoTypeIn(module, record.Name[1]), scope);
+        }
+
         if (record.Name is not [var bare])
         {
             return Variant(record.Name, record.Span, scope, Undeclared);

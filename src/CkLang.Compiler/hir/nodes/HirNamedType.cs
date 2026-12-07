@@ -7,7 +7,6 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// `Int` or `List&lt;Person, 12&gt;`: a type by its name, with the arguments it carries; `Todo::Task` names it through
 /// the module that declares it.
 /// </summary>
-// navarone: 0000125
 public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirTypeArgument>? arguments, Token? module = null) : HirType(span)
 {
     /// <summary>The module its name is written through, or null when it stands alone.</summary>

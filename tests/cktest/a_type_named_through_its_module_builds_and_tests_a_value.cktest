@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_named_through_its_module_builds_and_tests_a_value";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+record Task { id: Int }
+
+record Note { id: Int }
+
+# page: /Main.ck
+mod Main
+
+fn id_of(x: Todo::Task or Todo::Note) -> Int = match x {
+   | Todo::Task { id } => id
+   | Todo::Note { id } => id
+}
+
+fn is_task(x: Todo::Task or Todo::Note) -> Bool = x is Todo::Task
+
+fn main() -> Int {
+   let task: Todo::Task = Todo::Task { id: 42 };
+   if is_task(task) { id_of(task) } else { 0 }
+}
+
+# expected:
+// A record literal, a pattern and a test with `is` name a type through its module, `Todo::Task`, and mean the type
+// the bare `Task` means. The literal builds a task of id 42, `is` finds it a task, and the pattern reads its id.
+check clean
+returns: 42

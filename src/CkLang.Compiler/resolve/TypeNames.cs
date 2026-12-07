@@ -23,13 +23,24 @@ public sealed class TypeNames(ResolverState state, HirSide side)
 
     /// <summary>A type a guard names, `i32` or `Area` in `where T is i32 or Area`: a type or a trait.</summary>
     public void Guard(HirType type, Scope scope) => Named(type, scope, named =>
-        (Symbol?)(named.Module is null ? _state.Declarations.Trait(named.Name.Text) : null) ?? Of(named, scope) ?? _state.Refusals.Refuse(named.Span,
+        (Symbol?)BareTrait(named) ?? Of(named, scope) ?? _state.Refusals.Refuse(named.Span,
             $"`{named.Name.Text}` is no trait and no type", "Guard with a trait the program or the stdlib declares, or with floor types.",
             ErrorCodes.UnknownType));
 
     /// <summary>A trait, refused by <paramref name="unknown"/> when its name is no trait.</summary>
     public void Trait(HirType type, Scope scope, Func<HirNamedType, UnresolvedSymbol> unknown) =>
-        Named(type, scope, named => (Symbol?)(named.Module is null ? _state.Declarations.Trait(named.Name.Text) : null) ?? unknown(named));
+        Named(type, scope, named => (Symbol?)BareTrait(named) ?? unknown(named));
+
+    /// <summary>The trait a name written bare names; a name written through a module names none, since a module declares no trait.</summary>
+    private TraitSymbol? BareTrait(HirNamedType named)
+    {
+        if (named.Module is not null)
+        {
+            return null;
+        }
+
+        return _state.Declarations.Trait(named.Name.Text);
+    }
 
     /// <summary>Each type among <paramref name="arguments"/>, where a value's type stands; a size names nothing.</summary>
     public void Arguments(IReadOnlyList<HirTypeArgument>? arguments, Scope scope)
@@ -44,9 +55,19 @@ public sealed class TypeNames(ResolverState state, HirSide side)
     /// The type <paramref name="named"/> names where a value's type stands, or null: a type parameter when it writes no
     /// type arguments, else the stdlib's or the program's type of its name and arity.
     /// </summary>
-    public Symbol? Of(HirNamedType named, Scope scope) => named.Module is { } module
-        ? _state.Declarations.Type(side, module.Text, named.Name.Text, named.Arguments is not null)
-        : Of(named.Name.Text, named.Arguments is not null, scope);
+    public Symbol? Of(HirNamedType named, Scope scope)
+    {
+        var generic = named.Arguments is not null;
+        if (named.Module is { } module)
+        {
+            return Of(module.Text, named.Name.Text, generic);
+        }
+
+        return Of(named.Name.Text, generic, scope);
+    }
+
+    /// <summary>The type <paramref name="name"/> that the module <paramref name="module"/> declares, written with type arguments when <paramref name="generic"/>, or null.</summary>
+    public Symbol? Of(string module, string name, bool generic) => Chosen(_state.Declarations.Modules(side).Types(module, name), generic);
 
     /// <summary>The type <paramref name="name"/> names where a value's type stands, written with type arguments when <paramref name="generic"/>, or null.</summary>
     public Symbol? Of(string name, bool generic, Scope scope)
@@ -56,9 +77,12 @@ public sealed class TypeNames(ResolverState state, HirSide side)
             return parameter;
         }
 
-        var types = _state.Declarations.Types(name);
-        return types.FirstOrDefault(type => Generic(type) == generic) ?? types.FirstOrDefault();
+        return Chosen(_state.Declarations.Types(name), generic);
     }
+
+    /// <summary>The one of <paramref name="candidates"/> that declares type parameters exactly when <paramref name="generic"/>, else the first.</summary>
+    private static Symbol? Chosen(IReadOnlyList<Symbol> candidates, bool generic) =>
+        candidates.FirstOrDefault(type => Generic(type) == generic) ?? candidates.FirstOrDefault();
 
     /// <summary>Whether <paramref name="type"/> declares type parameters.</summary>
     private static bool Generic(Symbol type) => SymbolNames.Of(type)?.Head?.Generics is not null;

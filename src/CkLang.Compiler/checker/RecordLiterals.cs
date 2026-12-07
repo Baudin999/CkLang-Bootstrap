@@ -41,18 +41,18 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             return Variant(literal, Path(literal.Name, inferred));
         }
 
-        var symbol = Refuse.Resolved(literal.Name[0].Symbol.Value);
+        var symbol = Refuse.Resolved(literal.Name[^1].Symbol.Value);
         var record = symbol is OpenVariantSymbol open ? open.Scoped : symbol;
         if (record is RecordSymbol { Record.Head.Generics: not null })
         {
             var instance = Applied(name.Text);
-            throw Refuse.At(state.Sink, literal.Name[0].Span, name,
+            throw Refuse.At(state.Sink, literal.Name[^1].Span, name,
                 $"nothing gives the type arguments of `{name.Text}` here, so `{name.Text} {{ … }}` has no type",
                 $"Build it where a `{instance}` is expected, as in `let value: {instance} = {name.Text} {{ … }};`.", ErrorCodes.CannotInfer);
         }
 
         var declared = record is RecordSymbol ? state.Program.Records.Named(name.Text) ?? throw new ReportedRefusal()
-            : throw Refuse.At(state.Sink, literal.Name[0].Span, name, $"no record named `{name.Text}` is declared", "Declare it with `record`, or check the name.",
+            : throw Refuse.At(state.Sink, literal.Name[^1].Span, name, $"no record named `{name.Text}` is declared", "Declare it with `record`, or check the name.",
                 ErrorCodes.UnknownType);
         return (declared, declared.Type);
     }
@@ -64,7 +64,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// </summary>
     public CheckedRecord? Instance(HirExpression literal, CkType expected)
     {
-        if (literal is not HirRecord { Name: [{ Arguments: null } bare] } record || expected is not RecordType { Union: null, Arguments.Count: > 0 } instance
+        if (literal is not HirRecord record || HirPathSegment.TypeIn(record.Name) is not { Arguments: null } bare || expected is not RecordType { Union: null, Arguments.Count: > 0 } instance
             || Refuse.Resolved(bare.Symbol.Value) is not RecordSymbol { Record: var declared } || declared.Name.Text != instance.Declared)
         {
             return null;
@@ -139,10 +139,10 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         return Variant(literal, (data, variant)).Built;
     }
 
-    /// <summary>The lone name of what a bare name builds, `Red`, `Circle { r: 3 }` or `Some(5)`; null for a path.</summary>
+    /// <summary>The lone name of what a bare name builds, `Red`, `Circle { r: 3 }` or `Some(5)`, or the type a path through a module names; null for any other path.</summary>
     private static Token? Bare(HirExpression literal) =>
         literal is HirName name ? name.Name
-        : literal is HirRecord { Name: [{ Arguments: null } bare] } ? bare.Name
+        : literal is HirRecord record && HirPathSegment.TypeIn(record.Name) is { Arguments: null } bare ? bare.Name
         : literal is HirCall { Callee: HirName callee } ? callee.Name : null;
 
     /// <summary>The path a variant literal or call names its variant by, or null for a bare name.</summary>

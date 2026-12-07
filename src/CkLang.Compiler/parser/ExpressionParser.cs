@@ -412,7 +412,6 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>. A path
     /// that names <paramref name="cases"/>, after `is` or in a pattern, names a type, as `List&lt;i64, 8&gt;`, too.
     /// </summary>
-    // navarone: 0000177
     private List<PathSegment> ParseSegments(string first, bool cases = false)
     {
         List<PathSegment> segments = [new(File, null, cursor.ExpectName(first), ParseSegmentArguments(cases))];
@@ -449,8 +448,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private int? ArgumentsEnd(int open) => TokenCursor.SeparatedEnd(cursor.PeekClosing, open + 1, at => ArgumentEnd(at), Greater);
 
     /// <summary>
-    /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name, which a module may qualify, with arguments of its
-    /// own, or null when none starts there.
+    /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name, which a module may
+    /// qualify, with arguments of its own, or null when none starts there.
     /// </summary>
     private int? ArgumentEnd(int at)
     {

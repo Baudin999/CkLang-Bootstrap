@@ -193,7 +193,18 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string Bare(HirBarePattern pattern) =>
         pattern.Name.Text + string.Concat(pattern.Joined.Select(joined => Space + Mark(joined, $"{joined.Joiner.Text} {joined.Name.Text}")));
 
-    public string VisitNamed(HirNamedType type) => (type.Module is { } module ? Syntax.Path(module.Text, type.Name.Text) : type.Name.Text) + Arguments(type.Arguments);
+    public string VisitNamed(HirNamedType type) => Qualified(type) + Arguments(type.Arguments);
+
+    /// <summary>The name of <paramref name="type"/> as it is written, through its module when it is.</summary>
+    private static string Qualified(HirNamedType type)
+    {
+        if (type.Module is not { } module)
+        {
+            return type.Name.Text;
+        }
+
+        return Syntax.Path(module.Text, type.Name.Text);
+    }
 
     public string VisitFunction(HirFnType type) => $"{Syntax.FnType}({string.Join(Separator, type.Parameters.Select(Type))}) {Syntax.Arrow} {Type(type.Result)}";
 

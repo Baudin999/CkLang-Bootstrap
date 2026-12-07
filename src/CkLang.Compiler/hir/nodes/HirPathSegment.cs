@@ -14,6 +14,17 @@ public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTy
     /// <summary>What this name of the path refers to. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
+    /// <summary>
+    /// The segment of <paramref name="path"/> that names a type: a lone name, `Point`, or the second of a path through a
+    /// module, `Todo::Point`; null for a path through a data type, which names a variant.
+    /// </summary>
+    public static HirPathSegment? TypeIn(IReadOnlyList<HirPathSegment> path) => path switch
+    {
+        [var only] => only,
+        [{ Symbol.Value: ModuleSymbol }, var member] => member,
+        _ => null,
+    };
+
     protected override IEnumerable<HirNode?> Parts() => [.. Arguments ?? []];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];

@@ -10,7 +10,6 @@ namespace CkLang.Compiler.Hir;
 /// the traits a trait composes. None of it holds an expression, so none of it has sugar to remove; each part keeps the
 /// tokens a message names.
 /// </summary>
-// navarone: 0000107
 public static class HirTypes
 {
     /// <summary>
