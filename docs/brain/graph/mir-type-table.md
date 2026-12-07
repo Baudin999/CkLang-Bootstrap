@@ -17,4 +17,4 @@ The user chose a side table of ids over passing the type as a reference, "a bit 
 ## Edges
 - part-of -> ckc-mir-places
 - refines -> coherence-table
-- refines -> layout-layer
+- relates-to -> lir-owns-memory-layout

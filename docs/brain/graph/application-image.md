@@ -8,4 +8,3 @@ born: 2026-10-06
 
 ## Edges
 - implements -> static-frames
-- extends -> layout-layer

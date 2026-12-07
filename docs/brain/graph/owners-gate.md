@@ -8,4 +8,4 @@ born: 2026-10-06
 
 ## Edges
 - guards -> no-old-horror
-- guards -> layout-layer
+- guards -> lir-owns-memory-layout
