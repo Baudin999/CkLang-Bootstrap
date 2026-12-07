@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_module_constant_sizes_a_string_and_pins_a_value_parameter";
+const deps: List<String> = [];
+
+# page: /Names.ck
+mod Names
+
+const longest: Int = 5;
+
+# page: /Main.ck
+mod Main
+
+fn count<U, n: Size>(xs: List<U, n>) -> Int {
+    let mut c: Int = 0;
+    for x in xs {
+        mut c with c + 1;
+    }
+    c
+}
+
+fn name<n: Size>(s: String<n>) -> Int = count(s)
+
+fn main() -> Int {
+    let s: String<Names::longest> = "hello";
+    name(s)
+}
+
+# expected:
+// `Names::longest` reads the constant of another module, 5, as a size, so s is a String<5>, and the call pins n of
+// `name` to the value 5, which its instance is labelled by. `for` runs once per filled slot of "hello": 5.
+check clean
+memory main_s String<5>
+memory fn name<5>  size 0  align 1   name<5>_s address in register
+memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int in register, count<byte, 5>_x byte in register
+returns: 5

@@ -9,12 +9,17 @@ namespace CkLang.Compiler.Resolve;
 /// a type parameter of a scope around it, or a record, a data type, a leaf, an alias or a newtype; a newtype and its
 /// alias of one name, as `String`, are told apart by whether type arguments are written. A type written through a
 /// module, `Todo::Task`, is the type that module declares, and no other. A trait is no such type. Where
-/// a trait stands, after `impl`, `composes` or `trait:`, a name is a trait. A guard's types may be either. Each place
-/// refuses a name that is none of these as the checker does there today.
+/// a trait stands, after `impl`, `composes` or `trait:`, a name is a trait. A guard's types may be either. A type argument
+/// written as a bare name that names no type may be a size that names a module constant, `cells` of its own module or
+/// `Life::cells` of another, read as a constant reads in an expression. Each place refuses a name that is none of these
+/// as the checker does there today.
 /// </summary>
 public sealed class TypeNames(ResolverState state, HirSide side)
 {
     private readonly ResolverState _state = state;
+
+    private const string SizeHelp =
+        "A type argument is a type, a size such as `8`, or a constant of an integer type that names a size, as `cells` of `const cells: Int = 64;`.";
 
     private const string UnknownHelp = "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.";
 
@@ -42,7 +47,10 @@ public sealed class TypeNames(ResolverState state, HirSide side)
         return _state.Declarations.Trait(named.Name.Text);
     }
 
-    /// <summary>Each type among <paramref name="arguments"/>, where a value's type stands; a size names nothing.</summary>
+    /// <summary>
+    /// Each type among <paramref name="arguments"/>, where a value's type stands; a size written as a number names
+    /// nothing, and one written as a name names a module constant.
+    /// </summary>
     public void Arguments(IReadOnlyList<HirTypeArgument>? arguments, Scope scope)
     {
         foreach (var argument in arguments ?? [])
@@ -90,6 +98,32 @@ public sealed class TypeNames(ResolverState state, HirSide side)
     private UnresolvedSymbol Unknown(HirNamedType named) => _state.Refusals.Refuse(named.Span,
         $"the type `{named.Span.File.Slice(named.Span.Span)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
+    /// <summary>
+    /// A type argument written as a name without type arguments: the type it names, else the module constant it names
+    /// as a size, `cells`, which the scope binds, or `Life::cells`, which its module declares; refused when it is neither.
+    /// </summary>
+    private void NamedArgument(HirNamedType named, Scope scope)
+    {
+        if (Of(named, scope) is not null)
+        {
+            Value(named, scope);
+            return;
+        }
+
+        var constant = named.Module is { } module
+            ? _state.Declarations.Modules(side).Constant(module.Text, named.Name.Text)
+            : scope.Value(named.Name.Text) as ConstSymbol;
+        if (constant is null)
+        {
+            var refused = _state.Refusals.Refuse(named.Span, $"`{named.Span.File.Slice(named.Span.Span)}` names no type and no constant",
+                SizeHelp, ErrorCodes.UnknownType);
+            _state.Write(named.Symbol, refused);
+            return;
+        }
+
+        _state.Write(named.Symbol, constant);
+    }
+
     /// <summary>Writes what <paramref name="resolve"/> answers for a named type, and resolves every type it carries where a value's type stands.</summary>
     private void Named(HirType type, Scope scope, Func<HirNamedType, Symbol> resolve) => type.Accept(new Walk(this, scope, resolve));
 
@@ -128,6 +162,12 @@ public sealed class TypeNames(ResolverState state, HirSide side)
     {
         public bool VisitType(HirType type)
         {
+            if (type is HirNamedType { Arguments: null } named)
+            {
+                names.NamedArgument(named, scope);
+                return true;
+            }
+
             names.Value(type, scope);
             return true;
         }

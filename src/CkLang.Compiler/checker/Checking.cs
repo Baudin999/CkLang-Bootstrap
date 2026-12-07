@@ -9,13 +9,11 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
-/// runs one at a time: the items a program may declare, the stdlib's types, every record and data type where it is
-/// declared, before any type names it, the type each alias and newtype of the program names, the type parameters of
-/// every impl, then the type arguments it gives its trait, the signature of each method of every trait and impl and of
-/// each program function, every impl whose type arguments were read, the stdlib's `Int` and `Bool`, each provider's
-/// answers, each body, the call graph once every body is read, the words each instance's call takes, each function's
-/// recursion bound and the sums of value parameters its instances take, and that no type
-/// holds itself, once every instance of a generic record or data type is made. A step that refuses reports the refusal
+/// runs one at a time: the items a program may declare, the stdlib's types, the stdlib's `Int` and `Bool`, the types of
+/// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers, each constant,
+/// unless a size checked it first, each body, the call graph once every body is read, the words each instance's call
+/// takes, each function's recursion bound and the sums of value parameters its instances take, and that no type holds
+/// itself, once every instance of a generic record or data type is made. A step that refuses reports the refusal
 /// into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose
 /// later steps never run, and goes on with the next step, so it reports every refusal. A step whose refusal leaves
 /// nothing to read after it ends the pass.
@@ -80,42 +78,12 @@ public sealed class Checking
             yield break;
         }
 
-        var resolver = new TypeResolver(stdlib!, _phase, _sink);
+        var reads = new ConstantReads(files.SelectMany(file => file.Items).OfType<HirConst>());
+        var constants = new Constants(reads, _sink);
+        var resolver = new TypeResolver(stdlib!, _phase, constants, _sink);
         var roster = new TraitRoster(resolver, _phase, files.Select(file => file.Span.File).ToHashSet(), _sink);
         var items = units.SelectMany(unit => unit.Items).ToList();
-        var valueTypes = items.OfType<HirValueType>().ToList();
-        foreach (var type in valueTypes.Where(Read))
-        {
-            yield return new Step(type, () => resolver.Declare(type));
-        }
-
-        foreach (var declared in files.SelectMany(file => file.Items).Where(item => item is HirAlias or HirDistinct && Read(item)))
-        {
-            yield return new Step(declared, () => resolver.Declared(declared));
-        }
-
-        foreach (var impl in items.OfType<HirImpl>().Where(Read))
-        {
-            yield return new Step(impl, () => resolver.Within(impl));
-        }
-
-        foreach (var impl in items.OfType<HirImpl>().Where(Read))
-        {
-            yield return new Step(impl.Trait, () => ImplSignatures.Head(impl, resolver, _phase));
-        }
-
-        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, files.Contains(unit))));
-        foreach (var fn in signed)
-        {
-            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
-        }
-
-        foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
-        {
-            yield return new Step(impl.Trait, () => roster.Add(impl));
-        }
-
-        var set = new RecordSet([.. valueTypes.Where(type => type.Head.Generics is not null)], resolver);
+        var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
         {
             var integer = resolver.Required(IntName, _types) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,
@@ -128,13 +96,19 @@ public sealed class Checking
             yield break;
         }
 
+        var traits = items.OfType<HirTrait>().ToList();
+        var checker = new TypeChecker(_program!, resolver, effects, traits, _sink);
+        constants.Begin(checker, _program!, resolver);
+        foreach (var step in Types(_hir.Stdlib, resolver, roster, program: false).Concat(Types(files, resolver, roster, program: true)))
+        {
+            yield return step;
+        }
+
         foreach (var root in _roots.Where(Read))
         {
             yield return new Step(root, () => RequireRoot(root));
         }
 
-        var traits = items.OfType<HirTrait>().ToList();
-        var checker = new TypeChecker(_program!, resolver, effects, traits, _sink);
         foreach (var (provider, effect, operation) in effects.Answers())
         {
             yield return new Step(null, () => effects.RequireAnswer(provider, effect, operation, _phase));
@@ -147,14 +121,9 @@ public sealed class Checking
             yield return new Step(method, () => checker.Fn(method));
         }
 
-        var reads = new ConstantReads(files.SelectMany(file => file.Items).OfType<HirConst>());
         foreach (var constant in reads.Ordered.Where(Read))
         {
-            yield return new Step(constant, () =>
-            {
-                reads.Require(constant, _sink);
-                checker.Const(constant);
-            });
+            yield return new Step(constant, () => constants.Check(constant));
         }
 
         foreach (var item in files.SelectMany(file => file.Items).Where(Read))
@@ -191,6 +160,51 @@ public sealed class Checking
         }
 
         yield return new Step(null, () => FiniteTypes.Require(_program!.Records, _sink));
+    }
+
+    /// <summary>
+    /// The steps that settle the types of <paramref name="units"/>, the stdlib's or the program's: every record and data
+    /// type where it is declared, before any type names it, the type each alias and newtype of the program names, the
+    /// type parameters of every impl, then the type arguments it gives its trait, the signature of each method of every
+    /// trait and impl and of each program function, and every impl whose type arguments were read. The stdlib's are
+    /// settled before the program's, so a constant a size of the program names is checked with every operator of the
+    /// stdlib at hand.
+    /// </summary>
+    private IEnumerable<Step> Types(IReadOnlyList<HirFile> units, TypeResolver resolver, TraitRoster roster, bool program)
+    {
+        var items = units.SelectMany(unit => unit.Items).ToList();
+        foreach (var type in items.OfType<HirValueType>().Where(Read))
+        {
+            yield return new Step(type, () => resolver.Declare(type));
+        }
+
+        if (program)
+        {
+            foreach (var declared in items.Where(item => item is HirAlias or HirDistinct && Read(item)))
+            {
+                yield return new Step(declared, () => resolver.Declared(declared));
+            }
+        }
+
+        foreach (var impl in items.OfType<HirImpl>().Where(Read))
+        {
+            yield return new Step(impl, () => resolver.Within(impl));
+        }
+
+        foreach (var impl in items.OfType<HirImpl>().Where(Read))
+        {
+            yield return new Step(impl.Trait, () => ImplSignatures.Head(impl, resolver, _phase));
+        }
+
+        foreach (var fn in units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))))
+        {
+            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
+        }
+
+        foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
+        {
+            yield return new Step(impl.Trait, () => roster.Add(impl));
+        }
     }
 
     /// <summary>

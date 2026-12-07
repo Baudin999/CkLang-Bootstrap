@@ -630,9 +630,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         }
 
         var open = cursor.Take();
-        var bound = cursor.Current.Kind == TokenKind.Integer
-            ? cursor.Take()
-            : throw cursor.Unexpected(Expectations.IntegerBound);
+        var bound = StartsInteger() ? ParseInteger() : Named(ParseSegments(Expectations.WhileBound));
         return new WhileStatement(File, keyword, open, bound, cursor.Expect(Greater), Parse(),
             ParseBlock());
     }

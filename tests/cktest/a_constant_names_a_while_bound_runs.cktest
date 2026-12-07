@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_names_a_while_bound_runs";
+const deps: List<String> = [];
+
+# page: /Steps.ck
+mod Steps
+
+const most: Int = 8;
+
+# page: /Main.ck
+mod Main
+
+const tries: Int = 6;
+
+fn main() -> Int {
+    let mut n: Int = 0;
+    while<tries> n < 5 {
+        mut n with n + 1;
+    }
+    let mut m: Int = 0;
+    while<Steps::most> m < 7 {
+        mut m with m + 1;
+    }
+    n + m
+}
+
+# expected:
+// A `while` bound reads a constant as an expression does: `tries`, bare in its own module, and `Steps::most` through
+// its module. The first loop takes 5 passes of its 6, the second 7 of its 8, and neither reaches its bound: n is 5 and
+// m is 7, so main returns 12. The bounds hold n to 0 to 6 and m to 0 to 8, so `n + m` fits and nothing warns.
+check clean
+hir fn main() -> Int { let mut n: Int = 0; loop while<tries> (n < 5) { mut n with (n + 1); }; let mut m: Int = 0; loop while<Steps::most> (m < 7) { mut m with (m + 1); }; (n + m) }
+returns: 12

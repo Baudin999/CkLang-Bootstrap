@@ -453,4 +453,16 @@ public static class ErrorCodes
     /// static data or has no place to write.
     /// </summary>
     public const string WriteToConstant = "E0856";
+
+    /// <summary>
+    /// tests/cktest/a_size_that_names_no_integer_constant_refuses.cktest: a size of a type or a `while` bound that names
+    /// a constant that is no integer known when the program is built, or a name that is no constant.
+    /// </summary>
+    public const string SizeNotConstant = "E0857";
+
+    /// <summary>
+    /// tests/cktest/a_while_bound_that_is_no_positive_int_refuses.cktest: a `while` bound, written or named, that is no
+    /// positive `Int`, so the loop could never take a pass.
+    /// </summary>
+    public const string BoundNotPositive = "E0858";
 }

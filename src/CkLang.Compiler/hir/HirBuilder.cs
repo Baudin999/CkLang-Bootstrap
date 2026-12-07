@@ -297,7 +297,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     public void VisitWhile(WhileStatement loop) => Add(new HirLoop(
         Spans.Of(loop),
-        new HirWhile(Spans.Written(loop.File, TextSpan.Cover(loop.Keyword.Span, loop.Condition.Span)), loop.Bound, Expression(loop.Condition)),
+        new HirWhile(Spans.Written(loop.File, TextSpan.Cover(loop.Keyword.Span, loop.Condition.Span)), Expression(loop.Bound), Expression(loop.Condition)),
         Block(loop.Body, valueless: true)));
 
     public void VisitFor(ForStatement loop) => Add(new HirLoop(Spans.Of(loop), Over(loop.Mut, loop.Clause), Block(loop.Body, valueless: true)));

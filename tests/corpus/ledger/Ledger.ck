@@ -1,5 +1,8 @@
 mod Ledger
 
+// The ledger holds at most four accounts.
+const holders: Int = 4;
+
 record Account { id: Int, balance: Int }
 
 record Transfer { from: Int, to: Int, amount: Int }
@@ -8,12 +11,12 @@ record Transfer { from: Int, to: Int, amount: Int }
 // the paying account falls short, or Malformed, when an account is unknown, the two accounts are one or the amount is
 // not above 0.
 data Outcome {
-  | Moved { accounts: List<Account, 4> }
+  | Moved { accounts: List<Account, holders> }
   | Overdrawn { short: Int }
   | Malformed
 }
 
-fn find(accounts: List<Account, 4>, id: Int) -> Option<Account> {
+fn find(accounts: List<Account, holders>, id: Int) -> Option<Account> {
     let mut found: Option<Account> = None;
     for account in accounts {
         if account.id == id {
@@ -23,8 +26,8 @@ fn find(accounts: List<Account, 4>, id: Int) -> Option<Account> {
     found
 }
 
-fn move(accounts: List<Account, 4>, transfer: Transfer) -> List<Account, 4> {
-    let mut after: List<Account, 4> = accounts;
+fn move(accounts: List<Account, holders>, transfer: Transfer) -> List<Account, holders> {
+    let mut after: List<Account, holders> = accounts;
     for (account, slot) in accounts {
         if account.id == transfer.from {
             mut after[slot].balance with account.balance - transfer.amount;
@@ -35,7 +38,7 @@ fn move(accounts: List<Account, 4>, transfer: Transfer) -> List<Account, 4> {
     after
 }
 
-fn apply(accounts: List<Account, 4>, transfer: Transfer) -> Outcome {
+fn apply(accounts: List<Account, holders>, transfer: Transfer) -> Outcome {
     if transfer.amount <= 0 || transfer.from == transfer.to {
         Outcome::Malformed
     } else {
@@ -57,7 +60,7 @@ fn apply(accounts: List<Account, 4>, transfer: Transfer) -> Outcome {
     }
 }
 
-fn total(accounts: List<Account, 4>) -> Int {
+fn total(accounts: List<Account, holders>) -> Int {
     let mut sum: Int = 0;
     for account in accounts {
         mut sum with sum + account.balance;

@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_whose_type_reads_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const marks: List<Int, count> = [1, 2];
+const count: Int = marks.len();
+
+fn main() -> Int = count
+
+# refusals
+E0853: 3, 24
+E0853: 4, 20
+
+# expected:
+// The capacity of `marks` reads `count`, and the value of `count` reads `marks`, so neither has a value.
+check the constant `marks` reads itself, so it has no value
+check the constant `count` reads itself, so it has no value

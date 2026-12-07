@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_while_bound_named_by_a_constant_raises_past_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const tries: Int = 3;
+
+fn main() -> Int {
+    let mut n: Int = 0;
+    while<tries> n < 10 {
+        mut n with n + 1;
+    }
+    n
+}
+
+# expected:
+// The constant bounds the loop as the literal 3 would: the condition still holds after the third pass, so the loop
+// raises rather than take a fourth.
+check clean
+crashes: 101

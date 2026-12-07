@@ -1,15 +1,18 @@
 mod Main
 
+// A run reads at most eight transfers.
+const batch: Int = 8;
+
 // Three accounts hold 500, 300 and 0, 800 in all. Seven transfers run, two of them overdrafts and one of an account to
 // itself, which are refused, and the accounts end at 0, 350 and 450: still 800.
 // returns: 800
 fn main() -> Int {
-    let mut accounts: List<Account, 4> = [
+    let mut accounts: List<Account, Ledger::holders> = [
         Account { id: 1, balance: 500 },
         Account { id: 2, balance: 300 },
         Account { id: 3, balance: 0 }
     ];
-    let transfers: List<Transfer, 8> = [
+    let transfers: List<Transfer, batch> = [
         Transfer { from: 1, to: 2, amount: 200 },
         Transfer { from: 2, to: 3, amount: 400 },
         Transfer { from: 3, to: 1, amount: 500 },

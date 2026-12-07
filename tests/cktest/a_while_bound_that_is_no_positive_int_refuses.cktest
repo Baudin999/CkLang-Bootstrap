@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_while_bound_that_is_no_positive_int_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const zero: Int = 0;
+const flag: Bool = true;
+
+fn none() -> Int {
+    let mut n: Int = 0;
+    while<zero> n < 1 {
+        mut n with n + 1;
+    }
+    n
+}
+
+fn literal() -> Int {
+    let mut n: Int = 0;
+    while<0> n < 1 {
+        mut n with n + 1;
+    }
+    n
+}
+
+fn flagged() -> Int {
+    let mut n: Int = 0;
+    while<flag> n < 1 {
+        mut n with n + 1;
+    }
+    n
+}
+
+fn local() -> Int {
+    let limit: Int = 4;
+    let mut n: Int = 0;
+    while<limit> n < 1 {
+        mut n with n + 1;
+    }
+    n
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0858: 8, 11
+E0858: 16, 11
+E0857: 24, 11
+E0857: 33, 11
+
+# expected:
+// A `while` takes at least one pass, so its bound is a positive Int: the constant `zero` and the literal 0 are not. A
+// bound names a constant of an integer type, so the Bool `flag` and the local `limit` are refused.
+check the iteration bound `zero`, 0, is not a positive Int
+check the iteration bound `0`, 0, is not a positive Int
+check the iteration bound `flag` names the constant `flag`, a `Bool`, and a bound is an integer
+check the iteration bound `limit` is no number and no constant

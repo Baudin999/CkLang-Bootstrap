@@ -138,6 +138,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     public bool VisitWhile(HirWhile loop)
     {
+        loop.Bound.Accept(this);
         loop.Condition.Accept(this);
         return true;
     }

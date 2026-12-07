@@ -3,12 +3,12 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`while&lt;N&gt; condition { body }`. The bound is an integer literal in this slice.</summary>
+/// <summary>`while&lt;N&gt; condition { body }`. The bound is an integer literal or a constant, `steps` or `Life::steps`.</summary>
 public sealed class WhileStatement(
     SourceText file,
     Token keyword,
     Token boundOpen,
-    Token bound,
+    Expression bound,
     Token boundClose,
     Expression condition,
     Block body) : Statement(file)
@@ -17,7 +17,7 @@ public sealed class WhileStatement(
 
     public Token BoundOpen { get; } = boundOpen;
 
-    public Token Bound { get; } = bound;
+    public Expression Bound { get; } = bound;
 
     public Token BoundClose { get; } = boundClose;
 

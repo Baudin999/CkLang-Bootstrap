@@ -4,7 +4,7 @@ mod Main
 // Player 3 walks the diagonal alone. The state after 5 ticks has the checksum 2575581.
 // returns: 2575581
 fn main() -> Int {
-    let mut players: List<Player, 4> = [
+    let mut players: List<Player, Game::seats> = [
         Player { id: 0, x: 0, y: 0, dx: 1, dy: 0, health: 100 },
         Player { id: 1, x: 4, y: 0, dx: -1, dy: 0, health: 100 },
         Player { id: 2, x: 2, y: 2, dx: 0, dy: -1, health: 100 },

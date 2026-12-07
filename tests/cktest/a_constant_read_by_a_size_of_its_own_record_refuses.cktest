@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_read_by_a_size_of_its_own_record_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Box { xs: List<Int, n>, count: Int }
+
+const origin: Box = Box { xs: [], count: 3 };
+const n: Int = origin.count;
+
+fn main() -> Int = n
+
+# refusals
+E0853: 5, 15
+
+# expected:
+// The capacity of Box's field reads `n`, `n` reads a field of `origin`, and `origin` is a Box: the size of Box reads
+// itself. The refusal lands at the type of `origin`, and `n` and main, which read it, are refused with it.
+check the constant `origin` reads itself, so it has no value: a size of `Box` reads it, and its type names `Box`

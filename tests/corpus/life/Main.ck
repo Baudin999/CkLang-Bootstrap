@@ -3,7 +3,7 @@ mod Main
 // The R-pentomino, five live cells, grows through 6, 7 and 9 live cells to 8 live cells at the fourth generation.
 // returns: 8
 fn main() -> Int {
-    let mut grid: List<Bool, 64> = [];
+    let mut grid: List<Bool, Life::cells> = [];
     mut grid with Life::place(grid, 4, 3);
     mut grid with Life::place(grid, 5, 3);
     mut grid with Life::place(grid, 3, 4);

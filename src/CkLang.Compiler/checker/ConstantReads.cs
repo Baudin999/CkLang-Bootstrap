@@ -4,10 +4,10 @@ using CkLang.Compiler.Hir.Nodes;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// What the values of the constants read of one another. A value is known at compile time, so a constant cannot read
-/// itself, directly or through the constants its value reads: such a constant has no value. One walk of the reads, by
-/// strongly connected components, orders the constants, each after the ones its value reads, so the type of each read
-/// is settled when it is read, and finds each constant that lies on a cycle.
+/// What the constants read of one another, in their values and in the sizes of their types. A value is known at compile
+/// time, so a constant cannot read itself, directly or through the constants it reads: such a constant has no value.
+/// One walk of the reads, by strongly connected components, orders the constants, each after the ones it reads, so the
+/// type of each read is settled when it is read, and finds each constant that lies on a cycle.
 /// </summary>
 public sealed class ConstantReads
 {
@@ -30,10 +30,10 @@ public sealed class ConstantReads
         }
     }
 
-    /// <summary>Every constant walked, each after the constants its value reads; those on one cycle stay together.</summary>
+    /// <summary>Every constant walked, each after the constants it reads; those on one cycle stay together.</summary>
     public IReadOnlyList<HirConst> Ordered => _ordered;
 
-    /// <summary>Refuses <paramref name="constant"/> at the first read in its value of a constant on its cycle, itself included.</summary>
+    /// <summary>Refuses <paramref name="constant"/> at the first read in it of a constant on its cycle, itself included.</summary>
     public void Require(HirConst constant, ErrorSink sink)
     {
         foreach (var (node, read) in Reads(constant))
@@ -83,12 +83,15 @@ public sealed class ConstantReads
         _components++;
     }
 
-    /// <summary>Each constant the value of <paramref name="constant"/> reads, with the node that reads it.</summary>
+    /// <summary>Each constant <paramref name="constant"/> reads, in the sizes of its type and in its value.</summary>
+    public static IEnumerable<HirConst> Of(HirConst constant) => Reads(constant).Select(each => each.Read);
+
+    /// <summary>Each constant <paramref name="constant"/> reads, in the sizes of its type and in its value, with the node that reads it.</summary>
     private static IEnumerable<(HirNode Node, HirConst Read)> Reads(HirConst constant)
     {
-        foreach (var node in constant.Value.Nodes)
+        foreach (var node in constant.Nodes)
         {
-            if (node is HirExpression expression && Named.Constant(expression) is { } read)
+            if (Named.Constant(node) is { } read)
             {
                 yield return (node, read);
             }

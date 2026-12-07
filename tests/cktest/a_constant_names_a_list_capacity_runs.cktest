@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_names_a_list_capacity_runs";
+const deps: List<String> = [];
+
+# page: /Grid.ck
+mod Grid
+
+const side: Int = 2;
+
+# page: /Main.ck
+mod Main
+
+const cells: Int = Grid::side * Grid::side;
+
+record Board { marks: List<Int, cells>, turns: Int }
+
+// `third` takes a List<Int, 4>, and a list whose capacity the constant `cells` names is that type: cells is 4.
+fn third(xs: List<Int, 4>) -> Int {
+    match xs[2] {
+    | Some(mark) => mark
+    | None => -1
+    }
+}
+
+fn main() -> Int {
+    let board: Board = Board { marks: [5, 6, 7], turns: 2 };
+    let xs: List<Int, cells> = board.marks;
+    third(xs)
+}
+
+# expected:
+// A size may name a module constant of an integer type, bare in its own module, and the constant may read another
+// module's, `Grid::side`: cells is 2 * 2 = 4. The record field, the local and the parameter are one type,
+// List<Int, 4>, spelled by its value. Slot 2 of the marks holds 7, so main returns 7.
+//
+// A List<Int, 4> holds its 4 occupancy bits in 1 byte, then its 4 Int slots of 8 bytes from @8, aligned to 8: 40
+// bytes. Board holds the marks from @0 and turns, an Int, at @40: 48 bytes.
+check clean
+memory Board     size 48  align 8   marks.bits @0 (1), marks.items @8 (4 x 8), turns Int @40
+memory main.xs: List<Int, 4>  size 40  align 8   bits @0 (1), items @8, stride 8
+returns: 7

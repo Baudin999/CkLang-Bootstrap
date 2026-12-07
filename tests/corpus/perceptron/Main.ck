@@ -4,7 +4,7 @@ mod Main
 // all 8 samples are right.
 // returns: 8
 fn main() -> Int {
-    let samples: List<Sample, 8> = [
+    let samples: List<Sample, Perceptron::batch> = [
         Sample { x1: 1, x2: 1, label: -1 },
         Sample { x1: 2, x2: 1, label: -1 },
         Sample { x1: 1, x2: 2, label: -1 },

@@ -115,7 +115,7 @@ frame fn main at return: p 8:11 Point @16 (16) = i64 @0 30, i64 @8 40
 
 The function is labelled as in a `memory` line. The local is one the source names that lives in memory, by its name
 and, when two locals of the function share it, by the line and column of its declaration, as `p 8:11`. Then its type as
-the source writes it, its offset from the frame's base, %rsp at the pause, as `@0`, or for a parameter its caller
+the source writes it, each size a constant names spelled as its value, its offset from the frame's base, %rsp at the pause, as `@0`, or for a parameter its caller
 passes on the stack from the base of the incoming area, as `incoming @0`, and the bytes it takes. After the `=` come its
 parts, each at its offset in the local, one after another and apart by `, `: an integer as its stored format, `i8` to
 `i64` or `u8` to `u64`, little-endian, as `i16 @8 39`; an IEEE 754 binary32 as `f32` and a binary64 as `f64`, its 4
@@ -183,7 +183,10 @@ brackets, as `fn main.lambda1<give>`. A lambda's parameter is spelled as the slo
 where a type parameter pins it, and as written where the lambda or the callee's `Fn(Int)` writes it. A binding a pattern
 takes from a field of a data type or a record at a pinned type is the field's type, so it is spelled so too. A data type
 is one type however its arguments are written: `Option<Int>` and `Option<i64>` have one layout entry, `Option<i64>`,
-whichever the source names first, while a slot written `Option<Int>` keeps its alias. A slot is labelled by its
+whichever the source names first, while a slot written `Option<Int>` keeps its alias. A size is a value, so a size a
+constant names is spelled as its value: with `const cells: Int = 64;`, a slot written `List<Bool, cells>` is
+`List<Bool, 64>` in every `memory` and `frame` line, and a value parameter a call pins through it is `64`, as in
+`fn greet<64>`. A slot is labelled by its
 function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the function or lambda that holds
 it, as `main.lambda1.total`. An instance a recursion makes by passing a lambda of its own function, one level deeper,
 carries its depth from 2 on: last in its label, as `fn wrap<wrap<main.lambda1>.lambda1>#2`, and after the name of each

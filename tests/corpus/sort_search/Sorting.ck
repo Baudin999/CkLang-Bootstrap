@@ -1,8 +1,13 @@
 mod Sorting
 
+// A list holds twelve numbers, and each pass of a search halves the slots that may hold its target: twelve slots take
+// at most four passes.
+const slots: Int = 12;
+const halvings: Int = 4;
+
 // The sorted list with x placed before the first element above it.
-fn insert(sorted: List<Int, 12>, x: Int) -> List<Int, 12> {
-    let mut result: List<Int, 12> = [];
+fn insert(sorted: List<Int, slots>, x: Int) -> List<Int, slots> {
+    let mut result: List<Int, slots> = [];
     let mut placed: Bool = false;
     for y in sorted {
         if !placed && x < y {
@@ -17,8 +22,8 @@ fn insert(sorted: List<Int, 12>, x: Int) -> List<Int, 12> {
     result
 }
 
-fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12> {
-    let mut sorted: List<Int, 12> = [];
+fn insertion_sort(xs: List<Int, slots>) -> List<Int, slots> {
+    let mut sorted: List<Int, slots> = [];
     for x in xs {
         mut sorted with insert(sorted, x);
     }
@@ -26,12 +31,12 @@ fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12> {
 }
 
 // The slot of the target in the sorted list, halving the slots that may hold it. An empty slot ends the search.
-fn binary_search(sorted: List<Int, 12>, target: Int) -> Option<Int> {
+fn binary_search(sorted: List<Int, slots>, target: Int) -> Option<Int> {
     let mut low: Int = 0;
     let mut high: Int = sorted.pos() - 1;
     let mut found: Option<Int> = None;
     let mut searching: Bool = true;
-    while<4> searching && low <= high {
+    while<halvings> searching && low <= high {
         let middle: Int = (low + high) / 2;
         match sorted[middle] {
         | None => { mut searching with false; }

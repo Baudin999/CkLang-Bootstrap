@@ -17,7 +17,8 @@ namespace CkLang.Compiler.Checker;
 /// instance at a type parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation
 /// names its concrete instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt; Bool`,
 /// the type of a lambda, is a function parameter's type alone. A type parameter names what the resolver of the place
-/// it is read binds its declaration to.
+/// it is read binds its declaration to. A size that names a module constant, `cells` of `List&lt;Bool, cells&gt;`, is
+/// the number the constant holds, as <see cref="Constants"/> reads it, so the type is the one the number writes.
 /// </summary>
 public sealed class TypeResolver
 {
@@ -30,6 +31,9 @@ public sealed class TypeResolver
     private readonly HirPhase _phase;
     private readonly ErrorSink _sink;
 
+    /// <summary>The module constants, which give the number of a size that names one.</summary>
+    private readonly Constants _constants;
+
     /// <summary>What each type parameter declaration in scope here names: a type parameter, or the type argument it takes.</summary>
     private readonly IReadOnlyDictionary<HirNode, CkType> _bound;
 
@@ -41,19 +45,21 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The resolver of the program's types against the stdlib's, which writes each function's type parameters with
-    /// <paramref name="phase"/> and reports each refusal into <paramref name="sink"/>.
+    /// <paramref name="phase"/>, reads the number of a size that names a constant from <paramref name="constants"/> and
+    /// reports each refusal into <paramref name="sink"/>.
     /// </summary>
-    public TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink)
-        : this(stdlib, phase, sink, new Dictionary<HirNode, CkType>(), new HashSet<HirItem>(ReferenceEqualityComparer.Instance),
+    public TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, ErrorSink sink)
+        : this(stdlib, phase, constants, sink, new Dictionary<HirNode, CkType>(), new HashSet<HirItem>(ReferenceEqualityComparer.Instance),
             [], [], new(StringComparer.Ordinal))
     {
     }
 
-    private TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound, HashSet<HirItem> expanding,
-        List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making)
+    private TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound,
+        HashSet<HirItem> expanding, List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making)
     {
         _stdlib = stdlib;
         _phase = phase;
+        _constants = constants;
         _sink = sink;
         _bound = bound;
         _expanding = expanding;
@@ -161,6 +167,13 @@ public sealed class TypeResolver
             return ResolveList(at, arguments ?? []);
         }
 
+        if (symbol is ConstSymbol constant)
+        {
+            var name = constant.Const.Name.Text;
+            throw Refuse.At(_sink, at, $"`{Spans.Text(at)}` is a constant, which stands for a number, and a type is wanted here",
+                $"Write `{name}` where a type takes a number, as in `List<Int, {name}>`, and a type here.", ErrorCodes.ValueAsType);
+        }
+
         throw Unknown(at);
     }
 
@@ -236,6 +249,23 @@ public sealed class TypeResolver
         type is HirFnType function
             ? new FnType([.. function.Parameters.Select(ResolveParameter)], ResolveStored(function.Result))
             : ResolveStored(type);
+
+    /// <summary>
+    /// The record or the data type whose fields are being made now that <paramref name="written"/> names, or null. A
+    /// constant of that type, read by a size of those fields, reads itself.
+    /// </summary>
+    public string? Making(HirType written)
+    {
+        foreach (var named in written.Nodes.OfType<HirNamedType>())
+        {
+            if (ValueType(named.Symbol.Value) is { } declared && _making.ContainsKey(declared.Head.Name.Text))
+            {
+                return declared.Head.Name.Text;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>The record or the data type <paramref name="symbol"/> declares, or null.</summary>
     private static HirValueType? ValueType(Symbol symbol) =>
@@ -592,7 +622,7 @@ public sealed class TypeResolver
 
     /// <summary>This resolver with <paramref name="bound"/> naming the type each type parameter declaration in it takes.</summary>
     private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound) =>
-        new(_stdlib, _phase, _sink, bound, _expanding, _instances, _instanced, _making);
+        new(_stdlib, _phase, _constants, _sink, bound, _expanding, _instances, _instanced, _making);
 
     /// <summary>
     /// The type arguments of a generic record or data type: one stored type per type parameter. One that declares a value
@@ -640,14 +670,7 @@ public sealed class TypeResolver
 
         foreach (var written in parameter.Type is null ? [] : argument is HirSum sum ? sum.Terms : argument is HirType type ? [type] : [])
         {
-            if (Bound(written) is not (TypeParameter { Value: not null } or ValueArgument))
-            {
-                throw Bound(written) is TypeParameter
-                    ? Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, and `{Spans.Text(written.Span)}` is a type parameter, which stands for a type",
-                        $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
-                        ErrorCodes.TypeArgumentKind)
-                    : Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
-            }
+            RequireNumber(owner, parameter, written);
         }
 
         if (argument is HirSize size)
@@ -659,13 +682,58 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// What <paramref name="written"/>, a bare name of a type parameter, stands for here: the type parameter or the
-    /// value parameter this resolver binds it to, or the number an instance pins it to; null for any other type.
+    /// Refuses <paramref name="written"/>, a name <paramref name="owner"/> takes for its value parameter
+    /// <paramref name="parameter"/>, unless it stands for a number: a value parameter, the number an instance pins it to,
+    /// or a constant whose number the parameter's type holds.
     /// </summary>
-    private CkType? Bound(HirType written) =>
-        written is HirNamedType { Arguments: null } named && Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol symbol
-            ? _bound.GetValueOrDefault(symbol.Declaration)
-            : null;
+    private void RequireNumber(string owner, HirTypeParameter parameter, HirType written)
+    {
+        var bound = Bound(written);
+        if (bound is TypeParameter { Value: null })
+        {
+            throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, and `{Spans.Text(written.Span)}` is a type parameter, which stands for a type",
+                $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
+                ErrorCodes.TypeArgumentKind);
+        }
+
+        if (bound is not (TypeParameter or ValueArgument))
+        {
+            throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
+        }
+
+        if (Checker.Named.Constant(written) is null)
+        {
+            return;
+        }
+
+        var value = ((ValueArgument)bound).Value;
+        Held(owner, parameter, value, written.Span, $"`{Spans.Text(written.Span)}`, {value},");
+    }
+
+    /// <summary>
+    /// What <paramref name="written"/>, a bare name of a type parameter or a size that names a constant, stands for
+    /// here: the type parameter or the value parameter this resolver binds it to, the number an instance pins it to, or
+    /// the number the constant holds; null for any other type.
+    /// </summary>
+    private CkType? Bound(HirType written)
+    {
+        if (written is not HirNamedType { Arguments: null } named)
+        {
+            return null;
+        }
+
+        if (Checker.Named.Constant(named) is { } constant)
+        {
+            return new ValueArgument(_constants.Size(constant, named.Span));
+        }
+
+        if (Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol symbol)
+        {
+            return _bound.GetValueOrDefault(symbol.Declaration);
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The number <paramref name="size"/> writes for <paramref name="parameter"/>, a value parameter of
@@ -798,8 +866,9 @@ public sealed class TypeResolver
     /// <summary>
     /// What <paramref name="argument"/>, which <see cref="OfKind"/> held to its kind, stands for as
     /// <paramref name="owner"/>'s <paramref name="parameter"/>: a type for a type parameter; for a value parameter the
-    /// number a size writes, the value parameter a name stands for, which must be of the parameter's type, or the
-    /// number an instance pins it to, or the sum of the terms of a sum, each one of those.
+    /// number a size writes, the value parameter a name stands for, which must be of the parameter's type, the number
+    /// an instance pins it to, or the number the constant a name reads holds, or the sum of the terms of a sum, each one
+    /// of those.
     /// </summary>
     private CkType Argument(string owner, HirTypeParameter parameter, HirTypeArgument argument)
     {
@@ -828,7 +897,7 @@ public sealed class TypeResolver
     /// <summary>
     /// What <paramref name="written"/>, a name <see cref="OfKind"/> held to a number, stands for as
     /// <paramref name="owner"/>'s <paramref name="parameter"/>, which takes a <paramref name="wanted"/>: a value
-    /// parameter of that type, or the number an instance pins it to.
+    /// parameter of that type, the number an instance pins it to, or the number the constant it reads holds.
     /// </summary>
     private CkType Number(string owner, HirTypeParameter parameter, CkType wanted, HirType written)
     {
@@ -873,8 +942,8 @@ public sealed class TypeResolver
     /// <summary>
     /// The capacity <paramref name="capacity"/> writes for a list, a number of the type of the list's own value
     /// parameter, `Size`, as `Decimal&lt;places&gt;` takes one: a size, a value parameter of `Size`, which each instance
-    /// pins, or the number an alias's value parameter is bound to, which `Size` must hold. A list's capacity from a sum
-    /// of value parameters is not delivered yet.
+    /// pins, the number an alias's value parameter is bound to, or the number a module constant holds, which `Size` must
+    /// hold. A list's capacity from a sum of value parameters is not delivered yet.
     /// </summary>
     private CkType Capacity(HirTypeArgument capacity)
     {

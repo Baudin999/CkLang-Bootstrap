@@ -22,10 +22,13 @@ fn fly(gains: Gains, target: f64) -> f64 {
     target - craft.height
 }
 
+// The whole part of x counts at most this many units.
+const most_counted: Int = 10000;
+
 fn whole(x: f64) -> Int {
     let mut left: f64 = x;
     let mut count: Int = 0;
-    while<10000> left >= 1.0 {
+    while<most_counted> left >= 1.0 {
         mut left with left - 1.0;
         mut count with count + 1;
     }

@@ -28,6 +28,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
     private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
+    private const string WhileBoundHelp =
+        "Write the most iterations this loop may take, a number from 1 up, or a constant of an integer type that holds it, as `steps` of `const steps: Int = 16;`.";
+
     private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
 
     /// <summary>The stdlib's data type a read of a list slot answers.</summary>
@@ -424,13 +427,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (loop.Head is HirWhile head)
         {
-            if (!IntegerLiterals.TryRead(head.Bound, out var bound) || bound <= 0 || !_program.Int.Holds(bound))
-            {
-                throw Refuse.At(_sink, head.Span, head.Bound, $"the iteration bound `{head.Bound.Text}` is not a positive Int",
-                    "Write the most iterations this loop may take, a number from 1 up.");
-            }
-
-            Write(head.Most, bound);
+            Write(head.Most, Most(head.Bound));
             RequireTruth(head.Condition);
             Valueless(loop.Body);
             return true;
@@ -446,6 +443,54 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The most passes a `while` takes, its <paramref name="bound"/>: an integer literal, an `Int`, or a read of a
+    /// constant of an integer type, whose value is known when the program is built. It is a positive `Int`.
+    /// </summary>
+    private Int128 Most(HirExpression bound)
+    {
+        if (bound is HirInteger)
+        {
+            Expect(bound, _program.Int);
+        }
+        else
+        {
+            RequireIntegerConstant(bound);
+        }
+
+        if (bound.Accept(_program.Known) is not { } most)
+        {
+            throw Refuse.At(_sink, bound, $"the iteration bound `{Spans.Text(bound)}` is not known when the program is built",
+                WhileBoundHelp, ErrorCodes.SizeNotConstant);
+        }
+
+        if (most <= 0 || !_program.Int.Holds(most))
+        {
+            throw Refuse.At(_sink, bound, $"the iteration bound `{Spans.Text(bound)}`, {most}, is not a positive Int",
+                WhileBoundHelp, ErrorCodes.BoundNotPositive);
+        }
+
+        return most;
+    }
+
+    /// <summary>Refuses <paramref name="bound"/>, a `while` bound that is no literal, unless it reads a constant of an integer type.</summary>
+    private void RequireIntegerConstant(HirExpression bound)
+    {
+        if (Named.Constant(bound) is not { } constant)
+        {
+            throw Refuse.At(_sink, bound, $"the iteration bound `{Spans.Text(bound)}` is no number and no constant", WhileBoundHelp,
+                ErrorCodes.SizeNotConstant);
+        }
+
+        var type = bound.Accept(this);
+        if (type is not IntegerType)
+        {
+            throw Refuse.At(_sink, bound,
+                $"the iteration bound `{Spans.Text(bound)}` names the constant `{constant.Name.Text}`, a `{type}`, and a bound is an integer",
+                WhileBoundHelp, ErrorCodes.SizeNotConstant);
+        }
     }
 
     /// <summary>A comprehension's body yields one element of the list it writes, of its element type.</summary>

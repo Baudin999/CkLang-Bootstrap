@@ -109,7 +109,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitOver(HirOver over) =>
         $"{(over.Mut is null ? string.Empty : "mut ")}for {Variable(over.Value)}{(over.Index is { } index ? Separator + Variable(index) : string.Empty)} in {Expression(over.Iterable)}";
 
-    public string VisitWhile(HirWhile loop) => $"while<{loop.Bound.Text}> {Expression(loop.Condition)}";
+    public string VisitWhile(HirWhile loop) => $"while<{Expression(loop.Bound)}> {Expression(loop.Condition)}";
 
     public string VisitYield(HirYield yield) => yield.Value is { } value ? $"yield {Expression(value)}" : "yield";
 

@@ -44,6 +44,31 @@ public static class Named
     public static Symbol? Fixed(Symbol? symbol) => symbol is ParameterSymbol or BindingSymbol || Let(symbol) is { Mut: null } ? symbol : null;
 
     /// <summary>
+    /// The constant <paramref name="node"/> reads: an expression that reads one, or a size of a type that names one, as
+    /// `cells` of `List&lt;Bool, cells&gt;`; null for any other node.
+    /// </summary>
+    public static HirConst? Constant(HirNode node)
+    {
+        if (node is HirNamedType named)
+        {
+            return Constant(named);
+        }
+
+        if (node is HirExpression expression)
+        {
+            return Constant(expression);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The constant a size of a type names, as `cells` of `List&lt;Bool, cells&gt;` or `Life::cells`, which the resolver
+    /// bound to it; null for a type of any kind.
+    /// </summary>
+    public static HirConst? Constant(HirNamedType size) => (size.Symbol.Value as ConstSymbol)?.Const;
+
+    /// <summary>
     /// The constant <paramref name="expression"/> reads: a name, `four`, or a path,
     /// `Physics::mu`, that the resolver bound to a constant; null for any other expression.
     /// </summary>

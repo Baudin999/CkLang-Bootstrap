@@ -1,0 +1,52 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_that_names_no_integer_constant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const flag: Bool = true;
+const below: Int = -1;
+const cells: Int = 4;
+
+fn flagged(xs: List<Int, flag>) -> Int = 1
+
+fn negative(xs: List<Int, below>) -> Int = 1
+
+fn unknown(xs: List<Int, nothing>) -> Int = 1
+
+fn typed(x: Option<cells>) -> Int = 1
+
+fn local() -> Int {
+    let size: Int = 4;
+    let xs: List<Int, size> = [];
+    1
+}
+
+fn other(xs: List<Int, Main::nothing>) -> Int = 1
+
+fn mismatched(xs: List<Int, cells>) -> List<Int, 5> = xs
+
+fn main() -> Int = 0
+
+# refusals
+E0857: 7, 26
+E0792: 9, 27
+E0301: 11, 26
+E0821: 13, 20
+E0301: 17, 23
+E0301: 21, 24
+E0702: 23, 55
+
+# expected:
+// A size names a constant of an integer type. `flag` is a Bool, -1 is no Size, which takes 0 to 65535, `nothing` and
+// `Main::nothing` name nothing, the local `size` is no constant, and `cells` names a number where `Option` takes a
+// type. A list whose capacity `cells` names is the type List<Int, 4>, and a message about the type spells it by that
+// value.
+check `flag` names the constant `flag`, a `Bool`, and a size is an integer
+check `List` takes a `Size` for `size`, and `below`, -1, is no `Size`
+check `nothing` names no type and no constant
+check `cells` is a constant, which stands for a number, and a type is wanted here
+check this is List<Int, 4>, but List<Int, 5> is expected here

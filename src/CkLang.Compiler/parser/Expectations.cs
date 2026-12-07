@@ -19,6 +19,7 @@ public static class Expectations
     public const string Body = "`=` or a block";
     public const string AfterResult = "`=`, a block or the next item: a `where` and an effect row come before `->`";
     public const string IntegerBound = "an integer bound";
+    public const string WhileBound = "a bound: a number, or a constant as `steps` or `Life::steps`";
     public const string Expression = "an expression";
     public const string PathName = "a name: a path is written `a::b`, and a coercion `(n)::<i8>`";
     public const string Fixity = "`infix` or `prefix`";
