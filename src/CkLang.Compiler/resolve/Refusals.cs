@@ -27,6 +27,30 @@ public sealed class Refusals(ErrorSink sink)
     public UnresolvedSymbol Parameter(HirParameter twice, string owner) => Refuse(twice.Span, twice.Name,
         $"{owner} declares the parameter `{twice.Name.Text}` twice", "Give each parameter its own name.", ErrorCodes.DuplicateBinding);
 
+    /// <summary>
+    /// The refusal of <paramref name="name"/>, a name declared at <paramref name="at"/> that <paramref name="earlier"/>
+    /// already gives a meaning: nothing in CkLang shadows. A name already refused is no meaning, so it refuses nothing.
+    /// </summary>
+    public void Shadows(HirSpan at, Token name, Symbol earlier)
+    {
+        if (earlier is UnresolvedSymbol)
+        {
+            return;
+        }
+
+        var where = SymbolNames.Of(earlier) is { } declared
+            ? $", declared at {Path.GetFileName(declared.Node.Span.File.Path)}:{Position(declared)}"
+            : string.Empty;
+        Refuse(at, name, $"`{name.Text}` would shadow the name it already means{where}",
+            "Give it a name nothing else in the program has: a name means one thing.", ErrorCodes.Shadows);
+    }
+
+    private static string Position(Declared declared)
+    {
+        var (line, column) = declared.Node.Span.File.Position(declared.Name.Span.Start);
+        return $"{line}:{column}";
+    }
+
     /// <summary>The refusal of <paramref name="name"/>, the second field of its name a literal writes or a pattern binds.</summary>
     public UnresolvedSymbol Field(HirSpan at, Token name) =>
         Refuse(at, name, $"the field `{name.Text}` is named twice", "Name each field once.");

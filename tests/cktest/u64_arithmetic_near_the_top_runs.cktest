@@ -16,7 +16,7 @@ fn hide(v: u64) -> u64 {
    v * n
 }
 
-fn bit(holds: Bool, value: Int) -> Int {
+fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
 
@@ -29,9 +29,9 @@ fn main() -> Int {
    let low: u64 = hide(0x8000_0000_0000_0000) - hide(0x8000_0000_0000_0000);
    let product: u64 = hide(0x1_0000_0000) * hide(0x8000_0000);
    let near: u64 = hide(0x1_0000_0000) * hide(0xFFFF_FFFF);
-   ((((bit(sum == 0xFFFF_FFFF_FFFF_FFFF, 1) + bit(top == 0xFFFF_FFFF_FFFF_FFFF, 2))
-      + bit(difference == 0x7FFF_FFFF_FFFF_FFFF, 4)) + bit(low == 0, 8))
-      + bit(product == 0x8000_0000_0000_0000, 16)) + bit(near == 0xFFFF_FFFF_0000_0000, 32)
+   ((((hit(sum == 0xFFFF_FFFF_FFFF_FFFF, 1) + hit(top == 0xFFFF_FFFF_FFFF_FFFF, 2))
+      + hit(difference == 0x7FFF_FFFF_FFFF_FFFF, 4)) + hit(low == 0, 8))
+      + hit(product == 0x8000_0000_0000_0000, 16)) + hit(near == 0xFFFF_FFFF_0000_0000, 32)
 }
 
 # warnings

@@ -16,7 +16,7 @@ fn hide(v: u64) -> u64 {
    v * n
 }
 
-fn bit(holds: Bool, value: Int) -> Int {
+fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
 
@@ -27,9 +27,9 @@ fn main() -> Int {
    let top: u64 = hide(0x8000_0000_0000_0000);
    let all: u64 = hide(0xFFFF_FFFF_FFFF_FFFF);
    let one: u64 = hide(1);
-   let shifts: Int = ((bit((top >> 63) == 1, 1) + bit((all >> 60) == 15, 2)) + bit((one << 63) == top, 4)) + bit((all << 63) == top, 8);
-   let bits: Int = (((bit((~top) == 0x7FFF_FFFF_FFFF_FFFF, 16) + bit((all & top) == top, 32))
-      + bit((top | one) == 0x8000_0000_0000_0001, 64)) + bit((all ^ top) == 0x7FFF_FFFF_FFFF_FFFF, 128));
+   let shifts: Int = ((hit((top >> 63) == 1, 1) + hit((all >> 60) == 15, 2)) + hit((one << 63) == top, 4)) + hit((all << 63) == top, 8);
+   let bits: Int = (((hit((~top) == 0x7FFF_FFFF_FFFF_FFFF, 16) + hit((all & top) == top, 32))
+      + hit((top | one) == 0x8000_0000_0000_0001, 64)) + hit((all ^ top) == 0x7FFF_FFFF_FFFF_FFFF, 128));
    shifts + bits
 }
 

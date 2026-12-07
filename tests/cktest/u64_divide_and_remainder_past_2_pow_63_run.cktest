@@ -16,7 +16,7 @@ fn hide(v: u64) -> u64 {
    v * n
 }
 
-fn bit(holds: Bool, value: Int) -> Int {
+fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
 
@@ -28,9 +28,9 @@ fn main() -> Int {
    let half: u64 = hide(0x8000_0000_0000_0000);
    let past: u64 = hide(0x8000_0000_0000_000B);
    let three: u64 = hide(3);
-   (((((bit((top / half) == 1, 1) + bit((top % half) == 0x7FFF_FFFF_FFFF_FFFF, 2))
-      + bit((past / three) == 3074457345618258606, 4)) + bit((past % three) == 1, 8))
-      + bit((half / top) == 0, 16)) + bit((half % top) == 0x8000_0000_0000_0000, 32))
+   (((((hit((top / half) == 1, 1) + hit((top % half) == 0x7FFF_FFFF_FFFF_FFFF, 2))
+      + hit((past / three) == 3074457345618258606, 4)) + hit((past % three) == 1, 8))
+      + hit((half / top) == 0, 16)) + hit((half % top) == 0x8000_0000_0000_0000, 32))
 }
 
 # warnings

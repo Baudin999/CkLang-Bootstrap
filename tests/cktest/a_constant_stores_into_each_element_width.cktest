@@ -20,11 +20,11 @@ fn main() -> Int {
    for v in longs { mut wide with wide + v::<Int>; }
    let mut half: Int = -60000;
    for v in halves { mut half with half + v::<Int>; }
-   let mut byte: Int = -256;
-   for v in bytes { mut byte with byte + v::<Int>; }
+   let mut sums: Int = -256;
+   for v in bytes { mut sums with sums + v::<Int>; }
    let mut word: Int = -18000000000;
    for v in words { mut word with word + v; }
-   ((wide + half) + (byte + word)) + 42
+   ((wide + half) + (sums + word)) + 42
 }
 
 # warnings
@@ -40,5 +40,5 @@ E0795: 20, 22
 // counters share the six registers, so the frame holds the lists, the words past the registers and the temporaries of
 // the loads and compares.
 check clean
-memory fn main   size 160  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int in register, main_v i32 @48, main_half Int in register, main_v i16 @56, main_byte Int @64, main_v u8 @72, main_word Int @80, main_v Int @88, temporaries @96 (64)
+memory fn main   size 160  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int in register, main_v i32 @48, main_half Int in register, main_v i16 @56, main_sums Int @64, main_v u8 @72, main_word Int @80, main_v Int @88, temporaries @96 (64)
 returns: 42

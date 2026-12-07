@@ -69,6 +69,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/fn_parameter_declared_twice_refuses.cktest: a name one parameter list declares twice, a function's or a lambda's, or one pattern binds twice.</summary>
     public const string DuplicateBinding = "E0305";
 
+    /// <summary>tests/cktest/shadow_a_let_or_a_parameter_over_a_module_const_refuses.cktest: a name that already means something in the program, a type, a function, a constant, a parameter or a local, declared again.</summary>
+    public const string Shadows = "E0312";
+
     /// <summary>tests/cktest/data_bare_variant_beside_a_local_refuses.cktest: a bare name that names both a variant its slot expects and a name bound in scope.</summary>
     public const string AmbiguousName = "E0311";
 

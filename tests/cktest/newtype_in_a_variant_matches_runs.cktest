@@ -15,7 +15,7 @@ data Move {
 }
 
 // The match takes the variant apart and binds its Meters, which converts out into Int.
-fn far(m: Move) -> Int = match m {
+fn distance(m: Move) -> Int = match m {
   | Walk { far } => far::<Int>
   | Rest => 0
 }
@@ -23,7 +23,7 @@ fn far(m: Move) -> Int = match m {
 fn main() -> Int {
    let a: Move = Walk { far: 40::<Meters> };
    let b: Move = Rest;
-   (far(a) + far(b)) + 2
+   (distance(a) + distance(b)) + 2
 }
 
 # warnings

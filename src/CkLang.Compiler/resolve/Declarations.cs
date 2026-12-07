@@ -27,6 +27,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>The names of the leaves, aliases and newtypes the stdlib declares, which no program type may take.</summary>
     private readonly HashSet<string> _stdlibTypes = new(StringComparer.Ordinal);
+    /// <summary>The first declaration of each name a type, a trait or an effect bears, and of each a function or a constant of any module bears, in source order.</summary>
+    private readonly Dictionary<string, Symbol> _typeNamed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Symbol> _valueNamed = new(StringComparer.Ordinal);
     private readonly HirPhase _phase;
     private readonly Refusals _refusals;
     private HirFile? _declaring;
@@ -73,6 +76,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Every type of this name, a record, a data type, a leaf, an alias or a newtype: two only where the stdlib names a newtype's default alike.</summary>
     public IReadOnlyList<Symbol> Types(string name) => _types.GetValueOrDefault(name) ?? [];
 
+    /// <summary>The type, the trait or the effect that bears <paramref name="name"/> anywhere in the program, the stdlib included; null when none does.</summary>
+    public Symbol? Named(string name) => _typeNamed.GetValueOrDefault(name);
+
     public TraitSymbol? Trait(string name) => _traits.GetValueOrDefault(name);
 
     /// <summary>Every variant of this name, of any data type.</summary>
@@ -95,9 +101,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
     }
 
     /// <summary>A function of a module, which its <see cref="ModuleTable"/> declares.</summary>
-    public bool VisitFn(HirFn fn) => true;
+    public bool VisitFn(HirFn fn) => Claim(fn.Span, fn.Name, fn.Declares.Written(_phase), value: true);
 
-    public bool VisitConst(HirConst constant) => true;
+    public bool VisitConst(HirConst constant) => Claim(constant.Span, constant.Name, constant.Declares.Written(_phase), value: true);
 
     public bool VisitRecordDecl(HirRecordDecl record)
     {
@@ -126,6 +132,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitEffect(HirEffect effect)
     {
         var symbol = Declare(effect.Declares, new EffectSymbol(effect));
+        Claim(effect.Span, effect.Name, symbol, value: false);
         foreach (var operation in symbol.Operations)
         {
             Declare(operation.Operation.Declares, operation);
@@ -142,6 +149,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitTrait(HirTrait trait)
     {
         var symbol = Declare(trait.Declares, new TraitSymbol(trait));
+        Claim(trait.Span, trait.Head.Name, symbol, value: false);
         foreach (var method in symbol.Methods)
         {
             Declare(method.Method.Declares, method);
@@ -210,6 +218,24 @@ public sealed class Declarations : IHirItemVisitor<bool>
         }
     }
 
+    /// <summary>
+    /// Notes that <paramref name="symbol"/> bears <paramref name="name"/>, a value when a function or a constant, else a
+    /// type, a trait or an effect. A type is named in the whole program and a value in its module and by its path, but no
+    /// name is both: the later of the two declarations is refused, naming the earlier.
+    /// </summary>
+    private bool Claim(HirSpan at, Token name, Symbol symbol, bool value)
+    {
+        var (mine, other) = value ? (_valueNamed, _typeNamed) : (_typeNamed, _valueNamed);
+        if (other.TryGetValue(name.Text, out var earlier))
+        {
+            _refusals.Shadows(at, name, earlier);
+            return true;
+        }
+
+        mine.TryAdd(name.Text, symbol);
+        return true;
+    }
+
     private static void Add<T>(Dictionary<string, List<T>> table, string name, T symbol) =>
         (table.TryGetValue(name, out var named) ? named : table[name] = []).Add(symbol);
 
@@ -226,7 +252,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     private bool Type(Symbol symbol)
     {
-        var name = SymbolNames.Of(symbol)!.Value.Name.Text;
+        var declared = SymbolNames.Of(symbol)!.Value;
+        var name = declared.Name.Text;
+        Claim(declared.Node.Span, declared.Name, symbol, value: false);
         Add(_types, name, symbol);
         Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol);
         return true;

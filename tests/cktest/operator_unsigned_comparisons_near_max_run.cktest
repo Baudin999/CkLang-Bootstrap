@@ -13,7 +13,7 @@ mod Main
 // a 64-bit word below 2^63, where the signed conditions answer as the unsigned ones do, so this test does not tell
 // them apart; u64_comparisons_across_2_pow_63_run does. `compare` takes its start as a parameter and counts its steps
 // apart, so only its type bounds `a`, and each `a + 1` is checked at run time.
-fn bit(holds: Bool, value: Int) -> Int {
+fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
 
@@ -31,7 +31,7 @@ fn compare(start: u32) -> Int {
    let le: Bool = c <= a;
    let gt: Bool = c > a;
    let ge: Bool = a >= c;
-   let values: Int = ((bit(lt, 1) + bit(le, 2)) + bit(gt, 4)) + bit(ge, 8);
+   let values: Int = ((hit(lt, 1) + hit(le, 2)) + hit(gt, 4)) + hit(ge, 8);
    let lt_true: Int = if a < c { 16 } else { 0 };
    let lt_false: Int = if c < a { 0 } else { 32 };
    let le_true: Int = if a <= c { 64 } else { 0 };

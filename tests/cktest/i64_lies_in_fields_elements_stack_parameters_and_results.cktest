@@ -16,7 +16,7 @@ fn fold(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64) -> i64 = ((a ^ b
 // The i64 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
 fn relay(low: i64) -> i64 = fold(1, 2, 4, 8, 16, 32, low)
 
-fn bit(holds: Bool, value: Int) -> Int = if holds { value } else { 0 }
+fn hit(holds: Bool, value: Int) -> Int = if holds { value } else { 0 }
 
 // A slot read through its Option.
 fn at(xs: List<i64, 4>, i: Int) -> i64 = match xs[i] { | Some(v) => v | None => 0 }
@@ -24,7 +24,7 @@ fn at(xs: List<i64, 4>, i: Int) -> i64 = match xs[i] { | Some(v) => v | None => 
 fn main() -> Int {
    let s: Sample = Sample { mark: 255, value: relay(-9223372036854775745), after: 4294967295 };
    let xs: List<i64, 4> = [relay(9223372036854775744), relay(-64), -9223372036854775808];
-   (bit(s.value == -9223372036854775808, 1) + bit(at(xs, 0) == 9223372036854775807, 2)) + (bit(at(xs, 1) == -1, 4) + bit(at(xs, 2) == -9223372036854775808, 8))
+   (hit(s.value == -9223372036854775808, 1) + hit(at(xs, 0) == 9223372036854775807, 2)) + (hit(at(xs, 1) == -1, 4) + hit(at(xs, 2) == -9223372036854775808, 8))
 }
 
 # warnings

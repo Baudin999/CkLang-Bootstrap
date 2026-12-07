@@ -16,7 +16,7 @@ fn hide(v: u64) -> u64 {
    v * n
 }
 
-fn bit(holds: Bool, value: Int) -> Int {
+fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
 
@@ -26,8 +26,8 @@ fn bit(holds: Bool, value: Int) -> Int {
 fn main() -> Int {
    let a: u64 = hide(0x8000_0000_0000_0000);
    let b: u64 = hide(0x7FFF_FFFF_FFFF_FFFF);
-   let values: Int = (((bit(a > b, 1) + bit(a >= b, 2)) + bit(b < a, 4)) + bit(b <= a, 8)) + bit(a != b, 16);
-   let wrong: Int = (((bit(a < b, 1) + bit(a <= b, 2)) + bit(b > a, 4)) + bit(b >= a, 8)) + bit(a == b, 16);
+   let values: Int = (((hit(a > b, 1) + hit(a >= b, 2)) + hit(b < a, 4)) + hit(b <= a, 8)) + hit(a != b, 16);
+   let wrong: Int = (((hit(a < b, 1) + hit(a <= b, 2)) + hit(b > a, 4)) + hit(b >= a, 8)) + hit(a == b, 16);
    let branches: Int = ((if a > b { 32 } else { 0 }) + (if b > a { 0 } else { 64 })) + (if b < a { 128 } else { 0 });
    if wrong == 0 { values + branches } else { 0 - wrong }
 }

@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_let_or_a_parameter_over_a_module_const_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const four: Int = 4;
+
+// Nothing in CkLang shadows: `four` already means the constant, so neither a `let` nor a parameter may take it.
+fn main() -> Int {
+  let four: Int = 5;
+  four
+}
+
+fn add(four: Int) -> Int = four
+
+# refusals
+E0312: 7, 7
+E0312: 11, 8
+
+# expected:
+check `four` would shadow the name it already means, declared at Main.ck:3:7

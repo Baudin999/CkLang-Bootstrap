@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_const_of_the_name_of_a_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const Task: Int = 1;
+
+// A type is named in the whole program, so a constant of its name would mean two things.
+record Task { id: Int }
+
+fn main() -> Int = 0
+
+# refusals
+E0312: 6, 8
+
+# expected:
+check `Task` would shadow the name it already means, declared at Main.ck:3:7

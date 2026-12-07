@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "frame_tells_apart_two_locals_of_one_name_in_sibling_blocks";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn main() -> Int {
+   let flag: Int = 1;
+   let first: Int = if flag == 1 {
+      let p: Point = Point { x: 30, y: 40 };
+      p.x + p.y
+   } else { 0 };
+   let second: Int = if flag == 1 {
+      let p: Point = Point { x: 1, y: 2 };
+      p.x + p.y
+   } else { 0 };
+   first + second
+}
+
+# warnings
+E0795: 9, 7
+E0795: 13, 7
+E0795: 15, 4
+
+# expected:
+// Two locals named `p`, one in each block, since no name hides another: each takes its own slot in main's frame for the
+// whole function, in the order they are declared, so at main's return the first lies @0 and the second @16, each holding
+// what its own `let` wrote. Each local is known by the place of its own name, line 8 column 11 and line 12 column 11,
+// and the inspector reads each apart there. Ten parameters of one signature are read apart the same way, in
+// function_of_ten_parameters_passes_each_in_its_place. 70 + 3 is 73.
+check clean
+memory fn main   size 32  align 8   main_flag Int in register, main_first Int in register, main_p Point @0 (16), main_second Int in register, main_p Point @16 (16)
+frame fn main at return: p 8:11 Point @0 (16) = i64 @0 30, i64 @8 40
+frame fn main at return: p 12:11 Point @16 (16) = i64 @0 1, i64 @8 2
+returns: 73

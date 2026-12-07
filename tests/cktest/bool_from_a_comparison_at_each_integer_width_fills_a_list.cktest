@@ -10,10 +10,10 @@ mod Main
 fn signed(a: i8, b: i16, c: i32, d: i64) -> Int {
    let xs: List<Bool, 4> = [a < 0, b > 5, c <= -3, d >= 8];
    let mut n: Int = 0;
-   let mut bit: Int = 1;
+   let mut hit: Int = 1;
    for x in xs {
-      if x { mut n with n + bit; }
-      mut bit with bit * 2;
+      if x { mut n with n + hit; }
+      mut hit with hit * 2;
    }
    n
 }
@@ -21,10 +21,10 @@ fn signed(a: i8, b: i16, c: i32, d: i64) -> Int {
 fn unsigned(e: u8, f: u16, g: u32, h: u64) -> Int {
    let xs: List<Bool, 4> = [e > 199, f == 0, g != 4000000000, h < 1];
    let mut n: Int = 0;
-   let mut bit: Int = 1;
+   let mut hit: Int = 1;
    for x in xs {
-      if x { mut n with n + bit; }
-      mut bit with bit * 2;
+      if x { mut n with n + hit; }
+      mut hit with hit * 2;
    }
    n
 }

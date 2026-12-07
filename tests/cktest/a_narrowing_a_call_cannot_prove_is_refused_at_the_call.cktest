@@ -7,18 +7,18 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Not every Int is a u8, so `byte` requires each caller to pass one that is.
-fn byte(x: Int) -> u8 = x::<u8>
+// Not every Int is a u8, so `fits` requires each caller to pass one that is.
+fn fits(x: Int) -> u8 = x::<u8>
 
-fn main() -> Int = (byte(200))::<Int> + (byte(300))::<Int>
+fn main() -> Int = (fits(200))::<Int> + (fits(300))::<Int>
 
 # refusals
 E0840: 6, 42
 
 # expected:
 // The first call passes 200, which fits u8. The second passes 300, which never does: a narrowing that may fail is
-// refused, never checked at run time, so the build stops at that call, naming the value in `byte` and what the proofs
-// know of it there. `byte` itself is refused nowhere.
-check a_narrowing_a_call_cannot_prove_is_refused_at_the_call/Main.ck:6:42: error[E0840]: `x` in `byte` never fits `u8` by the values `byte(300)` passes: the proofs know it lies at 300, outside 0 to 255
+// refused, never checked at run time, so the build stops at that call, naming the value in `fits` and what the proofs
+// know of it there. `fits` itself is refused nowhere.
+check a_narrowing_a_call_cannot_prove_is_refused_at_the_call/Main.ck:6:42: error[E0840]: `x` in `fits` never fits `u8` by the values `fits(300)` passes: the proofs know it lies at 300, outside 0 to 255
 check --verbose Test that it lies from 0 to 255 before it, or keep it in a type that holds it.
 typecheck: E0840

@@ -6,8 +6,9 @@ namespace CkLang.Compiler.Resolve;
 /// <summary>
 /// One scope of names, inside the scope it is opened in, which a lookup reaches when this one does not bind the name:
 /// the innermost binding of a name is the one it refers to. A value is a function of the module, a parameter, a `let`,
-/// a loop variable, a pattern's binding or an operator's witness; a type is a type parameter. A later binding of a name
-/// in one scope replaces the earlier one there, as a second `let` of a name does.
+/// a loop variable, a pattern's binding or an operator's witness; a type is a type parameter. A scope binds a name
+/// that no scope it is opened in binds, which ResolverState.Bind refuses; a name bound twice answers the later one, so
+/// the reads of a refused name do not refuse again.
 /// </summary>
 public sealed class Scope
 {

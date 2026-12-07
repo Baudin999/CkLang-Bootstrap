@@ -20,8 +20,8 @@ fn main() -> Int {
    let p: Int or NoPath = small(9);
    let wide: Bool or NoPath or Int = p::<Bool or NoPath or Int>;
    // A literal takes the one integer side of the union, u8. The larger union lays its payload out at another offset.
-   let byte: u8 or Bool = 7;
-   let grown: u8 or Bool or Int = byte::<u8 or Bool or Int>;
+   let tiny: u8 or Bool = 7;
+   let grown: u8 or Bool or Int = tiny::<u8 or Bool or Int>;
    let back: Int = match grown {
    | Bool => 0
    | Int => 0
@@ -45,5 +45,5 @@ frame fn main at return: s Int or NoPath @0 (24) = u8 @0 1, i64 @8 5
 frame fn main at return: big Int or NoPath or Bool @24 (24) = u8 @0 2, i64 @8 5
 frame fn main at return: p Int or NoPath @48 (24) = u8 @0 0, i64 @8 0, i64 @16 9
 frame fn main at return: wide Bool or NoPath or Int @72 (24) = u8 @0 1, i64 @8 0, i64 @16 9
-frame fn main at return: byte u8 or Bool @96 (2) = u8 @0 1, u8 @1 7
+frame fn main at return: tiny u8 or Bool @96 (2) = u8 @0 1, u8 @1 7
 frame fn main at return: grown u8 or Bool or Int @104 (16) = u8 @0 2, u8 @8 7

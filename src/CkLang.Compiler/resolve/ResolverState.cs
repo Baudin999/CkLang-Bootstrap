@@ -1,5 +1,6 @@
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;
 
@@ -27,13 +28,31 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
             var symbol = declare(parameter);
             if (declared.Add(parameter.Name.Text))
             {
-                scope.Bind(parameter.Name.Text, symbol);
+                Bind(scope, parameter.Span, parameter.Name, symbol);
             }
             else
             {
                 refuse(parameter);
             }
         }
+    }
+
+    /// <summary>
+    /// Binds the value <paramref name="name"/>, written at <paramref name="at"/>, to <paramref name="symbol"/> in
+    /// <paramref name="scope"/>: the one place a name is declared, so the one place nothing shadows. A name the program
+    /// already gives a meaning is refused, a type, a trait, an effect, or a value this scope or one it is opened in
+    /// binds, a function and a constant of the module included; it binds all the same, so its reads do not refuse again.
+    /// A type parameter and `_` are no value a later name could hide.
+    /// </summary>
+    public void Bind(Scope scope, HirSpan at, Token name, Symbol symbol)
+    {
+        var earlier = scope.Value(name.Text) ?? Declarations.Named(name.Text);
+        if (earlier is not null && symbol is not TypeParameterSymbol && !name.Is(Syntax.Discard))
+        {
+            Refusals.Shadows(at, name, earlier);
+        }
+
+        scope.Bind(name.Text, symbol);
     }
 
     /// <summary>Writes <paramref name="symbol"/> into <paramref name="slot"/> and answers it.</summary>

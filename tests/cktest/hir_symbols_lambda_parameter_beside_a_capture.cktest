@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_lambda_parameter_beside_a_capture";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A name a lambda declares is its own, so a read of it is no capture. A `let` binds after its value, so `u + v` reads
+// the local outside and captures it. A lambda's parameter named unlike any local captures nothing.
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+    let mut n: Int = 0;
+    for x in xs {
+        if keep(x) {
+            mut n with n + 1;
+        }
+    }
+    n
+}
+
+fn main() -> Int {
+    let xs: List<Int, 4> = [1, 2, 3, 4];
+    let u: Int = 2;
+    let y: Int = 3;
+    count(v => { let t: Int = u + v; t > y }, xs) + count(w => w > 1, xs)
+}
+
+# warnings
+E0795: 8, 12
+E0795: 19, 5
+
+# expected:
+check clean
+hir --symbols Main.ck:19:11 lambda in function main Main.ck:15:4 captures local u Main.ck:17:9 | local y Main.ck:18:9
+hir --symbols Main.ck:19:31 u -> local u Main.ck:17:9
+hir --symbols Main.ck:19:35 v -> parameter v Main.ck:19:11
+hir --symbols Main.ck:19:38 t -> local t Main.ck:19:22
+hir --symbols Main.ck:19:59 lambda in function main Main.ck:15:4 captures nothing
+hir --symbols Main.ck:19:64 w -> parameter w Main.ck:19:59

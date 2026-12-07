@@ -26,7 +26,7 @@ fn whole(o: Option<Shape>) -> Int =
     | None => 0
   }
 
-fn side(o: Option<Shape>) -> Int =
+fn side_of(o: Option<Shape>) -> Int =
   match o {
     | Some(sq: Square) => sq.side
     | Some(Circle { r }) => r
@@ -35,7 +35,7 @@ fn side(o: Option<Shape>) -> Int =
 
 // A field in braces holds a pattern, as a literal's field holds a value: `shape: Circle { r }`, a record's fields
 // `corner: Point { x }`, or a binding with its type, `shape: sq: Square`. A field named alone binds it whole.
-fn corner(f: Frame) -> Int =
+fn corner_of(f: Frame) -> Int =
   match f {
     | Framed { shape: Circle { r }, corner: Point { x } } => r + x
     | Framed { shape: sq: Square, corner } => sq.side - corner.y
@@ -62,7 +62,7 @@ fn main() -> Int {
   let g: Frame = Framed { shape: Square { side: 9 }, corner: Point { x: 5, y: 7 } };
   let o: Option<Option<Shape>> = Some(Some(Circle { r: 6 }));
   let p: Point = Point { x: 4, y: 1 };
-  if ((whole(s) == 3 && side(s) == 3) && (corner(f) == 7 && corner(g) == 2)) && (deep(o) == 6 && left(p) == 4) { 1 } else { 0 }
+  if ((whole(s) == 3 && side_of(s) == 3) && (corner_of(f) == 7 && corner_of(g) == 2)) && (deep(o) == 6 && left(p) == 4) { 1 } else { 0 }
 }
 
 # warnings
@@ -70,7 +70,7 @@ E0795: 33, 62
 E0795: 34, 47
 
 # expected:
-// whole(s) and side(s) are 3, corner(f) is 2 + 5, corner(g) 9 - 7, deep(o) 6 and left(p) 4.
+// whole(s) and side_of(s) are 3, corner_of(f) is 2 + 5, corner_of(g) 9 - 7, deep(o) 6 and left(p) 4.
 check clean
 returns: 1
 // A binding inside a pattern names a value stored in bytes where it lies in the subject, so it takes no slot: `s` of

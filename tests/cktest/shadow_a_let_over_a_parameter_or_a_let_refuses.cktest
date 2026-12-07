@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_let_over_a_parameter_or_a_let_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `let` may not take the name of a parameter, of a `let` outside its block, or of the `let` before it in its block.
+fn main(x: Int) -> Int {
+  let x: Int = x + 1;
+  let y: Int = 2;
+  let z: Int = if x > 2 { let y: Int = 5; y } else { x };
+  let y: Int = z;
+  y
+}
+
+# refusals
+E0312: 5, 7
+E0312: 7, 31
+E0312: 8, 7
+
+# expected:
+check `x` would shadow the name it already means, declared at Main.ck:4:9

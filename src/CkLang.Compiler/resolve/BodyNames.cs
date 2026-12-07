@@ -66,7 +66,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         _types.Value(binding.Type, _scope);
         binding.Value.Accept(this);
         _state.Write(binding.Owner, Owner);
-        _scope.Bind(binding.Name.Text, _state.Write(binding.Symbol, new LocalSymbol(let)));
+        _state.Bind(_scope, binding.Span, binding.Name, _state.Write(binding.Symbol, new LocalSymbol(let)));
         return true;
     }
 
@@ -129,7 +129,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         foreach (var variable in new[] { over.Value, over.Index }.OfType<HirLoopVariable>())
         {
             _state.Write(variable.Owner, Owner);
-            _scope.Bind(variable.Name.Text, _state.Write(variable.Symbol, new LoopVariableSymbol(variable)));
+            _state.Bind(_scope, variable.Span, variable.Name, _state.Write(variable.Symbol, new LoopVariableSymbol(variable)));
         }
 
         return true;
@@ -500,7 +500,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             return;
         }
 
-        _scope.Bind(name.Text, symbol);
+        _state.Bind(_scope, pattern.Span, name, symbol);
     }
 
     /// <summary>The case a pattern names by one name, a variant or, with type arguments, a type, which the subject's type settles.</summary>

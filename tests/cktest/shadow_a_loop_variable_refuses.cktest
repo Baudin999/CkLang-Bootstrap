@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_loop_variable_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A loop's variable is a name like any other: `n` already means the parameter, so the loop may not take it.
+fn total(n: Int, xs: List<Int, 4>) -> Int {
+  let mut sum: Int = n;
+  for n in xs {
+    mut sum with sum + n;
+  }
+  sum
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0312: 6, 7
+
+# expected:
+check `n` would shadow the name it already means, declared at Main.ck:4:10

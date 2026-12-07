@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_let_over_a_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Task { id: Int }
+
+fn main() -> Int {
+  let Task: Int = 1;
+  Task
+}
+
+# refusals
+E0312: 6, 7
+
+# expected:
+check `Task` would shadow the name it already means, declared at Main.ck:3:8

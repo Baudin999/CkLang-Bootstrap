@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_type_named_like_another_modules_function_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn Counter() -> Int = 1
+
+fn main() -> Int = Util::go()
+
+# page: /Util.ck
+mod Util
+
+record Counter { n: Int }
+
+fn go() -> Int = 0
+
+# refusals
+E0312: 3, 8
+
+# expected:
+check `Counter` would shadow the name it already means, declared at Main.ck:3:4
