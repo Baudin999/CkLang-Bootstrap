@@ -82,8 +82,8 @@ record Account { id: Int, balance: Int }
 record Transfer { from: Int, to: Int, amount: Int }
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
-// short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one or
-// the amount is not above 0, and nothing moved.
+// short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
+// or the amount is not above 0, and nothing moved.
 data Outcome {
   | Moved { accounts: List<Account, 4> }
   | Overdrawn { short: Int }
@@ -99,8 +99,8 @@ fn total(accounts: List<Account, 4>) -> Int
 # page: /Main.ck
 mod Main
 
-// Three accounts hold 500, 300 and 0, 800 in all. Seven transfers run, two of them overdrafts and one of an account to itself, which are refused,
-// and the accounts end at 0, 350 and 450: still 800.
+// Three accounts hold 500, 300 and 0, 800 in all. Seven transfers run, two of them overdrafts and one of an account to
+// itself, which are refused, and the accounts end at 0, 350 and 450: still 800.
 fn main() -> Int {
     let mut accounts: List<Account, 4> = [
         Account { id: 1, balance: 500 },

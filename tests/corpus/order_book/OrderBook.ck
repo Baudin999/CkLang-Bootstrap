@@ -13,24 +13,27 @@ record Fill { resting: List<Order, 8>, left: Int, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
-fn better_price(candidate: Int, held: Int, buying: Bool) -> Bool = if buying { candidate < held } else { candidate > held }
+fn better_price(candidate: Int, held: Int, buying: Bool) -> Bool =
+    if buying { candidate < held } else { candidate > held }
 
 // An order is met before another when its price is better for the incoming order, or the prices are equal and it
 // arrived first: ids grow with arrival, and a slot freed by a trade may be refilled by a later order.
 fn met_first(candidate: Order, held: Order, buying: Bool) -> Bool =
-    if candidate.price == held.price { candidate.id < held.id } else { better_price(candidate.price, held.price, buying) }
+    if candidate.price == held.price {
+        candidate.id < held.id
+    } else {
+        better_price(candidate.price, held.price, buying)
+    }
 
 fn best(resting: List<Order, 8>, buying: Bool) -> Option<Pick> {
     let mut found: Option<Pick> = None;
     for (candidate, at) in resting {
-        let held: Option<Pick> = found;
-        match held {
-        | None => { mut found with Some(Pick { slot: at, order: candidate }); }
-        | Some(first) => {
-            if met_first(candidate, first.order, buying) {
-                mut found with Some(Pick { slot: at, order: candidate });
-            }
-        }
+        let better: Bool = match found {
+        | None => true
+        | Some(first) => met_first(candidate, first.order, buying)
+        };
+        if better {
+            mut found with Some(Pick { slot: at, order: candidate });
         }
     }
     found
@@ -44,7 +47,7 @@ fn fill(resting: List<Order, 8>, incoming: Order, buying: Bool) -> Fill {
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth pass finds none.
+    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth finds none.
     while<9> meeting && left > 0 {
         match best(book, buying) {
         | None => { mut meeting with false; }

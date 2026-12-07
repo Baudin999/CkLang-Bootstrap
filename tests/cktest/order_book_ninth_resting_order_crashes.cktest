@@ -20,24 +20,27 @@ record Fill { resting: List<Order, 8>, left: Int, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
-fn better_price(candidate: Int, held: Int, buying: Bool) -> Bool = if buying { candidate < held } else { candidate > held }
+fn better_price(candidate: Int, held: Int, buying: Bool) -> Bool =
+    if buying { candidate < held } else { candidate > held }
 
 // An order is met before another when its price is better for the incoming order, or the prices are equal and it
 // arrived first: ids grow with arrival, and a slot freed by a trade may be refilled by a later order.
 fn met_first(candidate: Order, held: Order, buying: Bool) -> Bool =
-    if candidate.price == held.price { candidate.id < held.id } else { better_price(candidate.price, held.price, buying) }
+    if candidate.price == held.price {
+        candidate.id < held.id
+    } else {
+        better_price(candidate.price, held.price, buying)
+    }
 
 fn best(resting: List<Order, 8>, buying: Bool) -> Option<Pick> {
     let mut found: Option<Pick> = None;
     for (candidate, at) in resting {
-        let held: Option<Pick> = found;
-        match held {
-        | None => { mut found with Some(Pick { slot: at, order: candidate }); }
-        | Some(first) => {
-            if met_first(candidate, first.order, buying) {
-                mut found with Some(Pick { slot: at, order: candidate });
-            }
-        }
+        let better: Bool = match found {
+        | None => true
+        | Some(first) => met_first(candidate, first.order, buying)
+        };
+        if better {
+            mut found with Some(Pick { slot: at, order: candidate });
         }
     }
     found
@@ -51,7 +54,7 @@ fn fill(resting: List<Order, 8>, incoming: Order, buying: Bool) -> Fill {
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth pass finds none.
+    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth finds none.
     while<9> meeting && left > 0 {
         match best(book, buying) {
         | None => { mut meeting with false; }
@@ -132,15 +135,15 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 54, 33
-E0795: 55, 31
-E0795: 59, 50
-E0795: 85, 51
+E0795: 57, 33
+E0795: 58, 31
+E0795: 62, 50
+E0795: 88, 51
 
 # expected:
 // Nine sells at 100 meet no bid, since the bid side is empty, so each rests as an ask in the first empty slot: eight
 // fill slots 0 to 7, and the ninth finds no slot, so `asks ++ [order]` raises, as an append to a full list does.
 // This main calls submit_sell and never submit_buy, so no call reaches submit_buy and the program builds none of it: its
-// `book.filled + met.volume`, line 76, warns of nothing here, and the others of `fill` and submit_sell stay.
+// `book.filled + met.volume`, line 79, warns of nothing here, and the others of `fill` and submit_sell stay.
 check clean
 crashes: 101

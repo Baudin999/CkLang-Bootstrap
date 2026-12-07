@@ -7,7 +7,8 @@ const deps: List<String> = [];
 # page: /Life.ck
 mod Life
 
-// A filled slot is a live cell. The grid is 8 by 8, row by row, and the world ends at its edge: past it every cell is dead.
+// A filled slot is a live cell. The grid is 8 by 8, row by row, and the world ends at its edge: past it every cell is
+// dead.
 
 fn alive(grid: List<Bool, 64>, x: Int, y: Int) -> Bool {
     if (x < 0 || x >= 8) || (y < 0 || y >= 8) {
