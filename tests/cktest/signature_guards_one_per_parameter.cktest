@@ -15,7 +15,7 @@ mod Guards
 fn pick<T, U>(t: T, u: U)
   where T is i8 or i16,
         U is i32 or i64
-  effect Panic
+  effect Assert
   -> T
 
 # expected:

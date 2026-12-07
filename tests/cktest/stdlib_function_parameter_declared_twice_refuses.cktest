@@ -24,4 +24,4 @@ E0305: 5, 18
 // function more, `both`, whose second `a` is refused where it is declared, line 5, column 18. No program is read
 // over a refused stdlib.
 check Crash.ck:5:18: error[E0305]: `both` declares the parameter `a` twice
-hir --symbols /tests/stdlib/Crash.ck:5:18: error[E0305]: `both` declares the parameter `a` twice
+hir --symbols stdlib/Crash.ck:5:18: error[E0305]: `both` declares the parameter `a` twice

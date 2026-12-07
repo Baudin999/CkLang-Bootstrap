@@ -8,8 +8,8 @@ path, not the end state. The next task is the one that makes the compiler most b
 
 Each phase is sized to one commit with the gate green. When a phase lands, delete its section and add one line under
 `## Done`: the number and name in bold, one sentence of what landed, the short hash. Never renumber: a gap is correct.
-What a phase teaches about a later phase goes into that later phase. A phase under "Waiting on the user" is a question,
-not a plan: do not start it until the user has decided.
+What a phase teaches about a later phase goes into that later phase. A question the user has not decided goes under
+"Waiting on the user", and is no plan until he has.
 
 ## Done
 
@@ -26,6 +26,10 @@ not a plan: do not start it until the user has decided.
   lands on master.
 - **7. One owner of finding the entry point**: `checker/EntryPoint.cs` finds `main` and checks its result
   type, and `Project`, `CheckedProject` and `Checking` ask it.
+- **8. Stdlib units are loaded from the folder**: `Stdlib.Load` reads every file of the folder and finds Operators and
+  Types by the module each declares, with Operators parsed first.
+- **18. A stdlib path in a refusal**: a stdlib unit goes by `stdlib/Crash.ck` in a refusal, whatever directory it was
+  read from; a program's files keep their names.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -89,15 +93,6 @@ each pick the items apart.
 - [ ] One owner decides what a tail position is, and the other places ask it.
 - [ ] `scripts/test.sh` green before committing.
 
-## 8. Stdlib units are loaded from the folder
-
-`driver/Stdlib.cs` names eight files in constants, fixes their order in `Units`, and reads `OperatorsUnit = 3` and
-`TypesUnit = units[1]` by position.
-
-- [ ] Read the stdlib folder, find each unit by what it declares, and keep the one parse order that `Operators.ck`
-  needs.
-- [ ] `scripts/test.sh` green before committing.
-
 ## 9. `Passing.Word` moves into `tomir`
 
 `hir/checked/Passing.cs` holds the cases `Lambda`, `Function` and `On`, and the rule `Word`. The cases stay in
@@ -137,34 +132,19 @@ the language rules and not from a run. Today only `tests/corpus/greeting/Main.ck
 - [ ] Write the program and let each gap it shows in the string implementation become its own phase here.
 - [ ] `scripts/test.sh` green before committing.
 
-## Waiting on the user
+## 16. `++` is Concat, and `append` fills free slots
 
-Open questions. None is a plan yet.
+Graph node `list-concat-and-append`. `checker/TypeChecker.cs:329` (`VisitAppend`) reads `++` as an append in place. The
+decision: `a ++ b` is Concat. From `List<X, N>` and `List<X, M>` it makes a new `List<X, N + M>` by the size arithmetic
+and changes neither list, so it can never overflow, as `String<2> ++ String<3>` is `String<5>` in
+`tests/stdlib/Operators.ck` lines 89 to 91. `append` puts the items of B into the free slots of A: A keeps its type
+`List<X, N>`, the write is in place (`mut xs with xs.append(ys)`), and an append not proven to fit is a compile error.
+`tests/stdlib/Prelude.ck` lines 590 to 600 say the `Concat` impl waits on OQ#25.
 
-### 16. `++` through Concat
-
-`checker/TypeChecker.cs:326` (`VisitAppend`) reads `++` as an append in place, the one place the stdlib's `Concat` is
-read. Routing it through the trait is not settled: `tests/stdlib/Operators.ck` lines 89 to 91 give `++` a summed bound
-(`String<2> ++ String<3> -> String<5>`), `tests/stdlib/Prelude.ck`
-lines 590 to 600 say the `Concat` impl waits on OQ#25, and an append in place keeps the capacity of its list. The
-question: does `++` stay an append in place, or become a `Concat` call with a summed bound, and what does that cost
-the in-place append?
-
-### 17. Monomorphization as a MIR pass
-
-Graph node `ckc-mir-passes` wants monomorphization as a MIR pass. Today the checker's call graph
-(`checker/CallGraph.cs`, `hir/checked/FunctionInstance.cs`) decides the instances and `tomir/MirBuilder.cs`,
-`FunctionNames.cs` and `FunctionState.cs` build each one while translating the HIR, so no MIR holds a type parameter.
-As a pass it would need MIR to carry type parameters, which is a redesign of the MIR and of how calls name instances.
-The question: is that redesign wanted, or does monomorphization stay with the call graph and the MIR builder?
-
-### 18. A stdlib path in a refusal
-
-How a stdlib unit's path renders in a refusal is open: the full path or `stdlib/Crash.ck`. The recommendation is the
-short form. Two tests pin the full path `/tests/stdlib/Crash.ck`:
-`tests/cktest/stdlib_duplicate_function_reads_no_program.cktest` (line 25) and
-`tests/cktest/stdlib_function_parameter_declared_twice_refuses.cktest` (line 27). Once decided: change the rendering
-where a refusal prints a unit's path, update both tests, and run `scripts/test.sh`.
+- [ ] Route `++` through the stdlib's `Concat` and give it the summed bound. Move the in-place fill to `append`.
+- [ ] Cktests that show `List<X, 2> ++ List<X, 3>` is a `List<X, 5>` with both operands unchanged, and that `append`
+  keeps its list's type and refuses what is not proven to fit.
+- [ ] `scripts/test.sh` green before committing.
 
 ## Branches waiting
 

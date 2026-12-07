@@ -29,10 +29,13 @@ public sealed class SourceTree
     /// <summary>Every file, in the ordinal order of the names.</summary>
     public IEnumerable<SourceText> Files => _files.Keys.Order(StringComparer.Ordinal).Select(name => Text(name, _files[name]));
 
-    /// <summary>Every `.ck` and `.ckh` file directly in <paramref name="directory"/>, or null when it is no directory.</summary>
-    public static SourceTree? Disk(string directory, SourceMap map) =>
+    /// <summary>
+    /// Every `.ck` and `.ckh` file directly in <paramref name="directory"/>, or null when it is no directory. Its files
+    /// go by <paramref name="root"/> when it is given, and else by the directory.
+    /// </summary>
+    public static SourceTree? Disk(string directory, SourceMap map, string? root = null) =>
         Directory.Exists(directory)
-            ? new(directory, Directory.GetFiles(directory)
+            ? new(root ?? directory, Directory.GetFiles(directory)
                 .Where(path => SourceExtensions.Contains(Path.GetExtension(path), StringComparer.Ordinal))
                 .ToDictionary(path => Path.GetFileName(path), File.ReadAllText, StringComparer.Ordinal), map)
             : null;

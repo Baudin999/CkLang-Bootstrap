@@ -32,6 +32,17 @@ public sealed class SourceParser
     public static SourceFile Parse(SourceText file, LexerRules rules, OperatorTable operators, ErrorSink sink) =>
         new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules, sink), sink), operators).ParseFile();
 
+    /// <summary>
+    /// The name of the module <paramref name="file"/> declares, read from its header alone with the structural glyphs, so
+    /// before the operators of the stdlib are known. A malformed header is refused as <see cref="Parse"/> refuses it.
+    /// </summary>
+    public static string ModuleName(SourceText file, ErrorSink sink)
+    {
+        var cursor = new TokenCursor(file, CoreLexer.Lex(file, LexerRules.Structural, sink), sink);
+        cursor.ExpectWord(Mod);
+        return cursor.ExpectName(Expectations.ModuleName).Text;
+    }
+
     /// <summary>A config file, `config { File &lt;- FileSystem }`, which has no module header. A refusal stops it as above.</summary>
     public static ConfigFile ParseConfig(SourceText file, LexerRules rules, OperatorTable operators, ErrorSink sink) =>
         new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules, sink), sink), operators).ParseConfigFile();

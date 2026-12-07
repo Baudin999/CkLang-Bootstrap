@@ -396,7 +396,7 @@ public static class Verbs
             return null;
         }
 
-        var unit = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(unit.File.Path) == Path.GetFullPath(path));
+        var unit = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(Path.Combine(stdlib, Path.GetFileName(unit.File.Path))) == Path.GetFullPath(path));
         if ((unit ?? Parsed(loaded, sink.Map.Load(path), sink)) is not { } tree)
         {
             return null;

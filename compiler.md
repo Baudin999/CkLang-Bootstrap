@@ -122,9 +122,11 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 - Responsibility: read the stdlib once and give every compile the parse of its units.
 - Takes in: the stdlib directory (`tests/stdlib` today), as a `SourceTree`. Hands on: a `Stdlib` holding `Units`
   (`IReadOnlyList<SourceFile>`), `Rules` (`LexerRules`), `OperatorTable` and `TypesUnit`.
-- Decides: which glyphs are operators. `Operators.ck` is parsed first with the structural glyphs alone. The operators it
+- Decides: which glyphs are operators, and which files are units: every `.ck` and `.ckh` file of the folder, each found
+  by the module it declares, in the ordinal order of the names. The unit of `mod Operators` is parsed first with the
+  structural glyphs alone. The operators it
   declares decide how every other unit and every program lexes and parses. Deleting an operator declaration makes its
-  symbol a lex error.
+  symbol a lex error. A unit's path in a refusal is `stdlib/<file>`, whatever directory it was read from.
 - Never does: build HIR. One `Stdlib` serves many compiles, so it holds the parse alone and each compile builds its own
   HIR of these units.
 - Units: `Floor.ckh` (machine leaves), `Types.ck` (aliases, String, List), `Prelude.ck` (operator traits and impls),

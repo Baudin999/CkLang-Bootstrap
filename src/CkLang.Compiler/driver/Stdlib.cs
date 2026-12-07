@@ -6,47 +6,41 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// The stdlib units a program needs, read from the stdlib's source tree by the one parser: Floor.ckh for the machine
-/// leaves and the Floor functions, Types.ck for the aliases and the names of String and List, Prelude.ck for the
-/// operator traits and their impls, Operators.ck for the operators, Assertions.ck for the `Assert` effect and Crash.ck
-/// for its provider, Terminal.ck for the `Console` effect and StdioConsole.ck for its provider, which holds its mock.
-/// Operators.ck is parsed first, with the structural glyphs alone: the operators it declares decide
-/// how every other unit and every program lexes and parses. One Stdlib serves many compiles, so it holds the parse
-/// alone: each compile builds the HIR of these units itself.
+/// The stdlib units a program needs, read from the stdlib's source tree by the one parser: every `.ck` and `.ckh` file of
+/// the folder is a unit, in the ordinal order of the file names, and each is found by the module it declares, never by
+/// its name or its place. Floor declares the machine leaves and the Floor functions, Types the aliases and the names of
+/// String and List, Prelude the operator traits and their impls, Operators the operators, Assertions the `Assert` effect
+/// and Crash its provider, Terminal the `Console` effect and StdioConsole its provider, which holds its mock.
+/// Operators is parsed first, with the structural glyphs alone: the operators it declares decide how every other unit
+/// and every program lexes and parses. One Stdlib serves many compiles, so it holds the parse alone: each compile
+/// builds the HIR of these units itself.
 /// </summary>
 public sealed class Stdlib
 {
-    private const string Floor = "Floor.ckh";
-    private const string Types = "Types.ck";
-    private const string Prelude = "Prelude.ck";
-    private const string Operators = "Operators.ck";
-    private const string Assertions = "Assertions.ck";
-    private const string Crash = "Crash.ck";
-    private const string Terminal = "Terminal.ck";
-    private const string StdioConsole = "StdioConsole.ck";
+    /// <summary>The name the stdlib goes by in a place: a unit is `stdlib/Crash.ck`, whatever directory it was read from.</summary>
+    public const string Name = "stdlib";
 
-    /// <summary>The place of Operators.ck among <see cref="Units"/>, parsed first and with the structural glyphs alone.</summary>
-    private const int OperatorsUnit = 3;
+    private const string OperatorsModule = "Operators";
+    private const string TypesModule = "Types";
 
-    private Stdlib(SourceTree tree, LexerRules rules, OperatorTable operators, IReadOnlyList<SourceFile> units)
+    private Stdlib(SourceTree tree, LexerRules rules, OperatorTable operators, IReadOnlyList<SourceFile> units, SourceFile types)
     {
         Tree = tree;
         Rules = rules;
         OperatorTable = operators;
         Units = units;
-        TypesUnit = units[1];
+        TypesUnit = types;
     }
 
     /// <summary>The source tree the units were read from.</summary>
     public SourceTree Tree { get; }
 
     /// <summary>
-    /// The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck, Assertions.ck, Crash.ck, Terminal.ck,
-    /// StdioConsole.ck.
+    /// Every unit of the folder, in the ordinal order of the file names.
     /// </summary>
     public IReadOnlyList<SourceFile> Units { get; }
 
-    /// <summary>Types.ck, which declares the types every program needs, such as `Int`.</summary>
+    /// <summary>The unit of `mod Types`, which declares the types every program needs, such as `Int`.</summary>
     public SourceFile TypesUnit { get; }
 
     /// <summary>How a program lexes: the structural glyphs and every glyph Operators.ck declares.</summary>
@@ -64,7 +58,7 @@ public sealed class Stdlib
 
     private static Stdlib? LoadDirectory(string directory, ErrorSink sink)
     {
-        var tree = SourceTree.Disk(directory, sink.Map);
+        var tree = SourceTree.Disk(directory, sink.Map, Name);
         if (tree is null)
         {
             return Missing(sink, $"the stdlib {directory} is not a directory");
@@ -74,20 +68,20 @@ public sealed class Stdlib
     }
 
     /// <summary>
-    /// Reads the units from <paramref name="tree"/>, each file in the order of <see cref="Units"/>, so a refusal in an
-    /// earlier unit sorts first. Null when a unit is missing, or the lexer, the parser or the operator table refuses
-    /// one, reported into <paramref name="sink"/>.
+    /// Reads every unit of <paramref name="tree"/>, Operators first and the rest in the order of <see cref="Units"/>, so
+    /// a refusal in an earlier unit sorts first. Null when the tree has no unit of `mod Operators` or of `mod Types`,
+    /// or the lexer, the parser or the operator table refuses one, reported into <paramref name="sink"/>.
     /// </summary>
     public static Stdlib? Load(SourceTree tree, ErrorSink sink) => Boundary.Run(sink, () =>
     {
-        var units = new[] { Floor, Types, Prelude, Operators, Assertions, Crash, Terminal, StdioConsole };
-        if (units.FirstOrDefault(unit => !tree.Holds(unit)) is { } missing)
+        var files = tree.Files.ToList();
+        var operatorsFile = files.FirstOrDefault(file => SourceParser.ModuleName(file, sink) == OperatorsModule);
+        if (operatorsFile is null)
         {
-            return Missing(sink, $"the stdlib {tree.Root} has no {missing}");
+            return Missing(sink, $"the stdlib {tree.Root} has no unit of `mod {OperatorsModule}`");
         }
 
-        IReadOnlyList<SourceText> files = [.. units.Select(unit => tree.Read(unit)!)];
-        var operators = SourceParser.Parse(files[OperatorsUnit], LexerRules.Structural, OperatorTable.None, sink);
+        var operators = SourceParser.Parse(operatorsFile, LexerRules.Structural, OperatorTable.None, sink);
         if (OperatorTable.Of(operators.Items.OfType<OperatorDecl>(), sink) is not { } table)
         {
             return null;
@@ -95,18 +89,17 @@ public sealed class Stdlib
 
         var rules = LexerRules.WithOperators(operators.Items.OfType<OperatorDecl>().Select(declaration => declaration.Glyph));
         var parsed = new List<SourceFile>();
-        foreach (var (file, index) in files.Select((file, index) => (file, index)))
+        foreach (var file in files)
         {
-            if (index == OperatorsUnit)
-            {
-                parsed.Add(operators);
-                continue;
-            }
-
-            parsed.Add(SourceParser.Parse(file, rules, table, sink));
+            parsed.Add(file == operatorsFile ? operators : SourceParser.Parse(file, rules, table, sink));
         }
 
-        return new Stdlib(tree, rules, table, parsed);
+        if (parsed.FirstOrDefault(unit => unit.Module.Name.Text == TypesModule) is not { } types)
+        {
+            return Missing(sink, $"the stdlib {tree.Root} has no unit of `mod {TypesModule}`");
+        }
+
+        return new Stdlib(tree, rules, table, parsed, types);
     });
 
     /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no stdlib.</summary>
