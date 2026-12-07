@@ -40,7 +40,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
                 return;
             }
 
-            Write(member, Reach(module, member, constant), scope);
+            Write(member, state.Reach(file, member.Span, member.Name, constant), scope);
             return;
         }
 
@@ -105,7 +105,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return Write(member, NoTypeIn(module, member), scope);
         }
 
-        if (Reach(module, member, type) is UnresolvedSymbol refused)
+        if (state.Reach(file, member.Span, member.Name, type) is UnresolvedSymbol refused)
         {
             return Write(member, refused, scope);
         }
@@ -133,7 +133,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
                 return Write(member, NoTypeIn(module, member), scope);
             }
 
-            return Write(member, Reach(module, member, declared), scope);
+            return Write(member, state.Reach(file, member.Span, member.Name, declared), scope);
         }
 
         if (record.Name is not [var bare])
@@ -141,11 +141,47 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return Variant(record.Name, record.Span, scope, Undeclared);
         }
 
-        var named = Declarations.Types(bare.Name.Text).OfType<RecordSymbol>().FirstOrDefault();
-        var variants = bare.Arguments is null ? Declarations.Variants(bare.Name.Text) : [];
-        return Write(bare, variants.Count > 0 ? new OpenVariantSymbol(variants, named)
-            : (Symbol?)named ?? state.Refusals.Refuse(bare.Span, bare.Name, $"no record named `{bare.Name.Text}` is declared",
-                "Declare it with `record`, or check the name.", ErrorCodes.UnknownType), scope);
+        return Write(bare, Bare(bare), scope);
+    }
+
+    /// <summary>
+    /// What a literal names by one name, <paramref name="bare"/>: the variants of its name this file reaches, open, with
+    /// the record of its name it reaches; else that record; refused when it reaches neither, as private when a record or
+    /// a variant of another module bears the name.
+    /// </summary>
+    private Symbol Bare(HirPathSegment bare)
+    {
+        var written = new List<Symbol>();
+        if (Declarations.Types(bare.Name.Text).OfType<RecordSymbol>().FirstOrDefault() is { } declared)
+        {
+            written.Add(declared);
+        }
+
+        if (bare.Arguments is null)
+        {
+            written.AddRange(Declarations.Variants(bare.Name.Text));
+        }
+
+        var reached = state.Reachable(file, written);
+        var named = reached.OfType<RecordSymbol>().FirstOrDefault();
+        var variants = reached.OfType<VariantSymbol>().ToList();
+        if (variants.Count > 0)
+        {
+            return new OpenVariantSymbol(variants, named);
+        }
+
+        if (named is not null)
+        {
+            return named;
+        }
+
+        if (written.Count > 0)
+        {
+            return state.Reach(file, bare.Span, bare.Name, written[0]);
+        }
+
+        return state.Refusals.Refuse(bare.Span, bare.Name, $"no record named `{bare.Name.Text}` is declared",
+            "Declare it with `record`, or check the name.", ErrorCodes.UnknownType);
     }
 
     /// <summary>
@@ -161,7 +197,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         }
         else if (Declarations.Trait(segments[0].Name.Text) is { } trait)
         {
-            Method(path, trait, scope);
+            Method(path, state.Reach(file, segments[0].Span, segments[0].Name, trait), scope);
         }
         else if (Arithmetic(segments, scope) is ({ } type, var spelling))
         {
@@ -178,10 +214,20 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// `Trait::method` or `Trait&lt;T&gt;::method`: the trait, and the method it declares of that name. Only the impl that
     /// answers the call depends on types; the method is settled here. A method the trait does not declare is refused.
     /// </summary>
-    private void Method(HirPath path, TraitSymbol trait, Scope scope)
+    private void Method(HirPath path, Symbol reached, Scope scope)
     {
         var segments = path.Segments;
-        Write(segments[0], trait, scope);
+        Write(segments[0], reached, scope);
+        if (reached is not TraitSymbol trait)
+        {
+            foreach (var segment in segments.Skip(1))
+            {
+                Write(segment, reached, scope);
+            }
+
+            return;
+        }
+
         Symbol member = segments is [_, { Arguments: null } named]
             ? trait.Methods.FirstOrDefault(method => method.Method.Name.Text == named.Name.Text) is { } declared
                 ? declared
@@ -219,7 +265,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return null;
         }
 
-        return (type, spelling);
+        return (state.Reach(file, owner.Span, owner.Name, type), spelling);
     }
 
     /// <summary>`Effect::operation` or `Module::function`; an effect's name is looked up before a module's.</summary>
@@ -229,7 +275,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         var owner = segments[0];
         var effect = file.Side == HirSide.Project ? Declarations.Effect(owner.Name.Text) : null;
         var module = _modules.Module(owner.Name.Text);
-        Symbol named = (Symbol?)effect ?? (Symbol?)module ?? state.Refusals.Refuse(owner.Span, owner.Name,
+        var reached = effect is null ? null : state.Reach(file, owner.Span, owner.Name, effect);
+        Symbol named = reached ?? (Symbol?)module ?? state.Refusals.Refuse(owner.Span, owner.Name,
             $"cannot find module or effect `{owner.Name.Text}`",
             "Name a module of this project, or an effect one of its modules declares. A folder is not a namespace.");
         Write(owner, named, scope);
@@ -245,15 +292,33 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return;
         }
 
+        Write(member, Member(named, member), scope);
+    }
+
+    /// <summary>
+    /// What <paramref name="member"/> names through <paramref name="named"/>, what the path's first name reached: the
+    /// operation an effect declares, or the function a module declares; a refused first name holds its refusal.
+    /// </summary>
+    private Symbol Member(Symbol named, HirPathSegment member)
+    {
         var text = member.Name.Text;
-        Write(member, effect is not null
-            ? effect.Operations.FirstOrDefault(operation => operation.Operation.Name.Text == text) is { } operation
-                ? operation
-                : state.Refusals.Refuse(member.Span, member.Name, $"the effect `{owner.Name.Text}` declares no operation `{text}`",
-                    "Call an operation the effect declares.")
-            : module is not null
-                ? ModuleFunction(module, member)
-                : named, scope);
+        if (named is ModuleSymbol module)
+        {
+            return ModuleFunction(module, member);
+        }
+
+        if (named is not EffectSymbol effect)
+        {
+            return named;
+        }
+
+        if (effect.Operations.FirstOrDefault(operation => operation.Operation.Name.Text == text) is { } operation)
+        {
+            return operation;
+        }
+
+        return state.Refusals.Refuse(member.Span, member.Name, $"the effect `{effect.Effect.Name.Text}` declares no operation `{text}`",
+            "Call an operation the effect declares.");
     }
 
     /// <summary>The function <paramref name="member"/> names through <paramref name="module"/>, which must declare it and, for another module, publish it.</summary>
@@ -266,7 +331,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
                 "Call a function the module declares.");
         }
 
-        return Reach(module, member, function);
+        return state.Reach(file, member.Span, member.Name, function);
     }
 
     /// <summary>
@@ -292,7 +357,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return refused;
         }
 
-        var data = Owner(owner, member, scope, undeclared);
+        var data = state.Reach(file, owner.Span, owner.Name, Owner(owner, member, scope, undeclared));
         Write(owner, data, scope);
         return Write(member, data is DataSymbol union ? VariantOf(union, owner.Span, member) : data, scope);
     }
@@ -322,7 +387,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return Write(variantName, refused, scope);
         }
 
-        if (Reach(module, typed, data) is UnresolvedSymbol hidden)
+        if (state.Reach(file, typed.Span, typed.Name, data) is UnresolvedSymbol hidden)
         {
             Write(typed, hidden, scope);
             return Write(variantName, hidden, scope);
@@ -360,9 +425,6 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
 
     private UnresolvedSymbol Undeclared(HirPathSegment owner) => state.Refusals.Refuse(owner.Span, owner.Name,
         $"no data type named `{owner.Name.Text}` is declared", "Declare it with `data`, or check the name.", ErrorCodes.UnknownType);
-
-    /// <summary><paramref name="item"/>, which <paramref name="member"/> names through <paramref name="module"/>, as this file reaches it.</summary>
-    private Symbol Reach(ModuleSymbol module, HirPathSegment member, Symbol item) => state.Reach(file, module, member.Span, member.Name, item);
 
     /// <summary>Writes <paramref name="symbol"/> into <paramref name="segment"/>, and resolves the types it carries.</summary>
     private Symbol Write(HirPathSegment segment, Symbol symbol, Scope scope)

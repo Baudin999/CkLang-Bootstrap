@@ -31,10 +31,10 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// Refuses <paramref name="item"/>, an item of the program's <paramref name="file"/>, into <paramref name="sink"/>
-    /// when it is not delivered in programs yet, or when the file is a header that cannot hold it.
+    /// Refuses <paramref name="item"/>, an item of the program, of a header when <paramref name="header"/>, into
+    /// <paramref name="sink"/> when it is not delivered in programs yet, or when a header cannot hold it.
     /// </summary>
-    public static void Require(HirItem item, HirFile file, ErrorSink sink) => item.Accept(new ProgramItems(sink, file.Header));
+    public static void Require(HirItem item, bool header, ErrorSink sink) => item.Accept(new ProgramItems(sink, header));
 
     public bool VisitFn(HirFn fn)
     {

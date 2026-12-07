@@ -60,7 +60,7 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// function's locals have a type per instance.
     /// </summary>
     public IReadOnlyList<CheckedLocal> Locals =>
-        [.. Hir.Files.SelectMany(file => file.Items).SelectMany(item => item is HirImpl impl ? impl.Methods : item is HirFn fn ? [fn] : [])
+        [.. Hir.Sources.SelectMany(file => file.Items).SelectMany(item => item is HirImpl impl ? impl.Methods : item is HirFn fn ? [fn] : [])
             .Where(fn => fn.Body is not null && Read(fn.Generics) is [])
             .SelectMany(fn => Lets(fn.Body!, null).Select(each => new CheckedLocal(fn, each.Lambda, each.Let, StoredOf(each.Let.Binding))))];
 

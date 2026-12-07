@@ -46,7 +46,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// <summary>The roots of <paramref name="hir"/>: `fn main` of `mod Main`, then every test of its `.ck` files, in source order.</summary>
     private static IReadOnlyList<HirFn> RootsOf(HirProgram hir)
     {
-        var functions = hir.Files.Where(file => !file.Header).SelectMany(file => file.Items.OfType<HirFn>().Select(fn => (file.Module, Fn: fn))).ToList();
+        var functions = hir.Sources.SelectMany(file => file.Items.OfType<HirFn>().Select(fn => (file.Module, Fn: fn))).ToList();
         var main = functions.First(each => each.Module.Name.Text == Project.EntryModule && each.Fn.Name.Text == Project.EntryFunction && !each.Fn.Test);
         return [main.Fn, .. functions.Where(each => each.Fn.Test).Select(each => each.Fn)];
     }

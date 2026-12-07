@@ -38,6 +38,14 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>The first function or constant of each name in each module, which that module's own scope reads bare.</summary>
     private readonly Dictionary<(string Module, string Name), Symbol> _moduleValues = [];
+
+    /// <summary>The module, and its side, that declares each item of a module: a function, a constant, a type, a variant, a trait or an effect.</summary>
+    private readonly Dictionary<Symbol, Owner> _owners = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Each item a header declares, its module's public surface: in full, or a function by its signature.</summary>
+    private readonly HashSet<Symbol> _public = new(ReferenceEqualityComparer.Instance);
+
+    private readonly HashSet<HirFile> _headers;
     private readonly HirPhase _phase;
     private readonly Refusals _refusals;
     private HirFile? _declaring;
@@ -46,8 +54,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         _phase = phase;
         _refusals = refusals;
-        Stdlib = new ModuleTable(program.Stdlib, phase, refusals);
-        Project = new ModuleTable(program.Files, phase, refusals);
+        _headers = new HashSet<HirFile>(program.Headers, ReferenceEqualityComparer.Instance);
+        Stdlib = new ModuleTable([], program.Stdlib, phase, refusals);
+        Project = new ModuleTable(program.Headers, program.Sources, phase, refusals);
         foreach (var module in Stdlib.Modules)
         {
             Claim(module, HirSide.Stdlib);
@@ -134,6 +143,15 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>The mock the module <paramref name="module"/> holds, of the stdlib or the project, or null.</summary>
     public HirMock? Mock(string module) => _mocks.GetValueOrDefault(module);
 
+    /// <summary>The module that declares <paramref name="item"/>, and its side, or null when it is no module's item.</summary>
+    public Owner? OwnerOf(Symbol item) => _owners.TryGetValue(item, out var owner) ? owner : null;
+
+    /// <summary>Whether a header declares <paramref name="item"/>, which makes it public.</summary>
+    public bool IsPublic(Symbol item) => _public.Contains(item);
+
+    /// <summary>Whether <paramref name="file"/> is a header of the project, its module's public surface.</summary>
+    public bool IsHeader(HirFile file) => _headers.Contains(file);
+
     /// <summary>The operator of this glyph, infix or prefix, that Operators.ck declares.</summary>
     public OperatorSymbol Operator(IEnumerable<Token> glyph, bool infix)
     {
@@ -144,22 +162,27 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>
     /// A function of a module, which its <see cref="ModuleTable"/> declares. A header's signature claims no name: the
-    /// function its body gives claims it.
+    /// function its body gives claims it, and the signature makes it public.
     /// </summary>
     public bool VisitFn(HirFn fn)
     {
-        if (Declaring.Header)
+        var symbol = fn.Declares.Written(_phase);
+        if (IsHeader(Declaring))
         {
+            _public.Add(symbol);
             return true;
         }
 
-        Claim(fn.Declares.Written(_phase), Declaring.Side);
+        Own(symbol);
+        Claim(symbol, Declaring.Side);
         return true;
     }
 
     public bool VisitConst(HirConst constant)
     {
-        Claim(constant.Declares.Written(_phase), Declaring.Side);
+        var symbol = constant.Declares.Written(_phase);
+        Own(symbol);
+        Claim(symbol, Declaring.Side);
         return true;
     }
 
@@ -176,6 +199,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         foreach (var variant in symbol.Variants)
         {
             Declare(variant.Variant.Declares, variant);
+            Own(variant);
             Add(_variants, variant.Variant.Head.Name.Text, variant);
             Fields(variant.Fields);
             foreach (var listed in variant.Variant.Head.Generics?.Parameters ?? [])
@@ -190,6 +214,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitEffect(HirEffect effect)
     {
         var symbol = Declare(effect.Declares, new EffectSymbol(effect));
+        Own(symbol);
         Claim(symbol, Declaring.Side);
         foreach (var operation in symbol.Operations)
         {
@@ -203,6 +228,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitTrait(HirTrait trait)
     {
         var symbol = Declare(trait.Declares, new TraitSymbol(trait));
+        Own(symbol);
         Claim(symbol, Declaring.Side);
         foreach (var method in symbol.Methods)
         {
@@ -338,6 +364,19 @@ public sealed class Declarations : IHirItemVisitor<bool>
         _refusals.Shadows(declared.Node.Span, declared.Name, earlier.Symbol);
     }
 
+    /// <summary>
+    /// Notes that the module of the file being declared owns <paramref name="symbol"/>, an item of it, which a header
+    /// declaring it makes public.
+    /// </summary>
+    private void Own(Symbol symbol)
+    {
+        _owners.Add(symbol, new Owner(Declaring.Module.Name.Text, Declaring.Side));
+        if (IsHeader(Declaring))
+        {
+            _public.Add(symbol);
+        }
+    }
+
     /// <summary>Whether <paramref name="symbol"/> is a function or a constant, which a module names and its own scope reads bare, where a type is named in the whole program.</summary>
     private static bool IsValue(Symbol symbol) => symbol is FunctionSymbol or ConstSymbol;
 
@@ -347,9 +386,10 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private bool Type(Symbol symbol)
     {
         var name = SymbolNames.Of(symbol)!.Value.Name.Text;
+        Own(symbol);
         Claim(symbol, Declaring.Side);
         Add(_types, name, symbol);
-        Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol, Declaring.Header);
+        Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol);
         return true;
     }
 
@@ -383,4 +423,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>The first declaration of a name in the whole program, and the side of the compile that declares it.</summary>
     private readonly record struct Claimed(Symbol Symbol, HirSide Side);
+
+    /// <summary>The module that declares an item, and the side of the compile it is on.</summary>
+    public readonly record struct Owner(string Module, HirSide Side);
 }

@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_bare_name_reaches_no_further_than_a_path";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn first() -> Int
+
+# page: /Util.ck
+mod Util
+
+record Pick { slot: Int }
+
+data Mark {
+  | On
+  | Off
+}
+
+trait Width<T> { fn width(x: T) -> Int }
+
+effect Hush {
+  fn quiet() -> Int
+}
+
+fn first() -> Int = 1
+
+# page: /Main.ck
+mod Main
+
+impl Width<Int> {
+   fn width(x: Int) -> Int = x
+}
+
+fn main() effect Hush -> Int {
+    let pick: Pick = Pick { slot: 2 };
+    let mark: Mark = On;
+    pick.slot + Util::first()
+}
+
+# refusals
+E0313: 3, 6
+E0313: 7, 18
+E0313: 8, 15
+E0313: 8, 22
+E0313: 9, 15
+E0313: 9, 22
+
+# expected:
+// No header of Util declares `Pick`, `Mark`, `Width` or `Hush`, so they are Util's own, and a name written bare reaches
+// no further than one written through `Util::`: Main naming one is refused at its name, the trait its impl names, the
+// effect its row names, the record as a type and as a literal, and the data type and its variant `On`. Types keep their
+// names program-wide, so Main declares no `Pick` of its own. `Util::first` is in the header, and Main calls it.
+check `Util::Width` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Hush` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Pick` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Mark` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Mark::On` is not in the header of `Util`, so only `Util` reaches it

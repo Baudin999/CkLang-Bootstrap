@@ -21,10 +21,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     private readonly Scope _file;
     private readonly HirModule _module;
 
+    /// <summary>The file whose items it resolves.</summary>
+    private readonly HirFile _reader;
+
     private ItemNames(ResolverState state, HirFile file, Scope scope)
     {
         _state = state;
         _module = file.Module;
+        _reader = file;
         _types = new TypeNames(state, file);
         _bodies = new BodyNames(state, _types, file);
         _file = scope;
@@ -37,7 +41,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var module = file.Module;
         if (module.Effect is { } effect)
         {
-            state.Write(module.Provides, (Symbol?)state.Declarations.Effect(effect.Text) ?? state.Refusals.Refuse(module.Span, effect,
+            state.Write(module.Provides, Effect(state, file, module.Span, effect) ?? state.Refusals.Refuse(module.Span, effect,
                 $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
         }
 
@@ -62,6 +66,17 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         {
             item.Accept(items);
         }
+    }
+
+    /// <summary>The effect <paramref name="name"/>, written in <paramref name="reader"/> at <paramref name="at"/>, names, as the reader reaches it, or null when no effect bears it.</summary>
+    private static Symbol? Effect(ResolverState state, HirFile reader, HirSpan at, Token name)
+    {
+        if (state.Declarations.Effect(name.Text) is not { } effect)
+        {
+            return null;
+        }
+
+        return state.Reach(reader, at, name, effect);
     }
 
     /// <summary>The effect and the module each binding of the config file names, from the project's; it binds each effect once.</summary>
@@ -356,7 +371,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         {
             if (entry.Segments is [var bare])
             {
-                _state.Write(bare.Symbol, (Symbol?)_state.Declarations.Effect(bare.Name.Text) ?? _state.Refusals.Refuse(bare.Span, bare.Name,
+                _state.Write(bare.Symbol, Effect(_state, _reader, bare.Span, bare.Name) ?? _state.Refusals.Refuse(bare.Span, bare.Name,
                     $"`{name.Text}` names `{bare.Name.Text}` in its row, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
                 continue;
             }

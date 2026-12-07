@@ -1,15 +1,15 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Holds the function a module's `.ck` files give a body to the signature its header declares, so the header, the
-/// module's public surface, cannot drift from it: the same parameter and result types, through the one contract check
-/// <see cref="ImplSignatures.Mismatch"/>, the same effects in its row, and the same recursion bound. Each is refused at
-/// the body's name.
+/// module's public surface, cannot drift from it: the same type parameters, each with the same guard, the same parameter
+/// and result types, through the one contract check <see cref="ImplSignatures.Mismatch"/>, the same effects in its row,
+/// and the same recursion bound. Each is refused at the body's name.
 /// </summary>
 public static class HeaderSignatures
 {
@@ -17,12 +17,29 @@ public static class HeaderSignatures
 
     /// <summary>
     /// Refuses <paramref name="body"/>, a function of <paramref name="module"/>, into <paramref name="sink"/> when it is
-    /// not what <paramref name="signature"/>, its header's, declares, as the steps of <paramref name="phase"/> wrote both;
-    /// <paramref name="checker"/> reads the signature's recursion bound.
+    /// not what <paramref name="signature"/>, its header's, declares, as the steps of <paramref name="phase"/> wrote both.
     /// </summary>
-    public static void Require(HirFn signature, HirFn body, string module, TypeChecker checker, HirPhase phase, ErrorSink sink)
+    public static void Require(HirFn signature, HirFn body, string module, HirPhase phase, ErrorSink sink)
     {
         var name = $"{module}::{body.Name.Text}";
+        var generics = body.Generics.Read(phase)!;
+        var declaredGenerics = signature.Generics.Read(phase)!;
+        if (generics.Count != declaredGenerics.Count)
+        {
+            throw Refuse.At(sink, body.Span, body.Name,
+                $"`{name}` takes {generics.Count} type parameters, but its header declares {declaredGenerics.Count}", Help, ErrorCodes.HeaderMismatch);
+        }
+
+        foreach (var (parameter, declared) in generics.Zip(declaredGenerics))
+        {
+            if (!Alike(parameter.Guard, declared.Guard))
+            {
+                throw Refuse.At(sink, body.Span, body.Name,
+                    $"`{name}` guards `{parameter.Name}` {Guarded(parameter.Guard)}, but its header guards it {Guarded(declared.Guard)}", Help,
+                    ErrorCodes.HeaderMismatch);
+            }
+        }
+
         if (ImplSignatures.Mismatch(signature, body, [], phase) is var (found, wanted))
         {
             throw Refuse.At(sink, body.Span, body.Name, $"`{name}` is `{found}`, but its header declares it as `{wanted}`", Help,
@@ -30,14 +47,13 @@ public static class HeaderSignatures
         }
 
         var row = Row(body);
-        var declared = Row(signature);
-        if (!row.SetEquals(declared))
+        var declaredRow = Row(signature);
+        if (!row.SetEquals(declaredRow))
         {
             throw Refuse.At(sink, body.Span, body.Name,
-                $"`{name}` names {Effects(row)} in its row, but its header names {Effects(declared)}", Help, ErrorCodes.HeaderMismatch);
+                $"`{name}` names {Effects(row)} in its row, but its header names {Effects(declaredRow)}", Help, ErrorCodes.HeaderMismatch);
         }
 
-        checker.Recursion(signature);
         if (Levels(signature, phase) != Levels(body, phase))
         {
             throw Refuse.At(sink, body.Span, body.Name, $"`{name}` is {Recursion(body)}, but its header declares it {Recursion(signature)}", Help,
@@ -45,20 +61,29 @@ public static class HeaderSignatures
         }
     }
 
-    /// <summary>
-    /// The effects the row of <paramref name="fn"/> names, each an effect the resolver settled by its bare name; a name it
-    /// refused stops the step, refused once already.
-    /// </summary>
-    private static HashSet<EffectSymbol> Row(HirFn fn)
+    /// <summary>Whether <paramref name="guard"/> and <paramref name="other"/> admit the same types: each holds the other, as a call holds a guard.</summary>
+    private static bool Alike(TypeGuard guard, TypeGuard other)
     {
-        var row = new HashSet<EffectSymbol>(ReferenceEqualityComparer.Instance);
-        foreach (var entry in fn.Signature.Row?.Effects ?? [])
+        if (!guard.Holds(other, other.Given([])))
         {
-            row.Add((EffectSymbol)Refuse.Resolved(entry.Segments[0].Symbol.Value));
+            return false;
         }
 
-        return row;
+        return other.Holds(guard, guard.Given([]));
     }
+
+    private static string Guarded(TypeGuard guard)
+    {
+        if (guard is NoGuard)
+        {
+            return "by nothing";
+        }
+
+        return $"by `{guard.Written}`";
+    }
+
+    /// <summary>The effects the row of <paramref name="fn"/> writes, by name, as <see cref="EffectRows.Written"/> reads them.</summary>
+    private static HashSet<string> Row(HirFn fn) => [.. EffectRows.Written(fn).Select(effect => effect.Text)];
 
     /// <summary>The most levels <paramref name="fn"/> recurses, its step read from its `rec&lt;N&gt;`, or null without one.</summary>
     private static Int128? Levels(HirFn fn, HirPhase phase)
@@ -71,14 +96,14 @@ public static class HeaderSignatures
         return fn.Levels.Read(phase);
     }
 
-    private static string Effects(IReadOnlyCollection<EffectSymbol> row)
+    private static string Effects(IReadOnlyCollection<string> row)
     {
         if (row.Count == 0)
         {
             return "no effect";
         }
 
-        return string.Join(", ", row.Select(effect => $"`{effect.Effect.Name.Text}`").Order(StringComparer.Ordinal));
+        return string.Join(", ", row.Order(StringComparer.Ordinal).Select(effect => $"`{effect}`"));
     }
 
     private static string Recursion(HirFn fn)

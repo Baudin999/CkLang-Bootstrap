@@ -64,27 +64,77 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     }
 
     /// <summary>
-    /// <paramref name="item"/>, which <paramref name="member"/>, written in <paramref name="reader"/> at
-    /// <paramref name="at"/>, names through the path of <paramref name="module"/>: the item itself when the reader is a
-    /// file of that module or a stdlib unit, or when a header of the module declares it, since a module's header is its
-    /// public surface. Any other is the module's own, and refused. A refused item stays as it was refused.
+    /// <paramref name="item"/>, which <paramref name="name"/>, written in <paramref name="reader"/> at
+    /// <paramref name="at"/>, names, bare or through a path, when the reader reaches it, as <see cref="Reaches"/> says;
+    /// else refused, as a module's own item from another module, or as a private item a header names.
     /// </summary>
-    public Symbol Reach(HirFile reader, ModuleSymbol module, HirSpan at, Token member, Symbol item)
+    public Symbol Reach(HirFile reader, HirSpan at, Token name, Symbol item)
     {
-        if (item is UnresolvedSymbol || reader.Side == HirSide.Stdlib || reader.Module.Name.Text == module.Name)
+        if (Reaches(reader, item))
         {
             return item;
         }
 
-        if (Declarations.Modules(reader.Side).Exposes(module.Name, member.Text))
+        var module = Declarations.OwnerOf(item)!.Value.Module;
+        var path = $"{module}::{Member(item, name)}";
+        if (Declarations.IsHeader(reader))
         {
-            return item;
+            return Refusals.Refuse(at, name,
+                $"the header of `{reader.Module.Name.Text}` names `{path}`, which is not in the header of `{module}`",
+                $"A header names only what headers declare: declare `{name.Text}` in the header of `mod {module}`, or keep what names it out of the header.",
+                ErrorCodes.PrivateInHeader);
         }
 
-        return Refusals.Refuse(at, member, $"`{module.Name}::{member.Text}` is not in the header of `{module.Name}`, so only `{module.Name}` reaches it",
-            $"Declare `{member.Text}` in the header of `mod {module.Name}`, a `.ckh` file, to make it public, or reach it from inside `{module.Name}`.",
+        return Refusals.Refuse(at, name, $"`{path}` is not in the header of `{module}`, so only `{module}` reaches it",
+            $"Declare `{name.Text}` in the header of `mod {module}`, a `.ckh` file, to make it public, or reach it from inside `{module}`.",
             ErrorCodes.NotPublic);
     }
+
+    /// <summary>How <paramref name="item"/>, named <paramref name="name"/>, is written after its module: a variant through its data type.</summary>
+    private static string Member(Symbol item, Token name)
+    {
+        if (item is VariantSymbol variant)
+        {
+            return $"{variant.Data.Head.Name.Text}::{name.Text}";
+        }
+
+        return name.Text;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="reader"/> reaches <paramref name="item"/>: anything that is no module's item, as a local,
+    /// a type parameter or a refusal; a stdlib item, which every program reaches; an item a header declares, its module's
+    /// public surface; and from a `.ck` file, any item of its own module. A header, being that surface, reaches only what
+    /// is public. A stdlib unit has no header and names no project module, so the surface binds only the project's files.
+    /// </summary>
+    public bool Reaches(HirFile reader, Symbol item)
+    {
+        if (Declarations.OwnerOf(item) is not { } owner)
+        {
+            return true;
+        }
+
+        if (owner.Side == HirSide.Stdlib || reader.Side == HirSide.Stdlib)
+        {
+            return true;
+        }
+
+        if (Declarations.IsPublic(item))
+        {
+            return true;
+        }
+
+        if (Declarations.IsHeader(reader))
+        {
+            return false;
+        }
+
+        return reader.Module.Name.Text == owner.Module;
+    }
+
+    /// <summary>Each of <paramref name="candidates"/>, the items a name may be, that <paramref name="reader"/> reaches.</summary>
+    public IReadOnlyList<T> Reachable<T>(HirFile reader, IEnumerable<T> candidates)
+        where T : Symbol => [.. candidates.Where(candidate => Reaches(reader, candidate))];
 
     /// <summary>Writes <paramref name="symbol"/> into <paramref name="slot"/> and answers it.</summary>
     public T Write<T>(Slot<T> slot, T symbol)

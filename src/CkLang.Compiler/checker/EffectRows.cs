@@ -83,6 +83,6 @@ public static class EffectRows
     }
 
     /// <summary>Each effect the row of <paramref name="fn"/> writes, by its bare name, which the resolver settled.</summary>
-    private static IReadOnlyList<Token> Written(HirFn fn) => [.. fn.Signature.Row?.Effects.Select(entry =>
+    public static IReadOnlyList<Token> Written(HirFn fn) => [.. fn.Signature.Row?.Effects.Select(entry =>
         entry.Segments is [var bare] && Refuse.Resolved(bare.Symbol.Value) is EffectSymbol ? bare.Name : throw new ReportedRefusal()) ?? []];
 }

@@ -62,18 +62,15 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         => HirProgram.Build(phase =>
         {
             var builder = new HirBuilder(operators, sink, phase);
-            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false))];
-            IReadOnlyList<HirFile> files =
-            [
-                .. headers.Select(file => builder.File(file, HirSide.Project, header: true)),
-                .. sources.Select(file => builder.File(file, HirSide.Project, header: false)),
-            ];
-            return (units, files, config is null ? null : Config(config));
+            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib))];
+            IReadOnlyList<HirFile> declared = [.. headers.Select(file => builder.File(file, HirSide.Project))];
+            IReadOnlyList<HirFile> bodies = [.. sources.Select(file => builder.File(file, HirSide.Project))];
+            return (units, declared, bodies, config is null ? null : Config(config));
         });
 
-    private HirFile File(SourceFile file, HirSide side, bool header) => _sink.Within(file.Id, () => Items(file, side, header));
+    private HirFile File(SourceFile file, HirSide side) => _sink.Within(file.Id, () => Items(file, side));
 
-    private HirFile Items(SourceFile file, HirSide side, bool header)
+    private HirFile Items(SourceFile file, HirSide side)
     {
         _items.Clear();
         foreach (var item in file.Items)
@@ -82,7 +79,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         var module = file.Module;
-        return new HirFile(Spans.Of(file), side, header, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
+        return new HirFile(Spans.Of(file), side, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
     }
 
     private static HirConfig Config(ConfigFile config) => new(Spans.Of(config), [.. config.Bindings.Select(binding =>

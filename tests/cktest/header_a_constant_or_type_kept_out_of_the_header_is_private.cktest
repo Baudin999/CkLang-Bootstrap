@@ -41,11 +41,15 @@ E0313: 5, 21
 E0313: 5, 34
 E0313: 5, 53
 E0313: 6, 17
+E0313: 7, 7
+E0313: 8, 7
 
 # expected:
 // No header of Util declares `limit`, `Pick` or `Mark`, so they are Util's own: Main reaching one through `Util::` is
 // refused at its name, as a list's capacity, as a type, as a record literal, as a value and as the data type of a
-// variant. `Util::first` is in the header, and Main calls it.
+// variant, and so is each variant of `Mark` it names bare as a case. `Util::first` is in the header, and Main calls it.
 check `Util::limit` is not in the header of `Util`, so only `Util` reaches it
 check `Util::Pick` is not in the header of `Util`, so only `Util` reaches it
 check `Util::Mark` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Mark::On` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Mark::Off` is not in the header of `Util`, so only `Util` reaches it

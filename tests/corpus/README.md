@@ -6,8 +6,9 @@ A program lives here only when `ckc check` passes on it with this compiler and i
 allocations, nothing clever, easy to read.
 
 Each module but `Main` has a header, its `.ckh` file, which is its public surface: it declares once each const, type,
-trait and effect another module may reach, and each public function by its signature alone. The `.ck` file holds the
-bodies and the module's own items. `Main` has no header, so it exposes nothing.
+trait and effect another module may reach, by its path or bare, and each public function by its signature alone. What
+a header names is public too. The `.ck` file holds the bodies and the module's own items. `Main` has no header, so it
+exposes nothing.
 
 Its `Main.ck` pins the Int its main returns in one line, `// returns: <Int>`, after the comment that derives it from the
 language's rules, never from a run. The gate runs the program with `ckc run` and holds its exit status to the low 8 bits

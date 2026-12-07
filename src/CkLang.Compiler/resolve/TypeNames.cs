@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Resolve;
 /// Resolves a written type by its name and its arity, and each type it carries. Where a value's type stands, a name is
 /// a type parameter of a scope around it, or a record, a data type, a leaf, an alias or a newtype; a newtype and its
 /// alias of one name, as `String`, are told apart by whether type arguments are written. A type written through a
-/// module, `Todo::Task`, is the type that module declares, and no other; another module writes it only when a header of
-/// that module declares it. A trait is no such type. Where a trait stands, after `impl`, `composes` or `trait:`, a name
+/// module, `Todo::Task`, is the type that module declares, and no other. Bare or through its module, another module
+/// writes a type, a trait or a constant only when a header declares it, and a header names only what headers declare,
+/// as <see cref="ResolverState.Reach"/> holds. A trait is no such type. Where a trait stands, after `impl`, `composes` or `trait:`, a name
 /// is a trait. A guard's types may be either. A type argument written as a bare name that names no type may be a size
 /// that names a module constant, `cells` of its own module or `Life::cells` of another, read as a constant reads in an
 /// expression. Each place refuses a name that is none of these as the checker does there today. It reads the types of
@@ -31,23 +32,31 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     /// <summary>A type a guard names, `i32` or `Area` in `where T is i32 or Area`: a type or a trait.</summary>
     public void Guard(HirType type, Scope scope) => Named(type, scope, named =>
-        (Symbol?)BareTrait(named) ?? Reached(named, scope) ?? _state.Refusals.Refuse(named.Span,
+        BareTrait(named) ?? Reached(named, scope) ?? _state.Refusals.Refuse(named.Span,
             $"`{named.Name.Text}` is no trait and no type", "Guard with a trait the program or the stdlib declares, or with floor types.",
             ErrorCodes.UnknownType));
 
     /// <summary>A trait, refused by <paramref name="unknown"/> when its name is no trait.</summary>
     public void Trait(HirType type, Scope scope, Func<HirNamedType, UnresolvedSymbol> unknown) =>
-        Named(type, scope, named => (Symbol?)BareTrait(named) ?? unknown(named));
+        Named(type, scope, named => BareTrait(named) ?? unknown(named));
 
-    /// <summary>The trait a name written bare names; a name written through a module names none, since a module declares no trait.</summary>
-    private TraitSymbol? BareTrait(HirNamedType named)
+    /// <summary>
+    /// The trait a name written bare names, as this file reaches it; a name written through a module names none, since a
+    /// module declares no trait.
+    /// </summary>
+    private Symbol? BareTrait(HirNamedType named)
     {
         if (named.Module is not null)
         {
             return null;
         }
 
-        return _state.Declarations.Trait(named.Name.Text);
+        if (_state.Declarations.Trait(named.Name.Text) is not { } trait)
+        {
+            return null;
+        }
+
+        return _state.Reach(file, named.Span, named.Name, trait);
     }
 
     /// <summary>
@@ -82,8 +91,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     /// <summary>
     /// The type <paramref name="named"/> names, as <see cref="Of(HirNamedType, Scope)"/> finds it, as this file reaches
-    /// it: a type written through another module's path is one a header of that module declares, else refused. Null
-    /// when it names no type.
+    /// it. Null when it names no type.
     /// </summary>
     private Symbol? Reached(HirNamedType named, Scope scope)
     {
@@ -92,18 +100,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return null;
         }
 
-        return Reach(named, type);
-    }
-
-    /// <summary><paramref name="item"/>, which <paramref name="named"/> names, as this file reaches it through the module the name is written through, if any.</summary>
-    private Symbol Reach(HirNamedType named, Symbol item)
-    {
-        if (named.Module is not { } module || _modules.Module(module.Text) is not { } declaring)
-        {
-            return item;
-        }
-
-        return _state.Reach(file, declaring, named.Span, named.Name, item);
+        return _state.Reach(file, named.Span, named.Name, type);
     }
 
     /// <summary>The type <paramref name="name"/> names where a value's type stands, written with type arguments when <paramref name="generic"/>, or null.</summary>
@@ -157,7 +154,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return;
         }
 
-        _state.Write(named.Symbol, Reach(named, constant));
+        _state.Write(named.Symbol, _state.Reach(file, named.Span, named.Name, constant));
     }
 
     /// <summary>Writes what <paramref name="resolve"/> answers for a named type, and resolves every type it carries where a value's type stands.</summary>

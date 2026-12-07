@@ -11,8 +11,8 @@ namespace CkLang.Compiler.Checker;
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
 /// runs one at a time: the items a program may declare, the stdlib's types, the stdlib's `Int` and `Bool`, the types of
 /// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers and its mock's, each
-/// constant, unless a size checked it first, each field of a mock's state, each body, each signature a header declares
-/// against the body it declares, the call graph once every body is read, the words each instance's call takes, each
+/// constant, unless a size checked it first, each field of a mock's state, each body, the recursion bound of each signature a header
+/// declares and that signature against the body it declares, the call graph once every body is read, the words each instance's call takes, each
 /// function's recursion bound and the sums of value parameters its instances take, and that no type holds itself, once
 /// every instance of a generic record or data type is made. A step that refuses reports the refusal into the sink and
 /// stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose later steps never
@@ -60,17 +60,19 @@ public sealed class Checking
     public IEnumerable<Step> Steps()
     {
         var files = _hir.Files;
-        var sources = files.Where(file => !file.Header).ToList();
+        var sources = _hir.Sources;
         var units = _hir.Stdlib.Concat(files).ToList();
-        foreach (var file in files)
+        foreach (var item in _hir.Headers.SelectMany(file => file.Items))
         {
-            foreach (var item in file.Items)
-            {
-                yield return new Step(item, () => ProgramItems.Require(item, file, _sink));
-            }
+            yield return new Step(item, () => ProgramItems.Require(item, header: true, _sink));
         }
 
-        var effects = new Effects([.. _hir.Stdlib, .. files], _configName, _sink);
+        foreach (var item in sources.SelectMany(file => file.Items))
+        {
+            yield return new Step(item, () => ProgramItems.Require(item, header: false, _sink));
+        }
+
+        var effects = new Effects([.. _hir.Stdlib, .. sources], _configName, _sink);
         foreach (var binding in _hir.Config?.Bindings ?? [])
         {
             yield return new Step(null, () => effects.Choose(binding));
@@ -168,14 +170,14 @@ public sealed class Checking
             }
         }
 
-        foreach (var header in files.Where(file => file.Header))
+        foreach (var header in _hir.Headers)
         {
             foreach (var signature in header.Items.OfType<HirFn>().Where(Read))
             {
-                if (signature.Declares.Value is FunctionSymbol { Function: var body } && body != signature && Read(body))
+                yield return new Step(signature, () => checker.Recursion(signature));
+                foreach (var step in Answered(signature, header.Module.Name.Text, checker))
                 {
-                    var module = header.Module.Name.Text;
-                    yield return new Step(signature, () => HeaderSignatures.Require(signature, body, module, checker, _phase, _sink));
+                    yield return step;
                 }
             }
         }
@@ -212,6 +214,36 @@ public sealed class Checking
         var provided = _hir.Stdlib.Where(unit => unit.Module.Provides.Value is EffectSymbol).SelectMany(unit => unit.Items).OfType<HirFn>();
         var mocked = mocks.SelectMany(mock => mock.Functions);
         return provided.Concat(mocked);
+    }
+
+    /// <summary>
+    /// The step that holds the body <paramref name="signature"/>, a function a header of <paramref name="module"/>
+    /// declares, declares to it, once neither is abandoned. A signature that declares no body was refused by the
+    /// resolver, and declares its own symbol.
+    /// </summary>
+    private IEnumerable<Step> Answered(HirFn signature, string module, TypeChecker checker)
+    {
+        if (!Read(signature))
+        {
+            yield break;
+        }
+
+        if (signature.Declares.Value is not FunctionSymbol { Function: var body })
+        {
+            yield break;
+        }
+
+        if (body == signature)
+        {
+            yield break;
+        }
+
+        if (!Read(body))
+        {
+            yield break;
+        }
+
+        yield return new Step(signature, () => HeaderSignatures.Require(signature, body, module, _phase, _sink));
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ fn four() -> List<byte, 4> {
   xs
 }
 
-# page: /Quads.ck
+# page: /Quads.ckh
 mod Quads
 
 effect Quad {

@@ -73,8 +73,9 @@ public static class ErrorCodes
     public const string Shadows = "E0312";
 
     /// <summary>
-    /// tests/cktest/header_a_function_kept_out_of_the_header_is_private.cktest: a path `Module::name` from another module
-    /// to a function, a constant or a type that no header of the module declares, so it is the module's own.
+    /// tests/cktest/header_a_function_kept_out_of_the_header_is_private.cktest: a name, bare or through its module's
+    /// path, that another module writes for a function, a constant, a type, a variant, a trait or an effect that no header
+    /// of its module declares, so it is the module's own.
     /// </summary>
     public const string NotPublic = "E0313";
 
@@ -86,7 +87,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/header_a_signature_its_body_differs_from_refuses.cktest: a function whose body declares other
-    /// parameter or result types, another effect row or another recursion bound than the signature its header declares.
+    /// parameter or result types, another effect row or another recursion bound than the signature its header declares, or that guards a type
+    /// parameter otherwise.
     /// </summary>
     public const string HeaderMismatch = "E0315";
 
@@ -95,6 +97,13 @@ public static class ErrorCodes
     /// module's public surface alone: a function with a body, a test or an impl, which a `.ck` file of the module holds.
     /// </summary>
     public const string NotInHeader = "E0316";
+
+    /// <summary>
+    /// tests/cktest/header_names_only_what_a_header_declares_refuses.cktest: a header that names, in a signature, a
+    /// field, an alias, a size, a constant's value or a trait's method, a type, a constant, a trait or an effect no
+    /// header declares, so the public surface would lean on what is private.
+    /// </summary>
+    public const string PrivateInHeader = "E0317";
 
     /// <summary>tests/cktest/data_bare_variant_beside_a_local_refuses.cktest: a bare name that names both a variant its slot expects and a name bound in scope.</summary>
     public const string AmbiguousName = "E0311";

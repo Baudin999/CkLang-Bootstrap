@@ -20,6 +20,9 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     private readonly ResolverState _state;
     private readonly TypeNames _types;
     private readonly PathNames _paths;
+
+    /// <summary>The file whose bodies it resolves.</summary>
+    private readonly HirFile _reader;
     private Scope _scope;
 
     /// <summary>The declaration whose code is read, which owns each local it declares; null between declarations.</summary>
@@ -40,6 +43,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         _state = state;
         _types = types;
         _paths = new PathNames(state, types, file);
+        _reader = file;
         _scope = Scope.Root(file.Side);
     }
 
@@ -269,9 +273,36 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             Capture(text, scoped);
         }
 
-        var variants = Declarations.Variants(text);
-        return _state.Write(name.Symbol, variants.Count > 0 ? new OpenVariantSymbol(variants, scoped)
-            : scoped ?? _state.Refusals.Refuse(name.Span, name.Name, $"`{text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName));
+        return _state.Write(name.Symbol, Named(name, scoped));
+    }
+
+    /// <summary>
+    /// What <paramref name="name"/> reads, which the scope binds to <paramref name="scoped"/> or to nothing: open among
+    /// the variants of its name this file reaches, else what the scope binds, as this file reaches it, so a header's
+    /// constant reads no private constant; refused when it reaches neither, as private when a variant of another module
+    /// bears the name.
+    /// </summary>
+    private Symbol Named(HirName name, Symbol? scoped)
+    {
+        var text = name.Name.Text;
+        var declared = Declarations.Variants(text);
+        var variants = _state.Reachable(_reader, declared);
+        if (variants.Count > 0)
+        {
+            return new OpenVariantSymbol(variants, scoped);
+        }
+
+        if (scoped is not null)
+        {
+            return _state.Reach(_reader, name.Span, name.Name, scoped);
+        }
+
+        if (declared.Count > 0)
+        {
+            return _state.Reach(_reader, name.Span, name.Name, declared[0]);
+        }
+
+        return _state.Refusals.Refuse(name.Span, name.Name, $"`{text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
     }
 
     /// <summary>
@@ -550,7 +581,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// </summary>
     public bool VisitBinding(HirBindingPattern pattern)
     {
-        if (pattern.Type is HirNamedType { Arguments: null, Module: null } named && Declarations.Variants(named.Name.Text) is { Count: > 0 } variants)
+        if (pattern.Type is HirNamedType { Arguments: null, Module: null } named && _state.Reachable(_reader, Declarations.Variants(named.Name.Text)) is { Count: > 0 } variants)
         {
             _state.Write(named.Symbol, new OpenCaseSymbol([.. variants, .. _types.Of(named, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
         }
@@ -593,10 +624,26 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         .. _types.Of(name.Text, generic: false, _scope) is { } type ? [type] : Array.Empty<Symbol>(),
         .. Declarations.Trait(name.Text) is { } trait ? [trait] : Array.Empty<Symbol>()]);
 
-    /// <summary>The case <paramref name="name"/> names, open among <paramref name="candidates"/>; refused when nothing declared bears its name.</summary>
-    private Symbol Cases(HirSpan at, Token name, IReadOnlyList<Symbol> candidates) => candidates.Count > 0 ? new OpenCaseSymbol(candidates)
-        : _state.Refusals.Refuse(at, name, $"no variant, type or trait is named `{name.Text}`", "Name a variant of the subject's data type, or a type or a trait its guard names.",
-            ErrorCodes.UnknownType);
+    /// <summary>
+    /// The case <paramref name="name"/> names, open among the <paramref name="candidates"/> this file reaches; refused when
+    /// nothing declared bears its name, or as private when only another module's own items do.
+    /// </summary>
+    private Symbol Cases(HirSpan at, Token name, IReadOnlyList<Symbol> candidates)
+    {
+        var reached = _state.Reachable(_reader, candidates);
+        if (reached.Count > 0)
+        {
+            return new OpenCaseSymbol(reached);
+        }
+
+        if (candidates.Count > 0)
+        {
+            return _state.Reach(_reader, at, name, candidates[0]);
+        }
+
+        return _state.Refusals.Refuse(at, name, $"no variant, type or trait is named `{name.Text}`",
+            "Name a variant of the subject's data type, or a type or a trait its guard names.", ErrorCodes.UnknownType);
+    }
 
     /// <summary>The method of the operator's trait that <paramref name="method"/> names.</summary>
     private Symbol Method(WitnessSymbol witness, HirField method)

@@ -27,9 +27,9 @@ public sealed class FunctionNames
     /// <summary>The names of every function of <paramref name="program"/>, whose first root is <paramref name="main"/>.</summary>
     public FunctionNames(HirProgram program, HirFn main)
     {
-        _main = program.Files.First(file => file.Items.Contains(main)).Module.Name.Text;
+        _main = program.Sources.First(file => file.Items.Contains(main)).Module.Name.Text;
         Name(program.Stdlib, inStdlib: true);
-        Name([.. program.Files.Where(file => !file.Header)], inStdlib: false);
+        Name(program.Sources, inStdlib: false);
     }
 
     /// <summary>

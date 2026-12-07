@@ -35,7 +35,7 @@ mod Gauge provides Meter
 
 fn reading(base: Int) -> Int = base + 2
 
-# page: /Meters.ck
+# page: /Meters.ckh
 mod Meters
 
 effect Meter {

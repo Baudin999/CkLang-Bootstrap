@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_names_only_what_a_header_declares_refuses";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+type Orders = List<Int, depth>
+
+record Slot { mark: Inner }
+
+const twice: Int = depth;
+
+fn first(p: Hidden) -> Int
+
+trait Measure<T> { fn measure(t: T, h: Hidden) -> Int }
+
+# page: /Util.ck
+mod Util
+
+const depth: Int = 4;
+
+record Hidden { slot: Int }
+
+record Inner { slot: Int }
+
+fn first(p: Hidden) -> Int = p.slot
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# refusals
+E0317: 3, 25
+E0317: 5, 21
+E0317: 7, 20
+E0317: 9, 13
+E0317: 11, 40
+
+# expected:
+// A header is its module's public surface, and the surface is closed: what it names is public too. Util's header
+// names `depth`, `Inner` and `Hidden`, which only Util's `.ck` file declares, as an alias's size, a field's type, a
+// constant's value, a parameter's type and a trait method's parameter type, and each is refused at its name. The `.ck`
+// file names them freely, being Util's own.
+check the header of `Util` names `Util::depth`, which is not in the header of `Util`
+check the header of `Util` names `Util::Inner`, which is not in the header of `Util`
+check the header of `Util` names `Util::Hidden`, which is not in the header of `Util`

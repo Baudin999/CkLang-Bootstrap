@@ -22,7 +22,8 @@ public sealed class Effects
     private readonly ErrorSink _sink;
 
     /// <summary>
-    /// The providers of the effects of <paramref name="files"/>, which <paramref name="configName"/> chooses between,
+    /// The providers of the effects of <paramref name="files"/>, the stdlib's units and the project's `.ck` files, whose
+    /// bodies answer them, which <paramref name="configName"/> chooses between,
     /// each refusal reported into <paramref name="sink"/>.
     /// </summary>
     public Effects(IReadOnlyList<HirFile> files, string configName, ErrorSink sink)
@@ -104,7 +105,7 @@ public sealed class Effects
 
     /// <summary>The functions the project's module <paramref name="module"/> gives a body, across all its `.ck` files.</summary>
     public IEnumerable<HirFn> Functions(string module) =>
-        _files.Where(file => file.Module.Name.Text == module && !file.Header).SelectMany(file => file.Items).OfType<HirFn>();
+        _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirFn>();
 
     /// <summary>
     /// Chooses the provider <paramref name="binding"/> of the config file binds its effect to, which must provide it. A
