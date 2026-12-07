@@ -13,15 +13,15 @@ public sealed class ModuleTable
     private readonly Dictionary<string, Entry> _modules = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The modules of <paramref name="headers"/> and <paramref name="sources"/>, each written into the `mod` line of each
-    /// of its files with <paramref name="phase"/>, and each of its functions and constants into the item. A function or
+    /// The modules of <paramref name="files"/>, headers and `.ck` files, each written into the `mod` line of each of its
+    /// files with <paramref name="phase"/>, and each of its functions and constants into the item. A function or
     /// a constant a module declares twice keeps its first in the table, and the second declares its own symbol, which no
     /// name reaches; Declarations refuses it. A header's function is the signature of the function of its name the
     /// module's `.ck` files declare, and declares that function's symbol: <see cref="Sign"/>.
     /// </summary>
-    public ModuleTable(IReadOnlyList<HirFile> headers, IReadOnlyList<HirFile> sources, HirPhase phase, Refusals refusals)
+    public ModuleTable(IReadOnlyList<HirFile> files, HirPhase phase, Refusals refusals)
     {
-        foreach (var named in headers.Concat(sources).GroupBy(file => file.Module.Name.Text, StringComparer.Ordinal))
+        foreach (var named in files.GroupBy(file => file.Module.Name.Text, StringComparer.Ordinal))
         {
             var module = new ModuleSymbol(named.Key, [.. named]);
             var entry = new Entry(module);
@@ -30,19 +30,19 @@ public sealed class ModuleTable
                 file.Module.Declares.Write(phase, module);
             }
 
-            foreach (var fn in Items<HirFn>(sources, named.Key))
+            foreach (var fn in Items<HirFn>(named.Where(file => !file.Header)))
             {
                 var symbol = new FunctionSymbol(fn);
                 fn.Declares.Write(phase, symbol);
                 entry.Functions.TryAdd(fn.Name.Text, symbol);
             }
 
-            foreach (var signature in Items<HirFn>(headers, named.Key))
+            foreach (var signature in Items<HirFn>(named.Where(file => file.Header)))
             {
                 Sign(entry, signature, phase, refusals);
             }
 
-            foreach (var constant in Items<HirConst>(named, named.Key))
+            foreach (var constant in Items<HirConst>(named))
             {
                 Declare(entry, constant, phase);
             }
@@ -51,9 +51,8 @@ public sealed class ModuleTable
         }
     }
 
-    /// <summary>Each item of kind <typeparamref name="T"/> that the files of <paramref name="files"/> of the module <paramref name="module"/> hold.</summary>
-    private static IEnumerable<T> Items<T>(IEnumerable<HirFile> files, string module) =>
-        files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<T>();
+    /// <summary>Each item of kind <typeparamref name="T"/> that <paramref name="files"/> hold.</summary>
+    private static IEnumerable<T> Items<T>(IEnumerable<HirFile> files) => files.SelectMany(file => file.Items).OfType<T>();
 
     /// <summary>Every module of this side.</summary>
     public IEnumerable<ModuleSymbol> Modules => _modules.Values.Select(entry => entry.Module);

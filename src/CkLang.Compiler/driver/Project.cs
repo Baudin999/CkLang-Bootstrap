@@ -31,6 +31,17 @@ public sealed class Project
 
     private const string ConfigPrefix = "config.";
 
+    /// <summary>Whether <paramref name="path"/> is a file the one parser reads: a `.ck` file or a `.ckh` header.</summary>
+    public static bool IsParsed(string path)
+    {
+        if (path.EndsWith(HeaderExtension, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return path.EndsWith(SourceExtension, StringComparison.Ordinal);
+    }
+
     private Project(string directory, HirProgram hir, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
     {
         Directory = directory;

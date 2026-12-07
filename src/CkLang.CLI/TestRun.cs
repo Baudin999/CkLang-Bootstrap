@@ -25,9 +25,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string Untouched = "none";
     private const string BuildFailed = "ckc run: build failed";
 
-    /// <summary>The pages a parse prints back: the `.ck` files and the `.ckh` headers.</summary>
-    private static readonly string[] PageExtensions = [".ck", ".ckh"];
-
     private const string CodeEnd = ":";
     private const string InvariantEnd = ":";
     private const string AtStart = ": ";
@@ -153,7 +150,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             yield break;
         }
 
-        foreach (var page in test.Pages.Keys.Where(IsSource).Order(StringComparer.Ordinal))
+        foreach (var page in test.Pages.Keys.Where(Project.IsParsed).Order(StringComparer.Ordinal))
         {
             var output = new StringWriter();
             var sink = new ErrorSink(_sink.Map);
@@ -165,9 +162,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             }
         }
     }
-
-    /// <summary>Whether <paramref name="page"/> is a source file the one parser reads, a `.ck` file or a `.ckh` header.</summary>
-    private static bool IsSource(string page) => PageExtensions.Any(extension => page.EndsWith(extension, StringComparison.Ordinal));
 
     /// <summary>A trap line `code: line, column` holds when `check` reports `:line:column: error[code]`.</summary>
     private string? Trap(string line)

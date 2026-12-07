@@ -45,7 +45,6 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Each item a header declares, its module's public surface: in full, or a function by its signature.</summary>
     private readonly HashSet<Symbol> _public = new(ReferenceEqualityComparer.Instance);
 
-    private readonly HashSet<HirFile> _headers;
     private readonly HirPhase _phase;
     private readonly Refusals _refusals;
     private HirFile? _declaring;
@@ -54,9 +53,8 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         _phase = phase;
         _refusals = refusals;
-        _headers = new HashSet<HirFile>(program.Headers, ReferenceEqualityComparer.Instance);
-        Stdlib = new ModuleTable([], program.Stdlib, phase, refusals);
-        Project = new ModuleTable(program.Headers, program.Sources, phase, refusals);
+        Stdlib = new ModuleTable(program.Stdlib, phase, refusals);
+        Project = new ModuleTable(program.Files, phase, refusals);
         foreach (var module in Stdlib.Modules)
         {
             Claim(module, HirSide.Stdlib);
@@ -149,9 +147,6 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Whether a header declares <paramref name="item"/>, which makes it public.</summary>
     public bool IsPublic(Symbol item) => _public.Contains(item);
 
-    /// <summary>Whether <paramref name="file"/> is a header of the project, its module's public surface.</summary>
-    public bool IsHeader(HirFile file) => _headers.Contains(file);
-
     /// <summary>The operator of this glyph, infix or prefix, that Operators.ck declares.</summary>
     public OperatorSymbol Operator(IEnumerable<Token> glyph, bool infix)
     {
@@ -167,7 +162,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitFn(HirFn fn)
     {
         var symbol = fn.Declares.Written(_phase);
-        if (IsHeader(Declaring))
+        if (Declaring.Header)
         {
             _public.Add(symbol);
             return true;
@@ -371,7 +366,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private void Own(Symbol symbol)
     {
         _owners.Add(symbol, new Owner(Declaring.Module.Name.Text, Declaring.Side));
-        if (IsHeader(Declaring))
+        if (Declaring.Header)
         {
             _public.Add(symbol);
         }

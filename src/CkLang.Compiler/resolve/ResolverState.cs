@@ -77,7 +77,7 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
 
         var module = Declarations.OwnerOf(item)!.Value.Module;
         var path = $"{module}::{Member(item, name)}";
-        if (Declarations.IsHeader(reader))
+        if (reader.Header)
         {
             return Refusals.Refuse(at, name,
                 $"the header of `{reader.Module.Name.Text}` names `{path}`, which is not in the header of `{module}`",
@@ -124,7 +124,7 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
             return true;
         }
 
-        if (Declarations.IsHeader(reader))
+        if (reader.Header)
         {
             return false;
         }

@@ -62,14 +62,12 @@ public sealed class Checking
         var files = _hir.Files;
         var sources = _hir.Sources;
         var units = _hir.Stdlib.Concat(files).ToList();
-        foreach (var item in _hir.Headers.SelectMany(file => file.Items))
+        foreach (var file in files)
         {
-            yield return new Step(item, () => ProgramItems.Require(item, header: true, _sink));
-        }
-
-        foreach (var item in sources.SelectMany(file => file.Items))
-        {
-            yield return new Step(item, () => ProgramItems.Require(item, header: false, _sink));
+            foreach (var item in file.Items)
+            {
+                yield return new Step(item, () => ProgramItems.Require(item, file.Header, _sink));
+            }
         }
 
         var effects = new Effects([.. _hir.Stdlib, .. sources], _configName, _sink);
@@ -170,7 +168,7 @@ public sealed class Checking
             }
         }
 
-        foreach (var header in _hir.Headers)
+        foreach (var header in files.Where(file => file.Header))
         {
             foreach (var signature in header.Items.OfType<HirFn>().Where(Read))
             {

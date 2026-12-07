@@ -18,14 +18,11 @@ public sealed class HirProgram
     /// <summary>The stdlib's units, in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
     public IReadOnlyList<HirFile> Stdlib { get; private set; } = [];
 
-    /// <summary>The project's headers, its `.ckh` files: each module's public surface, each function by its signature alone.</summary>
-    public IReadOnlyList<HirFile> Headers { get; private set; } = [];
+    /// <summary>The project's files: its headers, then its `.ck` files.</summary>
+    public IReadOnlyList<HirFile> Files { get; private set; } = [];
 
-    /// <summary>The project's `.ck` files, which give each function its body.</summary>
-    public IReadOnlyList<HirFile> Sources { get; private set; } = [];
-
-    /// <summary>Every file of the project, its headers, then its `.ck` files, for a pass that reads both alike.</summary>
-    public IReadOnlyList<HirFile> Files => [.. Headers, .. Sources];
+    /// <summary>The project's `.ck` files, which give each function its body: its files that are no header.</summary>
+    public IReadOnlyList<HirFile> Sources => [.. Files.Where(file => !file.Header)];
 
     /// <summary>The project's config file, or null when it has none.</summary>
     public HirConfig? Config { get; private set; }
@@ -35,13 +32,13 @@ public sealed class HirProgram
 
     /// <summary>
     /// The program <paramref name="build"/> makes in the phase of the builder, which the program begins before the build
-    /// and seals once it holds the units, the headers, the `.ck` files and the config file built.
+    /// and seals once it holds the units, the files and the config file built.
     /// </summary>
-    public static HirProgram Build(Func<HirPhase, (IReadOnlyList<HirFile> Stdlib, IReadOnlyList<HirFile> Headers, IReadOnlyList<HirFile> Sources, HirConfig? Config)> build)
+    public static HirProgram Build(Func<HirPhase, (IReadOnlyList<HirFile> Stdlib, IReadOnlyList<HirFile> Files, HirConfig? Config)> build)
     {
         var program = new HirProgram();
         var phase = program.Begin(HirPass.Build);
-        (program.Stdlib, program.Headers, program.Sources, program.Config) = build(phase);
+        (program.Stdlib, program.Files, program.Config) = build(phase);
         program.Seal(phase);
         return program;
     }
