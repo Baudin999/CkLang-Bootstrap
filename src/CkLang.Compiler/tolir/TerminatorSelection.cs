@@ -9,7 +9,7 @@ namespace CkLang.Compiler.ToLir;
 /// after it falls through to it with no jump. One selection ends one block, the block written before
 /// <paramref name="next"/>.
 /// </summary>
-public sealed class TerminatorSelection(MachineCode code, SlotOperands operands, FrameSelection frame, IrLabel? next) : IIrTerminatorVisitor
+public sealed class TerminatorSelection(MachineCode code, SlotOperands operands, ReadOnlyData data, FrameSelection frame, IrLabel? next) : IIrTerminatorVisitor
 {
     public void VisitJump(IrJump jump) => GoTo(jump.Target);
 
@@ -44,7 +44,7 @@ public sealed class TerminatorSelection(MachineCode code, SlotOperands operands,
         {
             IReadOnlyList<IrMachine.Op> rest =
             [
-                new(IrOpcode.Lea, [code.Log(log), Quad(IrRegister.Rdx)]),
+                new(IrOpcode.Lea, [data.Log(log), Quad(IrRegister.Rdx)]),
                 new(IrOpcode.Mov, [Immediate(log.Bytes.Count), Quad(IrRegister.Rcx)]),
             ];
             AlignedSyscall.Select(code, IrTarget.WriteCall, IrTarget.StandardError, rest);

@@ -164,7 +164,7 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
         {
             code.Op(IrOpcode.Lea, operands.Memory(copy.From), Rcx);
             code.Op(IrOpcode.Lea, operands.Memory(copy.To), Rdx);
-            foreach (var (offset, bits) in Runs(copy.Size))
+            foreach (var (offset, bits) in Word.Runs(copy.Size))
             {
                 var scratch = Named(IrRegister.Rax, bits);
                 code.Op(IrOpcode.Mov, At(offset, IrRegister.Rcx), scratch);
@@ -180,7 +180,7 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
         code.Op(IrOpcode.Mov, Rax, Rsi);
         code.Op(IrOpcode.Mov, Immediate(copy.Size / Word.Bytes), Rcx);
         code.Op(IrOpcode.RepMovsq);
-        foreach (var (_, bits) in Runs(copy.Size % Word.Bytes))
+        foreach (var (_, bits) in Word.Runs(copy.Size % Word.Bytes))
         {
             code.Op(StringMoves[bits]);
         }
@@ -196,7 +196,7 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
         if (zero.Size <= UnrolledBytes)
         {
             code.Op(IrOpcode.Lea, operands.Memory(zero.To), Rdx);
-            foreach (var (offset, bits) in Runs(zero.Size))
+            foreach (var (offset, bits) in Word.Runs(zero.Size))
             {
                 code.Op(Stores[bits], Immediate(0), At(offset, IrRegister.Rdx));
             }
@@ -208,28 +208,10 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
         code.Op(IrOpcode.Mov, Immediate(zero.Size / Word.Bytes), Rcx);
         code.Op(IrOpcode.Xor, Eax, Eax);
         code.Op(IrOpcode.RepStosq);
-        foreach (var (_, bits) in Runs(zero.Size % Word.Bytes))
+        foreach (var (_, bits) in Word.Runs(zero.Size % Word.Bytes))
         {
             code.Op(StringStores[bits]);
         }
-    }
-
-    /// <summary>Each move of <paramref name="size"/> bytes, widest first, by its offset and its width in bits.</summary>
-    private static IReadOnlyList<(int Offset, int Bits)> Runs(int size)
-    {
-        var runs = new List<(int Offset, int Bits)>();
-        var offset = 0;
-        foreach (var bits in Word.Widths)
-        {
-            var bytes = bits / Word.ByteBits;
-            while (size - offset >= bytes)
-            {
-                runs.Add((offset, bits));
-                offset += bytes;
-            }
-        }
-
-        return runs;
     }
 
     /// <summary>The index, compared unsigned with the capacity, raises at or past it.</summary>
@@ -332,7 +314,7 @@ public sealed class InstructionSelection(MachineCode code, SlotOperands operands
             code.Op(IrOpcode.Xor, Eax, Eax);
         }
 
-        var chunks = Runs(first.Bytes % Word.Bytes);
+        var chunks = Word.Runs(first.Bytes % Word.Bytes);
         foreach (var (offset, bits) in chunks)
         {
             Inverted(bits, offset);

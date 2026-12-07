@@ -13,7 +13,7 @@ namespace CkLang.Compiler.ToLir;
 /// <see cref="AddressIndex"/>, or multiplied into it when its stride is no address scale, and an indirect location's
 /// base comes from its register or through <see cref="AddressBase"/>.
 /// </summary>
-public sealed class SlotOperands(MachineCode code, IrFrame frame)
+public sealed class SlotOperands(MachineCode code, ReadOnlyData data, IrFrame frame)
 {
     /// <summary>
     /// The register an indirect location's address goes through when the slot that holds it lives in memory: no slot
@@ -62,7 +62,7 @@ public sealed class SlotOperands(MachineCode code, IrFrame frame)
     public IrMachineOperand.Memory Place(IrPlace place) => Memory(place.At);
 
     /// <summary>The operand an SSE instruction reads a float from: a float slot's register or home, a constant in read-only data, or a place.</summary>
-    public IrMachineOperand Float(IrOperand value) => value.Match<IrMachineOperand>(Slot, code.FloatConstant, Place);
+    public IrMachineOperand Float(IrOperand value) => value.Match<IrMachineOperand>(Slot, data.FloatConstant, Place);
 
     /// <summary>
     /// The memory of <paramref name="at"/>: its slot's home plus its offset, or for an indirect location the address its

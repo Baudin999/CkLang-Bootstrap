@@ -31,16 +31,10 @@ public sealed record BoundedLayout(int Size, int Alignment, int BitsExtent, int 
     /// </summary>
     public IEnumerable<(int Offset, IntegerFormat Format, ulong Value)> Filled(int count)
     {
-        var bytes = LayoutRules.BitBytes(count);
-        var at = 0;
-        foreach (var bits in Word.Widths)
+        foreach (var (at, bits) in Word.Runs(LayoutRules.BitBytes(count)))
         {
-            var width = bits / Word.ByteBits;
-            for (; bytes - at >= width; at += width)
-            {
-                var below = Math.Clamp(count - (at * Word.ByteBits), 0, bits);
-                yield return (BitsOffset + at, new(bits, Signed: false), below == 0 ? 0 : ~0UL >> (Word.Bits - below));
-            }
+            var below = Math.Clamp(count - (at * Word.ByteBits), 0, bits);
+            yield return (BitsOffset + at, new(bits, Signed: false), below == 0 ? 0 : ~0UL >> (Word.Bits - below));
         }
     }
 

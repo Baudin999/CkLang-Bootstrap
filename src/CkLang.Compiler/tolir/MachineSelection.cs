@@ -21,8 +21,9 @@ public static class MachineSelection
     public static (IrFunction Function, IReadOnlyList<IrStatic> Data) Of(string symbol, string label, IrFrame frame, IReadOnlyList<IrSlot> inRegisters,
         IReadOnlyList<IrSlot> inFloatRegisters, IReadOnlyList<IrBlock> blocks, SourceId source)
     {
-        var code = new MachineCode(symbol, source);
-        var operands = new SlotOperands(code, frame);
+        var code = new MachineCode(source);
+        var data = new ReadOnlyData(symbol);
+        var operands = new SlotOperands(code, data, frame);
         var instructions = new InstructionSelection(code, operands);
         var entry = new FrameSelection(code, operands, frame);
         entry.Enter(inRegisters, inFloatRegisters);
@@ -44,10 +45,10 @@ public static class MachineSelection
             }
 
             code.From(block.Terminator.Source);
-            block.Terminator.Accept(new TerminatorSelection(code, operands, entry, next));
+            block.Terminator.Accept(new TerminatorSelection(code, operands, data, entry, next));
         }
 
-        return (new IrFunction(symbol, label, frame, code.Lines, entry.Returns, source), code.Data);
+        return (new IrFunction(symbol, label, frame, code.Lines, entry.Returns, source), data.Objects);
     }
 
     /// <summary>
@@ -59,7 +60,7 @@ public static class MachineSelection
         var stubs = new List<IrRaiseStub>();
         foreach (var kind in Enum.GetValues<RaiseKind>())
         {
-            var code = new MachineCode(kind.ToString(), default);
+            var code = new MachineCode(default);
             AlignedSyscall.Select(code, IrTarget.ExitGroupCall, status, []);
             code.Op(IrOpcode.Hlt);
             stubs.Add(new IrRaiseStub(kind, code.Lines));

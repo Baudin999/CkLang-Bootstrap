@@ -24,4 +24,25 @@ public static class Word
 
     /// <summary>The widths of the integer formats, in bits, widest first: a word, its half, its quarter and a byte.</summary>
     public static IReadOnlyList<int> Widths { get; } = [Bits, HalfBits, QuarterBits, ByteBits];
+
+    /// <summary>
+    /// The runs <paramref name="bytes"/> bytes split into, widest first, each one of <see cref="Widths"/>: as many
+    /// words as fit, then the tail 4, 2 and 1 bytes at a time, each by its offset and its width in bits.
+    /// </summary>
+    public static IReadOnlyList<(int Offset, int Bits)> Runs(int bytes)
+    {
+        var runs = new List<(int Offset, int Bits)>();
+        var offset = 0;
+        foreach (var bits in Widths)
+        {
+            var width = bits / ByteBits;
+            while (bytes - offset >= width)
+            {
+                runs.Add((offset, bits));
+                offset += width;
+            }
+        }
+
+        return runs;
+    }
 }

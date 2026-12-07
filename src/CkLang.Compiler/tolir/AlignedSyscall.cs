@@ -20,7 +20,7 @@ public static class AlignedSyscall
         code.Op(IrOpcode.Mov, Immediate(first), Named(IrRegister.Rsi, Word.HalfBits));
         foreach (var line in rest)
         {
-            code.Op(line.Opcode, [.. line.Operands]);
+            code.Add(line);
         }
 
         code.Call(IrTarget.SyscallSymbol);
