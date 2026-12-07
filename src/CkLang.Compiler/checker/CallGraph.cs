@@ -727,11 +727,32 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     {
         foreach (var tail in TailPositions.Of(function.Body!.Tail))
         {
-            if (tail is HirCall call && call.Site.Holds(phase) && call.Site.Read(phase)?.Callee == function)
+            if (SelfCall(tail, function) is { } call)
             {
                 call.InPlace.Write(phase, true);
             }
         }
+    }
+
+    /// <summary>The call <paramref name="expression"/> is, when the checker read it to reach <paramref name="function"/> itself; otherwise null.</summary>
+    private HirCall? SelfCall(HirExpression expression, HirFn function)
+    {
+        if (expression is not HirCall call)
+        {
+            return null;
+        }
+
+        if (!call.Site.Holds(phase))
+        {
+            return null;
+        }
+
+        if (call.Site.Read(phase)?.Callee != function)
+        {
+            return null;
+        }
+
+        return call;
     }
 
     /// <summary>

@@ -14,6 +14,11 @@ public static class TailPositions
     /// </summary>
     public static IEnumerable<HirExpression> Of(HirExpression? tail)
     {
+        if (tail is null)
+        {
+            return [];
+        }
+
         if (tail is HirIf choice)
         {
             return Of(choice.Then.Tail).Concat(Of(choice.Otherwise?.Tail));
@@ -22,11 +27,6 @@ public static class TailPositions
         if (tail is HirMatch match)
         {
             return match.Arms.SelectMany(arm => Of(arm.Body.Tail));
-        }
-
-        if (tail is null)
-        {
-            return [];
         }
 
         return [tail];

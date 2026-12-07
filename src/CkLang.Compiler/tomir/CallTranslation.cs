@@ -92,8 +92,20 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// </summary>
     private IReadOnlyList<MirOperand> Values(IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> parameters)
     {
-        var taken = frame.Body.InOrder(arguments, (index, written) => ParameterWord.Taken(parameters[index]) ? Argument(arguments[index], parameters[index], written) : Performed(arguments[index]));
-        return [.. taken.Where((_, index) => ParameterWord.Taken(parameters[index]))];
+        var takes = parameters.Select(ParameterPassing.Taken).ToList();
+        var operands = frame.Body.InOrder(arguments, (index, written) => Operand(arguments[index], parameters[index], takes[index], written));
+        return [.. operands.Where((_, index) => takes[index])];
+    }
+
+    /// <summary>The operand <paramref name="argument"/> makes: what <see cref="Argument"/> passes when its parameter takes a word, and what it performs otherwise.</summary>
+    private MirOperand Operand(HirExpression argument, CkType parameter, bool takes, bool written)
+    {
+        if (takes)
+        {
+            return Argument(argument, parameter, written);
+        }
+
+        return Performed(argument);
     }
 
     /// <summary>Runs <paramref name="argument"/>; the constant it answers stands in for the operand such an argument does not make, and is dropped.</summary>
@@ -146,7 +158,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     }
 
     /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
-    private MirOperand Captured(HirNode local, CkType type) => Frame.Passed(type,
+    private MirOperand Captured(HirNode local, CkType type) => ParameterPassing.Passed(type,
         () => frame.Placed(local) is { } at ? frame.Temporary(type, stored.Loaded(type, at)) : new MirRead(frame.Local(local)),
         () => frame.Address(frame.Placed(local) ?? throw new InvalidOperationException("compiler bug: a capture is stored in bytes and lies nowhere")));
 
@@ -154,7 +166,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// A scalar converted to its parameter's type, or the address of a value stored in bytes, a copy of it when an
     /// argument after it may write, so the callee reads what the source passed.
     /// </summary>
-    private MirOperand Argument(HirExpression argument, CkType type, bool written) => Frame.Passed(type,
+    private MirOperand Argument(HirExpression argument, CkType type, bool written) => ParameterPassing.Passed(type,
         () => frame.Body.Converted(argument, type),
         () => frame.Address(stored.Kept(argument, type, written)));
 }

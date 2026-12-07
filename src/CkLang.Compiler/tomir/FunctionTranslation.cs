@@ -78,9 +78,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     private void Return(HirExpression? tail, CkType type, MirPlace? result)
     {
-        if (tail is HirCall call && _state.InPlace(call))
+        if (tail is not null && ReplacedCall(tail) is { } replaced)
         {
-            _recursion.Replace(call);
+            _recursion.Replace(replaced);
         }
         else if (tail is not null && Replaces(tail) && Choose(tail) is { } choose)
         {
@@ -102,8 +102,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
     }
 
-    /// <summary>Whether a self-call the checker replaced in place lies at <paramref name="tail"/>, or at the tail of a branch or an arm there.</summary>
-    private bool Replaces(HirExpression? tail) => TailPositions.Of(tail).Any(each => each is HirCall call && _state.InPlace(call));
+    /// <summary>The self-call the checker replaced in place that <paramref name="tail"/> is, or null.</summary>
+    private HirCall? ReplacedCall(HirExpression tail)
+    {
+        if (tail is HirCall call && _state.InPlace(call))
+        {
+            return call;
+        }
+
+        return null;
+    }
+
+    private bool Replaces(HirExpression tail) => TailPositions.Of(tail).Any(each => ReplacedCall(each) is not null);
 
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
@@ -115,7 +125,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
         var declared = _state.Declared;
-        var words = declared.Where(parameter => ParameterWord.Taken(_state.StoredOf(parameter))).ToList();
+        var words = declared.Where(parameter => ParameterPassing.Taken(_state.StoredOf(parameter))).ToList();
         var functions = declared.Where(parameter => _state.StoredOf(parameter) is FnType).ToList();
         var parameters = new List<MirLocal>();
         if (result is not null)

@@ -33,9 +33,13 @@ What a phase teaches about a later phase goes into that later phase. A question 
 - **5. One owner of the language items**: `LanguageItems` finds the stdlib's `Int`, `Bool`, `Char` and `Unit` once and the
   checked program hands them out, `LanguageNames` holds the only spelling of their names, and the resolver requires all four.
   false warnings.
-- **10. `StoredOf` is not a ternary chain**: `CheckedProgram.StoredOf` is guards that return, one `if` per local kind, and the throw last.
-- **9. `Passing.Word` moves into `tomir`**: the rule that says whether a parameter takes a word of its call is `tomir/ParameterWord.Taken`, beside its callers; the cases of `Passing` stay in `hir/checked/`.
-- **6. One owner of the tail-call rule**: `hir/TailPositions.cs` says what a tail position is, the checker marks the self-calls there in place, and `tomir` asks the same rule instead of walking `if` and `match` a second time.
+- **10. `StoredOf` is not a ternary chain**: `CheckedProgram.StoredOf` is guards that return, one `if` per local kind,
+  and the throw last.
+- **9. `Passing.Word` moves into `tomir`**: `tomir/ParameterPassing.cs` owns how a parameter of a type passes, whether it
+  takes a word of its call and whether its value passes as a scalar word or an address; the cases of `Passing` stay in
+  `hir/checked/`.
+- **6. One owner of the tail-call rule**: `hir/TailPositions.cs` says what a tail position is, the checker marks the
+  self-calls there in place, and `tomir` asks the same rule instead of walking `if` and `match` a second time.
 
 ## 2. Inlining is a MIR pass of its own
 

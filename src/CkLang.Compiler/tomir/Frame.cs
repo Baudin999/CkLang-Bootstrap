@@ -103,7 +103,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// the caller's.
     /// </summary>
     public MirLocal Arrives(HirNode binding, LocalName? name, CkType type) =>
-        Passed(type, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
+        ParameterPassing.Passed(type, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
 
     /// <summary>
     /// The local the closure passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which a call to it, a
@@ -136,19 +136,12 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
             }
             else
             {
-                captures.Add(Passed(capture.Type, () => Id(capture.Type), () => types.Address));
+                captures.Add(ParameterPassing.Passed(capture.Type, () => Id(capture.Type), () => types.Address));
             }
         }
 
         return types.Closure(captures);
     }
-
-    /// <summary>
-    /// How a call passes a value of <paramref name="type"/>, the one rule its caller and its callee share:
-    /// <paramref name="word"/> for a scalar, which a word holds, and <paramref name="address"/> for any other value, which
-    /// passes as the address where it lies.
-    /// </summary>
-    public static T Passed<T>(CkType type, Func<T> word, Func<T> address) => type.Scalar ? word() : address();
 
     /// <summary>
     /// Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared: the

@@ -251,9 +251,9 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   `twice<give>`). Instances are queued as calls reach them, starting at every root, so the MIR holds exactly the
   instances the program reaches. This is where generics are specialised: no type parameter reaches MIR. Each concrete
   type takes an id in the type table. `rec<N>` becomes level counts passed as hidden arguments (`MirRecursion`,
-  `RecursionTranslation`). A self-call the checker marked in place becomes a jump back to the start; `hir/TailPositions.cs` is the one rule of
-  what a tail position is, which the checker marks by and the translation reads. A constant or a
-  mock's state field stored in bytes becomes a `MirStatic`.
+  `RecursionTranslation`). A self-call the checker marked in place becomes a jump back to the start; the one rule of
+  what a tail position is lives in `hir/TailPositions.cs`, which the checker marks by and the translation reads. A
+  constant or a mock's state field stored in bytes becomes a `MirStatic`.
 - Never does: place anything in bytes. A `MirPlace` is a local and steps (`MirField`, `MirIndex`, `MirTag`,
   `MirVariant`, `MirDeref`), with no offset, stride or address mode. It reads what the checker settled and decides no
   type or effect itself.
