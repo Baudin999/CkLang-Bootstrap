@@ -67,7 +67,7 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth finds none.
+    // Each pass trades with one order and clears it, or ends.
     while<passes> meeting && left > 0 {
         match best(book, side) {
         | None => { mut meeting with false; }
@@ -100,12 +100,11 @@ impl Trading<Book> {
         | Buy => book.asks
         | Sell => book.bids
         };
-        let rests: Orders = match side {
+        let met: Fill = fill(meets, order, side);
+        let mut resting: Orders = match side {
         | Buy => book.bids
         | Sell => book.asks
         };
-        let met: Fill = fill(meets, order, side);
-        let mut resting: Orders = rests;
         if met.left > 0 {
             mut resting with resting ++ [Order { id: order.id, price: order.price, qty: met.left }];
         }

@@ -74,7 +74,7 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth finds none.
+    // Each pass trades with one order and clears it, or ends.
     while<passes> meeting && left > 0 {
         match best(book, side) {
         | None => { mut meeting with false; }
@@ -107,12 +107,11 @@ impl Trading<Book> {
         | Buy => book.asks
         | Sell => book.bids
         };
-        let rests: Orders = match side {
+        let met: Fill = fill(meets, order, side);
+        let mut resting: Orders = match side {
         | Buy => book.bids
         | Sell => book.asks
         };
-        let met: Fill = fill(meets, order, side);
-        let mut resting: Orders = rests;
         if met.left > 0 {
             mut resting with resting ++ [Order { id: order.id, price: order.price, qty: met.left }];
         }
@@ -160,15 +159,15 @@ mod Main
 // Nine sells at one price meet no bid, so each rests, and the ninth has no slot among the eight.
 fn main() -> Int {
     let mut book: OrderBook::Book = OrderBook::empty();
-    mut book with book.submit(Side::Sell, Order { id: 1, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 2, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 3, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 4, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 5, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 6, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 7, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 8, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 9, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 1, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 2, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 3, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 4, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 5, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 6, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 7, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 8, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 9, price: 100, qty: 1 });
     book.filled
 }
 
@@ -180,11 +179,11 @@ test fn runs() -> Unit {
 E0795: 77, 33
 E0795: 78, 31
 E0795: 82, 50
-E0795: 112, 27
+E0795: 111, 27
 
 # expected:
 // Nine sells at 100 meet no bid, since the bid side is empty, so each rests as an ask in the first empty slot: eight
 // fill slots 0 to 7, and the ninth finds no slot, so `resting ++ [order]` raises, as an append to a full list does.
-// The sum of `book.filled + met.volume`, line 112, warns as it does in every run of `submit`.
+// The sum of `book.filled + met.volume`, line 106, warns as it does in every run of `submit`.
 check clean
 crashes: 101

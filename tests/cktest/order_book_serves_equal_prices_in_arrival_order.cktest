@@ -74,7 +74,7 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth finds none.
+    // Each pass trades with one order and clears it, or ends.
     while<passes> meeting && left > 0 {
         match best(book, side) {
         | None => { mut meeting with false; }
@@ -107,12 +107,11 @@ impl Trading<Book> {
         | Buy => book.asks
         | Sell => book.bids
         };
-        let rests: Orders = match side {
+        let met: Fill = fill(meets, order, side);
+        let mut resting: Orders = match side {
         | Buy => book.bids
         | Sell => book.asks
         };
-        let met: Fill = fill(meets, order, side);
-        let mut resting: Orders = rests;
         if met.left > 0 {
             mut resting with resting ++ [Order { id: order.id, price: order.price, qty: met.left }];
         }
@@ -161,11 +160,11 @@ mod Main
 // as order 4. A second buyer must take order 2, which arrived before 4 though it lies in slot 1. Order 4 is left.
 fn main() -> Int {
     let mut book: OrderBook::Book = OrderBook::empty();
-    mut book with book.submit(Side::Sell, Order { id: 1, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 2, price: 100, qty: 1 });
-    mut book with book.submit(Side::Buy, Order { id: 3, price: 100, qty: 1 });
-    mut book with book.submit(Side::Sell, Order { id: 4, price: 100, qty: 1 });
-    mut book with book.submit(Side::Buy, Order { id: 5, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 1, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 2, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Buy, Order { id: 3, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Sell, Order { id: 4, price: 100, qty: 1 });
+    mut book with book.submit(OrderBook::Side::Buy, Order { id: 5, price: 100, qty: 1 });
     match book.asks[0] {
     | Some(order) => order.id
     | None => 0
@@ -180,7 +179,7 @@ test fn runs() -> Unit {
 E0795: 77, 33
 E0795: 78, 31
 E0795: 82, 50
-E0795: 112, 27
+E0795: 111, 27
 
 # expected:
 // Orders 1 and 2 rest at 100 in ask slots 0 and 1. Buy 3 meets the earlier of equal prices, order 1, and clears slot 0.

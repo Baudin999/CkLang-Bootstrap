@@ -29,6 +29,15 @@ trait Checklist<T> {
     fn open_count(tasks: T) -> Int
 }
 
+// The task as it is once the task of id `id` is done: that one is done, any other is as it was.
+fn finished(task: Task, id: Int) -> Task {
+    if task.id == id {
+        Task { id: task.id, title: task.title, done: true }
+    } else {
+        task
+    }
+}
+
 impl Checklist<Tasks> {
     fn add(tasks: Tasks, entry: Entry) -> Tasks {
         let mut added: Slots = tasks::<Slots>;
@@ -37,9 +46,8 @@ impl Checklist<Tasks> {
     }
 
     fn complete(tasks: Tasks, id: Int) -> Tasks {
-        let finished: Slots =
-            [for task in tasks::<Slots> => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }];
-        finished::<Tasks>
+        let done: Slots = [for task in tasks::<Slots> => finished(task, id)];
+        done::<Tasks>
     }
 
     fn open_count(tasks: Tasks) -> Int {
