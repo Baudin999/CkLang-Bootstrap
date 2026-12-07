@@ -1,9 +1,15 @@
 mod Sorting
 
-// The list in ascending order, built by insertion: each element goes before the first one above it in the sorted
-// elements before it. Equal elements keep their order.
-fn insertion_sort(xs: List<Int, 12>) -> List<Int, 12>
+// A list of up to twelve numbers.
+newtype Numbers = List<Int, 12>
 
-// The slot of the target in a sorted list that fills its slots from the first, or None when it is not there. Each pass
-// halves the slots that may hold it, and twelve slots take at most four passes.
-fn binary_search(sorted: List<Int, 12>, target: Int) -> Option<Int>
+// What a list of numbers can do: put itself in order and find a number in it.
+trait Sortable<T> {
+    // The list in ascending order, built by insertion: each element goes before the first one above it in the sorted
+    // elements before it. Equal elements keep their order.
+    fn sort(xs: T) -> T
+
+    // The slot of the target in a sorted list that fills its slots from the first, or None when it is not there. Each
+    // pass halves the slots that may hold it, and twelve slots take at most four passes.
+    fn search(sorted: T, target: Int) -> Option<Int>
+}

@@ -7,6 +7,10 @@ const deps: List<String> = [];
 # page: /Perceptron.ck
 mod Perceptron
 
+// The two sides of the line: a point on the line or above it is on side 1, and one under it on side -1.
+const above: Int = 1;
+const under: Int = -1;
+
 // Training reads at most eight samples, and stops after twenty epochs whether or not it settled.
 const batch: Int = 8;
 const epochs: Int = 20;
@@ -15,19 +19,38 @@ record Sample { x1: Int, x2: Int, label: Int }
 
 record Model { w1: Int, w2: Int, bias: Int }
 
-fn predict(model: Model, sample: Sample) -> Int {
-    if (model.w1 * sample.x1 + model.w2 * sample.x2) + model.bias >= 0 { 1 } else { -1 }
+type Samples = List<Sample, batch>
+
+trait Classifier<T> {
+    fn predict(model: T, sample: Sample) -> Int
+    fn correct(model: T, samples: Samples) -> Int
+}
+
+impl Classifier<Model> {
+    fn predict(model: Model, sample: Sample) -> Int {
+        if (model.w1 * sample.x1 + model.w2 * sample.x2) + model.bias >= 0 { above } else { under }
+    }
+
+    fn correct(model: Model, samples: Samples) -> Int {
+        let mut right: Int = 0;
+        for sample in samples {
+            if model.predict(sample) == sample.label {
+                mut right with right + 1;
+            }
+        }
+        right
+    }
 }
 
 // Each epoch walks the samples and nudges the model toward every one it gets wrong. Training stops at the first
 // epoch with no mistake.
-fn train(samples: List<Sample, batch>) -> Model {
+fn train(samples: Samples) -> Model {
     let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
     let mut mistakes: Int = 1;
     while<epochs> mistakes > 0 {
         mut mistakes with 0;
         for sample in samples {
-            if predict(model, sample) != sample.label {
+            if model.predict(sample) != sample.label {
                 mut model with Model {
                     w1: model.w1 + sample.label * sample.x1,
                     w2: model.w2 + sample.label * sample.x2,
@@ -40,16 +63,6 @@ fn train(samples: List<Sample, batch>) -> Model {
     model
 }
 
-fn correct(model: Model, samples: List<Sample, batch>) -> Int {
-    let mut right: Int = 0;
-    for sample in samples {
-        if predict(model, sample) == sample.label {
-            mut right with right + 1;
-        }
-    }
-    right
-}
-
 # page: /Perceptron.ckh
 mod Perceptron
 
@@ -59,34 +72,41 @@ record Sample { x1: Int, x2: Int, label: Int }
 // A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
 record Model { w1: Int, w2: Int, bias: Int }
 
-// The side the model puts the sample on.
-fn predict(model: Model, sample: Sample) -> Int
+// Up to eight samples.
+type Samples = List<Sample, 8>
+
+// What a line can do: put a sample on a side and count the samples it puts right.
+trait Classifier<T> {
+    // The side the model puts the sample on.
+    fn predict(model: T, sample: Sample) -> Int
+
+    // How many samples the model puts on their own side.
+    fn correct(model: T, samples: Samples) -> Int
+}
 
 // The model the perceptron rule trains from zero weights: each wrong sample adds its label times its point to the
 // weights and its label to the bias. Samples no line parts never settle, and training raises after 20 epochs.
-fn train(samples: List<Sample, 8>) -> Model
-
-// How many samples the model puts on their own side.
-fn correct(model: Model, samples: List<Sample, 8>) -> Int
+fn train(samples: Samples) -> Model
 
 # page: /Main.ck
 mod Main
 
+const samples: Perceptron::Samples = [
+    Sample { x1: 1, x2: 1, label: -1 },
+    Sample { x1: 2, x2: 1, label: -1 },
+    Sample { x1: 1, x2: 2, label: -1 },
+    Sample { x1: 0, x2: 3, label: -1 },
+    Sample { x1: 3, x2: 1, label: 1 },
+    Sample { x1: 2, x2: 3, label: 1 },
+    Sample { x1: 4, x2: 2, label: 1 },
+    Sample { x1: 3, x2: 3, label: 1 }
+];
+
 // The eight points are parted by a line, so the perceptron settles, at its 16th epoch, on the weights 3, 1 and -9 and
 // every sample is right.
 fn main() -> Int {
-    let samples: List<Sample, Perceptron::batch> = [
-        Sample { x1: 1, x2: 1, label: -1 },
-        Sample { x1: 2, x2: 1, label: -1 },
-        Sample { x1: 1, x2: 2, label: -1 },
-        Sample { x1: 0, x2: 3, label: -1 },
-        Sample { x1: 3, x2: 1, label: 1 },
-        Sample { x1: 2, x2: 3, label: 1 },
-        Sample { x1: 4, x2: 2, label: 1 },
-        Sample { x1: 3, x2: 3, label: 1 }
-    ];
-    let model: Model = Perceptron::train(samples);
-    Perceptron::correct(model, samples)
+    let model: Perceptron::Model = Perceptron::train(samples);
+    model.correct(samples)
 }
 
 test fn runs() -> Unit {
@@ -94,25 +114,25 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 12, 8
-E0795: 12, 9
-E0795: 12, 9
-E0795: 12, 32
-E0795: 25, 25
-E0795: 25, 36
-E0795: 26, 25
-E0795: 26, 36
-E0795: 27, 27
+E0795: 24, 12
+E0795: 24, 13
+E0795: 24, 13
+E0795: 24, 36
+E0795: 48, 25
+E0795: 48, 36
+E0795: 49, 25
+E0795: 49, 36
+E0795: 50, 27
 
 # expected:
 // Training starts from the weights 0, 0, 0 and walks the eight samples each epoch, adding label * point to the
 // weights and label to the bias at each mistake. The mistakes per epoch run 2, 3, 2, 3, 4, 3, 3, 3, 3, 2, 2, 3, 2, 3, 1,
-// and the 16th epoch has none, so training stops, 16 passes of while<epochs>, with the weights 3, 1 and -9. The sides
-// are then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
+// and the 16th epoch has none, so training stops, 16 passes of while<epochs>, with the weights 3, 1 and -9. The sides are
+// then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
 // (1, 1), (2, 1), (1, 2) and (0, 3) give -5, -2, -4 and -6 for the label -1. All eight are right: 8.
 // The products and sums of a Model's weights and a Sample's points are Ints the proofs do not bound, so each warns at
-// its first operand: the sum at line 12 @8 and its inner sum and first product both @9, the second product @32, and
-// the three updates of lines 25 to 27.
+// its first operand: the sum at line 24 @12 and its inner sum and first product both @13, the second product @36, and
+// the three updates of lines 48 to 50.
 //
 // A Sample is x1, x2 and label, three Ints, 24 bytes, and a Model w1, w2 and bias, 24 bytes.
 check clean

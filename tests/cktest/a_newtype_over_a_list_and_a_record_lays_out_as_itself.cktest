@@ -20,6 +20,10 @@ fn main() -> Int {
    0
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A List<Int, 2> holds its 2 occupancy bits in 1 byte, then two Int slots from @8: 8 + 2 * 8 = 24 bytes at align 8. A
 // Point is two Ints, 16 bytes. Neither newtype adds a byte, so the report names each local by its newtype and gives it

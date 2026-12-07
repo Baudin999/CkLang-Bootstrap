@@ -14,18 +14,28 @@ record Account { id: Int, balance: Int }
 
 record Transfer { from: Int, to: Int, amount: Int }
 
+// The slots of a list of accounts, which holds four.
+type Slots = List<Account, holders>
+
+newtype Accounts = Slots
+
 // A transfer either moves its money, and the ledger is the accounts after, or is refused: it is Overdrawn, by how far
 // the paying account falls short, or Malformed, when an account is unknown, the two accounts are one or the amount is
 // not above 0.
 data Outcome {
-  | Moved { accounts: List<Account, holders> }
+  | Moved { accounts: Accounts }
   | Overdrawn { short: Int }
   | Malformed
 }
 
-fn find(accounts: List<Account, holders>, id: Int) -> Option<Account> {
+trait Banking<T> {
+    fn apply(accounts: T, transfer: Transfer) -> Outcome
+    fn total(accounts: T) -> Int
+}
+
+fn find(accounts: Accounts, id: Int) -> Option<Account> {
     let mut found: Option<Account> = None;
-    for account in accounts {
+    for account in accounts::<Slots> {
         if account.id == id {
             mut found with Some(account);
         }
@@ -33,46 +43,48 @@ fn find(accounts: List<Account, holders>, id: Int) -> Option<Account> {
     found
 }
 
-fn move(accounts: List<Account, holders>, transfer: Transfer) -> List<Account, holders> {
-    let mut after: List<Account, holders> = accounts;
-    for (account, slot) in accounts {
+fn move(accounts: Accounts, transfer: Transfer) -> Accounts {
+    let mut after: Slots = accounts::<Slots>;
+    for (account, slot) in accounts::<Slots> {
         if account.id == transfer.from {
             mut after[slot].balance with account.balance - transfer.amount;
         } else if account.id == transfer.to {
             mut after[slot].balance with account.balance + transfer.amount;
         }
     }
-    after
+    after::<Accounts>
 }
 
-fn apply(accounts: List<Account, holders>, transfer: Transfer) -> Outcome {
-    if transfer.amount <= 0 || transfer.from == transfer.to {
-        Outcome::Malformed
-    } else {
-        match find(accounts, transfer.from) {
-        | None => Outcome::Malformed
-        | Some(payer) => {
-            match find(accounts, transfer.to) {
+impl Banking<Accounts> {
+    fn apply(accounts: Accounts, transfer: Transfer) -> Outcome {
+        if transfer.amount <= 0 || transfer.from == transfer.to {
+            Outcome::Malformed
+        } else {
+            match find(accounts, transfer.from) {
             | None => Outcome::Malformed
-            | Some(payee) => {
-                if payer.balance < transfer.amount {
-                    Outcome::Overdrawn { short: transfer.amount - payer.balance }
-                } else {
-                    Outcome::Moved { accounts: move(accounts, transfer) }
+            | Some(payer) => {
+                match find(accounts, transfer.to) {
+                | None => Outcome::Malformed
+                | Some(payee) => {
+                    if payer.balance < transfer.amount {
+                        Outcome::Overdrawn { short: transfer.amount - payer.balance }
+                    } else {
+                        Outcome::Moved { accounts: move(accounts, transfer) }
+                    }
+                }
                 }
             }
             }
         }
-        }
     }
-}
 
-fn total(accounts: List<Account, holders>) -> Int {
-    let mut sum: Int = 0;
-    for account in accounts {
-        mut sum with sum + account.balance;
+    fn total(accounts: Accounts) -> Int {
+        let mut sum: Int = 0;
+        for account in accounts::<Slots> {
+            mut sum with sum + account.balance;
+        }
+        sum
     }
-    sum
 }
 
 # page: /Ledger.ckh
@@ -84,20 +96,27 @@ record Account { id: Int, balance: Int }
 // An amount to move from one account to another.
 record Transfer { from: Int, to: Int, amount: Int }
 
+// Up to four accounts.
+newtype Accounts = List<Account, 4>
+
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
 // short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
 // or the amount is not above 0, and nothing moved.
 data Outcome {
-  | Moved { accounts: List<Account, 4> }
+  | Moved { accounts: Accounts }
   | Overdrawn { short: Int }
   | Malformed
 }
 
-// Applies the transfer. An account's balance past the Int raises.
-fn apply(accounts: List<Account, 4>, transfer: Transfer) -> Outcome
+// What a set of accounts can do: take a transfer and add up what it holds.
+trait Banking<T> {
+    // Applies the transfer. An account's balance past the Int raises.
+    fn apply(accounts: T, transfer: Transfer) -> Outcome
 
-// The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the total.
-fn total(accounts: List<Account, 4>) -> Int
+    // The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the
+    // total.
+    fn total(accounts: T) -> Int
+}
 
 # page: /Main.ck
 mod Main
@@ -105,31 +124,35 @@ mod Main
 // A run reads at most eight transfers.
 const batch: Int = 8;
 
-// Three accounts hold 500, 300 and 0, 800 in all. Seven transfers run, two of them overdrafts and one of an account to
-// itself, which are refused, and the accounts end at 0, 350 and 450: still 800.
+// Three accounts hold 500, 300 and 0, 800 in all, in a list that holds four.
+const opening: List<Ledger::Account, Ledger::holders> = [
+    Account { id: 1, balance: 500 },
+    Account { id: 2, balance: 300 },
+    Account { id: 3, balance: 0 }
+];
+
+const transfers: List<Ledger::Transfer, batch> = [
+    Transfer { from: 1, to: 2, amount: 200 },
+    Transfer { from: 2, to: 3, amount: 400 },
+    Transfer { from: 3, to: 1, amount: 500 },
+    Transfer { from: 1, to: 3, amount: 300 },
+    Transfer { from: 1, to: 2, amount: 1 },
+    Transfer { from: 3, to: 2, amount: 250 },
+    Transfer { from: 2, to: 2, amount: 10 }
+];
+
+// Seven transfers run, two of them overdrafts and one of an account to itself, which are refused, and the accounts end
+// at 0, 350 and 450: still 800.
 fn main() -> Int {
-    let mut accounts: List<Account, Ledger::holders> = [
-        Account { id: 1, balance: 500 },
-        Account { id: 2, balance: 300 },
-        Account { id: 3, balance: 0 }
-    ];
-    let transfers: List<Transfer, batch> = [
-        Transfer { from: 1, to: 2, amount: 200 },
-        Transfer { from: 2, to: 3, amount: 400 },
-        Transfer { from: 3, to: 1, amount: 500 },
-        Transfer { from: 1, to: 3, amount: 300 },
-        Transfer { from: 1, to: 2, amount: 1 },
-        Transfer { from: 3, to: 2, amount: 250 },
-        Transfer { from: 2, to: 2, amount: 10 }
-    ];
+    let mut accounts: Ledger::Accounts = opening::<Ledger::Accounts>;
     for transfer in transfers {
-        match Ledger::apply(accounts, transfer) {
+        match accounts.apply(transfer) {
         | Moved { accounts: after } => { mut accounts with after; }
         | Overdrawn { short } => { }
         | Malformed => { }
         }
     }
-    Ledger::total(accounts)
+    accounts.total()
 }
 
 test fn runs() -> Unit {
@@ -137,10 +160,10 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 33, 42
-E0795: 35, 42
-E0795: 52, 49
-E0795: 66, 22
+E0795: 43, 42
+E0795: 45, 42
+E0795: 63, 53
+E0795: 77, 26
 
 # expected:
 // Accounts 1, 2 and 3 hold 500, 300 and 0. Transfer 1 to 2 of 200: 300, 500, 0. 2 to 3 of 400: 300, 100, 400. 3 to 1 of
@@ -158,4 +181,4 @@ returns: 800
 memory Account   size 16  align 8   id Int @0, balance Int @8
 memory Outcome   size 80  align 8   tag u8 @0, Outcome::Moved @8 (72), Outcome::Overdrawn @8 (8), Outcome::Malformed @8 (0)
 // The frame at main's return: slots 0, 1 and 2 are filled, and slot 3 never was, so the occupancy bits read 1110.
-frame fn main at return: accounts List<Account, 4> @0 (72) = bits @0 1110, i64 @8 1, i64 @16 0, i64 @24 2, i64 @32 350, i64 @40 3, i64 @48 450
+frame fn main at return: accounts Ledger::Accounts @0 (72) = bits @0 1110, i64 @8 1, i64 @16 0, i64 @24 2, i64 @32 350, i64 @40 3, i64 @48 450

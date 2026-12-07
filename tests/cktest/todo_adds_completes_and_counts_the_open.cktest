@@ -11,55 +11,98 @@ mod Todo
 const capacity: Int = 8;
 const title_size: Int = 16;
 
-record Task { id: Int, title: String<title_size>, done: Bool }
+type Title = String<title_size>
 
-fn add(tasks: List<Task, capacity>, id: Int, title: String<title_size>) -> List<Task, capacity> {
-    let mut added: List<Task, capacity> = tasks;
-    mut added with added ++ [Task { id: id, title: title, done: false }];
-    added
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
+record Task { id: Int, title: Title, done: Bool }
+
+// The slots of a list of tasks, which holds eight.
+type Slots = List<Task, capacity>
+
+newtype Tasks = Slots
+
+trait Checklist<T> {
+    fn add(tasks: T, entry: Entry) -> T
+    fn complete(tasks: T, id: Int) -> T
+    fn open_count(tasks: T) -> Int
 }
 
-fn complete(tasks: List<Task, capacity>, id: Int) -> List<Task, capacity> =
-    [for task in tasks => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }]
-
-fn open_count(tasks: List<Task, capacity>) -> Int {
-    let mut open: Int = 0;
-    for task in tasks {
-        if !task.done {
-            mut open with open + 1;
-        }
+impl Checklist<Tasks> {
+    fn add(tasks: Tasks, entry: Entry) -> Tasks {
+        let mut added: Slots = tasks::<Slots>;
+        mut added with added ++ [Task { id: entry.id, title: entry.title, done: false }];
+        added::<Tasks>
     }
-    open
+
+    fn complete(tasks: Tasks, id: Int) -> Tasks {
+        let finished: Slots =
+            [for task in tasks::<Slots> => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }];
+        finished::<Tasks>
+    }
+
+    fn open_count(tasks: Tasks) -> Int {
+        let mut open: Int = 0;
+        for task in tasks::<Slots> {
+            if !task.done {
+                mut open with open + 1;
+            }
+        }
+        open
+    }
 }
 
 # page: /Todo.ckh
 mod Todo
 
+// What a task is called.
+type Title = String<16>
+
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
 // One thing to do. A task starts open and `complete` marks it done.
-record Task { id: Int, title: String<16>, done: Bool }
+record Task { id: Int, title: Title, done: Bool }
 
-// The list with one more open task after the last one. A ninth task raises: the list holds eight.
-fn add(tasks: List<Task, 8>, id: Int, title: String<16>) -> List<Task, 8>
+// A list of up to eight tasks.
+newtype Tasks = List<Task, 8>
 
-// The list with the task of that id done. An id no task has leaves the list as it was.
-fn complete(tasks: List<Task, 8>, id: Int) -> List<Task, 8>
+// What a list of tasks can do: take a task, finish one and count the open ones.
+trait Checklist<T> {
+    // The list with one more open task after the last one. A ninth task raises: the list holds eight.
+    fn add(tasks: T, entry: Entry) -> T
 
-// How many tasks are still open.
-fn open_count(tasks: List<Task, 8>) -> Int
+    // The list with the task of that id done. An id no task has leaves the list as it was.
+    fn complete(tasks: T, id: Int) -> T
+
+    // How many tasks are still open.
+    fn open_count(tasks: T) -> Int
+}
 
 # page: /Main.ck
 mod Main
 
+// The four tasks to add, and the ids of the two to complete.
+const plan: List<Todo::Entry, 4> = [
+    Entry { id: 1, title: "write report" },
+    Entry { id: 2, title: "water plants" },
+    Entry { id: 3, title: "call the bank" },
+    Entry { id: 4, title: "book flights" }
+];
+
+const finished: List<Int, 2> = [2, 4];
+
 // Four tasks are added and two completed, so two stay open.
 fn main() -> Int {
-    let mut tasks: List<Task, Todo::capacity> = [];
-    mut tasks with Todo::add(tasks, 1, "write report");
-    mut tasks with Todo::add(tasks, 2, "water plants");
-    mut tasks with Todo::add(tasks, 3, "call the bank");
-    mut tasks with Todo::add(tasks, 4, "book flights");
-    mut tasks with Todo::complete(tasks, 2);
-    mut tasks with Todo::complete(tasks, 4);
-    Todo::open_count(tasks)
+    let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
+    for entry in plan {
+        mut tasks with tasks.add(entry);
+    }
+    for id in finished {
+        mut tasks with tasks.complete(id);
+    }
+    tasks.open_count()
 }
 
 test fn runs() -> Unit {
@@ -76,7 +119,7 @@ test fn runs() -> Unit {
 check clean
 returns: 2
 memory Task      size 32  align 8   id Int @0, title.bits @8 (2), title.bytes @10 (16), done Bool @26, 5 B tail padding
-memory main.tasks: List<Task, 8>  size 264  align 8   bits @0 (1), items @8, stride 32
+memory main.tasks: Todo::Tasks  size 264  align 8   bits @0 (1), items @8, stride 32
 // The frame at main's return: slots 0 to 3 are filled, so the occupancy bits read 11110000. Slot k starts at @8 + 32 * k,
 // and a title of n characters fills the first n of its 16 bits and bytes.
-frame fn main at return: tasks List<Task, 8> @0 (264) = bits @0 11110000, i64 @8 1, bits @16 1111111111110000, bytes @18 "write report", u8 @34 0, i64 @40 2, bits @48 1111111111110000, bytes @50 "water plants", u8 @66 1, i64 @72 3, bits @80 1111111111111000, bytes @82 "call the bank", u8 @98 0, i64 @104 4, bits @112 1111111111110000, bytes @114 "book flights", u8 @130 1
+frame fn main at return: tasks Todo::Tasks @0 (264) = bits @0 11110000, i64 @8 1, bits @16 1111111111110000, bytes @18 "write report", u8 @34 0, i64 @40 2, bits @48 1111111111110000, bytes @50 "water plants", u8 @66 1, i64 @72 3, bits @80 1111111111111000, bytes @82 "call the bank", u8 @98 0, i64 @104 4, bits @112 1111111111110000, bytes @114 "book flights", u8 @130 1

@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "orbit_period_past_the_int_crashes";
+const deps: List<String> = [];
+
+# page: /Orbit.ck
+mod Orbit
+
+// 2 pi.
+const tau: f64 = 6.283185307179586;
+
+// Earth's standard gravitational parameter mu, in m^3 / s^2.
+const mu: f64 = 398600441800000.0;
+
+fn period(radius: f64) -> f64 = tau * (((radius * radius) * radius) / mu).sqrt()
+
+# page: /Orbit.ckh
+mod Orbit
+
+// The seconds one circular orbit takes at that radius in metres from the centre of the Earth: 2 pi times the square
+// root of radius cubed over mu, Earth's standard gravitational parameter, 398600441800000 m^3 / s^2.
+fn period(radius: f64) -> f64
+
+# page: /Main.ck
+mod Main
+
+// A radius of 10^17 metres, a tenth of a light-year, is far past any orbit of the Earth.
+const far: f64 = 100000000000000000.0;
+
+fn main() -> Int = Orbit::period(far).truncate()
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0790: 6, 20
+
+# expected:
+// At 10^17 m, r^3 is 10^51 and over mu, 398600441800000, 2.509e36; its root is 1.584e18 and 2 pi times that is
+// 9.952e18 seconds. The greatest Int is 9223372036854775807, 9.223e18, so the period rounds to no Int: `truncate`
+// raises. The warning is the one every rounding of a computed float gets, at the call of `Orbit::period`, line 6
+// column 20.
+check clean
+crashes: 101

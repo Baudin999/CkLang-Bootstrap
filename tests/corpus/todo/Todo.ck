@@ -4,23 +4,44 @@ mod Todo
 const capacity: Int = 8;
 const title_size: Int = 16;
 
-record Task { id: Int, title: String<title_size>, done: Bool }
+type Title = String<title_size>
 
-fn add(tasks: List<Task, capacity>, id: Int, title: String<title_size>) -> List<Task, capacity> {
-    let mut added: List<Task, capacity> = tasks;
-    mut added with added ++ [Task { id: id, title: title, done: false }];
-    added
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
+record Task { id: Int, title: Title, done: Bool }
+
+// The slots of a list of tasks, which holds eight.
+type Slots = List<Task, capacity>
+
+newtype Tasks = Slots
+
+trait Checklist<T> {
+    fn add(tasks: T, entry: Entry) -> T
+    fn complete(tasks: T, id: Int) -> T
+    fn open_count(tasks: T) -> Int
 }
 
-fn complete(tasks: List<Task, capacity>, id: Int) -> List<Task, capacity> =
-    [for task in tasks => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }]
-
-fn open_count(tasks: List<Task, capacity>) -> Int {
-    let mut open: Int = 0;
-    for task in tasks {
-        if !task.done {
-            mut open with open + 1;
-        }
+impl Checklist<Tasks> {
+    fn add(tasks: Tasks, entry: Entry) -> Tasks {
+        let mut added: Slots = tasks::<Slots>;
+        mut added with added ++ [Task { id: entry.id, title: entry.title, done: false }];
+        added::<Tasks>
     }
-    open
+
+    fn complete(tasks: Tasks, id: Int) -> Tasks {
+        let finished: Slots =
+            [for task in tasks::<Slots> => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }];
+        finished::<Tasks>
+    }
+
+    fn open_count(tasks: Tasks) -> Int {
+        let mut open: Int = 0;
+        for task in tasks::<Slots> {
+            if !task.done {
+                mut open with open + 1;
+            }
+        }
+        open
+    }
 }

@@ -32,6 +32,10 @@ fn main() -> Int {
    0
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A local prints the type as the source writes it, the module it names it through included, whatever the type is: a
 // newtype, a record, a data type, an alias of a list or an alias of an integer. A List<Int, 2> holds its 2 occupancy

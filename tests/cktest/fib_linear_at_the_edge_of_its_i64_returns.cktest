@@ -33,7 +33,10 @@ fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int {
 # page: /Main.ck
 mod Main
 
-fn main() -> Int = Fib::fib_linear(91)
+// The last place in the sequence whose run fits the i64.
+const place: Int = 91;
+
+fn main() -> Int = Fib::fib_linear(place)
 
 test fn runs() -> Unit {
   let returned: Int = main();

@@ -12,37 +12,49 @@ mod OrderBook
 const depth: Int = 8;
 const passes: Int = depth + 1;
 
+// Which way an incoming order trades: a buyer meets the asks and a seller the bids.
+data Side {
+  | Buy
+  | Sell
+}
+
 record Order { id: Int, price: Int, qty: Int }
 
-record Book { bids: List<Order, depth>, asks: List<Order, depth>, filled: Int }
+// The resting orders of one side.
+type Orders = List<Order, depth>
+
+record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A resting order and the slot it lies in.
 record Pick { slot: Int, order: Order }
 
 // What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
 // nothing took, and the volume traded.
-record Fill { resting: List<Order, depth>, left: Int, volume: Int }
+record Fill { resting: Orders, left: Int, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
-fn better_price(candidate: Int, held: Int, buying: Bool) -> Bool =
-    if buying { candidate < held } else { candidate > held }
+fn better_price(candidate: Int, held: Int, side: Side) -> Bool =
+    match side {
+    | Buy => candidate < held
+    | Sell => candidate > held
+    }
 
 // An order is met before another when its price is better for the incoming order, or the prices are equal and it
 // arrived first: ids grow with arrival, and a slot freed by a trade may be refilled by a later order.
-fn met_first(candidate: Order, held: Order, buying: Bool) -> Bool =
+fn met_first(candidate: Order, held: Order, side: Side) -> Bool =
     if candidate.price == held.price {
         candidate.id < held.id
     } else {
-        better_price(candidate.price, held.price, buying)
+        better_price(candidate.price, held.price, side)
     }
 
-fn best(resting: List<Order, depth>, buying: Bool) -> Option<Pick> {
+fn best(resting: Orders, side: Side) -> Option<Pick> {
     let mut found: Option<Pick> = None;
     for (candidate, at) in resting {
         let better: Bool = match found {
         | None => true
-        | Some(first) => met_first(candidate, first.order, buying)
+        | Some(first) => met_first(candidate, first.order, side)
         };
         if better {
             mut found with Some(Pick { slot: at, order: candidate });
@@ -51,20 +63,23 @@ fn best(resting: List<Order, depth>, buying: Bool) -> Option<Pick> {
     found
 }
 
-fn crosses(resting: Order, incoming: Order, buying: Bool) -> Bool =
-    if buying { resting.price <= incoming.price } else { resting.price >= incoming.price }
+fn crosses(resting: Order, incoming: Order, side: Side) -> Bool =
+    match side {
+    | Buy => resting.price <= incoming.price
+    | Sell => resting.price >= incoming.price
+    }
 
-fn fill(resting: List<Order, depth>, incoming: Order, buying: Bool) -> Fill {
-    let mut book: List<Order, depth> = resting;
+fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
+    let mut book: Orders = resting;
     let mut left: Int = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
-    // Each pass trades with one order and clears it, or ends.
+    // Each pass trades with one order and clears it, or ends. Eight orders take eight passes, and a ninth finds none.
     while<passes> meeting && left > 0 {
-        match best(book, buying) {
+        match best(book, side) {
         | None => { mut meeting with false; }
         | Some(pick) => {
-            if crosses(pick.order, incoming, buying) {
+            if crosses(pick.order, incoming, side) {
                 let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
                 mut volume with volume + take;
                 mut left with left - take;
@@ -82,60 +97,78 @@ fn fill(resting: List<Order, depth>, incoming: Order, buying: Bool) -> Fill {
     Fill { resting: book, left: left, volume: volume }
 }
 
-fn submit_buy(book: Book, order: Order) -> Book {
-    let met: Fill = fill(book.asks, order, true);
-    let mut bids: List<Order, depth> = book.bids;
-    if met.left > 0 {
-        mut bids with bids ++ [Order { id: order.id, price: order.price, qty: met.left }];
-    }
-    Book { bids: bids, asks: met.resting, filled: book.filled + met.volume }
+trait Trading<T> {
+    fn submit(book: T, side: Side, order: Order) -> T
 }
 
-fn submit_sell(book: Book, order: Order) -> Book {
-    let met: Fill = fill(book.bids, order, false);
-    let mut asks: List<Order, depth> = book.asks;
-    if met.left > 0 {
-        mut asks with asks ++ [Order { id: order.id, price: order.price, qty: met.left }];
+impl Trading<Book> {
+    fn submit(book: Book, side: Side, order: Order) -> Book {
+        let meets: Orders = match side {
+        | Buy => book.asks
+        | Sell => book.bids
+        };
+        let rests: Orders = match side {
+        | Buy => book.bids
+        | Sell => book.asks
+        };
+        let met: Fill = fill(meets, order, side);
+        let mut resting: Orders = rests;
+        if met.left > 0 {
+            mut resting with resting ++ [Order { id: order.id, price: order.price, qty: met.left }];
+        }
+        let filled: Int = book.filled + met.volume;
+        match side {
+        | Buy => Book { bids: resting, asks: met.resting, filled: filled }
+        | Sell => Book { bids: met.resting, asks: resting, filled: filled }
+        }
     }
-    Book { bids: met.resting, asks: asks, filled: book.filled + met.volume }
 }
 
 # page: /OrderBook.ckh
 mod OrderBook
 
+// Which way an incoming order trades: a buyer meets the asks and a seller the bids.
+data Side {
+  | Buy
+  | Sell
+}
+
 // A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
 // arrival.
 record Order { id: Int, price: Int, qty: Int }
 
+// Up to eight resting orders of one side.
+type Orders = List<Order, 8>
+
 // The resting orders of each side and the volume traded so far.
-record Book { bids: List<Order, 8>, asks: List<Order, 8>, filled: Int }
+record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A book with nothing in it.
 fn empty() -> Book
 
-// A buyer meets the lowest asks at or under its price, the earliest of equal prices first, each trade at the resting
-// order's price. What it does not buy rests as a bid. A ninth resting order on one side raises.
-fn submit_buy(book: Book, order: Order) -> Book
-
-// A seller meets the highest bids at or over its price, the earliest of equal prices first, each trade at the resting
-// order's price. What it does not sell rests as an ask. A ninth resting order on one side raises.
-fn submit_sell(book: Book, order: Order) -> Book
+// What a book can do: take an order.
+trait Trading<T> {
+    // A buyer meets the lowest asks at or under its price and a seller the highest bids at or over its price, the
+    // earliest of equal prices first, each trade at the resting order's price. What it does not trade rests on its own
+    // side, a buyer's as a bid and a seller's as an ask. A ninth resting order on one side raises.
+    fn submit(book: T, side: Side, order: Order) -> T
+}
 
 # page: /Main.ck
 mod Main
 
 // Nine sells at one price meet no bid, so each rests, and the ninth has no slot among the eight.
 fn main() -> Int {
-    let mut book: Book = OrderBook::empty();
-    mut book with OrderBook::submit_sell(book, Order { id: 1, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 2, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 3, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 4, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 5, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 6, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 7, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 8, price: 100, qty: 1 });
-    mut book with OrderBook::submit_sell(book, Order { id: 9, price: 100, qty: 1 });
+    let mut book: OrderBook::Book = OrderBook::empty();
+    mut book with book.submit(Side::Sell, Order { id: 1, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 2, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 3, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 4, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 5, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 6, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 7, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 8, price: 100, qty: 1 });
+    mut book with book.submit(Side::Sell, Order { id: 9, price: 100, qty: 1 });
     book.filled
 }
 
@@ -144,15 +177,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 62, 33
-E0795: 63, 31
-E0795: 67, 50
-E0795: 93, 51
+E0795: 77, 33
+E0795: 78, 31
+E0795: 82, 50
+E0795: 112, 27
 
 # expected:
 // Nine sells at 100 meet no bid, since the bid side is empty, so each rests as an ask in the first empty slot: eight
-// fill slots 0 to 7, and the ninth finds no slot, so `asks ++ [order]` raises, as an append to a full list does.
-// This main calls submit_sell and never submit_buy, so no call reaches submit_buy and the program builds none of it: its
-// `book.filled + met.volume`, line 84, warns of nothing here, and the others of `fill` and submit_sell stay.
+// fill slots 0 to 7, and the ninth finds no slot, so `resting ++ [order]` raises, as an append to a full list does.
+// The sum of `book.filled + met.volume`, line 112, warns as it does in every run of `submit`.
 check clean
 crashes: 101

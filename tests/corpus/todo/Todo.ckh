@@ -1,13 +1,25 @@
 mod Todo
 
+// What a task is called.
+type Title = String<16>
+
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
 // One thing to do. A task starts open and `complete` marks it done.
-record Task { id: Int, title: String<16>, done: Bool }
+record Task { id: Int, title: Title, done: Bool }
 
-// The list with one more open task after the last one. A ninth task raises: the list holds eight.
-fn add(tasks: List<Task, 8>, id: Int, title: String<16>) -> List<Task, 8>
+// A list of up to eight tasks.
+newtype Tasks = List<Task, 8>
 
-// The list with the task of that id done. An id no task has leaves the list as it was.
-fn complete(tasks: List<Task, 8>, id: Int) -> List<Task, 8>
+// What a list of tasks can do: take a task, finish one and count the open ones.
+trait Checklist<T> {
+    // The list with one more open task after the last one. A ninth task raises: the list holds eight.
+    fn add(tasks: T, entry: Entry) -> T
 
-// How many tasks are still open.
-fn open_count(tasks: List<Task, 8>) -> Int
+    // The list with the task of that id done. An id no task has leaves the list as it was.
+    fn complete(tasks: T, id: Int) -> T
+
+    // How many tasks are still open.
+    fn open_count(tasks: T) -> Int
+}

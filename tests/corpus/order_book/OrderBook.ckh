@@ -1,19 +1,28 @@
 mod OrderBook
 
+// Which way an incoming order trades: a buyer meets the asks and a seller the bids.
+data Side {
+  | Buy
+  | Sell
+}
+
 // A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
 // arrival.
 record Order { id: Int, price: Int, qty: Int }
 
+// Up to eight resting orders of one side.
+type Orders = List<Order, 8>
+
 // The resting orders of each side and the volume traded so far.
-record Book { bids: List<Order, 8>, asks: List<Order, 8>, filled: Int }
+record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A book with nothing in it.
 fn empty() -> Book
 
-// A buyer meets the lowest asks at or under its price, the earliest of equal prices first, each trade at the resting
-// order's price. What it does not buy rests as a bid. A ninth resting order on one side raises.
-fn submit_buy(book: Book, order: Order) -> Book
-
-// A seller meets the highest bids at or over its price, the earliest of equal prices first, each trade at the resting
-// order's price. What it does not sell rests as an ask. A ninth resting order on one side raises.
-fn submit_sell(book: Book, order: Order) -> Book
+// What a book can do: take an order.
+trait Trading<T> {
+    // A buyer meets the lowest asks at or under its price and a seller the highest bids at or over its price, the
+    // earliest of equal prices first, each trade at the resting order's price. What it does not trade rests on its own
+    // side, a buyer's as a bid and a seller's as an ask. A ninth resting order on one side raises.
+    fn submit(book: T, side: Side, order: Order) -> T
+}

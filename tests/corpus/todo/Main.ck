@@ -1,14 +1,24 @@
 mod Main
 
+// The four tasks to add, and the ids of the two to complete.
+const plan: List<Todo::Entry, 4> = [
+    Entry { id: 1, title: "write report" },
+    Entry { id: 2, title: "water plants" },
+    Entry { id: 3, title: "call the bank" },
+    Entry { id: 4, title: "book flights" }
+];
+
+const finished: List<Int, 2> = [2, 4];
+
 // Four tasks are added and two completed, so two stay open.
 // returns: 2
 fn main() -> Int {
-    let mut tasks: List<Task, Todo::capacity> = [];
-    mut tasks with Todo::add(tasks, 1, "write report");
-    mut tasks with Todo::add(tasks, 2, "water plants");
-    mut tasks with Todo::add(tasks, 3, "call the bank");
-    mut tasks with Todo::add(tasks, 4, "book flights");
-    mut tasks with Todo::complete(tasks, 2);
-    mut tasks with Todo::complete(tasks, 4);
-    Todo::open_count(tasks)
+    let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
+    for entry in plan {
+        mut tasks with tasks.add(entry);
+    }
+    for id in finished {
+        mut tasks with tasks.complete(id);
+    }
+    tasks.open_count()
 }

@@ -1,11 +1,20 @@
 mod Life
 
-// The grid with a live cell at column x and row y, both counted from 0. A cell past the 8 by 8 grid raises.
-fn place(grid: List<Bool, 64>, x: Int, y: Int) -> List<Bool, 64>
+// The cells of an 8 by 8 world, row by row. A filled slot is a live cell.
+newtype Grid = List<Bool, 64>
 
-// The next generation: a live cell with two or three live neighbours lives on, a dead cell with exactly three comes
-// alive, and every other cell is dead.
-fn next(grid: List<Bool, 64>) -> List<Bool, 64>
+// Where a cell lies: the column x and the row y, both counted from 0.
+record Cell { x: Int, y: Int }
 
-// How many cells are alive.
-fn live_count(grid: List<Bool, 64>) -> Int
+// What a grid can do: take a live cell, grow a generation and count what lives.
+trait Evolve<T> {
+    // The grid with a live cell at the cell's column and row. A cell past the 8 by 8 grid raises.
+    fn place(grid: T, cell: Cell) -> T
+
+    // The next generation: a live cell with two or three live neighbours lives on, a dead cell with exactly three
+    // comes alive, and every other cell is dead.
+    fn next(grid: T) -> T
+
+    // How many cells are alive.
+    fn live_count(grid: T) -> Int
+}

@@ -6,12 +6,18 @@ record Sample { x1: Int, x2: Int, label: Int }
 // A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
 record Model { w1: Int, w2: Int, bias: Int }
 
-// The side the model puts the sample on.
-fn predict(model: Model, sample: Sample) -> Int
+// Up to eight samples.
+type Samples = List<Sample, 8>
+
+// What a line can do: put a sample on a side and count the samples it puts right.
+trait Classifier<T> {
+    // The side the model puts the sample on.
+    fn predict(model: T, sample: Sample) -> Int
+
+    // How many samples the model puts on their own side.
+    fn correct(model: T, samples: Samples) -> Int
+}
 
 // The model the perceptron rule trains from zero weights: each wrong sample adds its label times its point to the
 // weights and its label to the bias. Samples no line parts never settle, and training raises after 20 epochs.
-fn train(samples: List<Sample, 8>) -> Model
-
-// How many samples the model puts on their own side.
-fn correct(model: Model, samples: List<Sample, 8>) -> Int
+fn train(samples: Samples) -> Model

@@ -11,58 +11,91 @@ mod Todo
 const capacity: Int = 8;
 const title_size: Int = 16;
 
-record Task { id: Int, title: String<title_size>, done: Bool }
+type Title = String<title_size>
 
-fn add(tasks: List<Task, capacity>, id: Int, title: String<title_size>) -> List<Task, capacity> {
-    let mut added: List<Task, capacity> = tasks;
-    mut added with added ++ [Task { id: id, title: title, done: false }];
-    added
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
+record Task { id: Int, title: Title, done: Bool }
+
+// The slots of a list of tasks, which holds eight.
+type Slots = List<Task, capacity>
+
+newtype Tasks = Slots
+
+trait Checklist<T> {
+    fn add(tasks: T, entry: Entry) -> T
+    fn complete(tasks: T, id: Int) -> T
+    fn open_count(tasks: T) -> Int
 }
 
-fn complete(tasks: List<Task, capacity>, id: Int) -> List<Task, capacity> =
-    [for task in tasks => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }]
-
-fn open_count(tasks: List<Task, capacity>) -> Int {
-    let mut open: Int = 0;
-    for task in tasks {
-        if !task.done {
-            mut open with open + 1;
-        }
+impl Checklist<Tasks> {
+    fn add(tasks: Tasks, entry: Entry) -> Tasks {
+        let mut added: Slots = tasks::<Slots>;
+        mut added with added ++ [Task { id: entry.id, title: entry.title, done: false }];
+        added::<Tasks>
     }
-    open
+
+    fn complete(tasks: Tasks, id: Int) -> Tasks {
+        let finished: Slots =
+            [for task in tasks::<Slots> => if task.id == id { Task { id: task.id, title: task.title, done: true } } else { task }];
+        finished::<Tasks>
+    }
+
+    fn open_count(tasks: Tasks) -> Int {
+        let mut open: Int = 0;
+        for task in tasks::<Slots> {
+            if !task.done {
+                mut open with open + 1;
+            }
+        }
+        open
+    }
 }
 
 # page: /Todo.ckh
 mod Todo
 
+// What a task is called.
+type Title = String<16>
+
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
 // One thing to do. A task starts open and `complete` marks it done.
-record Task { id: Int, title: String<16>, done: Bool }
+record Task { id: Int, title: Title, done: Bool }
 
-// The list with one more open task after the last one. A ninth task raises: the list holds eight.
-fn add(tasks: List<Task, 8>, id: Int, title: String<16>) -> List<Task, 8>
+// A list of up to eight tasks.
+newtype Tasks = List<Task, 8>
 
-// The list with the task of that id done. An id no task has leaves the list as it was.
-fn complete(tasks: List<Task, 8>, id: Int) -> List<Task, 8>
+// What a list of tasks can do: take a task, finish one and count the open ones.
+trait Checklist<T> {
+    // The list with one more open task after the last one. A ninth task raises: the list holds eight.
+    fn add(tasks: T, entry: Entry) -> T
 
-// How many tasks are still open.
-fn open_count(tasks: List<Task, 8>) -> Int
+    // The list with the task of that id done. An id no task has leaves the list as it was.
+    fn complete(tasks: T, id: Int) -> T
+
+    // How many tasks are still open.
+    fn open_count(tasks: T) -> Int
+}
 
 # page: /Main.ck
 mod Main
 
 // Nine tasks go into a list of eight.
 fn main() -> Int {
-    let mut tasks: List<Task, Todo::capacity> = [];
-    mut tasks with Todo::add(tasks, 1, "one");
-    mut tasks with Todo::add(tasks, 2, "two");
-    mut tasks with Todo::add(tasks, 3, "three");
-    mut tasks with Todo::add(tasks, 4, "four");
-    mut tasks with Todo::add(tasks, 5, "five");
-    mut tasks with Todo::add(tasks, 6, "six");
-    mut tasks with Todo::add(tasks, 7, "seven");
-    mut tasks with Todo::add(tasks, 8, "eight");
-    mut tasks with Todo::add(tasks, 9, "nine");
-    Todo::open_count(tasks)
+    let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
+    mut tasks with tasks.add(Entry { id: 1, title: "one" });
+    mut tasks with tasks.add(Entry { id: 2, title: "two" });
+    mut tasks with tasks.add(Entry { id: 3, title: "three" });
+    mut tasks with tasks.add(Entry { id: 4, title: "four" });
+    mut tasks with tasks.add(Entry { id: 5, title: "five" });
+    mut tasks with tasks.add(Entry { id: 6, title: "six" });
+    mut tasks with tasks.add(Entry { id: 7, title: "seven" });
+    mut tasks with tasks.add(Entry { id: 8, title: "eight" });
+    mut tasks with tasks.add(Entry { id: 9, title: "nine" });
+    tasks.open_count()
 }
 
 test fn runs() -> Unit {

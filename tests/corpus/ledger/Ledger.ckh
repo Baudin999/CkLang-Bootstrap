@@ -6,17 +6,24 @@ record Account { id: Int, balance: Int }
 // An amount to move from one account to another.
 record Transfer { from: Int, to: Int, amount: Int }
 
+// Up to four accounts.
+newtype Accounts = List<Account, 4>
+
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
 // short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
 // or the amount is not above 0, and nothing moved.
 data Outcome {
-  | Moved { accounts: List<Account, 4> }
+  | Moved { accounts: Accounts }
   | Overdrawn { short: Int }
   | Malformed
 }
 
-// Applies the transfer. An account's balance past the Int raises.
-fn apply(accounts: List<Account, 4>, transfer: Transfer) -> Outcome
+// What a set of accounts can do: take a transfer and add up what it holds.
+trait Banking<T> {
+    // Applies the transfer. An account's balance past the Int raises.
+    fn apply(accounts: T, transfer: Transfer) -> Outcome
 
-// The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the total.
-fn total(accounts: List<Account, 4>) -> Int
+    // The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the
+    // total.
+    fn total(accounts: T) -> Int
+}

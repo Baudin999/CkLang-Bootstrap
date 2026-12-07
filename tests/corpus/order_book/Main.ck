@@ -5,13 +5,13 @@ mod Main
 // at 102, and rests 7. The volume traded is 6 + 4 + 13 = 23.
 // returns: 23
 fn main() -> Int {
-    let mut book: Book = OrderBook::empty();
-    mut book with OrderBook::submit_sell(book, Order { id: 1, price: 100, qty: 3 });
-    mut book with OrderBook::submit_sell(book, Order { id: 2, price: 101, qty: 5 });
-    mut book with OrderBook::submit_sell(book, Order { id: 3, price: 102, qty: 5 });
-    mut book with OrderBook::submit_buy(book, Order { id: 4, price: 99, qty: 4 });
-    mut book with OrderBook::submit_buy(book, Order { id: 5, price: 101, qty: 6 });
-    mut book with OrderBook::submit_sell(book, Order { id: 6, price: 98, qty: 10 });
-    mut book with OrderBook::submit_buy(book, Order { id: 7, price: 103, qty: 20 });
+    let mut book: OrderBook::Book = OrderBook::empty();
+    mut book with book.submit(Side::Sell, Order { id: 1, price: 100, qty: 3 });
+    mut book with book.submit(Side::Sell, Order { id: 2, price: 101, qty: 5 });
+    mut book with book.submit(Side::Sell, Order { id: 3, price: 102, qty: 5 });
+    mut book with book.submit(Side::Buy, Order { id: 4, price: 99, qty: 4 });
+    mut book with book.submit(Side::Buy, Order { id: 5, price: 101, qty: 6 });
+    mut book with book.submit(Side::Sell, Order { id: 6, price: 98, qty: 10 });
+    mut book with book.submit(Side::Buy, Order { id: 7, price: 103, qty: 20 });
     book.filled
 }
