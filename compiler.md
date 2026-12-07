@@ -18,7 +18,7 @@ Contents:
 
 ## 1. The whole pipeline
 
-The user named five steps: source, AST, HIR, MIR, LIR and the emitter. The compiler runs more. The steps the five
+The user named six steps: source, AST, HIR, MIR, LIR and the emitter. The compiler runs more. The steps those six
 names hide are marked "forgotten" in the diagram and in the table after it.
 
 ```mermaid
@@ -78,8 +78,11 @@ flowchart TD
     LD -.-> SINK
 ```
 
-The driver runs the steps in this order and stops at the first phase that leaves an error in the sink. `Compilation`
-in `driver/` holds the back half. `Project.Load` and `CheckedProject.Load` hold the front half.
+The driver runs the steps in this order and stops at the first phase that leaves an error in the sink, with two
+exceptions. The resolver's refusals do not stop the load: `Project.Load` keeps a project whose names were refused, so
+the check goes on, and stops only for a refused stdlib (see 2.5). The checker abandons a refused tree and goes on with
+the next step (see 2.6). `Compilation` in `driver/` holds the back half. `Project.Load` and `CheckedProject.Load` hold
+the front half.
 
 | Step | Real code | Output | Named by the user |
 | --- | --- | --- | --- |
@@ -96,6 +99,7 @@ in `driver/` holds the back half. `Project.Load` and `CheckedProject.Load` hold 
 | Lowering to LIR | `tolir/`, `ir/` | `IrProgram` | yes, LIR |
 | Register allocation, frame layout, jump threading, selection | `tolir/` | `IrFunction` | forgotten |
 | Stack account | `tolir/StackAccount.cs` | `IrStack` | forgotten |
+| Binary selection | `tolir/Binaries.cs` | `IrProgram`, one root | forgotten |
 | Emitter | `emitters/x86/` | assembly text | yes |
 | Assemble and link | `driver/Toolchain.cs`, `crt/` | ELF binary | forgotten |
 
@@ -109,7 +113,8 @@ name only `foundation`, `proofs` names `foundation` and `mir`, `emitters` names 
 
 ## 2. The steps, one section each
 
-Every section follows one shape: responsibility, takes in and hands on, decides, never does, folder.
+Every section follows one shape: responsibility, takes in and hands on, decides, never does, folder. A small step that
+is a part of a larger one keeps the shape and leaves out the folder, which its parent names.
 
 ### 2.1 Stdlib read and parse
 
@@ -196,11 +201,13 @@ Every section follows one shape: responsibility, takes in and hands on, decides,
   5. each root;
   6. each provider's answers and its mock's;
   7. each stdlib impl method, each constant, each field of a mock's state;
-  8. each body, with `TypeChecker.Fn`;
-  9. the recursion bound of each header signature, and that signature against its body;
-  10. the call graph, `Calls.Reach` (fatal): the instances every call reaches;
-  11. each function's recursion bound, the sums of value parameters its instances take, its known values;
-  12. that no type holds itself (`FiniteTypes`).
+  8. the body of each mock answer, `checker.Fn(answer)`;
+  9. each mock checked to change its state, `checker.RequireChanged(mock)`;
+  10. each body, with `TypeChecker.Fn`;
+  11. the recursion bound of each header signature, and that signature against its body;
+  12. the call graph, `Calls.Reach` (fatal): the instances every call reaches;
+  13. each function's recursion bound, the sums of value parameters its instances take, its known values;
+  14. that no type holds itself (`FiniteTypes`).
 - Rules it owns: effect rows (`EffectRows`), traits and coherence, the dead-branch rule (`KnownValues`), constant
   folding over Floor leaves (`FloorLeaves`) and the call graph with its instances (`FunctionInstance`).
 - Effects: an effect declares a contract. A provider module (`mod StdioConsole provides Console`) answers every
@@ -361,6 +368,7 @@ flowchart LR
 #### Jump threading
 
 - Responsibility: make every jump land where it goes.
+- Takes in: a function's lowered blocks. Hands on: the same blocks threaded, for instruction selection.
 - Decides: a block with no instructions that only jumps passes its jump on to its own target. A block that only raises,
   with no log, sends the jump to the raise's stub. A block every jump goes past is dropped, but the entry stays.
 - Never does: touch a block that logs before it raises. That block does work of its own.
@@ -376,29 +384,56 @@ flowchart LR
   a raise logs and the float constants an SSE instruction reads become read-only data (`ReadOnlyData`).
 - Never does: print. The emitter prints each line as it is.
 
-#### Stack account, static data and root entries
+#### Stack account
 
-- `StackAccount` counts the stack each run needs: from its root, the chain of calls that takes the most bytes, with what
-  the entry takes and what a call into the crt takes past it. A recursion's frames count against its `rec<N>`. The
-  heaviest chain is found by an integer program (`HeaviestWalk`, `LinearProgram`, `Rational`). A program past
-  `IrTarget.MostStackBytes` is refused at the function of the deepest chain.
-- `StaticLowering` turns each `MirStatic` into bytes at the offsets the layout layer gives. Every byte no run names is
-  0.
-- `RootEntry` makes the function the crt's `_start` calls for a root.
+- Responsibility: count the stack each run needs.
+- Takes in: the `MirProgram`, every lowered `IrFunction` with its frame, and the root entries. Hands on: one `IrStack`
+  for each root.
+- Decides: from the root, the chain of calls that takes the most bytes, with what the entry takes and what a call into
+  the crt takes past it (`IrTarget.CrtBytes`). A recursion's frames count against its `rec<N>`, one count for each
+  function of its cycle across its instances. The heaviest chain is found by an integer program (`HeaviestWalk`,
+  `LinearProgram`, `Rational`). A program past `IrTarget.MostStackBytes` is refused at the function of the deepest
+  chain.
+- Never does: guess. A stack it cannot bound is refused, so every run's stack is known at compile time.
 
-### 2.11 Binary selection and emitter
+#### Static data
+
+- Responsibility: turn each static object into the bytes it holds.
+- Takes in: `MirProgram.Statics` and the `Layouts`. Hands on: `IrStatic` objects.
+- Decides: each scalar at the offset the layout layer gives it, a list's occupancy bits as the layout writes them and
+  each element at its slot, a record's fields at their offsets. Every byte no run names is 0, the padding included.
+- Never does: choose an offset. The layout layer does.
+
+#### Root entry
+
+- Responsibility: make the function the crt's `_start` calls for a root.
+- Takes in: the root's `MirFunction` and its symbol. Hands on: an `IrFunction` and its read-only data.
+- Decides: the entry calls the root and answers the run's exit status. `main` answers the `Int` it returns. A test
+  returns no word, and its run exits 0 once it returns. The entry is a function like any other, so it takes on the
+  stack what its frame takes.
+- Never does: run the program's code of its own.
+
+### 2.11 Binary selection
+
+- Responsibility: cut the program down to the one binary a root starts.
+- Takes in: the `IrProgram` of every root, and one `IrRoot`. Hands on: an `IrProgram` with that one root.
+- Decides: the functions a call reaches from the root, in the program's order, and of the static objects those the
+  reached code reads: the program's own, the logs of its raises and its float constants. A call into the crt,
+  `ck_syscall`, reaches no function of the program. `main`'s binary holds no test, and a test's holds no other test.
+- Never does: change a function. It keeps or drops it.
+- Folder: `tolir/Binaries.cs`.
+
+### 2.12 Emitter
 
 - Responsibility: print what LIR decided as assembly text.
-- Takes in: an `IrProgram` cut to one root by `Binaries.From`: the root, every function a call reaches from it, and the
-  static objects their code reads. A test's binary holds no other test, and `main`'s holds no test. Hands on: assembly
-  text for GNU `as`.
+- Takes in: the `IrProgram` of one root, from binary selection. Hands on: assembly text for GNU `as`.
 - Decides: nothing. Each `IrMachine` line is one line of assembly. It prints the functions, the raise stubs, the static
   data (read-only unless a mock writes it), the stack size as the absolute symbol `ck_stack_bytes`, and the
   `FrameTable`, a section the loader never maps, which the inspector of a compiler test reads to find each local.
 - Never does: choose an instruction, a register or a layout. It prints what the lowering gave it.
 - Folder: `emitters/x86/`.
 
-### 2.12 Assemble and link (a forgotten step)
+### 2.13 Assemble and link (a forgotten step)
 
 - Responsibility: turn the assembly text into a binary.
 - Takes in: the assembly, an output path. Hands on: a linked static ELF file.
@@ -457,7 +492,8 @@ test fn runs() -> Unit {
 }
 ```
 
-Every output below is real. I split the test's two pages into a project directory `ex` and ran each verb on it. The
+Every output below is real. The warning lines go to stderr and the rest to stdout; both are shown. I split the test's
+two pages into a project directory `ex` and ran each verb on it. The
 stdlib is `tests/stdlib`, passed as `--stdlib`.
 
 No verb prints the MIR or the LIR. `ckc` has these verbs: `check`, `build`, `run`, `test`, `memory`, `binary`, `flow`,
@@ -500,19 +536,22 @@ $ ckc hir ex --spans
 
 ### Name resolution
 
-`--symbols` prints what the resolver wrote into each name's slot. These lines are the first ones of the real output:
+`--symbols` prints what the resolver wrote into each name's slot. These are the first eight lines of the real output:
 
 ```
 $ ckc hir ex --symbols
 Main.ck:1:5 Main -> module Main
 Main.ck:3:4 give -> function give Main.ck:3:4
 Main.ck:3:9 n -> parameter n Main.ck:3:9
+Main.ck:3:9 n in function give Main.ck:3:4
 Main.ck:3:12 Int -> alias Int Types.ck:17:6
+Main.ck:3:20 Int -> alias Int Types.ck:17:6
 Main.ck:3:26 n -> parameter n Main.ck:3:9
 Main.ck:3:28 + -> operator infix + Operators.ck:78:16
 ```
 
-The `n` at 3:26 points back at the parameter declared at 3:9. The `+` points at the operator the stdlib declares at
+The `n in function give` line says the parameter is owned by `give`. The `n` at 3:26 points back at the parameter
+declared at 3:9. The `+` points at the operator the stdlib declares at
 `Operators.ck:78:16`.
 
 ### Check, then the proofs
@@ -531,6 +570,7 @@ give 3:26 n + 1 fits -9223372036854775808 to 9223372036854775807  checked at run
 give requires n + 1 fits i64
 twice<give> 5:40 f(3) for give requires n + 1 fits i64  proven: the value is 4
 twice<give> 5:38 f(f(3)) for give requires n + 1 fits i64  checked at run time
+ex/Main.ck:5:38: warning[E0795]: `n + 1` in `give` may overflow `i64` by the values `f(f(3))` passes, and the program crashes at run time if it does
 ```
 
 - Line 1 is a claim: the check in `give` that `n + 1` fits an `i64`. `give` cannot prove it from `n` alone.
@@ -569,6 +609,7 @@ and return address, 8 bytes each. The crt's 23 is what a call into it takes.
 ```
 $ ckc binary ex
 stack     119 B   ck_stack_bytes, absolute
+ex/Main.ck:5:38: warning[E0795]: `n + 1` in `give` may overflow `i64` by the values `f(f(3))` passes, and the program crashes at run time if it does
 ```
 
 ### Emitter and linker
@@ -653,71 +694,103 @@ column.
 
 Terms are in alphabetical order.
 
+- **address mode**: how an x86 instruction names a memory operand: a base, an index, a scale and a displacement. A place
+  becomes one in LIR.
 - **alias**: a name for another type. `Int` is an alias of `i64`. Aliases share the id of the type they name.
 - **AST**: abstract syntax tree. What was written. `SourceFile` and the nodes in `parser/ast/`.
-- **basic block**: a run of straight-line statements ended by one terminator. `MirBlock` and `IrBlock`.
 - **bank**: a class of registers. The word bank holds integers, Bools and addresses. The float bank holds f32 and f64.
+- **basic block**: a run of straight-line statements ended by one terminator. `MirBlock` and `IrBlock`.
 - **binary**: the linked ELF file a run starts from. It starts at one root and holds only what that root reaches.
 - **bound**: the limit a loop (`while<N>`) or a recursion (`rec<N>`) counts to. Passing it raises.
 - **Boundary**: the driver's edge around each phase. It turns a refusal or a defect into a null result and a report.
 - **call graph**: every call the checker read, found by caller and by callee. It decides which instances exist
   (`CallGraph`).
-- **check (run-time)**: a statement that tests a claim while the program runs and raises when it fails
-  (`MirCheckFits`, `MirCheckBound`, or a leaf's own check).
+- **calling convention**: where the values of a call travel: the first words in argument registers, the rest in the
+  caller's outgoing area (`CallWords`, `IrTarget`).
+- **capacity**: the number of slots a list holds, its `n` in `List<T, n>`. A list is stored inline at its capacity.
+- **check (run-time)**: a statement that tests a claim while the program runs and raises when it fails (`MirCheckFits`,
+  `MirCheckBound`, or a leaf's own check).
 - **checker**: the step that types the program and settles what it means. `checker/`.
 - **claim**: what a check asserts, such as "`a + b` fits an `i64`". The proofs try to prove each claim.
 - **closure**: a function value together with the locals a lambda captures. `MirClosure` before closure conversion.
 - **closure conversion**: the MIR pass that turns each closure into the words it carries, passed as hidden arguments.
+- **code point**: a named address inside a function's code, which takes no byte. A function's entry and each of its
+  returns are code points, where the inspector pauses a test.
+- **coherence**: the rule that no two impls hold one key, a trait at the same types. `TraitRoster` checks it as each
+  impl is added.
 - **config**: `config.dev.ck`. It chooses the provider of each effect for one environment.
 - **crt**: the hand-written runtime, `crt/ck_start.s`. It holds `_start` and `ck_syscall`. It is not a libc.
 - **data type**: a type of variants, stored as a tag and then the case. `ConcreteData`, `DataLayout`.
 - **dead branch**: a branch of an `if` or `match` whose condition or subject is known. It lowers to nothing.
+- **defect**: a diagnostic of kind `Compiler`: the compiler reached a state it should never reach.
 - **desugar**: rewrite sugar into core forms. The HIR builder does it.
 - **diagnostic**: one error or warning, with a kind, a place, a code, a message and a help text.
 - **distinct type**: a newtype with the representation of the type it names, such as `Decimal<places>`.
 - **effect**: a declared set of operations a function may use, written in its effect row. It is a contract.
 - **effect row**: the effects a function names after its parameters. The checker holds it to the effects the body uses.
+- **ELF**: the executable file format on Linux. `ld` writes it.
 - **emitter**: the step that prints LIR as assembly. It decides nothing.
+- **entry (of a function)**: the code point where a function's frame is entered, its registers saved and its frame
+  reserved, before its first block.
 - **ErrorSink**: the one place every error of a compile goes.
+- **fact**: what the proofs know of a local at one point of a function, as an interval. `Facts`.
 - **Floor**: the stdlib's lowest layer, `Floor.ckh`, which declares the machine leaves.
 - **frame**: the bytes a function takes on the stack: an outgoing area, then its slots that live in memory.
-  `FrameLayout`
-  and `IrFrame`. Not to be confused with `tomir/Frame.cs`, the state of one function while it is built.
+  `FrameLayout` and `IrFrame`. Not to be confused with `tomir/Frame.cs`, the state of one function while it is built.
 - **FrameTable**: a section of the binary the loader never maps, which names where each local lives. The inspector of a
   compiler test reads it.
 - **function value**: a value of type `Fn(...) -> ...`. Closure conversion removes it from the MIR.
 - **glyph**: the characters of an operator or a structural symbol, such as `->`.
 - **guard**: what a `where` clause gives a type parameter: a union of types or a set of traits (`TypeGuard`).
 - **header**: a `.ckh` file, a module's public surface. A function in it is a signature, and the body is elsewhere.
+- **hidden argument**: a word a call passes that the source does not write: a closure's captured word or a recursion's
+  level count.
 - **HIR**: high-level IR. What the program means: desugared to core forms, names resolved, types checked.
 - **home**: where a local that lives in memory lies. `IrHome`.
 - **impl**: an implementation of a trait for a type. `HirImpl`.
+- **in place**: a self-call whose answer is the function's answer. It overwrites the parameters and jumps back to the
+  start, and takes no new frame.
 - **incoming area**: the words a function's caller passed on the stack. It is the caller's outgoing area.
+- **inspector**: the part of the compiler test runner that pauses a built binary and reads its real memory, to compare
+  it with what the test expects.
 - **instance**: a function at the concrete types it runs at, and with the functions passed to its `Fn` parameters.
   `FunctionInstance`. A lambda has instances too. Two instances are one when all of these are equal.
 - **instruction selection**: choosing the machine instruction, register and code point of each LIR line.
   `MachineSelection`.
+- **interval**: the integers from `Lo` to `Hi`, both included, that a local may hold at a point. `Interval`.
+- **IR**: intermediate representation: a program between the source and the machine. CkLang has the HIR, the MIR and the
+  LIR.
 - **jump threading**: making each jump land at its final target. The last pass over a function's blocks.
+- **known value**: what the compiler knows of a value before the program runs: an integer, a variant or a type.
+  `KnownValues`. No float is ever known.
 - **layer**: one folder of `src/CkLang.Compiler`, with one job. It names only the layers before it.
 - **layout**: what a type is in memory: size, alignment, field offsets and strides. `layout/`.
 - **leaf**: a Floor operation over its operands at one integer format, such as `iadd`. `MirLeaf`, `IrLeaf`. A machine
   leaf is a primitive type that `Floor.ckh` declares (`HirLeaf`).
+- **level**: one round of a recursion. `rec<N>` bounds the levels that run at once.
 - **lexer**: the step that turns text into tokens.
 - **LIR**: low-level IR. How the machine does it: slots, registers, frames, the calling convention and selected code.
+- **list**: a bounded array, `List<T, n>`, stored inline: occupancy bits first, then `n` element slots.
 - **local**: a named or temporary value of a function. `MirLocalDeclaration`, then an `IrSlot` in LIR.
 - **lowering**: turning one representation into the next. HIR to MIR is tomir, MIR to LIR is tolir.
 - **meeting**: how one call meets one requirement of its callee. `Meetings`.
+- **MIR**: mid-level IR. What the program does: control flow over typed values, with no byte offsets.
 - **mock**: a provider's stand-in, in a `mock { ... }` block in the provider's file. A test's run calls it in place of
   the provider. Its state lives in static data.
 - **module**: `mod Name`. A file's unit of naming.
 - **monomorphization**: building one function for each concrete instance of a generic one. Here `MirBuilder` does it,
   from the instances the checker's call graph found.
-- **MIR**: mid-level IR. What the program does: control flow over typed values, with no byte offsets.
 - **name resolution**: settling what each name refers to, before types are known. `resolve/`.
+- **narrowing**: a coercion `value::<T>` into a type that may not hold the value. The proofs must show it fits, or it is
+  refused with E0840.
 - **newtype**: a declared type with no body of its own, whose traits come from impls (`HirNewtype`), or a distinct type.
 - **occupancy bit**: the bit per slot a bounded list stores first, to say whether the slot holds an element.
+- **open symbol**: a symbol a name holds when only types can settle it. It lists what the name may be, and the checker
+  closes it.
 - **operator**: a glyph that the stdlib declares in `Operators.ck`, with a fixity and a precedence, and a trait it
   calls.
+- **operator table**: the operators `Operators.ck` declares, with fixity and precedence. It drives the lexer and the
+  parser. `OperatorTable`.
 - **outgoing area**: the words a function's calls pass on the stack, at the base of its frame.
 - **parser**: the step that turns tokens into the AST.
 - **pass**: a step over one representation. A MIR pass is `ClosureConversion` or the proofs.
@@ -725,28 +798,43 @@ Terms are in alphabetical order.
   measures a named phase of its own (`PhaseNames`).
 - **place**: where a value lies. In MIR, a local and the steps that reach into it (`MirPlace`). In LIR, an address mode
   (`IrPlace`, `IrLocation`).
+- **precedence climbing**: the way the expression parser reads infix operators: it reads an operand, then takes each
+  operator that binds tighter than the one before.
 - **proof**: the fact that shows a claim holds, such as "the value lies in 0 to 1998 by the test `a >= 0`".
 - **provider**: a module that answers the operations of an effect, `mod StdioConsole provides Console`.
 - **raise**: the run-time end of a program for one `RaiseKind`, such as `IntegerOverflow`. Nothing traps it yet.
 - **raise stub**: the code a raise jumps to, one per kind. It exits with `ExitStatus.UntrappedRaise`.
-- **rec&lt;N&gt;**: the bound on a recursive function. N counts the levels of recursion, whether in place or stacked.
-  A recursion without it is refused. It travels as hidden level counts in the MIR.
+- **reach**: the most a value may take on the target: every size and offset in it must be a number the target's
+  addresses hold. `IrTarget.Reach`.
+- **rec<N>**: the bound on a recursive function. N counts the levels of recursion, whether in place or stacked. A
+  recursion without it is refused. It travels as hidden level counts in the MIR.
 - **record**: a struct type. Fields keep source order and take natural alignment.
+- **refusal**: an error that stops a step on one tree. It is reported into the sink, and the driver goes on with the
+  next step.
 - **register allocation**: choosing which slots live in a register. `RegisterAllocation`.
 - **requirement**: a claim a function cannot prove from its parameters alone, which its callers may prove.
   `Requirement`.
 - **root**: a function a run starts at: `main`, then each `test fn`. Each root has a binary of its own.
+- **root entry**: the function the crt's `_start` calls for a root. It calls the root and answers the run's exit status.
+  `RootEntry`.
 - **round trip**: the AST printing back to the exact file.
+- **saved register**: a register a function pushes on entry because a slot of its own lives there. The caller finds it
+  unchanged on return.
+- **seal**: the end of a phase over the HIR. Before it, a slot may be written once and not read. After it, the slot may
+  be read and not written. A sealed slot is one of a sealed phase.
 - **slot**: in the HIR, a `Slot<T>` on a node that one pass writes once. In LIR, an `IrSlot`, one value in a frame.
 - **source id**: an opaque `SourceId` that names a place in the source. Every node carries one.
+- **SourceMap**: the places of every source file a run reads. It hands out each `SourceId` and resolves it back.
 - **span**: a half-open range of offsets in one file. `TextSpan`, `HirSpan`.
+- **SSE**: the x86 instruction set for floats. A float instruction is the one SSE instruction its format names.
+- **stack account**: the count of the stack each run needs, along its heaviest chain of calls. `StackAccount`.
 - **static**: an object of static data, which the program holds once: a constant stored in bytes or a field of a mock's
   state. `MirStatic`, `IrStatic`.
 - **stdlib**: the standard library, read from `tests/stdlib`. It declares the primitive types and the operators.
 - **step**: in the checker, one unit of `Checking.Steps()`. In a place, one move into a value (`MirStep`).
-- **stub**: see raise stub.
 - **symbol**: what a name refers to, written into its node by the resolver. `Symbol`.
 - **tag**: the first bytes of a data or union value, which say which case it holds.
+- **temporary slot**: a slot the lowering adds after the locals', such as one that holds an address a place needs.
 - **terminator**: the statement that ends a block: `goto`, `branch`, `call`, `return` or `raise`.
 - **test fn**: a function that is a root of its own. It passes when it returns.
 - **tolir**: the lowering from MIR to LIR, and the folder that holds it.
@@ -754,9 +842,10 @@ Terms are in alphabetical order.
 - **trait**: a set of method signatures. A type gets a trait through an `impl`.
 - **trivia**: whitespace and comments. They ride on the token after them.
 - **type table**: the one `TypeTable` of a program's concrete types, each with an id (`TypeId`). Built by tomir, owned
-  by
-  the MIR program, read by layout and tolir.
+  by the MIR program, read by layout and tolir.
+- **union**: a type of one of several types, `A or B`. A union value stores its tag first, then its case. `UnionType`.
 - **value parameter**: a number a type takes, such as `n` in `List<T, n>`. Instances pin it.
+- **warning**: a diagnostic of kind `Warning`: the program builds, and what it does there may fail at run time.
 - **word**: the one unit values are counted in, 8 bytes. The widest integer formats, a scalar local's slot, and what a
   `push` or `call` takes on the stack. `Word`.
 
@@ -782,7 +871,7 @@ Each item says what `CLAUDE.md` or the graph says, and what the code does.
    jumps, inside its one pass. `JumpThreading` runs in `tolir/`, as a step of the lowering to LIR.
 8. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
    (E0795) and refuses narrowings (E0840), which stops the pipeline. A refusal after the checker sits in a MIR pass.
-9. Closure conversion lives in `mir/`, beside the node types. The proofs have their own folder. The other MIR step,
-   the builder, lives in `tomir/`.
-10. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`). `check-layers.sh` states
-    this reach and does not close it.
+9. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
+   `check-layers.sh` does not list in tomir's narrower `ALLOWED` set (`Foundation Hir Checker Mir`). The script's own
+   comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is
+   before `tomir/`.
