@@ -14,16 +14,6 @@ fn main() -> Int {
 // order main writes them.
 test fn main_greets_then_says_goodbye() -> Unit {
     let returned: Int = main();
-    let lines: List<String, 16> = StdioConsole::mock.lines;
-    let greeting: String = "Hello, world!";
-    let farewell: String = "Goodbye.";
-    let two: Unit = Assert::that(lines.pos() == 2);
-    let first: Unit = match lines[0] {
-        | Some(line) => Assert::that(line == greeting)
-        | None => Assert::that(false)
-    };
-    match lines[1] {
-        | Some(line) => Assert::that(line == farewell)
-        | None => Assert::that(false)
-    }
+    let written: List<String, 16> = ["Hello, world!", "Goodbye."];
+    Assert::that(StdioConsole::mock.lines == written)
 }
