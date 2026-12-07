@@ -184,11 +184,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A function's body answers its result, and its row names exactly the effects the body uses.</summary>
     public void Fn(HirFn fn)
     {
-        if (fn.Rec is { } rec)
-        {
-            Write(fn.Levels, Most(rec, "recursion", $"levels `{fn.Name.Text}` recurses"));
-        }
-
+        Recursion(fn);
         var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
         var tail = body.Tail;
@@ -212,6 +208,15 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _written = _resolver;
         _scopes.Pop();
         EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _inPlace, _sink);
+    }
+
+    /// <summary>The most levels <paramref name="fn"/> recurses, read from its `rec&lt;N&gt;` into its levels, when it writes one.</summary>
+    public void Recursion(HirFn fn)
+    {
+        if (fn.Rec is { } rec)
+        {
+            Write(fn.Levels, Most(rec, "recursion", $"levels `{fn.Name.Text}` recurses"));
+        }
     }
 
     private void CheckStatements(IEnumerable<HirStatement> statements)

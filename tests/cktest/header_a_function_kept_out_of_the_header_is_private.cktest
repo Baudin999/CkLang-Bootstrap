@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_function_kept_out_of_the_header_is_private";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn double(x: Int) -> Int
+
+# page: /Util.ck
+mod Util
+
+fn double(x: Int) -> Int = twice(x)
+
+fn twice(x: Int) -> Int = x + x
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Util::double(2) + Util::twice(2)
+
+# refusals
+E0313: 3, 44
+
+# expected:
+// A module's header is its public surface: `double` is in it, so Main calls `Util::double`, and `twice` is not, so it
+// is Util's own, and Main's call of `Util::twice` is refused at its name.
+check `Util::twice` is not in the header of `Util`, so only `Util` reaches it

@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_type_written_through_its_module_prints_so_for_every_kind";
 const deps: List<String> = [];
 
-# page: /Box.ck
+# page: /Box.ckh
 mod Box
 
 newtype Cells = List<Int, 2>

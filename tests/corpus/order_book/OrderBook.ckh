@@ -1,5 +1,8 @@
 mod OrderBook
 
+// Each side of the book rests at most depth orders.
+const depth: Int = 8;
+
 // Which way an incoming order trades: a buyer meets the asks and a seller the bids.
 data Side {
   | Buy
@@ -10,8 +13,8 @@ data Side {
 // arrival.
 record Order { id: Int, price: Int, qty: Int }
 
-// Up to eight resting orders of one side.
-type Orders = List<Order, 8>
+// The resting orders of one side.
+type Orders = List<Order, depth>
 
 // The resting orders of each side and the volume traded so far.
 record Book { bids: Orders, asks: Orders, filled: Int }

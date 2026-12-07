@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_signature_declares_the_function_its_body_gives_runs";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn keep<T>(value: T) -> T
+
+fn larger(x: Int) -> Int
+
+# page: /Util.ck
+mod Util
+
+const least: Int = 30;
+
+fn keep<T>(value: T) -> T = value
+
+fn larger(x: Int) -> Int = Util::above(x, Util::least)
+
+fn above(x: Int, floor: Int) -> Int = if x > floor { x } else { least }
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Util::larger(Util::keep(20))
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A header declares each public function by its signature, generic or not, and the function is the one the `.ck`
+// file gives a body: its name in the header points at that function. Inside Util every item stays reachable, bare or
+// through `Util::`, the private `above` and `least` too. keep answers 20, which is not above 30, so larger answers 30.
+check clean
+hir --symbols Util.ckh:3:4 keep -> function keep Util.ck:5:4
+hir --symbols Util.ckh:5:4 larger -> function larger Util.ck:7:4
+hir --symbols Util.ck:7:34 above -> function above Util.ck:9:4
+hir --symbols Util.ck:7:49 least -> const least Util.ck:3:7
+returns: 30

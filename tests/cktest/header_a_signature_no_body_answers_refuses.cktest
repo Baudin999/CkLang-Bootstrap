@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_signature_no_body_answers_refuses";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn double(x: Int) -> Int
+
+fn triple(x: Int) -> Int
+
+# page: /Util.ck
+mod Util
+
+fn double(x: Int) -> Int = x + x
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Util::double(2) + Util::triple(2)
+
+# refusals
+E0314: 5, 4
+
+# expected:
+// The header declares `triple`, which no `.ck` file of Util gives a body, so the header is refused at the signature.
+// Main's call of `Util::triple` reads that one refusal and adds none.
+check the header of `Util` declares `fn triple`, but no `.ck` file of `Util` gives it a body

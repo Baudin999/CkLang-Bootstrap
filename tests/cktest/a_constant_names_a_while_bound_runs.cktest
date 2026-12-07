@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_constant_names_a_while_bound_runs";
 const deps: List<String> = [];
 
-# page: /Steps.ck
+# page: /Steps.ckh
 mod Steps
 
 const most: Int = 8;

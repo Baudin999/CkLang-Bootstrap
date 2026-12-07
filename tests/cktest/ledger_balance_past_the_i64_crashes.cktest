@@ -7,31 +7,8 @@ const deps: List<String> = [];
 # page: /Ledger.ck
 mod Ledger
 
-// The ledger holds at most four accounts.
-const holders: Int = 4;
-
-record Account { id: Int, balance: Int }
-
-record Transfer { from: Int, to: Int, amount: Int }
-
-// The slots of a list of accounts, which holds four.
+// The slots of a list of accounts, which holds holders of them.
 type Slots = List<Account, holders>
-
-newtype Accounts = Slots
-
-// A transfer either moves its money, and the ledger is the accounts after, or is refused: it is Overdrawn, by how far
-// the paying account falls short, or Malformed, when an account is unknown, the two accounts are one or the amount is
-// not above 0.
-data Outcome {
-  | Moved { accounts: Accounts }
-  | Overdrawn { short: Int }
-  | Malformed
-}
-
-trait Banking<T> {
-    fn apply(accounts: T, transfer: Transfer) -> Outcome
-    fn total(accounts: T) -> Int
-}
 
 fn find(accounts: Accounts, id: Int) -> Option<Account> {
     let mut found: Option<Account> = None;
@@ -90,14 +67,17 @@ impl Banking<Accounts> {
 # page: /Ledger.ckh
 mod Ledger
 
+// The ledger holds at most four accounts.
+const holders: Int = 4;
+
 // An account and what it holds.
 record Account { id: Int, balance: Int }
 
 // An amount to move from one account to another.
 record Transfer { from: Int, to: Int, amount: Int }
 
-// Up to four accounts.
-newtype Accounts = List<Account, 4>
+// The accounts of a ledger, up to holders of them.
+newtype Accounts = List<Account, holders>
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
 // short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
@@ -146,10 +126,10 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 43, 42
-E0795: 45, 42
-E0795: 63, 53
-E0795: 77, 26
+E0795: 20, 42
+E0795: 22, 42
+E0795: 40, 53
+E0795: 54, 26
 
 # expected:
 // Account 1 holds 5 and account 2 holds the largest i64. The transfer of 1 from 1 to 2 is in range: 5 is not under 1,

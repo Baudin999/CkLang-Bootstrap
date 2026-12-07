@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
@@ -60,6 +61,29 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     private Symbol? Earlier(Scope scope, string name)
     {
         return scope.Value(name) ?? scope.Type(name) ?? Declarations.Named(name, scope.Side);
+    }
+
+    /// <summary>
+    /// <paramref name="item"/>, which <paramref name="member"/>, written in <paramref name="reader"/> at
+    /// <paramref name="at"/>, names through the path of <paramref name="module"/>: the item itself when the reader is a
+    /// file of that module or a stdlib unit, or when a header of the module declares it, since a module's header is its
+    /// public surface. Any other is the module's own, and refused. A refused item stays as it was refused.
+    /// </summary>
+    public Symbol Reach(HirFile reader, ModuleSymbol module, HirSpan at, Token member, Symbol item)
+    {
+        if (item is UnresolvedSymbol || reader.Side == HirSide.Stdlib || reader.Module.Name.Text == module.Name)
+        {
+            return item;
+        }
+
+        if (Declarations.Modules(reader.Side).Exposes(module.Name, member.Text))
+        {
+            return item;
+        }
+
+        return Refusals.Refuse(at, member, $"`{module.Name}::{member.Text}` is not in the header of `{module.Name}`, so only `{module.Name}` reaches it",
+            $"Declare `{member.Text}` in the header of `mod {module.Name}`, a `.ckh` file, to make it public, or reach it from inside `{module.Name}`.",
+            ErrorCodes.NotPublic);
     }
 
     /// <summary>Writes <paramref name="symbol"/> into <paramref name="slot"/> and answers it.</summary>

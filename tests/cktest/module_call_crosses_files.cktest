@@ -16,6 +16,11 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Util.ckh
+mod Util
+
+fn double(x: Int) -> Int
+
 # page: /Util.ck
 mod Util
 

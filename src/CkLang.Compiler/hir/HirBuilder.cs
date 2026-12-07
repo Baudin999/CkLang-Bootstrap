@@ -52,22 +52,28 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     }
 
     /// <summary>
-    /// The HIR of one compile: the <paramref name="stdlib"/> units and a project's <paramref name="files"/>, whose
-    /// operators <paramref name="operators"/> declares, with the project's config file. A refusal is reported into
-    /// <paramref name="sink"/>, and the build goes on without what it refused.
+    /// The HIR of one compile: the <paramref name="stdlib"/> units and a project's <paramref name="headers"/> and
+    /// <paramref name="sources"/>, its headers first, whose operators <paramref name="operators"/> declares, with the
+    /// project's config file. A refusal is reported into <paramref name="sink"/>, and the build goes on without what it
+    /// refused.
     /// </summary>
-    public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> files, OperatorTable operators, ConfigFile? config,
-        ErrorSink sink)
+    public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> headers, IEnumerable<SourceFile> sources,
+        OperatorTable operators, ConfigFile? config, ErrorSink sink)
         => HirProgram.Build(phase =>
         {
             var builder = new HirBuilder(operators, sink, phase);
-            return ([.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib))], [.. files.Select(file => builder.File(file, HirSide.Project))],
-                config is null ? null : Config(config));
+            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false))];
+            IReadOnlyList<HirFile> files =
+            [
+                .. headers.Select(file => builder.File(file, HirSide.Project, header: true)),
+                .. sources.Select(file => builder.File(file, HirSide.Project, header: false)),
+            ];
+            return (units, files, config is null ? null : Config(config));
         });
 
-    private HirFile File(SourceFile file, HirSide side) => _sink.Within(file.Id, () => Items(file, side));
+    private HirFile File(SourceFile file, HirSide side, bool header) => _sink.Within(file.Id, () => Items(file, side, header));
 
-    private HirFile Items(SourceFile file, HirSide side)
+    private HirFile Items(SourceFile file, HirSide side, bool header)
     {
         _items.Clear();
         foreach (var item in file.Items)
@@ -76,7 +82,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         var module = file.Module;
-        return new HirFile(Spans.Of(file), side, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
+        return new HirFile(Spans.Of(file), side, header, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
     }
 
     private static HirConfig Config(ConfigFile config) => new(Spans.Of(config), [.. config.Bindings.Select(binding =>

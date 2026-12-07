@@ -29,7 +29,7 @@ public sealed class FunctionNames
     {
         _main = program.Files.First(file => file.Items.Contains(main)).Module.Name.Text;
         Name(program.Stdlib, inStdlib: true);
-        Name(program.Files, inStdlib: false);
+        Name([.. program.Files.Where(file => !file.Header)], inStdlib: false);
     }
 
     /// <summary>

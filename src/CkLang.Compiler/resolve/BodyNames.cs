@@ -34,12 +34,13 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>Each lambda read now, the outermost first: the scope of its parameters, and what it captures so far.</summary>
     private readonly List<(Scope Fence, List<Symbol> Captured)> _lambdas = [];
 
-    public BodyNames(ResolverState state, TypeNames types, HirSide side)
+    /// <summary>The names of the bodies of <paramref name="file"/>, whose paths name the modules of its own side.</summary>
+    public BodyNames(ResolverState state, TypeNames types, HirFile file)
     {
         _state = state;
         _types = types;
-        _paths = new PathNames(state, types, side);
-        _scope = Scope.Root(side);
+        _paths = new PathNames(state, types, file);
+        _scope = Scope.Root(file.Side);
     }
 
     private Declarations Declarations => _state.Declarations;

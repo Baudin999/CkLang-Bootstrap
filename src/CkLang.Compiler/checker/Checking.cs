@@ -11,12 +11,13 @@ namespace CkLang.Compiler.Checker;
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
 /// runs one at a time: the items a program may declare, the stdlib's types, the stdlib's `Int` and `Bool`, the types of
 /// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers and its mock's, each
-/// constant, unless a size checked it first, each field of a mock's state, each body, the call graph once every body is
-/// read, the words each instance's call takes, each function's recursion bound and the sums of value parameters its
-/// instances take, and that no type holds itself, once every instance of a generic record or data type is made. A step
-/// that refuses reports the refusal into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass
-/// abandons the tree the step reads, whose later steps never run, and goes on with the next step, so it reports every
-/// refusal. A step whose refusal leaves nothing to read after it ends the pass.
+/// constant, unless a size checked it first, each field of a mock's state, each body, each signature a header declares
+/// against the body it declares, the call graph once every body is read, the words each instance's call takes, each
+/// function's recursion bound and the sums of value parameters its instances take, and that no type holds itself, once
+/// every instance of a generic record or data type is made. A step that refuses reports the refusal into the sink and
+/// stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose later steps never
+/// run, and goes on with the next step, so it reports every refusal. A step whose refusal leaves nothing to read after
+/// it ends the pass.
 /// The stdlib's bodies are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them
 /// unread, but a provider's functions and its mock's, which a call reaches as it reaches a program's.
 /// </summary>
@@ -59,10 +60,14 @@ public sealed class Checking
     public IEnumerable<Step> Steps()
     {
         var files = _hir.Files;
+        var sources = files.Where(file => !file.Header).ToList();
         var units = _hir.Stdlib.Concat(files).ToList();
-        foreach (var item in files.SelectMany(file => file.Items))
+        foreach (var file in files)
         {
-            yield return new Step(item, () => ProgramItems.Require(item, _sink));
+            foreach (var item in file.Items)
+            {
+                yield return new Step(item, () => ProgramItems.Require(item, file, _sink));
+            }
         }
 
         var effects = new Effects([.. _hir.Stdlib, .. files], _configName, _sink);
@@ -148,7 +153,7 @@ public sealed class Checking
             yield return new Step(mock, () => checker.RequireChanged(mock));
         }
 
-        foreach (var item in files.SelectMany(file => file.Items).Where(Read))
+        foreach (var item in sources.SelectMany(file => file.Items).Where(Read))
         {
             if (item is HirFn fn)
             {
@@ -163,13 +168,25 @@ public sealed class Checking
             }
         }
 
+        foreach (var header in files.Where(file => file.Header))
+        {
+            foreach (var signature in header.Items.OfType<HirFn>().Where(Read))
+            {
+                if (signature.Declares.Value is FunctionSymbol { Function: var body } && body != signature && Read(body))
+                {
+                    var module = header.Module.Name.Text;
+                    yield return new Step(signature, () => HeaderSignatures.Require(signature, body, module, checker, _phase, _sink));
+                }
+            }
+        }
+
         yield return new Step(null, () => _program!.Calls.Reach(checker.Traits, _program), Fatal: true);
         if (_stopped)
         {
             yield break;
         }
 
-        var functions = files.SelectMany(file => file.Items).Where(Read)
+        var functions = sources.SelectMany(file => file.Items).Where(Read)
             .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(Read) : Array.Empty<HirFn>());
         foreach (var fn in functions.Concat(stdlibMethods).Concat(answers))
         {

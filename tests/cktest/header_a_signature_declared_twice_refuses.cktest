@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_signature_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn double(x: Int) -> Int
+
+fn double(x: Int) -> Int
+
+# page: /Util.ck
+mod Util
+
+fn double(x: Int) -> Int = x + x
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Util::double(2)
+
+# refusals
+E0304: 5, 4
+
+# expected:
+// The header declares `double` twice, which is refused at the second: a module's surface names each function once.
+check the headers of `Util` declare the function `double` twice

@@ -46,8 +46,8 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         _phase = phase;
         _refusals = refusals;
-        Stdlib = new ModuleTable(program.Stdlib, phase);
-        Project = new ModuleTable(program.Files, phase);
+        Stdlib = new ModuleTable(program.Stdlib, phase, refusals);
+        Project = new ModuleTable(program.Files, phase, refusals);
         foreach (var module in Stdlib.Modules)
         {
             Claim(module, HirSide.Stdlib);
@@ -142,9 +142,17 @@ public sealed class Declarations : IHirItemVisitor<bool>
             ?? throw new InvalidOperationException($"the operator `{text}` reached the HIR, though Operators.ck declares no such operator to parse it by");
     }
 
-    /// <summary>A function of a module, which its <see cref="ModuleTable"/> declares.</summary>
+    /// <summary>
+    /// A function of a module, which its <see cref="ModuleTable"/> declares. A header's signature claims no name: the
+    /// function its body gives claims it.
+    /// </summary>
     public bool VisitFn(HirFn fn)
     {
+        if (Declaring.Header)
+        {
+            return true;
+        }
+
         Claim(fn.Declares.Written(_phase), Declaring.Side);
         return true;
     }
@@ -341,7 +349,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         var name = SymbolNames.Of(symbol)!.Value.Name.Text;
         Claim(symbol, Declaring.Side);
         Add(_types, name, symbol);
-        Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol);
+        Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol, Declaring.Header);
         return true;
     }
 

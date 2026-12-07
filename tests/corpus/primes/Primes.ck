@@ -3,9 +3,7 @@ mod Primes
 // The least prime: the sieve starts there, since no number below it is prime.
 const smallest: Int = 2;
 
-// The sieve covers the numbers below its size. Each number takes a pass, and the multiples of a prime, 2 the least,
-// take at most half the sieve.
-const sieve: Int = 100;
+// Each number of the sieve takes a pass, and the multiples of a prime, 2 the least, take at most half the sieve.
 const multiples: Int = sieve / 2;
 
 // A filled slot is a number marked composite: the sieve covers the numbers 0 to 99.

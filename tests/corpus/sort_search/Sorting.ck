@@ -1,19 +1,10 @@
 mod Sorting
 
-// A list holds twelve numbers, and each pass of a search halves the slots that may hold its target: twelve slots take
-// at most four passes.
-const slots: Int = 12;
+// Each pass of a search halves the slots that may hold its target: twelve slots take at most four passes.
 const halvings: Int = 4;
 
-// The slots of a list of numbers, which holds twelve.
+// The slots of a list of numbers.
 type Slots = List<Int, slots>
-
-newtype Numbers = Slots
-
-trait Sortable<T> {
-    fn sort(xs: T) -> T
-    fn search(sorted: T, target: Int) -> Option<Int>
-}
 
 // The sorted list with x placed before the first element above it.
 fn insert(sorted: Numbers, x: Int) -> Numbers {

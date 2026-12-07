@@ -9,13 +9,14 @@ namespace CkLang.Compiler.Resolve;
 /// through its data type, `Color::Red`; a record literal names a record, or a variant through its data type; a call
 /// names a variant through its data type first, then a trait's method, which the trait declares, then a type's named
 /// arithmetic, as `i32::checked`, then an effect's operation or a module's function. A path in a stdlib unit names a
-/// stdlib module, and a project file a project module or effect. A name of a path after one that is refused holds the
-/// same refusal.
+/// stdlib module, and a project file a project module or effect. A function, a constant or a type of a module that
+/// another module names through its path is one a header of it declares. A name of a path after one that is refused
+/// holds the same refusal.
 /// </summary>
-public sealed class PathNames(ResolverState state, TypeNames types, HirSide side)
+public sealed class PathNames(ResolverState state, TypeNames types, HirFile file)
 {
-    /// <summary>The modules the paths of a file of this side name.</summary>
-    private readonly ModuleTable _modules = state.Declarations.Modules(side);
+    /// <summary>The modules the paths of the file name, those of its side.</summary>
+    private readonly ModuleTable _modules = state.Declarations.Modules(file.Side);
 
     private const string VariantHelp = "A variant is named by its data type and its own name, as in `Color::Red`.";
 
@@ -39,7 +40,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
                 return;
             }
 
-            Write(member, constant, scope);
+            Write(member, Reach(module, member, constant), scope);
             return;
         }
 
@@ -104,6 +105,11 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
             return Write(member, NoTypeIn(module, member), scope);
         }
 
+        if (Reach(module, member, type) is UnresolvedSymbol refused)
+        {
+            return Write(member, refused, scope);
+        }
+
         var open = new OpenCaseSymbol([type]);
         return Write(member, open, scope);
     }
@@ -127,7 +133,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
                 return Write(member, NoTypeIn(module, member), scope);
             }
 
-            return Write(member, declared, scope);
+            return Write(member, Reach(module, member, declared), scope);
         }
 
         if (record.Name is not [var bare])
@@ -202,7 +208,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         }
 
         var name = owner.Name.Text;
-        var effect = side == HirSide.Project ? Declarations.Effect(name) : null;
+        var effect = file.Side == HirSide.Project ? Declarations.Effect(name) : null;
         if (effect is not null || _modules.Module(name) is not null)
         {
             return null;
@@ -221,7 +227,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     {
         var segments = path.Segments;
         var owner = segments[0];
-        var effect = side == HirSide.Project ? Declarations.Effect(owner.Name.Text) : null;
+        var effect = file.Side == HirSide.Project ? Declarations.Effect(owner.Name.Text) : null;
         var module = _modules.Module(owner.Name.Text);
         Symbol named = (Symbol?)effect ?? (Symbol?)module ?? state.Refusals.Refuse(owner.Span, owner.Name,
             $"cannot find module or effect `{owner.Name.Text}`",
@@ -246,9 +252,21 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
                 : state.Refusals.Refuse(member.Span, member.Name, $"the effect `{owner.Name.Text}` declares no operation `{text}`",
                     "Call an operation the effect declares.")
             : module is not null
-                ? (Symbol?)_modules.Function(module.Name, text) ?? state.Refusals.Refuse(member.Span, member.Name,
-                    $"the module `{module.Name}` declares no function `{text}`", "Call a function the module declares.")
+                ? ModuleFunction(module, member)
                 : named, scope);
+    }
+
+    /// <summary>The function <paramref name="member"/> names through <paramref name="module"/>, which must declare it and, for another module, publish it.</summary>
+    private Symbol ModuleFunction(ModuleSymbol module, HirPathSegment member)
+    {
+        var text = member.Name.Text;
+        if (_modules.Function(module.Name, text) is not { } function)
+        {
+            return state.Refusals.Refuse(member.Span, member.Name, $"the module `{module.Name}` declares no function `{text}`",
+                "Call a function the module declares.");
+        }
+
+        return Reach(module, member, function);
     }
 
     /// <summary>
@@ -304,6 +322,12 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
             return Write(variantName, refused, scope);
         }
 
+        if (Reach(module, typed, data) is UnresolvedSymbol hidden)
+        {
+            Write(typed, hidden, scope);
+            return Write(variantName, hidden, scope);
+        }
+
         Write(typed, data, scope);
         return Write(variantName, VariantOf(data, HirPathSegment.SpanOf(path.Take(2).ToList()), variantName), scope);
     }
@@ -336,6 +360,9 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
 
     private UnresolvedSymbol Undeclared(HirPathSegment owner) => state.Refusals.Refuse(owner.Span, owner.Name,
         $"no data type named `{owner.Name.Text}` is declared", "Declare it with `data`, or check the name.", ErrorCodes.UnknownType);
+
+    /// <summary><paramref name="item"/>, which <paramref name="member"/> names through <paramref name="module"/>, as this file reaches it.</summary>
+    private Symbol Reach(ModuleSymbol module, HirPathSegment member, Symbol item) => state.Reach(file, module, member.Span, member.Name, item);
 
     /// <summary>Writes <paramref name="symbol"/> into <paramref name="segment"/>, and resolves the types it carries.</summary>
     private Symbol Write(HirPathSegment segment, Symbol symbol, Scope scope)

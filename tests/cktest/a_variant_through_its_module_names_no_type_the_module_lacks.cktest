@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_variant_through_its_module_names_no_type_the_module_lacks";
 const deps: List<String> = [];
 
-# page: /Box.ck
+# page: /Box.ckh
 mod Box
 
 data Mark {

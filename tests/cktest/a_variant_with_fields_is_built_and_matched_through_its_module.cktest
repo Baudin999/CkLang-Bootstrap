@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_variant_with_fields_is_built_and_matched_through_its_module";
 const deps: List<String> = [];
 
-# page: /Box.ck
+# page: /Box.ckh
 mod Box
 
 data Shape {

@@ -102,9 +102,9 @@ public sealed class Effects
         }
     }
 
-    /// <summary>The functions the project's module <paramref name="module"/> declares, across all its files.</summary>
+    /// <summary>The functions the project's module <paramref name="module"/> gives a body, across all its `.ck` files.</summary>
     public IEnumerable<HirFn> Functions(string module) =>
-        _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirFn>();
+        _files.Where(file => file.Module.Name.Text == module && !file.Header).SelectMany(file => file.Items).OfType<HirFn>();
 
     /// <summary>
     /// Chooses the provider <paramref name="binding"/> of the config file binds its effect to, which must provide it. A

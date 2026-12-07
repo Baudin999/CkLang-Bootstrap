@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_signature_its_body_differs_from_refuses";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn scale(x: Int) -> i32
+
+fn read() effect Meter -> Int
+
+fn rec<8> count(n: Int) -> Int
+
+# page: /Util.ck
+mod Util
+
+effect Meter {
+  fn reading() -> Int
+}
+
+fn scale(x: Int) -> Int = x + x
+
+fn read() -> Int = 3
+
+fn rec<9> count(n: Int) -> Int = if n <= 0 { 0 } else { count(n - 1) }
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = (Util::scale(2) + Util::read()) + Util::count(3)
+
+# refusals
+E0315: 7, 4
+E0315: 9, 4
+E0315: 11, 11
+
+# expected:
+// A function's body answers the signature its header declares: `scale` answers another result type, `read` names
+// another row and `count` another recursion bound, and each is refused at the body's name.
+check `Util::scale` is `(Int) -> Int`, but its header declares it as `(Int) -> i32`
+check `Util::read` names no effect in its row, but its header names `Meter`
+check `Util::count` is `rec<9>`, but its header declares it `rec<8>`

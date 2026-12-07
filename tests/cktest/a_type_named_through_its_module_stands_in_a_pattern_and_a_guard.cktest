@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_type_named_through_its_module_stands_in_a_pattern_and_a_guard";
 const deps: List<String> = [];
 
-# page: /Units.ck
+# page: /Units.ckh
 mod Units
 
 type Age = u8

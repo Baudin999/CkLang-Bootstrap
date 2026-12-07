@@ -4,20 +4,8 @@ mod Perceptron
 const above: Int = 1;
 const under: Int = -1;
 
-// Training reads at most eight samples, and stops after twenty epochs whether or not it settled.
-const batch: Int = 8;
+// Training stops after twenty epochs whether or not it settled.
 const epochs: Int = 20;
-
-record Sample { x1: Int, x2: Int, label: Int }
-
-record Model { w1: Int, w2: Int, bias: Int }
-
-type Samples = List<Sample, batch>
-
-trait Classifier<T> {
-    fn predict(model: T, sample: Sample) -> Int
-    fn correct(model: T, samples: Samples) -> Int
-}
 
 impl Classifier<Model> {
     fn predict(model: Model, sample: Sample) -> Int {

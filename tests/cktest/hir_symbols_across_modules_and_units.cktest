@@ -15,6 +15,11 @@ fn main() effect Meter -> Int {
     Util::double(Meter::reading(20))
 }
 
+# page: /Util.ckh
+mod Util
+
+fn double(x: Int) -> Int
+
 # page: /Util.ck
 mod Util
 

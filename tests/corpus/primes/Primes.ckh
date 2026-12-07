@@ -1,6 +1,8 @@
 mod Primes
 
+// The sieve covers the numbers below its size, 0 to 99.
+const sieve: Int = 100;
+
 // How many primes lie below the limit, by the sieve of Eratosthenes: every multiple of a prime, from its square on,
-// is marked composite, and each unmarked number is the next prime. The sieve covers the numbers 0 to 99, so a limit
-// past 100 reads past its end.
+// is marked composite, and each unmarked number is the next prime. A limit past the sieve reads past its end.
 fn primes_below(limit: Int) -> Int

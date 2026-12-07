@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_constant_or_type_kept_out_of_the_header_is_private";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn first() -> Int
+
+# page: /Util.ck
+mod Util
+
+const limit: Int = 4;
+
+record Pick { slot: Int }
+
+data Mark {
+  | On
+  | Off
+}
+
+fn first() -> Int = limit
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+    let room: List<Int, Util::limit> = [];
+    let pick: Util::Pick = Util::Pick { slot: Util::limit };
+    match Util::Mark::On {
+    | On => pick.slot
+    | Off => Util::first()
+    }
+}
+
+# refusals
+E0313: 4, 31
+E0313: 5, 21
+E0313: 5, 34
+E0313: 5, 53
+E0313: 6, 17
+
+# expected:
+// No header of Util declares `limit`, `Pick` or `Mark`, so they are Util's own: Main reaching one through `Util::` is
+// refused at its name, as a list's capacity, as a type, as a record literal, as a value and as the data type of a
+// variant. `Util::first` is in the header, and Main calls it.
+check `Util::limit` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Pick` is not in the header of `Util`, so only `Util` reaches it
+check `Util::Mark` is not in the header of `Util`, so only `Util` reaches it

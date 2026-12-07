@@ -1,26 +1,7 @@
 mod Todo
 
-// The list holds at most eight tasks, and a title at most sixteen bytes.
-const capacity: Int = 8;
-const title_size: Int = 16;
-
-type Title = String<title_size>
-
-// What to add: the id and the title of a task, which starts open.
-record Entry { id: Int, title: Title }
-
-record Task { id: Int, title: Title, done: Bool }
-
-// The slots of a list of tasks, which holds eight.
+// The slots of a list of tasks.
 type Slots = List<Task, capacity>
-
-newtype Tasks = Slots
-
-trait Checklist<T> {
-    fn add(tasks: T, entry: Entry) -> T
-    fn complete(tasks: T, id: Int) -> T
-    fn open_count(tasks: T) -> Int
-}
 
 // The task as it is once the task of id `id` is done: that one is done, any other is as it was.
 fn finished(task: Task, id: Int) -> Task {

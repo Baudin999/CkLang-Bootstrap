@@ -1,7 +1,10 @@
 mod Sorting
 
-// A list of up to twelve numbers.
-newtype Numbers = List<Int, 12>
+// A list holds twelve numbers.
+const slots: Int = 12;
+
+// A list of up to slots numbers.
+newtype Numbers = List<Int, slots>
 
 // What a list of numbers can do: put itself in order and find a number in it.
 trait Sortable<T> {

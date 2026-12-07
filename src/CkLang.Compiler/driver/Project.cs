@@ -9,10 +9,10 @@ using CkLang.Compiler.Resolve;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// A project directory: `project.ck` and every other `.ck` file beside it, parsed, and the HIR of this compile, built
-/// from the parse of the stdlib's units and of these files before anything is checked. The entry is `fn main` in
-/// `mod Main`. A `config.&lt;env&gt;.ck` file is no module: it chooses the providers of one environment, and the build
-/// reads the one of <see cref="Environment"/>.
+/// A project directory: `project.ck` and every other `.ck` file beside it, and every `.ckh` file, a module's header,
+/// parsed, and the HIR of this compile, built from the parse of the stdlib's units and of these files before anything is
+/// checked. The entry is `fn main` in `mod Main`. A `config.&lt;env&gt;.ck` file is no module: it chooses the providers
+/// of one environment, and the build reads the one of <see cref="Environment"/>.
 /// </summary>
 public sealed class Project
 {
@@ -26,6 +26,8 @@ public sealed class Project
     private const string Manifest = "project.ck";
 
     private const string SourceExtension = ".ck";
+
+    private const string HeaderExtension = ".ckh";
 
     private const string ConfigPrefix = "config.";
 
@@ -98,12 +100,12 @@ public sealed class Project
         }
 
         var parsing = clock.Measure(PhaseNames.ParseProject, () => ParseFiles(tree, stdlib, sink));
-        if (parsing is not { } files)
+        if (parsing is not var (headers, sources))
         {
             return null;
         }
 
-        if (!files.Where(file => file.Module.Name.Text == EntryModule).SelectMany(file => file.Items.OfType<FnDecl>())
+        if (!sources.Where(file => file.Module.Name.Text == EntryModule).SelectMany(file => file.Items.OfType<FnDecl>())
             .Any(fn => fn.Name.Text == EntryFunction && fn.Test is null))
         {
             return Missing(sink, $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
@@ -116,7 +118,7 @@ public sealed class Project
             return null;
         }
 
-        var hir = clock.Measure(PhaseNames.BuildHir, () => HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config, sink));
+        var hir = clock.Measure(PhaseNames.BuildHir, () => HirBuilder.Build(stdlib.Units, headers, sources, stdlib.OperatorTable, config, sink));
         if (sink.Failed)
         {
             return null;
@@ -126,21 +128,39 @@ public sealed class Project
         return new Project(directory, hir, sink, clock, sink.Diagnostics);
     }
 
-    /// <summary>The files of <paramref name="tree"/> that are programs, parsed; null when one is refused, which stops at the first.</summary>
-    private static List<SourceFile>? ParseFiles(SourceTree tree, Stdlib stdlib, ErrorSink sink)
+    /// <summary>
+    /// The files of <paramref name="tree"/> that are programs, parsed by the one parser: the headers, and the `.ck`
+    /// files but the config file. Null when one is refused, which stops at the first.
+    /// </summary>
+    private static (List<SourceFile> Headers, List<SourceFile> Sources)? ParseFiles(SourceTree tree, Stdlib stdlib, ErrorSink sink)
     {
-        var files = new List<SourceFile>();
-        foreach (var file in tree.Files.Where(file => file.Path.EndsWith(SourceExtension, StringComparison.Ordinal) && !IsConfig(file.Path)))
+        var headers = new List<SourceFile>();
+        var sources = new List<SourceFile>();
+        foreach (var file in tree.Files)
         {
+            var header = file.Path.EndsWith(HeaderExtension, StringComparison.Ordinal);
+            var source = file.Path.EndsWith(SourceExtension, StringComparison.Ordinal) && !IsConfig(file.Path);
+            if (!header && !source)
+            {
+                continue;
+            }
+
             if (stdlib.Parse(file, sink) is not { } parsed)
             {
                 return null;
             }
 
-            files.Add(parsed);
+            if (header)
+            {
+                headers.Add(parsed);
+            }
+            else
+            {
+                sources.Add(parsed);
+            }
         }
 
-        return files;
+        return (headers, sources);
     }
 
     /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no project.</summary>

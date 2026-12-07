@@ -14,13 +14,18 @@ fn double(x: Int) -> Int {
 
 fn odd(n: Int) -> Bool = n % 2 == 1
 
-fn count(keep: Fn(Int) -> Bool, n: Int) -> Int = if keep(n) { 1 } else { 0 }
-
-fn main() -> Int = (double(1) + Util::double(2)) * 10 + (count(odd, 3) + Util::even(4))
+fn main() -> Int = (double(1) + Util::double(2)) * 10 + (Tally::count(odd, 3) + Util::even(4))
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
+
+# page: /Util.ckh
+mod Util
+
+fn double(x: Int) -> Int
+
+fn even(n: Int) -> Int
 
 # page: /Util.ck
 mod Util
@@ -32,24 +37,35 @@ fn double(x: Int) -> Int {
 
 fn odd(n: Int) -> Bool = n % 2 == 0
 
-fn even(n: Int) -> Int = Main::count(odd, n)
+fn even(n: Int) -> Int = Tally::count(odd, n)
+
+# page: /Tally.ckh
+mod Tally
+
+fn count(keep: Fn(Int) -> Bool, n: Int) -> Int
+
+# page: /Tally.ck
+mod Tally
+
+fn count(keep: Fn(Int) -> Bool, n: Int) -> Int = if keep(n) { 1 } else { 0 }
 
 # warnings
-E0795: 12, 20
-E0795: 12, 20
-E0795: 12, 21
-E0795: 12, 58
+E0795: 10, 20
+E0795: 10, 20
+E0795: 10, 21
+E0795: 10, 58
 
 # expected:
 // Main and Util each declare `double` and `odd`. A function outside the entry's module is labelled under its module,
 // so each label names one function: `double` and `Util::double`, their slots and their lets apart, and the instance of
-// `count` that Util passes its own `odd` to, `count<Util::odd>`, apart from `count<odd>`. (2 + 4) * 10 + (1 + 1) is 62.
+// `Tally::count` that Util passes its own `odd` to, `Tally::count<Util::odd>`, apart from `Tally::count<odd>`, the one
+// Main passes its `odd` to. (2 + 4) * 10 + (1 + 1) is 62.
 check clean
 memory double.d: Int       size 8  align 8
 memory Util::double.d: Int       size 8  align 8
 memory fn double  size 0  align 1   double_x Int in register, double_d Int in register
 memory fn Util::double  size 0  align 1   Util::double_x Int in register, Util::double_d Int in register
-memory fn count<odd>  size 0  align 1   count<odd>_n Int in register
-memory fn count<Util::odd>  size 0  align 1   count<Util::odd>_n Int in register
+memory fn Tally::count<odd>  size 0  align 1   Tally::count<odd>_n Int in register
+memory fn Tally::count<Util::odd>  size 0  align 1   Tally::count<Util::odd>_n Int in register
 memory fn Util::odd  size 0  align 1   Util::odd_n Int in register
 returns: 62

@@ -1,13 +1,16 @@
 mod Perceptron
 
+// Training reads at most eight samples.
+const batch: Int = 8;
+
 // A point on the plane and the side of the line it belongs to, 1 or -1.
 record Sample { x1: Int, x2: Int, label: Int }
 
 // A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
 record Model { w1: Int, w2: Int, bias: Int }
 
-// Up to eight samples.
-type Samples = List<Sample, 8>
+// The samples training reads, up to batch of them.
+type Samples = List<Sample, batch>
 
 // What a line can do: put a sample on a side and count the samples it puts right.
 trait Classifier<T> {

@@ -12,15 +12,6 @@ const steps: Int = 300;
 // A size in metres is counted in thousandths.
 const thousandths: f64 = 1000.0;
 
-record Gains { kp: f64, ki: f64, kd: f64 }
-
-// The craft's height and climb rate, and what the controller remembers: the error summed over time and the last error.
-record Craft { height: f64, velocity: f64, integral: f64, error: f64 }
-
-trait Flying<T> {
-    fn step(craft: T, gains: Gains, target: f64) -> T
-}
-
 impl Flying<Craft> {
     fn step(craft: Craft, gains: Gains, target: f64) -> Craft {
         let error: f64 = target - craft.height;

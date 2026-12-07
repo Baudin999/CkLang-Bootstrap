@@ -1,8 +1,5 @@
 mod Game
 
-// A game seats at most four players.
-const seats: Int = 4;
-
 // The health a live player loses for each other live player on its square.
 const hit_damage: Int = 25;
 
@@ -11,17 +8,8 @@ const hit_damage: Int = 25;
 const mix: Int = 31;
 const column_weight: Int = 7;
 
-record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
-
-// The slots of a list of players, which holds four.
+// The slots of a list of players, which holds seats of them.
 type Slots = List<Player, seats>
-
-newtype Players = Slots
-
-trait Simulation<T> {
-    fn tick(players: T) -> T
-    fn checksum(players: T) -> Int
-}
 
 fn step(player: Player) -> Player {
     let mut stepped: Player = player;

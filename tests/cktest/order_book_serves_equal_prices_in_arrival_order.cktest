@@ -7,23 +7,9 @@ const deps: List<String> = [];
 # page: /OrderBook.ck
 mod OrderBook
 
-// Each side of the book rests at most eight orders. An incoming order trades with one resting order a pass, so it
-// meets them all in eight passes, and a ninth finds none.
-const depth: Int = 8;
+// An incoming order trades with one resting order a pass, so it meets all depth of them in depth passes, and the pass
+// after finds none.
 const passes: Int = depth + 1;
-
-// Which way an incoming order trades: a buyer meets the asks and a seller the bids.
-data Side {
-  | Buy
-  | Sell
-}
-
-record Order { id: Int, price: Int, qty: Int }
-
-// The resting orders of one side.
-type Orders = List<Order, depth>
-
-record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A resting order and the slot it lies in.
 record Pick { slot: Int, order: Order }
@@ -97,10 +83,6 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     Fill { resting: book, left: left, volume: volume }
 }
 
-trait Trading<T> {
-    fn submit(book: T, side: Side, order: Order) -> T
-}
-
 impl Trading<Book> {
     fn submit(book: Book, side: Side, order: Order) -> Book {
         let meets: Orders = match side {
@@ -126,6 +108,9 @@ impl Trading<Book> {
 # page: /OrderBook.ckh
 mod OrderBook
 
+// Each side of the book rests at most depth orders.
+const depth: Int = 8;
+
 // Which way an incoming order trades: a buyer meets the asks and a seller the bids.
 data Side {
   | Buy
@@ -136,8 +121,8 @@ data Side {
 // arrival.
 record Order { id: Int, price: Int, qty: Int }
 
-// Up to eight resting orders of one side.
-type Orders = List<Order, 8>
+// The resting orders of one side.
+type Orders = List<Order, depth>
 
 // The resting orders of each side and the volume traded so far.
 record Book { bids: Orders, asks: Orders, filled: Int }
@@ -176,10 +161,10 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 77, 33
-E0795: 78, 31
-E0795: 82, 50
-E0795: 111, 27
+E0795: 63, 33
+E0795: 64, 31
+E0795: 68, 50
+E0795: 93, 27
 
 # expected:
 // Orders 1 and 2 rest at 100 in ask slots 0 and 1. Buy 3 meets the earlier of equal prices, order 1, and clears slot 0.

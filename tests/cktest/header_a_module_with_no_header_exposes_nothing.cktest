@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_module_with_no_header_exposes_nothing";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn bonus() -> Int
+
+# page: /Util.ck
+mod Util
+
+fn bonus() -> Int = Main::base + 1
+
+# page: /Main.ck
+mod Main
+
+const base: Int = 41;
+
+fn main() -> Int = Util::bonus()
+
+# refusals
+E0313: 3, 27
+
+# expected:
+// Main has no header, so it exposes nothing: Util reaching its `base` through `Main::` is refused at the name.
+check `Main::base` is not in the header of `Main`, so only `Main` reaches it

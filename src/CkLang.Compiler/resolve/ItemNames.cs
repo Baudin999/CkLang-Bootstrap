@@ -21,13 +21,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     private readonly Scope _file;
     private readonly HirModule _module;
 
-    private ItemNames(ResolverState state, HirSide side, Scope file, HirModule module)
+    private ItemNames(ResolverState state, HirFile file, Scope scope)
     {
         _state = state;
-        _module = module;
-        _types = new TypeNames(state, side);
-        _bodies = new BodyNames(state, _types, side);
-        _file = file;
+        _module = file.Module;
+        _types = new TypeNames(state, file);
+        _bodies = new BodyNames(state, _types, file);
+        _file = scope;
     }
 
     /// <summary>Resolves every name of <paramref name="file"/>, whose paths name the modules of its own side.</summary>
@@ -47,9 +47,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
 
         var scope = Scope.Root(file.Side);
-        foreach (var function in modules.Functions(module.Name.Text))
+        foreach (var (name, function) in modules.Functions(module.Name.Text))
         {
-            scope.Bind(function.Function.Name.Text, function);
+            scope.Bind(name, function);
         }
 
         foreach (var constant in modules.Constants(module.Name.Text))
@@ -57,7 +57,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             scope.Bind(constant.Const.Name.Text, constant);
         }
 
-        var items = new ItemNames(state, file.Side, scope, module);
+        var items = new ItemNames(state, file, scope);
         foreach (var item in file.Items)
         {
             item.Accept(items);

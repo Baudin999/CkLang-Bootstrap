@@ -1,9 +1,5 @@
 mod Life
 
-// The grid is side cells wide and side high, row by row, and the world ends at its edge: past it every cell is dead.
-const side: Int = 8;
-const cells: Int = side * side;
-
 // The block around a cell is block cells across, its own cell in the middle.
 const block: Int = 3;
 const centre: Int = 1;
@@ -14,16 +10,6 @@ const survival: Int = 2;
 
 // The slots of a grid: a filled slot is a live cell.
 type Slots = List<Bool, cells>
-
-newtype Grid = Slots
-
-record Cell { x: Int, y: Int }
-
-trait Evolve<T> {
-    fn place(grid: T, cell: Cell) -> T
-    fn next(grid: T) -> T
-    fn live_count(grid: T) -> Int
-}
 
 fn index(x: Int, y: Int) -> Int = y * side + x
 

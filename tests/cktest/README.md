@@ -48,8 +48,8 @@ A line that is exactly one of these headers starts a section. A section runs to
 the next header. Text before the first header is ignored.
 
 - `# page: /<path>` holds one file of the project at `<path>`. Trailing blank lines are dropped. `/project.ck` is the
-  project file. A page under `/stdlib/`, such as `/stdlib/Types.ck`,
-  replaces that unit of `tests/stdlib` for this test alone.
+  project file. A page ending in `.ckh`, such as `/Util.ckh`, is a header of its module, its public surface. A page
+  under `/stdlib/`, such as `/stdlib/Types.ck`, replaces that unit of `tests/stdlib` for this test alone.
 - `# trap` holds one line per refusal, `<code>: <line>, <column>`. `ckc check`
   must report `error[<code>]` at that line and column.
 - `# refusals` holds one line per refusal, `<code>: <line>, <column>`, with `error` as the code of a refusal that has
@@ -81,7 +81,7 @@ the next header. Text before the first header is ignored.
 
 | Line | Holds when |
 |---|---|
-| `check clean` | `ckc check` prints `is clean`: the whole pipeline from the parse to the lowering into LIR refuses nothing, and its warnings print beside; every `.ck` page must also round-trip |
+| `check clean` | `ckc check` prints `is clean`: the whole pipeline from the parse to the lowering into LIR refuses nothing, and its warnings print beside; every `.ck` and `.ckh` page must also round-trip |
 | `check <text>` | `ckc check` output contains `<text>` |
 | `check --verbose <text>` | `ckc check --verbose` output contains `<text>`: a refusal's source line, caret and help |
 | `memory <text>` | `ckc memory` output contains `<text>` |

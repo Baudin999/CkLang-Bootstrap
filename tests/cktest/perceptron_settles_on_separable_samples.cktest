@@ -11,20 +11,8 @@ mod Perceptron
 const above: Int = 1;
 const under: Int = -1;
 
-// Training reads at most eight samples, and stops after twenty epochs whether or not it settled.
-const batch: Int = 8;
+// Training stops after twenty epochs whether or not it settled.
 const epochs: Int = 20;
-
-record Sample { x1: Int, x2: Int, label: Int }
-
-record Model { w1: Int, w2: Int, bias: Int }
-
-type Samples = List<Sample, batch>
-
-trait Classifier<T> {
-    fn predict(model: T, sample: Sample) -> Int
-    fn correct(model: T, samples: Samples) -> Int
-}
 
 impl Classifier<Model> {
     fn predict(model: Model, sample: Sample) -> Int {
@@ -66,14 +54,17 @@ fn train(samples: Samples) -> Model {
 # page: /Perceptron.ckh
 mod Perceptron
 
+// Training reads at most eight samples.
+const batch: Int = 8;
+
 // A point on the plane and the side of the line it belongs to, 1 or -1.
 record Sample { x1: Int, x2: Int, label: Int }
 
 // A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
 record Model { w1: Int, w2: Int, bias: Int }
 
-// Up to eight samples.
-type Samples = List<Sample, 8>
+// The samples training reads, up to batch of them.
+type Samples = List<Sample, batch>
 
 // What a line can do: put a sample on a side and count the samples it puts right.
 trait Classifier<T> {
@@ -114,15 +105,15 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 24, 12
-E0795: 24, 13
-E0795: 24, 13
-E0795: 24, 36
-E0795: 48, 25
-E0795: 48, 36
-E0795: 49, 25
-E0795: 49, 36
-E0795: 50, 27
+E0795: 12, 12
+E0795: 12, 13
+E0795: 12, 13
+E0795: 12, 36
+E0795: 36, 25
+E0795: 36, 36
+E0795: 37, 25
+E0795: 37, 36
+E0795: 38, 27
 
 # expected:
 // Training starts from the weights 0, 0, 0 and walks the eight samples each epoch, adding label * point to the
@@ -131,8 +122,8 @@ E0795: 50, 27
 // then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
 // (1, 1), (2, 1), (1, 2) and (0, 3) give -5, -2, -4 and -6 for the label -1. All eight are right: 8.
 // The products and sums of a Model's weights and a Sample's points are Ints the proofs do not bound, so each warns at
-// its first operand: the sum at line 24 @12 and its inner sum and first product both @13, the second product @36, and
-// the three updates of lines 48 to 50.
+// its first operand: the sum at line 12 @12 and its inner sum and first product both @13, the second product @36, and
+// the three updates of lines 36 to 38.
 //
 // A Sample is x1, x2 and label, three Ints, 24 bytes, and a Model w1, w2 and bias, 24 bytes.
 check clean

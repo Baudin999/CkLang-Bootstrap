@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_constant_is_public_and_read_through_its_module_runs";
+const deps: List<String> = [];
+
+# page: /Consts.ckh
+mod Consts
+
+// The consts the whole program shares, in a module that is a header alone.
+const cells: Int = 12;
+const steps: Int = 8;
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+    let mut filled: List<Int, Consts::cells> = [];
+    let mut n: Int = 0;
+    while<Consts::steps> n < 5 {
+        mut filled with filled ++ [n];
+        mut n with n + 1;
+    }
+    filled.pos() + Consts::cells
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A const a header declares is public: another module reads it as `Consts::cells`, as a list's capacity and in an
+// expression, and `Consts::steps` as a `while` bound. A module may be a header alone, since a const has no body. The
+// loop takes 5 passes of its 8 and fills 5 slots of 12, so main returns 5 + 12, 17. n stays 0 to 8, so `n + 1` fits;
+// `filled.pos()` is at most 12, so the sum fits, and nothing warns.
+check clean
+returns: 17

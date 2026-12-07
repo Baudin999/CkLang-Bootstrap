@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_record_pattern_through_the_wrong_type_names_the_type";
 const deps: List<String> = [];
 
-# page: /Todo.ck
+# page: /Todo.ckh
 mod Todo
 
 record Task { id: Int }

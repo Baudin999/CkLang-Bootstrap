@@ -7,9 +7,6 @@ const deps: List<String> = [];
 # page: /Game.ck
 mod Game
 
-// A game seats at most four players.
-const seats: Int = 4;
-
 // The health a live player loses for each other live player on its square.
 const hit_damage: Int = 25;
 
@@ -18,17 +15,8 @@ const hit_damage: Int = 25;
 const mix: Int = 31;
 const column_weight: Int = 7;
 
-record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
-
-// The slots of a list of players, which holds four.
+// The slots of a list of players, which holds seats of them.
 type Slots = List<Player, seats>
-
-newtype Players = Slots
-
-trait Simulation<T> {
-    fn tick(players: T) -> T
-    fn checksum(players: T) -> Int
-}
 
 fn step(player: Player) -> Player {
     let mut stepped: Player = player;
@@ -80,11 +68,14 @@ impl Simulation<Players> {
 # page: /Game.ckh
 mod Game
 
+// A game seats at most four players.
+const seats: Int = 4;
+
 // One player on the grid: where it stands, the step it takes on each tick and its health, 0 when it is out.
 record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
 
-// Up to four players.
-newtype Players = List<Player, 4>
+// The players of a game, up to seats of them.
+newtype Players = List<Player, seats>
 
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {
@@ -126,14 +117,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 29, 28
-E0795: 30, 28
-E0795: 51, 29
-E0795: 67, 26
-E0795: 67, 27
-E0795: 67, 28
-E0795: 67, 28
-E0795: 67, 57
+E0795: 17, 28
+E0795: 18, 28
+E0795: 39, 29
+E0795: 55, 26
+E0795: 55, 27
+E0795: 55, 28
+E0795: 55, 28
+E0795: 55, 57
 
 # expected:
 // Players 0 and 1 start at (0, 0) and (4, 0) stepping toward each other along row 0, and player 2 at (2, 2) steps up the
@@ -148,7 +139,7 @@ E0795: 67, 57
 //   player 3: 83079 * 31 + 100 + 28 + 4 = 2575581
 // Every sum and product on a player's field or an unbounded sum warns: a Player holds Ints, any i64, so `x + dx`,
 // `y + dy`, `health - damage` and each step of the checksum may pass the i64. The checksum's five operations all start
-// in line 67, the outer one at its opening parenthesis, @26, and each inner one at its own first operand. The damage
+// in line 55, the outer one at its opening parenthesis, @26, and each inner one at its own first operand. The damage
 // count, `damage + hit_damage`, adds the const `hit_damage`, 25, for each of the four players at most, and the loop
 // proves it fits.
 //

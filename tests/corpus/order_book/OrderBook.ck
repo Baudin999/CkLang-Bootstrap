@@ -1,22 +1,8 @@
 mod OrderBook
 
-// Each side of the book rests at most eight orders. An incoming order trades with one resting order a pass, so it
-// meets them all in eight passes, and a ninth finds none.
-const depth: Int = 8;
+// An incoming order trades with one resting order a pass, so it meets all depth of them in depth passes, and the pass
+// after finds none.
 const passes: Int = depth + 1;
-
-// Which way an incoming order trades: a buyer meets the asks and a seller the bids.
-data Side {
-  | Buy
-  | Sell
-}
-
-record Order { id: Int, price: Int, qty: Int }
-
-// The resting orders of one side.
-type Orders = List<Order, depth>
-
-record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A resting order and the slot it lies in.
 record Pick { slot: Int, order: Order }
@@ -88,10 +74,6 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
         }
     }
     Fill { resting: book, left: left, volume: volume }
-}
-
-trait Trading<T> {
-    fn submit(book: T, side: Side, order: Order) -> T
 }
 
 impl Trading<Book> {

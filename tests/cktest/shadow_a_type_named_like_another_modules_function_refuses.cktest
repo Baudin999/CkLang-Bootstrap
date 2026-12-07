@@ -11,6 +11,11 @@ fn Counter() -> Int = 1
 
 fn main() -> Int = Util::go()
 
+# page: /Util.ckh
+mod Util
+
+fn go() -> Int
+
 # page: /Util.ck
 mod Util
 

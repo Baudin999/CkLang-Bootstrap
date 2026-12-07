@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_constant_names_a_list_capacity_runs";
 const deps: List<String> = [];
 
-# page: /Grid.ck
+# page: /Grid.ckh
 mod Grid
 
 const side: Int = 2;

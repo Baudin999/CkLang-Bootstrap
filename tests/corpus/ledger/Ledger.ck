@@ -1,30 +1,7 @@
 mod Ledger
 
-// The ledger holds at most four accounts.
-const holders: Int = 4;
-
-record Account { id: Int, balance: Int }
-
-record Transfer { from: Int, to: Int, amount: Int }
-
-// The slots of a list of accounts, which holds four.
+// The slots of a list of accounts, which holds holders of them.
 type Slots = List<Account, holders>
-
-newtype Accounts = Slots
-
-// A transfer either moves its money, and the ledger is the accounts after, or is refused: it is Overdrawn, by how far
-// the paying account falls short, or Malformed, when an account is unknown, the two accounts are one or the amount is
-// not above 0.
-data Outcome {
-  | Moved { accounts: Accounts }
-  | Overdrawn { short: Int }
-  | Malformed
-}
-
-trait Banking<T> {
-    fn apply(accounts: T, transfer: Transfer) -> Outcome
-    fn total(accounts: T) -> Int
-}
 
 fn find(accounts: Accounts, id: Int) -> Option<Account> {
     let mut found: Option<Account> = None;

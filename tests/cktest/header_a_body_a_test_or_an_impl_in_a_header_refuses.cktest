@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_body_a_test_or_an_impl_in_a_header_refuses";
+const deps: List<String> = [];
+
+# page: /Counter.ckh
+mod Counter
+
+record Count { n: Int }
+
+trait Counting<T> {
+    fn next(count: T) -> T
+}
+
+fn start() -> Count = Count { n: 0 }
+
+test fn starts_at_zero() -> Unit
+
+impl Counting<Count> {
+    fn next(count: Count) -> Count = Count { n: count.n + 1 }
+}
+
+# page: /Counter.ck
+mod Counter
+
+fn start() -> Count = Count { n: 0 }
+
+test fn starts_at_zero() -> Unit = Assert::that(start().n == 0)
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Counter::start().n
+
+# refusals
+E0316: 9, 21
+E0316: 11, 1
+E0316: 13, 1
+
+# expected:
+// A header is its module's public surface: each function by its signature alone. A function with a body, a test and
+// an impl are refused there; they belong in a `.ck` file of the module.
+check the header declares `start` with a body
+check a header holds no test, and `starts_at_zero` is one
+check a header holds no impl

@@ -4,10 +4,15 @@ mod Project
 const name: String = "a_coercion_into_a_list_of_a_qualified_type_closes_its_arguments";
 const deps: List<String> = [];
 
-# page: /Todo.ck
+# page: /Todo.ckh
 mod Todo
 
 record Task { id: Int }
+
+fn make(id: Int) -> Task
+
+# page: /Todo.ck
+mod Todo
 
 fn make(id: Int) -> Task = Task { id: id }
 

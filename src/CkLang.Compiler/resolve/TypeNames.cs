@@ -8,15 +8,18 @@ namespace CkLang.Compiler.Resolve;
 /// Resolves a written type by its name and its arity, and each type it carries. Where a value's type stands, a name is
 /// a type parameter of a scope around it, or a record, a data type, a leaf, an alias or a newtype; a newtype and its
 /// alias of one name, as `String`, are told apart by whether type arguments are written. A type written through a
-/// module, `Todo::Task`, is the type that module declares, and no other. A trait is no such type. Where
-/// a trait stands, after `impl`, `composes` or `trait:`, a name is a trait. A guard's types may be either. A type argument
-/// written as a bare name that names no type may be a size that names a module constant, `cells` of its own module or
-/// `Life::cells` of another, read as a constant reads in an expression. Each place refuses a name that is none of these
-/// as the checker does there today.
+/// module, `Todo::Task`, is the type that module declares, and no other; another module writes it only when a header of
+/// that module declares it. A trait is no such type. Where a trait stands, after `impl`, `composes` or `trait:`, a name
+/// is a trait. A guard's types may be either. A type argument written as a bare name that names no type may be a size
+/// that names a module constant, `cells` of its own module or `Life::cells` of another, read as a constant reads in an
+/// expression. Each place refuses a name that is none of these as the checker does there today. It reads the types of
+/// one file, whose paths name the modules of its side.
 /// </summary>
-public sealed class TypeNames(ResolverState state, HirSide side)
+public sealed class TypeNames(ResolverState state, HirFile file)
 {
     private readonly ResolverState _state = state;
+
+    private readonly ModuleTable _modules = state.Declarations.Modules(file.Side);
 
     private const string SizeHelp =
         "A type argument is a type, a size such as `8`, or a constant of an integer type that names a size, as `cells` of `const cells: Int = 64;`.";
@@ -24,11 +27,11 @@ public sealed class TypeNames(ResolverState state, HirSide side)
     private const string UnknownHelp = "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.";
 
     /// <summary>A type where a value's type stands, as a parameter's, a field's or a `let`'s.</summary>
-    public void Value(HirType type, Scope scope) => Named(type, scope, named => Of(named, scope) ?? Unknown(named));
+    public void Value(HirType type, Scope scope) => Named(type, scope, named => Reached(named, scope) ?? Unknown(named));
 
     /// <summary>A type a guard names, `i32` or `Area` in `where T is i32 or Area`: a type or a trait.</summary>
     public void Guard(HirType type, Scope scope) => Named(type, scope, named =>
-        (Symbol?)BareTrait(named) ?? Of(named, scope) ?? _state.Refusals.Refuse(named.Span,
+        (Symbol?)BareTrait(named) ?? Reached(named, scope) ?? _state.Refusals.Refuse(named.Span,
             $"`{named.Name.Text}` is no trait and no type", "Guard with a trait the program or the stdlib declares, or with floor types.",
             ErrorCodes.UnknownType));
 
@@ -75,7 +78,33 @@ public sealed class TypeNames(ResolverState state, HirSide side)
     }
 
     /// <summary>The type <paramref name="name"/> that the module <paramref name="module"/> declares, written with type arguments when <paramref name="generic"/>, or null.</summary>
-    public Symbol? Of(string module, string name, bool generic) => Chosen(_state.Declarations.Modules(side).Types(module, name), generic);
+    public Symbol? Of(string module, string name, bool generic) => Chosen(_modules.Types(module, name), generic);
+
+    /// <summary>
+    /// The type <paramref name="named"/> names, as <see cref="Of(HirNamedType, Scope)"/> finds it, as this file reaches
+    /// it: a type written through another module's path is one a header of that module declares, else refused. Null
+    /// when it names no type.
+    /// </summary>
+    private Symbol? Reached(HirNamedType named, Scope scope)
+    {
+        if (Of(named, scope) is not { } type)
+        {
+            return null;
+        }
+
+        return Reach(named, type);
+    }
+
+    /// <summary><paramref name="item"/>, which <paramref name="named"/> names, as this file reaches it through the module the name is written through, if any.</summary>
+    private Symbol Reach(HirNamedType named, Symbol item)
+    {
+        if (named.Module is not { } module || _modules.Module(module.Text) is not { } declaring)
+        {
+            return item;
+        }
+
+        return _state.Reach(file, declaring, named.Span, named.Name, item);
+    }
 
     /// <summary>The type <paramref name="name"/> names where a value's type stands, written with type arguments when <paramref name="generic"/>, or null.</summary>
     public Symbol? Of(string name, bool generic, Scope scope)
@@ -118,7 +147,7 @@ public sealed class TypeNames(ResolverState state, HirSide side)
         }
 
         var constant = named.Module is { } module
-            ? _state.Declarations.Modules(side).Constant(module.Text, named.Name.Text)
+            ? _modules.Constant(module.Text, named.Name.Text)
             : scope.Value(named.Name.Text) as ConstSymbol;
         if (constant is null)
         {
@@ -128,7 +157,7 @@ public sealed class TypeNames(ResolverState state, HirSide side)
             return;
         }
 
-        _state.Write(named.Symbol, constant);
+        _state.Write(named.Symbol, Reach(named, constant));
     }
 
     /// <summary>Writes what <paramref name="resolve"/> answers for a named type, and resolves every type it carries where a value's type stands.</summary>

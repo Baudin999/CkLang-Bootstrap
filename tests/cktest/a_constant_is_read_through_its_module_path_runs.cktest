@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_constant_is_read_through_its_module_path_runs";
 const deps: List<String> = [];
 
-# page: /Physics.ck
+# page: /Physics.ckh
 mod Physics
 
 const mu: Int = 40;

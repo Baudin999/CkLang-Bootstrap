@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_generic_type_named_through_its_module_builds_and_tests_a_value";
 const deps: List<String> = [];
 
-# page: /Todo.ck
+# page: /Todo.ckh
 mod Todo
 
 record Box<T> { v: T }

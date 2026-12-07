@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_declaration_given_in_full_declared_again_refuses";
+const deps: List<String> = [];
+
+# page: /Shapes.ckh
+mod Shapes
+
+const sides: Int = 4;
+
+record Square { side: Int }
+
+fn perimeter(square: Square) -> Int
+
+# page: /Shapes.ck
+mod Shapes
+
+const sides: Int = 4;
+
+record Square { side: Int }
+
+fn perimeter(square: Square) -> Int = square.side * sides
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Shapes::perimeter(Square { side: 3 })
+
+# refusals
+E0312: 3, 7
+E0312: 5, 8
+
+# expected:
+// A const, a record and every declaration a header gives in full live in the header alone: the `.ck` file declaring
+// `sides` and `Square` again declares each name twice, which is refused at the second, as a name that means one thing.
+check `sides` would shadow the name it already means, declared at Shapes.ckh:3:7
+check `Square` would shadow the name it already means, declared at Shapes.ckh:5:8

@@ -18,7 +18,7 @@ public sealed class HirProgram
     /// <summary>The stdlib's units, in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
     public IReadOnlyList<HirFile> Stdlib { get; private set; } = [];
 
-    /// <summary>The project's files.</summary>
+    /// <summary>The project's files: its headers, then its `.ck` files.</summary>
     public IReadOnlyList<HirFile> Files { get; private set; } = [];
 
     /// <summary>The project's config file, or null when it has none.</summary>

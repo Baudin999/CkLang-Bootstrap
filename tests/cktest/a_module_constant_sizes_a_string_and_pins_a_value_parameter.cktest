@@ -4,7 +4,7 @@ mod Project
 const name: String = "a_module_constant_sizes_a_string_and_pins_a_value_parameter";
 const deps: List<String> = [];
 
-# page: /Names.ck
+# page: /Names.ckh
 mod Names
 
 const longest: Int = 5;

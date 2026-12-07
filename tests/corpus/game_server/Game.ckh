@@ -1,10 +1,13 @@
 mod Game
 
+// A game seats at most four players.
+const seats: Int = 4;
+
 // One player on the grid: where it stands, the step it takes on each tick and its health, 0 when it is out.
 record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
 
-// Up to four players.
-newtype Players = List<Player, 4>
+// The players of a game, up to seats of them.
+newtype Players = List<Player, seats>
 
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {

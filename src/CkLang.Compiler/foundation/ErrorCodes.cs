@@ -72,6 +72,30 @@ public static class ErrorCodes
     /// <summary>tests/cktest/shadow_a_let_or_a_parameter_over_a_module_const_refuses.cktest: a name that already means something in the program, a type, a function, a constant, a parameter or a local, declared again.</summary>
     public const string Shadows = "E0312";
 
+    /// <summary>
+    /// tests/cktest/header_a_function_kept_out_of_the_header_is_private.cktest: a path `Module::name` from another module
+    /// to a function, a constant or a type that no header of the module declares, so it is the module's own.
+    /// </summary>
+    public const string NotPublic = "E0313";
+
+    /// <summary>
+    /// tests/cktest/header_a_signature_no_body_answers_refuses.cktest: a function a header declares by its signature that
+    /// no `.ck` file of its module gives a body.
+    /// </summary>
+    public const string HeaderWithoutBody = "E0314";
+
+    /// <summary>
+    /// tests/cktest/header_a_signature_its_body_differs_from_refuses.cktest: a function whose body declares other
+    /// parameter or result types, another effect row or another recursion bound than the signature its header declares.
+    /// </summary>
+    public const string HeaderMismatch = "E0315";
+
+    /// <summary>
+    /// tests/cktest/header_a_body_a_test_or_an_impl_in_a_header_refuses.cktest: what a header cannot hold, being its
+    /// module's public surface alone: a function with a body, a test or an impl, which a `.ck` file of the module holds.
+    /// </summary>
+    public const string NotInHeader = "E0316";
+
     /// <summary>tests/cktest/data_bare_variant_beside_a_local_refuses.cktest: a bare name that names both a variant its slot expects and a name bound in scope.</summary>
     public const string AmbiguousName = "E0311";
 
