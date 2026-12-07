@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_claim_that_reads_no_parameter_warns_in_its_own_function";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The greatest Int.
+fn most() -> Int = 9223372036854775807
+
+// `p + 1` reads the parameter, so `step` requires it of its callers. `most() + 1` reads none: the call passes nothing,
+// so it is 2^63 - 1 + 1 at every call of `step`, and no call's values bound it.
+fn step(p: Int) -> Int {
+   let next: Int = p + 1;
+   let past: Int = most() + 1;
+   if past > next { past } else { next }
+}
+
+fn main() -> Int = step(1)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 10, 20
+
+# expected:
+// main passes 1, and 1 + 1 fits Int, so every call proves `p + 1` and its check goes. `most()` answers 2^63 - 1 over
+// what the call passes, nothing, so `most() + 1` is 2^63 at every call of `step`, past Int: it warns in `step`, at the
+// sum, and neither main's call of `step` nor the test's call of `main` warns of it. Its check stays and crashes the run.
+check clean
+check a_claim_that_reads_no_parameter_warns_in_its_own_function/Main.ck:10:20: warning[E0795]: `most() + 1` may overflow `i64`, and the program crashes at run time if it does
+flow step requires p + 1 fits i64
+flow step 9:20 p + 1 fits -9223372036854775808 to 9223372036854775807  proven at every call
+flow main 14:20 step(1) for step requires p + 1 fits i64  proven: the value is 2
+flow step 10:20 most() + 1 fits -9223372036854775808 to 9223372036854775807  checked at run time
+crashes: 101

@@ -158,7 +158,7 @@ public sealed class Requirements
         }
 
         var held = holds[at];
-        holds[at] = held with { Value = held.Value.Joined(passed.Value) };
+        holds[at] = held.Joined(passed);
     }
 
     /// <summary>
@@ -175,15 +175,16 @@ public sealed class Requirements
             return null;
         }
 
-        var passed = requirement.Value.Called(site.Passing);
-        if (!_takes[index] || passed is null || !passed.Reads())
+        var called = requirement.Value.Called(site.Passing);
+        var passed = Requirement.Of(caller, requirement.Claim, called);
+        if (!_takes[index] || passed is null)
         {
             _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Unmet));
             return null;
         }
 
         _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.PassedOn));
-        return new(caller, requirement.Claim, passed);
+        return passed;
     }
 
     /// <summary>

@@ -6,10 +6,10 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// The MIR pass that proves what the program's checks claim, between the MIR builder and the lowering to LIR. A check
 /// whose claim the facts before it prove on every path is removed, and its proof recorded; a claim its function cannot
-/// prove from its parameters alone is judged at each call, as <see cref="Requirements"/> says, and its check is removed
-/// when every call proves it; any other check stays and runs. It never claims more than it proves: when in doubt, the
-/// check stays. Every claim of arithmetic that stays is a warning, as <see cref="Warnings"/> says, and every narrowing
-/// that stays a refusal, as <see cref="Narrowings"/> says.
+/// prove whose value reads a parameter is judged at each call, as <see cref="Requirements"/> says, and its check is
+/// removed when every call proves it; any other check stays and runs. It never claims more than it proves: when in
+/// doubt, the check stays. Every claim of arithmetic that stays is a warning, as <see cref="Warnings"/> says, and every
+/// narrowing that stays a refusal, as <see cref="Narrowings"/> says.
 /// </summary>
 public static class Proving
 {

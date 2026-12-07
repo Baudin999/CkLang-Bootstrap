@@ -12,9 +12,10 @@ namespace CkLang.Compiler.Proofs;
 /// facts show is never taken becomes a jump along the other. Then the blocks no path from the entry reaches any more go,
 /// as <see cref="ReachedBlocks"/> says, and the proofs of their checks with them. The function is first held to
 /// <see cref="Addressing"/>, and every write and argument to the types of the locals it reaches, the rules every fact
-/// rests on. Each claim that is not proven and whose value the function computes from its parameters alone is a
-/// requirement its callers may prove, and each call is read with what is known of its arguments, for
-/// <see cref="Requirements"/> to judge. A call's result takes its callee's result term over what the call passes, so a
+/// rests on. Each claim that is not proven and whose value the function computes from its parameters alone, reading at
+/// least one, is a requirement its callers may prove, and each call is read with what is known of its arguments, for
+/// <see cref="Requirements"/> to judge. A claim whose value reads no parameter is no requirement: no argument bounds
+/// it, so it is judged where it is. A call's result takes its callee's result term over what the call passes, so a
 /// claim on it is a requirement too. A function that answers a Bool proves of its parameters what holds of them at
 /// every return that may answer each truth, its guard, an <see cref="Implication{T}"/> of its parameters, which its
 /// callers' facts carry; a function whose every return has a term gives its result one, a choice between them when
@@ -96,16 +97,17 @@ public static class FunctionProofs
 
     /// <summary>
     /// What <paramref name="function"/>'s callers may prove of <paramref name="open"/>, the claims its facts leave
-    /// open: the claim of each whose value has a term in <paramref name="terms"/>.
+    /// open: the claim of each whose value has a term in <paramref name="terms"/> that reads a parameter.
     /// </summary>
     private static List<Requirement> Required(MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms)
     {
         var required = new List<Requirement>();
         foreach (var claim in open)
         {
-            if (terms.Claimed(claim.Check, claim.Before, claim.At) is { } value)
+            var value = terms.Claimed(claim.Check, claim.Before, claim.At);
+            if (Requirement.Of(function.Name.Label, claim.Proof, value) is { } requirement)
             {
-                required.Add(new(function.Name.Label, claim.Proof, value));
+                required.Add(requirement);
             }
         }
 
