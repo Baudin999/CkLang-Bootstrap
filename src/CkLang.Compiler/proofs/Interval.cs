@@ -112,8 +112,9 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
     /// <summary>
     /// The exact answers <paramref name="operation"/> at <paramref name="at"/> gives over operands of these intervals,
     /// at every width, so a sum, difference, product, negation or signed quotient may answer past the format. A
-    /// comparison answers a Bool, false or true. A signed quotient lies among its operands' quotients. Any other
-    /// operation never leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there,
+    /// comparison answers a Bool, false or true. A quotient lies among its operands' quotients, and a remainder takes
+    /// its dividend's sign nearer 0 than its divisor, signed or unsigned alike. Any other operation never leaves its
+    /// format, so it answers inside <paramref name="at"/>, every operand of which lies there,
     /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
     /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached. A
     /// rounding's operand is a float, no integer: <see cref="FloatRange.Rounded"/> answers it.
@@ -137,14 +138,14 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
             FloorOperation.Subtract => operands[0].Minus(operands[1]),
             FloorOperation.Multiply => Product(operands[0], operands[1]),
             FloorOperation.Negate => operands[0].Negated,
-            FloorOperation.SignedDivide => Quotient(operands[0], operands[1]),
+            FloorOperation.SignedDivide or FloorOperation.UnsignedDivide => Quotient(operands[0], operands[1]),
+            FloorOperation.SignedRemainder or FloorOperation.UnsignedRemainder => Remainder(operands[0], operands[1]),
             FloorOperation.Equal or FloorOperation.NotEqual
                 or FloorOperation.SignedLess or FloorOperation.SignedLessOrEqual or FloorOperation.SignedGreater or FloorOperation.SignedGreaterOrEqual
                 or FloorOperation.UnsignedLess or FloorOperation.UnsignedLessOrEqual or FloorOperation.UnsignedGreater
                 or FloorOperation.UnsignedGreaterOrEqual => new(ConcreteBool.False, ConcreteBool.True),
             FloorOperation.And or FloorOperation.Or or FloorOperation.Xor or FloorOperation.BitNot or FloorOperation.ShiftLeft
-                or FloorOperation.SignedShiftRight or FloorOperation.SignedRemainder or FloorOperation.UnsignedShiftRight
-                or FloorOperation.UnsignedDivide or FloorOperation.UnsignedRemainder => Of(at),
+                or FloorOperation.SignedShiftRight or FloorOperation.UnsignedShiftRight => Of(at),
             _ => throw new InvalidOperationException($"compiler bug: no interval for the leaf {operation}"),
         };
     }
@@ -172,5 +173,30 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
         var quotients = signs.Where(sign => !sign.Empty)
             .SelectMany(sign => new[] { dividend.Lo / sign.Lo, dividend.Lo / sign.Hi, dividend.Hi / sign.Lo, dividend.Hi / sign.Hi }).ToList();
         return quotients.Count == 0 ? new(1, 0) : new(quotients.Min(), quotients.Max());
+    }
+
+    /// <summary>
+    /// The remainders of a dividend of <paramref name="dividend"/> by a divisor of <paramref name="divisor"/> but 0,
+    /// which the divisor's check keeps from the leaf. A quotient rounded toward 0 leaves a remainder of the dividend's
+    /// sign, nearer 0 than the divisor and no farther from 0 than the dividend; an unsigned dividend has no sign but
+    /// 0's. One dividend by one divisor leaves its one remainder. A divisor that is only 0 never reaches the leaf.
+    /// </summary>
+    private static Interval Remainder(Interval dividend, Interval divisor)
+    {
+        var divisors = divisor.WithoutZero;
+        if (divisors.Empty)
+        {
+            return new(1, 0);
+        }
+
+        if (dividend.Lo == dividend.Hi && divisors.Lo == divisors.Hi)
+        {
+            return Exactly(dividend.Lo % divisors.Lo);
+        }
+
+        var reach = Int128.Max(Int128.Abs(divisors.Lo), Int128.Abs(divisors.Hi)) - 1;
+        var lo = Int128.Max(Int128.Min(dividend.Lo, 0), -reach);
+        var hi = Int128.Min(Int128.Max(dividend.Hi, 0), reach);
+        return new(lo, hi);
     }
 }

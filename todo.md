@@ -15,6 +15,9 @@ not a plan: do not start it until the user has decided.
 
 - **1. LIR owns the memory layout**: `layout/` sits after `ir` and lays out each function's `IrFrame` over its slots
   once registers are allocated, and `ckc memory` reports the LIR of the one lowering the binary is emitted from.
+- **14. The proofs know a remainder of known operands**: a remainder takes its dividend's sign nearer 0 than its
+  divisor and an unsigned quotient lies among its operands' quotients, so `operator_division_runs` loses its three
+  false warnings.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -144,20 +147,6 @@ per file. One file, one commit, until none is left. `navarone` shows the signals
   on `more-ir` (line 54). Say what master holds now and that work lands on master.
 - [ ] `scripts/test.sh` green before committing.
 
-## 14. The proofs know a remainder of known operands
-
-`tests/cktest/operator_division_runs.cktest` pins three warnings under `# warnings`: `E0795: 11, 22`, `E0795: 11, 44`
-and `E0795: 13, 4`. The program divides and takes the remainder of known operands, so the language rules give each a
-known result and the warnings are false. The proofs lose them in `proofs/Interval.cs` lines 140 to 147:
-`SignedRemainder` and `UnsignedRemainder` (and the unsigned divide beside them) answer `Of(at)`, the whole range of the
-type.
-
-- [ ] Give `SignedRemainder` and `UnsignedRemainder` an interval of known operands in `proofs/Interval.cs`, the signed
-  one with the sign of the dividend. Derive the expected results from the rules, not from a run.
-- [ ] Remove each warning that no longer holds from `tests/cktest/operator_division_runs.cktest`. All three likely go.
-  A warning that stays needs its reason written next to it.
-- [ ] `scripts/test.sh` green before committing.
-
 ## 15. The strings corpus entry
 
 After the foundation above. A program in `tests/corpus/strings` that takes a string, splits it on space and prints each
@@ -206,6 +195,4 @@ Not phases. Committed and not landed.
 - `worktree-agent-ac3dd9b78ac1d3419` at `7c9c054c`, call statements and `clear` as a value, with the in-place MIR pass.
   An index in a region write matches only when both sides spell the same integer literal, which is a shortcut. The
   occupancy check is not proven away. `Type::fn()` on a type is open.
-- `worktree-agent-acb38d867d28aa5cd` at `4ac07fa3`, requirements made in one place. Its new test pins a false warning
-  until phase 14 lands, and it rebases after the proofs-across-calls branch.
 - `machine-guard` and `nested-patterns`: one commit each, not on master. The user judges them.

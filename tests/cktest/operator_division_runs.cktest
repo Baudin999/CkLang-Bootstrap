@@ -24,12 +24,13 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 11, 22
-E0795: 11, 44
-E0795: 13, 4
-
 # expected:
-// 31 + 32
+// The proofs know each quotient and remainder of known operands, so nothing warns: -7 / 2 is -3 and 0 - -3 is 3,
+// times 10 is 30; -7 % 2 is -1 and 0 - -1 is 1, so signed is 31. 200 / 7 is 28 and 200 % 7 is 4, so unsigned is 32,
+// and main answers 31 + 32.
 check clean
+flow main 11:44 0 - (n % 2) fits -9223372036854775808 to 9223372036854775807  proven: the value is 1
+flow main 11:22 (0 - (n / 2)) * 10 + (0 - (n % 2)) fits -9223372036854775808 to 9223372036854775807  proven: the value is 31
+flow main 12:24 (x / y)::<Int> + (x % y)::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value is 32
+flow main 13:4 signed + unsigned fits -9223372036854775808 to 9223372036854775807  proven: the value is 63
 returns: 63

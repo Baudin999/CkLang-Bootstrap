@@ -4,16 +4,15 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// What is known of every word local at one point of a function. A local not named here holds what its type holds.
-/// Only an assignment and a call's destination write a word local: a statement that writes bytes writes a place, and a
+/// What is known of every word local at one point of a function. A local not named here holds what its type holds. Only
+/// an assignment and a call's destination write a word local: a statement that writes bytes writes a place, and a
 /// callee runs in a frame of its own, so a write kills only the facts of the local it writes. It reads what is known of
 /// an operand: a local's facts, a constant itself, or what a place holds. A scalar field of a record a local holds in
 /// its own bytes holds what the function last put there, as <see cref="FieldAt"/> names it, until a write of its bytes;
 /// any other place holds what its type holds, as <see cref="FieldMemory"/> keeps them. A Bool local may also say
 /// something of other locals on each of its values, which holds once a test or a check leaves it one value, as
-/// <see cref="Implications"/> keeps it. Against the head of each
-/// loop the point lies in, it also knows the <see cref="Drift"/> of each local the pass wrote so far: a local not named
-/// there holds its own value at the head.
+/// <see cref="Implications"/> keeps it. Against the head of each loop the point lies in, it also knows the
+/// <see cref="Drift"/> of each local the pass wrote so far: a local not named there holds its own value at the head.
 /// </summary>
 public sealed class Facts : IMirOperandVisitor<Known>
 {
@@ -108,12 +107,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// <summary>
     /// <paramref name="local"/> written with <paramref name="value"/>, or by a call when it is null: what was known of
     /// it dies, and <paramref name="known"/> holds. Against each loop's head it holds what the value holds there, and
-    /// nothing known after a call. A Bool local written with a comparison, or with another Bool local, carries what each
-    /// of its values says of the locals the value reads, as <see cref="Implications.Implied"/> finds it, and what any
-    /// other local said of it dies. Every fact of a local its type bounds rests on the local never holding what its type forbids, so
-    /// a write the facts do not keep inside its type is a compiler bug: tomir checks such a value in a temporary of the
-    /// type that holds it before it writes it. A value known by no value at all is never written: a check before it
-    /// always raises, or the leaf does.
+    /// nothing known after a call. A Bool local written with a comparison, or with another Bool local, carries what
+    /// each of its values says of the locals the value reads, as <see cref="Implications.Implied"/> finds it, and what
+    /// any other local said of it dies. Every fact of a local its type bounds rests on the local never holding what its
+    /// type forbids, so a write the facts do not keep inside its type is a compiler bug: tomir checks such a value in a
+    /// temporary of the type that holds it before it writes it. A value known by no value at all is never written: a
+    /// check before it always raises, or the leaf does.
     /// </summary>
     public void Write(MirLocal local, Known known, MirRvalue? value)
     {

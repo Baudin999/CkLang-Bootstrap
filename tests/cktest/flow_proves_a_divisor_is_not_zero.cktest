@@ -28,13 +28,11 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 16, 26
-E0795: 17, 4
-
 # expected:
 // Each call's result is its callee's own value over what main passes: signed(-84, -4) is 21 or 0, one of its
-// branches, and untested(-6, 3) is -2, so their sum lies from -2 to 19 and does not warn.
+// branches, and untested(-6, 3) is -2, so their sum lies from -2 to 19 and does not warn. unsigned(250, 9) is
+// 250 % 9, 7, or 250, one of its branches, and constant(51) is 51 % 7, 2, so their sum lies from 9 to 252, and the
+// sum of both from 7 to 271: neither warns.
 // main's one call of `untested` passes 3, which is not 0, so the divisor's check leaves `untested` too, and so does
 // the quotient's, since -6 / 3 fits.
 // -84 / -4 is 21 and -6 / 3 is -2, 250 % 9 is 7 and 51 % 7 is 2: 19 + 9 is 28.
@@ -46,4 +44,6 @@ flow untested 12:42 d is not 0  proven at every call
 flow untested requires d is not 0
 flow main 15:43 untested(-6, 3) for untested requires d is not 0  proven: the value is 3
 flow main 15:43 untested(-6, 3) for untested requires n / d fits i64  proven: the value is -2
+flow main 16:26 unsigned(250::<u8>, 9::<u8>)::<Int> + constant(51) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 9 to 252
+flow main 17:4 quotients + remainders fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 7 to 271
 returns: 28

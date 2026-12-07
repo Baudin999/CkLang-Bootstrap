@@ -15,11 +15,12 @@ public static class Proving
 {
     /// <summary>
     /// Every function proven, each after the functions it calls, the call graph's components callees' first as
-    /// <see cref="Cycles"/> gives them, so its facts carry what each callee that answers a Bool proves of its parameters
-    /// on each answer, and its terms each callee's result term; a callee on a call cycle with it that is not proven yet
-    /// carries neither. Each function is marked in <paramref name="sink"/> as the one worked on while it is proven. Then
-    /// each is held to the rule the facts after a call rest on: the destination's type holds every word its callee may
-    /// return. One it does not hold is a compiler bug. Then what each requires of its callers is judged at every call. Each claim of arithmetic that stays is warned of in <paramref name="sink"/>, and each narrowing
+    /// <see cref="Cycles"/> gives them, so its facts carry what each callee that answers a Bool proves of its
+    /// parameters on each answer, and its terms each callee's result term; a callee on a call cycle with it that is not
+    /// proven yet carries neither. Each function is marked in <paramref name="sink"/> as the one worked on while it is
+    /// proven. Then each is held to the rule the facts after a call rest on: the destination's type holds every word
+    /// its callee may return. One it does not hold is a compiler bug. Then what each requires of its callers is judged
+    /// at every call. Each claim of arithmetic that stays is warned of in <paramref name="sink"/>, and each narrowing
     /// that stays refused there, which stops the pipeline.
     /// </summary>
     public static Proven Run(MirProgram program, ErrorSink sink)
