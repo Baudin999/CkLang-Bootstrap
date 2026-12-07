@@ -54,7 +54,9 @@ E0795: 22, 17
 
 # expected:
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
-// several: each hit answers its bit or 0, so the sums lie from 0 to 15, so nothing warns in `compare`.
+// several: each hit answers its bit or 0, so the sums of hits lie from 0 to 15 and warn no more. Only the two
+// `a + (1)::<u32>` still warn: `a` starts at the parameter start and the loop moves it, so no term over start holds
+// it and only its type bounds it.
 // values 1 + 4, then branches 16 + 32 + 64 + 128 + 1 + 2 + 4 + 8
 check clean
 flow compare 19:18 a + (1)::<u32> fits 0 to 4294967295  checked at run time

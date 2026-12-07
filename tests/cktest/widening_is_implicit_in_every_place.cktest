@@ -54,7 +54,8 @@ E0795: 35, 51
 
 # expected:
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
-// several: result(a), signed(w), take(a) and pick answer the widened values they are passed, 2, 3, 2 and 2, so the sums
-// of calls fit and warn no more; the sums with apply's result, the lambda's n over a, still do.
+// several: result(a), signed(w), take(a) and pick answer the widened values they are passed, 2, 3, 2 and 2, and
+// apply(n => n, a) answers the lambda's n over a, 2, so the sums of calls fit and warn no more. The sums with the match
+// on xs[0], an element of a list the proofs do not follow, still do.
 check clean
 returns: 19

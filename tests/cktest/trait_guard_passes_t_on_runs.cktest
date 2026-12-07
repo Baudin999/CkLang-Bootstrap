@@ -36,9 +36,8 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
-// that passes its own parameter on requires it of its callers in turn: main's literal shapes prove each product, and
-// the sum of both, 82. Nothing warns.
-// A guarded U passes on to a guard of the same traits and to a narrower one.
+// Each `area` reads the fields of the shape it is passed, so it requires its products of its callers, and each function
+// that passes its own parameter on requires them of its callers in turn: main's literal shapes prove each product, and
+// the sum of both, 82. Nothing warns. A guarded U passes on to a guard of the same traits and to a narrower one.
 check clean
 returns: 82

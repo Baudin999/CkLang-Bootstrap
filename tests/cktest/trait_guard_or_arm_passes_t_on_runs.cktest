@@ -39,20 +39,19 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
-// that passes its own parameter on requires it of its callers in turn: main's literal shapes prove each product, and
-// the sum of the descriptions, 25. Nothing warns.
-// In `| Area =>` T has Area, so `t` passes on to a fn guarded by Area alone. Each instance of `describe` keeps the one
-// arm its type takes: at Rect and at Circle it passes t's address on to `total`, which takes an instance at each, and
-// at Line, `describe<Line>`, it calls `Sides<Line>::sides`. No instance reaches `total` at Line, which has no impl of
-// Area, so the program checks clean. Each `describe` and `total` holds t's address, and its temporaries are the address
-// it passes and the word it answers. `Area<Circle>::area` holds `3 * c.r` and the product. Every word but main's lives
-// in a register, so those frames take no bytes, and main's frame holds the temporaries past the six registers. The
-// deepest call chain is the test, main, `describe` at Circle, `total` at Circle and Circle's `area`. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. `runs`
-// 0 + 8 + 8, main 48 + 8 + 6 * 8, each of the others its 0 + 8 + 3 * 8: 8 + 16 + 104 + 32 + 32 + 32 + 23 is 247.
-// 12 + 12 + 1 = 25.
+// Each `area` reads the fields of the shape it is passed, so it requires its products of its callers, and each function
+// that passes its own parameter on requires them of its callers in turn: main's literal shapes prove each product, and
+// the sum of the descriptions, 25. Nothing warns. In `| Area =>` T has Area, so `t` passes on to a fn guarded by Area
+// alone. Each instance of `describe` keeps the one arm its type takes: at Rect and at Circle it passes t's address on
+// to `total`, which takes an instance at each, and at Line, `describe<Line>`, it calls `Sides<Line>::sides`. No
+// instance reaches `total` at Line, which has no impl of Area, so the program checks clean. Each `describe` and `total`
+// holds t's address, and its temporaries are the address it passes and the word it answers. `Area<Circle>::area` holds
+// `3 * c.r` and the product. Every word but main's lives in a register, so those frames take no bytes, and main's frame
+// holds the temporaries past the six registers. The deepest call chain is the test, main, `describe` at Circle, `total`
+// at Circle and Circle's `area`. On the stack a function takes its frame, the 8-byte return address its call pushes and
+// 8 bytes for each register it saves, one per word slot up to the six it has; the entry's call takes 8 bytes before
+// them, and a raise at most 23 past them. `runs` 0 + 8 + 8, main 48 + 8 + 6 * 8, each of the others its 0 + 8 + 3 * 8:
+// 8 + 16 + 104 + 32 + 32 + 32 + 23 is 247. 12 + 12 + 1 = 25.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 247 - 23 is 224.

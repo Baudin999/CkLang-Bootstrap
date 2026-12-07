@@ -32,8 +32,10 @@ E0795: 7, 46
 E0795: 15, 15
 
 # expected:
-// widen's result is small over what the lambda passes, 2, so the lambda's `(n + k) + widen(small)` is a value over its
-// parameter n: the lambda requires it of its callers, and apply's call f(a), which passes any Int, warns of it, @46 of
-// line 7, beside the sum it warned of before. The lambda's outer sum with the match still warns.
+// The lambda's `n + k` and `(n + k) + widen(small)` read its parameter n, and widen's result is its own value over what
+// the lambda passes, small, 2: the lambda requires both sums of its callers, and apply passes them on to its own.
+// twice's inner call passes a, and main's call passes 1, so it proves them, 4 and 6. twice's outer call passes what the
+// inner one answers, the lambda's whole value, whose match on xs[1] the proofs do not bound, so both claims warn at
+// that call, @46 of line 7. The lambda's outer sum with that match warns where it is, @15 of line 15.
 check clean
 returns: 51

@@ -22,8 +22,8 @@ E0795: 3, 136
 # expected:
 // The lambda's f(x) + 1 is f's own value over x, main's x + 10 or the lambda of the level before it, plus 1: a value
 // over the lambda's parameter, so the lambda requires it of its callers. The one call that runs it, f(0) or g(0) at the
-// last level, passes 0, so each level's sum lies at most a few past 10 and fits: it warns no more. `n - 1` and the `+
-// 0` sum still warn.
+// last level, passes 0, so each level's sum lies at most a few past 10 and fits: it warns no more. Both `n - 1` still
+// warn, and the `+ 0` sum, which adds 0 to what the call answers, does not.
 // Each level either wraps f in a new lambda, at an even n, which runs another instance of wrap one level deeper, or
 // passes f on as it is and waits on the answer, at an odd n, which stacks another frame of the instance it runs in.
 // The instances are `wrap<main.lambda1>` at depth 1 to `wrap<...>#4` at depth 4, and rec<4> bounds the levels of all

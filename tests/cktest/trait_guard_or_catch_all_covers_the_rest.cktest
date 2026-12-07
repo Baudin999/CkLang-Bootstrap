@@ -35,12 +35,11 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
-// that passes its own parameter on requires it of its callers in turn: main's literal Circle proves 3 * c.r and its
-// product, 12, and the sum is 19. Nothing warns.
-// `_` covers every type the arms before it leave: here a type with Sides
-// alone. Only the instance at Circle calls `area`, its impl's method at
-// Circle, so the deepest call chain runs through it. (3 * 2) * 2 + 7 = 19.
+// Each `area` reads the fields of the shape it is passed, so it requires its products of its callers, and each function
+// that passes its own parameter on requires them of its callers in turn: main's literal Circle proves 3 * c.r and its
+// product, 12, and the sum is 19. Nothing warns. `_` covers every type the arms before it leave: here a type with Sides
+// alone. Only the instance at Circle calls `area`, its impl's method at Circle, so the deepest call chain runs through
+// it. (3 * 2) * 2 + 7 = 19.
 check clean
 // On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
 // saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before them,

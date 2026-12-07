@@ -29,8 +29,8 @@ mod Echo provides World
 fn letter() -> Char = 'a'
 
 # refusals
-E0840: 11, 21
-E0840: 11, 51
+E0840: 9, 34
+E0840: 9, 71
 
 # expected:
 // A Char narrows into a smaller integer as any integer does, and is refused where the proofs cannot show it fits:

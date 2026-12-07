@@ -25,11 +25,10 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
-// that passes its own parameter on requires it of its callers in turn: main's literal Rect proves the product, 12, and
-// the sum lies from 0 to 12. Nothing warns.
-// `t is Area && n > 0` proves T has Area in its then, so the then runs only in
-// the instance where T is Rect. At T = Int it is dead and lowers to nothing,
-// though the condition is no lone `is` test. 12 + 0 = 12.
+// Each `area` reads the fields of the shape it is passed, so it requires its products of its callers, and each function
+// that passes its own parameter on requires them of its callers in turn: main's literal Rect proves the product, 12,
+// and the sum lies from 0 to 12. Nothing warns. `t is Area && n > 0` proves T has Area in its then, so the then runs
+// only in the instance where T is Rect. At T = Int it is dead and lowers to nothing, though the condition is no lone
+// `is` test. 12 + 0 = 12.
 check clean
 returns: 12

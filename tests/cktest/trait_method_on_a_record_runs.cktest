@@ -27,12 +27,11 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers, and each function
-// that passes its own parameter on requires it of its callers in turn: main's call p.area() passes the Rect its literal
-// puts, 6 and 7, and proves it, 42. Nothing warns.
-// `p.area()` is a method on a record: the impl is found from the type of `p`, `Area<Rect>`, and the call passes p's
-// address, so `area` reads each field where it lies, its one temporary the product. The address and the product live
-// in registers, so its frame takes no bytes. 6 * 7 = 42.
+// Each `area` reads the fields of the shape it is passed, so it requires its products of its callers, and each function
+// that passes its own parameter on requires them of its callers in turn: main's call p.area() passes the Rect its
+// literal puts, 6 and 7, and proves it, 42. Nothing warns. `p.area()` is a method on a record: the impl is found from
+// the type of `p`, `Area<Rect>`, and the call passes p's address, so `area` reads each field where it lies, its one
+// temporary the product. The address and the product live in registers, so its frame takes no bytes. 6 * 7 = 42.
 check clean
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
 returns: 42

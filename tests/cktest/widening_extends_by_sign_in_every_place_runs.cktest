@@ -9,7 +9,7 @@ mod Main
 
 // A widening extends by the sign of the type it widens from: i8 -1 reads -1 as an i16 and as an Int, and u8 200 reads
 // 200 as an i16. A zero extension of -1 reads 255 and a sign extension of 200 reads -56, so each place below scores
-// its point only when its widening extends right. The values come from a loop the checker does not fold.
+// its point only when its widening extends right.
 record Wide { a: i16, b: Int, c: i16 }
 
 // Each scoring function scores the value it is passed, from several sites; at `arguments` each argument widens into
@@ -29,13 +29,12 @@ fn two16(x: i16) -> Int {
    if y == 200 { 1 } else { 0 }
 }
 
-fn main() -> Int {
-   let mut z: Int = 0;
-   while<1> z < 1 {
-      mut z with z + 1;
-   }
-   let m: i8 = (0 - z)::<i8>;
-   let u: u8 = (z * 200)::<u8>;
+// The world answers each `World::` operation, and no proof assumes what it answers: the values are known at run time
+// alone.
+fn main() effect World -> Int {
+   let z: Int = World::hide(1);
+   let m: i8 = World::hideI8(-1);
+   let u: u8 = World::hideU8(200);
    let l16: i16 = m;
    let l64: Int = m;
    let lu: i16 = u;
@@ -83,10 +82,29 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+  fn hideI8(v: i8) -> i8
+  fn hideU8(v: u8) -> u8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+fn hideI8(v: i8) -> i8 = v
+
+fn hideU8(v: u8) -> u8 = v
+
 # expected:
 // A call's result is its callee's own value over what the call passes, one of its branches where it answers from
 // several: each of neg16, neg64 and two16 answers 1 or 0, so every sum of them lies from 0 to their count and nothing
-// warns. The values stay unknown to the checker, which folds no loop, so each widening still runs on the machine.
+// warns. The values come from the world, so each widening runs on the machine.
 // Seven places, three widenings each but the index's one: 19.
 check clean
 returns: 19
