@@ -30,8 +30,16 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         if (path.Segments is [{ Arguments: null } owner, { Arguments: null } member] && ModuleOf(owner) is { } module)
         {
             Write(owner, module, scope);
-            Write(member, (Symbol?)_modules.Constant(module.Name, member.Name.Text) ?? state.Refusals.Refuse(member.Span, member.Name,
-                $"the module `{module.Name}` declares no constant `{member.Name.Text}`", "Read a constant the module declares.", ErrorCodes.NoConstant), scope);
+            var constant = _modules.Constant(module.Name, member.Name.Text);
+            if (constant is null)
+            {
+                var refused = state.Refusals.Refuse(member.Span, member.Name,
+                    $"the module `{module.Name}` declares no constant `{member.Name.Text}`", "Read a constant the module declares.", ErrorCodes.NoConstant);
+                Write(member, refused, scope);
+                return;
+            }
+
+            Write(member, constant, scope);
             return;
         }
 

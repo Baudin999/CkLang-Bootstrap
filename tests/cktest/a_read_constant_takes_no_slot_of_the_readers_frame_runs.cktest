@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_read_constant_takes_no_slot_of_the_readers_frame_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const four: Int = 4;
+
+fn main() -> Int {
+   let total: Int = four * 10;
+   total + four
+}
+
+# expected:
+// A constant is read where it is named: it is no local of the reader, so the frame holds the `let` alone, in a register.
+// 4 * 10 is 40, and 40 + 4 is 44.
+check clean
+returns: 44
+memory fn main   size 0  align 1   main_total Int in register

@@ -282,9 +282,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     public Translated VisitName(HirName name)
     {
-        if (name.Symbol.Value is ConstSymbol constant)
+        if (_state.Constant(name) is { } constant)
         {
-            return constant.Const.Value.Accept(this);
+            return constant.Value.Accept(this);
         }
 
         var type = _state.TypeOf(name);
@@ -374,7 +374,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
     /// <summary>`Module::name` is the value of the constant it names; any other path is stored.</summary>
-    public Translated VisitPath(HirPath path) => Named.Constant(path) is { } constant ? constant.Value.Accept(this) : throw Stored(path);
+    public Translated VisitPath(HirPath path)
+    {
+        if (_state.Constant(path) is not { } constant)
+        {
+            throw Stored(path);
+        }
+
+        return constant.Value.Accept(this);
+    }
 
     /// <summary>
     /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and

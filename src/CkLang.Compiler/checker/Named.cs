@@ -43,12 +43,49 @@ public static class Named
     /// </summary>
     public static Symbol? Fixed(Symbol? symbol) => symbol is ParameterSymbol or BindingSymbol || Let(symbol) is { Mut: null } ? symbol : null;
 
-    /// <summary>The value a `let` without `mut` holds at every read of a name of <paramref name="symbol"/>, or null.</summary>
-    public static HirExpression? Held(Symbol? symbol) =>
-        Let(symbol) is { Mut: null } let ? let.Binding.Value : (symbol as ConstSymbol)?.Const.Value;
+    /// <summary>
+    /// The constant <paramref name="expression"/> reads: a name, `four`, or a path,
+    /// `Physics::mu`, that the resolver bound to a constant; null for any other expression.
+    /// </summary>
+    public static HirConst? Constant(HirExpression expression)
+    {
+        if (expression is HirName name)
+        {
+            var bound = name.Symbol.Value;
+            if (bound is OpenVariantSymbol open)
+            {
+                bound = open.Scoped;
+            }
 
-    /// <summary>The constant <paramref name="path"/>, `Module::name`, reads, or null for any other path.</summary>
-    public static HirConst? Constant(HirPath path) => (path.Segments[^1].Symbol.Value as ConstSymbol)?.Const;
+            return (bound as ConstSymbol)?.Const;
+        }
+
+        if (expression is HirPath path)
+        {
+            return (path.Segments[^1].Symbol.Value as ConstSymbol)?.Const;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The value <paramref name="expression"/>, read in <paramref name="phase"/>, holds at every read: that of a `let`
+    /// without `mut` it names, or of the constant it reads; else null.
+    /// </summary>
+    public static HirExpression? Held(HirExpression expression, HirPhase phase)
+    {
+        if (Constant(expression) is { } constant)
+        {
+            return constant.Value;
+        }
+
+        if (Let(Of(expression, phase)) is { Mut: null } let)
+        {
+            return let.Binding.Value;
+        }
+
+        return null;
+    }
 
     /// <summary>The node that declares the local <paramref name="symbol"/> refers to, which holds its type, or null for any other symbol.</summary>
     public static HirNode? Local(Symbol? symbol) =>

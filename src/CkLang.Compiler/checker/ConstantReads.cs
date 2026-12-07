@@ -1,91 +1,94 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Hir.Symbols;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// What a constant's value reads of other constants. A value is known at compile time, so a constant cannot read
-/// itself, directly or through the constants its value reads: such a constant has no value. A constant is checked after
-/// the constants it reads, so the type of each read is settled when it is read.
+/// What the values of the constants read of one another. A value is known at compile time, so a constant cannot read
+/// itself, directly or through the constants its value reads: such a constant has no value. One walk of the reads, by
+/// strongly connected components, orders the constants, each after the ones its value reads, so the type of each read
+/// is settled when it is read, and finds each constant that lies on a cycle.
 /// </summary>
-public static class ConstantReads
+public sealed class ConstantReads
 {
-    /// <summary>Refuses <paramref name="constant"/> at the first read of its value that leads back to it.</summary>
-    public static void Require(HirConst constant, HirPhase phase, ErrorSink sink)
+    private readonly Dictionary<HirConst, int> _index = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirConst, int> _low = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirConst, int> _component = new(ReferenceEqualityComparer.Instance);
+    private readonly Stack<HirConst> _open = new();
+    private readonly List<HirConst> _ordered = [];
+    private int _components;
+
+    /// <summary>Walks the reads of <paramref name="constants"/>, and of every constant their values read.</summary>
+    public ConstantReads(IEnumerable<HirConst> constants)
     {
-        foreach (var (node, first) in Of(constant, phase))
+        foreach (var constant in constants)
         {
-            if (first == constant || Reaches(first, constant, phase))
+            if (!_index.ContainsKey(constant))
             {
-                throw Refuse.At(sink, node.Span, $"the constant `{constant.Name.Text}` reads itself, so it has no value",
-                    "Give the constant a value that does not depend on itself.", ErrorCodes.ConstantCycle);
+                Visit(constant);
             }
         }
     }
 
-    /// <summary><paramref name="constants"/>, each after the constants its value reads; a cycle keeps its order of declaration.</summary>
-    public static IEnumerable<HirConst> Ordered(IEnumerable<HirConst> constants, HirPhase phase)
-    {
-        var done = new HashSet<HirConst>(ReferenceEqualityComparer.Instance);
-        var ordered = new List<HirConst>();
-        foreach (var constant in constants)
-        {
-            Visit(constant, phase, done, ordered);
-        }
+    /// <summary>Every constant walked, each after the constants its value reads; those on one cycle stay together.</summary>
+    public IReadOnlyList<HirConst> Ordered => _ordered;
 
-        return ordered;
+    /// <summary>Refuses <paramref name="constant"/> at the first read in its value of a constant on its cycle, itself included.</summary>
+    public void Require(HirConst constant, ErrorSink sink)
+    {
+        foreach (var (node, read) in Reads(constant))
+        {
+            if (_component[read] != _component[constant])
+            {
+                continue;
+            }
+
+            throw Refuse.At(sink, node.Span, $"the constant `{constant.Name.Text}` reads itself, so it has no value",
+                "Give the constant a value that does not depend on itself.", ErrorCodes.ConstantCycle);
+        }
     }
 
-    private static void Visit(HirConst constant, HirPhase phase, HashSet<HirConst> done, List<HirConst> ordered)
+    private void Visit(HirConst constant)
     {
-        if (!done.Add(constant))
+        var index = _index.Count;
+        _index[constant] = index;
+        _low[constant] = index;
+        _open.Push(constant);
+        foreach (var (_, read) in Reads(constant))
+        {
+            if (!_index.ContainsKey(read))
+            {
+                Visit(read);
+                _low[constant] = Math.Min(_low[constant], _low[read]);
+            }
+            else if (!_component.ContainsKey(read))
+            {
+                _low[constant] = Math.Min(_low[constant], _index[read]);
+            }
+        }
+
+        if (_low[constant] != index)
         {
             return;
         }
 
-        foreach (var (_, read) in Of(constant, phase))
+        HirConst member;
+        do
         {
-            Visit(read, phase, done, ordered);
+            member = _open.Pop();
+            _component[member] = _components;
+            _ordered.Add(member);
         }
-
-        ordered.Add(constant);
-    }
-
-    /// <summary>Whether the value of <paramref name="from"/> reads <paramref name="target"/>, directly or through the constants it reads.</summary>
-    private static bool Reaches(HirConst from, HirConst target, HirPhase phase)
-    {
-        var seen = new HashSet<HirConst>(ReferenceEqualityComparer.Instance) { from };
-        var pending = new Stack<HirConst>([from]);
-        while (pending.TryPop(out var current))
-        {
-            foreach (var (_, read) in Of(current, phase))
-            {
-                if (read == target)
-                {
-                    return true;
-                }
-
-                if (seen.Add(read))
-                {
-                    pending.Push(read);
-                }
-            }
-        }
-
-        return false;
+        while (member != constant);
+        _components++;
     }
 
     /// <summary>Each constant the value of <paramref name="constant"/> reads, with the node that reads it.</summary>
-    private static IEnumerable<(HirNode Node, HirConst Read)> Of(HirConst constant, HirPhase phase)
+    private static IEnumerable<(HirNode Node, HirConst Read)> Reads(HirConst constant)
     {
         foreach (var node in constant.Value.Nodes)
         {
-            if (node is HirName name && Named.Of(name, phase) is ConstSymbol named)
-            {
-                yield return (node, named.Const);
-            }
-            else if (node is HirPath path && Named.Constant(path) is { } read)
+            if (node is HirExpression expression && Named.Constant(expression) is { } read)
             {
                 yield return (node, read);
             }

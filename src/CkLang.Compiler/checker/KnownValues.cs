@@ -134,8 +134,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             list.Known is { } capacity ? $"An index of {list} lies from 0 to {capacity - 1}." : $"An index of {list} lies from 0 to {list.Capacity} - 1.",
             ErrorCodes.IndexOutsideBound);
 
-    /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
-    public Int128? VisitName(HirName name) => Named.Held(Named.Of(name, phase))?.Accept(this);
+    /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's; a constant's, its value.</summary>
+    public Int128? VisitName(HirName name) => Named.Held(name, phase)?.Accept(this);
 
     public Int128? VisitInteger(HirInteger literal) => literal.Value.Read(phase);
 
@@ -236,7 +236,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>A coercion keeps the integer it converts; a coercion into a float makes no integer, so its value is not known.</summary>
     public Int128? VisitCoercion(HirCoercion coercion) => coercion.Type.Read(phase) is FloatType ? null : coercion.Value.Accept(this);
 
-    public Int128? VisitPath(HirPath path) => Named.Constant(path)?.Value.Accept(this);
+    public Int128? VisitPath(HirPath path) => Named.Held(path, phase)?.Accept(this);
 
     /// <summary>
     /// `xs.len()` is the slots of xs, known whenever its type is a list whose capacity is known and reading xs does no
@@ -539,7 +539,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return SideValue(coercion.Value);
         }
 
-        if (Named.Held(Named.Of(subject, phase)) is { } held)
+        if (Named.Held(subject, phase) is { } held)
         {
             return SideValue(held);
         }
@@ -563,7 +563,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return subject;
         }
 
-        if (Named.Held(Named.Of(subject, phase)) is { } held)
+        if (Named.Held(subject, phase) is { } held)
         {
             return Builder(held);
         }

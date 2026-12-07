@@ -46,11 +46,15 @@ public sealed class ModuleTable
             {
                 var symbol = new ConstSymbol(constant);
                 constant.Declares.Write(phase, symbol);
-                if (functions.ContainsKey(constant.Name.Text) || !constants.TryAdd(constant.Name.Text, symbol))
+                var taken = functions.ContainsKey(constant.Name.Text) || constants.ContainsKey(constant.Name.Text);
+                if (taken)
                 {
                     refusals?.Refuse(constant.Span, constant.Name, $"the name `{constant.Name.Text}` is declared twice in `{named.Key}`",
                         "Give each function and constant of a module its own name.", ErrorCodes.DuplicateBinding);
+                    continue;
                 }
+
+                constants.Add(constant.Name.Text, symbol);
             }
 
             _modules[named.Key] = (module, functions, constants);

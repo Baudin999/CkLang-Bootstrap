@@ -125,10 +125,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
     }
 
-    /// <summary>A constant's value is of its type, calls nothing, and never reads the constant itself.</summary>
+    /// <summary>The type of <paramref name="read"/>, a name or a path that reads <paramref name="constant"/>: the type its declaration stores.</summary>
+    private CkType ConstantRead(HirExpression read, HirConst constant) => Typed(read, Refuse.Usable(_program.Read(constant.Stored)));
+
+    /// <summary>A constant's value is of its type, and calls nothing.</summary>
     public void Const(HirConst constant)
     {
-        ConstantReads.Require(constant, Phase, _sink);
         var type = _resolver.Resolve(constant.Type);
         Expect(constant.Value, type);
         Write(constant.Stored, type);
@@ -444,9 +446,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             symbol = open.Scoped ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
         }
 
-        if (symbol is ConstSymbol constant)
+        if (Named.Constant(name) is { } constant)
         {
-            return Typed(name, Refuse.Usable(_program.Read(constant.Const.Stored)));
+            return ConstantRead(name, constant);
         }
 
         if (symbol is FunctionSymbol)
@@ -682,7 +684,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (Named.Constant(path) is { } constant)
         {
-            return Typed(path, Refuse.Usable(_program.Read(constant.Stored)));
+            return ConstantRead(path, constant);
         }
 
         if (path.Segments is [.., var owner, { Arguments: null } last] && DeclaresType(last.Name.Text))

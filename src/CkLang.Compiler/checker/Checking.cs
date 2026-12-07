@@ -145,10 +145,14 @@ public sealed class Checking
             yield return new Step(method, () => checker.Fn(method));
         }
 
-        var constants = files.SelectMany(file => file.Items).Where(Read).OfType<HirConst>();
-        foreach (var constant in ConstantReads.Ordered(constants, _phase))
+        var reads = new ConstantReads(files.SelectMany(file => file.Items).OfType<HirConst>());
+        foreach (var constant in reads.Ordered.Where(Read))
         {
-            yield return new Step(constant, () => checker.Const(constant));
+            yield return new Step(constant, () =>
+            {
+                reads.Require(constant, _sink);
+                checker.Const(constant);
+            });
         }
 
         foreach (var item in files.SelectMany(file => file.Items).Where(Read))
