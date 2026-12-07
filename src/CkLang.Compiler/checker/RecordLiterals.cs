@@ -91,7 +91,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     }
 
     /// <summary>`Color::Red`, a variant named by its path; a path read as a value names nothing else yet.</summary>
-    public (CheckedRecord Built, CkType Type) Check(HirPath path) => Variant(path, Path(path.Segments, []));
+    public (CheckedRecord Built, CkType Type) Check(HirPath path) => Variant(path, Path(DataAndVariant(path.Segments), []));
 
     /// <summary>The path by which <paramref name="call"/> builds a variant, as `Option&lt;Int&gt;::Some(5)` does, or null.</summary>
     public static IReadOnlyList<HirPathSegment>? Builds(HirCall call) =>
@@ -180,8 +180,11 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
     /// <summary>The path a variant literal or call names its variant by, or null for a bare name.</summary>
     private static IReadOnlyList<HirPathSegment>? Owner(HirExpression literal) =>
-        literal is HirRecord { Name.Count: > 1 } record ? record.Name
-        : literal is HirCall { Callee: HirPath path } ? path.Segments : null;
+        literal is HirRecord { Name.Count: > 1 } record ? DataAndVariant(record.Name)
+        : literal is HirCall { Callee: HirPath path } ? DataAndVariant(path.Segments) : null;
+
+    /// <summary>A variant's path from its data type on: `Box::Mark::On`, written through its module, names the data type and the variant as `Mark::On` does.</summary>
+    private static IReadOnlyList<HirPathSegment> DataAndVariant(IReadOnlyList<HirPathSegment> path) => [.. path.Skip(Math.Max(0, path.Count - 2))];
 
     /// <summary>
     /// Every field a literal writes, by name, with its value: a record literal's, or the field `value` that a call

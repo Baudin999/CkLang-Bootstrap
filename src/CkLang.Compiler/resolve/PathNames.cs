@@ -147,6 +147,10 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         {
             Variant(segments, call, scope, Undeclared);
         }
+        else if (segments is [{ Arguments: null } through, _, _] && ModuleOf(through) is not null)
+        {
+            Variant(segments, call, scope, Undeclared);
+        }
         else if (Declarations.Trait(segments[0].Name.Text) is { } trait)
         {
             Method(path, trait, scope);
@@ -251,6 +255,11 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     /// </summary>
     private Symbol Variant(IReadOnlyList<HirPathSegment> path, HirSpan at, Scope scope, Func<HirPathSegment, UnresolvedSymbol> undeclared)
     {
+        if (path is [{ Arguments: null } through, var typed, { Arguments: null } variantName] && ModuleOf(through) is { } declaring)
+        {
+            return ThroughModuleVariant(path, declaring, typed, variantName, scope);
+        }
+
         if (path is not [var owner, { Arguments: null } member])
         {
             var written = HirPathSegment.SpanOf(path);
@@ -271,6 +280,25 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
                 : state.Refusals.Refuse(member.Span, member.Name, $"the data type `{Text(owner.Span)}` has no variant `{member.Name.Text}`",
                     "Name a variant the data type declares.", ErrorCodes.UnknownType)
             : data, scope);
+    }
+
+    /// <summary>`Box::Mark::On`: the variant of the data type the module declares, the way `Mark::On` names it bare.</summary>
+    private Symbol ThroughModuleVariant(IReadOnlyList<HirPathSegment> path, ModuleSymbol module, HirPathSegment typed, HirPathSegment variantName, Scope scope)
+    {
+        Write(path[0], module, scope);
+        var data = _modules.Types(module.Name, typed.Name.Text).OfType<DataSymbol>().FirstOrDefault();
+        if (data is null)
+        {
+            var refused = NoTypeIn(module, typed);
+            Write(typed, refused, scope);
+            return Write(variantName, refused, scope);
+        }
+
+        Write(typed, data, scope);
+        return Write(variantName, data.Variants.FirstOrDefault(variant => variant.Variant.Head.Name.Text == variantName.Name.Text) is { } variant
+            ? variant
+            : state.Refusals.Refuse(variantName.Span, variantName.Name, $"the data type `{Text(typed.Span)}` has no variant `{variantName.Name.Text}`",
+                "Name a variant the data type declares.", ErrorCodes.UnknownType), scope);
     }
 
     /// <summary>

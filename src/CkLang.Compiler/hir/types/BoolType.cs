@@ -11,5 +11,5 @@ public sealed record BoolType(IntegerType Integer) : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitBool(this);
 
-    public override string ToString() => BoolName;
+    public override string ToString() => Written(BoolName);
 }

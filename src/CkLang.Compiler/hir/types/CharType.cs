@@ -15,5 +15,5 @@ public sealed record CharType(IntegerType Integer) : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitChar(this);
 
-    public override string ToString() => CharName;
+    public override string ToString() => Written(CharName);
 }

@@ -623,7 +623,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// <summary>
     /// Refuses a path that does not reach the variant <paramref name="pattern"/> names through <paramref name="data"/>,
     /// the data type of <paramref name="type"/>: `Shape::Circle` on a Shape, or `Option&lt;Int&gt;::Some` or
-    /// `Option::Some` on an `Option&lt;Int&gt;`, which takes the value's type arguments as `Option::Some(5)` takes its
+    /// `Option::Some` on an `Option&lt;Int&gt;`, or `Box::Shape::Circle` through the module `Box` declares it in, which takes the value's type arguments as `Option::Some(5)` takes its
     /// value's. A variant named bare needs no path.
     /// </summary>
     private void RequireThrough(HirPattern pattern, CheckedData data, CkType type)
@@ -633,7 +633,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             return;
         }
 
-        var through = path is [var owner, { Arguments: null }] && (owner.Arguments is null
+        var owner = path.Count == 3 ? path[1] : path[0];
+        var through = path.Count is 2 or 3 && path[^1].Arguments is null && (owner.Arguments is null
             ? owner.Name.Text == data.Declaration.Head.Name.Text
             : resolver.Resolve(owner) == type);
         if (!through)

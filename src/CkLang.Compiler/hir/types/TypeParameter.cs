@@ -31,7 +31,7 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 
-    public override string ToString() => Name;
+    public override string ToString() => Written(Name);
 
     /// <summary>
     /// The type parameter <paramref name="type"/> is when a `match` tests which type it is: its guard lists its

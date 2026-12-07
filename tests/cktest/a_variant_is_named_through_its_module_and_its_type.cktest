@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_variant_is_named_through_its_module_and_its_type";
+const deps: List<String> = [];
+
+# page: /Box.ck
+mod Box
+
+data Mark {
+   | On
+   | Off
+}
+
+record Tag { mark: Mark }
+
+# page: /Main.ck
+mod Main
+
+fn flip(mark: Box::Mark) -> Box::Mark {
+   match mark {
+   | Box::Mark::On => Box::Mark::Off
+   | Box::Mark::Off => Box::Mark::On
+   }
+}
+
+fn main() -> Int {
+   let bare: Box::Mark = Mark::On;
+   let through: Box::Mark = Box::Mark::On;
+   let tag: Box::Tag = Box::Tag { mark: Box::Mark::Off };
+   match flip(tag.mark) {
+   | Box::Mark::On => match flip(through) {
+      | Box::Mark::Off => 7
+      | Box::Mark::On => 1
+      }
+   | Box::Mark::Off => 2
+   }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Box::Mark::On names the variant On of the data type Mark that Box declares, in a value and in a pattern, beside the
+// bare Mark::On, which stays legal because types are named program-wide. flip(Off) is On, and flip(On) is Off, so the
+// program returns 7.
+check clean
+returns: 7

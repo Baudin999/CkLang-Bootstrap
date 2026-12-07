@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_bool_and_a_char_alias_through_a_module_equal_the_bare";
+const deps: List<String> = [];
+
+# page: /Box.ck
+mod Box
+
+type Flag = Bool
+
+type Letter = Char
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let flag: Box::Flag = true;
+   let bare: Bool = flag;
+   let letter: Box::Letter = 'a';
+   let plain: Char = letter;
+   if bare {
+      1
+   } else {
+      0
+   }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A type written through its module is the same type as written bare: `Box::Flag` is a Bool and takes a Bool and gives
+// one, and `Box::Letter` is a Char the same way. A Bool is 1 byte and a Char 4 bytes, both aligned to their size. A Bool or a Char alias keeps no name of its own, as any alias of a leaf type doesn't, so each prints as its leaf, behind the module it was written through.
+check clean
+returns: 1
+memory main.flag: Box::Bool  size 1  align 1
+memory main.bare: Bool      size 1  align 1
+memory main.letter: Box::Char  size 4  align 4
+memory main.plain: Char      size 4  align 4

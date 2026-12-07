@@ -18,5 +18,5 @@ public sealed record UnitType : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitUnit(this);
 
-    public override string ToString() => UnitName;
+    public override string ToString() => Written(UnitName);
 }

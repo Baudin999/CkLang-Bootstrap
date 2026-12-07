@@ -116,7 +116,7 @@ public sealed class TypeResolver
     private CkType Named(HirNamedType named)
     {
         var type = Named(named.Symbol.Value, named.Arguments, named.Span);
-        return named.Module is { } module ? type with { Through = module.Text } : type;
+        return named.Module is { } module ? type with { Through = new Qualifier(module.Text) } : type;
     }
 
     /// <summary>
