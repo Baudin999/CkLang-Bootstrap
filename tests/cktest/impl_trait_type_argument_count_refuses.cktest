@@ -13,10 +13,10 @@ trait Shows<T> {
    fn show(x: T) -> Int
 }
 
-record P { a: Int }
+record A { a: Int }
 
-impl Shows<P, P> {
-   fn show(x: P) -> Int = x.a
+impl Shows<A, A> {
+   fn show(x: A) -> Int = x.a
 }
 
 fn main() -> Int = 0

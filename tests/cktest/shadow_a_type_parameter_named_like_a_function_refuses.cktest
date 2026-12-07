@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_type_parameter_named_like_a_function_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn T() -> Int = 1
+
+// The function `T` is read bare in this module, so the type parameter `T` of `same` would be a second meaning of it.
+fn same<T>(x: T) -> T = x
+
+fn main() -> Int = 0
+
+# refusals
+E0312: 6, 9
+
+# expected:
+check `T` would shadow the name it already means, declared at Main.ck:3:4

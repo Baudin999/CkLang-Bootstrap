@@ -31,13 +31,10 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// and a function or a constant of any module. A later declaration of a name is refused, but for two values, which
     /// two modules may each declare and a module's own table refuses twice.
     /// </summary>
-    private readonly Dictionary<string, Symbol> _claimed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Claimed> _claimed = new(StringComparer.Ordinal);
 
     /// <summary>The first function or constant of each name in each module, which that module's own scope reads bare.</summary>
     private readonly Dictionary<(string Module, string Name), Symbol> _moduleValues = [];
-
-    /// <summary>The first type parameter of each name, wherever it is declared: a type of that name would mean two things inside it.</summary>
-    private readonly Dictionary<string, HirTypeParameter> _parameterNamed = new(StringComparer.Ordinal);
     private readonly HirPhase _phase;
     private readonly Refusals _refusals;
     private HirFile? _declaring;
@@ -48,9 +45,14 @@ public sealed class Declarations : IHirItemVisitor<bool>
         _refusals = refusals;
         Stdlib = new ModuleTable(program.Stdlib, phase);
         Project = new ModuleTable(program.Files, phase);
-        foreach (var module in Stdlib.Modules.Concat(Project.Modules))
+        foreach (var module in Stdlib.Modules)
         {
-            Claim(module);
+            Claim(module, HirSide.Stdlib);
+        }
+
+        foreach (var module in Project.Modules)
+        {
+            Claim(module, HirSide.Project);
         }
 
         foreach (var file in program.Stdlib.Concat(program.Files))
@@ -59,10 +61,6 @@ public sealed class Declarations : IHirItemVisitor<bool>
             foreach (var item in file.Items)
             {
                 item.Accept(this);
-                foreach (var parameter in item.Nodes.OfType<HirTypeParameter>())
-                {
-                    Claim(parameter);
-                }
             }
         }
 
@@ -93,8 +91,29 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Every type of this name, a record, a data type, a leaf, an alias or a newtype: two only where the stdlib names a newtype's default alike.</summary>
     public IReadOnlyList<Symbol> Types(string name) => _types.GetValueOrDefault(name) ?? [];
 
-    /// <summary>The module, type, trait or effect that bears <paramref name="name"/> anywhere in the program, the stdlib included; null when none does.</summary>
-    public Symbol? Named(string name) => _claimed.GetValueOrDefault(name) is { } claimed && !IsValue(claimed) ? claimed : null;
+    /// <summary>
+    /// The module, type, trait or effect that bears <paramref name="name"/> where code of <paramref name="side"/> reads
+    /// it, or null when none does: a stdlib unit sees the stdlib's names alone, a project file the stdlib's and its own.
+    /// </summary>
+    public Symbol? Named(string name, HirSide side)
+    {
+        if (!_claimed.TryGetValue(name, out var claimed))
+        {
+            return null;
+        }
+
+        if (IsValue(claimed.Symbol))
+        {
+            return null;
+        }
+
+        if (claimed.Side == HirSide.Project && side == HirSide.Stdlib)
+        {
+            return null;
+        }
+
+        return claimed.Symbol;
+    }
 
     public TraitSymbol? Trait(string name) => _traits.GetValueOrDefault(name);
 
@@ -120,13 +139,13 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>A function of a module, which its <see cref="ModuleTable"/> declares.</summary>
     public bool VisitFn(HirFn fn)
     {
-        Claim(fn.Declares.Written(_phase));
+        Claim(fn.Declares.Written(_phase), Declaring.Side);
         return true;
     }
 
     public bool VisitConst(HirConst constant)
     {
-        Claim(constant.Declares.Written(_phase));
+        Claim(constant.Declares.Written(_phase), Declaring.Side);
         return true;
     }
 
@@ -157,7 +176,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitEffect(HirEffect effect)
     {
         var symbol = Declare(effect.Declares, new EffectSymbol(effect));
-        Claim(symbol);
+        Claim(symbol, Declaring.Side);
         foreach (var operation in symbol.Operations)
         {
             Declare(operation.Operation.Declares, operation);
@@ -174,7 +193,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitTrait(HirTrait trait)
     {
         var symbol = Declare(trait.Declares, new TraitSymbol(trait));
-        Claim(symbol);
+        Claim(symbol, Declaring.Side);
         foreach (var method in symbol.Methods)
         {
             Declare(method.Method.Declares, method);
@@ -241,58 +260,46 @@ public sealed class Declarations : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// Notes that <paramref name="symbol"/> bears its name, and refuses it, at its declaration, when an earlier one
-    /// bears it too: nothing in CkLang shadows. A module, a type, a trait, an effect and a type parameter bear a name in
-    /// the whole program. A function or a constant bears it in its own module, where a second is refused, and in the
-    /// whole program against any other kind alone, since two modules may each declare a `double`. The stdlib's aliases
-    /// of one name, `String` and `String<size>`, are one name by arity, so a stdlib alias after another is no second
-    /// meaning.
+    /// Notes that <paramref name="symbol"/>, declared on <paramref name="side"/>, bears its name, and refuses it, at its
+    /// declaration, when an earlier one bears it too: nothing in CkLang shadows. A module, a type, a trait and an effect
+    /// bear a name in the whole program. A function or a constant bears it in its own module, where a second is
+    /// refused, and in the whole program against any other kind alone, since two modules may each declare a `double`.
+    /// The stdlib's aliases of one name, `String` and `String<size>`, are one name by arity, so a stdlib alias after
+    /// another is no second meaning.
     /// </summary>
-    private void Claim(Symbol symbol)
+    private void Claim(Symbol symbol, HirSide side)
     {
         var declared = SymbolNames.Of(symbol)!.Value;
         var name = declared.Name.Text;
-        if (IsValue(symbol) && !_moduleValues.TryAdd((Declaring.Module.Name.Text, name), symbol))
+        if (IsValue(symbol))
         {
-            _refusals.Shadows(declared.Node.Span, declared.Name, _moduleValues[(Declaring.Module.Name.Text, name)]);
+            var key = (Declaring.Module.Name.Text, name);
+            if (_moduleValues.TryGetValue(key, out var sibling))
+            {
+                _refusals.Shadows(declared.Node.Span, declared.Name, sibling);
+                return;
+            }
+
+            _moduleValues.Add(key, symbol);
+        }
+
+        if (!_claimed.TryGetValue(name, out var earlier))
+        {
+            _claimed.Add(name, new Claimed(symbol, side));
             return;
         }
 
-        if (!IsValue(symbol) && _parameterNamed.TryGetValue(name, out var parameter))
-        {
-            _refusals.Shadows(declared.Node.Span, declared.Name, new Declared(parameter, parameter.Name));
-            return;
-        }
-
-        if (_claimed.TryAdd(name, symbol))
-        {
-            return;
-        }
-
-        var earlier = _claimed[name];
-        if (IsValue(earlier) && IsValue(symbol))
-        {
-            return;
-        }
-
-        if (symbol is AliasSymbol && earlier is AliasSymbol && InStdlib)
+        if (IsValue(earlier.Symbol) && IsValue(symbol))
         {
             return;
         }
 
-        _refusals.Shadows(declared.Node.Span, declared.Name, earlier);
-    }
-
-    /// <summary>Notes that <paramref name="parameter"/> bears its name as a type parameter, and refuses it when a module, a type, a trait or an effect already bears it.</summary>
-    private void Claim(HirTypeParameter parameter)
-    {
-        if (Named(parameter.Name.Text) is { } earlier)
+        if (symbol is AliasSymbol && earlier.Symbol is AliasSymbol && side == HirSide.Stdlib)
         {
-            _refusals.Shadows(parameter.Span, parameter.Name, earlier);
             return;
         }
 
-        _parameterNamed.TryAdd(parameter.Name.Text, parameter);
+        _refusals.Shadows(declared.Node.Span, declared.Name, earlier.Symbol);
     }
 
     /// <summary>Whether <paramref name="symbol"/> is a function or a constant, which a module names and its own scope reads bare, where a type is named in the whole program.</summary>
@@ -304,7 +311,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private bool Type(Symbol symbol)
     {
         var name = SymbolNames.Of(symbol)!.Value.Name.Text;
-        Claim(symbol);
+        Claim(symbol, Declaring.Side);
         Add(_types, name, symbol);
         Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol);
         return true;
@@ -337,4 +344,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     private void Twice(HirSpan at, Token name, string message, string kind) =>
         _refusals.Refuse(at, name, message, $"Give each {kind} its own name.", ErrorCodes.Duplicate);
+
+    /// <summary>The first declaration of a name in the whole program, and the side of the compile that declares it.</summary>
+    private readonly record struct Claimed(Symbol Symbol, HirSide Side);
 }

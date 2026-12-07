@@ -39,7 +39,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
         }
 
-        var scope = Scope.Root();
+        var scope = Scope.Root(file.Side);
         foreach (var function in modules.Functions(module.Name.Text))
         {
             scope.Bind(function.Function.Name.Text, function);

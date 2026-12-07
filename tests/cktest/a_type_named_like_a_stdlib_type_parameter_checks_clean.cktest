@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_named_like_a_stdlib_type_parameter_checks_clean";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record T { x: Int }
+
+// A type parameter has a meaning only inside its own item. The `T` of the stdlib's `Option<T>` gives `T` no meaning in
+// this program, so a record of that name is no second meaning of it.
+fn main() -> Int {
+  let t: T = T { x: 3 };
+  let o: Option<T> = Some(t);
+  t.x
+}
+
+# expected:
+check clean
+returns: 3

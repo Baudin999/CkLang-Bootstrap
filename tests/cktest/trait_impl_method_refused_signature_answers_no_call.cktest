@@ -7,26 +7,26 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The impl at P writes a parameter of an unknown type, so its method answers no
-// call: `b.show()` reaches the impl at Q alone, never an ambiguity. The refusal
+// The impl at A writes a parameter of an unknown type, so its method answers no
+// call: `b.show()` reaches the impl at B alone, never an ambiguity. The refusal
 // is reported once, where `Bogus` is written.
 trait Shows<T> {
    fn show(x: T) -> Int
 }
 
-record P { a: Int }
-record Q { b: Int }
+record A { a: Int }
+record B { b: Int }
 
-impl Shows<P> {
+impl Shows<A> {
    fn show(x: Bogus) -> Int = 1
 }
 
-impl Shows<Q> {
-   fn show(x: Q) -> Int = x.b
+impl Shows<B> {
+   fn show(x: B) -> Int = x.b
 }
 
 fn main() -> Int {
-   let b: Q = Q { b: 2 };
+   let b: B = B { b: 2 };
    b.show()
 }
 

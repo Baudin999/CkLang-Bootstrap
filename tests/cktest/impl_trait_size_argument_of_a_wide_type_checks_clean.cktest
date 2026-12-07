@@ -13,10 +13,10 @@ trait Weighed<T, n: u64> {
    fn weigh(x: T) -> Int
 }
 
-record P { a: Int }
+record A { a: Int }
 
-impl Weighed<P, 5000000000> {
-   fn weigh(x: P) -> Int = x.a
+impl Weighed<A, 5000000000> {
+   fn weigh(x: A) -> Int = x.a
 }
 
 fn main() -> Int = 4

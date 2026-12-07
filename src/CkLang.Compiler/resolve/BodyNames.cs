@@ -20,7 +20,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     private readonly ResolverState _state;
     private readonly TypeNames _types;
     private readonly PathNames _paths;
-    private Scope _scope = Scope.Root();
+    private Scope _scope;
 
     /// <summary>The declaration whose code is read, which owns each local it declares; null between declarations.</summary>
     private OwnerSymbol? _owner;
@@ -39,6 +39,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         _state = state;
         _types = types;
         _paths = new PathNames(state, types, side);
+        _scope = Scope.Root(side);
     }
 
     private Declarations Declarations => _state.Declarations;

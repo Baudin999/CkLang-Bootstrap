@@ -13,10 +13,10 @@ trait Measured<T, size: Size> {
    fn measure(x: T) -> Int
 }
 
-record P { a: Int }
+record A { a: Int }
 
-impl Measured<P, 65536> {
-   fn measure(x: P) -> Int = x.a
+impl Measured<A, 65536> {
+   fn measure(x: A) -> Int = x.a
 }
 
 fn main() -> Int = 0

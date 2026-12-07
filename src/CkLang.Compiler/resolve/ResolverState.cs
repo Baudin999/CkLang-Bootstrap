@@ -41,13 +41,14 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     /// Binds <paramref name="name"/>, written at <paramref name="at"/>, to <paramref name="symbol"/> in
     /// <paramref name="scope"/>: the one place a name is declared in a body or a signature, so the one place nothing
     /// shadows. A name the program already gives a meaning is refused: a module, a type, a trait or an effect, a
-    /// function or a constant of the module, a parameter, a local, or a type parameter in scope. A type parameter is
-    /// refused against the type parameters around it alone, since Declarations refuses it against the type namespace.
-    /// The name binds all the same, so its reads do not refuse again. `_` binds nothing a read reaches.
+    /// function or a constant of the module, a parameter, a local, or a type parameter in scope. A name of the type
+    /// namespace is seen from its own side alone: a type parameter of a stdlib generic gives a project type no second
+    /// meaning, and a stdlib unit does not see the project's types. The name binds all the same, so its reads do not
+    /// refuse again. `_` binds nothing a read reaches.
     /// </summary>
     public void Bind(Scope scope, HirSpan at, Token name, Symbol symbol)
     {
-        if (!name.Is(Syntax.Discard) && Earlier(scope, name.Text, symbol) is { } earlier)
+        if (!name.Is(Syntax.Discard) && Earlier(scope, name.Text) is { } earlier)
         {
             Refusals.Shadows(at, name, earlier);
         }
@@ -55,15 +56,10 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
         scope.Bind(name.Text, symbol);
     }
 
-    /// <summary>The declaration that already gives <paramref name="name"/> a meaning where <paramref name="symbol"/> is bound in <paramref name="scope"/>, or null.</summary>
-    private Symbol? Earlier(Scope scope, string name, Symbol symbol)
+    /// <summary>The declaration that already gives <paramref name="name"/> a meaning where it is bound in <paramref name="scope"/>, or null.</summary>
+    private Symbol? Earlier(Scope scope, string name)
     {
-        if (symbol is TypeParameterSymbol)
-        {
-            return scope.Type(name);
-        }
-
-        return scope.Value(name) ?? scope.Type(name) ?? Declarations.Named(name);
+        return scope.Value(name) ?? scope.Type(name) ?? Declarations.Named(name, scope.Side);
     }
 
     /// <summary>Writes <paramref name="symbol"/> into <paramref name="slot"/> and answers it.</summary>

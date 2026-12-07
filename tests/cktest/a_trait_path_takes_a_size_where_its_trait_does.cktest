@@ -11,12 +11,12 @@ trait Measured<T, size: Size> {
    fn measure(x: T) -> Int
 }
 
-record P { a: Int }
+record A { a: Int }
 
-impl Measured<P, 16> { fn measure(x: P) -> Int = x.a }
+impl Measured<A, 16> { fn measure(x: A) -> Int = x.a }
 
 // A path that names the impl by its types gives `size` a type, `Int`, which is no size.
-fn main() -> Int = Measured<P, Int>::measure(P { a: 1 })
+fn main() -> Int = Measured<A, Int>::measure(A { a: 1 })
 
 # refusals
 E0778: 12, 32

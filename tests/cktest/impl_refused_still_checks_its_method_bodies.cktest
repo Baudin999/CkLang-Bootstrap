@@ -7,22 +7,22 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The impl at P is missing `count`, so it answers no method of `Shows`, but the
-// body of its `show` is still checked, and its reading of a field P lacks is
-// refused too. The calls on a P stop on the impl's refusal, reported already.
+// The impl at A is missing `count`, so it answers no method of `Shows`, but the
+// body of its `show` is still checked, and its reading of a field A lacks is
+// refused too. The calls on an A stop on the impl's refusal, reported already.
 trait Shows<T> {
    fn show(x: T) -> Int
    fn count(x: T) -> Int
 }
 
-record P { a: Int }
+record A { a: Int }
 
-impl Shows<P> {
-   fn show(x: P) -> Int = x.b
+impl Shows<A> {
+   fn show(x: A) -> Int = x.b
 }
 
 fn main() -> Int {
-   let a: P = P { a: 1 };
+   let a: A = A { a: 1 };
    a.show() + a.count()
 }
 

@@ -7,25 +7,25 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The impl at P writes a parameter of an unknown type, so its `wrap` answers no
-// call. The trait declares `wrap` to take an `Option<T>`, so the impl at P
-// would take an `Option<P>`: `o.wrap()` stops on the refusal reported already,
+// The impl at A writes a parameter of an unknown type, so its `wrap` answers no
+// call. The trait declares `wrap` to take an `Option<T>`, so the impl at A
+// would take an `Option<A>`: `o.wrap()` stops on the refusal reported already,
 // and only a call on a C, which no impl covers, is refused as a method C lacks.
 trait Wrap<T> {
    fn wrap(x: Option<T>) -> Int
 }
 
-record P { a: Int }
+record A { a: Int }
 record C { c: Int }
 
-impl Wrap<P> {
+impl Wrap<A> {
    fn wrap(x: Bogus) -> Int = 1
 }
 
 fn wrapped(c: Option<C>) -> Int = c.wrap()
 
 fn main() -> Int {
-   let o: Option<P> = Some(P { a: 1 });
+   let o: Option<A> = Some(A { a: 1 });
    o.wrap()
 }
 

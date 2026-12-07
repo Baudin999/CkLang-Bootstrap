@@ -11,11 +11,11 @@ trait Measured<T, size: Size> {
    fn measure(x: T) -> Int
 }
 
-record P { a: Int }
+record A { a: Int }
 
 // 0x10 and 16 are one number, so these two impls hold one key.
-impl Measured<P, 0x10> { fn measure(x: P) -> Int = x.a }
-impl Measured<P, 16> { fn measure(x: P) -> Int = 1 }
+impl Measured<A, 0x10> { fn measure(x: A) -> Int = x.a }
+impl Measured<A, 16> { fn measure(x: A) -> Int = 1 }
 
 fn main() -> Int = 0
 
@@ -23,4 +23,4 @@ fn main() -> Int = 0
 E0709: 11, 6
 
 # expected:
-check `Measured<P, 16>` is already implemented; one impl answers each trait at each type
+check `Measured<A, 16>` is already implemented; one impl answers each trait at each type
