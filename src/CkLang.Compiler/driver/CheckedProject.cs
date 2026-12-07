@@ -93,7 +93,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// <paramref name="root"/> builds. Null when the lowering into LIR refuses the program, its refusal reported into
     /// the sink.
     /// </summary>
-    public MemoryMap? Memory(HirFn root, string? subject) => LayoutReport.Map(Program, Roots, root, subject, Sink);
+    public MemoryMap? Memory(HirFn root, string? subject) => LayoutReport.Map(this, root, subject);
 
     /// <summary>
     /// The label of the instance of `main` the run that starts at <paramref name="root"/> calls: a test's calls `main`

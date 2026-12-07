@@ -39,9 +39,9 @@ source -> AST -> HIR -> MIR -> LIR -> Emitter. Each layer has one job and names 
 - Emitter: it prints. It decides nothing.
   Code: `emitters/`.
 
-Three folders sit outside the chain. `foundation/` is the vocabulary every layer shares. `layout/`, between the
-checker and MIR, is the one owner of sizes, alignments, offsets and strides. `driver/` runs the pipeline and comes
-last.
+Three folders sit outside the chain. `foundation/` is the vocabulary every layer shares. `layout/`, after `ir`, is the
+one owner of sizes, alignments, offsets and strides: it lays out every type, and every function's frame over the LIR's
+slots once `tolir` has allocated their registers. `driver/` runs the pipeline and comes last.
 
 The folders are under `src/CkLang.Compiler`. `scripts/check-layers.sh` enforces the order.
 

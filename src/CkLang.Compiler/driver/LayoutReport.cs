@@ -5,7 +5,6 @@ using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
-using CkLang.Compiler.ToLir;
 using CkLang.Compiler.ToMir;
 using System.Globalization;
 
@@ -57,26 +56,33 @@ public sealed class LayoutReport
 
     /// <summary>
     /// Every record, a data type's variants among them, every data type, every local and every function frame, or only
-    /// the types, locals and functions named <paramref name="subject"/> when one is given, of the program whose runs
-    /// start at <paramref name="roots"/>, and the stack the run that starts at <paramref name="root"/>, one of them,
-    /// builds. The frames and the stack are the lowering's into LIR of the MIR builder's functions, so `memory` refuses
-    /// what the lowering refuses, into <paramref name="sink"/>, and answers null. They are built
-    /// first: the builder reaches the instances of generic data the records list.
+    /// the types, locals and functions named <paramref name="subject"/> when one is given, of <paramref name="project"/>,
+    /// and the stack the run that starts at <paramref name="root"/>, one of its roots, builds. The frames and the stack
+    /// are those of the one lowering of <see cref="Compilation.Lower"/>, the LIR the binary is emitted from, each frame
+    /// labelled by the MIR function it is lowered from. The map is null when the pipeline refuses the program, or a type
+    /// it names lies past the reach, the refusal reported into the project's sink. The lowering comes first: it reaches
+    /// the instances of generic data the records list.
     /// </summary>
-    public static MemoryMap? Map(CheckedProgram program, IReadOnlyList<HirFn> roots, HirFn root, string? subject, ErrorSink sink) =>
-        Boundary.Run(sink, () => Report(program, roots, roots.ToList().IndexOf(root), subject, sink));
-
-    private static MemoryMap Report(CheckedProgram program, IReadOnlyList<HirFn> roots, int root, string? subject, ErrorSink sink)
+    public static MemoryMap? Map(CheckedProject project, HirFn root, string? subject)
     {
-        var ids = new TypeTableBuilder(program.Records);
-        var mir = Compilation.Mir(program, roots, ids, sink);
-        var (lir, laid) = LirBuilder.Lowered(mir, sink);
-        var frames = mir.Functions.Select((function, index) => (Function: function, Laid: laid[index], Lowered: lir.Functions[index].Frame))
+        if (Compilation.Lower(project) is not { } lowering)
+        {
+            return null;
+        }
+
+        var index = project.Roots.ToList().IndexOf(root);
+        return Boundary.Run(project.Sink, () => Report(project.Program, project.Main, lowering, index, subject, project.Sink));
+    }
+
+    private static MemoryMap Report(CheckedProgram program, HirFn main, Lowering lowering, int root, string? subject, ErrorSink sink)
+    {
+        var (ids, mir, lir) = lowering;
+        var frames = mir.Functions.Select((function, index) => (Function: function, lir.Functions[index].Frame))
             .Where(each => subject is null || each.Function.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject)
             .Select(record => (record.Type.Name, (CkType)record.Type, record.Declaration.Span.Id));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type, union.Declaration.Id));
-        var names = new FunctionNames(program.Hir, roots[0]);
+        var names = new FunctionNames(program.Hir, main);
         var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type,
                 At: local.Declaration.Binding.Type.Id))
             .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();
@@ -94,7 +100,7 @@ public sealed class LayoutReport
             report.Held(type);
         }
 
-        entries.AddRange(frames.Select(each => report.Frame(each.Function, each.Laid, each.Lowered)));
+        entries.AddRange(frames.Select(each => report.Frame(each.Function, each.Frame)));
         return new MemoryMap(entries, report._held, Stack(mir, lir, lir.Roots[root]));
     }
 
@@ -118,26 +124,27 @@ public sealed class LayoutReport
     private static string Label(MirFunction function) => $"{FunctionLabel}{function.Name.Label}";
 
     /// <summary>
-    /// The frame of an instance of <paramref name="function"/>, as the lowering into LIR laid it out and
-    /// <paramref name="lowered"/> holds it: its outgoing area, where its calls pass the words past the registers, at its
-    /// base; each named slot as `function_name`, where it lives: at its offset in the frame, as `function_name Int @8`,
-    /// or in a register, which takes no byte of the frame, as `function_name Int in register`, a register the allocator
-    /// chose and the line does not name; then the temporaries that
-    /// live in the frame, the MIR builder's and the lowering's, which lie together after the names, as one span; then
+    /// The frame of an instance of <paramref name="function"/>, <paramref name="frame"/>, as the layout layer laid it out
+    /// once the lowering into LIR allocated its registers: its outgoing area, where its calls pass the words past the
+    /// registers, at its base; each named slot as `function_name`, where it lives: at its offset in the frame, as
+    /// `function_name Int @8`, or in a register, which takes no byte of the frame, as `function_name Int in register`, a
+    /// register the allocator chose and the line does not name; then the temporaries that live in the frame, the MIR
+    /// builder's and the lowering's, which lie together after the names, as one span; then
     /// each parameter its caller passes on the stack, which lies in the caller's outgoing area, at its offset in the
     /// incoming area, as `function_name Int incoming @0`, or `incoming @0` for one the source does not name, followed by
     /// `in register` for one that lives in a register once it arrives.
     /// </summary>
-    private MemoryEntry Frame(MirFunction function, FrameLayout frame, IrFrame lowered)
+    private MemoryEntry Frame(MirFunction function, IrFrame frame)
     {
         IEnumerable<MemoryPart> outgoing = frame.Outgoing == 0
             ? []
             : [new($"{Outgoing} @0 ({Number(frame.Outgoing)})", new(MemorySlotKind.Outgoing, Outgoing, string.Empty, 0, frame.Outgoing, [], null))];
+        var homes = frame.Homes.ToDictionary(home => home.Slot, home => home.Bytes);
         var named = new List<MemoryPart>();
         for (var index = 0; index < function.Locals.Count; index++)
         {
             var local = function.Locals[index];
-            if (local.Name is not { } given || lowered.Passed.ContainsKey(new IrSlot(index)))
+            if (local.Name is not { } given || frame.Passed.ContainsKey(new IrSlot(index)))
             {
                 continue;
             }
@@ -146,7 +153,7 @@ public sealed class LayoutReport
             if (frame.Offsets[index] is { } offset)
             {
                 TypeId? holds = _held.ContainsKey(local.Type) ? local.Type : null;
-                named.Add(SlotPart(MemorySlotKind.Field, slot, local.Written, offset, local.Type, frame.Extents[index], holds));
+                named.Add(SlotPart(MemorySlotKind.Field, slot, local.Written, offset, local.Type, homes[new IrSlot(index)], holds));
             }
             else
             {
@@ -157,17 +164,17 @@ public sealed class LayoutReport
         var temporaries = frame.Offsets.Where((_, index) => index >= function.Locals.Count || function.Locals[index].Name is null).OfType<int>().ToList();
         IEnumerable<MemoryPart> span = temporaries.Count == 0
             ? []
-            : [new($"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Size - temporaries.Min())})",
-                new(MemorySlotKind.Temporaries, Temporaries, string.Empty, temporaries.Min(), frame.Size - temporaries.Min(), [], null))];
-        var incoming = lowered.Passed.OrderBy(passed => passed.Value).Select(passed =>
+            : [new($"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Bytes - temporaries.Min())})",
+                new(MemorySlotKind.Temporaries, Temporaries, string.Empty, temporaries.Min(), frame.Bytes - temporaries.Min(), [], null))];
+        var incoming = frame.Passed.OrderBy(passed => passed.Value).Select(passed =>
         {
-            var arrives = $"{Incoming} @{Number(passed.Value)}{(lowered.Registers.ContainsKey(passed.Key) ? $" {InRegister}" : string.Empty)}";
+            var arrives = $"{Incoming} @{Number(passed.Value)}{(frame.Registers.ContainsKey(passed.Key) ? $" {InRegister}" : string.Empty)}";
             return new MemoryPart(function.Locals[passed.Key.Index] is { Name: { } local } declared
                 ? $"{function.Name.Slot(local)} {declared.Written} {arrives}"
                 : arrives, null);
         });
         var label = Label(function);
-        return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame, [.. outgoing, .. named, .. span, .. incoming]);
+        return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. span, .. incoming]);
     }
 
     /// <summary>The entry of <paramref name="type"/>, which the source writes at <paramref name="at"/>, where a type past the reach is refused.</summary>
@@ -175,14 +182,14 @@ public sealed class LayoutReport
         Entry(kind, label, prefix, written, type, _layouts.Of(_ids.Of(type), at));
 
     private MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, CkType type, TypeLayout layout) =>
-        Entry(kind, label, prefix, written, layout, [.. Parts(type, layout)]);
+        Entry(kind, label, prefix, written, layout.Size, layout.Alignment, [.. Parts(type, layout)]);
 
-    private static MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, TypeLayout layout, IReadOnlyList<MemoryPart> parts)
+    private static MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, int size, int alignment, IReadOnlyList<MemoryPart> parts)
     {
-        var head = $"{written.PadRight(LabelWidth)}{LabelGap}size {Number(layout.Size)}  align {Number(layout.Alignment)}";
+        var head = $"{written.PadRight(LabelWidth)}{LabelGap}size {Number(size)}  align {Number(alignment)}";
         var named = parts.Select(part => part.Text).OfType<string>().ToList();
         var line = named.Count == 0 ? head : $"{head}{PartsGap}{string.Join(PartSeparator, named)}";
-        return new MemoryEntry(kind, label, layout.Size, layout.Alignment, parts, $"{prefix}{line}");
+        return new MemoryEntry(kind, label, size, alignment, parts, $"{prefix}{line}");
     }
 
     /// <summary>

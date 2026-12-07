@@ -7,20 +7,21 @@
 # Dependencies point one way. A layer may name any layer before it, never one
 # after it:
 #
-#   foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- proofs <- ir <- tolir <- emitters <- driver
+#   foundation <- lexer <- parser <- hir <- resolve <- checker <- mir <- tomir <- proofs <- ir <- layout <- tolir <- emitters <- driver
 #
 # The back end runs in that order: tomir builds the MIR from the HIR, closure conversion in mir spreads its closures,
 # proofs removes the checks it proves from the MIR, tolir lowers the MIR to the LIR of ir/, and the emitters write the
 # LIR as assembly. Each back-end stage reads only its own input, so it names fewer layers than those before it. A fact a
 # later stage needs travels in the nodes of the stage before it, and a vocabulary two stages share lives in foundation,
-# the table of a program's concrete types among it. Layout answers for a type of that table alone, so tomir places
-# nothing in bytes and tolir asks layout for every offset and stride:
+# the table of a program's concrete types among it. Layout answers for a type of that table, and lays out a function's
+# frame over the slots of ir/ once tolir has allocated their registers, so tomir places nothing in bytes and tolir asks
+# layout for every offset, stride and frame:
 #
-#   layout    foundation
 #   mir       foundation
 #   tomir     foundation, hir, checker, mir
 #   proofs    foundation, mir
 #   ir        foundation
+#   layout    foundation, ir
 #   tolir     foundation, mir, ir, layout
 #   emitters  foundation, ir
 #
@@ -55,11 +56,11 @@ LAYERS=(
     hir:Hir
     resolve:Resolve
     checker:Checker
-    layout:Layout
     mir:Mir
     tomir:ToMir
     proofs:Proofs
     ir:Ir
+    layout:Layout
     tolir:ToLir
     emitters:Emitters
     driver:Driver
@@ -67,11 +68,11 @@ LAYERS=(
 
 # folder:the earlier namespace segments it may name, for a layer that names fewer than every earlier one.
 ALLOWED=(
-    layout:"Foundation"
     mir:"Foundation"
     tomir:"Foundation Hir Checker Mir"
     proofs:"Foundation Mir"
     ir:"Foundation"
+    layout:"Foundation Ir"
     tolir:"Foundation Layout Mir Ir"
     emitters:"Foundation Ir"
 )

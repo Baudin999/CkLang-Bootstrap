@@ -1,4 +1,5 @@
 using CkLang.Compiler.Ir;
+using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToLir;
@@ -13,6 +14,10 @@ namespace CkLang.Compiler.ToLir;
 public static class RootEntry
 {
     private const int Passed = 0;
+
+    /// <summary>The entry passes nothing to its root, so its frame holds no outgoing area.</summary>
+    private const int Outgoing = 0;
+
     private static readonly IrLabel Calls = new("calls");
     private static readonly IrLabel Returns = new("returns");
     private static readonly IrLabel Return = new("return");
@@ -35,8 +40,13 @@ public static class RootEntry
             new IrBlock(Returns, [], new IrReturn(status, Return) { Source = root.Source }, root.Source),
         ];
         var registers = RegisterAllocation.Of([], blocks, _ => false);
-        IReadOnlyList<int?> offsets = word is null ? [] : [null];
-        var frame = new IrFrame(0, offsets, new Dictionary<IrSlot, int>(), registers, []);
+        IReadOnlyList<TypeLayout> slots = word is null ? [] : [Layouts.Word];
+        var (frame, _) = Layouts.Frame(slots, [], new Dictionary<IrSlot, int>(), registers, Outgoing, IrTarget.Reach - IrFrame.Above(registers));
+        if (frame is null)
+        {
+            throw new InvalidOperationException("compiler bug: the frame of an entry, at most one word, lies past the reach of the target");
+        }
+
         return LirBuilder.Function(IrTarget.EntrySymbol, IrTarget.EntrySymbol, frame, [], [], blocks, root.Source);
     }
 }

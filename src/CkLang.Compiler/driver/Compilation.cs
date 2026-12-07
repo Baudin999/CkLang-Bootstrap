@@ -23,14 +23,27 @@ public static class Compilation
     /// Every stage that reports into the sink, as far as the lowering into LIR, from every root: what `ckc check` runs.
     /// A build goes on from it, so both print the same reports from the same sink.
     /// </summary>
-    public static IrProgram? Check(CheckedProject project)
+    public static IrProgram? Check(CheckedProject project) => Lower(project)?.Lir;
+
+    /// <summary>
+    /// The LIR of <paramref name="project"/> from every root, lowered from its MIR once every pass and the proofs have
+    /// run, with that MIR and the types it names: the one lowering a binary is emitted from and `ckc memory` reports.
+    /// </summary>
+    public static Lowering? Lower(CheckedProject project)
     {
-        if (Prove(project) is not { } proven)
+        var types = new TypeTableBuilder(project.Program.Records);
+        if (Prove(project, types) is not { } proven)
         {
             return null;
         }
 
-        return project.Clock.Measure(PhaseNames.Lir, () => Boundary.Run(project.Sink, () => Lowered(proven, project.Sink)));
+        var lir = project.Clock.Measure(PhaseNames.Lir, () => Boundary.Run(project.Sink, () => Lowered(proven, project.Sink)));
+        if (lir is null)
+        {
+            return null;
+        }
+
+        return new Lowering(types, proven.Program, lir);
     }
 
     private static IrProgram Lowered(Proven proven, ErrorSink sink)
@@ -82,7 +95,7 @@ public static class Compilation
     /// </summary>
     public static IReadOnlyList<string>? Flow(CheckedProject project)
     {
-        if (Prove(project) is not { } proven)
+        if (Prove(project, new TypeTableBuilder(project.Program.Records)) is not { } proven)
         {
             return null;
         }
@@ -95,12 +108,11 @@ public static class Compilation
         return lines;
     }
 
-    private static Proven? Prove(CheckedProject project) => Boundary.Run(project.Sink, () => Proved(project));
+    private static Proven? Prove(CheckedProject project, TypeTableBuilder types) => Boundary.Run(project.Sink, () => Proved(project, types));
 
-    /// <summary>The MIR of <paramref name="project"/>, its types in a table of their own, with the proofs of what its checks claim.</summary>
-    private static Proven Proved(CheckedProject project)
+    /// <summary>The MIR of <paramref name="project"/>, each type taking its id from <paramref name="types"/>, with the proofs of what its checks claim.</summary>
+    private static Proven Proved(CheckedProject project, TypeTableBuilder types)
     {
-        var types = new TypeTableBuilder(project.Program.Records);
         var mir = project.Clock.Measure(PhaseNames.Mir, () => Mir(project.Program, project.Roots, types, project.Sink));
         return project.Clock.Measure(PhaseNames.Proofs, () => Proving.Run(mir, project.Sink));
     }
@@ -110,7 +122,7 @@ public static class Compilation
     /// taking its id from <paramref name="types"/>: built from the HIR, then every closure spread into the words it
     /// carries, each node of both leading back to its source.
     /// </summary>
-    public static MirProgram Mir(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
+    private static MirProgram Mir(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
     {
         var built = SourceRule.Held(MirBuilder.Build(program, roots, types, sink), sink);
         return SourceRule.Held(ClosureConversion.Run(built), sink);

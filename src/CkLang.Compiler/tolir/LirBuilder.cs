@@ -16,15 +16,15 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public static class LirBuilder
 {
-    /// <summary>The LIR of <paramref name="program"/>, each node it lowers marked in <paramref name="sink"/> as the one worked on.</summary>
-    public static IrProgram Lower(MirProgram program, ErrorSink sink) => Lowered(program, sink).Program;
-
-    /// <summary>The LIR of <paramref name="program"/>, as <see cref="Lower"/> lowers it, with the frame it lays out for each function, in order.</summary>
-    public static (IrProgram Program, IReadOnlyList<FrameLayout> Frames) Lowered(MirProgram program, ErrorSink sink)
+    /// <summary>
+    /// The LIR of <paramref name="program"/>, function i of it lowered from function i of the MIR, each node it lowers
+    /// marked in <paramref name="sink"/> as the one worked on.
+    /// </summary>
+    public static IrProgram Lower(MirProgram program, ErrorSink sink)
     {
         var layouts = new Layouts(program.Types, IrTarget.Reach, sink);
         var symbols = program.Functions.Select(function => FunctionSymbols.Of(function.Name)).ToList();
-        IReadOnlyList<(IrFunction Function, IReadOnlyList<IrStatic> Data, FrameLayout Frame)> lowered = [.. program.Functions.Select((function, index) =>
+        IReadOnlyList<(IrFunction Function, IReadOnlyList<IrStatic> Data)> lowered = [.. program.Functions.Select((function, index) =>
             sink.Within(function.Source, () => Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts, sink), symbols, sink)))];
         IReadOnlyList<IrFunction> functions = [.. lowered.Select(each => each.Function)];
         IReadOnlyList<(IrFunction Function, IReadOnlyList<IrStatic> Data)> entries =
@@ -34,7 +34,7 @@ public static class LirBuilder
         IReadOnlyList<IrStatic> data = [.. lowered.SelectMany(each => each.Data), .. entries.SelectMany(entry => entry.Data)];
         IReadOnlyList<IrStatic> statics = [.. StaticLowering.Of(program.Statics, layouts), .. data.DistinctBy(each => each.Symbol)];
         var raises = MachineSelection.Raises(ExitStatus.UntrappedRaise);
-        return (new IrProgram(functions, roots, statics, raises), [.. lowered.Select(each => each.Frame)]);
+        return new IrProgram(functions, roots, statics, raises);
     }
 
     /// <summary>
@@ -42,7 +42,7 @@ public static class LirBuilder
     /// terminator. Its slots take their registers once every block names them, and its frame is laid out then, of the
     /// slots that live in memory, each named one a home of the frame.
     /// </summary>
-    private static (IrFunction Function, IReadOnlyList<IrStatic> Data, FrameLayout Frame) Lower(MirFunction function, string symbol, FunctionLowering lowering, IReadOnlyList<string> symbols,
+    private static (IrFunction Function, IReadOnlyList<IrStatic> Data) Lower(MirFunction function, string symbol, FunctionLowering lowering, IReadOnlyList<string> symbols,
         ErrorSink sink)
     {
         var floats = new FloatSelection(lowering);
@@ -61,10 +61,8 @@ public static class LirBuilder
         IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
         var registers = RegisterAllocation.Of(parameters, blocks, slot => lowering.Float(slot) is not null);
         var frame = lowering.Frame(registers);
-        var laid = new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers, Homes(function, frame, registers));
         var passing = lowering.Parameters;
-        var (selected, data) = Function(symbol, function.Name.Label, laid, passing.InRegisters, passing.InFloatRegisters, blocks, function.Source);
-        return (selected, data, frame);
+        return Function(symbol, function.Name.Label, frame, passing.InRegisters, passing.InFloatRegisters, blocks, function.Source);
     }
 
     /// <summary>
@@ -77,15 +75,4 @@ public static class LirBuilder
         var threaded = JumpThreading.Of(blocks);
         return MachineSelection.Of(symbol, label, frame, inRegisters, inFloatRegisters, threaded, source);
     }
-
-    /// <summary>
-    /// Each local of <paramref name="function"/> the source names that lives in memory, in the frame or at its home in
-    /// the incoming area, and not in one of <paramref name="registers"/>, with the bytes <paramref name="frame"/> gives it.
-    /// </summary>
-    private static IReadOnlyList<IrHome> Homes(MirFunction function, FrameLayout frame, IReadOnlyDictionary<IrSlot, IrRegister> registers) =>
-    [
-        .. function.Locals.Select((local, index) => (local, Slot: new IrSlot(index)))
-            .Where(each => each.local.Name is not null && !registers.ContainsKey(each.Slot))
-            .Select(each => new IrHome(each.Slot, each.local.Source, each.local.Written, frame.Extents[each.Slot.Index])),
-    ];
 }

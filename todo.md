@@ -13,34 +13,8 @@ not a plan: do not start it until the user has decided.
 
 ## Done
 
-Nothing yet.
-
-## 1. LIR owns the memory layout
-
-Graph node `lir-owns-memory-layout`. `layout/` owns what a type is in memory: size, alignment, offsets and strides. A
-function's frame is known only after LIR has selected instructions and allocated registers, and `ckc memory` reports
-exactly that, from the same pipeline that emits the binary, after every MIR pass and proof has run.
-
-Today `tolir/LirBuilder.cs` already allocates registers, then asks `layout/` for the frame
-(`lowering.Frame(registers)`, `Layouts.Frame`). But `driver/LayoutReport.cs` calls `LirBuilder.Lowered` itself and zips
-`mir.Functions` with `laid` to rebuild the frame lines, so `ckc memory` runs a lowering of its own beside the one the
-binary uses. And `layout/` sits between `checker` and `mir` in the chain, so it cannot read `ir` slots.
-
-The decision: `layout/` stays the one owner of offsets and keeps the frame. It computes the frame over `ir` slots, after
-`tolir` has selected instructions and allocated registers, and `layout` names `foundation, ir`.
-
-This phase is large because the layer order, the owner rules and the code have to move together. A state between fails
-`scripts/test.sh`. Split it only where the gate stays green.
-
-- [ ] Move `layout/` after `ir` in `LAYERS` and in the header table of `scripts/check-layers.sh`: `layout` names
-  `foundation, ir`, and the order line puts `layout` after `ir`.
-- [ ] Make `layout/LayoutRules.cs` and `layout/Layouts.cs` compute a frame over `ir` slots, and drop `FrameSlot` from
-  `layout/` if `ir` slots carry what it says.
-- [ ] Make `ckc memory` read the frames of the LIR the binary is emitted from. `driver/LayoutReport.cs` stops calling
-  `LirBuilder.Lowered` and zipping `mir.Functions` with `laid`. It takes the LIR from the one pipeline of
-  `driver/Compilation.cs`, after the MIR passes and `proofs` have run.
-- [ ] Update `scripts/check-owners.sh` if a layout type moves.
-- [ ] `scripts/test.sh` green before committing.
+- **1. LIR owns the memory layout**: `layout/` sits after `ir` and lays out each function's `IrFrame` over its slots
+  once registers are allocated, and `ckc memory` reports the LIR of the one lowering the binary is emitted from.
 
 ## 2. Inlining is a MIR pass of its own
 

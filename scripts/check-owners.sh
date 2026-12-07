@@ -11,7 +11,7 @@
 #
 #   concept                                     owner
 #   size, alignment, offset, stride, length     layout/
-#     width arithmetic
+#     width arithmetic, a function's frame
 #   reading CkLang source text: tokens,         lexer/, and the parser in the
 #     characters, number tokens                 top level of parser/
 #   the CkType subclasses                       hir/types/
@@ -25,9 +25,10 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 compiler="${1:-$(cd "$here/.." && pwd)/src/CkLang.Compiler}"
 
-# Every layout record the layout layer builds. Built anywhere else, it is a
-# second source of sizes and offsets.
-LAYOUT_TYPES='TypeLayout|BoundedLayout|RecordLayout|FieldLayout|FrameLayout|DataLayout|ScalarLayout'
+# Every layout record the layout layer builds, a function's frame among them,
+# which it lays out over the LIR's slots. Built anywhere else, it is a second
+# source of sizes and offsets.
+LAYOUT_TYPES='TypeLayout|BoundedLayout|RecordLayout|FieldLayout|DataLayout|ScalarLayout|IrFrame'
 LAYOUT_SIGNALS=(
     '\bLayoutRules\b'
     '\bAlignUp\b'

@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.Layout;
 
@@ -93,33 +94,46 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// Places a function's slots in its frame, each at its own alignment, after the outgoing area of
-    /// <paramref name="outgoing"/> bytes at its base, which holds words: first every named slot in the order given, then
-    /// every temporary in the order given, so the temporaries lie together after the names. A passed slot lies in its
-    /// caller's frame and a slot in a register lives there, so neither takes a place. Slot i stays the slot given i-th.
-    /// The frame's alignment is its most-aligned part's, and its size is rounded up to it. Null when the frame takes more
-    /// than <paramref name="reach"/> bytes. The bytes it takes come with it.
+    /// Lays out the frame of a function whose slot i takes <c>slots[i]</c>, once the lowering into LIR has allocated its
+    /// registers: the outgoing area of <paramref name="outgoing"/> bytes at its base, which holds words, then every slot
+    /// that lives in memory, each at its own alignment. A slot of <paramref name="passed"/> lies in its caller's frame
+    /// and a slot of <paramref name="registers"/> lives there, so neither takes a place. First come the slots the source
+    /// names, <paramref name="homes"/>, in the order of their slots, then every other slot, a temporary, in the order of
+    /// its slot, so the temporaries lie together after the names. The frame's alignment is its most-aligned part's, and
+    /// its size is rounded up to it. Null when the frame takes more than <paramref name="reach"/> bytes. The bytes it
+    /// takes come with it.
     /// </summary>
-    public static (FrameLayout? Layout, long Bytes) Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing, int reach)
+    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrHome> homes, IReadOnlyDictionary<IrSlot, int> passed,
+        IReadOnlyDictionary<IrSlot, IrRegister> registers, int outgoing, int reach)
     {
+        var named = homes.Select(home => home.Slot).ToHashSet();
+        var inMemory = Enumerable.Range(0, slots.Count).Select(index => new IrSlot(index))
+            .Where(slot => !passed.ContainsKey(slot) && !registers.ContainsKey(slot)).ToList();
         long end = outgoing;
-        var alignment = outgoing == 0 ? NarrowestWidth : Scalar(Word.Bits).Alignment;
-        var placed = new long?[slots.Count];
-        foreach (var kind in new[] { FrameSlot.Named, FrameSlot.Temporary })
+        var alignment = NarrowestWidth;
+        if (outgoing != 0)
         {
-            for (var index = 0; index < slots.Count; index++)
-            {
-                var (slotKind, layout) = slots[index];
-                if (slotKind == kind)
-                {
-                    placed[index] = Place(ref end, layout);
-                    alignment = Math.Max(alignment, layout.Alignment);
-                }
-            }
+            alignment = Scalar(Word.Bits).Alignment;
+        }
+
+        var names = inMemory.Where(named.Contains);
+        var temporaries = inMemory.Where(slot => !named.Contains(slot));
+        var placed = new long?[slots.Count];
+        foreach (var slot in names.Concat(temporaries))
+        {
+            var layout = slots[slot.Index];
+            placed[slot.Index] = Place(ref end, layout);
+            alignment = Math.Max(alignment, layout.Alignment);
         }
 
         var bytes = AlignUp(end, alignment);
-        return (bytes > reach ? null : new FrameLayout((int)bytes, alignment, outgoing, [.. placed.Select(offset => (int?)offset)], [.. slots.Select(slot => slot.Layout.Size)]), bytes);
+        if (bytes > reach)
+        {
+            return (null, bytes);
+        }
+
+        IReadOnlyList<int?> offsets = [.. placed.Select(offset => (int?)offset)];
+        return (new IrFrame((int)bytes, alignment, outgoing, offsets, passed, registers, homes), bytes);
     }
 
     /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>

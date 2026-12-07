@@ -53,6 +53,7 @@ flowchart TD
         LY -.->|"sizes, offsets, strides"| T1
         T1 --> T2["Register allocation<br/>RegisterAllocation (forgotten)"]
         T2 --> T3["Frame layout<br/>Layouts.Frame (forgotten)"]
+        LY -.->|"the frame over IrSlots"| T3
         T3 --> T4["Jump threading<br/>JumpThreading (forgotten)"]
         T4 --> T5["Instruction selection<br/>MachineSelection"]
         T5 -->|"IrProgram: every root"| T6["Stack account, static data, root entries<br/>StackAccount, StaticLowering, RootEntry"]
@@ -92,11 +93,11 @@ the front half.
 | HIR builder | `hir/HirBuilder.cs` | `HirProgram` | yes, HIR |
 | Name resolver | `resolve/` | symbols in HIR slots | forgotten |
 | Checker | `checker/` | `CheckedProgram` | yes, part of HIR |
-| Layout | `layout/` | `TypeLayout`, `FrameLayout` | forgotten |
 | MIR builder, with monomorphization | `tomir/` | `MirProgram` | yes, MIR |
 | Closure conversion | `mir/ClosureConversion.cs` | `MirProgram` | forgotten |
 | Proofs | `proofs/` | `Proven` | forgotten |
 | Lowering to LIR | `tolir/`, `ir/` | `IrProgram` | yes, LIR |
+| Layout, asked by the lowering | `layout/` | `TypeLayout`, and the `IrFrame` of a function | forgotten |
 | Register allocation, frame layout, jump threading, selection | `tolir/` | `IrFunction` | forgotten |
 | Stack account | `tolir/StackAccount.cs` | `IrStack` | forgotten |
 | Binary selection | `tolir/Binaries.cs` | `IrProgram`, one root | forgotten |
@@ -105,11 +106,11 @@ the front half.
 
 The layer order is enforced by `scripts/check-layers.sh`:
 
-`foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- proofs <- ir <- tolir
+`foundation <- lexer <- parser <- hir <- resolve <- checker <- mir <- tomir <- proofs <- ir <- layout <- tolir
 <- emitters <- driver`
 
-A layer may name earlier layers, never later ones. The script narrows some layers further: `mir`, `ir` and `layout` name
-only `foundation`, `proofs` names `foundation` and `mir`, `emitters` names `foundation` and `ir`.
+A layer may name earlier layers, never later ones. The script narrows some layers further: `mir` and `ir` name only
+`foundation`, `proofs` names `foundation` and `mir`, `layout` and `emitters` name `foundation` and `ir`.
 
 ## 2. The steps, one section each
 
@@ -218,22 +219,20 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 
 ### 2.7 Layout (a forgotten step)
 
-- Responsibility: be the one owner of sizes, alignments, offsets and strides of types.
-- Takes in: a `TypeTable` and the target's reach (`IrTarget.Reach`). Hands on: `TypeLayout`, `FieldLayout`,
-  `RecordLayout`, `DataLayout`, `BoundedLayout`, and a `FrameLayout` for a function.
+- Responsibility: be the one owner of sizes, alignments, offsets and strides, of types and of function frames.
+- Takes in: a `TypeTable` and the target's reach (`IrTarget.Reach`); for a frame, the layout of each `IrSlot`, the
+  homes, the passed slots and the registers the lowering into LIR allocated. Hands on: `TypeLayout`, `FieldLayout`,
+  `RecordLayout`, `DataLayout`, `BoundedLayout`, and the `IrFrame` of a function.
 - Decides: every field takes its natural alignment and keeps source order. A record's size rounds up to its most-aligned
   field. A data or union value stores its tag first, in the narrowest unsigned integer that counts its cases, then its
   case. A bounded list stores one occupancy bit per slot first, then its elements inline. A type past the reach has no
   layout, and a value of it is refused where the program holds one.
-- Never does: read the HIR or the MIR. It answers for a type of the `TypeTable` alone.
-- Where it lives today: `CLAUDE.md` places it between the checker and MIR. In the code, `layout/` names only
-  `foundation`, and its only callers are `tolir/` (which asks it for every offset and stride) and `driver/` (the memory
-  report). The checker and the MIR builder place nothing in bytes. `FrameLayout` and `Layouts.Frame` live here too, and
-  `tolir/FunctionLowering.cs` calls them after registers are allocated.
-- Decided, not yet built (`lir-owns-memory-layout`): `layout/` keeps what a type is in memory. A function's frame is not
-  a type. It depends on which values live in registers, so only LIR knows it. LIR will own the frame and turn the
-  program into its real memory layout, and `ckc memory` will report exactly that layout from the same pipeline that
-  emits the binary. Today `ckc memory` takes type layouts from `layout/` and frames from the lowering into LIR.
+- Never does: read the HIR or the MIR. It answers for a type of the `TypeTable` and for the slots of the LIR alone.
+- Where it sits (`lir-owns-memory-layout`): after `ir`, naming `foundation` and `ir`. A function's frame depends on
+  which slots live in registers, so it is known only once the lowering into LIR has allocated them:
+  `tolir/FunctionLowering.cs` and `tolir/RootEntry.cs` ask `Layouts.Frame` then, and only `layout/` builds an
+  `IrFrame`. The checker and the MIR builder place nothing in bytes. `ckc memory` (`driver/LayoutReport.cs`) reports
+  the frames and the stack of the LIR that `Compilation.Lower` hands the binary, after every MIR pass and the proofs.
 - Folder: `layout/`.
 
 ### 2.8 MIR builder, with monomorphization
@@ -347,8 +346,9 @@ flowchart TD
 #### Frame layout
 
 - Responsibility: give every slot that lives in memory its own offset.
-- Takes in: the slots that live in memory, each with its `TypeLayout`, and the outgoing area's size. Hands on: a
-  `FrameLayout` (`Size`, `Outgoing`, `Offsets`, `Extents`) and the `IrFrame` built from it.
+- Takes in: every slot with its `TypeLayout`, the homes of the slots the source names, the passed slots, the
+  registers, and the outgoing area's size. Hands on: the `IrFrame` (`Bytes`, `Alignment`, `Outgoing`, `Offsets`,
+  `Passed`, `Registers`, `Homes`), which `layout/` builds (`Layouts.Frame`).
 - Decides: the outgoing area sits at the frame's base, where the function writes the words its calls pass on the stack.
   Every slot it stores follows, each at its own offset, no two sharing one. A passed slot lies in its caller's frame and
   a register slot lives in a register, so each has no offset.
@@ -598,8 +598,8 @@ stack     119 B   entry 16, fn main 16, fn use<twice> 16, fn twice<give> 24, fn 
 ```
 
 The first lines are type layouts, which `layout/` answers. A data type holds its tag first, then its case. The `fn`
-lines are the frames the lowering laid out. Every local of this program lives in a register, so every frame holds no
-byte. The `stack` line is the stack account: the deepest chain of calls. Each function's number is its saved registers
+lines are the frames of the LIR the binary is emitted from. Every local of this program lives in a register, so every
+frame holds no byte. The `stack` line is the stack account: the deepest chain of calls. Each function's number is its saved registers
 and return address, 8 bytes each. The crt's 23 is what a call into it takes.
 
 `ckc binary ex` builds the program and reads `ck_stack_bytes` back from the binary's symbol table:
@@ -734,7 +734,8 @@ Terms are in alphabetical order.
 - **fact**: what the proofs know of a local at one point of a function, as an interval. `Facts`.
 - **Floor**: the stdlib's lowest layer, `Floor.ckh`, which declares the machine leaves.
 - **frame**: the bytes a function takes on the stack: an outgoing area, then its slots that live in memory.
-  `FrameLayout` and `IrFrame`. Not to be confused with `tomir/Frame.cs`, the state of one function while it is built.
+  `IrFrame`, which `layout/` lays out. Not to be confused with `tomir/Frame.cs`, the state of one function while it is
+  built.
 - **FrameTable**: a section of the binary the loader never maps, which names where each local lives. The inspector of a
   compiler test reads it.
 - **function value**: a value of type `Fn(...) -> ...`. Closure conversion removes it from the MIR.
@@ -855,23 +856,17 @@ Each item says what `CLAUDE.md` or the graph says, and what the code does.
 
 1. `CLAUDE.md` opens with two stale statements: that master holds the old Rust compiler, and that work lands on
    `more-ir`. The C# compiler is on master.
-2. `CLAUDE.md` places `layout/` between the checker and MIR, as the owner of sizes, offsets and strides. In the code the
-   checker and the MIR builder never name it. Only `tolir/` and `driver/` call it.
-3. A function's frame is built in `layout/` (`FrameLayout`, `Layouts.Frame`, `FrameSlot`), and `tolir/` calls it after
-   register allocation. The decision `lir-owns-memory-layout` says LIR owns the frame and the real memory layout, and
-   `ckc memory` reports it. This is decided and not built. Today `ckc memory` (`driver/LayoutReport.cs`) joins type
-   layouts from `layout/`, frames from `LirBuilder.Lowered` and the stack from `StackAccount`.
-4. Monomorphization is not a MIR pass. The decision `ckc-mir-passes` lists monomorphization, closure conversion,
+2. Monomorphization is not a MIR pass. The decision `ckc-mir-passes` lists monomorphization, closure conversion,
    inlining and folding as separate MIR passes. In the code the checker's call graph decides the instances and
    `MirBuilder` builds one function for each as it translates. No separate pass runs.
-5. Inlining does not exist. No MIR pass inlines a call.
-6. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
+3. Inlining does not exist. No MIR pass inlines a call.
+4. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
    decides the dead-branch rule. The MIR builder reads it. `CLAUDE.md` says every optimisation is a MIR pass of its own.
-7. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
+5. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
    jumps, inside its one pass. `JumpThreading` runs in `tolir/`, as a step of the lowering to LIR.
-8. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
+6. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
    (E0795) and refuses narrowings (E0840), which stops the pipeline. A refusal after the checker sits in a MIR pass.
-9. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
+7. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
    `check-layers.sh` does not list in tomir's narrower `ALLOWED` set (`Foundation Hir Checker Mir`). The script's own
    comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is before
    `tomir/`.

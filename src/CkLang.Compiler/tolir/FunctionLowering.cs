@@ -22,7 +22,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 
     private readonly MirFunction _function;
     private readonly TypeTable _types;
-    private readonly List<(FrameSlot Kind, TypeLayout Layout)> _slots;
+    private readonly List<TypeLayout> _slots;
     private readonly ErrorSink _sink;
     private List<IrInstruction> _emitted = [];
     private int _outgoing;
@@ -36,9 +36,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         Layouts = layouts;
         Parameters = CallWords.Of([.. function.Parameters.Select(Slot)], slot => Float(slot) is not null);
         Passed = Parameters.OnStack.ToDictionary(passed => passed.Value, passed => passed.Offset);
-        _slots = [.. function.Locals.Select((local, index) => (
-            Passed.ContainsKey(new IrSlot(index)) ? FrameSlot.Passed : local.Name is not null ? FrameSlot.Named : FrameSlot.Temporary,
-            types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type, local.WrittenAt)))];
+        _slots = [.. function.Locals.Select(local => types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type, local.WrittenAt))];
     }
 
     public Layouts Layouts { get; }
@@ -63,21 +61,42 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 
     /// <summary>
     /// The frame of every slot the function's lowering took, once each slot of <paramref name="registers"/> lives in
-    /// its register: its outgoing area, as large as the most values a call of it passes on the stack, then its locals
-    /// that live in memory, then the temporaries it added that do. A slot in a register and a passed slot take no byte.
-    /// The function reaches from its base past the frame to the return address, the registers it saves and the words
-    /// passed to it, so a frame whose bytes and those take more than <see cref="IrTarget.Reach"/> is refused.
+    /// its register, as the layout layer lays it out: its outgoing area, as large as the most values a call of it passes
+    /// on the stack, then its locals that live in memory, then the temporaries it added that do. A slot in a register
+    /// and a passed slot take no byte. The function reaches from its base past the frame to the return address, the
+    /// registers it saves and the words passed to it, so a frame whose bytes and those take more than
+    /// <see cref="IrTarget.Reach"/> is refused.
     /// </summary>
-    public FrameLayout Frame(IReadOnlyDictionary<IrSlot, IrRegister> registers)
+    public IrFrame Frame(IReadOnlyDictionary<IrSlot, IrRegister> registers)
     {
         var above = IrFrame.Above(registers) + Parameters.StackBytes;
         var name = _function.Name.Label;
-        var (frame, bytes) = Layouts.Frame(
-            [.. _slots.Select((slot, index) => slot.Kind != FrameSlot.Passed && registers.ContainsKey(new IrSlot(index)) ? (FrameSlot.Register, slot.Layout) : slot)],
-            _outgoing, IrTarget.Reach - above);
+        var (frame, bytes) = Layouts.Frame(_slots, Homes(registers), Passed, registers, _outgoing, IrTarget.Reach - above);
         return frame ?? throw _sink.Refuse(_function.Source, string.Create(CultureInfo.InvariantCulture,
                     $"the frame of `{name}` takes {bytes} bytes, and with the {above} above it, its return address, the registers it saves and the words passed to it, `{name}` reaches {bytes + above}, past the {IrTarget.Reach} bytes an address of the target reaches"),
                 FrameHelp, ErrorCodes.PastTheReach);
+    }
+
+    /// <summary>
+    /// Each local the source names that lives in memory, in the frame or at its home in the incoming area, and not in
+    /// one of <paramref name="registers"/>, with the bytes its layout takes.
+    /// </summary>
+    private IReadOnlyList<IrHome> Homes(IReadOnlyDictionary<IrSlot, IrRegister> registers)
+    {
+        var homes = new List<IrHome>();
+        for (var index = 0; index < _function.Locals.Count; index++)
+        {
+            var local = _function.Locals[index];
+            var slot = new IrSlot(index);
+            if (local.Name is null || registers.ContainsKey(slot))
+            {
+                continue;
+            }
+
+            homes.Add(new IrHome(slot, local.Source, local.Written, _slots[index].Size));
+        }
+
+        return homes;
     }
 
     /// <summary>Where the values of a call of <paramref name="arguments"/> travel; the outgoing area holds those it passes on the stack.</summary>
@@ -96,7 +115,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// <summary>A word slot of the function's own, after every slot it holds.</summary>
     public IrSlot Temporary()
     {
-        _slots.Add((FrameSlot.Temporary, Layouts.Word));
+        _slots.Add(Layouts.Word);
         return new IrSlot(_slots.Count - 1);
     }
 

@@ -3,16 +3,17 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// The frame of one function: its bytes, the outgoing area its calls pass words on the stack in at their base; the
-/// offset from the frame's base of slot i, <c>Offsets[i]</c>, for a slot that lives in the frame; the offset in the
-/// incoming area of each parameter its caller passes on the stack, <see cref="Passed"/>, whose offset in the frame is
-/// null; the register each slot that lives in one takes; and <see cref="Homes"/>, each local the source names that lives
-/// in memory, in the order of its slot. A slot in a register lives there for the whole function, so it takes no byte of
-/// the frame and its offset is null; a passed parameter in a register arrives at its home in the incoming area all the
-/// same.
+/// The frame of one function, which the layout layer lays out once the lowering into LIR has allocated its registers:
+/// its bytes; its alignment, its most-aligned part's; the bytes of the outgoing area at its base, where its calls pass
+/// words on the stack; the offset from the frame's base of slot i, <c>Offsets[i]</c>, for a slot that lives in the
+/// frame; the offset in the incoming area of each parameter its caller passes on the stack, <see cref="Passed"/>, whose
+/// offset in the frame is null; the register each slot that lives in one takes; and <see cref="Homes"/>, each local the
+/// source names that lives in memory, in the order of its slot. A slot in a register lives there for the whole
+/// function, so it takes no byte of the frame and its offset is null; a passed parameter in a register arrives at its
+/// home in the incoming area all the same.
 /// </summary>
-public sealed record IrFrame(int Bytes, IReadOnlyList<int?> Offsets, IReadOnlyDictionary<IrSlot, int> Passed, IReadOnlyDictionary<IrSlot, IrRegister> Registers,
-    IReadOnlyList<IrHome> Homes)
+public sealed record IrFrame(int Bytes, int Alignment, int Outgoing, IReadOnlyList<int?> Offsets, IReadOnlyDictionary<IrSlot, int> Passed,
+    IReadOnlyDictionary<IrSlot, IrRegister> Registers, IReadOnlyList<IrHome> Homes)
 {
     /// <summary>Each register a slot lives in, in the order of <see cref="IrRegister"/>: the function saves them on entry.</summary>
     public IReadOnlyList<IrRegister> Saved => SavedOf(Registers);

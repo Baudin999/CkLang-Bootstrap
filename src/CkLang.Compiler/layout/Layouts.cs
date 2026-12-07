@@ -1,5 +1,6 @@
 using System.Globalization;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.Layout;
 
@@ -45,12 +46,13 @@ public sealed class Layouts
     public static TypeLayout Word { get; } = LayoutRules.Scalar(Foundation.Word.Bits);
 
     /// <summary>
-    /// The frame of one function: its outgoing area of <paramref name="outgoing"/> bytes at its base, then its slots,
-    /// each named, a temporary, passed or in a register, laid out as it says, slot i being <c>slots[i]</c>. Null when it
-    /// takes more than <paramref name="reach"/> bytes. The bytes it takes come with it.
+    /// The frame of one function, once the lowering into LIR has allocated its registers, as
+    /// <see cref="LayoutRules.Frame"/> lays it out. Null when it takes more than <paramref name="reach"/> bytes. The bytes
+    /// it takes come with it.
     /// </summary>
-    public static (FrameLayout? Layout, long Bytes) Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing, int reach) =>
-        LayoutRules.Frame(slots, outgoing, reach);
+    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrHome> homes, IReadOnlyDictionary<IrSlot, int> passed,
+        IReadOnlyDictionary<IrSlot, IrRegister> registers, int outgoing, int reach) =>
+        LayoutRules.Frame(slots, homes, passed, registers, outgoing, reach);
 
     /// <summary>
     /// The layout of <paramref name="type"/>, whose value the program holds at <paramref name="at"/>; a type past the
