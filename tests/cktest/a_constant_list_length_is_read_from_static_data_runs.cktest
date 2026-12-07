@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_list_length_is_read_from_static_data_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const steps: List<Int, 8> = [1, 2, 3];
+
+fn main() -> Int {
+   steps.len() * 10 + steps.pos()
+}
+
+# expected:
+// The list has eight slots and holds three, which the occupancy bits in static data say: `len` answers the slots and
+// `pos` the first empty one, each without a copy of the list in the frame. 8 * 10 + 3 is 83.
+check clean
+returns: 83
+memory fn main   size 0  align 1

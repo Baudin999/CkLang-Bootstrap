@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_record_is_read_through_its_module_path_runs";
+const deps: List<String> = [];
+
+# page: /Physics.ck
+mod Physics
+
+record Body { mass: Int, charge: Int }
+
+const probe: Body = Body { mass: 9, charge: 2 };
+const ladder: List<Int, 2> = [100, 200];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   match Physics::ladder[1] { | Some(v) => v + Physics::probe.mass | None => 0 }
+}
+
+# warnings
+E0795: 4, 44
+
+# expected:
+// A constant of another module is the same object of static data, addressed by the module path: the list's slot 1 is
+// 200 and the record's mass is 9.
+check clean
+returns: 209

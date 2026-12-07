@@ -12,7 +12,7 @@ namespace CkLang.Compiler.ToMir;
 /// translation of its body. It reads what the checker settled through <see cref="State"/>, and nothing else does, and
 /// names each type by the id <paramref name="types"/> gives it.
 /// </summary>
-public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTranslation body)
+public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTable statics, IBodyTranslation body)
 {
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirNode, MirPlace> _stored = new(ReferenceEqualityComparer.Instance);
@@ -144,8 +144,28 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared: the
     /// side of a union a test narrows the name to, as <see cref="Placed(HirName)"/> finds it.
     /// </summary>
-    public MirPlace Stored(HirExpression place) =>
-        place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? Narrowed(name, at) : throw Unbound();
+    public MirPlace Stored(HirExpression place)
+    {
+        if (Checker.Named.Constant(place) is { } constant)
+        {
+            return Static(constant, state.TypeOf(place));
+        }
+
+        return place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? Narrowed(name, at) : throw Unbound();
+    }
+
+    /// <summary>
+    /// Where the constant <paramref name="constant"/>, a value of <paramref name="type"/> stored in bytes, lies: in the one
+    /// static object every function that reads it addresses, at the address a temporary holds from here on. The
+    /// object takes no slot of this frame.
+    /// </summary>
+    private MirPlace Static(HirConst constant, CkType type)
+    {
+        var id = statics.Of(constant, () => new MirStatic(new StaticValues(state, this).Of(constant.Value, type)));
+        var at = Pointed(null, type);
+        Assign(at.Local, new MirStaticAddress(id));
+        return at;
+    }
 
     /// <summary>
     /// <paramref name="operand"/>, read into a temporary of its type now when it reads a local a binding names, so a

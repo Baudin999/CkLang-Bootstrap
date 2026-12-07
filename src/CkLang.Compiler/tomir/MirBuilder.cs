@@ -31,12 +31,13 @@ public sealed class MirBuilder
         var builder = new MirBuilder(new FunctionNames(program.Hir, entry));
         var start = builder.Of(FunctionInstance.Of(entry));
         var built = new List<MirFunction>();
+        var statics = new StaticTable();
         while (builder._pending.TryDequeue(out var pending))
         {
-            built.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, types, builder.Of, sink));
+            built.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, types, statics, builder.Of, sink));
         }
 
-        return new MirProgram(built, start, types.Table);
+        return new MirProgram(built, start, types.Table, statics.Table);
     }
 
     /// <summary>The id of <paramref name="instance"/>, the next one when this is the first time a call reaches it.</summary>

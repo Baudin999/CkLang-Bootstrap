@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_record_field_is_read_from_static_data_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Room { w: Int, h: Int }
+
+const room: Room = Room { w: 6, h: 7 };
+
+fn area() -> Int {
+   room.w * room.h
+}
+
+fn main() -> Int {
+   area() + room.h
+}
+
+# warnings
+E0795: 8, 4
+E0795: 12, 4
+
+# expected:
+// The record is one object of static data, which `area` and `main` both address: neither frame holds the two fields.
+// 6 * 7 + 7 is 49.
+check clean
+returns: 49
+memory fn main   size 0  align 1
+memory fn area   size 0  align 1

@@ -133,7 +133,25 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         var type = _resolver.Resolve(constant.Type);
         Expect(constant.Value, type);
+        RequireBuilt(constant.Value, type);
         Write(constant.Stored, type);
+    }
+
+    /// <summary>A constant stored in bytes lies in static data, so its value is built of literals and other constants.</summary>
+    private void RequireBuilt(HirExpression value, CkType type)
+    {
+        if (type.Scalar)
+        {
+            return;
+        }
+
+        var part = ConstantValues.Unbuilt(value, _program.TypeOf);
+        if (part is not null)
+        {
+            throw _sink.Refuse(part.Span.Id, "a constant of a list or a record is built of literals and other constants",
+                "Write each part as a literal, or name another constant; a call or an operator runs when the program runs, and a constant has its bytes when the program is built.",
+                ErrorCodes.ConstantNotBuilt);
+        }
     }
 
     /// <summary>A function's body answers its result, and its row names exactly the effects the body uses.</summary>
@@ -361,6 +379,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>Refuses <paramref name="root"/> unless it is a `let mut` of this scope, which a write may write.</summary>
     private void Writable(HirName root)
     {
+        if (Named.Constant(root) is not null)
+        {
+            throw Refuse.At(_sink, root, $"`{root.Name.Text}` is a constant, which no write changes",
+                $"Bind a copy with `let mut {root.Name.Text}: T = {root.Name.Text};` and write that.", ErrorCodes.WriteToConstant);
+        }
+
         _writes.RequireOwn(root);
         _writes.RequireNotLoopVariable(root);
         _writes.RequireMutable(root, Narrowed(_program.StoredOf(Named.Local(Named.Of(root, Phase)) ?? throw new ReportedRefusal())));

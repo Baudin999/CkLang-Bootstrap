@@ -32,6 +32,8 @@ public sealed class RvalueDrift(Facts facts, MirBlockId head) : IMirRvalueVisito
 
     public Drift? VisitAddress(MirAddress address) => null;
 
+    public Drift? VisitStaticAddress(MirStaticAddress address) => null;
+
     public Drift? VisitFirstEmpty(MirFirstEmpty first) => null;
 
     public Drift? VisitFilled(MirFilled filled) => null;

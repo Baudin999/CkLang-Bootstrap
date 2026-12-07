@@ -278,9 +278,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The instance what <paramref name="argument"/> passes calls, read in this instance, which the checker answers; null for any other value.</summary>
     public FunctionInstance? Passed(HirExpression argument) => program.Calls.Passed(argument, instance);
 
-    /// <summary>The constant <paramref name="read"/>, a name or a path, reads, or null when it reads a local.</summary>
-    public HirConst? Constant(HirExpression read) => Named.Constant(read);
-
     /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved.</summary>
     public HirNode Binding(HirName name) => Named.Local(Named.Of(name, program.Phase))!;
 

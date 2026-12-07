@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_write_to_a_constant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const xs: List<Int, 3> = [1, 2, 3];
+
+fn main() -> Int {
+   mut xs[0] with 5;
+   0
+}
+
+# refusals
+E0856: 6, 8

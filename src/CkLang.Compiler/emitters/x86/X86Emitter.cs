@@ -42,6 +42,7 @@ public static class X86Emitter
 
         EmitRaises(writer);
         constants.Emit(writer);
+        StaticData.Emit(writer, program.Statics);
         EmitStack(writer, program.Stack);
         FrameTable.Emit(writer, program);
         writer.Op(NonExecutableStack);

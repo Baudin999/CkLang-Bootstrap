@@ -27,11 +27,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly StoredTranslation _stored;
     private readonly CheckedTranslation _checked;
 
-    private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, Func<FunctionInstance, MirFunctionId> callee,
-        ErrorSink sink)
+    private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, StaticTable statics,
+        Func<FunctionInstance, MirFunctionId> callee, ErrorSink sink)
     {
         _state = new FunctionState(program, instance, sink);
-        _frame = new Frame(_state, types, this);
+        _frame = new Frame(_state, types, statics, this);
         _stored = new StoredTranslation(_frame);
         _checked = new CheckedTranslation(_stored);
         _loops = new LoopTranslation(_frame, _stored.Lists);
@@ -44,13 +44,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// <paramref name="instance"/> as the MIR function <paramref name="name"/>, which returns its body's value, or writes
     /// it through the pointer its caller passes first when the value is stored in bytes. A call names its callee by the
-    /// function <paramref name="callee"/> answers for the instance it reaches, and each type by the id
-    /// <paramref name="types"/> gives it.
+    /// function <paramref name="callee"/> answers for the instance it reaches, each type by the id
+    /// <paramref name="types"/> gives it, and each constant stored in bytes by the object <paramref name="statics"/> keeps for it.
     /// </summary>
     public static MirFunction Translate(MirFunctionName name, FunctionInstance instance, CheckedProgram program, TypeTableBuilder types,
-        Func<FunctionInstance, MirFunctionId> callee, ErrorSink sink)
+        StaticTable statics, Func<FunctionInstance, MirFunctionId> callee, ErrorSink sink)
     {
-        var translation = new FunctionTranslation(program, instance, types, callee, sink);
+        var translation = new FunctionTranslation(program, instance, types, statics, callee, sink);
         return sink.Within(translation._state.Source, () => translation.Function(name));
     }
 
@@ -282,7 +282,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     public Translated VisitName(HirName name)
     {
-        if (_state.Constant(name) is { } constant)
+        if (Named.Constant(name) is { } constant)
         {
             return constant.Value.Accept(this);
         }
@@ -376,7 +376,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>`Module::name` is the value of the constant it names; any other path is stored.</summary>
     public Translated VisitPath(HirPath path)
     {
-        if (_state.Constant(path) is not { } constant)
+        if (Named.Constant(path) is not { } constant)
         {
             throw Stored(path);
         }

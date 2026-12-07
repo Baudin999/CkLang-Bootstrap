@@ -152,6 +152,8 @@ public sealed class ClosureConversion
 
     public MirRvalue VisitAddress(MirAddress address) => address with { Of = Place(address.Of) };
 
+    public MirRvalue VisitStaticAddress(MirStaticAddress address) => address;
+
     public MirRvalue VisitFirstEmpty(MirFirstEmpty first) => first with { List = Place(first.List) };
 
     public MirRvalue VisitFilled(MirFilled filled) => filled with { List = Place(filled.List), Slot = filled.Slot.Accept(this) };

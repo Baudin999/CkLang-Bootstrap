@@ -15,6 +15,8 @@ public interface IMirRvalueVisitor<out T>
 
     T VisitAddress(MirAddress address);
 
+    T VisitStaticAddress(MirStaticAddress address);
+
     T VisitFirstEmpty(MirFirstEmpty first);
 
     T VisitFilled(MirFilled filled);

@@ -66,6 +66,8 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
 
     public bool VisitAddress(MirAddress address) => Emitted(new IrAddress(Slot, lowering.Location(address.Of)));
 
+    public bool VisitStaticAddress(MirStaticAddress address) => Emitted(new IrStaticAddress(Slot, StaticLowering.Symbol(address.Static)));
+
     /// <summary>The first clear bit of the list's bits, which is its capacity when every slot is filled: every bit past it is 0.</summary>
     public bool VisitFirstEmpty(MirFirstEmpty first) =>
         Emitted(new IrFirstClear(Slot, lowering.Bits(first.List), ((BoundedLayout)lowering.Layouts.Of(first.List.Type)).Bits.Bytes));

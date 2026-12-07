@@ -157,6 +157,10 @@ public static class X86Names
     public const string ReadOnlyData = ".section .rodata";
     public const string Balign = ".balign";
     public const string QuadData = ".quad";
+    public const string LongData = ".long";
+    public const string ShortData = ".short";
+    public const string ByteData = ".byte";
+    public const string ZeroData = ".zero";
     public const string SetSymbol = ".set";
     public const string Globl = ".globl";
     public const string NonExecutableStack = ".section .note.GNU-stack,\"\",@progbits";

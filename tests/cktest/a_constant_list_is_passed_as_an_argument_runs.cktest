@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_list_is_passed_as_an_argument_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const weights: List<Int, 3> = [4, 5, 6];
+
+fn second(xs: List<Int, 3>) -> Int {
+   match xs[1] { | Some(v) => v | None => 0 }
+}
+
+fn main() -> Int {
+   second(weights) + second(weights)
+}
+
+# warnings
+E0795: 10, 4
+
+# expected:
+// A list passes as the address where it lies, and a constant lies in static data: `main` passes that address twice and
+// holds no copy of the list. 5 + 5 is 10.
+check clean
+returns: 10
+memory fn main   size 8  align 8   temporaries @0 (8)
+memory fn second  size 16  align 8   second_xs address in register, second_v i64 in register, temporaries @0 (16)

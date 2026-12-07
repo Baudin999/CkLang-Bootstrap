@@ -1,3 +1,4 @@
+using CkLang.Compiler.Checker;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -187,7 +188,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// builds no variant, or one of them coerced into its own type. A read of a slot builds the Option it answers.
     /// </summary>
     private bool IsPlace(HirExpression written) =>
-        State.Bare(written) is var value && (value is HirField || (value is HirIndex index && !State.Reads(index)) || (value is HirName && State.Built(value) is null));
+        State.Bare(written) is var value && (Named.Constant(value) is not null || value is HirField || (value is HirIndex index && !State.Reads(index)) || (value is HirName && State.Built(value) is null));
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, which a word reads or writes.</summary>
     private static MirPlace Scalar(CkType type, MirPlace at) =>

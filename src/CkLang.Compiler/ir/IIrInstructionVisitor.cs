@@ -27,6 +27,8 @@ public interface IIrInstructionVisitor
 
     void VisitAddress(IrAddress address);
 
+    void VisitStaticAddress(IrStaticAddress address);
+
     void VisitFloatLoad(IrFloatLoad load);
 
     void VisitFloatStore(IrFloatStore store);

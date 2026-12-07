@@ -58,6 +58,8 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitAddress(MirAddress address) => Place(address.Of);
 
+    public IEnumerable<Use> VisitStaticAddress(MirStaticAddress address) => [];
+
     public IEnumerable<Use> VisitFirstEmpty(MirFirstEmpty first) => Place(first.List);
 
     public IEnumerable<Use> VisitFilled(MirFilled filled) => [.. Place(filled.List), .. filled.Slot.Accept(this)];

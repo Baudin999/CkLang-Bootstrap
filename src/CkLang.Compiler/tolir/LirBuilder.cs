@@ -25,7 +25,7 @@ public static class LirBuilder
             sink.Within(function.Source, () => Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts, sink), symbols, sink)))];
         IReadOnlyList<IrFunction> functions = [.. lowered.Select(each => each.Function)];
         var stack = StackAccount.Of(program, functions, sink);
-        return (new IrProgram(functions, symbols[program.Entry.Index], stack), [.. lowered.Select(each => each.Frame)]);
+        return (new IrProgram(functions, symbols[program.Entry.Index], stack, StaticLowering.Of(program.Statics, layouts)), [.. lowered.Select(each => each.Frame)]);
     }
 
     /// <summary>

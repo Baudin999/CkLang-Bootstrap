@@ -56,6 +56,8 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     /// <summary>An address is no integer, so it may be any word.</summary>
     public Known VisitAddress(MirAddress address) => Known.Of(Interval.Any, []);
 
+    public Known VisitStaticAddress(MirStaticAddress address) => Known.Of(Interval.Any, []);
+
     /// <summary>A list's first empty slot lies from 0 to its capacity, which it is when every slot is filled.</summary>
     public Known VisitFirstEmpty(MirFirstEmpty first) => facts.FirstEmpty(first.List);
 

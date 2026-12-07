@@ -390,4 +390,12 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         target.Writer.Op(Lea, target.Memory(address.Of), into);
         target.Settle(into, address.Target);
     }
+
+    /// <summary>The address of the static object is computed from %rip, in the register the target lives in or in %rax.</summary>
+    public void VisitStaticAddress(IrStaticAddress address)
+    {
+        var into = target.Into(address.Target);
+        target.Writer.Op(Lea, $"{address.Symbol}({Rip})", into);
+        target.Settle(into, address.Target);
+    }
 }

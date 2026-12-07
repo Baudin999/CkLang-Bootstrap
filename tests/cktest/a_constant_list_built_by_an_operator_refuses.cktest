@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_list_built_by_an_operator_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const pair: List<Int, 2> = [1, 1 + 1];
+
+fn main() -> Int {
+   0
+}
+
+# refusals
+E0855: 3, 32

@@ -432,4 +432,16 @@ public static class ErrorCodes
     /// the module declares no constant `name`.
     /// </summary>
     public const string NoConstant = "E0854";
+
+    /// <summary>
+    /// tests/cktest/a_constant_list_built_by_a_call_refuses.cktest: a constant that is a list or a record whose value
+    /// holds a part that is no literal and no other constant, which has no bytes to keep in static data.
+    /// </summary>
+    public const string ConstantNotBuilt = "E0855";
+
+    /// <summary>
+    /// tests/cktest/a_write_to_a_constant_refuses.cktest: a write whose root is a constant, which lies in read-only
+    /// static data or has no place to write.
+    /// </summary>
+    public const string WriteToConstant = "E0856";
 }

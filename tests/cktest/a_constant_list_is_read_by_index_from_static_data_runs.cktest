@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_list_is_read_by_index_from_static_data_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const primes: List<Int, 4> = [2, 3, 5, 7];
+
+fn third() -> Int {
+   match primes[2] { | Some(p) => p | None => 0 }
+}
+
+fn last() -> Int {
+   match primes[3] { | Some(p) => p | None => 0 }
+}
+
+fn main() -> Int {
+   third() * 10 + last()
+}
+
+# warnings
+E0795: 14, 4
+E0795: 14, 4
+
+# expected:
+// The list is one object of static data, which `third` and `last` both address: neither frame holds a copy of its four
+// slots, 32 bytes with their occupancy bits: each frame holds the Option the index answers, 16 bytes, and the address in
+// a register. 5 * 10 + 7 is 57.
+check clean
+returns: 57
+memory fn third  size 16  align 8   third_p i64 in register, temporaries @0 (16)
+memory fn last   size 16  align 8   last_p i64 in register, temporaries @0 (16)

@@ -101,6 +101,8 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Location(address.Of);
     }
 
+    public void VisitStaticAddress(IrStaticAddress address) => Scalar(address.Target);
+
     public void VisitFloatLoad(IrFloatLoad load) => Operand(load.From);
 
     public void VisitFloatStore(IrFloatStore store) => Scalar(store.Target);
