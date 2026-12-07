@@ -53,12 +53,13 @@ public sealed record Proof(string Function, SourceId At, MirStatement Check, Kno
     /// <summary>
     /// The claim that a value a coercion narrows fits the narrower integer type, or null for any other claim. A value
     /// already held fits its own type, so a <see cref="MirCheckFits"/> that may overflow claims a narrowing; a leaf's own
-    /// claim narrows when its bounds are not those of the format the leaf works at.
+    /// claim narrows when its bounds are not those of the format the leaf works at, whatever the leaf raises, so a
+    /// rounding's claim that a coercion narrows is a narrowing too.
     /// </summary>
     public MirFits? Narrowing => Check switch
     {
         MirCheckFits { Fits: { Raises: RaiseKind.IntegerOverflow } fits } => fits,
-        MirAssign { Value: MirLeaf { Fits: { Raises: RaiseKind.IntegerOverflow } fits } leaf } when fits.Min != leaf.At.Min || fits.Max != leaf.At.Max => fits,
+        MirAssign { Value: MirLeaf { Fits: { } fits } leaf } when fits.Min != leaf.At.Min || fits.Max != leaf.At.Max => fits,
         _ => null,
     };
 }

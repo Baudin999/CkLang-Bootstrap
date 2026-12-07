@@ -52,6 +52,14 @@ public sealed record FloatInstructions(
     /// <summary>The instructions over <paramref name="format"/>.</summary>
     public static FloatInstructions Of(FloatFormat format) => Formats[format];
 
-    /// <summary>The immediate that names the rounding <paramref name="operation"/>, or null for the square root, which takes none.</summary>
-    public static long? Mode(IrFloatUnaryOperation operation) => Modes.TryGetValue(operation, out var mode) ? mode : null;
+    /// <summary>The immediate that names the rounding <paramref name="operation"/>; any other operation is no rounding.</summary>
+    public static long Mode(IrFloatUnaryOperation operation)
+    {
+        if (!Modes.TryGetValue(operation, out var mode))
+        {
+            throw new InvalidOperationException($"compiler bug: {operation} is no rounding, and only a rounding takes a mode");
+        }
+
+        return mode;
+    }
 }

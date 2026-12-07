@@ -52,9 +52,23 @@ public static class ArithmeticSpellings
 
     /// <summary>
     /// Whether <paramref name="spelling"/> answers a failed claim of <paramref name="kind"/> as a value. `checked`
-    /// answers every one. `wrap` and `clamp` answer an overflow alone: a divisor of 0 and a shift's amount outside the
-    /// width have no answer to cut back, so they stay claims that raise, as outside.
+    /// answers every claim of T's arithmetic, each by its variant of `IntegerBound`. `wrap` and `clamp` answer an
+    /// overflow alone: a divisor of 0 and a shift's amount outside the width have no answer to cut back, so they stay
+    /// claims that raise, as outside. A float rounded to no integer is no arithmetic of T, so none of the three answers
+    /// it, and its claim raises.
     /// </summary>
-    public static bool Answers(this ArithmeticSpelling spelling, RaiseKind kind) =>
-        spelling == ArithmeticSpelling.Checked || kind == RaiseKind.IntegerOverflow;
+    public static bool Answers(this ArithmeticSpelling spelling, RaiseKind kind)
+    {
+        if (kind == RaiseKind.RoundedPastType)
+        {
+            return false;
+        }
+
+        if (kind == RaiseKind.IntegerOverflow)
+        {
+            return true;
+        }
+
+        return spelling == ArithmeticSpelling.Checked;
+    }
 }

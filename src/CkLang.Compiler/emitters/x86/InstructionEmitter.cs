@@ -341,18 +341,19 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     public void VisitFloatWiden(IrFloatWiden widen) => target.Writer.Op(Cvtss2sd, target.Float(widen.From), Registers.Float(widen.Into));
 
-    /// <summary>A rounding is `roundss` or `roundsd` with the immediate of its mode; the square root takes none.</summary>
+    /// <summary>The square root is `sqrtss` or `sqrtsd`; a rounding is `roundss` or `roundsd` with the immediate of its mode.</summary>
     public void VisitFloatUnary(IrFloatUnary unary)
     {
         var instructions = FloatInstructions.Of(unary.Format);
         var register = Registers.Float(unary.Into);
-        if (FloatInstructions.Mode(unary.Operation) is { } mode)
+        if (unary.Operation == IrFloatUnaryOperation.SquareRoot)
         {
-            target.Writer.Op(instructions.Round, AsmWriter.Immediate(mode), register, register);
+            target.Writer.Op(instructions.SquareRoot, register, register);
             return;
         }
 
-        target.Writer.Op(instructions.SquareRoot, register, register);
+        var mode = FloatInstructions.Mode(unary.Operation);
+        target.Writer.Op(instructions.Round, AsmWriter.Immediate(mode), register, register);
     }
 
     public void VisitFloatCombine(IrFloatCombine combine) =>
