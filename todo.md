@@ -15,9 +15,12 @@ not a plan: do not start it until the user has decided.
 
 - **1. LIR owns the memory layout**: `layout/` sits after `ir` and lays out each function's `IrFrame` over its slots
   once registers are allocated, and `ckc memory` reports the LIR of the one lowering the binary is emitted from.
+  3c06ba58
 - **14. The proofs know a remainder of known operands**: a remainder takes its dividend's sign nearer 0 than its
   divisor and an unsigned quotient lies among its operands' quotients, so `operator_division_runs` loses its three
-  false warnings.
+  false warnings. 636effae
+- **11. Delete the unused parameter of `Invariants.Hold`**: `Hold` and its rules take the project alone; no rule read
+  the stdlib.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -115,16 +118,6 @@ moves to `tomir/`, where its callers are: `tomir/CallTranslation.cs` lines 94 an
 against NAVARONE rule 5. (No failure stands behind giving it an interface, so this phase does not add one.)
 
 - [ ] Write it as guards that return, one `if` per local kind, and the throw last.
-- [ ] `scripts/test.sh` green before committing.
-
-## 11. Delete the unused parameter of `Invariants.Hold`
-
-`driver/Invariants.cs:33`: `Hold(Project project, Stdlib stdlib)`. Every rule in `Rules` is `(project, _)`, so `stdlib`
-is read by nothing. The `Rules` tuple type carries a `Stdlib` too.
-
-- [ ] Remove the parameter from `Hold`, from the `Rules` delegate, and from the callers in `src/CkLang.CLI/Verbs.cs:193`
-  and `src/CkLang.CLI/TestRun.cs:136`. Check whether `Over()!` in `TestRun.cs:136` becomes dead and delete it if so.
-  `loaded` in `Verbs.cs:193` stays.
 - [ ] `scripts/test.sh` green before committing.
 
 ## 12. Dense code against NAVARONE.md

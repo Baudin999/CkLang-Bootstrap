@@ -195,7 +195,7 @@ public static class Verbs
             return null;
         }
 
-        var held = Invariants.Hold(project, loaded);
+        var held = Invariants.Hold(project);
         foreach (var rule in held)
         {
             foreach (var violation in rule.Violations)

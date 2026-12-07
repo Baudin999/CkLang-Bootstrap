@@ -18,20 +18,20 @@ public static class Invariants
     /// </summary>
     public sealed record Held(string Invariant, IReadOnlyList<string> Violations, Exception? Thrown);
 
-    private static readonly (string Invariant, Func<Project, Stdlib, IEnumerable<string>> Violations)[] Rules =
+    private static readonly (string Invariant, Func<Project, IEnumerable<string>> Violations)[] Rules =
     [
-        ("the HIR breaks its span rule", (project, _) => SpanRule.Violations(project.Hir)),
-        ("the HIR breaks its slot rule", (project, _) => SlotRule.Violations(project.Hir)),
-        ("the HIR breaks its identity rule", (project, _) => IdentityRule.Violations(project.Hir, project.Sink)),
-        ("the HIR breaks its owner rule", (project, _) => OwnerRule.Violations(project.Hir, project.Sink)),
+        ("the HIR breaks its span rule", project => SpanRule.Violations(project.Hir)),
+        ("the HIR breaks its slot rule", project => SlotRule.Violations(project.Hir)),
+        ("the HIR breaks its identity rule", project => IdentityRule.Violations(project.Hir, project.Sink)),
+        ("the HIR breaks its owner rule", project => OwnerRule.Violations(project.Hir, project.Sink)),
     ];
 
     /// <summary>
     /// Each invariant in the order above, each held on its own: its violations, none when it holds, and what it threw,
     /// which <see cref="Report"/> reports.
     /// </summary>
-    public static IReadOnlyList<Held> Hold(Project project, Stdlib stdlib) =>
-        [.. Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project, stdlib)))];
+    public static IReadOnlyList<Held> Hold(Project project) =>
+        [.. Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project)))];
 
     /// <summary>
     /// Reports into the project's sink what holding the invariants threw, each a defect of the compiler with no place:

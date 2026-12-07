@@ -133,7 +133,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return [];
         }
 
-        var held = Invariants.Hold(project!, Over()!);
+        var held = Invariants.Hold(project!);
         Invariants.Report(held, project!);
         return [.. held.Where(rule => rule.Violations.Count > 0)
             .Select(rule => string.Join('\n', [rule.Invariant + InvariantEnd, .. rule.Violations.Take(VerbLines)]))];
