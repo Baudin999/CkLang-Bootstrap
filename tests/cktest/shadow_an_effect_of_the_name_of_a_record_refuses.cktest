@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_an_effect_of_the_name_of_a_record_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+// An effect is named in the type namespace too, so a record of its name is a second meaning of `Meter`.
+record Meter { id: Int }
+
+fn main() -> Int = 0
+
+# refusals
+E0312: 8, 8
+
+# expected:
+check `Meter` would shadow the name it already means, declared at Main.ck:3:8

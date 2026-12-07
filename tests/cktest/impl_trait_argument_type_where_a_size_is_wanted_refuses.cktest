@@ -7,16 +7,16 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `Measured` takes a size for `size`, and the impl gives it the type `A`:
+// `Measured` takes a size for `size`, and the impl gives it the type `P`:
 // refused at the type.
 trait Measured<T, size: Size> {
    fn measure(x: T) -> Int
 }
 
-record A { a: Int }
+record P { a: Int }
 
-impl Measured<A, A> {
-   fn measure(x: A) -> Int = x.a
+impl Measured<P, P> {
+   fn measure(x: P) -> Int = x.a
 }
 
 fn main() -> Int = 0

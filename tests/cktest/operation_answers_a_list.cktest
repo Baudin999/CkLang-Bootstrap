@@ -20,8 +20,8 @@ fn four() -> List<byte, 4> {
   xs
 }
 
-# page: /Quad.ck
-mod Quad
+# page: /Quads.ck
+mod Quads
 
 effect Quad {
   fn four() -> List<byte, 4>

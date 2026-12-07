@@ -29,14 +29,8 @@ public static class OwnerRule
             .. node.Owned().Select(entry => (entry.Name.Span.Start, entry.Name.Text, entry.Owner)),
         ];
         return owned.Where(entry => entry.Owner != owner)
-            .Select(entry => $"{Where(node, entry.At)} {entry.Text} is owned by a {SymbolPrinter.Print(entry.Owner, sink)} "
+            .Select(entry => $"{node.Span.File.At(entry.At)} {entry.Text} is owned by a {SymbolPrinter.Print(entry.Owner, sink)} "
                 + (owner is null ? "outside every declaration" : "other than the one its enclosing declaration holds"))
             .Concat(node.Children.SelectMany(child => Within(child, owner, sink)));
-    }
-
-    private static string Where(HirNode node, int at)
-    {
-        var (line, column) = node.Span.File.Position(at);
-        return $"{Path.GetFileName(node.Span.File.Path)}:{line}:{column}";
     }
 }

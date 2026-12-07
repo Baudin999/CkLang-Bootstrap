@@ -20,9 +20,9 @@ data Shape {
 fn main() -> Int = 0
 
 # refusals
-E0304: 3, 6
+E0312: 3, 6
 
 # expected:
 // `Shape::area` would name a function of the module and `Shape::Circle` a variant of the data type: the name, the
 // first of a path, would mean two things. A name means one thing in the whole program, so the data type is refused.
-check `Shape` names a module and a data type, so `Shape::…` would read two ways
+check `Shape` would shadow the name it already means, declared at Shape.ck:1:5

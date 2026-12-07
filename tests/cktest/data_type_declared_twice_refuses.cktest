@@ -16,4 +16,4 @@ data Color {
 fn main() -> Int = 0
 
 # trap
-E0304: 5, 6
+E0312: 5, 6

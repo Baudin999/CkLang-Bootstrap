@@ -11,9 +11,10 @@ namespace CkLang.Compiler.Resolve;
 /// an item declared after it: the types and the traits of the stdlib and the project, every variant by its name, the
 /// modules of each side, the project's effects, and the operators Operators.ck declares, and by its name each field and
 /// each method a trait declares, which an open symbol lists. Each declaration's symbol is made once, here, and written
-/// into the node that declares it; every name that refers to it points at that same symbol. A table that holds a name
-/// twice refuses the second where the checker does today: the first stays, and the second declares its own symbol, which
-/// no name reaches.
+/// into the node that declares it; every name that refers to it points at that same symbol. Each name a module, a type,
+/// a trait, an effect or a type parameter bears is claimed once, program-wide, and a function or a constant once in its
+/// module: the later declaration of a name is refused, the first stays, and the second declares its own symbol, which no
+/// name reaches.
 /// </summary>
 public sealed class Declarations : IHirItemVisitor<bool>
 {
@@ -25,11 +26,18 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private readonly Dictionary<string, EffectSymbol> _effects = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Glyph, bool Infix), OperatorSymbol> _operators = [];
 
-    /// <summary>The names of the leaves, aliases and newtypes the stdlib declares, which no program type may take.</summary>
-    private readonly HashSet<string> _stdlibTypes = new(StringComparer.Ordinal);
-    /// <summary>The first declaration of each name a type, a trait or an effect bears, and of each a function or a constant of any module bears, in source order.</summary>
-    private readonly Dictionary<string, Symbol> _typeNamed = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Symbol> _valueNamed = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The first declaration of each name the whole program names, in source order: a module, a type, a trait, an effect,
+    /// and a function or a constant of any module. A later declaration of a name is refused, but for two values, which
+    /// two modules may each declare and a module's own table refuses twice.
+    /// </summary>
+    private readonly Dictionary<string, Symbol> _claimed = new(StringComparer.Ordinal);
+
+    /// <summary>The first function or constant of each name in each module, which that module's own scope reads bare.</summary>
+    private readonly Dictionary<(string Module, string Name), Symbol> _moduleValues = [];
+
+    /// <summary>The first type parameter of each name, wherever it is declared: a type of that name would mean two things inside it.</summary>
+    private readonly Dictionary<string, HirTypeParameter> _parameterNamed = new(StringComparer.Ordinal);
     private readonly HirPhase _phase;
     private readonly Refusals _refusals;
     private HirFile? _declaring;
@@ -38,14 +46,23 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         _phase = phase;
         _refusals = refusals;
-        Stdlib = new ModuleTable(program.Stdlib, phase, refusals: null);
-        Project = new ModuleTable(program.Files, phase, refusals);
+        Stdlib = new ModuleTable(program.Stdlib, phase);
+        Project = new ModuleTable(program.Files, phase);
+        foreach (var module in Stdlib.Modules.Concat(Project.Modules))
+        {
+            Claim(module);
+        }
+
         foreach (var file in program.Stdlib.Concat(program.Files))
         {
             _declaring = file;
             foreach (var item in file.Items)
             {
                 item.Accept(this);
+                foreach (var parameter in item.Nodes.OfType<HirTypeParameter>())
+                {
+                    Claim(parameter);
+                }
             }
         }
 
@@ -76,8 +93,8 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Every type of this name, a record, a data type, a leaf, an alias or a newtype: two only where the stdlib names a newtype's default alike.</summary>
     public IReadOnlyList<Symbol> Types(string name) => _types.GetValueOrDefault(name) ?? [];
 
-    /// <summary>The type, the trait or the effect that bears <paramref name="name"/> anywhere in the program, the stdlib included; null when none does.</summary>
-    public Symbol? Named(string name) => _typeNamed.GetValueOrDefault(name);
+    /// <summary>The module, type, trait or effect that bears <paramref name="name"/> anywhere in the program, the stdlib included; null when none does.</summary>
+    public Symbol? Named(string name) => _claimed.GetValueOrDefault(name) is { } claimed && !IsValue(claimed) ? claimed : null;
 
     public TraitSymbol? Trait(string name) => _traits.GetValueOrDefault(name);
 
@@ -101,9 +118,17 @@ public sealed class Declarations : IHirItemVisitor<bool>
     }
 
     /// <summary>A function of a module, which its <see cref="ModuleTable"/> declares.</summary>
-    public bool VisitFn(HirFn fn) => Claim(fn.Span, fn.Name, fn.Declares.Written(_phase), value: true);
+    public bool VisitFn(HirFn fn)
+    {
+        Claim(fn.Declares.Written(_phase));
+        return true;
+    }
 
-    public bool VisitConst(HirConst constant) => Claim(constant.Span, constant.Name, constant.Declares.Written(_phase), value: true);
+    public bool VisitConst(HirConst constant)
+    {
+        Claim(constant.Declares.Written(_phase));
+        return true;
+    }
 
     public bool VisitRecordDecl(HirRecordDecl record)
     {
@@ -132,15 +157,15 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitEffect(HirEffect effect)
     {
         var symbol = Declare(effect.Declares, new EffectSymbol(effect));
-        Claim(effect.Span, effect.Name, symbol, value: false);
+        Claim(symbol);
         foreach (var operation in symbol.Operations)
         {
             Declare(operation.Operation.Declares, operation);
         }
 
-        if (!InStdlib && !_effects.TryAdd(effect.Name.Text, symbol))
+        if (!InStdlib)
         {
-            _refusals.Refuse(effect.Span, effect.Name, $"the effect `{effect.Name.Text}` is declared twice", "Declare each effect once.");
+            _effects.TryAdd(effect.Name.Text, symbol);
         }
 
         return true;
@@ -149,17 +174,14 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitTrait(HirTrait trait)
     {
         var symbol = Declare(trait.Declares, new TraitSymbol(trait));
-        Claim(trait.Span, trait.Head.Name, symbol, value: false);
+        Claim(symbol);
         foreach (var method in symbol.Methods)
         {
             Declare(method.Method.Declares, method);
             Add(_methods, method.Method.Name.Text, method);
         }
 
-        if (!_traits.TryAdd(trait.Head.Name.Text, symbol))
-        {
-            _refusals.Refuse(trait.Span, trait.Head.Name, $"the trait `{trait.Head.Name.Text}` is already declared", "Give the trait its own name.");
-        }
+        _traits.TryAdd(trait.Head.Name.Text, symbol);
 
         return true;
     }
@@ -174,13 +196,13 @@ public sealed class Declarations : IHirItemVisitor<bool>
         return true;
     }
 
-    public bool VisitLeaf(HirLeaf leaf) => Type(Declare(leaf.Declares, new LeafSymbol(leaf))) && Stdlibs(leaf.Name);
+    public bool VisitLeaf(HirLeaf leaf) => Type(Declare(leaf.Declares, new LeafSymbol(leaf)));
 
-    public bool VisitAlias(HirAlias alias) => Type(Declare(alias.Declares, new AliasSymbol(alias))) && Stdlibs(alias.Name);
+    public bool VisitAlias(HirAlias alias) => Type(Declare(alias.Declares, new AliasSymbol(alias)));
 
-    public bool VisitDistinct(HirDistinct distinct) => Type(Declare(distinct.Declares, new DistinctSymbol(distinct))) && Stdlibs(distinct.Name);
+    public bool VisitDistinct(HirDistinct distinct) => Type(Declare(distinct.Declares, new DistinctSymbol(distinct)));
 
-    public bool VisitNewtype(HirNewtype newtype) => Type(Declare(newtype.Declares, new NewtypeSymbol(newtype))) && Stdlibs(newtype.Head.Name);
+    public bool VisitNewtype(HirNewtype newtype) => Type(Declare(newtype.Declares, new NewtypeSymbol(newtype)));
 
     public bool VisitOperator(HirOperatorDecl declaration)
     {
@@ -219,88 +241,79 @@ public sealed class Declarations : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// Notes that <paramref name="symbol"/> bears <paramref name="name"/>, a value when a function or a constant, else a
-    /// type, a trait or an effect. A type is named in the whole program and a value in its module and by its path, but no
-    /// name is both: the later of the two declarations is refused, naming the earlier.
+    /// Notes that <paramref name="symbol"/> bears its name, and refuses it, at its declaration, when an earlier one
+    /// bears it too: nothing in CkLang shadows. A module, a type, a trait, an effect and a type parameter bear a name in
+    /// the whole program. A function or a constant bears it in its own module, where a second is refused, and in the
+    /// whole program against any other kind alone, since two modules may each declare a `double`. The stdlib's aliases
+    /// of one name, `String` and `String<size>`, are one name by arity, so a stdlib alias after another is no second
+    /// meaning.
     /// </summary>
-    private bool Claim(HirSpan at, Token name, Symbol symbol, bool value)
+    private void Claim(Symbol symbol)
     {
-        var (mine, other) = value ? (_valueNamed, _typeNamed) : (_typeNamed, _valueNamed);
-        if (other.TryGetValue(name.Text, out var earlier))
+        var declared = SymbolNames.Of(symbol)!.Value;
+        var name = declared.Name.Text;
+        if (IsValue(symbol) && !_moduleValues.TryAdd((Declaring.Module.Name.Text, name), symbol))
         {
-            _refusals.Shadows(at, name, earlier);
-            return true;
+            _refusals.Shadows(declared.Node.Span, declared.Name, _moduleValues[(Declaring.Module.Name.Text, name)]);
+            return;
         }
 
-        mine.TryAdd(name.Text, symbol);
-        return true;
+        if (!IsValue(symbol) && _parameterNamed.TryGetValue(name, out var parameter))
+        {
+            _refusals.Shadows(declared.Node.Span, declared.Name, new Declared(parameter, parameter.Name));
+            return;
+        }
+
+        if (_claimed.TryAdd(name, symbol))
+        {
+            return;
+        }
+
+        var earlier = _claimed[name];
+        if (IsValue(earlier) && IsValue(symbol))
+        {
+            return;
+        }
+
+        if (symbol is AliasSymbol && earlier is AliasSymbol && InStdlib)
+        {
+            return;
+        }
+
+        _refusals.Shadows(declared.Node.Span, declared.Name, earlier);
     }
+
+    /// <summary>Notes that <paramref name="parameter"/> bears its name as a type parameter, and refuses it when a module, a type, a trait or an effect already bears it.</summary>
+    private void Claim(HirTypeParameter parameter)
+    {
+        if (Named(parameter.Name.Text) is { } earlier)
+        {
+            _refusals.Shadows(parameter.Span, parameter.Name, earlier);
+            return;
+        }
+
+        _parameterNamed.TryAdd(parameter.Name.Text, parameter);
+    }
+
+    /// <summary>Whether <paramref name="symbol"/> is a function or a constant, which a module names and its own scope reads bare, where a type is named in the whole program.</summary>
+    private static bool IsValue(Symbol symbol) => symbol is FunctionSymbol or ConstSymbol;
 
     private static void Add<T>(Dictionary<string, List<T>> table, string name, T symbol) =>
         (table.TryGetValue(name, out var named) ? named : table[name] = []).Add(symbol);
 
-    /// <summary>Notes <paramref name="name"/> among the stdlib's leaves, aliases and newtypes when a stdlib unit declares it.</summary>
-    private bool Stdlibs(Token name)
-    {
-        if (InStdlib)
-        {
-            _stdlibTypes.Add(name.Text);
-        }
-
-        return true;
-    }
-
     private bool Type(Symbol symbol)
     {
-        var declared = SymbolNames.Of(symbol)!.Value;
-        var name = declared.Name.Text;
-        Claim(declared.Node.Span, declared.Name, symbol, value: false);
+        var name = SymbolNames.Of(symbol)!.Value.Name.Text;
+        Claim(symbol);
         Add(_types, name, symbol);
         Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol);
         return true;
     }
 
-    /// <summary>
-    /// Refuses a type the program declares that the stdlib declares as a leaf, an alias or a newtype, and a type
-    /// declared twice, in the order the checker reads them: the program's records, aliases and distinct types in source
-    /// order, then every data type without type parameters, then every generic one, the stdlib's first. Then a variant
-    /// or a field declared twice.
-    /// </summary>
+    /// <summary>Refuses a variant or a field a data type or a record declares twice.</summary>
     private void RequireOnce(HirProgram program)
     {
         var data = program.Stdlib.Concat(program.Files).SelectMany(file => file.Items).OfType<HirData>().ToList();
-        IEnumerable<(HirItem Item, Token Name)> declared = [
-            .. program.Files.SelectMany(file => file.Items).SelectMany<HirItem, (HirItem, Token)>(item =>
-                item is HirRecordDecl record ? [(record, record.Name)]
-                : item is HirAlias alias ? [(alias, alias.Name)]
-                : item is HirDistinct distinct ? [(distinct, distinct.Name)]
-                : []),
-            .. data.Where(union => union.Head.Generics is null).Select(union => ((HirItem)union, union.Head.Name)),
-            .. data.Where(union => union.Head.Generics is not null).Select(union => ((HirItem)union, union.Head.Name))];
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (item, name) in declared)
-        {
-            if (_stdlibTypes.Contains(name.Text))
-            {
-                _refusals.Refuse(item.Span, name, $"`{name.Text}` is already a type the stdlib declares", "Give the type its own name.");
-            }
-            else if (!seen.Add(name.Text))
-            {
-                Twice(item.Span, name, $"the type `{name.Text}` is declared twice", "type");
-            }
-        }
-
-        foreach (var file in program.Stdlib.Concat(program.Files))
-        {
-            var modules = Modules(file.Side);
-            foreach (var union in file.Items.OfType<HirData>().Where(union => modules.Module(union.Head.Name.Text) is not null))
-            {
-                _refusals.Refuse(union.Span, union.Head.Name,
-                    $"`{union.Head.Name.Text}` names a module and a data type, so `{union.Head.Name.Text}::…` would read two ways",
-                    "Give the module or the data type its own name.", ErrorCodes.Duplicate);
-            }
-        }
-
         foreach (var union in data)
         {
             foreach (var variant in union.Variants.Where((variant, index) => union.Variants.Take(index).Any(earlier => earlier.Head.Name.Text == variant.Head.Name.Text)))

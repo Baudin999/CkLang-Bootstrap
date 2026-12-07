@@ -33,23 +33,16 @@ public sealed class Refusals(ErrorSink sink)
     /// </summary>
     public void Shadows(HirSpan at, Token name, Symbol earlier)
     {
-        if (earlier is UnresolvedSymbol)
+        if (SymbolNames.Of(earlier) is { } declared)
         {
-            return;
+            Shadows(at, name, declared);
         }
+    }
 
-        var where = SymbolNames.Of(earlier) is { } declared
-            ? $", declared at {Path.GetFileName(declared.Node.Span.File.Path)}:{Position(declared)}"
-            : string.Empty;
-        Refuse(at, name, $"`{name.Text}` would shadow the name it already means{where}",
+    /// <summary>The refusal of <paramref name="name"/>, written at <paramref name="at"/>, that the declaration <paramref name="earlier"/> already gives a meaning.</summary>
+    public void Shadows(HirSpan at, Token name, Declared earlier) =>
+        Refuse(at, name, $"`{name.Text}` would shadow the name it already means, declared at {earlier.Node.Span.File.At(earlier.Name.Span.Start)}",
             "Give it a name nothing else in the program has: a name means one thing.", ErrorCodes.Shadows);
-    }
-
-    private static string Position(Declared declared)
-    {
-        var (line, column) = declared.Node.Span.File.Position(declared.Name.Span.Start);
-        return $"{line}:{column}";
-    }
 
     /// <summary>The refusal of <paramref name="name"/>, the second field of its name a literal writes or a pattern binds.</summary>
     public UnresolvedSymbol Field(HirSpan at, Token name) =>

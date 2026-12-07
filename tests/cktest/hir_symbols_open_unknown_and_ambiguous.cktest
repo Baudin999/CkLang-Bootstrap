@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // `Red` names a variant and a local alike, so it stays open: only the type expected where it is written settles it.
-// A name nothing binds is refused, and so is a type declared twice; the checker refuses the first it meets.
+// A name nothing binds is refused, and so is a type declared twice, at its second declaration.
 data Color { | Red | Blue }
 
 record Twice { a: Int }
@@ -22,9 +22,9 @@ fn main() -> Int {
 }
 
 # trap
-E0304: 9, 6
+E0312: 9, 6
 
 # expected:
 hir --symbols Main.ck:13:20 Red -> open variant Color::Red Main.ck:5:16, else local Red Main.ck:12:9
 hir --symbols Main.ck:14:5 missing -> refusal error[E0852] at Main.ck:14:5: `missing` is not bound here
-hir --symbols refusal error[E0304] at Main.ck:9:6: the type `Twice` is declared twice
+hir --symbols refusal error[E0312] at Main.ck:9:6: `Twice` would shadow the name it already means, declared at Main.ck:7:8

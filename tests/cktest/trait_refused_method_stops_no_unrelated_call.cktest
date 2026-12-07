@@ -7,22 +7,22 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The impl at A writes a parameter of an unknown type, so its `show` answers
+// The impl at P writes a parameter of an unknown type, so its `show` answers
 // no call. A call on a C, which no impl of any trait covers, is still refused
-// as a call of a method C lacks, and a call on an A stops on the refusal
+// as a call of a method C lacks, and a call on a P stops on the refusal
 // reported already.
 trait Shows<T> {
    fn show(x: T) -> Int
 }
 
-record A { a: Int }
+record P { a: Int }
 record C { c: Int }
 
-impl Shows<A> {
+impl Shows<P> {
    fn show(x: Bogus) -> Int = 1
 }
 
-fn shown(a: A) -> Int = a.show()
+fn shown(a: P) -> Int = a.show()
 
 fn main() -> Int {
    let c: C = C { c: 2 };

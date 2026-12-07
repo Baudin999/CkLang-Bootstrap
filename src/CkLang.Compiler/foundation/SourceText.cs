@@ -55,6 +55,13 @@ public sealed class SourceText
         return (line + 1, offset - _lineStarts[line] + 1);
     }
 
+    /// <summary>`Main.ck:4:9`: the file's name, without the folders around it, and the line and column of <paramref name="offset"/>.</summary>
+    public string At(int offset)
+    {
+        var (line, column) = Position(offset);
+        return $"{System.IO.Path.GetFileName(Path)}:{line}:{column}";
+    }
+
     /// <summary>The text of a 1-based line, without its line break.</summary>
     public string Line(int line)
     {

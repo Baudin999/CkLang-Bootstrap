@@ -7,20 +7,20 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The trait's method answers `Option<T>`, which the impl at A answers as
-// `Option<A>`.
+// The trait's method answers `Option<T>`, which the impl at P answers as
+// `Option<P>`.
 trait Wrap<T> {
    fn wrap(x: T) -> Option<T>
 }
 
-record A { a: Int }
+record P { a: Int }
 
-impl Wrap<A> {
-   fn wrap(x: A) -> Option<A> = Option::Some(x)
+impl Wrap<P> {
+   fn wrap(x: P) -> Option<P> = Option::Some(x)
 }
 
 fn main() -> Int {
-   let a: A = A { a: 2 };
+   let a: P = P { a: 2 };
    match a.wrap() {
       | Some(v) => v.a
       | None => 0

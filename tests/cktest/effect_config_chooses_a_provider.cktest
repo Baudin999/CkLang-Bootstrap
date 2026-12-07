@@ -27,8 +27,8 @@ mod Doubled provides Meter
 
 fn reading(base: Int) -> Int = base + base
 
-# page: /Meter.ck
-mod Meter
+# page: /Meters.ck
+mod Meters
 
 effect Meter {
   fn reading(base: Int) -> Int

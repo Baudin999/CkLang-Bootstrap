@@ -1,4 +1,3 @@
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 
@@ -14,11 +13,11 @@ public sealed class ModuleTable
 
     /// <summary>
     /// The modules of <paramref name="files"/>, each written into the `mod` line of each of its files with
-    /// <paramref name="phase"/>, and each of its functions and constants into the item. Where
-    /// <paramref name="refusals"/> is given, a function or a constant a module declares twice is refused at its second
-    /// name; the first one stays in the table.
+    /// <paramref name="phase"/>, and each of its functions and constants into the item. A function or a constant a
+    /// module declares twice keeps its first in the table, and the second declares its own symbol, which no name reaches;
+    /// Declarations refuses it.
     /// </summary>
-    public ModuleTable(IReadOnlyList<HirFile> files, HirPhase phase, Refusals? refusals)
+    public ModuleTable(IReadOnlyList<HirFile> files, HirPhase phase)
     {
         foreach (var named in files.GroupBy(file => file.Module.Name.Text, StringComparer.Ordinal))
         {
@@ -33,31 +32,25 @@ public sealed class ModuleTable
             {
                 var symbol = new FunctionSymbol(fn);
                 fn.Declares.Write(phase, symbol);
-                if (!entry.Functions.TryAdd(fn.Name.Text, symbol))
-                {
-                    refusals?.Refuse(fn.Span, fn.Name, $"the function `{fn.Name.Text}` is declared twice in `{named.Key}`",
-                        "Give each function of a module its own name.");
-                }
+                entry.Functions.TryAdd(fn.Name.Text, symbol);
             }
 
             foreach (var constant in named.SelectMany(file => file.Items).OfType<HirConst>())
             {
                 var symbol = new ConstSymbol(constant);
                 constant.Declares.Write(phase, symbol);
-                var taken = entry.Functions.ContainsKey(constant.Name.Text) || entry.Constants.ContainsKey(constant.Name.Text);
-                if (taken)
+                if (!entry.Functions.ContainsKey(constant.Name.Text))
                 {
-                    refusals?.Refuse(constant.Span, constant.Name, $"the name `{constant.Name.Text}` is declared twice in `{named.Key}`",
-                        "Give each function and constant of a module its own name.", ErrorCodes.DuplicateBinding);
-                    continue;
+                    entry.Constants.TryAdd(constant.Name.Text, symbol);
                 }
-
-                entry.Constants.Add(constant.Name.Text, symbol);
             }
 
             _modules[named.Key] = entry;
         }
     }
+
+    /// <summary>Every module of this side.</summary>
+    public IEnumerable<ModuleSymbol> Modules => _modules.Values.Select(entry => entry.Module);
 
     public ModuleSymbol? Module(string name) => _modules.TryGetValue(name, out var entry) ? entry.Module : null;
 

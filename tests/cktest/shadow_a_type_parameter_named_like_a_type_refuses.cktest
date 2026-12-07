@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_type_parameter_named_like_a_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Task { id: Int }
+
+// A type parameter is a name of the type namespace: `Task` already means the record, and `T` the parameter around it.
+fn same<Task>(x: Task) -> Task = x
+
+fn pair<T>(x: T) -> T {
+  let T: Int = 1;
+  x
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0312: 6, 9
+E0312: 9, 7
+
+# expected:
+check `Task` would shadow the name it already means, declared at Main.ck:3:8
+check `T` would shadow the name it already means, declared at Main.ck:8:9

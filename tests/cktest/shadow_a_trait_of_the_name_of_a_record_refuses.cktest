@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_trait_of_the_name_of_a_record_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pose { id: Int }
+
+// A record, a data type, a trait and an effect are named in one namespace, so a trait of the name of a record is a
+// second meaning of `Pose`.
+trait Pose<T> { fn pose(x: T) -> Int }
+
+fn main() -> Int = 0
+
+# refusals
+E0312: 7, 7
+
+# expected:
+check `Pose` would shadow the name it already means, declared at Main.ck:3:8

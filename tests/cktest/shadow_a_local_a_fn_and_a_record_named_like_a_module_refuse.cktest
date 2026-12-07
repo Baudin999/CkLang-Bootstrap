@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_local_a_fn_and_a_record_named_like_a_module_refuse";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Util { n: Int }
+
+fn Floor() -> Int = 1
+
+// Any file may write `Util::go()`, so a module's name is named in the whole program, the stdlib's `Floor` included.
+fn main() -> Int {
+  let Util: Int = 1;
+  Util
+}
+
+# page: /Util.ck
+mod Util
+
+fn go() -> Int = 0
+
+# refusals
+E0312: 3, 8
+E0312: 5, 4
+E0312: 9, 7
+
+# expected:
+check `Util` would shadow the name it already means, declared at Util.ck:1:5
+check `Floor` would shadow the name it already means, declared at Floor.ckh:6:5

@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shadow_a_fn_or_a_const_declared_twice_in_a_module_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn four() -> Int = 4
+
+const four: Int = 4;
+
+fn four() -> Int = 5
+
+fn main() -> Int = 0
+
+# page: /Util.ck
+mod Util
+
+// Another module may declare `four` too: a module's functions and constants are read bare in that module alone.
+fn four() -> Int = 4
+
+# refusals
+E0312: 5, 7
+E0312: 7, 4
+
+# expected:
+check `four` would shadow the name it already means, declared at Main.ck:3:4

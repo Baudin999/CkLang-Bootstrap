@@ -42,20 +42,20 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     /// <summary>The lines of <paramref name="node"/>: each name it bears, then the owner of each local it declares, or the owner and the captures of a lambda.</summary>
     private IEnumerable<(int Offset, string Text)> Of(SourceText file, HirNode node) =>
         [
-            .. node.Names().Select(named => (named.Name.Span.Start, $"{At(file, named.Name.Span.Start)} {named.Name.Text} -> {named.Symbol.Accept(this)}")),
-            .. node.Owned().Select(owned => (owned.Name.Span.Start, $"{At(file, owned.Name.Span.Start)} {owned.Name.Text} in {owned.Owner.Accept(this)}")),
+            .. node.Names().Select(named => (named.Name.Span.Start, $"{file.At(named.Name.Span.Start)} {named.Name.Text} -> {named.Symbol.Accept(this)}")),
+            .. node.Owned().Select(owned => (owned.Name.Span.Start, $"{file.At(owned.Name.Span.Start)} {owned.Name.Text} in {owned.Owner.Accept(this)}")),
             .. node is HirLambda lambda ? [(lambda.Span.Span.Start, Lambda(file, lambda))] : Array.Empty<(int, string)>(),
         ];
 
     private string Lambda(SourceText file, HirLambda lambda) =>
-        $"{At(file, lambda.Span.Span.Start)} lambda in {lambda.Owner.Value.Accept(this)} captures "
+        $"{file.At(lambda.Span.Span.Start)} lambda in {lambda.Owner.Value.Accept(this)} captures "
         + (lambda.Captures.Value.Count == 0 ? "nothing" : string.Join(Or, lambda.Captures.Value.Select(Print)));
 
     /// <summary>`refusal error[E0301] at Main.ck:4:9: …`, a name the resolver refused.</summary>
     public static string Refusal(Diagnostic refusal, ErrorSink sink)
     {
         var place = sink.Resolve(refusal.At ?? throw new InvalidOperationException("a refused name has a place"));
-        return $"refusal {(refusal.Code is { } code ? $"error[{code}]" : "error")} at {At(place.File, place.Span.Start)}: {refusal.Message}";
+        return $"refusal {(refusal.Code is { } code ? $"error[{code}]" : "error")} at {place.File.At(place.Span.Start)}: {refusal.Message}";
     }
 
     /// <summary><paramref name="symbol"/>, a refused name's refusal resolved by <paramref name="sink"/>.</summary>
@@ -128,13 +128,6 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     private static string Declared(string kind, Symbol symbol, string name)
     {
         var (node, token, _) = SymbolNames.Of(symbol)!.Value;
-        return $"{kind} {name} {At(node.Span.File, token.Span.Start)}";
-    }
-
-    /// <summary>`Main.ck:4:9`: the file's name, without the folders around it, and the line and column of <paramref name="offset"/>.</summary>
-    private static string At(SourceText file, int offset)
-    {
-        var (line, column) = file.Position(offset);
-        return $"{Path.GetFileName(file.Path)}:{line}:{column}";
+        return $"{kind} {name} {node.Span.File.At(token.Span.Start)}";
     }
 }
