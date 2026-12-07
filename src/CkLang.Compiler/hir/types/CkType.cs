@@ -12,14 +12,21 @@ public abstract record CkType
     public abstract T Accept<T>(ICkTypeVisitor<T> visitor);
 
     /// <summary>
-    /// The module the source names the type through, `Box` of `Box::Cells`; unset for a type written bare. It is no part
-    /// of what a type is, the way an alias's name is none: <see cref="Qualifier"/> equals every other, so no kind's
-    /// equality, written or synthesized, can take it in. <see cref="TypeIdentity"/> drops it.
+    /// The module the source names the type through, `Box` of `Box::Cells`; null for a type written bare. It is no part
+    /// of what a type is, the way an alias's name is none: the equality of a type is its kind's, and every kind's
+    /// builds on this one, which leaves it out. <see cref="TypeIdentity"/> drops it.
     /// </summary>
-    public Qualifier Through { get; init; }
+    public string? Through { get; init; }
 
     /// <summary><paramref name="spelled"/>, the type's own spelling, behind the module it was written through.</summary>
-    protected string Written(string spelled) => Through.Module is { } module ? Syntax.Path(module, spelled) : spelled;
+    protected string Written(string spelled) => Through is null ? spelled : Syntax.Path(Through, spelled);
+
+    /// <summary>
+    /// Whether <paramref name="other"/> is a type of this kind; each kind adds what else makes two of its types one.
+    /// </summary>
+    public virtual bool Equals(CkType? other) => other is not null && EqualityContract == other.EqualityContract;
+
+    public override int GetHashCode() => EqualityContract.GetHashCode();
 
     /// <summary>
     /// Whether a value of this type is one scalar, which one register holds: an integer, a Bool, or a distinct type

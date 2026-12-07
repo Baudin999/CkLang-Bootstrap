@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_variant_through_its_module_names_no_type_the_module_lacks";
+const deps: List<String> = [];
+
+# page: /Box.ck
+mod Box
+
+data Mark {
+   | On
+   | Off
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mark: Box::Mark = Box::Nope::On;
+   0
+}
+
+# refusals
+E0301: 4, 31
+
+# expected:
+// The module Box declares the data type Mark and no Nope, so a variant written through Nope names no type. The refusal
+// sits at the type's name, the 31st column of line 4.
+check the module `Box` declares no type `Nope`

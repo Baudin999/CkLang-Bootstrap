@@ -26,6 +26,13 @@ public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTy
         _ => null,
     };
 
+    /// <summary>
+    /// The data type and the variant of a variant's <paramref name="path"/>: `Mark::On` of itself, and of
+    /// `Box::Mark::On`, written through the module `Box`, the same two names. Any other path comes back as it is.
+    /// </summary>
+    public static IReadOnlyList<HirPathSegment> DataAndVariant(IReadOnlyList<HirPathSegment> path) =>
+        path.Count == 3 ? [path[1], path[2]] : path;
+
     /// <summary>The span of the whole <paramref name="path"/>, from its first name to its last.</summary>
     public static HirSpan SpanOf(IReadOnlyList<HirPathSegment> path) =>
         Spans.Written(path[0].Span.File, TextSpan.Cover(path[0].Span.Span, path[^1].Span.Span));

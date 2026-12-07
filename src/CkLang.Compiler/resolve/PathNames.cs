@@ -62,6 +62,12 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     /// <summary>Whether <paramref name="owner"/>, the first name of a path, names a data type with variants.</summary>
     private bool NamesData(HirPathSegment owner) => Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any();
 
+    /// <summary>
+    /// Whether <paramref name="path"/> names a data type's variant, `Color::Red`, or `Box::Color::Red` through its module.
+    /// </summary>
+    private bool NamesVariant(IReadOnlyList<HirPathSegment> path) =>
+        path is [var data, _] && NamesData(data) || path is [{ Arguments: null } through, _, _] && ModuleOf(through) is not null;
+
     /// <summary>The variant a pattern names through its data type, `Shape::Circle { r }`.</summary>
     public Symbol Pattern(IReadOnlyList<HirPathSegment> path, HirSpan pattern, Scope scope)
     {
@@ -143,11 +149,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     public void Callee(HirPath path, HirSpan call, Scope scope)
     {
         var segments = path.Segments;
-        if (segments is [var data, _] && NamesData(data))
-        {
-            Variant(segments, call, scope, Undeclared);
-        }
-        else if (segments is [{ Arguments: null } through, _, _] && ModuleOf(through) is not null)
+        if (NamesVariant(segments))
         {
             Variant(segments, call, scope, Undeclared);
         }
@@ -274,16 +276,24 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
 
         var data = Owner(owner, member, scope, undeclared);
         Write(owner, data, scope);
-        return Write(member, data is DataSymbol union
-            ? union.Variants.FirstOrDefault(variant => variant.Variant.Head.Name.Text == member.Name.Text) is { } variant
-                ? variant
-                : state.Refusals.Refuse(member.Span, member.Name, $"the data type `{Text(owner.Span)}` has no variant `{member.Name.Text}`",
-                    "Name a variant the data type declares.", ErrorCodes.UnknownType)
-            : data, scope);
+        return Write(member, data is DataSymbol union ? VariantOf(union, owner.Span, member) : data, scope);
     }
 
-    /// <summary>`Box::Mark::On`: the variant of the data type the module declares, the way `Mark::On` names it bare.</summary>
-    private Symbol ThroughModuleVariant(IReadOnlyList<HirPathSegment> path, ModuleSymbol module, HirPathSegment typed, HirPathSegment variantName, Scope scope)
+    /// <summary>
+    /// The variant <paramref name="member"/> names of <paramref name="union"/>, which <paramref name="owner"/>, as
+    /// written, names; a variant it lacks is refused.
+    /// </summary>
+    private Symbol VariantOf(DataSymbol union, HirSpan owner, HirPathSegment member) =>
+        union.Variants.FirstOrDefault(variant => variant.Variant.Head.Name.Text == member.Name.Text) is { } variant
+            ? variant
+            : state.Refusals.Refuse(member.Span, member.Name, $"the data type `{Text(owner)}` has no variant `{member.Name.Text}`",
+                "Name a variant the data type declares.", ErrorCodes.UnknownType);
+
+    /// <summary>
+    /// `Box::Mark::On`: the variant of the data type the module declares, the way `Mark::On` names it bare.
+    /// </summary>
+    private Symbol ThroughModuleVariant(IReadOnlyList<HirPathSegment> path, ModuleSymbol module, HirPathSegment typed,
+        HirPathSegment variantName, Scope scope)
     {
         Write(path[0], module, scope);
         var data = _modules.Types(module.Name, typed.Name.Text).OfType<DataSymbol>().FirstOrDefault();
@@ -295,10 +305,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         }
 
         Write(typed, data, scope);
-        return Write(variantName, data.Variants.FirstOrDefault(variant => variant.Variant.Head.Name.Text == variantName.Name.Text) is { } variant
-            ? variant
-            : state.Refusals.Refuse(variantName.Span, variantName.Name, $"the data type `{Text(typed.Span)}` has no variant `{variantName.Name.Text}`",
-                "Name a variant the data type declares.", ErrorCodes.UnknownType), scope);
+        return Write(variantName, VariantOf(data, HirPathSegment.SpanOf(path.Take(2).ToList()), variantName), scope);
     }
 
     /// <summary>

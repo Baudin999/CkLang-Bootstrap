@@ -623,8 +623,9 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// <summary>
     /// Refuses a path that does not reach the variant <paramref name="pattern"/> names through <paramref name="data"/>,
     /// the data type of <paramref name="type"/>: `Shape::Circle` on a Shape, or `Option&lt;Int&gt;::Some` or
-    /// `Option::Some` on an `Option&lt;Int&gt;`, or `Box::Shape::Circle` through the module `Box` declares it in, which takes the value's type arguments as `Option::Some(5)` takes its
-    /// value's. A variant named bare needs no path.
+    /// `Option::Some` on an `Option&lt;Int&gt;`, which takes the value's type arguments as `Option::Some(5)` takes its
+    /// value's. A path through the module of the data type, `Box::Shape::Circle`, names the same. A variant named bare
+    /// needs no path.
     /// </summary>
     private void RequireThrough(HirPattern pattern, CheckedData data, CkType type)
     {
@@ -633,17 +634,22 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             return;
         }
 
-        var owner = path.Count == 3 ? path[1] : path[0];
-        var through = path.Count is 2 or 3 && path[^1].Arguments is null && (owner.Arguments is null
-            ? owner.Name.Text == data.Declaration.Head.Name.Text
-            : resolver.Resolve(owner) == type);
-        if (!through)
+        if (HirPathSegment.DataAndVariant(path) is [var owner, { Arguments: null }] && NamesData(owner, data, type))
         {
-            throw Refuse.At(state.Sink, path[0].Span,
-                $"this pattern names its variant through `{Spans.Text(path[0].Span)}`, but {(type == subject ? "the match is on" : "the value it matches is")} `{type}`",
-                $"Name a variant of `{type}` by its path through that type, or bare.", ErrorCodes.Mismatch);
+            return;
         }
+
+        throw Refuse.At(state.Sink, path[0].Span,
+            $"this pattern names its variant through `{Spans.Text(path[0].Span)}`, but {(type == subject ? "the match is on" : "the value it matches is")} `{type}`",
+            $"Name a variant of `{type}` by its path through that type, or bare.", ErrorCodes.Mismatch);
     }
+
+    /// <summary>
+    /// Whether <paramref name="owner"/>, the data type a variant's path names, is <paramref name="data"/> of
+    /// <paramref name="type"/>.
+    /// </summary>
+    private bool NamesData(HirPathSegment owner, CheckedData data, CkType type) =>
+        owner.Arguments is null ? owner.Name.Text == data.Declaration.Head.Name.Text : resolver.Resolve(owner) == type;
 
     /// <summary>
     /// The refusal of <paramref name="pattern"/> on a closed type, <paramref name="type"/>, that names none of its

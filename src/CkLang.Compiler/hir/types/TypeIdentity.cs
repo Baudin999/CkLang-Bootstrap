@@ -18,13 +18,13 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
     public static CkType Of(CkType type) => Plain(type);
 
     /// <summary>A type as what it is: its alias dropped, and the module it was written through, which is no part of it.</summary>
-    private static CkType Plain(CkType type) => type.Accept(Instance) with { Through = default };
+    private static CkType Plain(CkType type) => type.Accept(Instance) with { Through = null };
 
     public CkType VisitInteger(IntegerType integer) => integer with { Name = integer.Leaf };
 
-    public CkType VisitBool(BoolType truth) => truth;
+    public CkType VisitBool(BoolType truth) => truth with { Name = BoolType.BoolName };
 
-    public CkType VisitChar(CharType character) => character;
+    public CkType VisitChar(CharType character) => character with { Name = CharType.CharName };
 
     public CkType VisitFloat(FloatType number) => number with { Name = number.Leaf };
 

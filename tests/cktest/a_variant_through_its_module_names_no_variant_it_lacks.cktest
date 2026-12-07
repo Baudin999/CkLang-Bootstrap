@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_variant_through_its_module_names_no_variant_it_lacks";
+const deps: List<String> = [];
+
+# page: /Box.ck
+mod Box
+
+data Mark {
+   | On
+   | Off
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mark: Box::Mark = Box::Mark::Maybe;
+   0
+}
+
+# refusals
+E0301: 4, 37
+
+# expected:
+// The data type Box declares has the variants On and Off; Maybe is neither, so the path through the module names no
+// variant, as `Mark::Maybe` would not. The refusal sits at the variant's name, the 37th column of line 4.
+check the data type `Box::Mark` has no variant `Maybe`

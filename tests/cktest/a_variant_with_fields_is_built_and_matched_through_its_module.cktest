@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_variant_with_fields_is_built_and_matched_through_its_module";
+const deps: List<String> = [];
+
+# page: /Box.ck
+mod Box
+
+data Shape {
+   | Circle { r: Int }
+   | Dot
+}
+
+data Held<T> {
+   | Some<T>
+   | None
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let shape: Box::Shape = Box::Shape::Circle { r: 3 };
+   let held: Box::Held<Int> = Box::Held::Some(5);
+   let radius: Int = match shape {
+   | Box::Shape::Circle { r } => r
+   | Box::Shape::Dot => 0
+   };
+   let inner: Int = match held {
+   | Box::Held::Some(value) => value
+   | Box::Held::None => 0
+   };
+   if radius == 3 { inner } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A record literal, `Box::Shape::Circle { r: 3 }`, and a call, `Box::Held::Some(5)`, build their variants through the
+// module as `Shape::Circle { r: 3 }` and `Held::Some(5)` do, and a pattern through it matches them. The circle's radius
+// is 3, so the program answers the held value, 5.
+check clean
+returns: 5
