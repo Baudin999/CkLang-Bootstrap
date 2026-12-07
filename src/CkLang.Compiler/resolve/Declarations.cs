@@ -30,6 +30,10 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private readonly HirPhase _phase;
     private readonly Refusals _refusals;
     private bool _stdlib;
+    private string _module = "";
+
+    /// <summary>The module, and whether the stdlib's, that declares each type, so a path through a module finds its own.</summary>
+    private readonly Dictionary<Symbol, (bool Stdlib, string Module)> _owners = [];
 
     private Declarations(HirProgram program, HirPhase phase, Refusals refusals)
     {
@@ -40,6 +44,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         foreach (var file in program.Stdlib.Concat(program.Files))
         {
             _stdlib = file.Side == HirSide.Stdlib;
+            _module = file.Module.Name.Text;
             foreach (var item in file.Items)
             {
                 item.Accept(this);
@@ -67,6 +72,13 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>Every type of this name, a record, a data type, a leaf, an alias or a newtype: two only where the stdlib names a newtype's default alike.</summary>
     public IReadOnlyList<Symbol> Types(string name) => _types.GetValueOrDefault(name) ?? [];
+
+    /// <summary>The type <paramref name="name"/> that the module <paramref name="module"/> of <paramref name="side"/> declares, written with type arguments when <paramref name="generic"/>, or null.</summary>
+    public Symbol? Type(HirSide side, string module, string name, bool generic)
+    {
+        var declared = Types(name).Where(type => _owners[type] == (side == HirSide.Stdlib, module)).ToList();
+        return declared.FirstOrDefault(type => (SymbolNames.Of(type)?.Head?.Generics is not null) == generic) ?? declared.FirstOrDefault();
+    }
 
     public TraitSymbol? Trait(string name) => _traits.GetValueOrDefault(name);
 
@@ -222,6 +234,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private bool Type(Symbol symbol)
     {
         Add(_types, SymbolNames.Of(symbol)!.Value.Name.Text, symbol);
+        _owners[symbol] = (_stdlib, _module);
         return true;
     }
 

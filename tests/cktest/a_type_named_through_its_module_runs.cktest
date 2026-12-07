@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_named_through_its_module_runs";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+record Task { id: Int, done: Bool }
+
+fn make(id: Int) -> Task = Task { id: id, done: false }
+
+# page: /Main.ck
+mod Main
+
+record Board { first: Todo::Task, tasks: List<Todo::Task, 2> }
+
+fn id_of(task: Todo::Task) -> Int = task.id
+
+fn pick(board: Board) -> Todo::Task = board.first
+
+fn main() -> Int {
+   let a: Todo::Task = Todo::make(7);
+   let b: Todo::Task = Todo::make(35);
+   let board: Board = Board { first: b, tasks: [a, b] };
+   let tasks: List<Todo::Task, 2> = board.tasks;
+   let mut sum: Int = 0;
+   for t in tasks {
+      mut sum with sum + id_of(t);
+   }
+   let first: Todo::Task = pick(board);
+   if first.id == 35 { sum } else { 0 }
+}
+
+# warnings
+E0795: 16, 20
+
+# expected:
+// A type named through the module that declares it, `Todo::Task`, is the type the bare `Task` names. It stands in a
+// `let`, a parameter, a result, a record field and a type argument, and `a` and `b`, both written so, fill one list.
+// The list holds 7 and 35, which sum to 42.
+check clean
+returns: 42

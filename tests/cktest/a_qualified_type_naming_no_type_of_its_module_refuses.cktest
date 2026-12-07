@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_qualified_type_naming_no_type_of_its_module_refuses";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+record Task { id: Int }
+
+# page: /Other.ck
+mod Other
+
+record Note { id: Int }
+
+# page: /Main.ck
+mod Main
+
+fn a(x: Todo::Note) -> Int = 0
+
+fn b(x: Nowhere::Task) -> Int = 0
+
+fn c(x: Todo::Missing) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0301: 3, 9
+E0301: 5, 9
+E0301: 7, 9
+
+# expected:
+// A qualified type names a type of that module and no other: `Note` is a type, but `Other` declares it, not `Todo`.
+// A module no file declares and a name no module declares are refused the same way.
+check the type `Todo::Note` is not known here

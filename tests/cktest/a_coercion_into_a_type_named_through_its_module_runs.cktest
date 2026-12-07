@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_coercion_into_a_type_named_through_its_module_runs";
+const deps: List<String> = [];
+
+# page: /Units.ck
+mod Units
+
+type Age = u8
+
+# page: /Main.ck
+mod Main
+
+fn years(n: i32) -> Units::Age = n::<Units::Age>
+
+fn main() -> Int {
+   let age: Units::Age = years(42);
+   age::<Int>
+}
+
+# expected:
+// `::<` is one token, and the `Units::Age` after it is a type named through its module, not a second coercion: the
+// coercion narrows the i32 to the `u8` the alias names, and a 42 passes the test the narrowing needs.
+check clean
+returns: 42

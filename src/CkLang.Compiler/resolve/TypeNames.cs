@@ -7,11 +7,12 @@ namespace CkLang.Compiler.Resolve;
 /// <summary>
 /// Resolves a written type by its name and its arity, and each type it carries. Where a value's type stands, a name is
 /// a type parameter of a scope around it, or a record, a data type, a leaf, an alias or a newtype; a newtype and its
-/// alias of one name, as `String`, are told apart by whether type arguments are written. A trait is no such type. Where
+/// alias of one name, as `String`, are told apart by whether type arguments are written. A type written through a
+/// module, `Todo::Task`, is the type that module declares, and no other. A trait is no such type. Where
 /// a trait stands, after `impl`, `composes` or `trait:`, a name is a trait. A guard's types may be either. Each place
 /// refuses a name that is none of these as the checker does there today.
 /// </summary>
-public sealed class TypeNames(ResolverState state)
+public sealed class TypeNames(ResolverState state, HirSide side)
 {
     private readonly ResolverState _state = state;
 
@@ -22,13 +23,13 @@ public sealed class TypeNames(ResolverState state)
 
     /// <summary>A type a guard names, `i32` or `Area` in `where T is i32 or Area`: a type or a trait.</summary>
     public void Guard(HirType type, Scope scope) => Named(type, scope, named =>
-        (Symbol?)_state.Declarations.Trait(named.Name.Text) ?? Of(named, scope) ?? _state.Refusals.Refuse(named.Span,
+        (Symbol?)(named.Module is null ? _state.Declarations.Trait(named.Name.Text) : null) ?? Of(named, scope) ?? _state.Refusals.Refuse(named.Span,
             $"`{named.Name.Text}` is no trait and no type", "Guard with a trait the program or the stdlib declares, or with floor types.",
             ErrorCodes.UnknownType));
 
     /// <summary>A trait, refused by <paramref name="unknown"/> when its name is no trait.</summary>
     public void Trait(HirType type, Scope scope, Func<HirNamedType, UnresolvedSymbol> unknown) =>
-        Named(type, scope, named => (Symbol?)_state.Declarations.Trait(named.Name.Text) ?? unknown(named));
+        Named(type, scope, named => (Symbol?)(named.Module is null ? _state.Declarations.Trait(named.Name.Text) : null) ?? unknown(named));
 
     /// <summary>Each type among <paramref name="arguments"/>, where a value's type stands; a size names nothing.</summary>
     public void Arguments(IReadOnlyList<HirTypeArgument>? arguments, Scope scope)
@@ -43,7 +44,9 @@ public sealed class TypeNames(ResolverState state)
     /// The type <paramref name="named"/> names where a value's type stands, or null: a type parameter when it writes no
     /// type arguments, else the stdlib's or the program's type of its name and arity.
     /// </summary>
-    public Symbol? Of(HirNamedType named, Scope scope) => Of(named.Name.Text, named.Arguments is not null, scope);
+    public Symbol? Of(HirNamedType named, Scope scope) => named.Module is { } module
+        ? _state.Declarations.Type(side, module.Text, named.Name.Text, named.Arguments is not null)
+        : Of(named.Name.Text, named.Arguments is not null, scope);
 
     /// <summary>The type <paramref name="name"/> names where a value's type stands, written with type arguments when <paramref name="generic"/>, or null.</summary>
     public Symbol? Of(string name, bool generic, Scope scope)

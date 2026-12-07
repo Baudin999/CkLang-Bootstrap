@@ -233,12 +233,13 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// whole value of an open type, or inside another pattern `s: Shape`, which binds the whole value there. Any other
     /// type is refused, and so is a binding named like a variant, since nothing shadows.
     /// </summary>
+    // navarone: 0000202
     private (Space?, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Typed(HirBindingPattern binding, CkType type, bool top)
     {
         var written = binding.Type!;
         var data = state.Program.Records.DataOf(type);
         Unshadowed(binding, type);
-        if (written is HirNamedType { Arguments: null } named && data?.Variant(named.Name.Text) is { } variant)
+        if (written is HirNamedType { Arguments: null, Module: null } named && data?.Variant(named.Name.Text) is { } variant)
         {
             var matched = Named(binding, variant, top);
             return (Every(variant), [(binding, matched.Type)]);

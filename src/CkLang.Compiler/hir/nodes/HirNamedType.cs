@@ -3,9 +3,16 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`Int` or `List&lt;Person, 12&gt;`: a type by its name, with the arguments it carries.</summary>
-public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirTypeArgument>? arguments) : HirType(span)
+/// <summary>
+/// `Int` or `List&lt;Person, 12&gt;`: a type by its name, with the arguments it carries; `Todo::Task` names it through
+/// the module that declares it.
+/// </summary>
+// navarone: 0000125
+public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirTypeArgument>? arguments, Token? module = null) : HirType(span)
 {
+    /// <summary>The module its name is written through, or null when it stands alone.</summary>
+    public Token? Module { get; } = module;
+
     public Token Name { get; } = name;
 
     /// <summary>Its arguments, or null when it writes none.</summary>

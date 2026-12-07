@@ -522,7 +522,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// </summary>
     public bool VisitBinding(HirBindingPattern pattern)
     {
-        if (pattern.Type is HirNamedType { Arguments: null } named && Declarations.Variants(named.Name.Text) is { Count: > 0 } variants)
+        if (pattern.Type is HirNamedType { Arguments: null, Module: null } named && Declarations.Variants(named.Name.Text) is { Count: > 0 } variants)
         {
             _state.Write(named.Symbol, new OpenCaseSymbol([.. variants, .. _types.Of(named, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
         }

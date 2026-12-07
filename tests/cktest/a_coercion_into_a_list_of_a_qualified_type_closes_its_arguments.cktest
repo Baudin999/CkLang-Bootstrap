@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_coercion_into_a_list_of_a_qualified_type_closes_its_arguments";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+record Task { id: Int }
+
+# page: /Main.ck
+mod Main
+
+fn f(a: List<Todo::Task, 8>) -> List<Todo::Task, 8> = a::<List<Todo::Task, 8>>
+
+fn g(a: List<Task, 8>) -> List<Task, 8> = a::<List<Task, 8>>
+
+fn main() -> Int = 0
+
+# expected:
+// `Todo::Task` inside the arguments of a coercion's target is a path, not a second `::<`, and the `>>` closes both lists.
+// It coerces to the same list the bare `Task` does.
+check clean
+returns: 0

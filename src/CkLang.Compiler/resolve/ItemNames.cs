@@ -23,7 +23,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     private ItemNames(ResolverState state, HirSide side, Scope file)
     {
         _state = state;
-        _types = new TypeNames(state);
+        _types = new TypeNames(state, side);
         _bodies = new BodyNames(state, _types, side);
         _file = file;
     }

@@ -6,12 +6,14 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// Reads types: a name and its `&lt;…&gt;` arguments, each a type or an integer size, the type of a lambda,
+/// Reads types: a name, or a module and a name, `Todo::Task`, and its `&lt;…&gt;` arguments, each a type or an integer size, the type of a lambda,
 /// `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of these joined by `or`, `Int or NoPath`; the parameters
 /// that are names with their types; and the guards of a `where`, which a function's signature and a match arm both
-/// write. A guard joins its own types with `or`, so each type it names is one side, never a union.
+/// write. The `::` that qualifies a type is read by <c>qualify</c>, the path reader of <see cref="ExpressionParser"/>,
+/// which is the one reader of `::`. A guard joins its own types with `or`, so each type it names is one side, never a
+/// union.
 /// </summary>
-public sealed class TypeParser(TokenCursor cursor)
+public sealed class TypeParser(TokenCursor cursor, Func<(Token Separator, Token Name)?> qualify)
 {
     /// <summary>A type wherever one is written: one side, or a union of sides joined by `or`.</summary>
     public TypeRef ParseType()
@@ -40,10 +42,20 @@ public sealed class TypeParser(TokenCursor cursor)
         }
 
         var name = cursor.ExpectName(Expectations.TypeName);
-        return name.Is(FnType) && cursor.Current.Is(OpenParen)
-            ? new NamedTypeRef(cursor.File, name, null, ParseFnType())
-            : new NamedTypeRef(cursor.File, name, cursor.Current.Is(Less) ? ParseArguments() : null);
+        if (name.Is(FnType) && cursor.Current.Is(OpenParen))
+        {
+            return new NamedTypeRef(cursor.File, name, null, ParseFnType());
+        }
+
+        if (qualify() is var (separator, member))
+        {
+            return new NamedTypeRef(cursor.File, member, ParseArgumentsIfAny(), null, name, separator);
+        }
+
+        return new NamedTypeRef(cursor.File, name, ParseArgumentsIfAny());
     }
+
+    private TypeArguments? ParseArgumentsIfAny() => cursor.Current.Is(Less) ? ParseArguments() : null;
 
     /// <summary>`(Int, Int) -&gt; Bool` after `Fn`: the type of each parameter, none or more, and the result's.</summary>
     private FnTypeSignature ParseFnType() =>

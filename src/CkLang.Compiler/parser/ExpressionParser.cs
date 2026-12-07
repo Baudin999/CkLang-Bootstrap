@@ -387,6 +387,13 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return segments;
     }
 
+    /// <summary>
+    /// The `::` and the name that follow a module in a type written through it, `Todo::Task`, or null when no `::`
+    /// follows. `::&lt;` is its own token, so a coercion never reads here.
+    /// </summary>
+    public (Token Separator, Token Name)? TypeNameIn() =>
+        cursor.TakeIf(PathSeparator) is { } separator ? (separator, cursor.ExpectName(Expectations.TypeName)) : null;
+
     /// <summary>One name of an effect a row names, which takes no type arguments.</summary>
     private Token EffectSegmentName()
     {
@@ -405,6 +412,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>. A path
     /// that names <paramref name="cases"/>, after `is` or in a pattern, names a type, as `List&lt;i64, 8&gt;`, too.
     /// </summary>
+    // navarone: 0000177
     private List<PathSegment> ParseSegments(string first, bool cases = false)
     {
         List<PathSegment> segments = [new(File, null, cursor.ExpectName(first), ParseSegmentArguments(cases))];
@@ -441,7 +449,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private int? ArgumentsEnd(int open) => TokenCursor.SeparatedEnd(cursor.PeekClosing, open + 1, at => ArgumentEnd(at), Greater);
 
     /// <summary>
-    /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name with arguments of its
+    /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name, which a module may qualify, with arguments of its
     /// own, or null when none starts there.
     /// </summary>
     private int? ArgumentEnd(int at)
@@ -455,6 +463,11 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         if (!TokenCursor.IsName(argument))
         {
             return null;
+        }
+
+        if (cursor.PeekClosing(at + 1).Is(PathSeparator) && TokenCursor.IsName(cursor.PeekClosing(at + 2)))
+        {
+            at += 2;
         }
 
         return cursor.PeekClosing(at + 1).Is(Less) ? ArgumentsEnd(at + 1) : at + 1;

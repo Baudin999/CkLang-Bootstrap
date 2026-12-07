@@ -18,8 +18,10 @@ public sealed class SourceParser
     private SourceParser(TokenCursor cursor, OperatorTable operators)
     {
         _cursor = cursor;
-        var types = new TypeParser(cursor);
-        _declarations = new DeclarationParser(cursor, types, new ExpressionParser(cursor, types, operators));
+        ExpressionParser? expressions = null;
+        var types = new TypeParser(cursor, () => expressions!.TypeNameIn());
+        expressions = new ExpressionParser(cursor, types, operators);
+        _declarations = new DeclarationParser(cursor, types, expressions);
     }
 
     private SourceText File => _cursor.File;
