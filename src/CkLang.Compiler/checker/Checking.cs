@@ -11,13 +11,13 @@ namespace CkLang.Compiler.Checker;
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
 /// runs one at a time: the items a program may declare, the stdlib's types, the stdlib's `Int` and `Bool`, the types of
 /// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers and its mock's, each
-/// constant, unless a size checked it first, each field of a mock's state, each body, the recursion bound of each signature a header
-/// declares and that signature against the body it declares, the call graph once every body is read, the words each instance's call takes, each
-/// function's recursion bound and the sums of value parameters its instances take, and that no type holds itself, once
-/// every instance of a generic record or data type is made. A step that refuses reports the refusal into the sink and
-/// stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose later steps never
-/// run, and goes on with the next step, so it reports every refusal. A step whose refusal leaves nothing to read after
-/// it ends the pass.
+/// constant, unless a size checked it first, each field of a mock's state, each body, the recursion bound of each
+/// signature a header declares and that signature against the body it declares, the call graph once every body is read,
+/// the words each instance's call takes, each function's recursion bound and the sums of value parameters its instances
+/// take, and that no type holds itself, once every instance of a generic record or data type is made. A step that
+/// refuses reports the refusal into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass abandons the
+/// tree the step reads, whose later steps never run, and goes on with the next step, so it reports every refusal. A step
+/// whose refusal leaves nothing to read after it ends the pass.
 /// The stdlib's bodies are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them
 /// unread, but a provider's functions and its mock's, which a call reaches as it reaches a program's.
 /// </summary>
@@ -136,7 +136,7 @@ public sealed class Checking
             yield return new Step(constant, () => constants.Check(constant));
         }
 
-        var mocks = items.OfType<HirMock>().ToList();
+        var mocks = _hir.Stdlib.Concat(sources).SelectMany(unit => unit.Items).OfType<HirMock>().ToList();
         foreach (var field in mocks.SelectMany(mock => mock.Fields).Where(Read))
         {
             yield return new Step(field, () => checker.MockField(field));
@@ -173,7 +173,7 @@ public sealed class Checking
             foreach (var signature in header.Items.OfType<HirFn>().Where(Read))
             {
                 yield return new Step(signature, () => checker.Recursion(signature));
-                foreach (var step in Answered(signature, header.Module.Name.Text, checker))
+                foreach (var step in Answered(signature, header.Module.Name.Text))
                 {
                     yield return step;
                 }
@@ -219,7 +219,7 @@ public sealed class Checking
     /// declares, declares to it, once neither is abandoned. A signature that declares no body was refused by the
     /// resolver, and declares its own symbol.
     /// </summary>
-    private IEnumerable<Step> Answered(HirFn signature, string module, TypeChecker checker)
+    private IEnumerable<Step> Answered(HirFn signature, string module)
     {
         if (!Read(signature))
         {

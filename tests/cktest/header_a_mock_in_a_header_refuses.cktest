@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "header_a_mock_in_a_header_refuses";
+const deps: List<String> = [];
+
+# page: /Ticks.ckh
+mod Ticks provides Clock
+
+effect Clock {
+  fn now() -> Int
+}
+
+fn now() -> Int
+
+mock {
+  fn now() -> Int = 1
+}
+
+# page: /Ticks.ck
+mod Ticks provides Clock
+
+fn now() -> Int = 7
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Clock -> Int = Clock::now()
+
+# refusals
+E0316: 9, 1
+
+# expected:
+// A mock stands in for a provider's operations in a test's run; it is no part of the module's public surface, so a
+// header cannot hold one, and it belongs in a `.ck` file of the module.
+check a header holds no mock

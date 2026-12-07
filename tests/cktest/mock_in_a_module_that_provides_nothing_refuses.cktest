@@ -26,7 +26,7 @@ mock {
   }
 }
 
-# page: /Ledgers.ck
+# page: /Ledgers.ckh
 mod Ledgers
 
 effect Ledger {

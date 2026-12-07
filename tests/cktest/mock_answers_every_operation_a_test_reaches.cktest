@@ -23,6 +23,11 @@ test fn runs() -> Unit {
   }
 }
 
+# page: /Till.ckh
+mod Till
+
+fn ring(amount: Int) effect Ledger -> Int
+
 # page: /Till.ck
 mod Till
 
@@ -44,7 +49,7 @@ mock {
 
 fn note(amount: Int) -> Int = amount + amount
 
-# page: /Ledgers.ck
+# page: /Ledgers.ckh
 mod Ledgers
 
 effect Ledger {

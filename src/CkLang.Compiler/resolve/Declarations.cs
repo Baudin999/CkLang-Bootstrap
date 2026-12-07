@@ -248,7 +248,8 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>
     /// A mock: each field of its state and each of its functions, which no scope binds outside the mock. A module holds
-    /// one mock, so a second is refused.
+    /// one mock, so a second is refused. A header holds none, and the checker refuses one there, so it stands in for no
+    /// operation.
     /// </summary>
     public bool VisitMock(HirMock mock)
     {
@@ -260,6 +261,11 @@ public sealed class Declarations : IHirItemVisitor<bool>
         foreach (var function in mock.Functions)
         {
             Declare(function.Declares, new MockFunctionSymbol(mock, function));
+        }
+
+        if (Declaring.Header)
+        {
+            return true;
         }
 
         var module = Declaring.Module.Name.Text;

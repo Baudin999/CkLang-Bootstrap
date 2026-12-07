@@ -19,7 +19,6 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     private readonly TypeNames _types;
     private readonly BodyNames _bodies;
     private readonly Scope _file;
-    private readonly HirModule _module;
 
     /// <summary>The file whose items it resolves.</summary>
     private readonly HirFile _reader;
@@ -27,7 +26,6 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     private ItemNames(ResolverState state, HirFile file, Scope scope)
     {
         _state = state;
-        _module = file.Module;
         _reader = file;
         _types = new TypeNames(state, file);
         _bodies = new BodyNames(state, _types, file);
@@ -194,10 +192,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// </summary>
     public bool VisitMock(HirMock mock)
     {
-        if (_module.Effect is null)
+        if (_reader.Module.Effect is null)
         {
-            _state.Refusals.Refuse(mock.Span, $"`{_module.Name.Text}` holds a mock but provides no effect, so no operation reaches it",
-                $"Declare the effect it stands in for, as in `mod {_module.Name.Text} provides Console`, or drop the mock.", ErrorCodes.MockWithoutEffect);
+            _state.Refusals.Refuse(mock.Span, $"`{_reader.Module.Name.Text}` holds a mock but provides no effect, so no operation reaches it",
+                $"Declare the effect it stands in for, as in `mod {_reader.Module.Name.Text} provides Console`, or drop the mock.", ErrorCodes.MockWithoutEffect);
         }
 
         var scope = _file.Inner();

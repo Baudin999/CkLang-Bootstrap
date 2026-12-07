@@ -25,7 +25,7 @@ fn note(amount: Int) -> Int = amount
 
 fn total() -> Int = 0
 
-# page: /Ledgers.ck
+# page: /Ledgers.ckh
 mod Ledgers
 
 effect Ledger {

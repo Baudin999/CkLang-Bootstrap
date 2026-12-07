@@ -1,0 +1,7 @@
+mod Greeting
+
+// Writes "Hello, ", the name and "!" as one line.
+fn greet(name: String) effect Console -> Unit
+
+// Writes "Goodbye." as one line.
+fn farewell() effect Console -> Unit

@@ -17,7 +17,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
         "This compiler checks `fn`, `const`, `record`, `data`, `type`, `newtype Name = Type`, `effect`, `trait` and `impl` in a program so far.";
 
     private const string HeaderHelp =
-        "A header declares its module's public surface: each function by its signature alone, as `fn area(shape: Shape) -> Int`; its bodies, tests and impls belong in a `.ck` file of the module.";
+        "A header declares its module's public surface: each function by its signature alone, as `fn area(shape: Shape) -> Int`; its bodies, tests, impls and mock belong in a `.ck` file of the module.";
 
     private readonly ErrorSink _sink;
 
@@ -52,8 +52,16 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
 
     public bool VisitConst(HirConst constant) => true;
 
-    /// <summary>A mock: each of its functions has a body, as a program's function has.</summary>
-    public bool VisitMock(HirMock mock) => mock.Functions.All(RequireBody);
+    /// <summary>A mock, which a header cannot hold: each of its functions has a body, as a program's function has.</summary>
+    public bool VisitMock(HirMock mock)
+    {
+        if (_header)
+        {
+            throw Refuse.At(_sink, Keyword(mock, "mock"), "a header holds no mock", HeaderHelp, ErrorCodes.NotInHeader);
+        }
+
+        return mock.Functions.All(RequireBody);
+    }
 
     public bool VisitRecordDecl(HirRecordDecl record) => true;
 
