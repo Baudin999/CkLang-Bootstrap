@@ -18,6 +18,10 @@ fn main() -> Int {
    if x < 1000.0 { x.truncate() } else { -1 }
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // x + 1.5 is float arithmetic, so the proofs know no range of it. Each pass then tests it: where x < 0.0 fails, x is a
 // number from 0 up or a NaN, and where it holds, x becomes 0. So x enters the loop as 0 and every pass leaves it 0 or
