@@ -83,8 +83,9 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
 
     /// <summary>
     /// A write to standard output is the call into the crt's `ck_syscall` that makes Linux's write on stdout, of the
-    /// count of bytes from the address. The call pushes its return address and nothing else, past the frame, which the
-    /// bytes a raise may take past it cover.
+    /// count of bytes from the address. The call pushes its return address and nothing else past the frame,
+    /// <see cref="IrTarget.OutputBytes"/>, which the <see cref="IrTarget.CrtBytes"/> the stack reserves past the deepest
+    /// frame cover.
     /// </summary>
     public IrTerminator VisitOutput(MirOutput output)
     {

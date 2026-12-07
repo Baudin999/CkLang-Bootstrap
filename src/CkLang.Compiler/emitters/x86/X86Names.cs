@@ -177,7 +177,6 @@ public static class X86Names
     /// <summary>The crt's entry hook: `_start` calls it and exits with what it returns in %rax.</summary>
     public const string EntrySymbol = IrTarget.EntrySymbol;
 
-
     /// <summary>
     /// The absolute symbol whose value is the bytes of the program's own stack, as the LIR program's stack says: the crt's
     /// `_start` maps and commits that stack and sets %rsp to its top before it calls `ck_entry`.

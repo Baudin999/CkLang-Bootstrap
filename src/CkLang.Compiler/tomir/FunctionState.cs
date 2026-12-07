@@ -281,9 +281,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved, or the field of a mock's state it names.</summary>
     public HirNode Binding(HirName name)
     {
-        var symbol = Named.Of(name, program.Phase);
-        return Named.Local(symbol) ?? (HirNode?)Named.MockField(symbol)
-            ?? throw new InvalidOperationException($"compiler bug: `{name.Name.Text}` names no local and no field of a mock");
+        var declaring = Named.Declaring(Named.Of(name, program.Phase));
+        if (declaring is null)
+        {
+            throw new InvalidOperationException($"compiler bug: `{name.Name.Text}` names no local and no field of a mock");
+        }
+
+        return declaring;
     }
 
     /// <summary>The field of a mock's state <paramref name="read"/>, a test's read, names, which the resolver wrote.</summary>
@@ -297,14 +301,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// </summary>
     public HirNode? Written(HirName name)
     {
-        var symbol = Named.Of(name, program.Phase);
-        var local = Named.Local(symbol);
-        if (local is HirLoopVariable variable && program.Read(variable.Walks) is { } list)
+        var declaring = Named.Declaring(Named.Of(name, program.Phase));
+        if (declaring is HirLoopVariable variable && program.Read(variable.Walks) is { } list)
         {
             return Binding(list);
         }
 
-        return local ?? Named.MockField(symbol);
+        return declaring;
     }
 
     /// <summary>The local <paramref name="write"/> writes, which the checker resolved.</summary>

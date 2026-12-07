@@ -169,4 +169,18 @@ public static class Named
         : symbol is LocalSymbol local ? local.Let.Binding
         : symbol is LoopVariableSymbol variable ? variable.Variable
         : (symbol as BindingSymbol)?.Declaration;
+
+    /// <summary>
+    /// The node that declares what <paramref name="symbol"/> names when a body reads or writes it: a local, or a field of
+    /// a mock's state. Null for any other symbol.
+    /// </summary>
+    public static HirNode? Declaring(Symbol? symbol)
+    {
+        if (Local(symbol) is { } local)
+        {
+            return local;
+        }
+
+        return MockField(symbol);
+    }
 }

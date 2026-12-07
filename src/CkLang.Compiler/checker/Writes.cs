@@ -121,9 +121,13 @@ public sealed class Writes(CheckerState state)
     /// <summary>The node that declares what <paramref name="root"/>, a written name, names: a local, or a field of a mock's state.</summary>
     private HirNode Declared(HirName root)
     {
-        var symbol = Named.Of(root, state.Phase);
-        return Named.Local(symbol) ?? (HirNode?)Named.MockField(symbol)
-            ?? throw new InvalidOperationException($"compiler bug: `{root.Name.Text}` is written, and names no local and no field of a mock");
+        var declaring = Named.Declaring(Named.Of(root, state.Phase));
+        if (declaring is null)
+        {
+            throw new InvalidOperationException($"compiler bug: `{root.Name.Text}` is written, and names no local and no field of a mock");
+        }
+
+        return declaring;
     }
 
     /// <summary>
