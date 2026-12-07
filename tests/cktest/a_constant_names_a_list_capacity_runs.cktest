@@ -30,6 +30,10 @@ fn main() -> Int {
     third(xs)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A size may name a module constant of an integer type, bare in its own module, and the constant may read another
 // module's, `Grid::side`: cells is 2 * 2 = 4. The record field, the local and the parameter are one type,

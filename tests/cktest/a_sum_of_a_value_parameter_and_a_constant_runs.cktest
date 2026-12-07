@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_sum_of_a_value_parameter_and_a_constant_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const places: Size = 2;
+
+record Shifted { small: Decimal<3> }
+
+fn shift<a: Size>(x: Decimal<a>) -> Decimal<a + places> = x * 0.01
+
+fn main() -> Int {
+    let made: Shifted = Shifted { small: shift(1.5) };
+    if made.small == 0.015 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A term of a sum may name a constant as a size does: `a + places` adds the number the call pins a to and the 2 the
+// constant holds. The call passes 1.5, a Decimal<1>, so a is 1 and shift answers a Decimal<3>, the field's type; its
+// body multiplies by 0.01, a Decimal<2>, whose product is a Decimal<1 + 2> too. 1.5 * 0.01 is 0.015, so main returns 1.
+check clean
+// The instance is labelled by the number it pins a to, and the field holds the Decimal<3> as its units.
+memory fn shift<1>  size 0  align 1   shift<1>_x Decimal<1> in register
+memory main.made: Shifted   size 8  align 8   small Decimal<3> @0
+returns: 1
+// The frame at main's return, read from the running binary: 0.015 at 3 places is 15 units.
+frame fn main at return: made Shifted @0 (8) = i64 @0 15

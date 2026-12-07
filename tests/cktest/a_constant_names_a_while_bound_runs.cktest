@@ -26,6 +26,10 @@ fn main() -> Int {
     n + m
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // A `while` bound reads a constant as an expression does: `tries`, bare in its own module, and `Steps::most` through
 // its module. The first loop takes 5 passes of its 6, the second 7 of its 8, and neither reaches its bound: n is 5 and

@@ -17,6 +17,10 @@ fn main() -> Int {
     n
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // The constant bounds the loop as the literal 3 would: the condition still holds after the third pass, so the loop
 // raises rather than take a fourth.

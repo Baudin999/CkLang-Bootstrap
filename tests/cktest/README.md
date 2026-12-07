@@ -115,21 +115,22 @@ frame fn main at return: p 8:11 Point @16 (16) = i64 @0 30, i64 @8 40
 
 The function is labelled as in a `memory` line. The local is one the source names that lives in memory, by its name
 and, when two locals of the function share it, by the line and column of its declaration, as `p 8:11`. Then its type as
-the source writes it, each size a constant names spelled as its value, its offset from the frame's base, %rsp at the pause, as `@0`, or for a parameter its caller
-passes on the stack from the base of the incoming area, as `incoming @0`, and the bytes it takes. After the `=` come its
-parts, each at its offset in the local, one after another and apart by `, `: an integer as its stored format, `i8` to
-`i64` or `u8` to `u64`, little-endian, as `i16 @8 39`; an IEEE 754 binary32 as `f32` and a binary64 as `f64`, its 4
-or 8 bytes compared bit for bit, its value written as a decimal number, which stands for the value of its format
-nearest it, as `f32 @0 0.1`, `f64 @8 0.1` or `f64 @8 -0.0`, as `inf` or `-inf`, or as a NaN by its encoding, a hex digit
-for each 4 of its bits, as `f32 @4 nan(0xffc00000)` or `f64 @16 nan(0xfff8000000000000)`, so the sign of a 0 and the
-sign and payload of a NaN are checked exactly; a run of bytes as printable text, as `bytes @1 "abc"`; and a list's
-occupancy bits as `bits`, a `1` for each filled slot and a `0` for each empty one, slot 0 first, as `bits @0 1101`: they
-take the bytes that hold the bits written, bit i being bit i mod 8 of byte i / 8, and every bit of those bytes past the
-ones written must be clear, so `bits @0 11` of a list of 8 says its other six slots are empty. A record's parts are its
-fields, a list's its bits and then each slot it holds, a data value's its tag and then the fields of its variant, a
-union's its tag and then the value of its side, and a string, a list of bytes, its bits and its bytes. A union lays
-out as a data value does, and the tag of a side is its place among the sides ordered by how each spells its identity,
-ordinal, as `i64` for `Int`: `Int or NoPath` tags NoPath 0 and Int 1, however its sides are written.
+the source writes it, each size a constant names spelled as its value, its offset from the frame's base, %rsp at the
+pause, as `@0`, or for a parameter its caller passes on the stack from the base of the incoming area, as `incoming @0`,
+and the bytes it takes. After the `=` come its parts, each at its offset in the local, one after another and apart by `,
+`: an integer as its stored format, `i8` to `i64` or `u8` to `u64`, little-endian, as `i16 @8 39`; an IEEE 754 binary32
+as `f32` and a binary64 as `f64`, its 4 or 8 bytes compared bit for bit, its value written as a decimal number, which
+stands for the value of its format nearest it, as `f32 @0 0.1`, `f64 @8 0.1` or `f64 @8 -0.0`, as `inf` or `-inf`, or as
+a NaN by its encoding, a hex digit for each 4 of its bits, as `f32 @4 nan(0xffc00000)` or `f64 @16
+nan(0xfff8000000000000)`, so the sign of a 0 and the sign and payload of a NaN are checked exactly; a run of bytes as
+printable text, as `bytes @1 "abc"`; and a list's occupancy bits as `bits`, a `1` for each filled slot and a `0` for
+each empty one, slot 0 first, as `bits @0 1101`: they take the bytes that hold the bits written, bit i being bit i mod 8
+of byte i / 8, and every bit of those bytes past the ones written must be clear, so `bits @0 11` of a list of 8 says its
+other six slots are empty. A record's parts are its fields, a list's its bits and then each slot it holds, a data
+value's its tag and then the fields of its variant, a union's its tag and then the value of its side, and a string, a
+list of bytes, its bits and its bytes. A union lays out as a data value does, and the tag of a side is its place among
+the sides ordered by how each spells its identity, ordinal, as `i64` for `Int`: `Int or NoPath` tags NoPath 0 and Int 1,
+however its sides are written.
 
 The line holds when the binary's frame table puts that local of that type at that offset with those bytes, and the bytes
 the inspector read there at the pause hold each part. The table is the compiler's word for where to look, carried in a
@@ -184,14 +185,13 @@ where a type parameter pins it, and as written where the lambda or the callee's 
 takes from a field of a data type or a record at a pinned type is the field's type, so it is spelled so too. A data type
 is one type however its arguments are written: `Option<Int>` and `Option<i64>` have one layout entry, `Option<i64>`,
 whichever the source names first, while a slot written `Option<Int>` keeps its alias. A size is a value, so a size a
-constant names is spelled as its value: with `const cells: Int = 64;`, a slot written `List<Bool, cells>` is
-`List<Bool, 64>` in every `memory` and `frame` line, and a value parameter a call pins through it is `64`, as in
-`fn greet<64>`. A slot is labelled by its
-function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the function or lambda that holds
-it, as `main.lambda1.total`. An instance a recursion makes by passing a lambda of its own function, one level deeper,
-carries its depth from 2 on: last in its label, as `fn wrap<wrap<main.lambda1>.lambda1>#2`, and after the name of each
-of its slots, as `wrap<wrap<main.lambda1>.lambda1>_n#2`. The assembly symbol spells the same parts, each function by its
-own symbol, as `ck_Main.count<ck_Main.isOdd>`.
+constant names is spelled as its value: with `const cells: Int = 64;`, a slot written `List<Bool, cells>` is `List<Bool,
+64>` in every `memory` and `frame` line, and a value parameter a call pins through it is `64`, as in `fn greet<64>`. A
+slot is labelled by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the
+function or lambda that holds it, as `main.lambda1.total`. An instance a recursion makes by passing a lambda of its own
+function, one level deeper, carries its depth from 2 on: last in its label, as `fn wrap<wrap<main.lambda1>.lambda1>#2`,
+and after the name of each of its slots, as `wrap<wrap<main.lambda1>.lambda1>_n#2`. The assembly symbol spells the same
+parts, each function by its own symbol, as `ck_Main.count<ck_Main.isOdd>`.
 
 Whatever its lines say, a test whose project parses also holds four invariants: every node of its HIR lies in the
 node that holds it, every slot a node holds is one it lists to the phase that seals it, every name points at the one

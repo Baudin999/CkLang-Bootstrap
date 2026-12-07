@@ -27,6 +27,10 @@ fn main() -> Int {
     name(s)
 }
 
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
 # expected:
 // `Names::longest` reads the constant of another module, 5, as a size, so s is a String<5>, and the call pins n of
 // `name` to the value 5, which its instance is labelled by. `for` runs once per filled slot of "hello": 5.

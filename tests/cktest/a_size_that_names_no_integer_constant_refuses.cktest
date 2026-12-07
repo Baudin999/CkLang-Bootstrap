@@ -29,6 +29,8 @@ fn other(xs: List<Int, Main::nothing>) -> Int = 1
 
 fn mismatched(xs: List<Int, cells>) -> List<Int, 5> = xs
 
+fn widened<a: Size>(x: Decimal<a>) -> Decimal<a + flag> = x * 0.01
+
 fn main() -> Int = 0
 
 # refusals
@@ -39,9 +41,10 @@ E0821: 13, 20
 E0301: 17, 23
 E0301: 21, 24
 E0702: 23, 55
+E0857: 25, 51
 
 # expected:
-// A size names a constant of an integer type. `flag` is a Bool, -1 is no Size, which takes 0 to 65535, `nothing` and
+// A size names a constant of an integer type, alone or as a term of a sum. `flag` is a Bool, -1 is no Size, which takes 0 to 65535, `nothing` and
 // `Main::nothing` name nothing, the local `size` is no constant, and `cells` names a number where `Option` takes a
 // type. A list whose capacity `cells` names is the type List<Int, 4>, and a message about the type spells it by that
 // value.
