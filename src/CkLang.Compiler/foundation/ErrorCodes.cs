@@ -173,6 +173,30 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/capability/test_fn_row_names_an_undeclared_effect.cktest: a row naming no effect.</summary>
     public const string UnknownEffect = "E0506";
 
+    /// <summary>tests/cktest/mock_in_a_module_that_provides_nothing_refuses.cktest: a `mock` in a module that provides no effect.</summary>
+    public const string MockWithoutEffect = "E0510";
+
+    /// <summary>tests/cktest/mock_function_unlike_its_operation_refuses.cktest: a function of a mock whose signature is not its operation's.</summary>
+    public const string MockMismatch = "E0511";
+
+    /// <summary>tests/cktest/mock_function_of_no_operation_refuses.cktest: a function of a mock that no operation of its module's effect bears the name of.</summary>
+    public const string MockOfNoOperation = "E0512";
+
+    /// <summary>tests/cktest/mock_without_an_operation_refuses.cktest: a mock that answers some operation of its module's effect with no function.</summary>
+    public const string MockMissesOperation = "E0513";
+
+    /// <summary>tests/cktest/mock_field_a_test_reads_that_does_not_exist_refuses.cktest: `M::mock.f` where the mock of M has no field f.</summary>
+    public const string UnknownMockField = "E0514";
+
+    /// <summary>tests/cktest/mock_of_a_module_without_one_refuses.cktest: `M::mock.f` where no module M holds a mock.</summary>
+    public const string NoMock = "E0515";
+
+    /// <summary>tests/cktest/mock_state_written_from_outside_the_mock_refuses.cktest: a write of a mock's state outside its functions.</summary>
+    public const string WriteToMock = "E0516";
+
+    /// <summary>tests/cktest/mock_state_read_outside_a_test_refuses.cktest: `M::mock.f` in a function that is no test.</summary>
+    public const string MockReadOutsideTest = "E0517";
+
     /// <summary>tests/cktest_parked/known_value_must_fit.cktest: a value the compiler knows that its target type does not hold.</summary>
     public const string KnownValueDoesNotFit = "E0764";
 

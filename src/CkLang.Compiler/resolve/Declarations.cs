@@ -26,6 +26,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private readonly Dictionary<string, EffectSymbol> _effects = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Glyph, bool Infix), OperatorSymbol> _operators = [];
 
+    /// <summary>The mock each module holds, by the module's name; a module holds one at most.</summary>
+    private readonly Dictionary<string, HirMock> _mocks = new(StringComparer.Ordinal);
+
     /// <summary>
     /// The first declaration of each name the whole program names, in source order: a module, a type, a trait, an effect,
     /// and a function or a constant of any module. A later declaration of a name is refused, but for two values, which
@@ -128,6 +131,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     public EffectSymbol? Effect(string name) => _effects.GetValueOrDefault(name);
 
+    /// <summary>The mock the module <paramref name="module"/> holds, of the stdlib or the project, or null.</summary>
+    public HirMock? Mock(string module) => _mocks.GetValueOrDefault(module);
+
     /// <summary>The operator of this glyph, infix or prefix, that Operators.ck declares.</summary>
     public OperatorSymbol Operator(IEnumerable<Token> glyph, bool infix)
     {
@@ -206,6 +212,32 @@ public sealed class Declarations : IHirItemVisitor<bool>
         foreach (var method in impl.Methods)
         {
             Declare(method.Declares, new ImplMethodSymbol(impl, method));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// A mock: each field of its state and each of its functions, which no scope binds outside the mock. A module holds
+    /// one mock, so a second is refused.
+    /// </summary>
+    public bool VisitMock(HirMock mock)
+    {
+        foreach (var field in mock.Fields)
+        {
+            Declare(field.Declares, new MockFieldSymbol(mock, field));
+        }
+
+        foreach (var function in mock.Functions)
+        {
+            Declare(function.Declares, new MockFunctionSymbol(mock, function));
+        }
+
+        var module = Declaring.Module.Name.Text;
+        if (!_mocks.TryAdd(module, mock))
+        {
+            _refusals.Refuse(mock.Span, $"`{module}` holds a second mock", "Keep one `mock { … }` per module, with every field and function in it.",
+                ErrorCodes.Duplicate);
         }
 
         return true;

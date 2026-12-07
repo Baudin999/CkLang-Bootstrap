@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_field_marked_mut_that_no_function_writes_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int = count
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0784: 4, 7
+
+# expected:
+// A field of a mock's state is marked mut only when a function of the mock writes it, as a local is.
+check Book.ck:4:7: error[E0784]: the mock's `count` is marked mut but no function of the mock changes it

@@ -41,6 +41,8 @@ public interface IExpressionVisitor<out T>
 
     T VisitField(FieldExpression field);
 
+    T VisitMockRead(MockRead read);
+
     T VisitIndex(IndexExpression index);
 
     T VisitComprehension(ComprehensionExpression comprehension);

@@ -12,6 +12,9 @@ namespace CkLang.Compiler.Parser;
 /// </summary>
 public sealed class PathReader(TokenCursor cursor)
 {
+    /// <summary>Whether `::mock` follows here, which opens the read of a module's mock, as in `StdioConsole::mock.lines`.</summary>
+    public bool AtMock => cursor.Current.Is(PathSeparator) && cursor.Peek(1).Is(Mock);
+
     /// <summary>Whether the coercion `::&lt;T&gt;` opens at the current token.</summary>
     public bool AtCoercion => cursor.Current.Is(CoercionOpen);
 
@@ -27,12 +30,13 @@ public sealed class PathReader(TokenCursor cursor)
         Path(separator => new EffectSegment(cursor.File, separator, name()));
 
     /// <summary>
-    /// The segments of a path: the first, then one after each `::`, each as <paramref name="segment"/> builds it.
+    /// The segments of a path: the first, then one after each `::`, each as <paramref name="segment"/> builds it. A
+    /// `::` before `mock` ends the path: `StdioConsole::mock.lines` reads a mock's state, which <see cref="AtMock"/> finds.
     /// </summary>
     private List<T> Path<T>(Func<Token?, T> segment)
     {
         var segments = new List<T> { segment(null) };
-        while (cursor.Current.Is(PathSeparator))
+        while (cursor.Current.Is(PathSeparator) && !AtMock)
         {
             segments.Add(segment(cursor.Take()));
         }

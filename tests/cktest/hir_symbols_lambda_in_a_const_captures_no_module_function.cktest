@@ -22,6 +22,6 @@ E0903: 7, 31
 // A constant calls nothing yet, so the checker refuses the call of `twice`. The resolver resolves the constant's value
 // all the same: the lambda reads `twice`, a function of the module, bound outside the constant's own scope, so it
 // captures nothing.
-check a constant cannot call `twice`; only a function body calls yet
+check a constant or a mock's field cannot call `twice`; only a function body calls yet
 hir --symbols Main.ck:7:31 twice -> function twice Main.ck:3:4
 hir --symbols Main.ck:7:26 lambda in const eight Main.ck:7:7 captures nothing

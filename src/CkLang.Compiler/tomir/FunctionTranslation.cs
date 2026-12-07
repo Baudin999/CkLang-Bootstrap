@@ -433,6 +433,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitIndex(HirIndex index) => throw Stored(index);
 
+    /// <summary>A test's read of a scalar field of a mock's state loads it from the field's static object.</summary>
+    public Translated VisitMockRead(HirMockRead read)
+    {
+        var type = _state.TypeOf(read);
+        if (!type.Scalar)
+        {
+            throw Stored(read);
+        }
+
+        return new Translated.Assigned(_stored.Loaded(type, _frame.Stored(read)));
+    }
+
     public Translated VisitCollect(HirCollect collect) => throw Stored(collect);
 
     /// <summary>
@@ -722,7 +734,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <paramref name="unit"/>, an expression of type Unit or null for a block that ends without a value, run for what
     /// it does: Unit's one value holds no byte, so nothing is stored and no operand is made. A call runs without a
     /// destination, an `if` or a `match` runs the one block it takes, and a name or a field does nothing. A call that
-    /// reaches `Floor::assert` in place holds its condition.
+    /// reaches `Floor::assert` in place holds its condition, and one of `Floor::stdout` writes its bytes.
     /// </summary>
     public void Perform(HirExpression? unit)
     {
@@ -730,6 +742,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (Asserted(value) is { } asserted)
         {
             Assert(asserted.Call, asserted.Condition);
+        }
+        else if (value is HirCall output && _state.Listed(output) is { Method: ListMethod.Stdout, List: var bytes })
+        {
+            _stored.Lists.Output(bytes);
         }
         else if (value is HirCalling call)
         {

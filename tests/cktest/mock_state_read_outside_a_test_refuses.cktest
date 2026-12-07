@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_state_read_outside_a_test_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int {
+  let noted: Int = Ledger::note(20);
+  Book::mock.count
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    count
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0517: 5, 3
+
+# expected:
+// Only a test's run calls the mock: the run main starts holds none, so main reads no state of it.
+check Main.ck:5:3: error[E0517]: `Book::mock.count` reads the state of a mock, which only a test's run holds

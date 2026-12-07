@@ -80,4 +80,16 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
         var returnsFloat = destination is { } slot && lowering.Float(slot) is not null;
         return new IrCall(symbols[call.Callee.Index], words, stacked, returnsFloat ? null : destination, returnsFloat ? destination : null, Label(call.Return));
     }
+
+    /// <summary>
+    /// A write to standard output is the call into the crt's `ck_syscall` that makes Linux's write on stdout, of the
+    /// count of bytes from the address. The call pushes its return address and nothing else, past the frame, which the
+    /// bytes a raise may take past it cover.
+    /// </summary>
+    public IrTerminator VisitOutput(MirOutput output)
+    {
+        IReadOnlyList<IrOperand> words =
+            [FunctionLowering.Constant(IrTarget.WriteCall), FunctionLowering.Constant(IrTarget.StandardOutput), lowering.Word(output.Address), lowering.Word(output.Count)];
+        return new IrCall(IrTarget.SyscallSymbol, words, [], null, null, Label(output.Return));
+    }
 }

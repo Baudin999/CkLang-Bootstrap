@@ -92,4 +92,6 @@ public sealed class ReachedBlocks : IMirTerminatorVisitor<MirTerminator>
     public MirTerminator VisitRaise(MirRaise raise) => raise;
 
     public MirTerminator VisitCall(MirCall call) => call with { Return = Number(call.Return) };
+
+    public MirTerminator VisitOutput(MirOutput output) => output with { Return = Number(output.Return) };
 }

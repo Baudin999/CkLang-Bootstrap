@@ -3,12 +3,13 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Mir;
 
 /// <summary>
-/// An object of read-only static data: a constant stored in bytes, a list or a record, which the program holds once
-/// and every function that reads the constant addresses. Its address is fixed when the program is built, and it takes
-/// no slot of any frame. <see cref="Value"/> is what it holds; the lowering into LIR asks the layout layer where each
-/// part lies.
+/// An object of static data, which the program holds once and every function that reads it addresses: a constant
+/// stored in bytes, a list or a record, which nothing writes, or a field of a mock's state, which is
+/// <see cref="Mutable"/> and which the mock's functions write. Its address is fixed when the program is built, and it
+/// takes no slot of any frame. <see cref="Value"/> is what it holds when the run starts; the lowering into LIR asks the
+/// layout layer where each part lies.
 /// </summary>
-public sealed record MirStatic(MirStaticValue Value)
+public sealed record MirStatic(MirStaticValue Value, bool Mutable)
 {
     /// <summary>The type of the object.</summary>
     public TypeId Type => Value.Type;

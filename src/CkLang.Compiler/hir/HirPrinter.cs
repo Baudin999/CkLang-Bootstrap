@@ -74,6 +74,16 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitImpl(HirImpl impl) => $"impl{Generics(impl.Generics)} {Type(impl.Trait)}{Where(impl.Where)} {Methods(impl.Methods)}";
 
+    /// <summary>A mock: each field of its state, as a `let` is, then each of its functions.</summary>
+    public string VisitMock(HirMock mock)
+    {
+        var fields = mock.Fields.Select(field =>
+            Mark(field, $"let {(field.Mut is null ? string.Empty : "mut ")}{field.Name.Text}: {Type(field.Type)} = {Expression(field.Value)};"));
+        var functions = mock.Functions.Select(function => Mark(function, VisitFn(function)));
+        var members = string.Join(Space, fields.Concat(functions));
+        return members.Length == 0 ? $"mock {EmptyBlock}" : $"mock {{ {members} }}";
+    }
+
     /// <summary>A leaf: each attribute, and its literal marked as the expression it was written as is.</summary>
     public string VisitLeaf(HirLeaf leaf) => $"newtype {leaf.Name.Text} {{ {string.Join(Separator, leaf.Attributes.Select(attribute =>
         Mark(attribute, $"{attribute.Name.Text}: {Mark(Spans.Written(attribute.Span.File, attribute.Literal.Span), null, attribute.Literal.Text)}")))} }}";
@@ -167,6 +177,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitCall(HirCall call) => $"{Expression(call.Callee)}({string.Join(Separator, call.Arguments.Select(Expression))})";
 
     public string VisitField(HirField field) => $"{Expression(field.Target)}.{field.Name.Text}";
+
+    public string VisitMockRead(HirMockRead read) => $"{read.Module.Text}::mock.{read.Field.Text}";
 
     public string VisitIndex(HirIndex index) => $"{Expression(index.Target)}[{Expression(index.Index)}]";
 

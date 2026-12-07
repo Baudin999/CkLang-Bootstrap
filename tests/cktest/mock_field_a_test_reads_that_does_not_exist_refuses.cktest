@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_field_a_test_reads_that_does_not_exist_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(Book::mock.total == 1)
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    count
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0514: 7, 27
+
+# expected:
+// The mock of Book keeps a `count`, and no `total`.
+check Main.ck:7:27: error[E0514]: the mock of `Book` has no field `total`

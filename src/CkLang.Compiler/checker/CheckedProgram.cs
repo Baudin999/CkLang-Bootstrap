@@ -42,7 +42,8 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>
     /// The type of the value the local <paramref name="local"/> declares holds: a parameter's, a `let`'s binding's, a
-    /// loop variable's, or a pattern's or one of its values'. A local in a tree the checker refused holds
+    /// loop variable's, or a pattern's or one of its values'; or of a field of a mock's state, which the mock's functions
+    /// read and write as a local. A local in a tree the checker refused holds
     /// <see cref="ErrorType"/>.
     /// </summary>
     public CkType StoredOf(HirNode local) =>
@@ -50,6 +51,7 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
         : local is HirBinding binding ? Read(binding.Stored)
         : local is HirLoopVariable variable ? Read(variable.Stored)
         : local is IHirLocalPattern pattern ? Read(pattern.Stored)
+        : local is HirMockField field ? Read(field.Stored)
         : throw new InvalidOperationException($"`{local}` declares no local, so it stores no type");
 
     /// <summary>

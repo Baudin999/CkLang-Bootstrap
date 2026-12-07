@@ -33,6 +33,9 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
 
     public bool VisitConst(HirConst constant) => true;
 
+    /// <summary>A mock: each of its functions has a body, as a program's function has.</summary>
+    public bool VisitMock(HirMock mock) => mock.Functions.All(RequireBody);
+
     public bool VisitRecordDecl(HirRecordDecl record) => true;
 
     public bool VisitData(HirData data) => true;

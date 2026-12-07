@@ -19,6 +19,11 @@ operator infix + {
    trait: Add<A, B, R>,
 } (a: A, b: B) -> R = trait.add(a, b)
 
+operator infix ++ {
+   precedence: 8,
+   trait: Concat<A, B, R>,
+} (a: A, b: B) -> R = trait.concat(a, b)
+
 # page: /stdlib/Prelude.ck
 mod Prelude
 

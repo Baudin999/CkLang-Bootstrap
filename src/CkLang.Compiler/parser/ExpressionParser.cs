@@ -365,10 +365,19 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
     private BoolExpression ParseBool() => new(File, cursor.Take());
 
-    /// <summary>A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either.</summary>
+    /// <summary>
+    /// A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either, or the read of
+    /// a field of a module's mock, `StdioConsole::mock.lines`, when `::mock` follows a name: a mock is no value, so its
+    /// field follows it.
+    /// </summary>
     public Expression ParseNamed(string? stop = null)
     {
         var segments = ParseSegments(Expectations.PathName);
+        if (paths.AtMock && PathSegment.Bare(segments) is { } module)
+        {
+            return new MockRead(File, module, cursor.Take(), cursor.Take(), cursor.Expect(Dot), cursor.ExpectName(Expectations.FieldName));
+        }
+
         return StartsRecordLiteral() ? ParseRecord(segments, stop) : Named(segments);
     }
 
@@ -598,7 +607,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             "Write `mut` before the place, as in `mut xs[i] with v;`.", code: ErrorCodes.WriteWordOrder)
         : expression;
 
-    private LetStatement ParseLet()
+    /// <summary>`let mut? name: Type = value;`, in a block or as a field of a mock.</summary>
+    public LetStatement ParseLet()
     {
         var let = cursor.Take();
         var mut = cursor.Current.Is(Mut) ? cursor.Take() : null;

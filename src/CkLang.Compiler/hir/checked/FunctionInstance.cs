@@ -11,13 +11,18 @@ namespace CkLang.Compiler.Hir.Checked;
 /// instance of a <see cref="Lambda"/> is that lambda's body at the types of the function it is written in, passed what
 /// it was called with for each parameter of its own of type `Fn`, and what the instance it is written in was passed for
 /// each parameter of type `Fn` it reads, and nothing for any other. Two instances are one when their declaration,
-/// types, passed instances and lambda are equal. It answers a type written in the function with each type parameter
-/// replaced, so no type parameter reaches MIR.
+/// types, passed instances and lambda are equal, and both are mocked or neither is. It answers a type written in the function with each type parameter
+/// replaced, so no type parameter reaches MIR. An instance a test's run calls is <see cref="Mocked"/> when the calls
+/// below it reach an operation whose provider holds a mock: it calls the mock where the run `main` starts calls the
+/// provider, so it is an instance of its own.
 /// </summary>
 public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Types, IReadOnlyList<FunctionInstance?> Passed, HirLambda? Lambda = null)
 {
     /// <summary>The instance passed for each parameter of type `Fn`, by the parameter's index; empty when none is passed one.</summary>
     public IReadOnlyList<FunctionInstance?> Passed { get; init; } = Passed.Any(each => each is not null) ? Passed : [];
+
+    /// <summary>Whether a test's run calls it, and the calls below it reach a mock: each operation it calls runs the provider's mock.</summary>
+    public bool Mocked { get; init; }
 
     /// <summary>
     /// The parameters <see cref="Passed"/> holds an instance for, by index: a function's own, or a lambda's own followed
@@ -43,7 +48,7 @@ public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Type
             passed.Add(Passed.ElementAtOrDefault(index));
         }
 
-        return new(Function, Types, passed, Lambda);
+        return new(Function, Types, passed, Lambda) { Mocked = Mocked };
     }
 
     /// <summary>The one instance of <paramref name="function"/>, which has no type parameter and no parameter of type `Fn`.</summary>
@@ -94,8 +99,9 @@ public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Type
     public CkType Concrete(CkType type) => Substitution.Of(type, Function, Types);
 
     public bool Equals(FunctionInstance? other) =>
-        other is not null && other.Function == Function && other.Lambda == Lambda && other.Types.SequenceEqual(Types) && other.Passed.SequenceEqual(Passed);
+        other is not null && other.Function == Function && other.Lambda == Lambda && other.Mocked == Mocked && other.Types.SequenceEqual(Types)
+        && other.Passed.SequenceEqual(Passed);
 
     public override int GetHashCode() =>
-        Passed.Aggregate(Types.Aggregate(HashCode.Combine(Function, Lambda), HashCode.Combine), (hash, passed) => HashCode.Combine(hash, passed));
+        Passed.Aggregate(Types.Aggregate(HashCode.Combine(Function, Lambda, Mocked), HashCode.Combine), (hash, passed) => HashCode.Combine(hash, passed));
 }

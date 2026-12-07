@@ -155,6 +155,9 @@ public static class X86Names
 
     public const string Text = ".text";
     public const string ReadOnlyData = ".section .rodata";
+
+    /// <summary>The section of the static objects a run writes, the state of a mock.</summary>
+    public const string WritableData = ".data";
     public const string Balign = ".balign";
     public const string QuadData = ".quad";
     public const string LongData = ".long";
@@ -175,13 +178,13 @@ public static class X86Names
     public const string EntrySymbol = IrTarget.EntrySymbol;
 
     /// <summary>The crt's one syscall trampoline.</summary>
-    public const string SyscallSymbol = "ck_syscall";
+    public const string SyscallSymbol = IrTarget.SyscallSymbol;
 
     /// <summary>The number of Linux's write, which `ck_syscall` makes with its first argument.</summary>
-    public const int WriteCall = 1;
+    public const int WriteCall = IrTarget.WriteCall;
 
     /// <summary>The file descriptor of stderr, which a raise's log is written to.</summary>
-    public const int StandardError = 2;
+    public const int StandardError = IrTarget.StandardError;
 
     /// <summary>
     /// The absolute symbol whose value is the bytes of the program's own stack, as the LIR program's stack says: the crt's

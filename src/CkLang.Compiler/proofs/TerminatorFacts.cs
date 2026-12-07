@@ -19,6 +19,9 @@ public sealed class TerminatorFacts(Facts facts, IReadOnlyList<MirFunction> func
 
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitRaise(MirRaise raise) => [];
 
+    /// <summary>A write to standard output writes no local, so every fact holds after it.</summary>
+    public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitOutput(MirOutput output) => [(output.Return, facts)];
+
     /// <summary>
     /// The callee writes the destination alone: the caller's other locals keep their values, so their facts hold. The
     /// destination holds what its own type holds and what the callee's result type holds, which a destination wider

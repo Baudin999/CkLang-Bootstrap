@@ -1,0 +1,73 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_answers_every_operation_a_test_reaches";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let first: Int = Till::ring(20);
+  let second: Int = Till::ring(22);
+  second
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  let rang: Unit = Assert::that(Book::mock.count == 2);
+  let kept: Unit = Assert::that(Book::mock.amounts.pos() == 2);
+  match Book::mock.amounts[1] {
+    | Some(amount) => Assert::that(amount == 22)
+    | None => Assert::that(false)
+  }
+}
+
+# page: /Till.ck
+mod Till
+
+fn ring(amount: Int) effect Ledger -> Int = Ledger::note(amount)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+  let mut amounts: List<Int, 4> = [];
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    mut amounts with amounts ++ [amount];
+    count
+  }
+}
+
+fn note(amount: Int) -> Int = amount + amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# warnings
+E0795: 8, 20
+
+# expected:
+// The run of `main` calls Book's own `note`, which answers 44 for 22. The run of the test, which calls main, calls
+// the mock of Book in its place wherever the operation is reached, through `Till::ring` too: the mock counts each call
+// in its state, which starts at its fields' values, 0 and no amount, and keeps each amount. Its second call answers 2,
+// which main returns to the test, and the test then reads the state: two calls, two amounts, the second 22. Each
+// assert holds, so the test returns and its run exits 0. The count is a scalar the run writes, so `count + 1` may
+// overflow as far as the proofs know.
+check clean
+// One program holds both runs: main, Till::ring and Book's own `note` for the run main starts, and for the test's run
+// an instance of main and of Till::ring of their own, marked `mocked`, which call the mock's `note`.
+memory fn main   size 0
+memory fn Till::ring  size 0
+memory fn Book::note  size 0
+memory fn main.mocked  size 0
+memory fn Till::ring.mocked  size 0
+memory fn Book::mock.note  size
+returns: 2

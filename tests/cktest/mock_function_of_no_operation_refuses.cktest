@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_function_of_no_operation_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    count
+  }
+
+  fn forget(amount: Int) -> Int = amount
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0512: 11, 6
+
+# expected:
+// A mock holds a function for each operation of its module's effect and no other: no call ever reaches `forget`.
+check Book.ck:11:6: error[E0512]: the mock of `Book` declares `forget`, which is no operation of `Ledger`

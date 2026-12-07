@@ -26,4 +26,6 @@ public interface IItemVisitor
     void VisitTrait(TraitDecl trait);
 
     void VisitImpl(ImplDecl impl);
+
+    void VisitMock(MockBlock mock);
 }

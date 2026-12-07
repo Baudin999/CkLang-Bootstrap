@@ -34,6 +34,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private readonly List<(HirCall Call, Deferral Deferral)> _deferrals = [];
     private readonly Dictionary<(HirCall Call, object Key), CallSite> _resolved = [];
     private Dictionary<HirFn, IReadOnlyList<HirFn>> _cycles = new(ReferenceEqualityComparer.Instance);
+    private HashSet<HirFn>? _mocking;
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -71,15 +72,15 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// The call <paramref name="call"/> where <paramref name="scopes"/> stand, in the body of a function; a constant
-    /// refuses it. A call in dead code, as <see cref="KnownValues"/> decides it, is no site, and a call inside a test of
+    /// and a field of a mock's state refuse it. A call in dead code, as <see cref="KnownValues"/> decides it, is no site, and a call inside a test of
     /// a type parameter is a site only in the specialisations of its caller where the test holds as the scope assumes.
     /// </summary>
     public void Add(HirCalling call, ResolvedCall resolved, Scopes scopes)
     {
         var callee = resolved.Function;
         var calling = scopes.Caller ?? throw Refuse.At(sink, call,
-            $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
-            "Write the constant's value with literals and operators.", ErrorCodes.ConstantCall);
+            $"a constant or a mock's field cannot call `{callee.Name.Text}`; only a function body calls yet",
+            "Write its value with literals and operators: it is built when the program is built.", ErrorCodes.ConstantCall);
         if (scopes.Live)
         {
             var site = new CallSite(calling, call, callee, resolved.Through, resolved.Arguments, scopes.Narrowing.Under) { Types = resolved.Types };
@@ -142,7 +143,58 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// </summary>
     public FunctionInstance Callee(CallSite site, FunctionInstance caller)
     {
-        return new(site.Callee, Pinned(site, caller.Types), [.. site.Arguments.Select(argument => Passed(argument, caller))]);
+        var callee = site.Callee;
+        if (caller.Mocked && site.Through?.Mock is { } mock)
+        {
+            callee = mock;
+        }
+
+        var passed = site.Arguments.Select(argument => Passed(argument, caller)).ToList();
+        return new(callee, Pinned(site, caller.Types), passed) { Mocked = caller.Mocked && ReachesMock(callee) };
+    }
+
+    /// <summary>
+    /// The instance a run starts at <paramref name="root"/>, `main` or a test: a test's is mocked when its calls reach a
+    /// mock, so each operation below it runs the provider's mock; `main`'s never is, so its run holds no mock.
+    /// </summary>
+    public FunctionInstance Root(HirFn root) => FunctionInstance.Of(root) with { Mocked = root.Test && ReachesMock(root) };
+
+    /// <summary>
+    /// Whether the calls of <paramref name="function"/>, through any chain of calls, its lambdas' and the functions
+    /// passed to its parameters of type `Fn` among them, reach an operation whose provider holds a mock. Read once
+    /// <see cref="Reach"/> added every site.
+    /// </summary>
+    public bool ReachesMock(HirFn function)
+    {
+        _mocking ??= Mocking();
+        return _mocking.Contains(function);
+    }
+
+    /// <summary>Every function whose calls reach a mock, gathered from each call of an operation a mock answers out through its callers.</summary>
+    private HashSet<HirFn> Mocking()
+    {
+        var reaching = new HashSet<HirFn>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<HirFn>();
+        foreach (var site in _sites.Where(site => site.Through?.Mock is not null))
+        {
+            if (reaching.Add(site.Caller))
+            {
+                pending.Push(site.Caller);
+            }
+        }
+
+        while (pending.TryPop(out var reached))
+        {
+            foreach (var site in To(reached))
+            {
+                if (reaching.Add(site.Caller))
+                {
+                    pending.Push(site.Caller);
+                }
+            }
+        }
+
+        return reaching;
     }
 
     /// <summary>
@@ -153,7 +205,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public FunctionInstance? Passed(HirExpression argument, FunctionInstance caller) => Passes(argument) switch
     {
         Passing.Lambda lambda => Within(caller, lambda.Written),
-        Passing.Function function => FunctionInstance.Of(function.Named),
+        Passing.Function function => FunctionInstance.Of(function.Named) with { Mocked = caller.Mocked && ReachesMock(function.Named) },
         Passing.On on => caller.Bound(on.Parameter),
         _ => null,
     };
@@ -185,7 +237,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             passed.Add(parameter is null ? null : caller.Bound(parameter));
         }
 
-        return new(caller.Function, caller.Types, passed, lambda);
+        return new(caller.Function, caller.Types, passed, lambda) { Mocked = caller.Mocked };
     }
 
     /// <summary>

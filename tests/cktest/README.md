@@ -24,6 +24,16 @@ test fn runs() -> Unit {
 }
 ```
 
+A test's run calls mocks. A module that provides an effect may hold a `mock { … }` beside its functions: one function
+for each operation of the effect, of the operation's types, and its state as `let mut` fields, each built of literals
+and constants. Wherever a test's run calls an operation, through any chain of calls, it calls the mock of the provider
+that answers it, when the provider holds one, and the provider's own function when it holds none, as Crash answers
+`Assert`. The run `main` starts never calls a mock. A function a test's run calls whose calls reach a mock is an
+instance of its own, marked after its name and after each of its slots, as `fn main.mocked` and
+`main_greets.mocked`; a function of a mock is labelled under its module, as `fn Book::mock.note`. The state of a mock
+lies in writable static data, which each run starts at its fields' values: only the mock's functions write it, by its
+bare names, and only a test reads it, as `Book::mock.count`.
+
 Every line that speaks of the run speaks of that run: `returns:` is what main returned to the test, and `crashes:`,
 `frame`, `touches`, `stderr`, `binary` and `memory` hold of it. The test's frame sits under main on the stack, so the
 `stack` line counts it: it names one word, `returned`, so it takes 0 + 8 + 8, its return address and the register it

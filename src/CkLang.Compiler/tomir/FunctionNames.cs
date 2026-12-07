@@ -11,10 +11,14 @@ namespace CkLang.Compiler.ToMir;
 /// its module. A lambda is counted from 1 in source order among the lambdas its function holds, those inside another
 /// lambda among them. An instance adds what makes it one: its types, as they print, the functions passed to it, and its
 /// depth. A lambda's instance adds, after the lambda, the functions passed to its own parameters and to those of the
-/// lambdas around it that it reads.
+/// lambdas around it that it reads. A function of a mock is named under its module, as `StdioConsole::mock.line`, and
+/// an instance a test's run calls that reaches a mock is marked so, apart from the instance the run `main` starts calls.
 /// </summary>
 public sealed class FunctionNames
 {
+    /// <summary>What a function of a mock is labelled under in its module, as the source reads it: `StdioConsole::mock.line`.</summary>
+    private const string MockPart = "mock.";
+
     private readonly Dictionary<HirFn, MirFunctionName> _names = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirLambda, int> _lambdas = new(ReferenceEqualityComparer.Instance);
 
@@ -38,6 +42,7 @@ public sealed class FunctionNames
         Passed = Passed(instance, instance.Function.Signature.Parameters.Parameters),
         Called = Passed(instance, instance.Held.OfType<HirLambdaParameter>()),
         Depth = instance.Depth,
+        Mocked = instance.Mocked,
     };
 
     /// <summary>The name of each instance <paramref name="instance"/> holds for one of <paramref name="parameters"/>, in order.</summary>
@@ -58,6 +63,13 @@ public sealed class FunctionNames
                 if (item is HirFn function)
                 {
                     Name(function, new(inStdlib, module, null, null, function.Name.Text));
+                }
+                else if (item is HirMock mock)
+                {
+                    foreach (var answer in mock.Functions)
+                    {
+                        Name(answer, new(inStdlib, module, null, null, $"{MockPart}{answer.Name.Text}"));
+                    }
                 }
                 else if (item is HirImpl impl)
                 {

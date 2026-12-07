@@ -31,7 +31,7 @@ public sealed class MirBuilder
     public static MirProgram Build(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
     {
         var builder = new MirBuilder(new FunctionNames(program.Hir, roots[0]));
-        IReadOnlyList<MirFunctionId> starts = [.. roots.Select(root => builder.Of(FunctionInstance.Of(root)))];
+        IReadOnlyList<MirFunctionId> starts = [.. roots.Select(root => builder.Of(program.Calls.Root(root)))];
         var built = new List<MirFunction>();
         var statics = new StaticTable();
         while (builder._pending.TryDequeue(out var pending))

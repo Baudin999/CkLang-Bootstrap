@@ -6,8 +6,8 @@
 # It builds src/CkLang.slnx, holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh), holds each concept
 # to its one owner (scripts/check-owners.sh), checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, holds every compiler test to its expectations, runs every `test fn` of every program
-# of tests/corpus, runs each of them with `ckc run` and holds its exit status to the Int its main pins, and builds every
-# program of tests/corpus and tests/examples and holds its HIR to the invariants. A compiler test is a `.cktest` file
+# of tests/corpus, runs each of them with `ckc run` and holds its exit status to the Int its main pins and its stdout to
+# the lines it pins, and builds every program of tests/corpus and tests/examples and holds its HIR to the invariants. A compiler test is a `.cktest` file
 # anywhere under tests/cktest, in the format tests/cktest/README.md defines. Every one of them must pass, and every
 # program must build: a test or a program the compiler does not deliver yet waits in tests/cktest_parked,
 # tests/corpus_parked or tests/examples_parked, which the gate does not run. Any failure exits 1 and names what failed.
@@ -66,7 +66,8 @@ echo "== tests"
 # `ckc test` reads every compiler test in memory and holds it to its
 # expectations, and runs each `test fn` of every corpus program as a run of its
 # own, in one process, against a stdlib it parses once. Then `ckc run` runs each
-# corpus program from main, and its exit status is marked by the program's name.
+# corpus program from main, and its exit status and its stdout, in base64, are
+# marked by the program's name.
 # It runs in one container: no network, a read-only root and read-only mounts,
 # its scratch in a tmpfs that may execute the binaries it links. dockerd starts
 # the container, so taskset does not reach it; --cpuset-cpus keeps it on the
@@ -88,14 +89,15 @@ out="$(docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
         status=$?
         echo "@@ $(cut -d" " -f1 /proc/uptime)"
         for dir in /tests/corpus/*/; do
-            dotnet /ckc/ckc.dll run "$dir" --stdlib /tests/stdlib >/dev/null 2>&1
+            dotnet /ckc/ckc.dll run "$dir" --stdlib /tests/stdlib >/tmp/stdout 2>/dev/null
             echo "@run $(basename "$dir") $?"
+            echo "@out $(basename "$dir") $(base64 -w0 /tmp/stdout)"
         done
         echo "@@ $(cut -d" " -f1 /proc/uptime)"
         exit $status')" || status=$?
 ended="$(uptime_now)"
 # Every failure prints, each with its detail.
-grep -vE '^(@@ |@run |ok    )' <<<"$out" || true
+grep -vE '^(@@ |@run |@out |ok    )' <<<"$out" || true
 read -r -a marks <<<"$(grep '^@@ ' <<<"$out" | cut -d' ' -f2- | paste -sd' ')"
 if [[ "${#marks[@]}" -ne 4 ]]; then
     fail "tests: the container did not run ckc test, status $status"
@@ -120,7 +122,9 @@ echo "== runs"
 # as the run's exit status. Each corpus program pins that Int in its Main.ck,
 # one line `// returns: <Int>` after the comment that derives it from the
 # language's rules, never from a run; the run above must exit with its low 8
-# bits.
+# bits. It pins each line it writes on stdout the same way, in order, one line
+# `// prints: <line>` each, and the run's stdout must be exactly those lines,
+# each ended by a line break: a program that pins none writes nothing.
 ran=0
 for dir in "$root"/tests/corpus/*/; do
     name="$(basename "$dir")"
@@ -138,9 +142,16 @@ for dir in "$root"/tests/corpus/*/; do
         continue
     fi
 
+    printed="$(grep -E '^// prints:( |$)' "$dir/Main.ck" | sed -E 's|^// prints: ?||' | awk '{ printf "%s\n", $0 }' | base64 -w0 || true)"
+    wrote="$(grep "^@out $name " <<<"$out" | cut -d' ' -f3)"
+    if [[ "$wrote" != "$printed" ]]; then
+        fail "runs: $name writes $(base64 -d <<<"$wrote" | od -An -c | tr -s ' ' | head -c 200) on stdout, not the lines its \`// prints:\` lines pin"
+        continue
+    fi
+
     ran=$((ran + 1))
 done
-echo "runs: $ran exited with the low 8 bits of main's Int"
+echo "runs: $ran exited with the low 8 bits of main's Int and wrote the lines they pin"
 
 echo "== programs"
 # Every program of tests/corpus and tests/examples builds through the whole

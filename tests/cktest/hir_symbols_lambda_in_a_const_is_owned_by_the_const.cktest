@@ -19,6 +19,6 @@ E0903: 5, 20
 # expected:
 // A lambda is passed straight into a call, and a constant calls nothing yet, so the checker refuses the call. The
 // resolver resolves the constant's value all the same: the constant owns the lambda and its parameter.
-check a constant cannot call `apply`; only a function body calls yet
+check a constant or a mock's field cannot call `apply`; only a function body calls yet
 hir --symbols Main.ck:5:26 lambda in const seven Main.ck:5:7 captures nothing
 hir --symbols Main.ck:5:26 x in const seven Main.ck:5:7

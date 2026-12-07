@@ -278,17 +278,34 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The instance what <paramref name="argument"/> passes calls, read in this instance, which the checker answers; null for any other value.</summary>
     public FunctionInstance? Passed(HirExpression argument) => program.Calls.Passed(argument, instance);
 
-    /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved.</summary>
-    public HirNode Binding(HirName name) => Named.Local(Named.Of(name, program.Phase))!;
+    /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved, or the field of a mock's state it names.</summary>
+    public HirNode Binding(HirName name)
+    {
+        var symbol = Named.Of(name, program.Phase);
+        return Named.Local(symbol) ?? (HirNode?)Named.MockField(symbol)
+            ?? throw new InvalidOperationException($"compiler bug: `{name.Name.Text}` names no local and no field of a mock");
+    }
+
+    /// <summary>The field of a mock's state <paramref name="read"/>, a test's read, names, which the resolver wrote.</summary>
+    public HirMockField Field(HirMockRead read) =>
+        Named.MockField(read.Symbol.Value) ?? throw new InvalidOperationException($"compiler bug: `{read.Module.Text}::mock.{read.Field.Text}` names no field of a mock");
 
     /// <summary>
     /// The local a write of <paramref name="name"/> writes, which the checker resolved: its binding, or, for the element a
-    /// `mut for` walks, the local the list it walks is rooted in. Null for a name of no local.
+    /// `mut for` walks, the local the list it walks is rooted in, or the field of a mock's state it names. Null for a
+    /// name of no local and no field.
     /// </summary>
-    public HirNode? Written(HirName name) =>
-        Named.Local(Named.Of(name, program.Phase)) is var local && local is HirLoopVariable variable && program.Read(variable.Walks) is { } list
-            ? Binding(list)
-            : local;
+    public HirNode? Written(HirName name)
+    {
+        var symbol = Named.Of(name, program.Phase);
+        var local = Named.Local(symbol);
+        if (local is HirLoopVariable variable && program.Read(variable.Walks) is { } list)
+        {
+            return Binding(list);
+        }
+
+        return local ?? Named.MockField(symbol);
+    }
 
     /// <summary>The local <paramref name="write"/> writes, which the checker resolved.</summary>
     public HirNode Written(HirWriting write) => Binding(program.Read(write.Root));

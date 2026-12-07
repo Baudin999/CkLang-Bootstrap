@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_function_unlike_its_operation_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: i8) -> Int {
+    mut count with count + 1;
+    count
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0511: 6, 6
+
+# expected:
+// A test's run calls the mock's `note` wherever it calls the operation, so it takes and answers exactly its types.
+check Book.ck:6:6: error[E0511]: the mock's `note` of `Book` is `(i8) -> Int`, but the operation `Ledger::note` is `(Int) -> Int`

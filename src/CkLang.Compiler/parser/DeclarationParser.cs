@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// Reads the items of every file, a program's or a stdlib unit's, through one table: functions, constants, records,
-/// data types, effects, machine leaves, newtypes, aliases, traits, impls and operators. Which of them a program may
+/// data types, effects, machine leaves, newtypes, aliases, traits, impls, mocks and operators. Which of them a program may
 /// declare is the checker's ruling, not the parser's.
 /// </summary>
 public sealed class DeclarationParser
@@ -40,6 +40,7 @@ public sealed class DeclarationParser
             [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseGenerics(), _types.ParseType(), _types.ParseWhere(), _cursor.Expect(OpenBrace),
                 ParseMethods(), _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
+            [Mock] = ParseMock,
             [Composes] = RefuseComposes,
         };
     }
@@ -129,6 +130,36 @@ public sealed class DeclarationParser
     private RecordDecl ParseVariant() =>
         new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName), ParseGenerics(),
             _cursor.Current.Is(OpenBrace) ? ParseFields() : null);
+
+    /// <summary>`mock { let mut lines: … = …; fn line(…) … }`: the fields of its state and its functions, in any order.</summary>
+    private MockBlock ParseMock()
+    {
+        var keyword = _cursor.Take();
+        var open = _cursor.Expect(OpenBrace);
+        var members = new List<Node>();
+        while (!_cursor.Current.Is(CloseBrace))
+        {
+            members.Add(ParseMockMember());
+        }
+
+        return new MockBlock(File, keyword, open, members, _cursor.Take());
+    }
+
+    /// <summary>A field of a mock's state, `let mut lines: … = …;`, or one of its functions.</summary>
+    private Node ParseMockMember()
+    {
+        if (_cursor.Current.Is(Let))
+        {
+            return _expressions.ParseLet();
+        }
+
+        if (_cursor.Current.Is(Fn))
+        {
+            return ParseFn();
+        }
+
+        throw _cursor.Unexpected(Expectations.MockMember);
+    }
 
     private EffectDecl ParseEffect() =>
         new(File, _cursor.Take(), _cursor.ExpectName(Expectations.EffectName), _cursor.Expect(OpenBrace), ParseMethods(),

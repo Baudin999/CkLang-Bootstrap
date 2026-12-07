@@ -43,6 +43,61 @@ public sealed class Effects
         }
     }
 
+    /// <summary>The mock the module <paramref name="module"/> holds, in any of its files, or null.</summary>
+    public HirMock? Mock(string module) =>
+        _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirMock>().FirstOrDefault();
+
+    /// <summary>
+    /// Each module that provides an effect and holds a mock, with that effect and its mock, which stands in for the
+    /// module's operations in a test's run.
+    /// </summary>
+    public IEnumerable<(HirModule Provider, HirEffect Effect, HirMock Mock)> Mocks()
+    {
+        foreach (var module in _files.Select(file => file.Module).DistinctBy(module => module.Name.Text))
+        {
+            if (module.Provides.Value is EffectSymbol provided && Mock(module.Name.Text) is { } mock)
+            {
+                yield return (module, provided.Effect, mock);
+            }
+        }
+    }
+
+    /// <summary>The function of the mock of <paramref name="provider"/> that answers the operation <paramref name="operation"/> in a test's run, or null when it holds no mock.</summary>
+    public HirFn? Mocked(string provider, string operation) => Mock(provider)?.Functions.FirstOrDefault(fn => fn.Name.Text == operation);
+
+    /// <summary>
+    /// <paramref name="mock"/>, held by <paramref name="provider"/>, answers each operation of <paramref name="effect"/>
+    /// with a function of its name and exact types, as the provider does, and holds no other function: a test's run
+    /// calls the mock wherever it calls an operation. Both signatures are those the steps of <paramref name="phase"/> wrote.
+    /// </summary>
+    public void RequireMock(HirModule provider, HirEffect effect, HirMock mock, HirPhase phase)
+    {
+        var module = provider.Name.Text;
+        foreach (var function in mock.Functions)
+        {
+            var name = function.Name.Text;
+            var operation = effect.Operations.FirstOrDefault(each => each.Name.Text == name)
+                ?? throw Refuse.At(_sink, function.Span, function.Name, $"the mock of `{module}` declares `{name}`, which is no operation of `{effect.Name.Text}`",
+                    $"A mock holds one function for each operation of the effect its module provides, and no other.", ErrorCodes.MockOfNoOperation);
+            if (ImplSignatures.Mismatch(operation, function, [], phase) is var (found, wanted))
+            {
+                throw Refuse.At(_sink, function.Span, function.Name,
+                    $"the mock's `{name}` of `{module}` is `{found}`, but the operation `{effect.Name.Text}::{name}` is `{wanted}`",
+                    "A mock's function takes and answers exactly the operation's types, as its provider's does.", ErrorCodes.MockMismatch);
+            }
+        }
+
+        foreach (var operation in effect.Operations)
+        {
+            if (mock.Functions.All(function => function.Name.Text != operation.Name.Text))
+            {
+                throw Refuse.At(_sink, mock.Span, $"the mock of `{module}` answers no `{operation.Name.Text}`, an operation of `{effect.Name.Text}`",
+                    $"Write `fn {operation.Name.Text}` in the mock, with the operation's parameter and result types: a test's run calls it in place of `{module}::{operation.Name.Text}`.",
+                    ErrorCodes.MockMissesOperation);
+            }
+        }
+    }
+
     /// <summary>The functions the project's module <paramref name="module"/> declares, across all its files.</summary>
     public IEnumerable<HirFn> Functions(string module) =>
         _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirFn>();

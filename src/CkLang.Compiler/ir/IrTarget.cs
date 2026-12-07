@@ -24,7 +24,7 @@ public static class IrTarget
 
     /// <summary>
     /// The bytes %rsp is aligned to at the top of the program's stack, where `_start` switches to it, as Linux aligns
-    /// the stack it hands to `_start`, and before every call into the crt.
+    /// the stack it hands to `_start`, and before a raise's call into the crt.
     /// </summary>
     public const int StackAlignment = 16;
 
@@ -32,9 +32,26 @@ public static class IrTarget
     public const string EntrySymbol = "ck_entry";
 
     /// <summary>
+    /// The crt's one syscall trampoline, the one place a syscall is made. It reads its arguments from registers and
+    /// pushes nothing, so a call into it needs no alignment of the stack and takes the return address alone past the
+    /// caller's frame.
+    /// </summary>
+    public const string SyscallSymbol = "ck_syscall";
+
+    /// <summary>The number of Linux's write, which `ck_syscall` makes with its first argument.</summary>
+    public const int WriteCall = 1;
+
+    /// <summary>The file descriptor of stdout, which the Floor leaf `stdout` writes to.</summary>
+    public const int StandardOutput = 1;
+
+    /// <summary>The file descriptor of stderr, which a raise's log is written to.</summary>
+    public const int StandardError = 2;
+
+    /// <summary>
     /// The most bytes a raise takes on the stack past the frame it jumps from: its stub aligns %rsp down to
     /// <see cref="StackAlignment"/>, by at most 15 bytes since a frame is exactly its bytes, and its call into the crt
-    /// pushes the return address. `ck_syscall` pushes nothing.
+    /// pushes the return address. `ck_syscall` pushes nothing. They cover a write to stdout too, whose call into the crt
+    /// takes the return address alone, past any frame of the chain, none deeper than the deepest.
     /// </summary>
     public const int RaiseBytes = StackAlignment - 1 + StackWord;
 

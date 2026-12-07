@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_in_a_module_that_provides_nothing_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Notes.ck
+mod Notes
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    count
+  }
+}
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0510: 3, 1
+
+# expected:
+// A mock stands in for the operations its module provides, and Notes provides none, so no call reaches it.
+check Notes.ck:3:1: error[E0510]: `Notes` holds a mock but provides no effect, so no operation reaches it

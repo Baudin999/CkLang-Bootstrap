@@ -4,8 +4,9 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// The program a binary holds: one root, of the program's functions those its run reaches, every function a call
-/// reaches from the root, in the program's order, and of its static objects those the reached functions address. The
-/// program `main` starts at holds no test, which no call reaches, and a test's holds no other test.
+/// reaches from the root, in the program's order, and of its static objects those the reached functions address. A call
+/// into the crt, `ck_syscall`, reaches no function of the program. The program `main` starts at holds no test, which no
+/// call reaches, and a test's holds no other test.
 /// </summary>
 public static class Binaries
 {
@@ -19,6 +20,11 @@ public static class Binaries
         {
             foreach (var call in bySymbol[symbol].Blocks.Select(block => block.Terminator).OfType<IrCall>())
             {
+                if (!bySymbol.ContainsKey(call.Symbol))
+                {
+                    continue;
+                }
+
                 if (reached.Add(call.Symbol))
                 {
                     pending.Push(call.Symbol);

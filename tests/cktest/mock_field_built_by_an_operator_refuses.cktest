@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_field_built_by_an_operator_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut amounts: List<Int, 4> = [1 + 2];
+
+  fn note(amount: Int) -> Int {
+    mut amounts with amounts ++ [amount];
+    amount
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0855: 4, 36
+
+# expected:
+// A run starts with the mock's state in static data, so each field's value is built when the program is built.
+check Book.ck:4:36: error[E0855]: a mock's field of a list or a record is built of literals and other constants

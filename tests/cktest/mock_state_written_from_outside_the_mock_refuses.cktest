@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_state_written_from_outside_the_mock_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+test fn runs() -> Unit {
+  mut Book::mock.count with 5;
+  let returned: Int = main();
+  Assert::that(Book::mock.count == 6)
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    count
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0516: 6, 7
+
+# expected:
+// Only the mock's own functions write its state: a test reads it, and calls the operation to change it.
+check Main.ck:6:7: error[E0516]: `Book::mock.count` is the state of a mock, which only the mock's own functions write

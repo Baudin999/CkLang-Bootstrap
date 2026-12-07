@@ -76,4 +76,6 @@ public sealed class MirExits : IMirTerminatorVisitor<IReadOnlyList<MirBlockId>>
     public IReadOnlyList<MirBlockId> VisitRaise(MirRaise raise) => [];
 
     public IReadOnlyList<MirBlockId> VisitCall(MirCall call) => [call.Return];
+
+    public IReadOnlyList<MirBlockId> VisitOutput(MirOutput output) => [output.Return];
 }

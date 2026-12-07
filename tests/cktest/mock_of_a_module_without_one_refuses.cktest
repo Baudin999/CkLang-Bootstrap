@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_of_a_module_without_one_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(Till::mock.count == 1)
+}
+
+# page: /Till.ck
+mod Till
+
+fn ring(amount: Int) effect Ledger -> Int = Ledger::note(amount)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    count
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0515: 7, 16
+
+# expected:
+// Till provides nothing and holds no mock, so `Till::mock` names no state.
+check Main.ck:7:16: error[E0515]: no module `Till` holds a mock

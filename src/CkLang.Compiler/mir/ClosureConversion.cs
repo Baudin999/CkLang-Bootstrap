@@ -185,6 +185,8 @@ public sealed class ClosureConversion
 
     public MirTerminator VisitRaise(MirRaise raise) => raise;
 
+    public MirTerminator VisitOutput(MirOutput output) => output with { Address = output.Address.Accept(this), Count = output.Count.Accept(this) };
+
     /// <summary>A call passes the words of each closure among its arguments in its place, and writes its destination as it is now.</summary>
     public MirTerminator VisitCall(MirCall call)
     {

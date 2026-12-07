@@ -369,6 +369,31 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             $"no trait declares a method `{method.Name.Text}`", "Call a method an impl gives the value's type, or read a field without `()`.");
     }
 
+    /// <summary>
+    /// `StdioConsole::mock.lines`: the field of that name of the mock its module holds, of the stdlib or the project;
+    /// refused when no module of that name holds a mock, or its mock has no such field.
+    /// </summary>
+    public Symbol? VisitMockRead(HirMockRead read)
+    {
+        var module = read.Module.Text;
+        if (Declarations.Mock(module) is not { } mock)
+        {
+            _state.Write(read.Symbol, _state.Refusals.Refuse(read.Span, read.Module, $"no module `{module}` holds a mock",
+                "Read the mock of a module that provides an effect and holds one, as in `StdioConsole::mock.lines`.", ErrorCodes.NoMock));
+            return null;
+        }
+
+        if (mock.Fields.FirstOrDefault(field => field.Name.Text == read.Field.Text) is not { } field)
+        {
+            _state.Write(read.Symbol, _state.Refusals.Refuse(read.Span, read.Field, $"the mock of `{module}` has no field `{read.Field.Text}`",
+                "Read a field its `mock { … }` declares with `let`.", ErrorCodes.UnknownMockField));
+            return null;
+        }
+
+        _state.Write(read.Symbol, _state.Read(field.Declares));
+        return null;
+    }
+
     public Symbol? VisitIndex(HirIndex index)
     {
         index.Target.Accept(this);

@@ -104,6 +104,11 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitImpl(ImplDecl impl) => _items.Add(new HirImpl(
         Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where), [.. impl.Methods.Select(Fn)]));
 
+    /// <summary>A mock: each field of its state, a `let` as a function's body writes one, and each of its functions.</summary>
+    void IItemVisitor.VisitMock(MockBlock mock) => _items.Add(new HirMock(Spans.Of(mock),
+        [.. mock.Fields.Select(field => new HirMockField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value)))],
+        [.. mock.Functions.Select(Fn)]));
+
     void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, [.. leaf.Attributes.Attributes.SelectMany(attribute =>
         Literal(leaf, attribute) is { } literal ? [new HirLeafAttribute(Spans.Of(attribute), attribute.Name, literal)] : Array.Empty<HirLeafAttribute>())]));
 
@@ -496,6 +501,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         new HirCall(Spans.Of(call), Expression(call.Callee), [.. call.Arguments.Select(argument => Expression(argument.Value))]);
 
     public HirExpression VisitField(FieldExpression field) => new HirField(Spans.Of(field), Expression(field.Target), field.Name);
+
+    public HirExpression VisitMockRead(MockRead read) => new HirMockRead(Spans.Of(read), read.Module, read.Field);
 
     public HirExpression VisitIndex(IndexExpression index) =>
         new HirIndex(Spans.Of(index), target: Expression(index.Target), index: Expression(index.Index));

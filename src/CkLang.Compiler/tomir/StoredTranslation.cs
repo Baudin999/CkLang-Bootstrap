@@ -185,8 +185,8 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// Whether <paramref name="written"/> names a value where it lies: a field, a slot a write names, or a name that
-    /// builds no variant, a constant, or one of them coerced into its own type. A read of a slot builds the Option it
-    /// answers.
+    /// builds no variant, a constant, a test's read of a mock's state, or one of them coerced into its own type. A read
+    /// of a slot builds the Option it answers.
     /// </summary>
     private bool IsPlace(HirExpression written)
     {
@@ -204,6 +204,11 @@ public sealed class StoredTranslation : IStoredTranslation
         if (value is HirIndex index)
         {
             return !State.Reads(index);
+        }
+
+        if (value is HirMockRead)
+        {
+            return true;
         }
 
         return value is HirName && State.Built(value) is null;

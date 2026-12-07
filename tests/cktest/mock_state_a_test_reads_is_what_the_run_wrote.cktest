@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_state_a_test_reads_is_what_the_run_wrote";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int {
+  let noted: Int = Ledger::note(20);
+  noted
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(Book::mock.count == 2)
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with count + 1;
+    count
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# warnings
+E0795: 7, 20
+
+# expected:
+// The run of the test calls the mock once, through main, so its count is 1 when main returns to the test: the test
+// asserts 2, and the assert fails. It logs where it stands, line 10 and column 3 of Main.ck, and the call as the source
+// writes it, and crashes the run.
+check clean
+crashes: 101
+stderr Main.ck:10:3: Assert::that(Book::mock.count == 2) failed

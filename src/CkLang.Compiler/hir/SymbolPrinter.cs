@@ -74,6 +74,10 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public string VisitImplMethod(ImplMethodSymbol symbol) =>
         Declared("impl method", symbol, $"{symbol.Impl.Written}::{symbol.Method.Name.Text}");
 
+    public string VisitMockFunction(MockFunctionSymbol symbol) => Declared("mock function", symbol, $"mock.{symbol.Function.Name.Text}");
+
+    public string VisitMockField(MockFieldSymbol symbol) => Declared("mock field", symbol, $"mock.{symbol.Field.Name.Text}");
+
     public string VisitParameter(ParameterSymbol symbol) => Declared("parameter", symbol, symbol.Parameter.Name.Text);
 
     public string VisitLocal(LocalSymbol symbol) => Declared("local", symbol, symbol.Let.Binding.Name.Text);

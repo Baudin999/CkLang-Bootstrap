@@ -142,12 +142,30 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         var type = _resolver.Resolve(constant.Type);
         Expect(constant.Value, type);
-        RequireBuilt(constant.Value, type);
+        RequireBuilt(constant.Value, type, "a constant");
         Write(constant.Stored, type);
     }
 
-    /// <summary>A constant stored in bytes lies in static data, so its value is built of literals and other constants.</summary>
-    private void RequireBuilt(HirExpression value, CkType type)
+    /// <summary>
+    /// A field of a mock's state is of its type, and its value, which every run starts with, lies in static data, built
+    /// of literals and constants as a constant's is.
+    /// </summary>
+    public void MockField(HirMockField field)
+    {
+        var type = _resolver.ResolveStored(field.Type);
+        Expect(field.Value, type);
+        RequireBuilt(field.Value, type, "a mock's field");
+        Write(field.Stored, type);
+    }
+
+    /// <summary>Refuses each `let mut` field of <paramref name="mock"/>, whose functions are read whole, that no function of the mock writes.</summary>
+    public void RequireChanged(HirMock mock) => _writes.RequireChanged(mock);
+
+    /// <summary>
+    /// <paramref name="what"/>, stored in bytes, lies in static data, so its value is built of literals and other
+    /// constants.
+    /// </summary>
+    private void RequireBuilt(HirExpression value, CkType type, string what)
     {
         if (type.Scalar)
         {
@@ -157,8 +175,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var part = ConstantValues.Unbuilt(value, _program.TypeOf);
         if (part is not null)
         {
-            throw _sink.Refuse(part.Span.Id, "a constant of a list or a record is built of literals and other constants",
-                "Write each part as a literal, or name another constant; a call or an operator runs when the program runs, and a constant has its bytes when the program is built.",
+            throw _sink.Refuse(part.Span.Id, $"{what} of a list or a record is built of literals and other constants",
+                $"Write each part as a literal, or name another constant; a call or an operator runs when the program runs, and {what} has its bytes when the program is built.",
                 ErrorCodes.ConstantNotBuilt);
         }
     }
@@ -390,6 +408,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         _writes.RequireOwn(root);
         _writes.RequireNotLoopVariable(root);
+        if (Named.MockField(Named.Of(root, Phase)) is { } field)
+        {
+            _writes.RequireMutable(root, Refuse.Usable(_program.Read(field.Stored)));
+            return;
+        }
+
         _writes.RequireMutable(root, Narrowed(_program.StoredOf(Named.Local(Named.Of(root, Phase)) ?? throw new ReportedRefusal())));
     }
 
@@ -543,8 +567,29 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Refuse.At(_sink, name.Span, "`_` binds a value no code reads", "Bind the value to a name, as in `| n =>`, to read it.");
         }
 
+        if (Named.MockField(symbol) is { } field)
+        {
+            return Typed(name, Refuse.Usable(_program.Read(field.Stored)));
+        }
+
         var local = Named.Local(symbol) ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
         return Typed(name, Narrowed(Side(symbol, Refuse.Usable(_program.StoredOf(local)))));
+    }
+
+    /// <summary>
+    /// `StdioConsole::mock.lines` reads a field of a mock's state, of the type the field stores. Only a test reads it: a
+    /// test's run calls the mock, and the run `main` starts holds no mock.
+    /// </summary>
+    public CkType VisitMockRead(HirMockRead read)
+    {
+        var field = Named.MockField(Refuse.Resolved(read.Symbol.Value)) ?? throw new ReportedRefusal();
+        if (_scopes.Caller is not { Test: true })
+        {
+            throw Refuse.At(_sink, read, $"`{Spans.Text(read)}` reads the state of a mock, which only a test's run holds",
+                "Read it in a `test fn`, after the code under test called the operation the mock answers.", ErrorCodes.MockReadOutsideTest);
+        }
+
+        return Typed(read, Refuse.Usable(_program.Read(field.Stored)));
     }
 
     /// <summary>
@@ -872,6 +917,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         var function = resolved.Function;
         if (_program.Roster.InProgram(function))
+        {
+            return null;
+        }
+
+        if (resolved.Through is { Mock: not null })
         {
             return null;
         }

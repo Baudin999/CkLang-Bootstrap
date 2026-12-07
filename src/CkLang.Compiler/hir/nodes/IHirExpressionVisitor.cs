@@ -37,6 +37,8 @@ public interface IHirExpressionVisitor<out T>
 
     T VisitField(HirField field);
 
+    T VisitMockRead(HirMockRead read);
+
     T VisitIndex(HirIndex index);
 
     T VisitCollect(HirCollect collect);

@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_declared_twice_in_a_module_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  fn note(amount: Int) -> Int = amount
+}
+
+mock {
+  fn note(amount: Int) -> Int = 0
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0304: 7, 1
+
+# expected:
+// A module holds one mock, with all its state and its functions.
+check Book.ck:7:1: error[E0304]: `Book` holds a second mock

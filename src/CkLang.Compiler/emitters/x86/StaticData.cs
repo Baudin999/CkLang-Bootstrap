@@ -4,23 +4,31 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// The program's static objects in read-only data, each at its label, aligned as the layout says: the bytes the object
-/// holds, run after run, little-endian, and a `.zero` for every byte between runs and after the last. It prints what
-/// the lowering decided and decides nothing.
+/// The program's static objects, each at its label, aligned as the layout says: the bytes the object holds, run after
+/// run, little-endian, and a `.zero` for every byte between runs and after the last. An object nothing writes lies in
+/// read-only data, and a mutable one, a field of a mock's state, in writable data. It prints what the lowering decided
+/// and decides nothing.
 /// </summary>
 public static class StaticData
 {
     private const int BitsPerByte = 8;
 
-    /// <summary>Every object of <paramref name="statics"/>; nothing when there is none.</summary>
+    /// <summary>Every object of <paramref name="statics"/>, each in the section it lies in; nothing when there is none.</summary>
     public static void Emit(AsmWriter writer, IReadOnlyList<IrStatic> statics)
+    {
+        Section(writer, ReadOnlyData, [.. statics.Where(data => !data.Mutable)]);
+        Section(writer, WritableData, [.. statics.Where(data => data.Mutable)]);
+    }
+
+    /// <summary>The objects <paramref name="statics"/> in <paramref name="section"/>; nothing when there is none.</summary>
+    private static void Section(AsmWriter writer, string section, IReadOnlyList<IrStatic> statics)
     {
         if (statics.Count == 0)
         {
             return;
         }
 
-        writer.Op(ReadOnlyData);
+        writer.Op(section);
         foreach (var data in statics)
         {
             writer.Op(Balign, AsmWriter.Number(data.Alignment));

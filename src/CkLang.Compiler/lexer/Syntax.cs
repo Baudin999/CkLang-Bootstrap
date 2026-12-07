@@ -28,6 +28,12 @@ public static class Syntax
     public const string Provides = "provides";
     public const string ConfigWord = "config";
 
+    /// <summary>
+    /// `mock { let mut lines: … = …; fn line(…) … }`, the stand-in a provider holds beside its real operations, which a
+    /// test's run calls; a test reads its state as `StdioConsole::mock.lines`.
+    /// </summary>
+    public const string Mock = "mock";
+
     // The words of the declarations and of `if`. The parser reads them in every file.
     public const string Trait = "trait";
     public const string Impl = "impl";
@@ -123,7 +129,7 @@ public static class Syntax
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
     public static IReadOnlySet<string> Keywords { get; } = new HashSet<string>(
     [
-        Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
+        Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Mock, Trait, Impl, TypeWord,
         Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
     ], StringComparer.Ordinal);
 

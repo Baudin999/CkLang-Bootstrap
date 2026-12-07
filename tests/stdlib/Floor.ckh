@@ -1,7 +1,7 @@
-// Floor.ckh — the Floor declarations this compiler delivers: the integer leaves,
-// `f32`, `f64`, `Bool`, `usize`, and the leaf functions the impls in Prelude.ck and Crash.ck call, each
-// from tests/stdlib_parked/Floor.ckh with its `where` before the result, as the grammar
-// reads it, but the shifts, whose amount is any integer type, the floats, over f32 and f64, `Unit` and `assert`.
+// Floor.ckh — the Floor declarations this compiler delivers: the integer leaves, `f32`, `f64`, `Bool`, `usize`, and
+// the leaf functions Prelude.ck, Crash.ck and StdioConsole.ck call, each from tests/stdlib_parked/Floor.ckh with its
+// `where` before the result, as the grammar reads it, but the shifts, whose amount is any integer type, the floats,
+// over f32 and f64, `Unit`, `assert` and `stdout`.
 
 mod Floor
 
@@ -108,6 +108,10 @@ fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N i
 fn slots<T, n: Size>(c: List<T, n>) -> Int
 fn first_empty<T, n: Size>(c: List<T, n>) -> Int
 fn cleared<T, n: Size>(c: List<T, n>) -> List<T, n>
+
+// ── Stdout — the bytes of a list before its first empty slot, written to the
+// program's standard output, fd 1, by Linux's write through the crt. ──
+fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
 
 // ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
 // fails logs and crashes the program, which nothing traps; one that holds does

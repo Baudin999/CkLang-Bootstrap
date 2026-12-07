@@ -11,7 +11,8 @@ namespace CkLang.Compiler.Mir;
 /// by what it is, and the function passed for each of its parameters of type `Fn`, in order. A lambda is counted from 1 in source order among the lambdas its function holds in <see cref="Lambda"/>, and
 /// is the lambda of the function at <see cref="Types"/>; null for a function. A lambda's instance holds in
 /// <see cref="Called"/> the function passed for each parameter of type `Fn` of its own, and of a lambda around it that
-/// it reads.
+/// it reads. The instance a test's run calls whose calls reach a mock is <see cref="Mocked"/>, apart from the one the
+/// run `main` starts calls.
 /// </summary>
 public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, string? Trait, string Name)
 {
@@ -22,6 +23,7 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     private const string LambdaPart = ".lambda";
     private const string DepthMarker = "#";
     private const string SlotJoiner = "_";
+    private const string MockedPart = ".mocked";
 
     public bool Qualified { get; init; }
 
@@ -34,6 +36,9 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     public int? Lambda { get; init; }
 
     public int Depth { get; init; } = 1;
+
+    /// <summary>Whether it is the instance a test's run calls, whose calls below reach a mock; spelled last before its depth, as `greet.mocked`.</summary>
+    public bool Mocked { get; init; }
 
     /// <summary>
     /// The one label of the function, in every report: its name, or an impl's method under the trait its impl answers,
@@ -63,8 +68,20 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     /// </summary>
     public string Spelled(Func<MirFunctionName, string> declared) => $"{Unmarked(declared)}{Marker}";
 
-    /// <summary>The depth's marker, `#2`, or nothing at depth 1.</summary>
-    private string Marker => Depth == 1 ? string.Empty : $"{DepthMarker}{Depth.ToString(CultureInfo.InvariantCulture)}";
+    /// <summary>The marker of a mocked instance, `.mocked`, then the depth's, `#2`, or nothing at depth 1.</summary>
+    private string Marker
+    {
+        get
+        {
+            var mocked = Mocked ? MockedPart : string.Empty;
+            if (Depth == 1)
+            {
+                return mocked;
+            }
+
+            return $"{mocked}{DepthMarker}{Depth.ToString(CultureInfo.InvariantCulture)}";
+        }
+    }
 
     /// <summary>The function as <see cref="Spelled"/> spells it, without the marker of its depth.</summary>
     private string Unmarked(Func<MirFunctionName, string> declared)

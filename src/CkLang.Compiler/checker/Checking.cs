@@ -10,15 +10,15 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
 /// runs one at a time: the items a program may declare, the stdlib's types, the stdlib's `Int` and `Bool`, the types of
-/// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers, each constant,
-/// unless a size checked it first, each body, the call graph once every body is read, the words each instance's call
-/// takes, each function's recursion bound and the sums of value parameters its instances take, and that no type holds
-/// itself, once every instance of a generic record or data type is made. A step that refuses reports the refusal
+/// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers and its mock's, each
+/// constant, unless a size checked it first, each field of a mock's state, each body, the call graph once every body is
+/// read, the words each instance's call takes, each function's recursion bound and the sums of value parameters its
+/// instances take, and that no type holds itself, once every instance of a generic record or data type is made. A step that refuses reports the refusal
 /// into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose
 /// later steps never run, and goes on with the next step, so it reports every refusal. A step whose refusal leaves
 /// nothing to read after it ends the pass.
 /// The stdlib's bodies are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them
-/// unread.
+/// unread, but a provider's functions and its mock's, which a call reaches as it reaches a program's.
 /// </summary>
 public sealed class Checking
 {
@@ -114,6 +114,11 @@ public sealed class Checking
             yield return new Step(null, () => effects.RequireAnswer(provider, effect, operation, _phase));
         }
 
+        foreach (var (provider, effect, mock) in effects.Mocks())
+        {
+            yield return new Step(null, () => effects.RequireMock(provider, effect, mock, _phase));
+        }
+
         var stdlibMethods = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirImpl>().Where(Read)
             .SelectMany(impl => impl.Methods.Where(Read)).ToList();
         foreach (var method in stdlibMethods)
@@ -124,6 +129,23 @@ public sealed class Checking
         foreach (var constant in files.SelectMany(file => file.Items).OfType<HirConst>().Where(Read))
         {
             yield return new Step(constant, () => constants.Check(constant));
+        }
+
+        var mocks = items.OfType<HirMock>().ToList();
+        foreach (var field in mocks.SelectMany(mock => mock.Fields).Where(Read))
+        {
+            yield return new Step(field, () => checker.MockField(field));
+        }
+
+        var answers = Answers(mocks).Where(Read).ToList();
+        foreach (var answer in answers)
+        {
+            yield return new Step(answer, () => checker.Fn(answer));
+        }
+
+        foreach (var mock in mocks.Where(mock => mock.Functions.All(Read)))
+        {
+            yield return new Step(mock, () => checker.RequireChanged(mock));
         }
 
         foreach (var item in files.SelectMany(file => file.Items).Where(Read))
@@ -149,7 +171,7 @@ public sealed class Checking
 
         var functions = files.SelectMany(file => file.Items).Where(Read)
             .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(Read) : Array.Empty<HirFn>());
-        foreach (var fn in functions.Concat(stdlibMethods))
+        foreach (var fn in functions.Concat(stdlibMethods).Concat(answers))
         {
             yield return new Step(fn, () => _program!.Calls.RequireRecursion(fn));
             if (Read(fn))
@@ -160,6 +182,19 @@ public sealed class Checking
         }
 
         yield return new Step(null, () => FiniteTypes.Require(_program!.Records, _sink));
+    }
+
+    /// <summary>
+    /// The functions of the stdlib that answer an effect's operations, which a call reaches unless its body is one Floor
+    /// leaf over its parameters, then each function of every mock of <paramref name="mocks"/>, of the stdlib's
+    /// providers and the program's: each body is read as a program function's is. A mock's functions read and write its
+    /// state, which the mock's own fields declare.
+    /// </summary>
+    private IEnumerable<HirFn> Answers(IReadOnlyList<HirMock> mocks)
+    {
+        var provided = _hir.Stdlib.Where(unit => unit.Module.Provides.Value is EffectSymbol).SelectMany(unit => unit.Items).OfType<HirFn>();
+        var mocked = mocks.SelectMany(mock => mock.Functions);
+        return provided.Concat(mocked);
     }
 
     /// <summary>
@@ -209,8 +244,9 @@ public sealed class Checking
 
     /// <summary>
     /// The functions of <paramref name="item"/>, an item of <paramref name="unit"/>, whose signature a step writes:
-    /// each method of a trait or an impl, each operation of an effect, and a function a program file declares or a
-    /// stdlib module that provides an effect answers with. A Floor leaf's types are read where it is applied.
+    /// each method of a trait or an impl, each operation of an effect, a function a program file declares or a stdlib
+    /// module that provides an effect answers with, and each function of a mock. A Floor leaf's types are read where it
+    /// is applied.
     /// </summary>
     private static IEnumerable<HirFn> Signed(HirItem item, HirFile unit, bool program)
     {
@@ -232,6 +268,11 @@ public sealed class Checking
         if (item is HirFn fn && (program || unit.Module.Provides.Value is EffectSymbol))
         {
             return [fn];
+        }
+
+        if (item is HirMock mock)
+        {
+            return mock.Functions;
         }
 
         return [];

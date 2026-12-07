@@ -71,9 +71,19 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
 
     /// <summary>
     /// Where the value <paramref name="name"/> names lies when its binding names it where it lies, or null for a word: a
-    /// name of a union that a test narrows to one side names that side, in the payload.
+    /// name of a union that a test narrows to one side names that side, in the payload. A field of a mock's state lies
+    /// in its static object, a scalar among them.
     /// </summary>
-    public MirPlace? Placed(HirName name) => Placed(state.Binding(name)) is { } at ? Narrowed(name, at) : null;
+    public MirPlace? Placed(HirName name)
+    {
+        var binding = state.Binding(name);
+        if (binding is HirMockField field)
+        {
+            return MockState(field);
+        }
+
+        return Placed(binding) is { } at ? Narrowed(name, at) : null;
+    }
 
     /// <summary>
     /// <paramref name="at"/>, where the binding of <paramref name="name"/> lies, or the side of it the name reads: where
@@ -148,20 +158,37 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     {
         if (Checker.Named.Constant(place) is { } constant)
         {
-            return Static(constant, state.TypeOf(place));
+            return Static(constant, constant.Value, state.TypeOf(place), mutable: false);
         }
 
-        return place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? Narrowed(name, at) : throw Unbound();
+        if (place is HirMockRead read)
+        {
+            return MockState(state.Field(read));
+        }
+
+        if (place is not HirName name)
+        {
+            throw Unbound();
+        }
+
+        return Placed(name) ?? throw Unbound();
     }
 
     /// <summary>
-    /// Where the constant <paramref name="constant"/>, a value of <paramref name="type"/> stored in bytes, lies: in the one
-    /// static object every function that reads it addresses, at the address a temporary holds from here on. The
-    /// object takes no slot of this frame.
+    /// Where <paramref name="field"/>, a field of a mock's state, lies: in the one writable static object every function
+    /// of the run that reads or writes it addresses, which holds the field's value when the run starts.
     /// </summary>
-    private MirPlace Static(HirConst constant, CkType type)
+    private MirPlace MockState(HirMockField field) => Static(field, field.Value, state.StoredOf(field), mutable: true);
+
+    /// <summary>
+    /// Where <paramref name="declared"/>, a constant or a field of a mock's state, a value of <paramref name="type"/>, lies:
+    /// in the one static object every function that reads it addresses, which <paramref name="value"/> fills when the
+    /// program is built, at the address a temporary holds from here on. The object takes no slot of this frame, and only
+    /// a <paramref name="mutable"/> one is ever written.
+    /// </summary>
+    private MirPlace Static(HirNode declared, HirExpression value, CkType type, bool mutable)
     {
-        var id = statics.Of(constant, () => new MirStatic(new StaticValues(state, this).Of(constant.Value, type)));
+        var id = statics.Of(declared, () => new MirStatic(new StaticValues(state, this).Of(value, type), mutable));
         var at = Pointed(null, type);
         Assign(at.Local, new MirStaticAddress(id));
         return at;

@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_field_that_calls_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut amounts: List<Int, 4> = [start()];
+
+  fn note(amount: Int) -> Int {
+    mut amounts with amounts ++ [amount];
+    amount
+  }
+}
+
+fn start() -> Int = 1
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ck
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0903: 4, 36
+
+# expected:
+// A run starts with the mock's state in static data, so each field's value is built when the program is built.
+check Book.ck:4:36: error[E0903]: a constant or a mock's field cannot call `start`; only a function body calls yet

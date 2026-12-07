@@ -1,0 +1,19 @@
+namespace CkLang.Compiler.Hir.Nodes;
+
+/// <summary>
+/// `mock { let mut lines: … = …; fn line(…) … }`: the stand-in its module, a provider, holds beside its real
+/// operations. A test's run calls its functions in place of the provider's, and its state lives in its fields, which
+/// only its functions write and a test reads, as `StdioConsole::mock.lines`.
+/// </summary>
+public sealed class HirMock(HirSpan span, IReadOnlyList<HirMockField> fields, IReadOnlyList<HirFn> functions) : HirItem(span)
+{
+    /// <summary>Its state, in source order.</summary>
+    public IReadOnlyList<HirMockField> Fields { get; } = fields;
+
+    /// <summary>Its functions, one for each operation of its module's effect, in source order.</summary>
+    public IReadOnlyList<HirFn> Functions { get; } = functions;
+
+    protected override IEnumerable<HirNode?> Parts() => [.. Fields, .. Functions];
+
+    public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitMock(this);
+}

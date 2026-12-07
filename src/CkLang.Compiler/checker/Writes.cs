@@ -42,7 +42,7 @@ public sealed class Writes(CheckerState state)
     /// </summary>
     public void Changed(HirName root, HirExpression place)
     {
-        _changed.Add(Named.Local(Named.Of(root, state.Phase))!);
+        _changed.Add(Declared(root));
         foreach (var region in state.Scopes.Regions)
         {
             if (region.Limit is null || Places.Same(state.Phase, region.Limit, root))
@@ -114,6 +114,25 @@ public sealed class Writes(CheckerState state)
         if (let.Mut is not null)
         {
             _declared.Add(let);
+        }
+    }
+
+    /// <summary>The node that declares what <paramref name="root"/>, a written name, names: a local, or a field of a mock's state.</summary>
+    private HirNode Declared(HirName root)
+    {
+        var symbol = Named.Of(root, state.Phase);
+        return Named.Local(symbol) ?? (HirNode?)Named.MockField(symbol)
+            ?? throw new InvalidOperationException($"compiler bug: `{root.Name.Text}` is written, and names no local and no field of a mock");
+    }
+
+    /// <summary>Refuses the first `let mut` field of <paramref name="mock"/>, whose functions are read whole already, that no write changes.</summary>
+    public void RequireChanged(HirMock mock)
+    {
+        if (mock.Fields.FirstOrDefault(field => field.Mut is not null && !_changed.Contains(field)) is { Mut: { } mut } unchanged)
+        {
+            var name = unchanged.Name.Text;
+            throw Refuse.At(state.Sink, unchanged.Span, mut, $"the mock's `{name}` is marked mut but no function of the mock changes it",
+                $"Drop the `mut`, as in `let {name}: … = …;`, or write `{name}` in the function that should change it.", ErrorCodes.MutNeverChanged);
         }
     }
 
@@ -194,7 +213,7 @@ public sealed class Writes(CheckerState state)
     /// </summary>
     public void RequireLimited(HirName root)
     {
-        var declared = Named.Local(Named.Of(root, state.Phase))!.Span;
+        var declared = Declared(root).Span;
         if (state.Scopes.Limited.FirstOrDefault(region => !region.Body.Span.Holds(declared) && !Places.Same(state.Phase, region.Limit!, root))?.Limit is { } limit)
         {
             throw Refuse.At(state.Sink, root, $"this region `mut {limit.Name.Text} {{ … }}` writes only `{limit.Name.Text}` and its paths, so it cannot write `{root.Name.Text}`",

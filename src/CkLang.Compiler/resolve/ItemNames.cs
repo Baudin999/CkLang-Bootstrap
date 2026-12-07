@@ -19,10 +19,12 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     private readonly TypeNames _types;
     private readonly BodyNames _bodies;
     private readonly Scope _file;
+    private readonly HirModule _module;
 
-    private ItemNames(ResolverState state, HirSide side, Scope file)
+    private ItemNames(ResolverState state, HirSide side, Scope file, HirModule module)
     {
         _state = state;
+        _module = module;
         _types = new TypeNames(state, side);
         _bodies = new BodyNames(state, _types, side);
         _file = file;
@@ -50,7 +52,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             scope.Bind(constant.Const.Name.Text, constant);
         }
 
-        var items = new ItemNames(state, file.Side, scope);
+        var items = new ItemNames(state, file.Side, scope, module);
         foreach (var item in file.Items)
         {
             item.Accept(items);
@@ -161,6 +163,35 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         foreach (var method in impl.Methods)
         {
             Function(method, scope, taken: generics);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// A mock, which only a module that provides an effect holds: each field of its state, its type and its value, then
+    /// bound by its name in the scope of the mock, so its functions read and write it bare; then each function.
+    /// </summary>
+    public bool VisitMock(HirMock mock)
+    {
+        if (_module.Effect is null)
+        {
+            _state.Refusals.Refuse(mock.Span, $"`{_module.Name.Text}` holds a mock but provides no effect, so no operation reaches it",
+                $"Declare the effect it stands in for, as in `mod {_module.Name.Text} provides Console`, or drop the mock.", ErrorCodes.MockWithoutEffect);
+        }
+
+        var scope = _file.Inner();
+        foreach (var field in mock.Fields)
+        {
+            var symbol = _state.Read(field.Declares);
+            _types.Value(field.Type, scope);
+            _bodies.Expression(field.Value, scope, symbol);
+            _state.Bind(scope, field.Span, field.Name, symbol);
+        }
+
+        foreach (var function in mock.Functions)
+        {
+            Function(function, scope, taken: []);
         }
 
         return true;

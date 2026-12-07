@@ -25,8 +25,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string Untouched = "none";
     private const string BuildFailed = "ckc run: build failed";
 
-    /// <summary>The label of main, whose word the run reads where main returns to the test.</summary>
-    private const string MainLabel = "main";
     private const string PageExtension = ".ck";
     private const string CodeEnd = ":";
     private const string InvariantEnd = ":";
@@ -357,7 +355,8 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             int? status;
             (status, report, _) = Verbs.Run(Load, toolchain, binary =>
             {
-                inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses(), MainLabel);
+                var rooted = Load()!;
+                inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses(), rooted.Project.MainLabel(rooted.Root));
                 return inspection.Status;
             }, new PhaseClock(TimeProvider.System));
             return status;

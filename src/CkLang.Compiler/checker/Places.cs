@@ -1,14 +1,27 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Checker;
 
-/// <summary>A place `mut … with` writes: a name, a field of a place, or a slot of a place. Its root is a name.</summary>
+/// <summary>
+/// A place `mut … with` writes: a name, a field of a place, or a slot of a place. Its root is a name: the state of a
+/// mock, as `StdioConsole::mock.lines`, is written by the mock's own functions alone, by its bare names.
+/// </summary>
 public static class Places
 {
-    public static HirName Root(HirExpression place, ErrorSink sink) =>
-        Chain(place).Last() as HirName
-        ?? throw Refuse.At(sink, place, "`mut … with` writes into a place", "Write a name, a field or a list slot, as in `mut xs[i] with value;`.");
+    public static HirName Root(HirExpression place, ErrorSink sink)
+    {
+        var root = Chain(place).Last();
+        if (root is HirMockRead read)
+        {
+            throw Refuse.At(sink, read, $"`{Spans.Text(read)}` is the state of a mock, which only the mock's own functions write",
+                "Call the operation the mock answers, and let its function write its state.", ErrorCodes.WriteToMock);
+        }
+
+        return root as HirName
+            ?? throw Refuse.At(sink, place, "`mut … with` writes into a place", "Write a name, a field or a list slot, as in `mut xs[i] with value;`.");
+    }
 
     /// <summary><paramref name="place"/>, then each place that holds it, out to the expression holding all of them.</summary>
     public static IEnumerable<HirExpression> Chain(HirExpression place)

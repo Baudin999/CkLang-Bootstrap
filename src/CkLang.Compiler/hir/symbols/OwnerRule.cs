@@ -21,6 +21,7 @@ public static class OwnerRule
             HirFn fn => fn.Declares.Value,
             HirOperatorDecl declaration => declaration.Declares.Value,
             HirConst constant => constant.Declares.Value,
+            HirMockField field => field.Declares.Value,
             _ => enclosing,
         };
         IEnumerable<(int At, string Text, OwnerSymbol Owner)> owned =
