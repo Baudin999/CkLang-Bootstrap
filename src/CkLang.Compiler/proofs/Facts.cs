@@ -101,7 +101,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
             var declaration = _function.Locals[local.Index];
             throw new InvalidOperationException(
                 $"compiler bug: {_function.Name.Label} writes {declaration.Name ?? "a temporary"}, local {local.Index}, a value known only "
-                + $"as {known}, which its type does not hold");
+                + $"in {known}, which its type does not hold");
         }
 
         foreach (var (head, drifts) in _drifts)
@@ -122,7 +122,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
         if (!known.Inside(Place(place)))
         {
             throw new InvalidOperationException(
-                $"compiler bug: {_function.Name.Label} puts a value known only as {known} at a place of `{_types[place.Type].Name}`");
+                $"compiler bug: {_function.Name.Label} puts a value known only in {known} at a place of `{_types[place.Type].Name}`");
         }
     }
 

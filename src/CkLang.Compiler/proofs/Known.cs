@@ -19,10 +19,22 @@ public abstract class Known
     public abstract Known Unreasoned { get; }
 
     /// <summary>These values as an integer's; a compiler bug for a float's.</summary>
-    public KnownInteger Integer => this as KnownInteger ?? throw new InvalidOperationException($"compiler bug: a float, {this}, is read as an integer");
+    public KnownInteger Integer => As<KnownInteger>();
 
     /// <summary>These values as a float's; a compiler bug for an integer's.</summary>
-    public KnownFloat Float => this as KnownFloat ?? throw new InvalidOperationException($"compiler bug: an integer, {this}, is read as a float");
+    public KnownFloat Float => As<KnownFloat>();
+
+    /// <summary>These values as values of the kind <typeparamref name="TKind"/>; a compiler bug when they are of the other.</summary>
+    public TKind As<TKind>()
+        where TKind : Known
+    {
+        if (this is TKind kind)
+        {
+            return kind;
+        }
+
+        throw new InvalidOperationException($"compiler bug: {this}, values of {GetType().Name}, is read as values of {typeof(TKind).Name}");
+    }
 
     /// <summary>What holds on either of two paths, here or as <paramref name="other"/> says.</summary>
     public abstract Known Join(Known other);

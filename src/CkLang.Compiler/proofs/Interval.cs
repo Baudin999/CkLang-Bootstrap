@@ -46,6 +46,21 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
 
     public bool Empty => Lo > Hi;
 
+    /// <summary>Whether 0 is its one value, as of a move by nothing.</summary>
+    public bool OnlyZero => Lo == 0 && Hi == 0;
+
+    /// <summary>The values as a message reads them: `0 to 5`, and `but 0` after them when 0 is left out.</summary>
+    public override string ToString()
+    {
+        var text = $"{Lo} to {Hi}";
+        if (NoZero)
+        {
+            text += " but 0";
+        }
+
+        return text;
+    }
+
     /// <summary>0 is the value the integers may leave out.</summary>
     bool IRange<Interval>.LeavesOut => NoZero;
 

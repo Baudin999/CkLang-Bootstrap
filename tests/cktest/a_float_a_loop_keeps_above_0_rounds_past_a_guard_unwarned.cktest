@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_float_a_loop_keeps_above_0_rounds_past_a_guard_unwarned";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut x: f64 = 0.0;
+   let mut i: Int = 0;
+   while<20> i < 10 {
+      mut x with x + 1.5;
+      if x < 0.0 { mut x with 0.0; }
+      mut i with i + 1;
+   }
+   if x < 1000.0 { x.truncate() } else { -1 }
+}
+
+# expected:
+// x + 1.5 is float arithmetic, so the proofs know no range of it. Each pass then tests it: where x < 0.0 fails, x is a
+// number from 0 up or a NaN, and where it holds, x becomes 0. So x enters the loop as 0 and every pass leaves it 0 or
+// above, or a NaN: the loop keeps its low end at 0 while its high end grows. Past the loop, x < 1000.0 holding rules out
+// the NaN and bounds the high end, so x is a number from 0 up to below 1000, which truncates to 0 to 999, inside the
+// Int: the claim is proven at the call, and no warning is given.
+check clean
+flow main 11:20 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  proven: the value lies in 0 to 999 by the test x < 0.0 at 8:10; the test x < 1000.0 at 11:7
+// Ten passes add 1.5 ten times to 0, exactly 15, which is below 1000 and truncates to 15.
+returns: 15

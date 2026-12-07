@@ -58,7 +58,7 @@ public static class Proving
 
         sink.Within(function.Source, () => throw new InvalidOperationException(
             $"compiler bug: {function.Name.Label} takes a result of {callee.Function.Name.Label} "
-            + $"known only as {returned}, which its destination's type does not hold"));
+            + $"known only in {returned}, which its destination's type does not hold"));
     }
 
     /// <summary><paramref name="function"/> with the check of each claim in <paramref name="met"/>, which every call proves, removed.</summary>

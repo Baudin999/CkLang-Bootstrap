@@ -37,18 +37,40 @@ public sealed class KnownInteger : KnownRange<KnownInteger, Interval>
     /// </summary>
     public KnownInteger Across(Passes? passes, Func<Int128?, Reason> moved, Int128 most)
     {
-        if (Range is { Lo: var still, Hi: var too } && still == 0 && too == 0)
+        if (Range.OnlyZero)
         {
             return this;
         }
 
-        var (low, lowBy) = Range.Lo >= 0 ? (BigInteger.Zero, Union([moved(null)], LowBy))
-            : passes is { } lower ? ((BigInteger)lower.Most * Range.Lo, Union(Union([moved(lower.Most)], LowBy), lower.By))
-            : (-most, []);
-        var (high, highBy) = Range.Hi <= 0 ? (BigInteger.Zero, Union([moved(null)], HighBy))
-            : passes is { } higher ? ((BigInteger)higher.Most * Range.Hi, Union(Union([moved(higher.Most)], HighBy), higher.By))
-            : (most, []);
-        return new(new((Int128)BigInteger.Clamp(low, -most, most), (Int128)BigInteger.Clamp(high, -most, most)), lowBy, highBy, []);
+        BigInteger low = -most;
+        IReadOnlyList<Reason> lowBy = [];
+        if (Range.Lo >= 0)
+        {
+            low = BigInteger.Zero;
+            lowBy = Union([moved(null)], LowBy);
+        }
+        else if (passes is { } lower)
+        {
+            low = (BigInteger)lower.Most * Range.Lo;
+            lowBy = Union(Union([moved(lower.Most)], LowBy), lower.By);
+        }
+
+        BigInteger high = most;
+        IReadOnlyList<Reason> highBy = [];
+        if (Range.Hi <= 0)
+        {
+            high = BigInteger.Zero;
+            highBy = Union([moved(null)], HighBy);
+        }
+        else if (passes is { } higher)
+        {
+            high = (BigInteger)higher.Most * Range.Hi;
+            highBy = Union(Union([moved(higher.Most)], HighBy), higher.By);
+        }
+
+        var least = (Int128)BigInteger.Clamp(low, -most, most);
+        var greatest = (Int128)BigInteger.Clamp(high, -most, most);
+        return new(new(least, greatest), lowBy, highBy, []);
     }
 
     private protected override KnownInteger With(Interval range, IReadOnlyList<Reason> lowBy, IReadOnlyList<Reason> highBy, IReadOnlyList<Reason> leftOutBy) =>

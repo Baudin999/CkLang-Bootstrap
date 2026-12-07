@@ -181,9 +181,10 @@ public static class FunctionProofs
         {
             var known = facts.Of(argument);
             var declaration = callee.Locals[parameter.Index];
-            if (!known.Inside(Facts.Typed(types[declaration.Type], holds => new Reason.Typed(declaration.Name, holds))))
+            var holds = Facts.Typed(types[declaration.Type], values => new Reason.Typed(declaration.Name, values));
+            if (!known.Inside(holds))
             {
-                throw new InvalidOperationException($"compiler bug: {function.Name.Label} passes {callee.Name.Label} a value known only as "
+                throw new InvalidOperationException($"compiler bug: {function.Name.Label} passes {callee.Name.Label} a value known only in "
                     + $"{known}, which its parameter {declaration.Name} does not hold");
             }
         }

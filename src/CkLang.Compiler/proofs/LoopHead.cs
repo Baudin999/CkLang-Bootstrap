@@ -65,7 +65,7 @@ public static class LoopHead
     /// </summary>
     private static Known Bound(Known entering, KnownInteger each, Passes? passes, Func<Int128?, Reason> moved)
     {
-        if (each.Range.Lo == 0 && each.Range.Hi == 0)
+        if (each.Range.OnlyZero)
         {
             return entering;
         }

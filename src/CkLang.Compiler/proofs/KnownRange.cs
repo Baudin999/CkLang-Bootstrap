@@ -38,7 +38,7 @@ public abstract class KnownRange<TSelf, TRange> : Known
     /// <summary>What holds on either of two paths: every value either allows, each end and a value left out bound by the reasons of both.</summary>
     public override TSelf Join(Known other)
     {
-        var theirs = Kind(other);
+        var theirs = other.As<TSelf>();
         if (Range.Empty)
         {
             return theirs;
@@ -59,7 +59,7 @@ public abstract class KnownRange<TSelf, TRange> : Known
     /// </summary>
     public override TSelf Meet(Known bound)
     {
-        var theirs = Kind(bound);
+        var theirs = bound.As<TSelf>();
         var low = Self;
         if (theirs.Range.CompareLow(Range) > 0)
         {
@@ -96,8 +96,8 @@ public abstract class KnownRange<TSelf, TRange> : Known
     /// </summary>
     public override TSelf Widened(Known then, Known declared)
     {
-        var before = Kind(then);
-        var typed = Kind(declared);
+        var before = then.As<TSelf>();
+        var typed = declared.As<TSelf>();
         var lowStays = Range.CompareLow(before.Range) >= 0;
         var highStays = Range.CompareHigh(before.Range) <= 0;
         if (lowStays && highStays)
@@ -134,11 +134,15 @@ public abstract class KnownRange<TSelf, TRange> : Known
         return With(TRange.Between(low, high), lowBy, highBy, []);
     }
 
-    public override bool SameValues(Known other) => Range.Equals(Kind(other).Range);
+    public override bool SameValues(Known other)
+    {
+        var theirs = other.As<TSelf>();
+        return Range.Equals(theirs.Range);
+    }
 
     public override bool Same(Known other)
     {
-        var theirs = Kind(other);
+        var theirs = other.As<TSelf>();
         if (!Range.Equals(theirs.Range))
         {
             return false;
@@ -147,7 +151,11 @@ public abstract class KnownRange<TSelf, TRange> : Known
         return LowBy.SequenceEqual(theirs.LowBy) && HighBy.SequenceEqual(theirs.HighBy) && LeftOutBy.SequenceEqual(theirs.LeftOutBy);
     }
 
-    public override bool Inside(Known other) => Range.Inside(Kind(other).Range);
+    public override bool Inside(Known other)
+    {
+        var theirs = other.As<TSelf>();
+        return Range.Inside(theirs.Range);
+    }
 
     public override string ToString() => $"{Range}";
 
@@ -179,8 +187,4 @@ public abstract class KnownRange<TSelf, TRange> : Known
             return [];
         }
     }
-
-    /// <summary><paramref name="other"/> as values of this kind; a compiler bug when it is of the other.</summary>
-    private static TSelf Kind(Known other) =>
-        other as TSelf ?? throw new InvalidOperationException($"compiler bug: values of {typeof(TSelf).Name} meet {other}, values of another kind");
 }

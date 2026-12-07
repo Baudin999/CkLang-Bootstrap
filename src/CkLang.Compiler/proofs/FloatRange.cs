@@ -1,3 +1,4 @@
+using System.Globalization;
 using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Proofs;
@@ -29,6 +30,23 @@ public readonly record struct FloatRange(double Lo, double Hi, bool Nan) : IRang
 
     /// <summary>Whether no float lies in it, a number or a NaN: no value reaches this point.</summary>
     public bool Empty => !Numbers && !Nan;
+
+    /// <summary>The floats as a message reads them: `0 to 5`, `or a NaN` after them when it may be one, and `a NaN` alone.</summary>
+    public override string ToString()
+    {
+        if (!Numbers)
+        {
+            return Nan ? "a NaN" : "no float";
+        }
+
+        var text = string.Create(CultureInfo.InvariantCulture, $"{Lo} to {Hi}");
+        if (Nan)
+        {
+            text += " or a NaN";
+        }
+
+        return text;
+    }
 
     /// <summary>A NaN is the value the floats may leave out; no end leaves it out, since it lies at none.</summary>
     bool IRange<FloatRange>.LeavesOut => !Nan;

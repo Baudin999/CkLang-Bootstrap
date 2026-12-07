@@ -17,7 +17,7 @@ public sealed record Drift(MirLocal From, KnownInteger By)
     public static Drift Still(MirLocal local) => new(local, KnownInteger.Of(Interval.Exactly(0), []));
 
     /// <summary>Whether it holds its own value at the head, unmoved: what a local the pass never wrote holds.</summary>
-    public bool StillOf(MirLocal local) => From == local && By.Range is { Lo: var lo, Hi: var hi } && lo == 0 && hi == 0;
+    public bool StillOf(MirLocal local) => From == local && By.Range.OnlyZero;
 
     /// <summary>This moved by a value of <paramref name="by"/>.</summary>
     public Drift Plus(KnownInteger by) => Moved(By.Plus(by));

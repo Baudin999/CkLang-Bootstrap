@@ -23,7 +23,8 @@ public static class Edges
             return Floats(facts, test, holds) ? facts : null;
         }
 
-        var (left, right) = (facts.Of(test.Left).Integer, facts.Of(test.Right).Integer);
+        var left = facts.Of(test.Left).Integer;
+        var right = facts.Of(test.Right).Integer;
         var operation = Signed(holds ? test.Operation : Negated(test.Operation), left.Range, right.Range);
         var tested = new Reason.Tested(test.Said);
         var (any, l, r) = (Interval.Any, left.Range, right.Range);
