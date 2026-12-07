@@ -24,7 +24,6 @@ fn main() -> Int = area(Circle { r: 1 })
 
 # refusals
 E0301: 13, 6
-E0301: 13, 6
 
 # expected:
-check the data type `Shape` has no variant `Sqaure`; did you mean `Square`?
+check no variant, type or trait is named `Sqaure`; did you mean `Square`?

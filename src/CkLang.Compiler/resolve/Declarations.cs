@@ -130,6 +130,31 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Every variant of this name, of any data type.</summary>
     public IReadOnlyList<VariantSymbol> Variants(string name) => _variants.GetValueOrDefault(name) ?? [];
 
+    /// <summary>Every variant, type and trait, by the name a case names it: what a misspelt case most likely meant is among them.</summary>
+    public IEnumerable<(string Name, Symbol Case)> Cases()
+    {
+        foreach (var (name, variants) in _variants)
+        {
+            foreach (var variant in variants)
+            {
+                yield return (name, variant);
+            }
+        }
+
+        foreach (var (name, types) in _types)
+        {
+            foreach (var type in types)
+            {
+                yield return (name, type);
+            }
+        }
+
+        foreach (var (name, trait) in _traits)
+        {
+            yield return (name, trait);
+        }
+    }
+
     /// <summary>Every field of this name, of any record or variant.</summary>
     public IReadOnlyList<FieldSymbol> Fields(string name) => _fields.GetValueOrDefault(name) ?? [];
 

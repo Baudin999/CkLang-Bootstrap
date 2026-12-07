@@ -15,7 +15,6 @@ fn main() -> Int = score(S::P)
 
 # refusals
 E0301: 5, 33
-E0301: 5, 33
 
 # expected:
-check the data type `S` has no variant `W`
+check no variant, type or trait is named `W`

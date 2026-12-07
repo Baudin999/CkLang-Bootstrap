@@ -568,12 +568,34 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         throw new InvalidOperationException($"the pattern `{Spans.Text(pattern.Span)}` names no variant");
     }
 
+    /// <summary>What the resolver settled the name <paramref name="pattern"/> names its variant by: the last of its path's, its bare name's, or the local `_` declares.</summary>
+    private static Symbol Resolution(HirPattern pattern)
+    {
+        if (pattern is HirVariantPattern variant)
+        {
+            return variant.Path[^1].Symbol.Value;
+        }
+
+        if (pattern is HirCasePattern bare)
+        {
+            return bare.Symbol.Value;
+        }
+
+        if (pattern is IHirLocalPattern local)
+        {
+            return local.Symbol.Value;
+        }
+
+        throw new InvalidOperationException($"the pattern `{Spans.Text(pattern.Span)}` names no variant");
+    }
+
     /// <summary>
     /// The variant <paramref name="pattern"/> names by its path or bare, which the data type of <paramref name="type"/>,
-    /// the subject's when <paramref name="top"/> or a part's, declares.
+    /// the subject's when <paramref name="top"/> or a part's, declares. A name the resolver refused is not refused again.
     /// </summary>
     private CheckedRecord Variant(HirPattern pattern, CkType type, bool top)
     {
+        Refuse.Resolved(Resolution(pattern));
         var name = Name(pattern);
         var data = state.Program.Records.DataOf(type) ?? throw Refuse.At(state.Sink, pattern.Span, name,
             top ? $"this match is on {type}, which is no data type, so it has no variant `{name.Text}`"

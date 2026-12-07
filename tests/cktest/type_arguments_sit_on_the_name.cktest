@@ -7,16 +7,36 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `Floor::iadd::<i8>` converts the path `Floor::iadd`; type arguments are
-// written on the name they belong to, `Floor::iadd<i8>`.
-fn main() -> Int {
-   let a: i8 = 1::<i8>;
-   Floor::iadd::<i8>(a, a)::<Int>
-}
+fn main() -> Int = 1 + 2
+
+# page: /stdlib/Operators.ck
+mod Operators
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+operator infix ++ {
+   precedence: 8,
+   trait: Concat<A, B, R>,
+} (a: A, b: B) -> R = trait.concat(a, b)
+
+# page: /stdlib/Prelude.ck
+mod Prelude
+
+trait Add<A, B, R> { fn add(a: A, b: B) -> R }
+trait Equals<T> { fn equals(a: T, b: T) -> Bool }
+trait Ord<T> { fn lt(a: T, b: T) -> Bool }
+trait Show<T> { fn show(x: T) -> String }
+trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
+
+// `Floor::iadd::<i64>` converts the path `Floor::iadd`; type arguments are
+// written on the name they belong to, `Floor::iadd<i64>`.
+impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor::iadd::<i64>(a, b) }
 
 # refusals
-error: 7, 4
-error: 7, 4
+error: 11, 59
 
 # expected:
-check `Floor::iadd::<i8>` converts a path; type arguments sit on the name, as in `Floor::iadd<i8>(…)`
+check Prelude.ck:11:59: error: `Floor::iadd::<i64>` converts a path; type arguments sit on the name, as in `Floor::iadd<i64>(…)`

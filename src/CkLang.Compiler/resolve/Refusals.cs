@@ -6,10 +6,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Resolve;
 
 /// <summary>
-/// How the resolver reports into the sink, each refusal with the code and the span the checker gives the same refusal
-/// today: an unknown name, or a name a table, a parameter list, a literal, a pattern or a `where` holds twice. The
-/// resolver reports every one it meets and goes on; a refused name holds an <see cref="UnresolvedSymbol"/> of its
-/// diagnostic.
+/// How the resolver reports into the sink, the one owner of a fault in a name: an unknown name, or a name a table, a
+/// parameter list, a literal, a pattern or a `where` holds twice. The resolver reports every one it meets and goes on;
+/// a refused name holds an <see cref="UnresolvedSymbol"/> of its diagnostic, and no later layer refuses it again.
 /// </summary>
 public sealed class Refusals(ErrorSink sink)
 {
@@ -47,6 +46,11 @@ public sealed class Refusals(ErrorSink sink)
     /// <summary>The refusal of <paramref name="name"/>, the second field of its name a literal writes or a pattern binds.</summary>
     public UnresolvedSymbol Field(HirSpan at, Token name) =>
         Refuse(at, name, $"the field `{name.Text}` is named twice", "Name each field once.");
+
+    /// <summary>The refusal of <paramref name="name"/>, written at <paramref name="at"/>, a method <paramref name="trait"/> does not declare.</summary>
+    public UnresolvedSymbol Method(HirSpan at, Token name, TraitSymbol trait) =>
+        Refuse(at, name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{name.Text}`", "Call a method the trait declares.",
+            ErrorCodes.NoMethod);
 
     /// <summary>A refusal at the token <paramref name="name"/> of the node at <paramref name="at"/>.</summary>
     public UnresolvedSymbol Refuse(HirSpan at, Token name, string message, string help, string? code = null) =>

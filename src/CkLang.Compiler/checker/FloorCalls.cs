@@ -21,22 +21,6 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
     public static HirPathSegment? Reaches(HirCall call) =>
         call.Callee is HirPath { Segments: [{ Name: var floor, Arguments: null }, { Arguments: not null } leaf] } && floor.Is(Syntax.FloorModule) ? leaf : null;
 
-    /// <summary>
-    /// Refuses a use of the Floor leaf <paramref name="leaf"/>, declared in Floor.ckh, by <paramref name="method"/>, at
-    /// <paramref name="word"/> of <paramref name="at"/>, that gives it other than one type argument per type parameter
-    /// Floor.ckh declares.
-    /// </summary>
-    public static void RequireTypeArguments(ErrorSink sink, HirSpan at, Token word, string method, HirFn leaf, int given)
-    {
-        var takes = leaf.Signature.Generics?.Parameters.Count ?? 0;
-        if (given != takes)
-        {
-            throw Refuse.At(sink, at, word,
-                $"`{word.Text}` resolves to `{method}`, which gives `Floor::{leaf.Name.Text}` {given} type arguments, but it takes {takes}",
-                "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.");
-        }
-    }
-
     /// <summary>Checks <paramref name="call"/>, which reaches <paramref name="leaf"/>, against Floor.ckh's declaration of it, and answers the leaf it is.</summary>
     public ResolvedOperator Check(HirCall call, HirPathSegment leaf)
     {
@@ -56,6 +40,23 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
     }
 
     /// <summary>
+    /// Refuses <paramref name="call"/> of <paramref name="leaf"/> when the type arguments it is <paramref name="given"/>
+    /// are other than one per type parameter <paramref name="declared"/>, Floor.ckh's declaration of the leaf, declares.
+    /// </summary>
+    private void RequireTypeArguments(HirCall call, HirPathSegment leaf, HirFn declared, int given)
+    {
+        var takes = declared.Signature.Generics?.Parameters.Count ?? 0;
+        if (given == takes)
+        {
+            return;
+        }
+
+        throw Refuse.At(sink, call.Span, leaf.Name,
+            $"`Floor::{leaf.Name.Text}` takes {Plural.Of(takes, "type argument")}, and this call gives it {given}",
+            "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.");
+    }
+
+    /// <summary>
     /// Holds <paramref name="call"/> of <paramref name="leaf"/> to Floor.ckh's declaration of it: one argument per type
     /// parameter, read in the function the call is written in, a type for a type parameter, each one its guard lists,
     /// and a number for a value parameter, and one value per parameter, of the parameter's type at them. Answers the
@@ -65,8 +66,9 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
     {
         var declared = (Refuse.Resolved(leaf.Symbol.Value) as FunctionSymbol)?.Function ?? throw new ReportedRefusal();
         var name = leaf.Name.Text;
-        RequireTypeArguments(sink, call.Span, leaf.Name, Spans.Text(call.Span), declared, leaf.Arguments!.Count);
-        var types = written().Values($"Floor::{name}", declared.Signature.Generics!.Parameters, leaf.Arguments, call.Span);
+        var given = leaf.Arguments!;
+        RequireTypeArguments(call, leaf, declared, given.Count);
+        var types = written().Values($"Floor::{name}", declared.Signature.Generics!.Parameters, given, call.Span);
         var within = resolver.Within(declared);
         var generics = program.Read(declared.Generics)!;
         foreach (var (parameter, type) in generics.Zip(types).Where(pair => !pair.First.Guard.Admits(pair.Second, program.Roster)))

@@ -12,81 +12,52 @@ fn main() -> Int = 1
 # page: /stdlib/Types.ck
 mod Types
 
-// ── Scalar aliases — familiar names, zero new identity (`type` is alias-only) ──
-type Size  = u16                     // the type-level bound on every collection
+type Size = u16
 
-// ═══════════════════════════════════════════════════════════════════════════
-//  The bound spine — every collection carries its size at the type level, and
-//  holds all its slots from the start, each filled or empty by its occupancy bit.
-// ═══════════════════════════════════════════════════════════════════════════
-
-trait Collection<T, size: Size> {
-   fn len(c: T) -> Int                 // its slots, `size`, known at compile time
-   fn pos(c: T) -> Int                 // its first empty slot, where an append writes; `size` when full
-   fn clear(c: T) -> T                 // every slot emptied; `c.clear(i)` empties slot i alone. Written
-                                       // `mut xs with xs.clear();`, or `xs.clear();` in a region
-}
-
-// A string is a list of bytes, not a type of its own: `String<5>` is
-// `List<byte, 5>`, and a type match cannot tell them apart.
 type String<size: Size> = List<byte, size>
-type String = String<64>                // bare `String` ≡ `String<64>` — LOCKED same-name
-                                        // alias (owner, 2026-07-11): the name resolves BY
-                                        // ARITY — bare `String` → this default `String<64>`,
-                                        // `String<N>` → the alias at N.
+type String = String<64>
 
-// The homogeneous, bounded sequence. Its traits are its impls in Prelude.ck:
-// `Collection`, whose methods are the compiler's Floor leaves of every list,
-// `Equals` where its element has `Equals`, and `Show` for a list of bytes.
-// `mut xs with xs ++ [a];` appends.
 newtype List<T, size: Size>
 
-// The optional value, which a read of a list slot answers: `Some<T>` holds one value,
-// the record `Some<T> { value: T }`, and `None` holds none. Each instantiation is its own
-// type, and a variant is reached through it, as in `Option<Int>::None`.
-data Option<T> { | Some<T> | None }
+# page: /stdlib/Floor.ckh
+mod Floor
 
-// What `T::checked(e)` answers when a claim of its arithmetic fails, the error side of
-// `T or IntegerBound`: an answer past its type, a shift's amount outside the width, or a
-// divisor of 0. Copied from tests/stdlib_parked/Bounds.ck, which writes `composes Error`
-// after it: this compiler delivers no `Error` trait, and a type gets a trait only
-// through an `impl`.
-data IntegerBound { | Overflow | ShiftPastWidth | DivideByZero }
+newtype i64  { size: 64, signed: true,  float: false }
+newtype u16  { size: 16, signed: false, float: false }
+newtype Bool { size:  8, signed: false, float: false }
+newtype byte { size:  8, signed: false, float: false }
+newtype Char { size: 32, signed: false, float: false }
+newtype Unit { size: 0, signed: false, float: false }
 
-// CkLang's own fractional number: exact, a count of units of 10^-places in one i64,
-// so a `Decimal<2>` holds 12.34 as 1234. Each number of places is a type of its own.
-// Its operators are the i64's, by impls in Prelude.ck over the i64 inside; a
-// fractional literal is a Decimal with as many places as it writes digits after its
-// point.
-newtype Decimal<places: Size> = i64
+fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
+fn assert<B>(condition: B) where B is Bool -> Unit
+
+# page: /stdlib/Prelude.ck
+mod Prelude
+
+trait Add<A, B, R> { fn add(a: A, b: B) -> R }
+trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
+
+# page: /stdlib/Operators.ck
+mod Operators
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+operator infix ++ {
+   precedence: 8,
+   trait: Concat<A, B, R>,
+} (a: A, b: B) -> R = trait.concat(a, b)
 
 # refusals
-E0301: 108, 40
-E0301: 109, 46
 E0301: 1, 5
-E0301: 12, 20
-E0301: 13, 20
-E0301: 133, 25
-E0301: 134, 25
-E0301: 135, 25
-E0301: 136, 25
-E0301: 140, 27
-E0301: 141, 27
-E0301: 142, 27
-E0301: 143, 27
-E0301: 146, 27
-E0301: 147, 27
-E0301: 148, 27
-E0301: 149, 27
-E0301: 650, 29
-E0301: 651, 29
 E0301: 3, 14
 
 # expected:
-// This Types.ck is the stdlib's without `type Int = i64`. The missing type is reported at this unit, which the help
-// names, and not at whichever unit the stdlib loads last: Types.ck, line 1, column 5. Each place a unit writes `Int` as
-// a type names nothing then, so each is refused where it is written, the units in the order the stdlib loads them,
-// Floor.ckh, Types.ck and Prelude.ck, and the program last: Floor's `slots` and `first_empty`, Collection's `len` and
-// `pos`, the four results of the rounding trait and of its impls at f32 and f64, the list's `len` and `pos`, and main's
-// result.
+// The stdlib must declare `Int`, the type an integer literal takes, and these units declare it nowhere: no unit but
+// Main writes `Int`. The missing type is reported once, at Types.ck, the unit the help names, and not at whichever unit
+// the stdlib loads last; Main's result, which names `Int`, names nothing then, and is refused where it is written.
 check Types.ck:1:5: error[E0301]: no stdlib unit declares the type `Int`
+check --verbose Declare `Int` in Floor.ckh or Types.ck.

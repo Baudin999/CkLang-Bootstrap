@@ -37,9 +37,9 @@ impl Add<i64, u8, i64> { fn add(a: i64, n: u8) -> i64 = Floor::iadd<i64, u8>(a, 
 
 # refusals
 error: 9, 64
-error: 3, 36
 
 # expected:
 // Floor.ckh declares `iadd<T>`, one type parameter. An impl body that gives
-// the leaf two is refused where an operator resolves to it.
-check Main.ck:3:36: error: `+` resolves to `Add<i64, u8, i64>::add`, which gives `Floor::iadd` 2 type arguments, but it takes 1
+// the leaf two is refused once, where the body gives them, and not again
+// where an operator resolves to it.
+check Prelude.ck:9:64: error: `Floor::iadd` takes 1 type argument, and this call gives it 2

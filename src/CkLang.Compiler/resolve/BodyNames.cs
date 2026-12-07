@@ -332,12 +332,35 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-    /// <summary>A type test, whose pattern binds nothing outside it.</summary>
+    /// <summary>
+    /// A type test, whose pattern binds nothing outside it. A subject that names a type and no value, as `Int` in
+    /// `Int is i64`, names that type: a type on the left of `is` is the checker's to refuse.
+    /// </summary>
     public Symbol? VisitTypeTest(HirTypeTest test)
     {
-        test.Subject.Accept(this);
+        if (test.Subject is HirName name && TypeOnly(name) is { } type)
+        {
+            _state.Write(name.Symbol, _state.Reach(_reader, name.Span, name.Name, type));
+        }
+        else
+        {
+            test.Subject.Accept(this);
+        }
+
         Within(_scope.Inner(), () => test.Pattern.Accept(this));
         return null;
+    }
+
+    /// <summary>The type <paramref name="name"/> names when no value and no variant bears its name; else null.</summary>
+    private Symbol? TypeOnly(HirName name)
+    {
+        var text = name.Name.Text;
+        if (_scope.Value(text) is not null || Declarations.Variants(text).Count > 0)
+        {
+            return null;
+        }
+
+        return _types.Of(text, generic: false, _scope);
     }
 
     public Symbol? VisitCoercion(HirCoercion coercion)
@@ -353,12 +376,21 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-    /// <summary>A call: through a name, a path, or a method on a value, which is open; `trait.add(a, b)` calls the operator's trait's method.</summary>
+    /// <summary>
+    /// A call: through a name, a path, or a method on a value, which is open; `trait.add(a, b)` calls the operator's
+    /// trait's method. A path a coercion converts, `Floor::iadd::&lt;i8&gt;(a, b)`, is still the path called: where its
+    /// type arguments stand is the checker's to refuse.
+    /// </summary>
     public Symbol? VisitCall(HirCall call)
     {
         if (call.Callee is HirPath path)
         {
             _paths.Callee(path, call.Span, _scope);
+        }
+        else if (call.Callee is HirCoercion { Value: HirPath converted } coercion)
+        {
+            _paths.Callee(converted, call.Span, _scope);
+            _types.Value(coercion.Target, _scope);
         }
         else if (call.Callee is HirField method)
         {
@@ -641,8 +673,29 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             return _state.Reach(_reader, at, name, candidates[0]);
         }
 
-        return _state.Refusals.Refuse(at, name, $"no variant, type or trait is named `{name.Text}`",
+        return _state.Refusals.Refuse(at, name, $"no variant, type or trait is named `{name.Text}`{Meant(name)}",
             "Name a variant of the subject's data type, or a type or a trait its guard names.", ErrorCodes.UnknownType);
+    }
+
+    /// <summary>The hint at the variant, type or trait this file reaches that <paramref name="name"/> most likely meant, or nothing when none is close.</summary>
+    private string Meant(Token name)
+    {
+        var reached = new List<string>();
+        foreach (var (text, declared) in Declarations.Cases())
+        {
+            if (_state.Reaches(_reader, declared))
+            {
+                reached.Add(text);
+            }
+        }
+
+        var meant = Spelling.Closest(name.Text, reached);
+        if (meant is null)
+        {
+            return "";
+        }
+
+        return $"; did you mean `{meant}`?";
     }
 
     /// <summary>The method of the operator's trait that <paramref name="method"/> names.</summary>
@@ -653,10 +706,13 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             return Methods(method);
         }
 
-        return trait.Methods.FirstOrDefault(declared => declared.Method.Name.Text == method.Name.Text) is { } found
-            ? found
-            : _state.Refusals.Refuse(method.Span, method.Name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{method.Name.Text}`",
-                "Call a method the trait declares.");
+        var found = trait.Methods.FirstOrDefault(declared => declared.Method.Name.Text == method.Name.Text);
+        if (found is not null)
+        {
+            return found;
+        }
+
+        return _state.Refusals.Method(method.Span, method.Name, trait);
     }
 
     /// <summary>The guards of an arm's `where`, each of a type parameter in scope.</summary>

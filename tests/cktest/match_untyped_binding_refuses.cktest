@@ -12,7 +12,8 @@ data Shape {
   | Square { side: Int }
 }
 
-// A binding of the whole value writes its type, `| n: Shape =>`; written bare, `n` names a variant Shape lacks.
+// A binding of the whole value writes its type, `| n: Shape =>`; written bare, `n` is a case, and nothing declares
+// one of that name.
 fn area(s: Shape) -> Int =
    match s {
    | Circle { r } => r * r
@@ -22,8 +23,7 @@ fn area(s: Shape) -> Int =
 fn main() -> Int = area(Circle { r: 1 })
 
 # refusals
-E0301: 12, 6
-E0301: 12, 6
+E0301: 13, 6
 
 # expected:
-check the data type `Shape` has no variant `n`
+check no variant, type or trait is named `n`

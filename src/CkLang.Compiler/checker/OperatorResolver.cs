@@ -19,7 +19,7 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase, ErrorSink sink)
 {
-    private readonly FloorBodies _bodies = new(resolver, phase, sink);
+    private readonly FloorBodies _bodies = new(resolver, phase);
 
     private const string OperandSeparator = " and ";
 
@@ -168,9 +168,6 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
             result = first;
         }
 
-        return _bodies.Leaf(implMethod, ExpectedLiterals.Operands(application), result, application.Span, application.Operator, Named(impl, implMethod));
+        return _bodies.Leaf(implMethod, ExpectedLiterals.Operands(application), result);
     }
-
-    /// <summary>How a message names <paramref name="method"/> of <paramref name="impl"/>: `Add&lt;i64, i64, i64&gt;::add`.</summary>
-    private static string Named(HirImpl impl, HirFn method) => $"{impl.Written}::{method.Name.Text}";
 }

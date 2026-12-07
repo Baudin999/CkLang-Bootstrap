@@ -15,10 +15,8 @@ fn main() -> Int = area(Shape::Square)
 
 # refusals
 E0301: 5, 60
-E0301: 5, 60
 
 # expected:
 // A case named bare is open among every variant, type and trait of its name. Where nothing declared bears it, the
-// resolver refuses it with the code the checker gives once it knows the subject.
-check the data type `Shape` has no variant `Nothing`
+// resolver refuses it, once: the checker does not refuse the case again.
 hir --symbols Main.ck:5:60 Nothing -> refusal error[E0301] at Main.ck:5:60: no variant, type or trait is named `Nothing`

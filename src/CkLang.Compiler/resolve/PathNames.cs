@@ -24,7 +24,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
 
     /// <summary>
     /// `Physics::mu` read as a value is the constant its module declares; `Color::Red` is the variant its data type
-    /// declares; a path through no type is not delivered as a value.
+    /// declares; a path through no type is not delivered as a value, and one whose last name is a type was meant as a
+    /// coercion, as in `x::u8`.
     /// </summary>
     public void Value(HirPath path, Scope scope)
     {
@@ -44,9 +45,26 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return;
         }
 
-        Variant(path.Segments, path.Span, scope, owner => state.Refusals.Refuse(path.Span,
-            $"`{Text(path.Span)}` is a path, which is not delivered in programs yet",
-            "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far."));
+        Variant(path.Segments, path.Span, scope, _ => NoValue(path, scope));
+    }
+
+    /// <summary>
+    /// The refusal of <paramref name="path"/>, a value's path through no data type and no module: one whose last name is
+    /// a type was meant as a coercion, and any other is not delivered.
+    /// </summary>
+    private UnresolvedSymbol NoValue(HirPath path, Scope scope)
+    {
+        var last = path.Segments[^1];
+        if (last.Arguments is not null || types.Of(last.Name.Text, generic: false, scope) is null)
+        {
+            return state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` is a path, which is not delivered in programs yet",
+                "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.");
+        }
+
+        var converted = HirPathSegment.SpanOf(path.Segments.SkipLast(1).ToList());
+        return state.Refusals.Refuse(path.Span,
+            $"`{Text(path.Span)}` is a path, and `{last.Name.Text}` is a type; a coercion is `{Text(converted)}::<{last.Name.Text}>`",
+            "`a::b` is always a path, and `::<T>` always a coercion.");
     }
 
     /// <summary>The module <paramref name="owner"/> names as the first name of a value's path, when no data type bears that name.</summary>
@@ -228,17 +246,29 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return;
         }
 
-        Symbol member = segments is [_, { Arguments: null } named]
-            ? trait.Methods.FirstOrDefault(method => method.Method.Name.Text == named.Name.Text) is { } declared
-                ? declared
-                : state.Refusals.Refuse(named.Span, named.Name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{named.Name.Text}`",
-                    "Call a method the trait declares.")
-            : state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no method",
-                "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
+        var member = Member(path, trait);
         foreach (var segment in segments.Skip(1))
         {
             Write(segment, member, scope);
         }
+    }
+
+    /// <summary>The method of <paramref name="trait"/> that <paramref name="path"/>, `Trait::method`, names last.</summary>
+    private Symbol Member(HirPath path, TraitSymbol trait)
+    {
+        if (path.Segments is not [_, { Arguments: null } named])
+        {
+            return state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no method",
+                "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
+        }
+
+        var declared = trait.Methods.FirstOrDefault(method => method.Method.Name.Text == named.Name.Text);
+        if (declared is not null)
+        {
+            return declared;
+        }
+
+        return state.Refusals.Method(named.Span, named.Name, trait);
     }
 
     /// <summary>

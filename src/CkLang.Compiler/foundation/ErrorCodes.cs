@@ -465,7 +465,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/list_clear_given_by_an_impl_reads_the_slot.cktest: a method no impl gives the receiver's type, as
-    /// `rows[0].clear()` where the read of the slot answers an Option.
+    /// `rows[0].clear()` where the read of the slot answers an Option; and
+    /// tests/cktest/hir_symbols_trait_path_names_no_method_refuses.cktest: a method the trait a path names does not declare.
     /// </summary>
     public const string NoMethod = "E0846";
 

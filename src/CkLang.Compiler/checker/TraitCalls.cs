@@ -61,10 +61,14 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         return new ResolvedCall(checkedMethod, null, call.Arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
     }
 
-    /// <summary>`Trait::method(x, a)`: the method an impl of <paramref name="trait"/> gives <paramref name="receives"/>, the type of `x`.</summary>
+    /// <summary>
+    /// `Trait::method(x, a)`: the method an impl of <paramref name="trait"/> gives <paramref name="receives"/>, the type
+    /// of `x`. Stops silently on a method the resolver refused, which it reported already.
+    /// </summary>
     public ResolvedCall Resolve(HirPath path, HirTrait trait, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments)
     {
         var member = Method(path).Member;
+        Refuse.Resolved(member.Symbol.Value);
         return OnValue(trait, member.Span, member.Name, receiver, receives, arguments);
     }
 

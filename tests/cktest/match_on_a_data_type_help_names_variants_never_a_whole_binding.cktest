@@ -32,11 +32,10 @@ fn main() -> Int = typed(Color::Red) + misspelt(Color::Green)
 
 # expected:
 check --verbose Bind one variant by its name, as in `| red: Red =>`.
-check --verbose Name a variant the data type declares.
+check --verbose Name a variant of the subject's data type, or a type or a trait its guard names.
 check --verbose Name its variants, one arm for each.
 
 # refusals
 E0702: 9, 9
-E0301: 15, 6
 E0301: 15, 6
 E0702: 20, 6

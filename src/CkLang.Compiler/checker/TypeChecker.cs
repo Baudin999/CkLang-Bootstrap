@@ -100,7 +100,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _traits = new TraitCalls(program.Roster, Given, program.Phase, sink);
         _decimals = new DecimalLiterals(resolver, sink);
         _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
-        _bodies = new FloorBodies(resolver, program.Phase, sink);
+        _bodies = new FloorBodies(resolver, program.Phase);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
         _allTraits = traits;
     }
@@ -772,7 +772,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public CkType VisitTypeTest(HirTypeTest test)
     {
-        if (test.Subject is HirName { Symbol.Value: UnresolvedSymbol } name && DeclaresType(name.Name.Text))
+        if (test.Subject is HirName name && NamesType(name.Symbol.Value))
         {
             throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical",
                 "Test a value, as in `t is i32`; the left of `is` is a value.");
@@ -792,11 +792,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return Typed(test, _program.Bool);
     }
 
-    /// <summary>Whether a type of this name is declared: a type of the stdlib, or a record or data type of the program.</summary>
-    private bool DeclaresType(string name) =>
-        _resolver.Stdlib.Leaf(name) is not null || _resolver.Stdlib.Alias(name) is not null
-        || _resolver.Stdlib.Newtype(name) is not null || _program.Records.Named(name) is not null || _program.Records.NamedData(name) is not null
-        || _program.Records.Generic(name) is not null;
+    /// <summary>Whether <paramref name="symbol"/>, what the resolver settled a name to, is a type.</summary>
+    private static bool NamesType(Symbol symbol) =>
+        symbol is RecordSymbol or DataSymbol or LeafSymbol or AliasSymbol or NewtypeSymbol or DistinctSymbol or TypeParameterSymbol;
 
     /// <summary>`value::&lt;T&gt;`: a value of T, which is stored where the value goes, so T carries every list's capacity.</summary>
     public CkType VisitCoercion(HirCoercion coercion)
@@ -806,23 +804,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return Typed(coercion, target);
     }
 
-    /// <summary>
-    /// A path whose last name is a type was meant as a coercion, as in `x::u8`. `Physics::mu` reads a constant of a
-    /// module. Any other names a variant, as in `Color::Red`.
-    /// </summary>
+    /// <summary>`Physics::mu` reads a constant of a module. Any other path names a variant, as in `Color::Red`.</summary>
     public CkType VisitPath(HirPath path)
     {
         if (Named.Constant(path) is { } constant)
         {
             return ConstantRead(path, constant);
-        }
-
-        if (path.Segments is [.., var owner, { Arguments: null } last] && DeclaresType(last.Name.Text))
-        {
-            var converted = new HirSpan(path.Span.File, TextSpan.Cover(path.Span.Span, owner.Span.Span), false);
-            throw Refuse.At(_sink, path.Span,
-                $"`{Spans.Text(path.Span)}` is a path, and `{last.Name.Text}` is a type; a coercion is `{Spans.Text(converted)}::<{last.Name.Text}>`",
-                "`a::b` is always a path, and `::<T>` always a coercion.");
         }
 
         return Built(path, _records.Check(path));
@@ -932,7 +919,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var result = Refuse.Usable(_program.Read(function.Signature.Result));
-        var leaf = _bodies.Leaf(function, call.Arguments, result, function.Span, function.Name, Spans.Text(call.Span));
+        var leaf = _bodies.Leaf(function, call.Arguments, result);
         if (leaf is null)
         {
             return null;

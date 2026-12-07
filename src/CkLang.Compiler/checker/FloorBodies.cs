@@ -13,28 +13,27 @@ namespace CkLang.Compiler.Checker;
 /// is, or a call of it, as `Assert::that(c)` calls the stdlib provider's `that`. The checker never reads such a body as
 /// code.
 /// </summary>
-public sealed class FloorBodies(TypeResolver resolver, HirPhase phase, ErrorSink sink)
+public sealed class FloorBodies(TypeResolver resolver, HirPhase phase)
 {
     /// <summary>
     /// The leaf <paramref name="function"/>, a stdlib function, names over <paramref name="operands"/>, at the type its
     /// first type argument writes, answering <paramref name="result"/>, which what reaches the function reaches in
     /// place; null when its body is more than one Floor leaf over its parameters, which what reaches it then calls. A
-    /// body that gives the leaf other than one type argument per type parameter Floor.ckh declares is refused at
-    /// <paramref name="word"/> of <paramref name="at"/>, which reaches the function by <paramref name="named"/>.
+    /// body that gives the leaf other than one type argument per type parameter Floor.ckh declares is refused once,
+    /// where it is written, when the function's body is checked; what reaches the function is not refused for it.
     /// </summary>
-    public ResolvedOperator? Leaf(HirFn function, IReadOnlyList<HirExpression> operands, CkType result, HirSpan at, Token word, string named)
+    public ResolvedOperator? Leaf(HirFn function, IReadOnlyList<HirExpression> operands, CkType result)
     {
         if (Of(function, operands) is not ({ } leaf, { } given, { } arguments))
         {
             return null;
         }
 
-        if (leaf.Symbol.Value is not FunctionSymbol { Function: var declared })
+        if (leaf.Symbol.Value is not FunctionSymbol)
         {
             return null;
         }
 
-        FloorCalls.RequireTypeArguments(sink, at, word, named, declared, given.Count);
         return new ResolvedOperator(FloorLeaves.Named(leaf.Name.Text), resolver.Resolve((HirType)given[0]), result, arguments);
     }
 
