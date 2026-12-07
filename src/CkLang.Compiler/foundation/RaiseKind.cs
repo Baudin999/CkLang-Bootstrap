@@ -12,6 +12,9 @@ public enum RaiseKind
     /// <summary>An integer operation or conversion left the range of its type.</summary>
     IntegerOverflow,
 
+    /// <summary>A float rounded to an integer its type does not hold, or a NaN or an infinity, which round to no integer.</summary>
+    RoundedPastType,
+
     /// <summary>A division or remainder by zero.</summary>
     DivideByZero,
 

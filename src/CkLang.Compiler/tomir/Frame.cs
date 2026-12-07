@@ -186,15 +186,14 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// the type of the value, claimed of the expression at <paramref name="at"/>: the proofs remove it or refuse it.
     /// </summary>
     public void CheckFits(MirOperand value, IntegerType type, HirSpan at) =>
-        Builder.Emit(new MirCheckFits(value, Fits(type, types[Builder.IdOf(value)].Held, at.Id)));
+        Builder.Emit(new MirCheckFits(value, Fits(type, types[Builder.IdOf(value)].Held, at.Id, RaiseKind.IntegerOverflow)));
 
     /// <summary>
     /// The claim of the expression at <paramref name="claim"/> that a value of <paramref name="within"/> is one
-    /// <paramref name="type"/> holds: the values both hold.
+    /// <paramref name="type"/> holds: the values both hold. A value that does not raises <paramref name="raises"/>.
     /// </summary>
-    public static MirFits Fits(IntegerType type, IntegerFormat within, SourceId claim) =>
-        new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), NonZero: false, claim, Count: false, RaiseKind.IntegerOverflow,
-            Named(type));
+    public static MirFits Fits(IntegerType type, IntegerFormat within, SourceId claim, RaiseKind raises) =>
+        new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), NonZero: false, claim, Count: false, raises, Named(type));
 
     /// <summary>The claim that the count the source at <paramref name="claim"/> keeps, of <paramref name="type"/>, is one its type holds.</summary>
     public static MirFits Counts(IntegerType type, SourceId claim) =>

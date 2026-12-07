@@ -12,7 +12,8 @@ namespace CkLang.Compiler.Checker;
 /// works at, as the machine raises when it does not. Where the leaf raises whatever the type, on a zero divisor or a
 /// shift amount outside the width, the fold answers nothing: over known operands the checker refuses it, and otherwise
 /// the raise happens when the program runs. A float leaf is IEEE 754's operation and has no fold: the checker knows no
-/// float value, so every float leaf runs when the program runs, and rounds there as IEEE 754 says. The leaves of
+/// float value, so every float leaf runs when the program runs, and rounds there as IEEE 754 says; so does a leaf that
+/// rounds a float to an integer, whose answer is checked to fit its integer type when it runs. The leaves of
 /// every list, its slots, its first empty slot and its clear, are the table's too, apart, since each works on a list
 /// where it lies.
 /// </summary>
@@ -54,6 +55,11 @@ public static class FloorLeaves
     private const string FloatLessOrEqualName = "fle";
     private const string FloatGreaterName = "fgt";
     private const string FloatGreaterOrEqualName = "fge";
+    private const string FloatSquareRootName = "fsqrt";
+    private const string FloatTruncateName = "ftrunc";
+    private const string FloatFloorName = "ffloor";
+    private const string FloatCeilName = "fceil";
+    private const string FloatRoundName = "fround";
     private const string SlotsName = "slots";
     private const string FirstEmptyName = "first_empty";
     private const string ClearedName = "cleared";
@@ -108,6 +114,13 @@ public static class FloorLeaves
     public static readonly FloorLeaf FloatLessOrEqual = new(FloatLessOrEqualName, BinaryArity, null, FloorOperation.FloatLessOrEqual);
     public static readonly FloorLeaf FloatGreater = new(FloatGreaterName, BinaryArity, null, FloorOperation.FloatGreater);
     public static readonly FloorLeaf FloatGreaterOrEqual = new(FloatGreaterOrEqualName, BinaryArity, null, FloorOperation.FloatGreaterOrEqual);
+    public static readonly FloorLeaf FloatSquareRoot = new(FloatSquareRootName, UnaryArity, null, FloorOperation.FloatSquareRoot);
+
+    // A float rounded to the integer its name says, unfolded: the checker knows no float to round.
+    public static readonly FloorLeaf FloatTruncate = new(FloatTruncateName, UnaryArity, null, FloorOperation.FloatTruncate);
+    public static readonly FloorLeaf FloatFloor = new(FloatFloorName, UnaryArity, null, FloorOperation.FloatFloor);
+    public static readonly FloorLeaf FloatCeil = new(FloatCeilName, UnaryArity, null, FloorOperation.FloatCeil);
+    public static readonly FloorLeaf FloatRound = new(FloatRoundName, UnaryArity, null, FloorOperation.FloatRound);
 
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
@@ -115,6 +128,7 @@ public static class FloorLeaves
         SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
+        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound,
     ];
 
     /// <summary>

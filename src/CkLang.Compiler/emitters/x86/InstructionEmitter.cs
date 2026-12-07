@@ -341,6 +341,47 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     public void VisitFloatWiden(IrFloatWiden widen) => target.Writer.Op(Cvtss2sd, target.Float(widen.From), Registers.Float(widen.Into));
 
+    /// <summary>A rounding is `roundss` or `roundsd` with the immediate of its mode; the square root takes none.</summary>
+    public void VisitFloatUnary(IrFloatUnary unary)
+    {
+        var instructions = FloatInstructions.Of(unary.Format);
+        var register = Registers.Float(unary.Into);
+        if (FloatInstructions.Mode(unary.Operation) is { } mode)
+        {
+            target.Writer.Op(instructions.Round, AsmWriter.Immediate(mode), register, register);
+            return;
+        }
+
+        target.Writer.Op(instructions.SquareRoot, register, register);
+    }
+
+    public void VisitFloatCombine(IrFloatCombine combine) =>
+        target.Writer.Op(FloatInstructions.Of(combine.Format).Operations[combine.Operation], Registers.Float(combine.Right), Registers.Float(combine.Into));
+
+    /// <summary>
+    /// `ucomiss` or `ucomisd` sets the carry when the float lies below the constant or either is a NaN, unordered, so
+    /// one `jb` after the compare with the least catches both; past it, a `jae` after the compare with the bound
+    /// catches a float at or above it.
+    /// </summary>
+    public void VisitFloatCheckRange(IrFloatCheckRange check)
+    {
+        var raise = check.Answers is { } answers ? destination(answers) : X86Emitter.RaiseSymbol(check.Kind);
+        var compare = FloatInstructions.Of(check.Format).Compare;
+        var value = Registers.Float(check.Value);
+        target.Writer.Op(compare, target.Float(check.Least), value);
+        target.Writer.Op(Jb, raise);
+        target.Writer.Op(compare, target.Float(check.Below), value);
+        target.Writer.Op(Jae, raise);
+    }
+
+    /// <summary>The word goes into the register the target lives in, or %rax, and from there into the target.</summary>
+    public void VisitFloatToWord(IrFloatToWord convert)
+    {
+        var into = target.Into(convert.Target);
+        target.Writer.Op(FloatInstructions.Of(convert.Format).ToWord, Registers.Float(convert.From), into);
+        target.Settle(into, convert.Target);
+    }
+
     /// <summary>The address is computed in the register the target lives in, or in %rax.</summary>
     public void VisitAddress(IrAddress address)
     {

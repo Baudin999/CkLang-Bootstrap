@@ -9,8 +9,8 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     public Known VisitUse(MirUse use) => facts.Of(use.Operand);
 
     /// <summary>
-    /// A leaf answers inside what its operands allow. A sum, difference, product, negation or signed quotient that
-    /// carries no claim answers inside its format too: the layer that built it proved so, as the checker bounds a
+    /// A leaf answers inside what its operands allow. A sum, difference, product, negation, signed quotient or rounding
+    /// that carries no claim answers inside its format too: the layer that built it proved so, as the checker bounds a
     /// comprehension's count by its list's capacity. A comparison's false or true needs no reason. A sum's end is bound
     /// by the reasons that bound the same end of each operand, a difference's by those of the first operand's same end
     /// and the second's other, and a negation's by those of its operand's other end. Any other end is bound by every
@@ -30,7 +30,7 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
             return Known.Of(Interval.Of(leaf.At), []);
         }
 
-        var range = leaf.Fits is null && FloorOperations.Overflows(leaf.Operation) ? answers.Meet(Interval.Of(leaf.At)) : answers;
+        var range = leaf.Fits is null && FloorOperations.ChecksAnswer(leaf.Operation) ? answers.Meet(Interval.Of(leaf.At)) : answers;
         return (leaf.Operation, operands) switch
         {
             (FloorOperation.Add, [var left, var right]) => Reasoned(range, left.Plus(right)),

@@ -25,9 +25,11 @@ the next header. Text before the first header is ignored.
 - `# warnings` holds one line per warning, `<code>: <line>, <column>`. `ckc check`, which proves the program, must
   report exactly these warnings, in this order, and no other. Every test is held to it: a test without the section
   holds only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe: `E0795` an
-  answer that may overflow its integer type, `E0796` a divisor that may be 0, and `E0797` a shift amount that may pass
-  the width. Its line and column are where the source writes the claim: for `E0795` where the operation starts, at its
-  first operand; the divisor or the amount for the other two. A claim of a value its function computes from its
+  answer that may overflow its integer type, `E0790` a float that may round to no integer of its type, past it or a
+  NaN or an infinity, as `x.truncate()` rounds it, `E0796` a divisor that may be 0, and `E0797` a shift amount that
+  may pass the width. Its line and column are where the source writes the claim: for `E0795` where the operation
+  starts, at its first operand; for `E0790` where the rounding's leaf starts; the divisor or the amount for the other
+  two. A claim of a value its function computes from its
   parameters alone is what the function requires of its callers, unless the function is the entry, lies on a call
   cycle or no call reaches it: each call proves it with the values it passes, or, when those come from its own
   function's parameters, passes it on to that function's callers. The warning then lands at the call that does

@@ -249,6 +249,13 @@ public static class ErrorCodes
     /// <summary>tests/cktest/arithmetic_divisor_that_may_be_zero_warns.cktest: a divisor the proofs cannot show is not 0, which the program checks at run time.</summary>
     public const string MayDivideByZero = "E0796";
 
+    /// <summary>
+    /// tests/cktest/a_float_rounded_to_an_int_warns_and_raises_past_it.cktest: a float rounded to an integer, as
+    /// `x.truncate()` rounds it, that the proofs cannot show rounds to a value of the integer type, which the program
+    /// checks at run time: a NaN and an infinity round to none.
+    /// </summary>
+    public const string MayRoundPastType = "E0790";
+
     /// <summary>tests/cktest/arithmetic_shift_that_may_pass_its_width_warns.cktest: a shift's amount the proofs cannot show lies inside the width, which the program checks at run time.</summary>
     public const string MayShiftPastWidth = "E0797";
 

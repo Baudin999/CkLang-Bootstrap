@@ -44,4 +44,12 @@ public interface IIrInstructionVisitor
     void VisitFloatBits(IrFloatBits bits);
 
     void VisitFloatWiden(IrFloatWiden widen);
+
+    void VisitFloatUnary(IrFloatUnary unary);
+
+    void VisitFloatCombine(IrFloatCombine combine);
+
+    void VisitFloatCheckRange(IrFloatCheckRange check);
+
+    void VisitFloatToWord(IrFloatToWord convert);
 }

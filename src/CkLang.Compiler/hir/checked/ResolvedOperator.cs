@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
@@ -11,8 +12,22 @@ namespace CkLang.Compiler.Hir.Checked;
 /// </summary>
 public sealed record ResolvedOperator(FloorLeaf Leaf, CkType At, CkType Result, IReadOnlyList<HirExpression> Arguments)
 {
-    /// <summary>The integer type the leaf folds and lowers at: <see cref="At"/>, or the integer a Bool or a Char is; else null.</summary>
-    public IntegerType? Integer => At as IntegerType ?? (At as BoolType)?.Integer ?? (At as CharType)?.Integer;
+    /// <summary>
+    /// The integer type the leaf folds and lowers at: the integer a leaf that rounds a float answers, else
+    /// <see cref="At"/>, or the integer a Bool or a Char is; else null.
+    /// </summary>
+    public IntegerType? Integer
+    {
+        get
+        {
+            if (FloorOperations.Rounds(Leaf.Operation))
+            {
+                return Result as IntegerType;
+            }
+
+            return At as IntegerType ?? (At as BoolType)?.Integer ?? (At as CharType)?.Integer;
+        }
+    }
 
     /// <summary>
     /// The named arithmetic function whose e it stands in, as `T::wrap(e)`, which answers the failures of the claims it

@@ -107,7 +107,7 @@ public static class X86Names
     public const string Ret = "ret";
     public const string Hlt = "hlt";
 
-    // The SSE instructions over a binary32, each the one LIR names.
+    // The SSE instructions over a binary32, each the one LIR names; `roundss` is SSE4.1's.
     public const string Movss = "movss";
     public const string Addss = "addss";
     public const string Subss = "subss";
@@ -120,8 +120,13 @@ public static class X86Names
     public const string Xorps = "xorps";
     public const string Cvtsi2ssq = "cvtsi2ssq";
     public const string Movd = "movd";
+    public const string Sqrtss = "sqrtss";
+    public const string Roundss = "roundss";
+    public const string Ucomiss = "ucomiss";
+    public const string Cvttss2si = "cvttss2si";
 
-    // The SSE2 instructions over a binary64, each the one LIR names, and the one widening a binary32 into one.
+    // The SSE2 instructions over a binary64, each the one LIR names, and the one widening a binary32 into one; `roundsd`
+    // is SSE4.1's.
     public const string Movsd = "movsd";
     public const string Addsd = "addsd";
     public const string Subsd = "subsd";
@@ -133,6 +138,10 @@ public static class X86Names
     public const string Cmplesd = "cmplesd";
     public const string Xorpd = "xorpd";
     public const string Cvtsi2sdq = "cvtsi2sdq";
+    public const string Sqrtsd = "sqrtsd";
+    public const string Roundsd = "roundsd";
+    public const string Ucomisd = "ucomisd";
+    public const string Cvttsd2si = "cvttsd2si";
     public const string Cvtss2sd = "cvtss2sd";
 
     /// <summary>The prefix of a float register's name, as `%xmm8`.</summary>

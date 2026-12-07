@@ -295,7 +295,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// difference, product, signed quotient or negation carries the check that its answer fits its type, at every
     /// width. A quotient's or a remainder's divisor is checked not to be 0, and a shift's amount to lie inside the
     /// width, once the operands are held and before the leaf runs. A float leaf is IEEE 754's operation, which checks
-    /// nothing. An application that calls an impl method is that call.
+    /// nothing; a leaf that rounds a float to an integer checks that the integer is one its type holds. An application
+    /// that calls an impl method is that call.
     /// </summary>
     public Translated VisitApply(HirApply apply) => Leaf(apply) is { } leaf ? Applied(apply, leaf, null) : _calls.Translate(apply);
 
@@ -322,7 +323,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         return new Translated.Assigned(new MirLeaf(operation, at.Format, operands, null),
-            FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, site.Span, spelling) : null);
+            FloorOperations.ChecksAnswer(operation) ? new Translated.Fit(at, at, site.Span, spelling) : null);
     }
 
     /// <summary>

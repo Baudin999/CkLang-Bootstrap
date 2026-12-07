@@ -13,7 +13,8 @@ namespace CkLang.Compiler.Mir;
 /// that it is not 0 and nothing else: its bounds are those of the type it is held as, which it keeps already. The
 /// proofs remove a check whose claim they prove, and refuse the program at a narrowing's claim they leave, a value a
 /// coercion holds in a smaller integer type, so only arithmetic's claims run. A value outside one raises
-/// <see cref="Raises"/>: an answer past its type <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0
+/// <see cref="Raises"/>: an answer past its type <see cref="RaiseKind.IntegerOverflow"/>, a float that rounds to no
+/// integer of its type <see cref="RaiseKind.RoundedPastType"/>, a divisor of 0
 /// <see cref="RaiseKind.DivideByZero"/> and a shift's amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>,
 /// unless <see cref="Answers"/> names a block: then the check that fails goes on there, and the raise is not taken.
 /// <see cref="Type"/> is the integer type the claim is for, named by its leaf and never by an alias, so `Int` is `i64`:

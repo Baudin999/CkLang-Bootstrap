@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f64_rounds_to_an_int_by_its_name";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let half: f64 = 2.5;
+   let below: f64 = -2.5;
+   let most: f64 = -2.7;
+   let under: f64 = 0.49999999999999994;
+   let least: f64 = -9223372036854775808.0;
+   let halves: List<Int, 8> = [half.truncate(), half.floor(), half.ceil(), half.round(),
+      below.truncate(), below.floor(), below.ceil(), below.round()];
+   let others: List<Int, 6> = [most.truncate(), most.floor(), most.ceil(), most.round(), under.round(), least.round()];
+   0
+}
+
+# warnings
+E0790: 9, 32
+E0790: 9, 49
+E0790: 9, 63
+E0790: 9, 76
+E0790: 10, 7
+E0790: 10, 25
+E0790: 10, 40
+E0790: 10, 54
+E0790: 11, 32
+E0790: 11, 49
+E0790: 11, 63
+E0790: 11, 76
+E0790: 11, 90
+E0790: 11, 105
+
+# expected:
+// A float loses its fraction only through a function whose name says how: `truncate` rounds toward 0, `floor` down,
+// `ceil` up, and `round` to the nearest, a half away from 0. Each answers an Int. The proofs know no value of a float,
+// so none of them can show the float rounds to an Int rather than past it or to none, as a NaN and an infinity do: each
+// call is what `Rounding<f64>`'s method requires of its callers, main is the entry, and each warns where the call
+// starts. Every float here rounds to an Int, so nothing raises.
+check clean
+check f64_rounds_to_an_int_by_its_name/Main.ck:9:32: warning[E0790]: `Floor::ftrunc<f64>(a)` in `Prelude::Rounding<f64>::truncate` may round to no `i64` by the values `half.truncate()` passes, and the program crashes at run time if it does
+check --verbose A NaN, an infinity and a float whose integer lies outside -9223372036854775808 to 9223372036854775807 round to no `i64`, and the proofs know no value of a float.
+flow Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64
+returns: 0
+// Each list lies in main's frame in source order: a byte of occupancy bits, then its Ints from offset 8. 2.5 lies
+// halfway between 2 and 3: toward 0 and down is 2, up and to the nearest away from 0 is 3. -2.5 mirrors it: toward 0
+// and up is -2, down and to the nearest away from 0 is -3.
+frame fn main at return: halves List<Int, 8> @0 (72) = bits @0 11111111, i64 @8 2, i64 @16 2, i64 @24 3, i64 @32 3, i64 @40 -2, i64 @48 -3, i64 @56 -2, i64 @64 -3
+// -2.7 rounds toward 0 and up to -2, and down and to the nearest to -3. 0.49999999999999994 is the binary64 just below
+// a half, 0.5 - 2^-54, so it rounds to the nearest 0, though adding 0.5 to it rounds to 1. -2^63 is a binary64 and
+// the least Int, so it rounds to itself.
+frame fn main at return: others List<Int, 6> @72 (56) = bits @0 111111, i64 @8 -2, i64 @16 -3, i64 @24 -2, i64 @32 -3, i64 @40 0, i64 @48 -9223372036854775808

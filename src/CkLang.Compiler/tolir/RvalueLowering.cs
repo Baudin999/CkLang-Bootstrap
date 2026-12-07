@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
@@ -24,8 +25,21 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
         return Emitted(new IrStore(Slot, lowering.Word(use.Operand)));
     }
 
-    public bool VisitLeaf(MirLeaf leaf) =>
-        Emitted(new IrLeaf(leaf.Operation, leaf.At, Slot, [.. leaf.Arguments.Select(lowering.Word)], Fitting.Flag(leaf)) { Answers = Fitting.Answers(leaf.Fits), Wraps = leaf.Wraps });
+    /// <summary>
+    /// A leaf over words is its one instruction; a leaf that rounds a float to an integer takes the SSE instructions
+    /// <paramref name="floats"/> selects.
+    /// </summary>
+    public bool VisitLeaf(MirLeaf leaf)
+    {
+        if (FloorOperations.Rounds(leaf.Operation))
+        {
+            floats.Round(Slot, leaf);
+            return true;
+        }
+
+        var arguments = leaf.Arguments.Select(lowering.Word).ToList();
+        return Emitted(new IrLeaf(leaf.Operation, leaf.At, Slot, arguments, Fitting.Flag(leaf)) { Answers = Fitting.Answers(leaf.Fits), Wraps = leaf.Wraps });
+    }
 
     public bool VisitFloat(MirFloat number)
     {

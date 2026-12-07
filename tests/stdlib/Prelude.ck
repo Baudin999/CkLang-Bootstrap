@@ -110,6 +110,46 @@ impl Neg<f32> { fn neg(a: f32) -> f32 = Floor::fneg<f32>(a) }
 impl Neg<f64> { fn neg(a: f64) -> f64 = Floor::fneg<f64>(a) }
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  Square root — `x.sqrt()` over f32 and f64, IEEE 754's correctly rounded
+//  squareRoot `fsqrt`: the square root of a float below -0 is a NaN, never a raise.
+// ═══════════════════════════════════════════════════════════════════════════
+
+trait SquareRoot<T> {
+   fn sqrt(a: T) -> T
+}
+
+impl SquareRoot<f32> { fn sqrt(a: f32) -> f32 = Floor::fsqrt<f32>(a) }
+impl SquareRoot<f64> { fn sqrt(a: f64) -> f64 = Floor::fsqrt<f64>(a) }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Rounding — a float to an `Int`, which loses its fraction, so each is a named
+//  function whose name says how, never `::<Int>`: `truncate` toward 0, `floor`
+//  down, `ceil` up, and `round` to the nearest, a half away from 0, so 2.5
+//  rounds to 3 and -2.5 to -3. A float whose integer is past the `Int`, a NaN
+//  and an infinity round to none, and raise `RoundedPastType`.
+// ═══════════════════════════════════════════════════════════════════════════
+
+trait Rounding<T> {
+   fn truncate(a: T) -> Int
+   fn floor(a: T)    -> Int
+   fn ceil(a: T)     -> Int
+   fn round(a: T)    -> Int
+}
+
+impl Rounding<f32> {
+   fn truncate(a: f32) -> Int = Floor::ftrunc<f32>(a)
+   fn floor(a: f32)    -> Int = Floor::ffloor<f32>(a)
+   fn ceil(a: f32)     -> Int = Floor::fceil<f32>(a)
+   fn round(a: f32)    -> Int = Floor::fround<f32>(a)
+}
+impl Rounding<f64> {
+   fn truncate(a: f64) -> Int = Floor::ftrunc<f64>(a)
+   fn floor(a: f64)    -> Int = Floor::ffloor<f64>(a)
+   fn ceil(a: f64)     -> Int = Floor::fceil<f64>(a)
+   fn round(a: f64)    -> Int = Floor::fround<f64>(a)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  Equality — `==` / `!=`. `Equals<T>` is HOMOGENEOUS (the strict-in
 //  boundary), so the key fills ONE slot. eq/ne are sign-blind (`ieq`/`ine`);
 //  every int-repr type (incl. Char, Bool, bit) uses them; floats use `feq`/`fne`.

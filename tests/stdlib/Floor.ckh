@@ -64,7 +64,8 @@ fn uge<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool
 // ── Float arithmetic & comparison — IEEE 754's operations over binary32, f32,
 // and binary64, f64: each answer rounded to the nearest value of its type, a
 // NaN or an infinity where IEEE 754 answers one, never a raise. A comparison
-// of a NaN holds for `fne` alone. ──
+// of a NaN holds for `fne` alone. `fsqrt` is IEEE 754's squareRoot, correctly
+// rounded, and a NaN for a float below -0. ──
 fn fadd<F>(a: F, b: F) where F is f32 or f64 -> F
 fn fsub<F>(a: F, b: F) where F is f32 or f64 -> F
 fn fmul<F>(a: F, b: F) where F is f32 or f64 -> F
@@ -76,6 +77,18 @@ fn flt<F>(a: F, b: F) where F is f32 or f64 -> Bool
 fn fle<F>(a: F, b: F) where F is f32 or f64 -> Bool
 fn fgt<F>(a: F, b: F) where F is f32 or f64 -> Bool
 fn fge<F>(a: F, b: F) where F is f32 or f64 -> Bool
+fn fsqrt<F>(a: F) where F is f32 or f64 -> F
+
+// ── Float to integer — the integer a float rounds to, each leaf named by how it
+// drops the fraction: `ftrunc` toward 0, `ffloor` down, `fceil` up, and `fround`
+// to the nearest, a half away from 0, IEEE 754's roundToIntegralTiesToAway. An
+// integer past the i64, and a NaN or an infinity, which round to no integer,
+// raise `RoundedPastType`: the lowering tests the integral float before it
+// converts. ──
+fn ftrunc<F>(a: F) where F is f32 or f64 -> i64
+fn ffloor<F>(a: F) where F is f32 or f64 -> i64
+fn fceil<F>(a: F) where F is f32 or f64 -> i64
+fn fround<F>(a: F) where F is f32 or f64 -> i64
 
 // ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split. A shift
 // moves the bit pattern of `T`; its amount `N` is any integer type, and an

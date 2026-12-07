@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f32_rounds_to_an_int_by_its_name";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let half: f32 = 2.5;
+   let below: f32 = -2.5;
+   let most: f32 = 9223371487098961920.0;
+   let rounded: List<Int, 5> = [half.truncate(), half.round(), below.floor(), below.round(), most.ceil()];
+   0
+}
+
+# warnings
+E0790: 7, 33
+E0790: 7, 50
+E0790: 7, 64
+E0790: 7, 79
+E0790: 7, 94
+
+# expected:
+// An f32 rounds to an Int by the same names as an f64, each through `Rounding<f32>`; none can be shown to round to an
+// Int, so each warns at its call, and none raises.
+check clean
+check f32_rounds_to_an_int_by_its_name/Main.ck:7:33: warning[E0790]: `Floor::ftrunc<f32>(a)` in `Prelude::Rounding<f32>::truncate` may round to no `i64` by the values `half.truncate()` passes, and the program crashes at run time if it does
+returns: 0
+// rounded lies at main's frame's base: a byte of occupancy bits, then its Ints from offset 8. 2.5 rounds toward 0 to 2
+// and to the nearest, away from 0, to 3; -2.5 rounds down and to the nearest to -3. The largest binary32 below 2^63 is
+// 2^63 - 2^39, an integer, which every rounding keeps and the Int holds.
+frame fn main at return: rounded List<Int, 5> @0 (48) = bits @0 11111, i64 @8 2, i64 @16 3, i64 @24 -3, i64 @32 -3, i64 @40 9223371487098961920

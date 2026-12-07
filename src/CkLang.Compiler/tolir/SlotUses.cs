@@ -123,6 +123,20 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 
     public void VisitFloatWiden(IrFloatWiden widen) => Operand(widen.From);
 
+    public void VisitFloatUnary(IrFloatUnary unary)
+    {
+    }
+
+    public void VisitFloatCombine(IrFloatCombine combine)
+    {
+    }
+
+    public void VisitFloatCheckRange(IrFloatCheckRange check)
+    {
+    }
+
+    public void VisitFloatToWord(IrFloatToWord convert) => Scalar(convert.Target);
+
     public void VisitCall(IrCall call)
     {
         if ((call.Target ?? call.FloatTarget) is { } result)

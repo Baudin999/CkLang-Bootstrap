@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_float_rounded_to_an_int_warns_and_raises_past_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// x arrives as any f64, so `x.truncate()` is what `whole` requires of its callers, which it passes on to them.
+fn whole(x: f64) -> Int = x.truncate()
+
+fn main() -> Int {
+   let fits: Int = whole(9223372036854774784.0);
+   let past: Int = whole(9223372036854775808.0);
+   0
+}
+
+# warnings
+E0790: 7, 20
+E0790: 8, 20
+
+# expected:
+// `whole` takes x from its callers, so the claim that x rounds to an Int is passed on to main, the entry, which proves
+// it at neither call: a float is no integer, and the proofs know no value of one. Each call warns where it starts,
+// naming the claim in `Rounding<f64>::truncate`.
+check clean
+check a_float_rounded_to_an_int_warns_and_raises_past_it/Main.ck:8:20: warning[E0790]: `Floor::ftrunc<f64>(a)` in `Prelude::Rounding<f64>::truncate` may round to no `i64` by the values `whole(9223372036854775808.0)` passes, and the program crashes at run time if it does
+flow Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64
+flow whole requires Floor::ftrunc<f64>(a) fits i64 in Prelude::Rounding<f64>::truncate
+flow whole 4:27 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  passed on to the callers of whole
+flow main 8:20 whole(9223372036854775808.0) for whole requires Floor::ftrunc<f64>(a) fits i64 in Prelude::Rounding<f64>::truncate  checked at run time
+// The binary64 below 2^63 is 2^63 - 1024, the greatest Int a binary64 holds, so the first call rounds to an Int. 2^63
+// is a binary64 one past the greatest Int, 2^63 - 1: it rounds to no Int, so the check raises before main returns.
+crashes: 101

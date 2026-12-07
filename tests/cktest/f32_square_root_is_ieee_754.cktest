@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f32_square_root_is_ieee_754";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Roots { two: f32, nine: f32, negative: f32, tiny: f32 }
+
+fn root(x: f32) -> f32 = x.sqrt()
+
+fn main() -> Int {
+   let r: Roots = Roots { two: root(2.0), nine: root(9.0), negative: root(-4.0), tiny: root(0.0001) };
+   if r.nine == 3.0 { 42 } else { 1 }
+}
+
+# expected:
+// `x.sqrt()` over an f32 is IEEE 754's squareRoot at binary32: the exact square root rounded to the nearest binary32,
+// computed where it runs. The square root of 9 is 3 exactly, so main answers 42.
+check clean
+returns: 42
+// r, four f32 at 4 bytes each, at main's frame's base. The square root of 2 is 1.41421356..., and the binary32 nearest
+// it is 1.4142135. The root of -4 is the binary32 QNaN floating-point indefinite of x86's `sqrtss`, the sign set and
+// the top fraction bit alone. 0.0001 takes the binary32 nearest it, 0.0000999999974737875..., whose square root
+// 0.00999999987368... rounds to the binary32 nearest 0.01.
+frame fn main at return: r Roots @0 (16) = f32 @0 1.4142135, f32 @4 3.0, f32 @8 nan(0xffc00000), f32 @12 0.01

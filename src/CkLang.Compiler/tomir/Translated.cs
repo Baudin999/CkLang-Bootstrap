@@ -117,7 +117,7 @@ public abstract record Translated
         {
             if (Value is MirLeaf leaf && Fits is { } fit)
             {
-                frame.Answers.Assign(target, leaf, Frame.Fits(fit.Type, leaf.At, fit.At.Id), fit.Spelling);
+                frame.Answers.Assign(target, leaf, Frame.Fits(fit.Type, leaf.At, fit.At.Id, FloorOperations.Fails(leaf.Operation)), fit.Spelling);
                 return;
             }
 

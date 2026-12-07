@@ -104,12 +104,12 @@ public static class ProofText
     }
 
     /// <summary>
-    /// What a requirement claims of the value of <paramref name="check"/>: an answer or a narrowed value fits its type,
-    /// as `a + b fits i32`; any other claim as its line words it.
+    /// What a requirement claims of the value of <paramref name="check"/>: an answer, a narrowed value or the integer a
+    /// float rounds to fits its type, as `a + b fits i32`; any other claim as its line words it.
     /// </summary>
     private static string Required(MirStatement check, TypeTable types, ErrorSink sink)
     {
-        if (MirExits.Claim(check) is { Raises: RaiseKind.IntegerOverflow } fits)
+        if (MirExits.Claim(check) is { Raises: RaiseKind.IntegerOverflow or RaiseKind.RoundedPastType } fits)
         {
             return $"{Text(fits.Claim, sink)} fits {fits.Type.Name}";
         }

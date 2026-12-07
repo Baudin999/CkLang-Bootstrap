@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f64_square_root_is_ieee_754";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Roots { two: f64, sixteen: f64, zero: f64, negative_zero: f64, negative: f64, infinity: f64 }
+
+fn root(x: f64) -> f64 = x.sqrt()
+
+fn divide(a: f64, b: f64) -> f64 = a / b
+
+fn main() -> Int {
+   let r: Roots = Roots {
+      two: root(2.0),
+      sixteen: root(16.0),
+      zero: root(0.0),
+      negative_zero: root(-0.0),
+      negative: root(-1.0),
+      infinity: root(divide(1.0, 0.0))
+   };
+   if r.negative == r.negative { 1 } else { if r.sixteen == 4.0 { 42 } else { 2 } }
+}
+
+# expected:
+// `x.sqrt()` is IEEE 754's squareRoot: the exact square root rounded to the nearest binary64, which nothing raises.
+// root's parameter is a value its caller passes, unknown where root is checked, so the machine computes every one. The
+// square root of 16 is 4 exactly. The square root of a float below -0 is a NaN, which equals no value, itself
+// included, so `r.negative == r.negative` fails and main answers 42.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary: r, six f64 at 8 bytes each, at main's frame's base, its
+// only named slot in memory. Each part is compared bit for bit. The square root of 2 is 1.41421356237309504880..., and
+// the binary64 nearest it is 1.4142135623730951. IEEE 754 keeps the sign of a 0, so the root of -0 is -0. The root of
+// -1 is a NaN whose sign and payload IEEE 754 leaves to the machine: x86's `sqrtsd` answers the QNaN floating-point
+// indefinite, the sign set and the top fraction bit alone. The root of the infinity is the infinity.
+frame fn main at return: r Roots @0 (48) = f64 @0 1.4142135623730951, f64 @8 4.0, f64 @16 0.0, f64 @24 -0.0, f64 @32 nan(0xfff8000000000000), f64 @40 inf

@@ -18,6 +18,12 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// <summary>Every value a word holds as a value of some integer type: from i64's least to u64's greatest.</summary>
     public static Interval Any { get; } = new(IntegerFormat.Word(signed: true).Min, IntegerFormat.Word(signed: false).Max);
 
+    /// <summary>
+    /// Every integer Int128 holds, which lie past every bound a check claims: what is known of an answer of which
+    /// nothing is known, as the integer a float rounds to.
+    /// </summary>
+    public static Interval Unbounded { get; } = new(Int128.MinValue, Int128.MaxValue);
+
     /// <summary>Every value of <paramref name="format"/>.</summary>
     public static Interval Of(IntegerFormat format) => new(format.Min, format.Max);
 
@@ -81,10 +87,17 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// comparison answers a Bool, false or true. A signed quotient lies among its operands' quotients. Any other
     /// operation never leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there,
     /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
-    /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached.
+    /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached. A
+    /// rounding's operand is a float, of which the proofs know no value, so the integer it rounds to may be any, past
+    /// every format, or none at all for a NaN or an infinity: <see cref="Unbounded"/>.
     /// </summary>
     public static Interval Leaf(FloorOperation operation, IntegerFormat at, IReadOnlyList<Interval> operands)
     {
+        if (FloorOperations.Rounds(operation))
+        {
+            return Unbounded;
+        }
+
         var shifts = FloorOperations.Shifts(operation);
         if (!operands.All(operand => operand.Inside(Any)) || !operands.Take(shifts ? 1 : operands.Count).All(operand => operand.Inside(Of(at))))
         {

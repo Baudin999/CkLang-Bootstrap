@@ -5,15 +5,16 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// Warns at every claim of arithmetic the proofs leave to run time: an answer that may overflow its integer type, a
-/// divisor that may be 0, and a shift's amount that may pass the width. A value a coercion narrows is no arithmetic:
-/// <see cref="Narrowings"/> refuses one the proofs leave. Each such claim reports one warning at the source it is of,
-/// and the check it makes still crashes the program at run time when it fails. A claim its function requires of its
-/// callers is reported instead at each call that neither proves it nor passes it on, naming the claim and its
-/// function. A claim a named arithmetic function answers, as `T::checked(e)` answers each of e's, reports nothing,
-/// since its failure is a value the program handles. A claim the proofs proved reports nothing, and so does a claim in
-/// a branch the checker knows is dead, since such a branch lowers to nothing, and a claim the facts show no path
-/// reaches, since it never runs. The help names only what applies: a wider type where one exists, and always the test
-/// before. The warning is a migration state: once trapping arithmetic errors is built, it becomes an error.
+/// float that may round to no integer of its type, a divisor that may be 0, and a shift's amount that may pass the
+/// width. A value a coercion narrows is no arithmetic: <see cref="Narrowings"/> refuses one the proofs leave. Each such
+/// claim reports one warning at the source it is of, and the check it makes still crashes the program at run time when
+/// it fails. A claim its function requires of its callers is reported instead at each call that neither proves it nor
+/// passes it on, naming the claim and its function. A claim a named arithmetic function answers, as `T::checked(e)`
+/// answers each of e's, reports nothing, since its failure is a value the program handles. A claim the proofs proved
+/// reports nothing, and so does a claim in a branch the checker knows is dead, since such a branch lowers to nothing,
+/// and a claim the facts show no path reaches, since it never runs. The help names only what applies: a wider type
+/// where one exists, and always the test before. The warning is a migration state: once trapping arithmetic errors is
+/// built, it becomes an error.
 /// </summary>
 public static class Warnings
 {
@@ -75,6 +76,11 @@ public static class Warnings
                         ? $"Widen the operands to `{wider}` first, as `a::<{wider}>` does, so every answer fits, or test them before it, so that every answer they leave fits `{type}`."
                         : $"Test the operands before it, so that every answer they leave fits `{type}`.",
                     ErrorCodes.MayOverflow);
+                break;
+            case RaiseKind.RoundedPastType:
+                sink.Warn(at, $"`{text}`{placing.In} may round to no `{type}`{placing.By}, and {Crashes} it does",
+                    $"A NaN, an infinity and a float whose integer lies outside {fits.Min} to {fits.Max} round to no `{type}`, and the proofs know no value of a float.",
+                    ErrorCodes.MayRoundPastType);
                 break;
             case RaiseKind.DivideByZero:
                 sink.Warn(at, $"the divisor `{text}`{placing.In} of `{type}` may be 0{placing.By}, and {Crashes} it is",

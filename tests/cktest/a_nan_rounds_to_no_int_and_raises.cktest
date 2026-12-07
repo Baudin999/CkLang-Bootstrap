@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_nan_rounds_to_no_int_and_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let nan: f64 = 0.0 / 0.0;
+   nan.round()
+}
+
+# warnings
+E0790: 5, 4
+
+# expected:
+// 0 / 0 is a NaN, which IEEE 754 answers and nothing raises. A NaN is no number, so it rounds to no Int: the check of
+// `round` raises, and main never returns.
+check clean
+crashes: 101
