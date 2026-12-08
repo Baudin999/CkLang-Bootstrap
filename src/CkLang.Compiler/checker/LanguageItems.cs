@@ -5,18 +5,19 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The stdlib's `Int`, `Bool`, `Char`, `Unit` and `Decimal`, the types the language needs that no source names: found once, and
+/// The stdlib's `Int`, `Bool`, `Char`, `byte`, `Unit` and `Decimal`, the types the language needs that no source names: found once, and
 /// handed to the checker and every later layer through the checked program. The resolver already refused a stdlib that
 /// declares none of them as an alias or a leaf.
 /// </summary>
 public sealed class LanguageItems
 {
-    private LanguageItems(IntegerType @int, CkType @bool, CkType @char, UnitType unit, StdlibDecimal @decimal)
+    private LanguageItems(IntegerType @int, CkType @bool, CkType @char, CkType @byte, UnitType unit, StdlibDecimal @decimal)
     {
         Decimal = @decimal;
         Int = @int;
         Bool = @bool;
         Char = @char;
+        Byte = @byte;
         Unit = unit;
     }
 
@@ -28,6 +29,9 @@ public sealed class LanguageItems
 
     /// <summary>The type a char literal takes.</summary>
     public CkType Char { get; }
+
+    /// <summary>The element of a string, and of a string literal.</summary>
+    public CkType Byte { get; }
 
     /// <summary>The type of the one value a block that ends without a value answers.</summary>
     public UnitType Unit { get; }
@@ -55,6 +59,6 @@ public sealed class LanguageItems
 
         var truth = resolver.Required(LanguageNames.Bool);
         var character = resolver.Required(LanguageNames.Char);
-        return new LanguageItems(integer, truth, character, unit, StdlibDecimal.Of(resolver.Stdlib));
+        return new LanguageItems(integer, truth, character, resolver.Required(ListType.TextElement), unit, StdlibDecimal.Of(resolver.Stdlib));
     }
 }

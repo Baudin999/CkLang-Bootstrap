@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_string_literal_under_concat_is_its_own_length";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A string literal that fills a slot takes the slot's bound. Under `++` nothing gives it one, so it is as long as it is
+// written: " hello" is a String<6>, "cde" a String<3>, and two literals make a String<5>. No size rounds up.
+fn greet<n: Size>(name: String<n>) -> String<n + 6> = name ++ " hello"
+
+fn main() -> Int {
+   let s: String<2> = "ab";
+   let t: String<5> = s ++ "cde";
+   let u: String<5> = "ab" ++ "cde";
+   let name: String<3> = "ann";
+   let g: String<9> = greet(name);
+   (t.len() * 100) + (u.len() * 10) + g.len()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 559
+// s @0 (3), t @3 (6), u @9 (6), name @15 (4), g @19 (11): a String<9> is 2 bytes of bits and 9 of bytes.
+frame fn main at return: s String<2> @0 (3) = bits @0 11, bytes @1 "ab"
+frame fn main at return: t String<5> @3 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: u String<5> @9 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: name String<3> @15 (4) = bits @0 111, bytes @1 "ann"
+frame fn main at return: g String<9> @19 (11) = bits @0 111111111, bytes @2 "ann hello"

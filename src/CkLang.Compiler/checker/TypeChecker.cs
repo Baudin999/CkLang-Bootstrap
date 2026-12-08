@@ -314,15 +314,52 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return _state.Typed(literal, type);
     }
 
-    public CkType VisitString(HirString literal) =>
-        throw Refuse.At(_sink, literal.Span, "a string literal takes its bound from where it is written",
-            "Write it where a String<N> is expected, as in `let s: String<8> = \"hi\";`.");
+    /// <summary>
+    /// A string literal no place gives a bound is a string of its own length: its bytes, which the checker decodes, are
+    /// the slots of a `String&lt;n&gt;`, as `"ab" ++ "cde"` is a `String&lt;5&gt;`. Where a place gives it a bound it takes that
+    /// one, as <see cref="FitsList"/> says.
+    /// </summary>
+    public CkType VisitString(HirString literal)
+    {
+        var bytes = Write(literal.Bytes, StringLiterals.Bytes(literal.Literal))!;
+        return _state.Typed(literal, new ListType(_program.Items.Byte, new ValueArgument(bytes.Length)));
+    }
 
     /// <summary>A char literal is a Char, whatever the place expects.</summary>
     public CkType VisitChar(HirChar literal) => _state.Typed(literal, _program.Items.Char);
 
-    public CkType VisitList(HirList list) =>
-        throw Refuse.At(_sink, list.Span, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
+    /// <summary>
+    /// A list literal no place gives a bound is a list of its own length, of the type of its first element. Where a
+    /// place gives it a bound it takes that one, as <see cref="FitsList"/> says.
+    /// </summary>
+    public CkType VisitList(HirList list) => OwnLength(list, null);
+
+    /// <summary>
+    /// <paramref name="list"/> as long as it is written, of <paramref name="element"/>, or of the type of its first
+    /// element when none is given. A list with neither has no element type to take.
+    /// </summary>
+    private CkType OwnLength(HirList list, CkType? element)
+    {
+        if (element is null && list.Elements.Count == 0)
+        {
+            throw Refuse.At(_sink, list.Span, "an empty list literal has no element type", "Bind it with a type, as in `let xs: List<Int, 4> = [];`.",
+                ErrorCodes.CannotInfer);
+        }
+
+        var rest = list.Elements;
+        if (element is null)
+        {
+            element = Refuse.Usable(rest[0].Accept(this));
+            rest = [.. rest.Skip(1)];
+        }
+
+        foreach (var each in rest)
+        {
+            Expect(each, element);
+        }
+
+        return _state.Typed(list, new ListType(element, new ValueArgument(list.Elements.Count)));
+    }
 
     public CkType VisitCollect(HirCollect collect) =>
         throw Refuse.At(_sink, collect.Span, "a comprehension needs a declared list type",
@@ -394,8 +431,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// the Int 3.
     /// An integer literal is an integer, so one beside a float is refused. A string or list literal beside a list takes
     /// that list's type when the operator is over one type, `==` and `!=` and the orders, and is refused when it holds
-    /// more than that list's capacity. Under `++` each operand keeps its own bound, so such a literal is typed by itself,
-    /// which refuses it: a string literal takes its bound from where it is written, and a list literal needs a declared list type.
+    /// more than that list's capacity. Under `++` each operand keeps its own bound, so a string literal is as long as it
+    /// is written, and a list literal too, of the element type of the list beside it.
     /// </summary>
     private List<CkType> Operands(HirApply application, CkType? placed = null)
     {
@@ -404,7 +441,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var typed = new List<CkType?>();
         foreach (var operand in operands)
         {
-            if (ExpectedLiterals.TakesSibling(operand, overOneType))
+            if (ExpectedLiterals.TakesSibling(operand, overOneType) || operand is HirList)
             {
                 typed.Add(null);
             }
@@ -426,7 +463,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             var type = typed[at];
             if (type is null)
             {
-                type = FittedToOther(operands[at], other);
+                type = FittedToOther(operands[at], other, overOneType);
             }
 
             all.Add(type);
@@ -456,9 +493,17 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return placed;
     }
 
-    /// <summary>An operand no one typed yet: the type <paramref name="other"/> gives it when it fits, else its own.</summary>
-    private CkType FittedToOther(HirExpression operand, CkType? other)
+    /// <summary>
+    /// An operand no one typed yet: the type <paramref name="other"/> gives it when it fits, else its own. A list literal
+    /// under an operator over two types, `++`, keeps its own bound, and takes only the element type of the list beside it.
+    /// </summary>
+    private CkType FittedToOther(HirExpression operand, CkType? other, bool overOneType)
     {
+        if (operand is HirList list && !overOneType)
+        {
+            return OwnLength(list, (other as ListType)?.Element);
+        }
+
         if (other is not null && Fitted(operand, other) is { } fitted)
         {
             return fitted;

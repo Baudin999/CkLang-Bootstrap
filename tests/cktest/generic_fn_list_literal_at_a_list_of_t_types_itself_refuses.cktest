@@ -16,9 +16,9 @@ fn main() -> Int {
 }
 
 # refusals
-error: 7, 19
+E0702: 7, 27
 
 # expected:
-// A literal at `List<T, 2>` does not wait for small to pin T: it is typed by
-// itself, as before, and a list literal needs a declared list type.
-check Main.ck:7:19: error: a list literal needs a declared list type
+// A literal at `List<T, 2>` does not wait for small to pin T: it is typed by itself, a List<Int, 2>, which pins T to
+// Int, and small is a u8.
+check Main.ck:7:27: error[E0702]: this is u8, but i64 is expected here

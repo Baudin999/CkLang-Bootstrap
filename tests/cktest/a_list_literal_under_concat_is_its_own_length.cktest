@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_literal_under_concat_is_its_own_length";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A list literal under `++` is as long as it is written, and takes the element type of the list beside it, as a string
+// literal takes `byte`. Two literals make a list of the first one's element type.
+fn main() -> Int {
+   let xs: List<u8, 3> = [1, 2, 3];
+   let ys: List<u8, 5> = xs ++ [4, 5];
+   let zs: List<Int, 3> = [6] ++ [7, 8];
+   (ys.len() * 10) + zs.len()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 53
+// xs @0 (4), ys @4 (6): one byte of bits, then 5 u8. zs is aligned to 8 after it, @16: 8 bytes of bits, 3 i64.
+frame fn main at return: ys List<u8, 5> @4 (6) = bits @0 11111, u8 @1 1, u8 @2 2, u8 @3 3, u8 @4 4, u8 @5 5
+frame fn main at return: zs List<Int, 3> @16 (32) = bits @0 111, i64 @8 6, i64 @16 7, i64 @24 8
