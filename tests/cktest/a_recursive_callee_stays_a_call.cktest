@@ -1,0 +1,32 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_recursive_callee_stays_a_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { low: Int, high: Int }
+
+fn rec<8> depth(n: u8) -> Int {
+  let pair: Pair = Pair { low: n::<Int>, high: 4 };
+  if n == 0 { pair.high } else { depth(n - 1) }
+}
+
+fn main() -> Int = depth(3)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// main calls depth from one place, but depth recurses, so the call stays a call and depth keeps a frame of its own: a
+// copy of a recursion's body would call it again. Its `pair` is the only local depth holds in memory, at the base of its
+// frame, 16 bytes. Its self-call is in tail position, so it runs in place, in the same frame: n goes 3, 2, 1, 0, four
+// levels within its 8, and the frame returns with pair at 0 and 4. In the else branch n is not 0, so `n - 1` fits u8.
+check clean
+memory depth_pair Pair @0 (16)
+frame fn depth at return: pair Pair @0 (16) = i64 @0 0, i64 @8 4
+returns: 4

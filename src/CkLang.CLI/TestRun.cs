@@ -392,7 +392,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return null;
         }
 
-        return CkTest.Started(loaded, _sink);
+        return test.Started(loaded, _sink);
     }
 
     /// <summary>

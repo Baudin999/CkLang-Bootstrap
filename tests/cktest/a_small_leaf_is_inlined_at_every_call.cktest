@@ -1,0 +1,34 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_small_leaf_is_inlined_at_every_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn scaled(x: Int) -> Int = x * 3
+
+fn main() -> Int = scaled(4) + scaled(10)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// scaled is called from two places, makes no call and holds a few statements: a small leaf, so after the proofs each
+// call runs a copy of its body in main, and scaled leaves the program. Each call proves scaled's `x * 3` fits with the
+// x it passes, so nothing warns. 4 * 3 is 12 and 10 * 3 is 30, so main answers 42.
+//
+// main names three words of its own: the answer of each call and their sum. Each copy adds two, its x, labelled under
+// main as `main_x`, and `x * 3`, as scaled names x and `x * 3` of its own. Each of the seven is written once and read
+// once, so the registers go to the six named first: main's three, then the first copy's x and product and the second
+// copy's x. The second copy's product lies in main's frame, 8 bytes. On the stack a function takes its frame, the
+// 8-byte return address its call pushes and 8 bytes for each register it saves: `runs`, the test, 0 + 8 + 8 for the Int
+// main answers, main 8 + 8 + 6 * 8. No frame of scaled is on the chain: 8 + 16 + 64 + 23 is 111, with the entry's 8
+// and a raise's 23.
+check clean
+memory fn main   size 8  align 8   main_x Int in register, main_x Int in register, temporaries @0 (8)
+memory stack     111 B   entry 8, fn runs 16, fn main 64, crt 23
+returns: 42

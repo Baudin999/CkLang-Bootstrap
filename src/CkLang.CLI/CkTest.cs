@@ -8,7 +8,8 @@ namespace CkLang.CLI;
 /// A compiler test read into memory, in the format tests/cktest/README.md defines: each `# page: /path` section is a
 /// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# refusals`, `# warnings` and
 /// `# expected:` sections hold one line each. A section runs to the next header, and a page loses its trailing
-/// blank lines. This is the one reader of the format.
+/// blank lines. A `# optimised` line asks for the optimisation passes, which a compiler test runs without otherwise.
+/// This is the one reader of the format.
 /// </summary>
 public sealed class CkTest
 {
@@ -17,18 +18,20 @@ public sealed class CkTest
     private const string RefusalsHeader = "# refusals";
     private const string WarningsHeader = "# warnings";
     private const string ExpectedHeader = "# expected:";
+    private const string OptimisedHeader = "# optimised";
     private const string StdlibFolder = "stdlib/";
     private const char Separator = '/';
     private const char NewLine = '\n';
 
     private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> refusals, IReadOnlyList<string> warnings,
-        IReadOnlyList<string> expected)
+        IReadOnlyList<string> expected, bool optimised)
     {
         Name = name;
         Pages = pages;
         Refusals = refusals;
         Warnings = warnings;
         Expected = expected;
+        Optimised = optimised;
     }
 
     /// <summary>The test's name: its path under the tests directory, without the extension.</summary>
@@ -45,6 +48,12 @@ public sealed class CkTest
 
     /// <summary>The lines of the `# expected:` sections.</summary>
     public IReadOnlyList<string> Expected { get; }
+
+    /// <summary>
+    /// Whether the test holds a `# optimised` line, which compiles it with the optimisation passes: only a test whose
+    /// subject is an optimisation asks for them.
+    /// </summary>
+    public bool Optimised { get; }
 
     /// <summary>The project: every page directly under `/`, by the test's name, each read into <paramref name="map"/>.</summary>
     public SourceTree Project(SourceMap map) => SourceTree.Memory(Name, Pages.Where(page => !page.Key.Contains(Separator)).ToDictionary(), map);
@@ -65,12 +74,14 @@ public sealed class CkTest
     }
 
     /// <summary>
-    /// The run a compiler test speaks of: the run of its one `test fn`, which calls main, when it holds one, and else
-    /// the run of main, for a test that only checks. A test holds at most one `test fn`, the one run its lines speak
-    /// of; more is refused into <paramref name="sink"/>, and answers null.
+    /// The run a compiler test speaks of, compiled with the optimisation passes only when the test asks for them: the
+    /// run of its one `test fn`, which calls main, when it holds one, and else the run of main, for a test that only
+    /// checks. A test holds at most one `test fn`, the one run its lines speak of; more is refused into
+    /// <paramref name="sink"/>, and answers null.
     /// </summary>
-    public static Rooted? Started(CheckedProject project, ErrorSink sink)
+    public Rooted? Started(CheckedProject loaded, ErrorSink sink)
     {
+        var project = loaded with { Optimises = Optimised };
         if (project.Tests is not [var only, ..] tests)
         {
             return Rooted.AtMain(project);
@@ -114,8 +125,18 @@ public sealed class CkTest
             [ExpectedHeader] = expected,
         };
         List<string>? section = null;
+        var optimised = false;
         foreach (var line in File.ReadLines(file))
         {
+            if (line == OptimisedHeader)
+            {
+                Flush(pages, page, body);
+                page = null;
+                section = null;
+                optimised = true;
+                continue;
+            }
+
             var paged = line.StartsWith(PageHeader, StringComparison.Ordinal);
             var opened = paged ? body : sections.GetValueOrDefault(line);
             if (opened is null)
@@ -130,7 +151,7 @@ public sealed class CkTest
         }
 
         Flush(pages, page, body);
-        return new CkTest(name, pages, refusals, warnings, expected);
+        return new CkTest(name, pages, refusals, warnings, expected, optimised);
     }
 
     /// <summary>Ends a page: its lines joined, the trailing blank lines folded into its last line break.</summary>

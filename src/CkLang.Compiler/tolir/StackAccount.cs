@@ -272,8 +272,7 @@ public sealed class StackAccount
     }
 
     /// <summary>Each function <paramref name="function"/> calls, by its place in the program, once.</summary>
-    private static List<int> Callees(MirFunction function) =>
-        [.. function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct()];
+    private static List<int> Callees(MirFunction function) => [.. function.Calls.Select(call => call.Callee.Index).Distinct()];
 
     /// <summary>
     /// The graph of one run of a recursion, from its first function: the functions that count its levels it reaches,

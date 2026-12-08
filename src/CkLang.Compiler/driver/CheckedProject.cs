@@ -13,6 +13,13 @@ namespace CkLang.Compiler.Driver;
 /// </summary>
 public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyList<HirFn> Roots)
 {
+    /// <summary>
+    /// Whether the compile runs the optimisation passes on the proven MIR, inlining among them: the one option every
+    /// verb's compile reads in <see cref="Compilation.Lower"/>. Every compile does but a compiler test that does not ask
+    /// for them: a test of a fundamental speaks of each function's own frame, never of what an optimisation decided.
+    /// </summary>
+    public bool Optimises { get; init; } = true;
+
     /// <summary>`main`, the first root, which `ckc build` and `ckc run` start at.</summary>
     public HirFn Main => Roots[0];
 

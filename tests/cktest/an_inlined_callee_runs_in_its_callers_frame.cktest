@@ -1,0 +1,32 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "an_inlined_callee_runs_in_its_callers_frame";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { low: Int, high: Int }
+
+fn spread(x: i32) -> Int {
+  let pair: Pair = Pair { low: x::<Int> - 1, high: x::<Int> + 1 };
+  pair.high
+}
+
+fn main() -> Int = spread(20)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// spread is called from one place in the whole program, so after the proofs the call is inlined: spread's body runs in
+// main's frame, and spread leaves the program. Its `pair` is a local of main, labelled under main, and the only one main
+// holds in memory, so it lies at the base of main's frame: a Pair lays out low, an Int, @0 and high @8, 16 bytes. 20
+// widened to Int is 20, so pair holds 19 and 21, and main answers its high.
+check clean
+memory main_pair Pair @0 (16)
+frame fn main at return: pair Pair @0 (16) = i64 @0 19, i64 @8 21
+returns: 21

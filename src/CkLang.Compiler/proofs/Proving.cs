@@ -31,7 +31,7 @@ public static class Proving
         var results = new Term?[functions.Count];
         var callees = new Callees(functions, guards, results);
         var indices = Enumerable.Range(0, functions.Count).ToList();
-        var components = Cycles.Of(indices, index => Callees(functions[index]));
+        var components = Cycles.Of(indices, index => functions[index].Calls.Select(call => call.Callee.Index));
         foreach (var index in components.SelectMany(component => component))
         {
             var function = functions[index];
@@ -63,10 +63,6 @@ public static class Proving
         var bare = proven.Select(each => Unchecked(each.Function, judged.Met)).ToList();
         return new Proven(program with { Functions = bare }, proofs, judged.Requirements, judged.Meetings);
     }
-
-    /// <summary>The index of the callee of each call <paramref name="function"/> makes.</summary>
-    private static IEnumerable<int> Callees(MirFunction function) =>
-        function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index);
 
     /// <summary>
     /// <paramref name="function"/>'s call at <paramref name="site"/> takes the result of <paramref name="callee"/> into a

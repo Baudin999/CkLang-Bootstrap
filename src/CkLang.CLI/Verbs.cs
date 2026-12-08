@@ -464,7 +464,7 @@ public static class Verbs
             return null;
         }
 
-        return Checked(test.Project(sink.Map), over, sink, clock) is { } project ? CkTest.Started(project, sink) : null;
+        return Checked(test.Project(sink.Map), over, sink, clock) is { } project ? test.Started(project, sink) : null;
     };
 
     public static string ProjectName(string directory) =>

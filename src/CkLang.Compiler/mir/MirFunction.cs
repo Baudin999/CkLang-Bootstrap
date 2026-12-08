@@ -11,4 +11,8 @@ namespace CkLang.Compiler.Mir;
 /// none, its value stored in bytes written through the pointer its caller passes.
 /// </summary>
 public sealed record MirFunction(MirFunctionName Name, IReadOnlyList<MirLocalDeclaration> Locals, IReadOnlyList<MirLocal> Parameters,
-    IReadOnlyList<MirBlock> Blocks, SourceId Source, MirRecursion? Recursion, TypeId? Returns);
+    IReadOnlyList<MirBlock> Blocks, SourceId Source, MirRecursion? Recursion, TypeId? Returns)
+{
+    /// <summary>Every call the function makes, in the order of its blocks: each ends the block it is in.</summary>
+    public IEnumerable<MirCall> Calls => Blocks.Select(block => block.Terminator).OfType<MirCall>();
+}

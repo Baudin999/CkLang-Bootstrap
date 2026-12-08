@@ -47,6 +47,8 @@ or flow and running nothing, holds no `test fn`, and its lines speak of the prog
 A line that is exactly one of these headers starts a section. A section runs to
 the next header. Text before the first header is ignored.
 
+- `# optimised` compiles the test with the optimisation passes, as `ckc build` does. It holds no lines: the text after
+  it, up to the next header, is ignored. A test without it runs without the passes.
 - `# page: /<path>` holds one file of the project at `<path>`. Trailing blank lines are dropped. `/project.ck` is the
   project file. A page ending in `.ckh`, such as `/Util.ckh`, is a header of its module, its public surface. A page
   under `/stdlib/`, such as `/stdlib/Types.ck`, replaces that unit of `tests/stdlib` for this test alone.
@@ -192,6 +194,25 @@ crt pushes below its frame. A raise touches its %rsp rounded down to 16, and the
 below that, and so does a failed assert. The program runs twice, under two paints of its stack, and both runs must
 answer the same. Whatever its lines say, every test whose program runs holds the language's promise: the run touches no
 more of its stack than the binary reserves, else the test fails.
+
+A compiler test runs without the optimisation passes, so every call is a call and every function its own frame: a test
+of a fundamental speaks of what the program does and of each function's own frame, never of what an optimisation
+decided. A test whose subject is an optimisation asks for the passes with a line `# optimised` of its own; `ckc build`,
+`ckc run` and the corpus always run them. An optimisation never changes what the program does or what the compiler says:
+the proofs judge the program as it is written, with its calls, and every `check`, `flow`, warning and refusal line
+speaks of that program. Only the lines of memory and the stack see the optimised program: `memory`, `frame`, `binary`
+and `touches`.
+
+Inlining is one of the passes. After the proofs, it inlines a call when its callee is called from one place in the
+whole program, or is a small leaf: a function whose source makes no call and whose MIR holds at most 8 statements,
+`Inlining.Small` in `src/CkLang.Compiler/mir/Inlining.cs`. It never inlines a call of an instance of a root, which
+stays for its own run, as `main.mocked` stays the function a test's run returns from; of a function that recurses,
+whose copies would never end; or of an effect's operation, which the world answers. It inlines nothing into a caller
+that recurses, since each level stacks its frame and a copy would grow every level. Callees are inlined before their
+callers, so a chain of such calls lands in the first caller that stays. A callee's body runs in its caller's frame:
+its locals are the caller's, labelled under the caller, as `main_pair`, and they take the caller's registers and bytes
+as the caller's own locals do. A function whose every call is inlined, and that is no root, leaves the program: it has
+no `memory` line and no `frame` line, and the `stack` line does not name it.
 
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside main's module is labelled

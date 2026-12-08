@@ -41,15 +41,10 @@ What a phase teaches about a later phase goes into that later phase. A question 
   self-calls there in place, and `tomir` asks the same rule instead of walking `if` and `match` a second time.
 - **16. `++` is Concat**: `a ++ b` of a `List<T, n>` and a `List<T, m>` makes a new `List<T, n + m>` through the
   stdlib's `Concat` impl, each slot where it was, and changes neither list; `append` is what phase 16 below keeps.
-
-## 2. Inlining is a MIR pass of its own
-
-Graph node `ckc-mir-passes`: every optimisation is a MIR pass, and inlining is one. No file in `mir/` or `tomir/`
-inlines today. `MirCall` (`mir/MirCall.cs`) has one target, `Callee`, so the pass reads one call shape.
-
-- [ ] Add `mir/Inlining.cs` as a MIR pass of its own, run by the driver beside closure conversion
-  (`mir/ClosureConversion.cs`) and `proofs/`. A cktest shows the inlined body in `ckc mir`.
-- [ ] `scripts/test.sh` green before committing.
+- **2. Inlining is a MIR pass of its own**: `mir/Inlining.cs` runs after the proofs, on the proven program, and
+  inlines a call of a callee called from one place or of a small leaf, never of an instance of a root, a recursion or
+  an effect's operation, and nothing into a caller that recurses; each copy carries the call's id beside its own, and
+  a compiler test runs without the optimisations unless it asks with `# optimised`.
 
 ## 3. Folding is a MIR pass of its own
 
@@ -66,6 +61,9 @@ of a type parameter may hold calls that have no instance, so MIR cannot translat
 translation keeps asking `KnownValues` for the branch of a test of a type parameter. What moves is the rest: folding of
 known integers and booleans, and a branch whose condition is a constant in the MIR, including one that only becomes
 constant after inlining.
+
+An optimisation runs after the proofs, on the proven program, in `Compilation.Lower` beside inlining: the proofs check
+the program as written, so an optimisation never changes what the compiler tells the user.
 
 - [ ] Add `mir/Folding.cs` as a MIR pass of its own that folds constants and removes a branch whose condition is a
   constant. Keep `KnownValues` as the one owner of the rule for a test of a type parameter, and say so in the pass's
@@ -125,6 +123,18 @@ the stdlib's impl. What is left: `mut xs with xs ++ [a]` is still `HirAppend` (`
   tests that the error comes back and the list is unchanged.
 - [ ] Cktests: a full list answers `CollectionFull` with the right `free` and `needed` and is unchanged in memory; a
   partial fit writes nothing; a dropped append result is refused.
+- [ ] `scripts/test.sh` green before committing.
+
+## 19. A coerced record passed straight as an argument crashes `tomir`
+
+`east((Point { x: 0, y: 0 })::<Place>, 1)`, with `newtype Place = Point` and `fn east(p: Place, by: Int) -> Place` as
+in `tests/cktest/newtype_over_a_record_runs.cktest`, crashes the compiler: `tomir/FunctionTranslation.cs:401`,
+`VisitRecord`, throws "HirRecord is translated as a word, and it is no scalar", reached from
+`StoredTranslation.Kept` through `CallTranslation.Argument` and `FunctionTranslation.Converted` at line 569. The same
+record bound to a local first, `let home: Place = (Point { x: 1, y: 2 })::<Place>; east(home, 40)`, runs.
+
+- [ ] A coercion of a record literal passed as an argument is stored as the record it is, as the local's is.
+- [ ] A cktest passes `(Point { .. })::<Place>` straight to `east` and pins the frame `east` returns.
 - [ ] `scripts/test.sh` green before committing.
 
 ## Branches waiting

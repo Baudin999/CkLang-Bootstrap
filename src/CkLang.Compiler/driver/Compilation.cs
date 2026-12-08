@@ -12,10 +12,10 @@ namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// The whole pipeline: load, check, build the MIR from the HIR, convert its closures, prove what its checks claim,
-/// lower it to LIR, emit x86 assembly, assemble and link. Every step from the MIR to the LIR starts at every root of
-/// the project at once, so each function is proven and lowered once, whichever roots reach it; a binary then starts at
-/// one root. Each step after the check answers null when a phase refuses the program, its refusal reported into the
-/// project's sink.
+/// inline its calls, lower it to LIR, emit x86 assembly, assemble and link. Every step from the MIR to the LIR starts
+/// at every root of the project at once, so each function is proven and lowered once, whichever roots reach it; a
+/// binary then starts at one root. Each step after the check answers null when a phase refuses the program, its
+/// refusal reported into the project's sink.
 /// </summary>
 public static class Compilation
 {
@@ -26,8 +26,11 @@ public static class Compilation
     public static IrProgram? Check(CheckedProject project) => Lower(project)?.Lir;
 
     /// <summary>
-    /// The LIR of <paramref name="project"/> from every root, lowered from its MIR once every pass and the proofs have
-    /// run, with the table of the types it names: the one lowering a binary is emitted from and `ckc memory` reports.
+    /// The LIR of <paramref name="project"/> from every root, lowered from its MIR once the proofs have run and, when the
+    /// project <see cref="CheckedProject.Optimises"/>, the optimisations have rewritten the proven program, with the
+    /// table of the types it names: the one lowering a binary is emitted from and `ckc memory` reports. An optimisation
+    /// runs after the proofs, which check the program as it is written, calls and all, so it never changes what the
+    /// compiler tells the user.
     /// </summary>
     public static Lowering? Lower(CheckedProject project)
     {
@@ -37,7 +40,19 @@ public static class Compilation
             return null;
         }
 
-        var lir = project.Clock.Measure(PhaseNames.Lir, () => Boundary.Run(project.Sink, () => Lowered(proven, project.Sink)));
+        var program = proven.Program;
+        if (project.Optimises)
+        {
+            var optimised = project.Clock.Measure(PhaseNames.Optimise, () => Boundary.Run(project.Sink, () => Optimised(proven.Program, project.Sink)));
+            if (optimised is null)
+            {
+                return null;
+            }
+
+            program = optimised;
+        }
+
+        var lir = project.Clock.Measure(PhaseNames.Lir, () => Boundary.Run(project.Sink, () => Lowered(program, project.Sink)));
         if (lir is null)
         {
             return null;
@@ -46,9 +61,12 @@ public static class Compilation
         return new Lowering(types, lir);
     }
 
-    private static IrProgram Lowered(Proven proven, ErrorSink sink)
+    /// <summary>The proven <paramref name="program"/> with its calls inlined, each node leading back to its source.</summary>
+    private static MirProgram Optimised(MirProgram program, ErrorSink sink) => SourceRule.Held(Inlining.Run(program), sink);
+
+    private static IrProgram Lowered(MirProgram program, ErrorSink sink)
     {
-        var lowered = LirBuilder.Lower(proven.Program, sink);
+        var lowered = LirBuilder.Lower(program, sink);
         return SourceRule.Held(lowered, sink);
     }
 

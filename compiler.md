@@ -43,10 +43,11 @@ flowchart TD
         M1["MIR builder<br/>MirBuilder, one MirFunction per instance"]
         M1 -->|"MirProgram"| M2["Closure conversion<br/>ClosureConversion"]
         M2 -->|"MirProgram, no function values"| M3["Proofs<br/>Proving: prove, warn, refuse,<br/>remove checks"]
+        M3 -->|"Proven.Program: MirProgram"| M4["Inlining<br/>Inlining (forgotten)"]
     end
 
     LY["Layout<br/>Layouts, LayoutRules (forgotten)"]
-    M3 -->|"Proven.Program: MirProgram"| T1
+    M4 -->|"MirProgram, calls inlined"| T1
 
     subgraph back["Back end"]
         T1["Lowering to LIR, per function<br/>FunctionLowering, StatementLowering,<br/>TerminatorLowering"]
@@ -96,6 +97,7 @@ the front half.
 | MIR builder, with monomorphization | `tomir/` | `MirProgram` | yes, MIR |
 | Closure conversion | `mir/ClosureConversion.cs` | `MirProgram` | forgotten |
 | Proofs | `proofs/` | `Proven` | forgotten |
+| Inlining | `mir/Inlining.cs` | `MirProgram` | forgotten |
 | Lowering to LIR | `tolir/`, `ir/` | `IrProgram` | yes, LIR |
 | Layout, asked by the lowering | `layout/` | `TypeLayout`, and the `IrFrame` of a function | forgotten |
 | Register allocation, frame layout, jump threading, selection | `tolir/` | `IrFunction` | forgotten |
@@ -267,14 +269,16 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 
 ### 2.9 MIR passes
 
-The driver runs three MIR steps, in this order. After each of the first two it holds the result to `SourceRule`: every
-node carries a source id its map knows.
+The driver runs five MIR steps, in this order. After each step that rewrites the MIR it holds the result to
+`SourceRule`: every node carries a source id its map knows. The proofs check the program as it is written, with its
+calls; an optimisation runs after them, on the proven program, so it never changes what the compiler tells the user.
 
 ```mermaid
 flowchart LR
     B["MirBuilder.Build<br/>instances, types, statics"] --> S1["SourceRule.Held"]
     S1 --> CC["ClosureConversion.Run<br/>function values become words"]
-    CC --> S2["SourceRule.Held"]
+    CC --> IP["InPlaceWrites.Run<br/>a write a leaf computes runs in place"]
+    IP --> S2["SourceRule.Held"]
     S2 --> PR["Proving.Run"]
     PR --> P1["prove each function<br/>(FunctionProofs)"]
     P1 --> P2["judge requirements at calls<br/>(Requirements)"]
@@ -282,6 +286,8 @@ flowchart LR
     P3 --> P4["refuse narrowings left<br/>(Narrowings, E0840)"]
     P4 --> P5["remove proven checks"]
     P5 --> OUT["Proven: MirProgram, proofs,<br/>requirements, meetings"]
+    OUT --> IN["Inlining.Run<br/>calls become copies of their callees"]
+    IN --> S3["SourceRule.Held"]
 ```
 
 #### Closure conversion
@@ -310,6 +316,22 @@ flowchart LR
   (E0840), which stops the pipeline. When in doubt the check stays.
 - Never does: claim more than it proves, or add a check.
 - Folder: `proofs/`.
+
+#### Inlining
+
+- Responsibility: run a callee's work in its caller's frame.
+- Takes in: `Proven.Program`. Hands on: a `MirProgram` where each inlined call is a copy of its callee's body.
+- Decides: a call is inlined when its callee is called from one place in the whole program, or is a small leaf, whose
+  source makes no call and whose MIR holds at most `Inlining.Small` statements. Never a call of a root, of a function
+  that recurses, or of an effect's operation, and nothing into a caller that recurses, whose every level would grow by
+  the copy. Callees are inlined before their callers. The copy binds each parameter to its argument, and each return
+  writes the call's destination and goes to the call's return block. Each copied statement and terminator keeps its own
+  source id and adds the call's id to `Inlined`, the calls it came through; `SourceRule` holds every node to lie in its
+  function or name the call that brought it there. A function no root reaches any longer leaves the program.
+- Runs when: `CheckedProject.Optimises`, the one option every verb's compile reads. Every compile sets it but a
+  compiler test that does not ask for the optimisations with `# optimised`.
+- Never does: change what the program computes, or what the proofs said of it: each check stays as the proofs left it.
+- Folder: `mir/Inlining.cs`, over the rewrite every pass that moves locals or blocks shares, `mir/MirRewriter.cs`.
 
 ### 2.10 Lowering to LIR
 
@@ -801,7 +823,7 @@ Terms are in alphabetical order.
   parser. `OperatorTable`.
 - **outgoing area**: the words a function's calls pass on the stack, at the base of its frame.
 - **parser**: the step that turns tokens into the AST.
-- **pass**: a step over one representation. A MIR pass is `ClosureConversion` or the proofs.
+- **pass**: a step over one representation. A MIR pass is `ClosureConversion`, the proofs or `Inlining`.
 - **phase**: one run of a pass over the HIR, whose slots are written and then sealed (`HirPhase`). The driver also
   measures a named phase of its own (`PhaseNames`).
 - **place**: where a value lies. In MIR, a local and the steps that reach into it (`MirPlace`). In LIR, an address mode
@@ -863,14 +885,13 @@ Terms are in alphabetical order.
 
 Each item says what `CLAUDE.md` or the graph says, and what the code does.
 
-1. Inlining does not exist. No MIR pass inlines a call.
-2. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
+1. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
    decides the dead-branch rule. The MIR builder reads it. `CLAUDE.md` says every optimisation is a MIR pass of its own.
-3. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
+2. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
    jumps, inside its one pass. `JumpThreading` runs in `tolir/`, as a step of the lowering to LIR.
-4. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
+3. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
    (E0795) and refuses narrowings (E0840), which stops the pipeline. A refusal after the checker sits in a MIR pass.
-5. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
+4. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
    `check-layers.sh` does not list in tomir's narrower `ALLOWED` set (`Foundation Hir Checker Mir`). The script's own
    comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is before
    `tomir/`.
