@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_coerced_into_a_union_takes_its_sides_tag";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Ints = List<Int, 2>
+
+// `xs::<Ints>` converts a list into the newtype Ints, a side of `Ints or Bool`, so written where the union is expected
+// it is a value of that side and takes its tag: the match takes the Ints arm and answers the list's first empty slot.
+fn main() -> Int {
+   let xs: List<Int, 2> = [4];
+   let held: Ints or Bool = xs::<Ints>;
+   match held {
+   | ints: Ints => ints::<List<Int, 2>>.pos()
+   | Bool => 9
+   }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 1

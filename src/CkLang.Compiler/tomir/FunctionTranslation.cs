@@ -697,12 +697,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return;
         }
 
-        var type = value == written ? declared : _state.TypeOf(value);
-        if (type is UnionType union && Joined(value, union, at))
+        if (declared is UnionType union && Joined(written!, union, at))
         {
             return;
         }
 
+        var type = value == written ? declared : _state.TypeOf(value);
         var stored = !type.Scalar;
         if (value is HirCall called && _state.Checked(called) is { } arithmetic)
         {
@@ -733,12 +733,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// Writes <paramref name="value"/> at <paramref name="at"/> as a value of <paramref name="union"/> when it is no value
     /// of it yet, and answers whether it did: a value of a side takes the side's tag, and a coercion into the union writes
-    /// the side it converts, or the value of the smaller union it converts retagged. A value of the union itself, a place,
-    /// a call or a choice, is written as any value stored in bytes.
+    /// the side it converts, or the value of the smaller union it converts retagged. A coercion into a side, as
+    /// `xs::<Tasks>` where `Tasks or E` is expected, is a value of that side. A value of the union itself, a place, a call
+    /// or a choice, is written as any value stored in bytes.
     /// </summary>
     private bool Joined(HirExpression value, UnionType union, MirPlace at)
     {
-        var converted = value is HirCoercion coercion ? coercion.Value : value;
+        var converted = value is HirCoercion coercion && _state.TypeOf(coercion) == union ? coercion.Value : value;
         var own = _state.TypeOf(converted);
         if (own == union)
         {
