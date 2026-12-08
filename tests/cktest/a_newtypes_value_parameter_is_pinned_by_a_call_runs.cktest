@@ -1,0 +1,67 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtypes_value_parameter_is_pinned_by_a_call_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Name is a type of its own over a String, Label another name for a String, and Tag a newtype over that alias.
+newtype Name<n: Size> = String<n>
+
+type Label<n: Size> = String<n>
+
+newtype Tag<n: Size> = Label<n>
+
+newtype Price<p: Size> = Decimal<p>
+
+// A call pins a value parameter through a newtype as it does through a String or a record: Name<n> takes a Name<2>,
+// so n is 2, and `n + m` and `n + 2` are the sizes each instance computes.
+fn joined<n: Size, m: Size>(a: Name<n>, b: Name<m>) -> Name<n + m> = (a::<String<n>> ++ b::<String<m>>)::<Name<n + m>>
+
+fn grown<n: Size>(a: Tag<n>) -> Tag<n + 2> = a::<Tag<n + 2>>
+
+// A size is matched against a known one through an alias and a newtype alike: Label<n + 3> against a Label<8> makes n 5.
+fn matched<n: Size>(a: Label<n + 3>, b: Name<n + 3>) -> Int = 1
+
+fn finer<p: Size>(a: Price<p>) -> Price<p + 1> = a::<Price<p + 1>>
+
+fn main() -> Int {
+   let a: Name<2> = "ab"::<Name<2>>;
+   let b: Name<3> = "cde"::<Name<3>>;
+   let joint: Name<5> = joined(a, b);
+   let tag: Tag<3> = "fgh"::<Tag<3>>;
+   let long: Tag<5> = grown(tag);
+   let eight: Label<8> = "eight";
+   let name: Name<8> = "nine"::<Name<8>>;
+   let text: String<5> = joint::<String<5>>;
+   let half: Decimal<1> = 2.5;
+   let price: Price<1> = half::<Price<1>>;
+   let fine: Price<2> = finer(price);
+   let back: Decimal<2> = fine::<Decimal<2>>;
+   let found: Int = matched(eight, name);
+   let kept: Int = if back == 2.50 { 10 } else { 0 };
+   text.pos() + found + kept
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0802: 37, 48
+
+# expected:
+// joined makes "abcde", whose five slots are full, so its first empty slot is 5, and matched answers 1. finer widens
+// 2.5 into a Price<2> as its Decimal widens, 250 hundredths, which is 2.50, so kept is 10: 16. The proofs know back is
+// 2.50, so the `else` that answers 0 never runs.
+check clean
+returns: 16
+// The frame at main's return, read from the running binary. A Name<n> and a Tag<n> lay out as their String<n>: n bits
+// in a byte from @0 and n bytes from @1, aligned to 1. main's aggregates lie in source order from @0: a (3), b (4),
+// joint (6), tag (4), long (6), eight (9), name (9), and text (6) last. long is tag widened into two more slots, empty
+// and 0.
+frame fn main at return: joint Name<5> @7 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: long Tag<5> @17 (6) = bits @0 11100, bytes @1 "fgh", u8 @4 0, u8 @5 0
+frame fn main at return: text String<5> @41 (6) = bits @0 11111, bytes @1 "abcde"

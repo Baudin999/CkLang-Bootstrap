@@ -467,9 +467,22 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public CkType VisitData(DataType data) =>
         !Holds(data) ? data : data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 
-    /// <summary>`Decimal&lt;p&gt;` is the distinct type at its replaced arguments; its representation holds no type parameter.</summary>
-    public CkType VisitDistinct(DistinctType distinct) =>
-        !Holds(distinct) ? distinct : distinct with { Arguments = [.. distinct.Arguments.Select(argument => argument.Accept(this))] };
+    /// <summary>
+    /// `Name&lt;n&gt;` of `newtype Name&lt;n: Size&gt; = String&lt;n&gt;` is the distinct type at its replaced arguments,
+    /// over its representation at them: the representation names what the arguments stand for, so `Name&lt;3&gt;` is over
+    /// `String&lt;3&gt;`.
+    /// </summary>
+    public CkType VisitDistinct(DistinctType distinct)
+    {
+        if (!Holds(distinct))
+        {
+            return distinct;
+        }
+
+        var representation = distinct.Representation.Accept(this);
+        IReadOnlyList<CkType> arguments = [.. distinct.Arguments.Select(argument => argument.Accept(this))];
+        return distinct with { Representation = representation, Arguments = arguments };
+    }
 
     /// <summary>
     /// `T or NoPath` is the union of its sides, each replaced, a union a side becomes flattened into its own, as
@@ -541,8 +554,11 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
         public Shape VisitData(DataType data) => new(null, data.Declared, data.Arguments);
 
-        /// <summary>A distinct type is its declaration's, at its arguments.</summary>
-        public Shape VisitDistinct(DistinctType distinct) => new(null, (distinct.Name, distinct.Representation), distinct.Arguments);
+        /// <summary>
+        /// A distinct type is its declaration's, at its arguments. Its representation is what its arguments make of it,
+        /// so it is no part: `Name&lt;n&gt;` over `String&lt;n&gt;` pins n against `Name&lt;3&gt;` over `String&lt;3&gt;`.
+        /// </summary>
+        public Shape VisitDistinct(DistinctType distinct) => new(null, distinct.Name, distinct.Arguments);
 
         /// <summary>
         /// A union is its sides, each of which may hold a type parameter. It is a set, so a call pins nothing through it,

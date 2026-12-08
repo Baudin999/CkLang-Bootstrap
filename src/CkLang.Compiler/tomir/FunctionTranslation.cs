@@ -378,15 +378,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, the float equal to the integer or the
     /// narrower float when T is another float type, which the checker let through only where T holds every value of it
-    /// exactly, or the units of a `Decimal` of more places, as <see cref="StoredTranslation.Rescaled"/> says.
+    /// exactly, or the units of a `Decimal` of more places, alone or as a newtype's representation, as
+    /// <see cref="StoredTranslation.Rescaled"/> says.
     /// </summary>
     public Translated VisitCoercion(HirCoercion coercion)
     {
         var from = _state.TypeOf(coercion.Value);
         var into = _state.TypeOf(coercion);
-        if (_state.Widening.Rescales(from, into))
+        if (_state.Widening.Rescaling(from, into) is { } rescaling)
         {
-            return _stored.Rescaled(Translate(coercion.Value), (DistinctType)from, (DistinctType)into, coercion.Span);
+            return _stored.Rescaled(Translate(coercion.Value), rescaling.From, rescaling.Into, coercion.Span);
         }
 
         if (into is FloatType && from is IntegerType or FloatType && from != into)

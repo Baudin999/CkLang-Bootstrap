@@ -22,8 +22,27 @@ public sealed record DistinctType(string Name, CkType Representation, IReadOnlyL
     /// Whether a value of <paramref name="from"/> is a value of <paramref name="into"/> in the same bytes: they are one
     /// type, or a newtype and its representation, either way round. `::&lt;T&gt;` between them changes no byte.
     /// </summary>
-    public static bool Alike(CkType from, CkType into) =>
-        from == into || from is DistinctType wrapped && wrapped.Representation == into || into is DistinctType wrapping && wrapping.Representation == from;
+    public static bool Alike(CkType from, CkType into) => from == into || Wrapping(from, into) is not null;
+
+    /// <summary>
+    /// The newtype of <paramref name="from"/> and <paramref name="into"/> when one is a newtype and the other its
+    /// representation, either way round, else null: of `Decimal&lt;1&gt;` and `newtype Price&lt;p: Size&gt; =
+    /// Decimal&lt;p&gt;` at 1 it is the Price, whose representation the Decimal is, though the Decimal is a newtype too.
+    /// </summary>
+    public static DistinctType? Wrapping(CkType from, CkType into)
+    {
+        if (into is DistinctType wrapping && wrapping.Representation == from)
+        {
+            return wrapping;
+        }
+
+        if (from is DistinctType wrapped && wrapped.Representation == into)
+        {
+            return wrapped;
+        }
+
+        return null;
+    }
 
     public bool Equals(DistinctType? other) =>
         other is not null && other.Name == Name && other.Representation == Representation && other.Arguments.SequenceEqual(Arguments);

@@ -1,0 +1,67 @@
+# page: /project.ck
+mod Project
+
+const name: String = "aliases_and_newtypes_as_union_sides_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+type Label<n: Size> = String<n>
+
+newtype Name<n: Size> = String<n>
+
+newtype Meters = Int
+
+type Steps = Int
+
+// An alias of a newtype is that newtype, and a newtype over an alias is a type of its own over what the alias names.
+type Span = Meters
+
+newtype Count = Steps
+
+fn main() -> Int {
+   let ada: Label<3> = "ada";
+   let word: Label<3> or Meters or Bool = ada;
+   let wide: Label<8> or Meters or Bool = word::<Label<8> or Meters or Bool>;
+   let bob: Name<3> = "bob"::<Name<3>>;
+   let named: Name<3> or Steps = bob;
+   let wider: Name<8> or Steps = named::<Name<8> or Steps>;
+   let counted: Count or Meters or Steps = 7::<Count>;
+   let letters: Int = match wide {
+   | text: Label<8> => text.pos()
+   | Meters => 10
+   | Bool => 20
+   };
+   let names: Int = match wider {
+   | Name<8> => 100
+   | Steps => 200
+   };
+   let counts: Int = match counted {
+   | Count => 1000
+   | Span => 2000
+   | Int => 3000
+   };
+   letters + names + counts
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A union of any number of sides holds aliases and newtypes as it holds any type: an alias is the side it names, so
+// the arm `| Span =>` is the arm of the side Meters, and a newtype is a side of its own, apart from its representation,
+// so Count, Meters and Steps are three sides. Each side widens into the one side it converts into: the String<3> into
+// the String<8> and the Name<3> into the Name<8>. letters is the 3 letters of "ada", names 100 and counts 1000: 1103.
+check clean
+returns: 1103
+// The frame at main's return, read from the running binary. A union is its tag, a u8 @0, then its side's value at
+// the alignment of its widest side, and it takes the room of its largest side. Sides tag in the order of how each
+// spells its identity, ordinal: an alias spells what it names and a newtype its own name, so Bool (0) sorts before
+// List<byte, 8> (1) and Meters (2); Name<8> (0) before i64 (1); and Count (0) before Meters (1) and i64 (2). The
+// aggregates lie in source order: ada @0 (4), word @8 (16), wide @24 (24), bob @48 (4), named @56 (16), wider @72 (24)
+// and counted @96 (16). A widened string keeps its letters and its slots past them are empty and hold 0.
+frame fn main at return: wide Label<8> or Meters or Bool @24 (24) = u8 @0 1, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: wider Name<8> or Steps @72 (24) = u8 @0 0, bits @8 11100000, bytes @9 "bob", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: counted Count or Meters or Steps @96 (16) = u8 @0 0, i64 @8 7

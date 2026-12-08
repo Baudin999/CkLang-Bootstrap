@@ -1,0 +1,57 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_decimal_widens_by_rescaling_its_units_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Price is a type of its own over a Decimal, Cost is another name for a Decimal, and Fine another name for a Price.
+newtype Price<p: Size> = Decimal<p>
+
+type Cost<p: Size> = Decimal<p>
+
+type Fine = Price<3>
+
+record Bill<p: Size> { total: Price<p>, count: Int }
+
+record Pair { fine: Fine, cost: Cost<2> }
+
+fn main() -> Int {
+   let tenths: Cost<1> = 1.5;
+   let price: Price<1> = tenths::<Price<1>>;
+   let fine: Fine = price::<Price<3>>;
+   let pair: Pair = Pair { fine: fine, cost: tenths::<Cost<2>> };
+   let bill: Bill<1> = Bill { total: price, count: 2 };
+   let wide: Bill<3> = bill::<Bill<3>>;
+   let prices: List<Price<1>, 2> = [price];
+   let wider: List<Price<2>, 2> = prices::<List<Price<2>, 2>>;
+   let back: Decimal<3> = fine::<Decimal<3>>;
+   if back == 1.500 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 22, 35
+
+# expected:
+// A newtype converts by its representation, and a Decimal's representation is a count of units of 10^-places, so a
+// Price widens as its Decimal does: 1.5 is 15 tenths, 1500 thousandths and 150 hundredths, the same number. The
+// coercion between the program's Price and the stdlib's Decimal is the program's own, since Price is the newtype it
+// crosses. Every `::<T>` of a Decimal of more places multiplies its units, and only the list's slots, an element the
+// proofs do not follow, may overflow: the proofs warn there and nowhere else. back is 1.500, so main answers 1.
+check clean
+returns: 1
+// The frame at main's return, read from the running binary. A Price lays out as its Decimal, an i64, so a Pair is
+// two i64s, 16 bytes, a Bill a Price and an Int, 16 bytes, and a List<Price<2>, 2> its occupancy bits in a byte, then
+// its two slots from @8, 24 bytes. main's aggregates lie in source order: pair @0, bill @16, wide @32, prices @48,
+// wider @72. Every widened Price holds 1.5 in its own places, and the widened list's empty slot holds 0.
+frame fn main at return: pair Pair @0 (16) = i64 @0 1500, i64 @8 150
+frame fn main at return: bill Bill<1> @16 (16) = i64 @0 15, i64 @8 2
+frame fn main at return: wide Bill<3> @32 (16) = i64 @0 1500, i64 @8 2
+frame fn main at return: prices List<Price<1>, 2> @48 (24) = bits @0 10, i64 @8 15, i64 @16 0
+frame fn main at return: wider List<Price<2>, 2> @72 (24) = bits @0 10, i64 @8 150, i64 @16 0

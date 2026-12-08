@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_alias_and_a_newtype_compute_their_sizes_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An alias and a newtype compute their sizes by the one semiring a list's size reads: a sum, a product, a proven
+// difference, and a chain of one precedence grouped left to right.
+type Joined<n: Size, m: Size> = String<n + m>
+
+newtype Doubled<n: Size> = List<Int, n * 2>
+
+type Trimmed<n: Size> = String<n - 3>
+
+newtype Three<a: Size, b: Size, c: Size> = String<a + b + c>
+
+fn join<n: Size, m: Size>(a: String<n>, b: String<m>) -> Joined<n, m> = a ++ b
+
+fn main() -> Int {
+   let ab: String<2> = "ab";
+   let cde: String<3> = "cde";
+   let joint: Joined<2, 3> = join(ab, cde);
+   let five: String<5> = joint;
+   let doubled: Doubled<2> = [1, 2, 3]::<Doubled<2>>;
+   let trimmed: Trimmed<5> = "xy";
+   let three: Three<1, 2, 3> = "abcdef"::<Three<1, 2, 3>>;
+   let six: String<6> = three::<String<6>>;
+   let held: List<Int, 4> = doubled::<List<Int, 4>>;
+   five.pos() + trimmed.pos() + six.pos() + held.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Joined<2, 3> is String<5>, the very type join answers and five holds; Doubled<2> holds a List<Int, 4>, Trimmed<5> a
+// String<2> and Three<1, 2, 3> a String<6>. Their first empty slots are 5, 2, 6 and 3: 16.
+check clean
+returns: 16
+// The frame at main's return, read from the running binary. Each lays out as the size it computes: a String<n> is n
+// bits in a byte and n bytes, aligned to 1, and a List<Int, 4> its 4 bits in a byte, then four Ints from @8, 40
+// bytes at align 8. main's aggregates lie in source order: ab @0 (3), cde @3 (4), joint @7 (6), five @13 (6), then
+// doubled at the next 8, @24 (40), trimmed @64 (3), three @67 (7), six @74 (7), and held at the next 8, @88 (40).
+frame fn main at return: joint Joined<2, 3> @7 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: doubled Doubled<2> @24 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 0
+frame fn main at return: trimmed Trimmed<5> @64 (3) = bits @0 11, bytes @1 "xy"
+frame fn main at return: three Three<1, 2, 3> @67 (7) = bits @0 111111, bytes @1 "abcdef"

@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "comparisons_over_newtypes_never_chain";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+type Span = Meters
+
+impl Ord<Meters> {
+   fn lt(a: Meters, b: Meters) -> Bool = a::<Int> < b::<Int>
+   fn le(a: Meters, b: Meters) -> Bool = a::<Int> <= b::<Int>
+   fn gt(a: Meters, b: Meters) -> Bool = a::<Int> > b::<Int>
+   fn ge(a: Meters, b: Meters) -> Bool = a::<Int> >= b::<Int>
+}
+
+// A comparison answers a Bool, never a Meters, so it does not chain over newtype operands either, though Meters
+// declares its `<`.
+fn ordered(a: Span, b: Meters, c: Meters) -> Bool = a < b < c
+
+fn main() -> Int = 0
+
+# refusals
+E0146: 16, 59
+
+# expected:
+check `<` and `<` cannot chain: the result of `<` is never its own left operand
+check --verbose compare each pair, as in `a < b && b < c`

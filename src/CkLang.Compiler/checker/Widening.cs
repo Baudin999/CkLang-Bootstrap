@@ -70,6 +70,27 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
     }
 
     /// <summary>
+    /// The two `Decimal`s whose units a value of <paramref name="from"/> rescales from and into as it converts into
+    /// <paramref name="into"/>, a value that is one word: the two themselves, or the representations of two instances of
+    /// one newtype, which converts by its representation, as `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; =
+    /// Decimal&lt;p&gt;` does into `Price&lt;3&gt;`. Null where the conversion rescales nothing.
+    /// </summary>
+    public (DistinctType From, DistinctType Into)? Rescaling(CkType from, CkType into)
+    {
+        if (Rescales(from, into))
+        {
+            return ((DistinctType)from, (DistinctType)into);
+        }
+
+        if (from is DistinctType newtype && into is DistinctType wider && Instances(newtype, wider))
+        {
+            return Rescaling(newtype.Representation, wider.Representation);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The factor 10^(q - p) by which the units of <paramref name="from"/>, a `Decimal&lt;p&gt;`, become those of
     /// <paramref name="into"/>, a `Decimal&lt;q&gt;`, q at least p, or one more than its units hold where the factor
     /// passes them; null where a place count is a parameter, which only an instance of the function knows.

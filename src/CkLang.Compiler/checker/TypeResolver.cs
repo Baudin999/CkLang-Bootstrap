@@ -188,7 +188,7 @@ public sealed class TypeResolver
 
     /// <summary>
     /// Whether an instance makes <paramref name="written"/> again: a union, a type that computes a size, or an instance of
-    /// a generic record or data type or of an alias, each of which may hold either.
+    /// a generic record or data type, of an alias or of a newtype, each of which may hold either.
     /// </summary>
     private static bool MadeAgain(HirType written)
     {
@@ -208,7 +208,7 @@ public sealed class TypeResolver
         }
 
         var symbol = Refuse.Resolved(named.Symbol.Value);
-        return symbol is AliasSymbol || ValueType(symbol) is not null;
+        return symbol is AliasSymbol or DistinctSymbol || ValueType(symbol) is not null;
     }
 
     /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
@@ -249,7 +249,9 @@ public sealed class TypeResolver
 
         if (symbol is DistinctSymbol { Distinct: { Head.Generics: { } parameters } distinct })
         {
-            return Distinct(distinct, Values(distinct.Name.Text, parameters.Parameters, arguments ?? [], at));
+            var values = Values(distinct.Name.Text, parameters.Parameters, arguments ?? [], at);
+            var making = Making(at, $"`{distinct.Name.Text}<{string.Join(", ", values)}>`");
+            return Binding(_bound, making).Distinct(distinct, values);
         }
 
         if (symbol is AliasSymbol { Alias: { Head.Generics: { } declares } alias })
@@ -482,9 +484,9 @@ public sealed class TypeResolver
         var spelled = arguments.Select(Substitution.Spelled).ToList();
         var bound = (declared.Head.Generics?.Parameters ?? []).Zip(spelled).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second);
         var instantiation = _instantiation;
-        if (instantiation is null && at is { } written)
+        if (at is { } written)
         {
-            instantiation = new(written, $"`{type}`");
+            instantiation = Making(written, $"`{type}`");
         }
 
         var resolver = Binding(bound, instantiation);
@@ -892,6 +894,13 @@ public sealed class TypeResolver
     private sealed record Instantiation(HirSpan At, string Name);
 
     /// <summary>
+    /// The instance a type of value parameters written at <paramref name="at"/> and named <paramref name="name"/> is
+    /// made in: the one this resolver is inside, which answers for it, or else that type itself, a record's, a data
+    /// type's, an alias's or a newtype's alike.
+    /// </summary>
+    private Instantiation Making(HirSpan at, string name) => _instantiation ?? new(at, name);
+
+    /// <summary>
     /// The type arguments of a generic record or data type: a stored type per type parameter, and per value parameter the
     /// number it takes, as `n` of `record Buffer&lt;n: Size&gt;`.
     /// </summary>
@@ -1104,7 +1113,8 @@ public sealed class TypeResolver
         Parameters(alias, parameters);
         var values = Values(alias.Name.Text, parameters, arguments, at);
         var named = $"{alias.Name.Text}<{string.Join(", ", values)}>";
-        return Binding(parameters.Zip(values).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second)).Expanded(alias, named);
+        var bound = parameters.Zip(values).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second);
+        return Binding(bound, Making(at, $"`{named}`")).Expanded(alias, named);
     }
 
     /// <summary>The type <paramref name="alias"/> names, under its name.</summary>

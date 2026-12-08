@@ -1,0 +1,77 @@
+# page: /project.ck
+mod Project
+
+const name: String = "aliases_and_newtypes_hold_every_union_refusal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+type Label<n: Size> = String<n>
+
+newtype Name<n: Size> = String<n>
+
+type Wide = String<8>
+
+newtype Meters = Int
+
+type Steps = Int
+
+type Span = Meters
+
+newtype Count = Steps
+
+// A side that converts into two sides of the target has no one place there, whatever names the sides are written by.
+fn ambiguous(s: Label<3>) -> Label<5> or Wide = s::<Label<5> or Wide>
+
+fn named(s: Name<3>) -> Name<5> or Name<8> = s::<Name<5> or Name<8>>
+
+fn sides(u: Name<3> or Int) -> Name<5> or Name<8> or Int = u::<Name<5> or Name<8> or Int>
+
+// An alias is the type it names, so these unions name one type on two sides.
+fn twice(n: Int) -> Steps or Int = n
+
+fn spanned(m: Meters) -> Meters or Span = m
+
+// A newtype is a type of its own, apart from its representation and from another newtype over it: three sides.
+fn apart(c: Count) -> Count or Meters or Int = c
+
+fn flat<T>(t: T) -> T or Meters = t
+
+// Where T is `Span or Bool`, `T or Meters` names Meters twice; where T is Count, the union has two sides.
+fn flattened(u: Span or Bool) -> Int {
+   let r: Meters or Bool = flat(u);
+   0
+}
+
+fn distinct(c: Count) -> Int {
+   let r: Count or Meters = flat(c);
+   0
+}
+
+// A match names each side once, and an alias names the side it is: the arm `| Int` follows `| Steps`, which took every
+// Int, so no value is left for it.
+fn arms(u: Int or Bool) -> Int = match u {
+   | Steps => 1
+   | Int => 2
+   | Bool => 3
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0858: 18, 49
+E0858: 20, 46
+E0858: 22, 60
+E0804: 25, 30
+E0804: 27, 36
+E0804: 36, 28
+E0721: 49, 6
+
+# expected:
+check this is `Label<3>`, which converts into `Label<5>` and `Wide`, both sides of `Label<5> or Wide`
+check this is `Name<3>`, which converts into `Name<5>` and `Name<8>`, both sides of `Name<5> or Name<8>`
+check this is `Name<3> or Int`, whose side `Name<3>` converts into `Name<5>` and `Name<8>`, both sides of `Name<5> or Name<8> or Int`
+check the union `Steps or Int` names `Int` twice, and a union is the set of its sides
+check the union `Meters or Span` names `Meters` twice, and a union is the set of its sides
+check this makes `flat` at `Meters or Bool`, where the union `T or Meters` names `Meters` twice, and a union is the set of its sides

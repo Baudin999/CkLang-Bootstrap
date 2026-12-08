@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_branch_an_alias_or_newtype_range_rules_out_warns";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+type Age = u8
+
+newtype Level = u8
+
+type Rank = Level
+
+impl Ord<Level> {
+   fn lt(a: Level, b: Level) -> Bool = a::<u8> < b::<u8>
+   fn le(a: Level, b: Level) -> Bool = a::<u8> <= b::<u8>
+   fn gt(a: Level, b: Level) -> Bool = a::<u8> > b::<u8>
+   fn ge(a: Level, b: Level) -> Bool = a::<u8> >= b::<u8>
+}
+
+// An Age is a u8, so no Age passes 255.
+fn young(a: Age) -> Int {
+   if a > 255 { 1 } else { 2 }
+}
+
+// A Level holds a u8, so no Level passes the Level of 255, through the impl's `>` as through a u8's.
+fn level(l: Rank) -> Int {
+   let top: Level = 255::<Level>;
+   if l > top { 1 } else { 2 }
+}
+
+fn main() -> Int = young(3) + level(4::<Level>)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0802: 18, 15
+E0802: 24, 15
+
+# expected:
+// The proofs know a value of an alias by the type it names and a value of a newtype by its representation: no u8
+// passes 255, so each `then` never runs and warns at its `{`. A warning is no refusal: each answers 2, and main 4.
+check clean
+returns: 4

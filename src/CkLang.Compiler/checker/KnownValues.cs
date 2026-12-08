@@ -265,8 +265,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
     /// <summary>
-    /// A coercion keeps the integer it converts, but for a `Decimal` of more places, whose units it rescales; a
-    /// coercion into a float makes no integer, so its value is not known.
+    /// A coercion keeps the integer it converts, but for a `Decimal` of more places, alone or as a newtype's
+    /// representation, whose units it rescales; a coercion into a float makes no integer, so its value is not known.
     /// </summary>
     public Int128? VisitCoercion(HirCoercion coercion)
     {
@@ -278,12 +278,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
         var units = coercion.Value.Accept(this);
         var from = coercion.Value.Type.Read(phase);
-        if (units is null || from is null || into is null || !widening.Rescales(from, into))
+        if (units is null || from is null || into is null || widening.Rescaling(from, into) is not { } rescaling)
         {
             return units;
         }
 
-        return units * Widening.Rescale((DistinctType)from, (DistinctType)into);
+        return units * Widening.Rescale(rescaling.From, rescaling.Into);
     }
 
     public Int128? VisitPath(HirPath path) => Named.Held(path, phase)?.Accept(this);

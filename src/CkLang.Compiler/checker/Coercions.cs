@@ -38,9 +38,14 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     {
         var expected = target is DistinctType distinct ? distinct.Representation : target;
         var actual = checker.Fitted(expression, expected) ?? Refuse.Usable(expression.Accept(checker));
-        if (DistinctType.Alike(actual, target))
+        if (actual == target)
         {
-            RequirePackage(expression, actual, target);
+            return;
+        }
+
+        if (DistinctType.Wrapping(actual, target) is { } newtype)
+        {
+            RequirePackage(expression, newtype);
             return;
         }
 
@@ -94,14 +99,13 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     }
 
     /// <summary>
-    /// Refuses <paramref name="expression"/>, a value of <paramref name="actual"/> that `::&lt;T&gt;` coerces into
-    /// <paramref name="target"/>, a newtype and its representation, when the package that declares the newtype is not
-    /// the one the coercion is written in: outside it the newtype is a type of its own, which its package's operators
-    /// and conversions alone reach.
+    /// Refuses <paramref name="expression"/>, which `::&lt;T&gt;` coerces between <paramref name="newtype"/> and its
+    /// representation, when the package that declares the newtype is not the one the coercion is written in: outside it
+    /// the newtype is a type of its own, which its package's operators and conversions alone reach.
     /// </summary>
-    private void RequirePackage(HirExpression expression, CkType actual, CkType target)
+    private void RequirePackage(HirExpression expression, DistinctType newtype)
     {
-        if ((actual as DistinctType ?? target as DistinctType) is { } newtype && !Coerces(newtype, expression))
+        if (!Coerces(newtype, expression))
         {
             throw Refuse.At(state.Sink, expression, $"`{newtype}` is a newtype the stdlib declares, and `::<T>` converts it to and from `{newtype.Representation}` there alone",
                 "Outside its package a newtype is a type of its own: reach it through the operators and the named conversions it declares.",

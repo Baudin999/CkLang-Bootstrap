@@ -1,0 +1,53 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operators_over_aliases_and_newtypes_chain_left_to_right_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+type Span = Meters
+
+type Steps = Int
+
+// A newtype has the operators its impls declare: Meters adds a Meters and multiplies by one, and adds an Int.
+impl Add<Meters, Meters, Meters> {
+   fn add(a: Meters, b: Meters) -> Meters = (a::<Int> + b::<Int>)::<Meters>
+}
+
+impl Mul<Meters, Meters, Meters> {
+   fn mul(a: Meters, b: Meters) -> Meters = (a::<Int> * b::<Int>)::<Meters>
+}
+
+impl Add<Meters, Int, Meters> {
+   fn add(a: Meters, b: Int) -> Meters = (a::<Int> + b)::<Meters>
+}
+
+record Legs { product: Meters, sum: Meters, literals: Meters, after: Steps, before: Steps }
+
+fn main() -> Int {
+   let a: Span = 2::<Meters>;
+   let b: Meters = 3::<Meters>;
+   let c: Meters = 4::<Meters>;
+   let s: Steps = 4;
+   let legs: Legs = Legs { product: a + b * c, sum: a + b + c, literals: a + 3 + 4, after: s + 3, before: 3 + s };
+   legs.product::<Int> + legs.sum::<Int> + legs.literals::<Int> + legs.after + legs.before
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Precedence orders the operators first, then a chain of one precedence groups left to right, over newtype operands
+// as over any: `a + b * c` is a + (b * c), 2 + 12, and `a + b + c` is (a + b) + c, 9. A literal beside a newtype is an
+// Int, as it is beside a Decimal, and the impl that takes a Meters and an Int answers: `a + 3 + 4` is (a + 3) + 4, 9.
+// A literal beside an alias of Int takes Int, on either side: 7 and 7. 14 + 9 + 9 + 7 + 7 is 46.
+check clean
+returns: 46
+// The frame at main's return, read from the running binary. A Meters lays out as its Int, so a Legs is five Ints, 40
+// bytes, and main's one aggregate lies @0.
+frame fn main at return: legs Legs @0 (40) = i64 @0 14, i64 @8 9, i64 @16 9, i64 @24 7, i64 @32 7
