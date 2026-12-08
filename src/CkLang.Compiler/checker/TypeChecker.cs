@@ -343,11 +343,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (ExpectedLiterals.Operands(application).OfType<HirTypeTest>().FirstOrDefault() is { } test)
         {
-            throw application.Infix
-                ? Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
-                    "Test alone, as in `if s is P { … }`, or join the test with `&&` or `||`, as in `s is P && n > 0`.")
-                : Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
-                    "Negate a type test with the type operator `not`, as in `s is not P`.");
+            if (application.Infix)
+            {
+                throw Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
+                    "Test alone, as in `if s is P { … }`, or join the test with `&&` or `||`, as in `s is P && n > 0`.");
+            }
+
+            throw Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
+                "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
         _operators.RequireTrait(application);
@@ -368,7 +371,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return _calls.Called(application, _traits.Operator(impl, method, application, ExpectedLiterals.Operands(application)));
         }
 
-        if ((resolved.Result is DistinctType { Representation: var inside } ? inside : resolved.Result) is IntegerType integer)
+        var answered = resolved.Result;
+        if (answered is DistinctType { Representation: var inside })
+        {
+            answered = inside;
+        }
+
+        if (answered is IntegerType integer)
         {
             _state.Known.Held(application, integer, application.Span);
         }
@@ -395,8 +404,30 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw NoFloat(integer, real);
         }
 
-        return [.. operands.Zip(typed, (operand, type) =>
-            type ?? (other is null ? null : Fitted(operand, other)) ?? operand.Accept(this))];
+        var all = new List<CkType>();
+        for (var at = 0; at < operands.Count; at++)
+        {
+            var type = typed[at];
+            if (type is null)
+            {
+                type = Placed(operands[at], other);
+            }
+
+            all.Add(type);
+        }
+
+        return all;
+    }
+
+    /// <summary>An operand no one typed yet: the type <paramref name="other"/> gives it when it fits, else its own.</summary>
+    private CkType Placed(HirExpression operand, CkType? other)
+    {
+        if (other is not null && Fitted(operand, other) is { } fitted)
+        {
+            return fitted;
+        }
+
+        return operand.Accept(this);
     }
 
     /// <summary>
@@ -536,17 +567,34 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         Refuse.Resolved(field.Symbol.Value);
         var record = _program.Records.RecordOf(type) ?? _narrowing.Through(field, type);
         var found = record?.Field(field.Name.Text);
-        return found is not null ? _state.Typed(field, found.Type)
-            : throw TypeParameters.Lacks(field.Target, type, $"no field `{field.Name.Text}`", _sink) ?? Refuse.At(_sink, field.Span,
-                field.Name, $"{record?.Type ?? type} has no field `{field.Name.Text}`", "Read a field the record declares.");
+        if (found is not null)
+        {
+            return _state.Typed(field, found.Type);
+        }
+
+        var lacking = TypeParameters.Lacks(field.Target, type, $"no field `{field.Name.Text}`", _sink);
+        if (lacking is not null)
+        {
+            throw lacking;
+        }
+
+        throw Refuse.At(_sink, field.Span, field.Name, $"{record?.Type ?? type} has no field `{field.Name.Text}`", "Read a field the record declares.");
     }
 
     public CkType VisitIndex(HirIndex index)
     {
         var target = Refuse.Usable(index.Target.Accept(this));
-        var list = target as ListType
-            ?? throw TypeParameters.Lacks(index.Target, target, "no `[index]`", _sink) ?? Refuse.At(_sink, index.Target,
-                "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
+        if (target is not ListType list)
+        {
+            var lacking = TypeParameters.Lacks(index.Target, target, "no `[index]`", _sink);
+            if (lacking is not null)
+            {
+                throw lacking;
+            }
+
+            throw Refuse.At(_sink, index.Target, "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
+        }
+
         Expect(index.Index, _program.Items.Int);
         _state.Known.Inside(index.Index, list, _scopes.Narrowing.Under, _scopes.Caller);
         if (_writes.IsPlace(index))
@@ -626,24 +674,42 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 $"Write it with its point, as `{text}.{new string('0', places)}`.", ErrorCodes.Mismatch);
         }
 
-        throw !pins && actual is IntegerType && expected is IntegerType
-            ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
-                $"Write `{Coercions.Converted(expression)}::<{expected}>`; the proofs must show it fits, as a test before it can.", ErrorCodes.Mismatch)
-            : !pins && expected is FloatType number && number.HoldsAll(actual)
-                ? Refuse.At(_sink, expression, $"this is {actual}, which converts into {expected}, and a conversion is written",
-                    $"Write `{Coercions.Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch)
-                : expected is UnionType union ? Outside(expression, actual, union)
-                : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here",
-                    _coercions.Represented(expression, actual, expected) ?? CharHelp(actual, expected) ?? "Write a value of the expected type.", ErrorCodes.Mismatch);
+        if (!pins && actual is IntegerType && expected is IntegerType)
+        {
+            throw Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
+                $"Write `{Coercions.Converted(expression)}::<{expected}>`; the proofs must show it fits, as a test before it can.", ErrorCodes.Mismatch);
+        }
+
+        if (!pins && expected is FloatType number && number.HoldsAll(actual))
+        {
+            throw Refuse.At(_sink, expression, $"this is {actual}, which converts into {expected}, and a conversion is written",
+                $"Write `{Coercions.Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch);
+        }
+
+        if (expected is UnionType union)
+        {
+            throw Outside(expression, actual, union);
+        }
+
+        var help = _coercions.Represented(expression, actual, expected) ?? CharHelp(actual, expected) ?? "Write a value of the expected type.";
+        throw Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here", help, ErrorCodes.Mismatch);
     }
 
     /// <summary>The help for a Char where an integer is expected, or an integer where a Char is, or null when neither is a Char.</summary>
-    private static string? CharHelp(CkType actual, CkType expected) =>
-        actual is CharType && expected is IntegerType
-            ? $"A Char is no integer: write `::<{expected}>` after it to convert it."
-            : expected is CharType && actual is IntegerType
-                ? "An integer is no Char: write a char literal, as in `'a'`. No conversion into a Char is delivered yet."
-                : null;
+    private static string? CharHelp(CkType actual, CkType expected)
+    {
+        if (actual is CharType && expected is IntegerType)
+        {
+            return $"A Char is no integer: write `::<{expected}>` after it to convert it.";
+        }
+
+        if (expected is CharType && actual is IntegerType)
+        {
+            return "An integer is no Char: write a char literal, as in `'a'`. No conversion into a Char is delivered yet.";
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The refusal of <paramref name="literal"/>, an integer literal, where <paramref name="expected"/>, a float type,
@@ -661,20 +727,37 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// is expected and it is no side: a smaller union goes into a larger one only through a written coercion, and a value
     /// of any other type is no value of the union.
     /// </summary>
-    private ReportedRefusal Outside(HirExpression expression, CkType actual, UnionType union) => actual is UnionType smaller && union.Holds(smaller)
-        ? Refuse.At(_sink, expression, $"this is `{smaller}`, whose every side `{union}` holds, and a union goes into a larger one only where a coercion is written",
-            $"Write `{Coercions.Converted(expression)}::<{union}>`, which loses nothing.", ErrorCodes.Mismatch)
-        : Refuse.At(_sink, expression, $"this is {actual}, which is no side of `{union}`",
+    private ReportedRefusal Outside(HirExpression expression, CkType actual, UnionType union)
+    {
+        if (actual is UnionType smaller && union.Holds(smaller))
+        {
+            return Refuse.At(_sink, expression, $"this is `{smaller}`, whose every side `{union}` holds, and a union goes into a larger one only where a coercion is written",
+                $"Write `{Coercions.Converted(expression)}::<{union}>`, which loses nothing.", ErrorCodes.Mismatch);
+        }
+
+        return Refuse.At(_sink, expression, $"this is {actual}, which is no side of `{union}`",
             $"Write a value of one of its sides: {string.Join(", ", union.Sides)}.", ErrorCodes.NoSide);
+    }
 
     /// <summary>
     /// Whether a value of <paramref name="actual"/> meets <paramref name="expected"/>: it is it, or widens into it unless
     /// it <paramref name="pins"/> a type parameter, or is a side of the union it is: a value of a side is a value of
     /// the union.
     /// </summary>
-    internal static bool Meets(CkType actual, CkType expected, bool pins) =>
-        actual == expected || !pins && actual is IntegerType from && expected is IntegerType into && from.WidensInto(into)
-        || expected is UnionType union && union.Sides.Contains(actual);
+    internal static bool Meets(CkType actual, CkType expected, bool pins)
+    {
+        if (actual == expected)
+        {
+            return true;
+        }
+
+        if (!pins && actual is IntegerType from && expected is IntegerType into && from.WidensInto(into))
+        {
+            return true;
+        }
+
+        return expected is UnionType union && union.Sides.Contains(actual);
+    }
 
     /// <summary>
     /// The type an expected literal takes from <paramref name="expected"/>, or the type an `if` or a `match` answers
@@ -690,9 +773,22 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.", ErrorCodes.FnChosenAtRunTime);
         }
 
-        return expression is HirIf { Operator: false } conditional ? _state.Typed(conditional, _choices.Conditional(conditional, branch => Branch(branch, expected, pins), _choices.Unit(expected)))
-            : expression is HirMatch match ? _state.Typed(match, _choices.Matched(match, branch => Branch(branch, expected, pins), _choices.Unit(expected)))
-            : Fits(expression, expected) ? expected : null;
+        if (expression is HirIf { Operator: false } conditional)
+        {
+            return _state.Typed(conditional, _choices.Conditional(conditional, branch => Branch(branch, expected, pins), _choices.Unit(expected)));
+        }
+
+        if (expression is HirMatch match)
+        {
+            return _state.Typed(match, _choices.Matched(match, branch => Branch(branch, expected, pins), _choices.Unit(expected)));
+        }
+
+        if (Fits(expression, expected))
+        {
+            return expected;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -850,11 +946,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return;
         }
 
-        throw measure is ValueArgument { Value: var count } && bound is ValueArgument { Value: var most }
-            ? Refuse.At(_sink, literal.Span, $"the value measures {count} but its declared size bound is {most}",
-                $"Declare a bound of at least {count}, or write fewer elements.", ErrorCodes.OverMeasure)
-            : Refuse.At(_sink, literal.Span,
-                $"the value measures {measure} and its declared size bound is {bound}, which holds it only in the instances where {bound} is at least {measure}",
-                $"Declare the bound the value measures, `{measure}`, or a size that holds it in every instance.", ErrorCodes.OverMeasure);
+        if (measure is ValueArgument { Value: var count } && bound is ValueArgument { Value: var most })
+        {
+            throw Refuse.At(_sink, literal.Span, $"the value measures {count} but its declared size bound is {most}",
+                $"Declare a bound of at least {count}, or write fewer elements.", ErrorCodes.OverMeasure);
+        }
+
+        throw Refuse.At(_sink, literal.Span,
+            $"the value measures {measure} and its declared size bound is {bound}, which holds it only in the instances where {bound} is at least {measure}",
+            $"Declare the bound the value measures, `{measure}`, or a size that holds it in every instance.", ErrorCodes.OverMeasure);
     }
 }
