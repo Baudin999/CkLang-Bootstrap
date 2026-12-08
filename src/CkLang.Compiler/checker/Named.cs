@@ -35,10 +35,10 @@ public static class Named
     public static HirLoopVariable? LoopVariable(Symbol? symbol) => (symbol as LoopVariableSymbol)?.Variable;
 
     /// <summary>The field of a mock's state <paramref name="symbol"/> declares, or null.</summary>
-    public static HirMockField? MockField(Symbol? symbol) => (symbol as MockFieldSymbol)?.Field;
+    public static HirStateField? StateField(Symbol? symbol) => (symbol as StateFieldSymbol)?.Field;
 
     /// <summary>Whether <paramref name="symbol"/> is a `let mut`, of a function or of a mock's state, which `mut … with` writes.</summary>
-    public static bool Mutable(Symbol? symbol) => Let(symbol) is { Mut: not null } || MockField(symbol) is { Mut: not null };
+    public static bool Mutable(Symbol? symbol) => Let(symbol) is { Mut: not null } || StateField(symbol) is { Mut: not null };
 
     /// <summary>
     /// <paramref name="symbol"/> when its value never changes in its scope, a parameter, a pattern's binding or a `let`
@@ -181,6 +181,6 @@ public static class Named
             return local;
         }
 
-        return MockField(symbol);
+        return StateField(symbol);
     }
 }

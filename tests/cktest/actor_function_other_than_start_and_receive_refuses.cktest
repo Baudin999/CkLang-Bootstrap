@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_function_other_than_start_and_receive_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn count() -> Int = 1
+
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+
+# refusals
+E0915: 6, 3
+
+# expected:
+// An actor answers only its start and its messages; `count` would be a function nothing could call.
+check Counting.ck:6:3: error[E0915]: `Counter` declares `count`, but an actor's functions are its `start` and its `receive`s

@@ -170,9 +170,18 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         return true;
     }
 
+    /// <summary>
+    /// An impl, whose type parameters are in scope in each of its methods; the fields of the state it names, an
+    /// actor's, are bound by their names in that scope too, so its methods read and write them bare.
+    /// </summary>
     public bool VisitImpl(HirImpl impl)
     {
         var scope = _file.Inner();
+        foreach (var field in impl.State?.Fields ?? [])
+        {
+            _state.Bind(scope, field.Span, field.Name, _state.Read(field.Declares));
+        }
+
         var generics = impl.Generics?.Parameters ?? [];
         Declare(impl.Generics, impl.Trait is HirNamedType named ? named.Name : null, scope);
         _types.Trait(impl.Trait, scope, trait => _state.Refusals.Refuse(trait.Span, trait.Name, $"`{trait.Name.Text}` is no trait",
@@ -210,6 +219,18 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         foreach (var function in mock.Functions)
         {
             Function(function, scope, taken: []);
+        }
+
+        return true;
+    }
+
+    /// <summary>The state of a type, an actor's: each field's type and value, which reads only what its module reaches.</summary>
+    public bool VisitState(HirState state)
+    {
+        foreach (var field in state.Fields)
+        {
+            _types.Value(field.Type, _file);
+            _bodies.Expression(field.Value, _file, _state.Read(field.Declares));
         }
 
         return true;

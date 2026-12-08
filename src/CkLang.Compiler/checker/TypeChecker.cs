@@ -71,7 +71,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), (value, type) => Expect(value, type), sink);
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, traits);
-        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes);
+        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, new Sends(program.Roster, traits, sink));
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
         _bounds = new Bounds(_state, this);
         _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
@@ -102,7 +102,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// A field of a mock's state is of its type, and its value, which every run starts with, lies in static data, built
     /// of literals and constants as a constant's is.
     /// </summary>
-    public void MockField(HirMockField field)
+    public void StateField(HirStateField field)
     {
         var type = _resolver.ResolveStored(field.Type);
         Expect(field.Value, type);
@@ -111,7 +111,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>Refuses each `let mut` field of <paramref name="mock"/>, whose functions are read whole, that no function of the mock writes.</summary>
-    public void RequireChanged(HirMock mock) => _writes.RequireChanged(mock);
+    public void RequireChanged(HirMock mock) => _writes.RequireChanged(mock.Fields);
+
+    /// <summary>Refuses each `let mut` field of <paramref name="state"/>, an actor's, whose impls are read whole, that none of them writes.</summary>
+    public void RequireChanged(HirState state) => _writes.RequireChanged(state.Fields);
 
     /// <summary>
     /// <paramref name="what"/>, stored in bytes, lies in static data, so its value is built of literals and other
@@ -227,7 +230,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Refuse.At(_sink, name.Span, "`_` binds a value no code reads", "Bind the value to a name, as in `| n =>`, to read it.");
         }
 
-        if (Named.MockField(symbol) is { } field)
+        if (Named.StateField(symbol) is { } field)
         {
             return _state.Typed(name, Refuse.Usable(_program.Read(field.Stored)));
         }
@@ -242,7 +245,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public CkType VisitMockRead(HirMockRead read)
     {
-        var field = Named.MockField(Refuse.Resolved(read.Symbol.Value)) ?? throw new ReportedRefusal();
+        var field = Named.StateField(Refuse.Resolved(read.Symbol.Value)) ?? throw new ReportedRefusal();
         if (_scopes.Caller is not { Test: true })
         {
             throw Refuse.At(_sink, read, $"`{Spans.Text(read)}` reads the state of a mock, which only a test's run holds",

@@ -9,7 +9,7 @@ public interface ISymbolVisitor<out T>
     T VisitTraitMethod(TraitMethodSymbol symbol);
     T VisitImplMethod(ImplMethodSymbol symbol);
     T VisitMockFunction(MockFunctionSymbol symbol);
-    T VisitMockField(MockFieldSymbol symbol);
+    T VisitStateField(StateFieldSymbol symbol);
     T VisitParameter(ParameterSymbol symbol);
     T VisitLocal(LocalSymbol symbol);
     T VisitConst(ConstSymbol symbol);

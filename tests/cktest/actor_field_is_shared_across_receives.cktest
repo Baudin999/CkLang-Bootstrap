@@ -1,0 +1,69 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_field_is_shared_across_receives";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["tick", "tick", "tock"]);
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+record Tock { n: Int }
+
+// Both receives read and write the one `count` of the Counter's state.
+actor Counter {
+  let mut count: Int = 0;
+
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Counter>(Tick { n: 1 });
+    Supervisor::SendMessage<Counter>(Tock { n: 2 });
+    Supervisor::SendMessage<Counter>(Tick { n: 3 });
+  }
+
+  fn receive<Tick, 2>(tick: Tick) effect Console -> Unit {
+    mut count with count + tick.n;
+    Console::line("tick");
+  }
+
+  fn receive<Tock, 1>(tock: Tock) effect Console -> Unit {
+    mut count with count + tock.n;
+    Console::line("tock");
+    if count == 6 {
+      Actor<Counter>::stop();
+    } else {
+    }
+  }
+}
+
+# warnings
+E0795: 17, 20
+E0795: 22, 20
+
+# expected:
+// A round serves the Counter's rings in the order its receives are written: both ticks, 1 and 3, then the tock, 2.
+// The tock finds `count` at 1 + 3 + 2 = 6, which only the one field both receives write can hold, and stops.
+check clean
+returns: 0
+
+// Each ring holds the plex of its own message: List<Tick, 2> is one byte of bits, then two 8-byte slots at 8, 24 bytes;
+// List<Tock, 1> one byte of bits, then one slot at 8, 16. 8 + 1 + 24 + 16 = 49.
+memory actor Counter   49 B   count Int 8, stopped Bool 1, ring Tick 24 (2 slots x 8 @8, bits @0 (1)), ring Tock 16 (1 slot x 8 @8, bits @0 (1))
+memory registered  49 B   actor Counter 49

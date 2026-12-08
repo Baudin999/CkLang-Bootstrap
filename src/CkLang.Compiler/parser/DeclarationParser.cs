@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// Reads the items of every file, a program's or a stdlib unit's, through one table: functions, constants, records,
-/// data types, effects, machine leaves, newtypes, aliases, traits, impls, mocks and operators. Which of them a program may
+/// data types, effects, machine leaves, newtypes, aliases, traits, impls, mocks, actors and operators. Which of them a program may
 /// declare is the checker's ruling, not the parser's.
 /// </summary>
 public sealed class DeclarationParser
@@ -41,6 +41,7 @@ public sealed class DeclarationParser
                 ParseMethods(), _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
             [Mock] = ParseMock,
+            [ActorWord] = ParseActor,
             [Composes] = RefuseComposes,
         };
     }
@@ -56,8 +57,16 @@ public sealed class DeclarationParser
     /// `fn rec&lt;N&gt; name&lt;T&gt;(a: T) where T is … effect Row -> R` and its body, when one follows, after
     /// <paramref name="test"/>, the `test` that makes it a test, when it is one.
     /// </summary>
-    private FnDecl ParseFn(Token? test = null) =>
-        new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
+    private FnDecl ParseFn(Token? test = null) => ParseFn(test, ParseGenerics, () => null);
+
+    /// <summary>
+    /// A function of an actor: its `&lt;…&gt;`, when it writes one, holds what a receive takes, its message's type and
+    /// its slots, as `fn receive&lt;Add, 64&gt;(m: Add)`, and no generics.
+    /// </summary>
+    private FnDecl ParseActorFn() => ParseFn(null, () => null, () => _cursor.Current.Is(Less) ? _types.ParseArguments() : null);
+
+    private FnDecl ParseFn(Token? test, Func<ParameterList?> generics, Func<TypeArguments?> takes) =>
+        new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), _cursor.ExpectName(Expectations.FunctionName), generics(), takes(),
                 _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
                 _types.ParseWhere(),
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
@@ -159,6 +168,37 @@ public sealed class DeclarationParser
         }
 
         throw _cursor.Unexpected(Expectations.MockMember);
+    }
+
+    /// <summary>`actor Tally { let mut count: Int = 0; fn receive&lt;Add, 64&gt;(m: Add) -> Int { … } }`: its fields and its functions, in any order.</summary>
+    private ActorDecl ParseActor()
+    {
+        var keyword = _cursor.Take();
+        var name = _cursor.ExpectName(Expectations.TypeName);
+        var open = _cursor.Expect(OpenBrace);
+        var members = new List<Node>();
+        while (!_cursor.Current.Is(CloseBrace))
+        {
+            members.Add(ParseActorMember());
+        }
+
+        return new ActorDecl(File, keyword, name, open, members, _cursor.Take());
+    }
+
+    /// <summary>A field of an actor, `let mut count: Int = 0;`, or one of its functions.</summary>
+    private Node ParseActorMember()
+    {
+        if (_cursor.Current.Is(Let))
+        {
+            return _expressions.ParseLet();
+        }
+
+        if (_cursor.Current.Is(Fn))
+        {
+            return ParseActorFn();
+        }
+
+        throw _cursor.Unexpected(Expectations.ActorMember);
     }
 
     private EffectDecl ParseEffect() =>

@@ -15,8 +15,11 @@ public static class Expectations
     public const string BindingName = "a binding name";
     public const string Pattern = "a pattern: a variant, an integer, `true`, `false` or a binding name";
     public const string Case = "the case `is` tests: a variant or a type";
-    public const string Item = "`fn`, `const`, `record`, `data`, `effect`, `newtype`, `type`, `trait`, `impl`, `mock` or `operator`";
+    public const string Item = "`fn`, `const`, `record`, `data`, `effect`, `newtype`, `type`, `trait`, `impl`, `mock`, `actor` or `operator`";
     public const string MockMember = "`let` or `fn`: a mock holds its state and its functions";
+    public const string ActorMember = "`let` or `fn`: an actor holds its fields and its functions";
+    public const string ConfigMember = "a binding, `Effect <- Provider`, or the actor list, `actors: [ … ]`";
+    public const string ActorType = "an actor's type, as `Tally {}`";
     public const string Body = "`=` or a block";
     public const string AfterResult = "`=`, a block or the next item: a `where` and an effect row come before `->`";
     public const string Bound = "a bound: a number, or a constant as `steps` or `Life::steps`";

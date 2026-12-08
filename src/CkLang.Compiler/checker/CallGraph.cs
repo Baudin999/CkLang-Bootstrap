@@ -63,7 +63,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     {
         if (call is HirCall deferred && Deferred(deferred) is { Given: not null } deferral)
         {
-            return Site(deferred, Receiver(deferral, pinned));
+            return Site(deferred, Key(deferral, pinned));
         }
 
         return call.Site.Read(phase);
@@ -74,7 +74,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         [.. site.Types.Select(type => Substitution.Of(type, site.Caller, pinned))];
 
     /// <summary>The site of <paramref name="call"/>, the method a guard gives, at <paramref name="receives"/>, the concrete type of its receiver.</summary>
-    private CallSite Site(HirCall call, CkType receives) => call.Reached.Read(phase)?.GetValueOrDefault(receives) ?? throw new InvalidOperationException(
+    private CallSite Site(HirCall call, DispatchKey receives) => call.Reached.Read(phase)?.GetValueOrDefault(receives) ?? throw new InvalidOperationException(
         $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Spans.Text(call)}` at `{receives}`, "
         + "which Reach resolved no site for: Explore reached fewer instances than lowering walks");
 
@@ -326,7 +326,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
         foreach (var (call, _) in _deferrals.Where(deferred => deferred.Deferral.Given is not null))
         {
-            call.Reached.Write(phase, _resolved.Where(entry => entry.Key.Call == call).ToDictionary(entry => (CkType)entry.Key.Key, entry => entry.Value));
+            call.Reached.Write(phase, _resolved.Where(entry => entry.Key.Call == call).ToDictionary(entry => (DispatchKey)entry.Key.Key, entry => entry.Value));
         }
     }
 
@@ -350,14 +350,12 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
             foreach (var pinned in Instances(caller, program).Where(pinned => Runs(under, caller, pinned, program)))
             {
-                var receives = Receiver(deferral, pinned);
-                if (!_resolved.ContainsKey((call, receives)))
+                var key = Key(deferral, pinned);
+                if (!_resolved.ContainsKey((call, key)))
                 {
-                    var resolved = traits.Specialised(given!, receives);
-                    Add(_resolved[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments, under)
-                    {
-                        Types = Pins(resolved.Function, receives, program),
-                    });
+                    var resolved = traits.Specialised(given!, key);
+                    var types = given!.Keyed is null ? Pins(resolved.Function, key.Types[0], program) : resolved.Types;
+                    Add(_resolved[(call, key)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments, under) { Types = types });
                 }
             }
         }
@@ -392,9 +390,20 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private static bool Runs(IReadOnlyList<TypeTest> under, HirFn caller, IReadOnlyList<CkType> pinned, CheckedProgram program) =>
         program.Known.Runs(under, type => Substitution.Of(type, caller, pinned));
 
-    /// <summary>The concrete type the receiver of <paramref name="deferral"/>, a method a guard gives, is in the instance of its caller at <paramref name="pinned"/>.</summary>
-    private CkType Receiver(Deferral deferral, IReadOnlyList<CkType> pinned) =>
-        Substitution.Of(deferral.Given!.Arguments[0].Type.Read(phase)!, deferral.Caller, pinned);
+    /// <summary>
+    /// What finds the impl of <paramref name="deferral"/> in the instance of its caller at <paramref name="pinned"/>: the
+    /// concrete type of the receiver of a method a guard gives, or the concrete types of a trait its caller names by its
+    /// own type parameters.
+    /// </summary>
+    private DispatchKey Key(Deferral deferral, IReadOnlyList<CkType> pinned)
+    {
+        if (deferral.Given!.Keyed is { } keyed)
+        {
+            return new([.. keyed.Select(type => Substitution.Of(type, deferral.Caller, pinned))]);
+        }
+
+        return new([Substitution.Of(deferral.Given.Arguments[0].Type.Read(phase)!, deferral.Caller, pinned)]);
+    }
 
     /// <summary>
     /// The concrete types each instance of <paramref name="function"/> pins its type parameters to, each list once, as
@@ -535,7 +544,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
                 continue;
             }
 
-            if (_resolved.TryGetValue((call, Receiver(deferral, instance.Types)), out var reached))
+            if (_resolved.TryGetValue((call, Key(deferral, instance.Types)), out var reached))
             {
                 running.Add(reached);
             }

@@ -121,7 +121,7 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/types/arity_mismatch.cktest: a call that passes another number of arguments than its callee declares.</summary>
     public const string Arity = "E0701";
 
-    /// <summary>tests/cktest/data_generic_type_arity_refuses.cktest: a generic data type or an impl's trait written with another number of type arguments than it declares.</summary>
+    /// <summary>tests/cktest/data_generic_type_arity_refuses.cktest and actor_send_writing_too_many_types_refuses.cktest: a generic data type or an impl's trait written with another number of type arguments than it declares, or a call that writes more types after its function's name than the function takes.</summary>
     public const string TypeArity = "E0708";
 
     /// <summary>tests/cktest/impl_trait_argument_size_where_a_type_is_wanted_refuses.cktest: a size given for a type parameter, or a type for a size.</summary>
@@ -154,8 +154,10 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/data_generic_none_needs_its_type_refuses.cktest and
-    /// tests/cktest/generic_fn_pins_no_type_through_a_union_side_refuses.cktest: a type argument nothing gives, as of a
-    /// generic data type's variant, or of a function whose type parameter stands in its parameters nowhere a call pins it.
+    /// tests/cktest/generic_fn_pins_no_type_through_a_union_side_refuses.cktest and
+    /// tests/cktest/actor_stop_without_its_actor_refuses.cktest: a type argument nothing gives, as of a generic data
+    /// type's variant, of a function whose type parameter stands in its parameters nowhere a call pins it, or of a stdlib
+    /// operation, as `Supervisor::stop`, whose call does not write the types it takes after its name.
     /// </summary>
     public const string CannotInfer = "E0706";
 
@@ -547,4 +549,36 @@ public static class ErrorCodes
     /// more than their units hold, so no value but 0 would keep its place.
     /// </summary>
     public const string RescalePastItsType = "E0859";
+
+    /// <summary>tests/cktest/actor_config_lists_its_actors_twice_refuses.cktest: a config file with a second `actors: [ … ]`.</summary>
+    public const string ActorsListedTwice = "E0910";
+    /// <summary>tests/cktest/actor_the_config_does_not_list_refuses.cktest: an actor the config file's `actors: [ … ]` does not name, which the Supervisor would never start.</summary>
+    public const string ActorNotListed = "E0911";
+
+    /// <summary>tests/cktest/actor_listed_name_that_is_no_actor_refuses.cktest: a name in the config file's `actors: [ … ]` that no `actor` of the project declares.</summary>
+    public const string ListedNoActor = "E0912";
+
+    /// <summary>
+    /// tests/cktest/actor_sent_a_message_it_has_no_receive_for_refuses.cktest: `Supervisor::SendMessage&lt;A&gt;(m)` where
+    /// the actor A declares no `receive` for the type of m.
+    /// </summary>
+    public const string NoReceiveForMessage = "E0913";
+
+    /// <summary>tests/cktest/actor_listed_twice_refuses.cktest: an actor the config file's `actors: [ … ]` names twice; an actor runs once.</summary>
+    public const string ActorListedTwice = "E0914";
+
+    /// <summary>tests/cktest/actor_function_other_than_start_and_receive_refuses.cktest: a function of an actor other than `start` and `receive`.</summary>
+    public const string ActorFunction = "E0915";
+
+    /// <summary>
+    /// tests/cktest/actor_receive_without_its_message_type_refuses.cktest: a `receive` that does not write its message's
+    /// type and its slots as `receive&lt;M, N&gt;`, or a `start` that writes any.
+    /// </summary>
+    public const string ReceiveTakes = "E0916";
+
+    /// <summary>
+    /// tests/cktest/actor_stops_a_type_that_is_no_actor_refuses.cktest: `Supervisor::stop&lt;T&gt;()` or
+    /// `Supervisor::SendMessage&lt;T&gt;(m)` where T is no actor.
+    /// </summary>
+    public const string NoActor = "E0917";
 }

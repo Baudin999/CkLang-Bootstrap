@@ -34,6 +34,15 @@ public static class Syntax
     /// </summary>
     public const string Mock = "mock";
 
+    /// <summary>
+    /// `actor Tally { let mut count: Int = 0; fn start() … fn receive&lt;Add, 64&gt;(m: Add) … }`: a type of its own
+    /// whose functions share its fields, which the Supervisor starts, serves and stops. The HIR desugars it.
+    /// </summary>
+    public const string ActorWord = "actor";
+
+    /// <summary>`actors: [ Tally {}, … ]` in a config file: the actors the Supervisor starts, in the order it serves them.</summary>
+    public const string ActorsWord = "actors";
+
     // The words of the declarations and of `if`. The parser reads them in every file.
     public const string Trait = "trait";
     public const string Impl = "impl";
@@ -139,8 +148,8 @@ public static class Syntax
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
     public static IReadOnlySet<string> Keywords { get; } = new HashSet<string>(
     [
-        Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Mock, Trait, Impl, TypeWord,
-        Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
+        Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Mock, ActorWord, Trait, Impl,
+        TypeWord, Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
     ], StringComparer.Ordinal);
 
     public static IReadOnlyList<string> Punctuation { get; } =

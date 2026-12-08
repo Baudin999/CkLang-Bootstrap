@@ -143,6 +143,16 @@ public static class Verbs
             {
                 output.WriteLine(map.Stack.Text);
             }
+
+            foreach (var actor in map.Actors)
+            {
+                output.WriteLine(actor.Text);
+            }
+
+            foreach (var total in map.Totals)
+            {
+                output.WriteLine(total);
+            }
         }
 
         return 0;

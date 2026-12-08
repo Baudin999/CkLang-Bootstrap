@@ -87,7 +87,7 @@ public sealed class Writes(CheckerState state)
 
         RequireOwn(root);
         RequireNotLoopVariable(root);
-        if (Named.MockField(Named.Of(root, state.Phase)) is { } field)
+        if (Named.StateField(Named.Of(root, state.Phase)) is { } field)
         {
             RequireMutable(root, Refuse.Usable(state.Read(field.Stored)));
             return;
@@ -196,13 +196,13 @@ public sealed class Writes(CheckerState state)
     public void RequireChanged() => RequireChanged(_declared);
 
     /// <summary>
-    /// Refuses the first `let mut` field of <paramref name="mock"/>, whose functions are read whole already, that no
-    /// write changes.
+    /// Refuses the first `let mut` of <paramref name="fields"/>, a mock's or an actor's state, whose functions are read
+    /// whole already, that no write changes.
     /// </summary>
-    public void RequireChanged(HirMock mock)
+    public void RequireChanged(IReadOnlyList<HirStateField> fields)
     {
         var marked = new List<Marked>();
-        foreach (var field in mock.Fields)
+        foreach (var field in fields)
         {
             if (field.Mut is { } mut)
             {

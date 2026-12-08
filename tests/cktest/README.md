@@ -202,6 +202,14 @@ below that, and so does a failed assert. The program runs twice, under two paint
 answer the same. Whatever its lines say, every test whose program runs holds the language's promise: the run touches no
 more of its stack than the binary reserves, else the test fails.
 
+Three lines speak of what the Supervisor registers beside the stack, all from the compiler's account. A `memory actor`
+line is one actor the config lists, as `actor Counter   57 B   received Int 8, stopped Bool 1, ring Tick 48 (5 slots
+x 8 @8, bits @0 (1))`: each field of its state, the ones the source writes and the `stopped` the Supervisor marks, by
+the bytes its type takes, then each receive's ring, the list `List<M, N>` a send copies its message into, by its bytes,
+its slots, the stride of the plex one slot holds and where its items and its occupancy bits lie. Each field and each
+ring is a static object of its own, so the actor takes their sum. A `memory registered` line sums the actors, and a
+`memory memory` line adds them to the stack: the program's whole memory.
+
 A compiler test runs without the optimisation passes, so every call is a call and every function its own frame: a test
 of a fundamental speaks of what the program does and of each function's own frame, never of what an optimisation
 decided. A test whose subject is an optimisation asks for the passes with a line `# optimised` of its own; `ckc build`,

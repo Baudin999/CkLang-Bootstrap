@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_send_writing_too_many_types_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Counter, Tick, Tick>(Tick { n: 1 });
+  }
+
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+
+# refusals
+E0708: 7, 5
+
+# expected:
+// SendMessage takes the actor and the message's type; the message pins the second, so a third has nothing to pin.
+check Counting.ck:7:5: error[E0708]: `Supervisor::SendMessage<Counter, Tick, Tick>` writes 3 types, but `SendMessage` takes 2

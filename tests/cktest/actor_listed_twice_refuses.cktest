@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_listed_twice_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {}, Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+
+# refusals
+E0914: 2, 25
+
+# expected:
+// Each actor holds its state once, so the second entry would start it again over the same state.
+check config.dev.ck:2:25: error[E0914]: the config lists `Counter` twice

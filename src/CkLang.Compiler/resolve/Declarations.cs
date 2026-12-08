@@ -261,6 +261,17 @@ public sealed class Declarations : IHirItemVisitor<bool>
         return true;
     }
 
+    /// <summary>The state of a type, an actor's: each field, which no scope binds outside the impls that name the state.</summary>
+    public bool VisitState(HirState state)
+    {
+        foreach (var field in state.Fields)
+        {
+            Declare(field.Declares, new StateFieldSymbol(state, field));
+        }
+
+        return true;
+    }
+
     public bool VisitImpl(HirImpl impl)
     {
         foreach (var method in impl.Methods)
@@ -280,7 +291,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         foreach (var field in mock.Fields)
         {
-            Declare(field.Declares, new MockFieldSymbol(mock, field));
+            Declare(field.Declares, new StateFieldSymbol(mock, field));
         }
 
         foreach (var function in mock.Functions)

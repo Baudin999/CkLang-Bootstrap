@@ -19,6 +19,8 @@ public interface IHirItemVisitor<out T>
 
     T VisitMock(HirMock mock);
 
+    T VisitState(HirState state);
+
     T VisitLeaf(HirLeaf leaf);
 
     T VisitAlias(HirAlias alias);

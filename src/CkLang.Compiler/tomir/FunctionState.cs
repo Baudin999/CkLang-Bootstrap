@@ -321,8 +321,8 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     }
 
     /// <summary>The field of a mock's state <paramref name="read"/>, a test's read, names, which the resolver wrote.</summary>
-    public HirMockField Field(HirMockRead read) =>
-        Named.MockField(read.Symbol.Value) ?? throw new InvalidOperationException($"compiler bug: `{read.Module.Text}::mock.{read.Field.Text}` names no field of a mock");
+    public HirStateField Field(HirMockRead read) =>
+        Named.StateField(read.Symbol.Value) ?? throw new InvalidOperationException($"compiler bug: `{read.Module.Text}::mock.{read.Field.Text}` names no field of a mock");
 
     /// <summary>
     /// The local a write of <paramref name="name"/> writes, which the checker resolved: its binding, or, for the element a

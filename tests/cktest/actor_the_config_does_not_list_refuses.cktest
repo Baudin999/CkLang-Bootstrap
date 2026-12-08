@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_the_config_does_not_list_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+
+# refusals
+E0911: 5, 1
+
+# expected:
+// The config lists no actor, so the Counter would be declared and never started.
+check Counting.ck:5:1: error[E0911]: the config does not list the actor `Counter`, so the Supervisor never starts it

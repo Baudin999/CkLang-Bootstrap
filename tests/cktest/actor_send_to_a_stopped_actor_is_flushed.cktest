@@ -1,0 +1,61 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_send_to_a_stopped_actor_is_flushed";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Pong {}, Ping {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["pong", "ping"]);
+}
+
+# page: /Players.ck
+mod Players
+
+record Ball { n: Int }
+record Serve { n: Int }
+
+// Pong stops on its first ball. Ping's start sends it two, which fill its ring of two, and Ping's receive sends it three
+// more once it has stopped: more than its ring holds.
+actor Pong {
+  fn receive<Ball, 2>(ball: Ball) effect Console -> Unit {
+    Console::line("pong");
+    Actor<Pong>::stop();
+  }
+}
+
+actor Ping {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Pong>(Ball { n: 1 });
+    Supervisor::SendMessage<Pong>(Ball { n: 2 });
+    Supervisor::SendMessage<Ping>(Serve { n: 3 });
+  }
+
+  fn receive<Serve, 1>(serve: Serve) effect Supervisor, Console -> Unit {
+    Supervisor::SendMessage<Pong>(Ball { n: 4 });
+    Supervisor::SendMessage<Pong>(Ball { n: 5 });
+    Supervisor::SendMessage<Pong>(Ball { n: 6 });
+    Console::line("ping");
+    Actor<Ping>::stop();
+  }
+}
+
+# expected:
+// The first round serves Pong first: ball 1 writes `pong` and stops it, and ball 2, still in its ring, is flushed.
+// Ping's serve then sends three balls to the stopped Pong: each is flushed, none fills the ring, so nothing crashes.
+// Ping writes `ping` and stops, and main returns 0.
+check clean
+returns: 0

@@ -1,0 +1,69 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_counter_stops_after_five_messages";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["start", "tick", "tick", "tick", "tick", "tick"]);
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+// The Counter sends its five ticks to itself from start, so its ring of 5 slots holds them all before the first
+// round serves it, and it stops itself through the Supervisor on the fifth.
+actor Counter {
+  let mut received: Int = 0;
+
+  fn start() effect Supervisor, Console -> Unit {
+    Console::line("start");
+    Supervisor::SendMessage<Counter>(Tick { n: 1 });
+    Supervisor::SendMessage<Counter>(Tick { n: 2 });
+    Supervisor::SendMessage<Counter>(Tick { n: 3 });
+    Supervisor::SendMessage<Counter>(Tick { n: 4 });
+    Supervisor::SendMessage<Counter>(Tick { n: 5 });
+  }
+
+  fn receive<Tick, 5>(tick: Tick) effect Supervisor, Console -> Unit {
+    mut received with received + 1;
+    Console::line("tick");
+    if received == 5 {
+      Supervisor::stop<Counter>();
+    } else {
+    }
+  }
+}
+
+# warnings
+E0795: 20, 23
+
+# expected:
+// main starts the Supervisor, which starts the Counter: it writes `start` and copies five ticks into its ring. The
+// first round serves the ring in order, each tick writes `tick`, and the fifth stops the Counter, so no actor is left
+// running, start returns, and main returns its 0.
+check clean
+returns: 0
+
+// The Counter's state is registered beside the stack, each field a static of its own: `received`, an Int, 8 bytes;
+// `stopped`, a Bool, 1; the ring of List<Tick, 5>: five occupancy bits in one byte at 0, then five slots of one Tick
+// plex, 8 bytes each, at 8, the alignment of Int: 48 bytes. 8 + 1 + 48 = 57.
+memory Tick      size 8  align 8   n Int @0
+memory actor Counter   57 B   received Int 8, stopped Bool 1, ring Tick 48 (5 slots x 8 @8, bits @0 (1))
+memory registered  57 B   actor Counter 57

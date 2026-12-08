@@ -18,7 +18,7 @@ public static class FloorOperations
     {
         FloorOperation.Negate, FloorOperation.BitNot, FloorOperation.FloatNegate, FloorOperation.FloatSquareRoot,
         FloorOperation.FloatTruncate, FloorOperation.FloatFloor, FloorOperation.FloatCeil, FloorOperation.FloatRound,
-        FloorOperation.Assert,
+        FloorOperation.Assert, FloorOperation.Repeat,
     };
 
     private static readonly IReadOnlySet<FloorOperation> Overflowing = new HashSet<FloorOperation>
@@ -109,7 +109,7 @@ public static class FloorOperations
             return false;
         }
 
-        return operation != FloorOperation.Assert;
+        return operation != FloorOperation.Assert && operation != FloorOperation.Repeat;
     }
 
     /// <summary>

@@ -18,7 +18,7 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 
     public virtual T VisitMockFunction(MockFunctionSymbol symbol) => Otherwise(symbol);
 
-    public virtual T VisitMockField(MockFieldSymbol symbol) => Otherwise(symbol);
+    public virtual T VisitStateField(StateFieldSymbol symbol) => Otherwise(symbol);
 
     public virtual T VisitParameter(ParameterSymbol symbol) => Otherwise(symbol);
 

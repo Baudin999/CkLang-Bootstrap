@@ -56,4 +56,10 @@ public enum FloorOperation
     /// the condition fails, so it reaches no later stage.
     /// </summary>
     Assert,
+
+    /// <summary>
+    /// `Floor::repeat`, the round the Supervisor runs again while it answers true: the lowering into MIR spells it as a
+    /// loop back to the round while it holds, so it reaches no later stage.
+    /// </summary>
+    Repeat,
 }

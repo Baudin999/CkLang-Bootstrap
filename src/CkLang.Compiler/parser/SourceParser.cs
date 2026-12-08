@@ -39,7 +39,10 @@ public sealed class SourceParser
     public static string ModuleName(SourceText file, ErrorSink sink) =>
         Header(new TokenCursor(file, CoreLexer.LexFirst(file, LexerRules.Structural, sink, HeaderTokens), sink)).Name.Text;
 
-    /// <summary>A config file, `config { File &lt;- FileSystem }`, which has no module header. A refusal stops it as above.</summary>
+    /// <summary>
+    /// A config file, `config { File &lt;- FileSystem }`, which has no module header, and may list the actors the
+    /// Supervisor starts, `actors: [ Ping {}, Pong {} ]`. A refusal stops it as above.
+    /// </summary>
     public static ConfigFile ParseConfig(SourceText file, LexerRules rules, OperatorTable operators, ErrorSink sink) =>
         new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules, sink), sink), operators).ParseConfigFile();
 
@@ -70,15 +73,37 @@ public sealed class SourceParser
     {
         var keyword = _cursor.ExpectWord(ConfigWord);
         var open = _cursor.Expect(OpenBrace);
-        var bindings = new List<ConfigBinding>();
+        var members = new List<Node>();
         while (!_cursor.Current.Is(CloseBrace))
         {
-            bindings.Add(new ConfigBinding(File, _cursor.ExpectName(Expectations.EffectName), _cursor.Expect(Answers),
-                _cursor.ExpectName(Expectations.ModuleName)));
+            members.Add(ParseConfigMember(members));
         }
 
         var close = _cursor.Take();
-        return new ConfigFile(File, keyword, open, bindings, close,
+        return new ConfigFile(File, keyword, open, members, close,
             _cursor.Current.Kind == TokenKind.EndOfFile ? _cursor.Current : throw _cursor.Unexpected(Expectations.EndOfFile));
     }
+
+    /// <summary>A binding, `File &lt;- FileSystem`, or the one actor list, `actors: [ Ping {}, … ]`, after the <paramref name="read"/> members.</summary>
+    private Node ParseConfigMember(IReadOnlyList<Node> read)
+    {
+        if (!(_cursor.Current.Is(ActorsWord) && _cursor.Peek(1).Is(Colon)))
+        {
+            return new ConfigBinding(File, _cursor.ExpectName(Expectations.ConfigMember), _cursor.Expect(Answers),
+                _cursor.ExpectName(Expectations.ModuleName));
+        }
+
+        if (read.OfType<ConfigActors>().Any())
+        {
+            throw _cursor.Refuse(_cursor.Current.Span, "a config file lists its actors once",
+                "Write every actor the Supervisor starts in the one `actors: [ … ]`.", ErrorCodes.ActorsListedTwice);
+        }
+
+        return new ConfigActors(File, _cursor.Take(), _cursor.Take(), _cursor.Expect(OpenBracket),
+            _cursor.Separated(ParseConfigActor, CloseBracket, trailing: true), _cursor.Expect(CloseBracket));
+    }
+
+    /// <summary>`Ping {}`: an actor's type and its braces, which hold no field yet.</summary>
+    private ConfigActor ParseConfigActor() =>
+        new(File, _cursor.ExpectName(Expectations.ActorType), _cursor.Expect(OpenBrace), _cursor.Expect(CloseBrace), _cursor.TakeIf(Comma));
 }

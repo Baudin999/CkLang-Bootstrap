@@ -30,7 +30,7 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitMockFunction(MockFunctionSymbol symbol) => new(symbol.Function, symbol.Function.Name);
 
-    public Declared? VisitMockField(MockFieldSymbol symbol) => new(symbol.Field, symbol.Field.Name);
+    public Declared? VisitStateField(StateFieldSymbol symbol) => new(symbol.Field, symbol.Field.Name);
 
     public Declared? VisitParameter(ParameterSymbol symbol) => new(symbol.Parameter, symbol.Parameter.Name);
 

@@ -77,6 +77,17 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
 
     public bool VisitNewtype(HirNewtype newtype) => Undelivered(newtype, "newtype", "a newtype the layout layer stores");
 
+    /// <summary>The state of an actor, which a header cannot hold: the actor belongs in a `.ck` file of its module.</summary>
+    public bool VisitState(HirState state)
+    {
+        if (_header)
+        {
+            throw Refuse.At(_sink, state.Span, "a header holds no actor", HeaderHelp, ErrorCodes.NotInHeader);
+        }
+
+        return true;
+    }
+
     public bool VisitOperator(HirOperatorDecl declaration) => Undelivered(declaration, "operator", "`operator`");
 
     /// <summary>A kind only a stdlib unit declares, <paramref name="what"/>, refused at the keyword it starts with.</summary>

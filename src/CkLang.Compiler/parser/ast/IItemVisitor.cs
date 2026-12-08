@@ -28,4 +28,6 @@ public interface IItemVisitor
     void VisitImpl(ImplDecl impl);
 
     void VisitMock(MockBlock mock);
+
+    void VisitActor(ActorDecl actor);
 }

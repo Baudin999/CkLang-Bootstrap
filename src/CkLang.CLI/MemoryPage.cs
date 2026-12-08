@@ -66,12 +66,16 @@ public static class MemoryPage
             ?? throw new InvalidOperationException($"ckc ships without its page template {Template}");
         using var reader = new StreamReader(stream);
         var types = map.Types.ToDictionary(type => type.Key.Index.ToString(CultureInfo.InvariantCulture), type => type.Value);
-        var data = JsonSerializer.Serialize(new PageData(name, map.Entries, types, map.Stack), MemoryPageJson.Default.PageData);
+        var data = JsonSerializer.Serialize(new PageData(name, map.Entries, types, map.Stack, map.Actors, map.Registered, map.Whole), MemoryPageJson.Default.PageData);
         return reader.ReadToEnd().Replace(MapMark, data, StringComparison.Ordinal);
     }
 
-    /// <summary>What the template reads: the map with each type keyed by the index of its id.</summary>
-    internal sealed record PageData(string Name, IReadOnlyList<MemoryEntry> Entries, IReadOnlyDictionary<string, MemoryEntry> Types, MemoryStack Stack);
+    /// <summary>
+    /// What the template reads: the map with each type keyed by the index of its id, and the actors with what they
+    /// register and the whole memory, as the compiler counts them.
+    /// </summary>
+    internal sealed record PageData(string Name, IReadOnlyList<MemoryEntry> Entries, IReadOnlyDictionary<string, MemoryEntry> Types, MemoryStack Stack,
+        IReadOnlyList<MemoryActor> Actors, long Registered, long Whole);
 }
 
 /// <summary>The JSON of the page, written at build time so it needs no reflection and runs under Native AOT.</summary>

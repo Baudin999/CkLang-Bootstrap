@@ -59,7 +59,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         => HirProgram.Build(phase =>
         {
             var builder = new HirBuilder(operators, sink, phase);
-            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false))];
+            var listed = builder.Listed(config, [.. headers.Concat(sources).SelectMany(file => file.Items).OfType<ActorDecl>()]);
+            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false, Roster(unit, listed)))];
             IReadOnlyList<HirFile> files =
             [
                 .. headers.Select(file => builder.File(file, HirSide.Project, header: true)),
@@ -68,9 +69,10 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             return (units, files, config is null ? null : Config(config));
         });
 
-    private HirFile File(SourceFile file, HirSide side, bool header) => _sink.Within(file.Id, () => Items(file, side, header));
+    private HirFile File(SourceFile file, HirSide side, bool header, HirImpl? roster = null) =>
+        _sink.Within(file.Id, () => Items(file, side, header, roster));
 
-    private HirFile Items(SourceFile file, HirSide side, bool header)
+    private HirFile Items(SourceFile file, HirSide side, bool header, HirImpl? roster)
     {
         _items.Clear();
         foreach (var item in file.Items)
@@ -78,8 +80,69 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             item.Accept(this);
         }
 
+        if (roster is not null)
+        {
+            _items.Add(roster);
+        }
+
         var module = file.Module;
         return new HirFile(Spans.Of(file), side, header, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
+    }
+
+    /// <summary>
+    /// The names of the actors the config lists, in its order, each an actor of <paramref name="actors"/>, the project's.
+    /// A name that is no actor, or that the list names again, is refused at it and left out, and so is an actor the
+    /// list does not name, which the Supervisor would never start.
+    /// </summary>
+    private List<string> Listed(ConfigFile? config, IReadOnlyList<ActorDecl> actors)
+    {
+        var declared = actors.Select(actor => actor.Name.Text).ToHashSet(StringComparer.Ordinal);
+        var listed = new List<string>();
+        foreach (var entry in config?.Actors?.Actors ?? [])
+        {
+            var name = entry.Name.Text;
+            if (!declared.Contains(name))
+            {
+                _sink.Report(entry.Id, $"the config lists `{name}`, which is no actor of the project",
+                    "List the actors the project declares with `actor`, each by its name.", ErrorCodes.ListedNoActor);
+            }
+            else if (listed.Contains(name))
+            {
+                _sink.Report(entry.Id, $"the config lists `{name}` twice", "An actor runs once: list it once.", ErrorCodes.ActorListedTwice);
+            }
+            else
+            {
+                listed.Add(name);
+            }
+        }
+
+        foreach (var actor in actors.Where(actor => !listed.Contains(actor.Name.Text)))
+        {
+            _sink.Report(actor.Id, $"the config does not list the actor `{actor.Name.Text}`, so the Supervisor never starts it",
+                $"Add it to the config's `actors: [ … ]`, as `{actor.Name.Text} {{}}`.", ErrorCodes.ActorNotListed);
+        }
+
+        return listed;
+    }
+
+    /// <summary>
+    /// The roster of <paramref name="listed"/>, `impl Roster&lt;Listed&gt;`, when <paramref name="unit"/> is the stdlib's
+    /// `mod Actors`, made inside its `newtype Listed = Unit`; null for any other unit.
+    /// </summary>
+    private static HirImpl? Roster(SourceFile unit, IReadOnlyList<string> listed)
+    {
+        if (!unit.Module.Name.Is(ActorDesugaring.ActorsModule))
+        {
+            return null;
+        }
+
+        var type = unit.Items.OfType<DistinctDecl>().FirstOrDefault(distinct => distinct.Name.Is(ActorDesugaring.ListedType));
+        if (type is null)
+        {
+            return null;
+        }
+
+        return ActorDesugaring.Roster(new Synthesis(unit.File, type.Span), listed);
     }
 
     private static HirConfig Config(ConfigFile config) => new(Spans.Of(config), [.. config.Bindings.Select(binding =>
@@ -109,8 +172,11 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>A mock: each field of its state, a `let` as a function's body writes one, and each of its functions.</summary>
     void IItemVisitor.VisitMock(MockBlock mock) => _items.Add(new HirMock(Spans.Of(mock),
-        [.. mock.Fields.Select(field => new HirMockField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value)))],
+        [.. mock.Fields.Select(field => new HirStateField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value)))],
         [.. mock.Functions.Select(Fn)]));
+
+    /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
+    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Fn, Expression).Items(actor));
 
     void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, [.. leaf.Attributes.Attributes.SelectMany(attribute =>
         Literal(leaf, attribute) is { } literal ? [new HirLeafAttribute(Spans.Of(attribute), attribute.Name, literal)] : Array.Empty<HirLeafAttribute>())]));

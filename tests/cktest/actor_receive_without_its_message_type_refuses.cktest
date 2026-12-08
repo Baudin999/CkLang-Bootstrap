@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_receive_without_its_message_type_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+
+# refusals
+E0916: 6, 3
+
+# expected:
+// A receive without its message's type names no ring, so no send could reach it.
+check Counting.ck:6:3: error[E0916]: a receive writes the type of the message it takes and its slots, as `receive<Tick, 8>`

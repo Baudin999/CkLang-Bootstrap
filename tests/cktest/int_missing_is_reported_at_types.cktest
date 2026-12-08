@@ -31,6 +31,7 @@ newtype Unit { size: 0, signed: false, float: false }
 
 fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
 fn assert<B>(condition: B) where B is Bool -> Unit
+fn repeat<B>(round: B) where B is Bool -> Unit
 
 # page: /stdlib/Prelude.ck
 mod Prelude

@@ -77,9 +77,9 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     public MirPlace? Placed(HirName name)
     {
         var binding = state.Binding(name);
-        if (binding is HirMockField field)
+        if (binding is HirStateField field)
         {
-            return MockState(field);
+            return Held(field);
         }
 
         return Placed(binding);
@@ -147,7 +147,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
 
         if (place is HirMockRead read)
         {
-            return MockState(state.Field(read));
+            return Held(state.Field(read));
         }
 
         if (place is not HirName name)
@@ -159,10 +159,10 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     }
 
     /// <summary>
-    /// Where <paramref name="field"/>, a field of a mock's state, lies: in the one writable static object every function
+    /// Where <paramref name="field"/>, a field of a mock's state or of an actor's, lies: in the one writable static object every function
     /// of the run that reads or writes it addresses, which holds the field's value when the run starts.
     /// </summary>
-    private MirPlace MockState(HirMockField field) => Static(field, field.Value, state.StoredOf(field), mutable: true);
+    private MirPlace Held(HirStateField field) => Static(field, field.Value, state.StoredOf(field), mutable: true);
 
     /// <summary>
     /// Where <paramref name="declared"/>, a constant or a field of a mock's state, a value of <paramref name="type"/>, lies:

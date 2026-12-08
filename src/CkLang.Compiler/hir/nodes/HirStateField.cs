@@ -5,12 +5,13 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
-/// `let mut? name: Type = value;` in a mock: one field of its state, which every run starts with its value, built of
-/// literals and constants as a constant's is.
+/// `let mut? name: Type = value;` of a mock's state or of an actor's: one field of state the program holds once, in
+/// static data, which every run starts with its value, built of literals and constants as a constant's is. Only the
+/// functions of its owner read and write it, by its bare name.
 /// </summary>
-public sealed class HirMockField(HirSpan span, Token? mut, Token name, HirType type, HirExpression value) : HirNode(span)
+public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType type, HirExpression value) : HirNode(span)
 {
-    /// <summary>The `mut`, or null for a field no function of the mock writes.</summary>
+    /// <summary>The `mut`, or null for a field no function of its owner writes.</summary>
     public Token? Mut { get; } = mut;
 
     public Token Name { get; } = name;
@@ -20,7 +21,7 @@ public sealed class HirMockField(HirSpan span, Token? mut, Token name, HirType t
     public HirExpression Value { get; } = value;
 
     /// <summary>The field it declares, which owns each local its value holds. The resolver writes it.</summary>
-    public Slot<MockFieldSymbol> Declares { get; } = new(HirPass.Resolve);
+    public Slot<StateFieldSymbol> Declares { get; } = new(HirPass.Resolve);
 
     /// <summary>The type of the value it holds. The checker writes it; a tree it refused holds <see cref="ErrorType"/>.</summary>
     public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_config_lists_its_actors_twice_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+
+# refusals
+E0910: 3, 3
+
+# expected:
+// The config writes its `actors:` twice, so which list the Supervisor starts would hang on which one it read.
+check config.dev.ck:3:3: error[E0910]: a config file lists its actors once

@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves, `f32`, `f64`, `Bool`, `usize`, and
 // the leaf functions Prelude.ck, Crash.ck and StdioConsole.ck call, each from tests/stdlib_parked/Floor.ckh with its
 // `where` before the result, as the grammar reads it, but the shifts, whose amount is any integer type, the floats,
-// over f32 and f64, `Unit`, `assert` and `stdout`.
+// over f32 and f64, `Unit`, `assert`, `stdout` and `repeat`.
 
 mod Floor
 
@@ -124,6 +124,12 @@ fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
 // fails logs and crashes the program, which nothing traps; one that holds does
 // nothing. ──
 fn assert<B>(condition: B) where B is Bool -> Unit
+
+// ── Repeat — the round the argument runs, run again and again while it answers
+// true, and no more once it answers false: the one loop without a bound, which
+// the Supervisor repeats its rounds with. The argument is run once per round,
+// never before the leaf. ──
+fn repeat<B>(round: B) where B is Bool -> Unit
 
 // ── `Unit` — the leaf of no bits, which the old stdlib named and never declared.
 // Its one value is what a block that ends without a value answers, as the body

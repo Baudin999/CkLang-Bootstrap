@@ -64,6 +64,7 @@ public static class FloorLeaves
     private const string AppendedName = "appended";
     private const string StdoutName = "stdout";
     private const string AssertName = "assert";
+    private const string RepeatName = "repeat";
 
     // Arithmetic.
     public static readonly FloorLeaf Add = new(AddName, FloorOperation.Add);
@@ -123,13 +124,16 @@ public static class FloorLeaves
     // A Bool held as a condition, unfolded: a condition that fails crashes the program, which no fold answers.
     public static readonly FloorLeaf Assert = new(AssertName, FloorOperation.Assert);
 
+    // A round run again while it answers true, unfolded: the machine repeats it, which no fold answers.
+    public static readonly FloorLeaf Repeat = new(RepeatName, FloorOperation.Repeat);
+
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
         Add, Subtract, Multiply, Negate, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
         SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
-        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert,
+        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat,
     ];
 
     /// <summary>

@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_stopped_flushes_the_rest_of_its_ring";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["start", "first", "stop"]);
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+// The first tick sets `received` to 10; the second finds it 10 and stops the Counter, and the three ticks still in the
+// ring are flushed: no receive runs for them.
+actor Counter {
+  let mut received: Int = 0;
+
+  fn start() effect Supervisor, Console -> Unit {
+    Console::line("start");
+    Supervisor::SendMessage<Counter>(Tick { n: 1 });
+    Supervisor::SendMessage<Counter>(Tick { n: 2 });
+    Supervisor::SendMessage<Counter>(Tick { n: 3 });
+    Supervisor::SendMessage<Counter>(Tick { n: 4 });
+    Supervisor::SendMessage<Counter>(Tick { n: 5 });
+  }
+
+  fn receive<Tick, 5>(tick: Tick) effect Console -> Unit {
+    if received == 10 {
+      Console::line("stop");
+      Actor<Counter>::stop();
+    } else {
+      mut received with 10;
+      Console::line("first");
+    }
+  }
+}
+
+# expected:
+// Five ticks wait in the ring when the first round serves it. The first writes `first` and sets `received` to 10; the
+// second writes `stop` and stops the Counter through its Actor's stop, which asks the Supervisor; ticks 3, 4 and 5 are
+// flushed, so nothing more is written, the Supervisor finds no actor running, and main returns 0.
+check clean
+returns: 0

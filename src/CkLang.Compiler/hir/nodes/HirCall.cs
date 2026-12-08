@@ -42,7 +42,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// The site of a call of a method a guard gives at each impl it reaches, by the concrete type of its receiver; null
     /// for any other call. The checker writes it once the call graph is whole.
     /// </summary>
-    public Slot<IReadOnlyDictionary<CkType, CallSite>?> Reached { get; } = new(HirPass.Check, empty: null);
+    public Slot<IReadOnlyDictionary<DispatchKey, CallSite>?> Reached { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>
     /// Whether it is a self-call replaced in place: its answer is its function's answer and nothing waits on it, so it

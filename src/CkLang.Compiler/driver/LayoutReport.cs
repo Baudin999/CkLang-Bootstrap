@@ -1,5 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Ir;
@@ -18,7 +19,9 @@ namespace CkLang.Compiler.Driver;
 /// `fn main   size 56  align 8   main_values List&lt;Int, 2&gt; @0 (24), main_n Int in register, temporaries @24 (32)`. Every
 /// type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
 /// answer for that id; every name is printed as the source writes it. Each line is an entry of a <see cref="MemoryMap"/>,
-/// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print.
+/// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print. Each actor
+/// the config lists is a <see cref="MemoryActor"/> of the map, its fields and the ring of each receive laid out as their
+/// types are.
 /// </summary>
 public sealed class LayoutReport
 {
@@ -34,6 +37,7 @@ public sealed class LayoutReport
     private const string Joiner = ".";
     private const string Tag = "tag";
     private const string FunctionLabel = "fn ";
+    private const string ActorLabel = "actor ";
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
     private const string Incoming = "incoming";
@@ -79,7 +83,9 @@ public sealed class LayoutReport
                 At: local.Declaration.Binding.Type.Id))
             .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();
         List<(string Label, CkType Type, SourceId At)> types = [.. records, .. data];
-        foreach (var type in types.Select(each => each.Type).Concat(locals.Select(local => local.Type)))
+        var states = program.Hir.Sources.SelectMany(file => file.Items).OfType<HirState>().ToList();
+        var stored = states.SelectMany(state => state.Fields).Select(field => field.Stored.Value);
+        foreach (var type in types.Select(each => each.Type).Concat(locals.Select(local => local.Type)).Concat(stored))
         {
             ids.Of(type);
         }
@@ -93,7 +99,8 @@ public sealed class LayoutReport
         }
 
         entries.AddRange(functions.Select(report.Frame));
-        return new MemoryMap(entries, report._held, Stack(lir, lir.Roots[root]));
+        var actors = subject is null ? states.Select(report.Actor).ToList() : [];
+        return new MemoryMap(entries, report._held, Stack(lir, lir.Roots[root]), actors);
     }
 
     /// <summary>
@@ -166,6 +173,42 @@ public sealed class LayoutReport
         });
         var label = Label(function);
         return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. span, .. incoming]);
+    }
+
+    /// <summary>
+    /// The actor whose state is <paramref name="state"/>, as the Supervisor registers it: each field the source writes
+    /// and the one that marks it stopped, each a static object as its type lays it out, then the ring of each receive,
+    /// its slots and the plex one holds. Every type it names is one a reader steps into.
+    /// </summary>
+    private MemoryActor Actor(HirState state)
+    {
+        var fields = new List<MemoryField>();
+        var rings = new List<MemoryRing>();
+        var bytes = 0;
+        foreach (var field in state.Fields)
+        {
+            var type = field.Stored.Value;
+            var layout = Of(type);
+            bytes += layout.Size;
+            if (ActorDesugaring.IsRing(field))
+            {
+                rings.Add(Ring((ListType)Stored(type), (BoundedLayout)layout, Held(type)));
+                continue;
+            }
+
+            fields.Add(new MemoryField(ActorDesugaring.Shown(field), type.ToString(), layout.Size, layout.Alignment, Held(type)));
+        }
+
+        return new MemoryActor($"{ActorLabel}{state.Name.Text}", fields, rings, bytes);
+    }
+
+    /// <summary>The ring <paramref name="type"/>, laid out as <paramref name="layout"/>: its slots, each one plex of its message.</summary>
+    private MemoryRing Ring(ListType type, BoundedLayout layout, TypeId? list)
+    {
+        var (bitsOffset, bitsBytes) = layout.Bits;
+        var elements = Enumerable.Range(0, layout.Capacity).Select(layout.ElementOffset).ToList();
+        return new MemoryRing(type.Element.ToString(), layout.Capacity, layout.Stride, bitsOffset, bitsBytes, layout.ItemsOffset, elements, layout.Size,
+            layout.Alignment, Held(type.Element), list);
     }
 
     /// <summary>The entry of <paramref name="type"/>, which the source writes at <paramref name="at"/>, where a type past the reach is refused.</summary>

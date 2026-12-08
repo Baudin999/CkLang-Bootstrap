@@ -70,6 +70,21 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         return types;
     }
 
+    /// <summary>The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null.</summary>
+    public HirImpl? Impl(HirTrait trait, IReadOnlyList<CkType> key) => _byTrait.GetValueOrDefault(trait)?.Held(key, Admits);
+
+    /// <summary>
+    /// The type each type parameter of <paramref name="method"/>, of <paramref name="impl"/>, takes where the concrete
+    /// types <paramref name="key"/> name the impl.
+    /// </summary>
+    public IReadOnlyList<CkType> Pinned(HirImpl impl, HirFn method, IReadOnlyList<CkType> key)
+    {
+        var pinned = new CkType?[method.Generics.Read(phase)!.Count];
+        Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip(key)], pinned);
+        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
+            $"compiler bug: `{impl.Written}` named by its types pins no type of `{method.Name.Text}`, though its key reaches each"))];
+    }
+
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at], Admits);
 

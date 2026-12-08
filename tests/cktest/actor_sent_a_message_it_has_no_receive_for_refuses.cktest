@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_sent_a_message_it_has_no_receive_for_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+record Tock { n: Int }
+
+actor Counter {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Counter>(Tock { n: 7 });
+  }
+
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+
+# refusals
+E0913: 8, 5
+
+# expected:
+// The Counter has a ring for ticks only, so a tock has no slot to be copied into.
+check Counting.ck:8:5: error[E0913]: `Counter` has no receive for a message of type `Tock`

@@ -146,14 +146,64 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// concrete <paramref name="receives"/>: the method of the one impl of the guard's trait at it, the coherence entry
     /// the call was admitted through.
     /// </summary>
-    public ResolvedCall Specialised(ResolvedCall given, CkType receives)
+    public ResolvedCall Specialised(ResolvedCall given, DispatchKey key)
     {
         var trait = given.Given!;
+        if (given.Keyed is not null)
+        {
+            return Keyed(given, key);
+        }
+
+        var receives = key.Types[0];
         var receiver = given.Arguments[0];
         var (impl, method) = roster.Method(trait, given.Function.Name.Text, given.Arguments.Count, [receives], receiver.Span, given.Function.Name)
             ?? throw new InvalidOperationException(
                 $"`{trait.Head.Name.Text}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
         return Answered(impl, method, Spans.Written(receiver), null, given.Arguments);
+    }
+
+    /// <summary>
+    /// The specialisation of <paramref name="given"/>, a method of a trait its caller names by its own type parameters,
+    /// at the concrete types <paramref name="key"/>: the method of the one impl at them, which pins the impl's type
+    /// parameters. A trait with no impl at them is refused at the call, where the types were written.
+    /// </summary>
+    private ResolvedCall Keyed(ResolvedCall given, DispatchKey key)
+    {
+        var trait = given.Given!;
+        var name = given.Function.Name.Text;
+        var impl = roster.Impl(trait, key.Types) ?? throw Refuse.At(sink, given.At!, $"`{trait.Head.Name.Text}<{key}>` has no impl",
+            "Call the trait at types it is implemented for.");
+        var method = impl.Methods.First(candidate => candidate.Name.Text == name && candidate.Signature.Parameters.Parameters.Count == given.Arguments.Count);
+        return new ResolvedCall(method, null, given.Arguments, 0) { Types = roster.Pinned(impl, method, key.Types) };
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, `Trait&lt;A, M&gt;::method(a)`, when the types it names the trait by hold a type parameter
+    /// of its caller, as <paramref name="resolve"/> reads them there: the trait's method, whose impl each specialisation
+    /// of the caller finds by the concrete types it pins. Null for any other call.
+    /// </summary>
+    public ResolvedCall? ByTypeParameters(HirCall call, Func<HirType, CkType> resolve)
+    {
+        if (call.Callee is not HirPath path || Reaches(path) is not { } trait)
+        {
+            return null;
+        }
+
+        var (owner, member) = Method(path);
+        if (owner.Arguments is not { } written || written.Any(argument => argument is not HirType))
+        {
+            return null;
+        }
+
+        var types = written.Select(argument => resolve((HirType)argument)).ToList();
+        if (!types.Any(Substitution.Holds))
+        {
+            return null;
+        }
+
+        var method = trait.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
+            ?? throw ArityOf(member, call.Arguments.Count);
+        return new ResolvedCall(method, null, call.Arguments, 0) { Given = trait, Keyed = types, Types = types, At = call };
     }
 
     /// <summary>

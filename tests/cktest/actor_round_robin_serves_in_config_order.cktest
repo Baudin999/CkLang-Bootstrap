@@ -1,0 +1,61 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_round_robin_serves_in_config_order";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Pong {}, Ping {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["pong start", "ping start", "pong", "ping"]);
+}
+
+# page: /Players.ck
+mod Players
+
+record Ball { n: Int }
+
+// The source declares Ping before Pong; the config lists Pong first.
+actor Ping {
+  fn start() effect Supervisor, Console -> Unit {
+    Console::line("ping start");
+    Supervisor::SendMessage<Ping>(Ball { n: 1 });
+  }
+
+  fn receive<Ball, 1>(ball: Ball) effect Console -> Unit {
+    Console::line("ping");
+    Actor<Ping>::stop();
+  }
+}
+
+actor Pong {
+  fn start() effect Supervisor, Console -> Unit {
+    Console::line("pong start");
+    Supervisor::SendMessage<Pong>(Ball { n: 1 });
+  }
+
+  fn receive<Ball, 1>(ball: Ball) effect Console -> Unit {
+    Console::line("pong");
+    Actor<Pong>::stop();
+  }
+}
+
+# expected:
+// The Supervisor starts the actors in the config's order, Pong then Ping, and each round serves them in that order too,
+// whatever order the source declares them in.
+check clean
+returns: 0
+memory actor Ping   17 B   stopped Bool 1, ring Ball 16 (1 slot x 8 @8, bits @0 (1))
+memory registered  34 B   actor Ping 17, actor Pong 17

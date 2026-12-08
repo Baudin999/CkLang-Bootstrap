@@ -18,6 +18,16 @@ public sealed record ResolvedCall(HirFn Function, Provided? Through, IReadOnlyLi
 
     public HirTrait? Given { get; init; }
 
+    /// <summary>
+    /// The types a call writes for the trait it names, `Mailbox&lt;A, M&gt;::post(m)`, when they name its caller's own
+    /// type parameters: the impl is the one at the concrete types each specialisation pins them to, found by them and
+    /// not by a receiver. Null for any other call.
+    /// </summary>
+    public IReadOnlyList<CkType>? Keyed { get; init; }
+
+    /// <summary>The call a <see cref="Keyed"/> trait call is, where a specialisation that finds no impl is refused.</summary>
+    public HirCall? At { get; init; }
+
     public (HirTrait Trait, HirFn Method)? Declared { get; init; }
 
     /// <summary>

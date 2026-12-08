@@ -15,7 +15,7 @@ namespace CkLang.Compiler.Checker;
 /// leaf of every list or of a stdlib function whose body is one Floor leaf reaches that leaf in place. An operator
 /// application that reaches an impl's method with a body of its own is a call of it too.
 /// </summary>
-public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls traits, Paths paths, FloorBodies bodies, Writes writes)
+public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls traits, Paths paths, FloorBodies bodies, Writes writes, Sends sends)
 {
     private const string Argument = "argument";
 
@@ -46,7 +46,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return Apply(call, callee, parameter, fn);
         }
 
-        var byType = traits.ByType(call);
+        var byType = traits.ByTypeParameters(call, type => Refuse.Usable(checker.Written.Resolve(type))) ?? traits.ByType(call);
         CkType? receives = null;
         if (call.Callee is HirField method)
         {
@@ -185,6 +185,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     {
         RequireNoTest(call, resolved.Function);
         var types = FitArguments(call, resolved);
+        sends.Require(call, resolved, types);
         state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
         return state.Typed(call, Result(call, resolved.Function, types));
     }
@@ -255,6 +256,11 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return paths.Resolve(path, arguments);
         }
 
+        if (path is { Segments: [{ Arguments: null }, { Arguments: { } written }] })
+        {
+            return Pinning(paths.Resolve(path, arguments), written, path);
+        }
+
         if (call.Callee is not HirName callee)
         {
             throw Refuse.At(state.Sink, call.Callee, $"a call is not delivered in programs yet through `{Spans.Text(call.Callee)}`",
@@ -270,6 +276,35 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var function = Named.Function(symbol)
             ?? throw Refuse.At(state.Sink, callee, $"`{callee.Name.Text}` is not a function", "Call a function this module declares.");
         return new ResolvedCall(function, null, arguments, 0);
+    }
+
+    /// <summary>
+    /// <paramref name="resolved"/>, a function or an operation its path names with the types <paramref name="written"/>
+    /// after its name, as `Supervisor::SendMessage&lt;Counter&gt;(tick)`: they pin its first type parameters, in order,
+    /// and its values pin the rest. A path that writes more types than its function takes, or a size, is refused.
+    /// </summary>
+    private ResolvedCall Pinning(ResolvedCall resolved, IReadOnlyList<HirTypeArgument> written, HirPath path)
+    {
+        var generics = state.Program.Read(resolved.Function.Generics) ?? throw new ReportedRefusal();
+        if (written.Count > generics.Count)
+        {
+            throw Refuse.At(state.Sink, path, $"`{Spans.Text(path)}` writes {Plural.Of(written.Count, "type")}, but `{resolved.Function.Name.Text}` takes {generics.Count}",
+                "Write a type for each of its first type parameters, in order; its values pin the rest.", ErrorCodes.TypeArity);
+        }
+
+        var types = new List<CkType>();
+        foreach (var argument in written)
+        {
+            if (argument is not HirType type)
+            {
+                throw Refuse.At(state.Sink, argument.Span, $"`{Spans.Text(argument.Span)}` is a size, where `{resolved.Function.Name.Text}` takes a type",
+                    "Write a type.", ErrorCodes.TypeArgumentKind);
+            }
+
+            types.Add(Refuse.Usable(checker.Written.Resolve(type)));
+        }
+
+        return resolved with { Types = types };
     }
 
     /// <summary>
@@ -307,8 +342,13 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
         Substitution.Pin([.. declared.Take(callee.Typed).Zip(callee.Arguments.Take(callee.Typed).Select(state.Program.TypeOf))], pinned);
         FitGeneric(call, callee, declared, pinned);
-        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
-            $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
+        if (pinned.Any(type => type is null))
+        {
+            throw Refuse.At(state.Sink, call, $"`{function.Name.Text}` takes its first types written after its name, and this call writes too few",
+                $"Write them in order, as in `{function.Name.Text}<Counter>(…)`.", ErrorCodes.CannotInfer);
+        }
+
+        return [.. pinned.OfType<CkType>()];
     }
 
     /// <summary>Each value of a callee with no type parameter, fitted to its parameter's type, except the typed ones.</summary>

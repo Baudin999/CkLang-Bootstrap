@@ -62,7 +62,7 @@ public static class HirTypes
     /// What a type argument writes: a type, a size, or an operation on two sizes, as the parser grouped it.
     /// Parentheses only group: the size they hold is the size.
     /// </summary>
-    private static HirTypeArgument Argument(ArgumentRef argument) => argument switch
+    public static HirTypeArgument Argument(ArgumentRef argument) => argument switch
     {
         TypeRef type => Type(type),
         SizeRef size => new HirSize(Spans.Of(size), size.Integer),

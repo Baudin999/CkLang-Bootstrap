@@ -1,0 +1,63 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_full_mailbox_crashes";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["start"]);
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+// The Counter sends its five ticks to itself from start, and its ring holds four: the fifth finds it full
+// before any round serves it, and the run crashes.
+actor Counter {
+  let mut received: Int = 0;
+
+  fn start() effect Supervisor, Console -> Unit {
+    Console::line("start");
+    Supervisor::SendMessage<Counter>(Tick { n: 1 });
+    Supervisor::SendMessage<Counter>(Tick { n: 2 });
+    Supervisor::SendMessage<Counter>(Tick { n: 3 });
+    Supervisor::SendMessage<Counter>(Tick { n: 4 });
+    Supervisor::SendMessage<Counter>(Tick { n: 5 });
+  }
+
+  fn receive<Tick, 4>(tick: Tick) effect Supervisor, Console -> Unit {
+    mut received with received + 1;
+    Console::line("tick");
+    if received == 5 {
+      Supervisor::stop<Counter>();
+    } else {
+    }
+  }
+}
+
+# warnings
+E0795: 20, 23
+
+# expected:
+// start copies four ticks into the four slots; the fifth send finds no empty slot, and the Supervisor's assert that
+// the mailbox had room fails, so the run crashes before main returns.
+check clean
+crashes: 101
+stderr RoundRobin.ck:18:4: Floor::assert<Bool>(mailbox_had_room) failed
+memory actor Counter   49 B   received Int 8, stopped Bool 1, ring Tick 40 (4 slots x 8 @8, bits @0 (1))

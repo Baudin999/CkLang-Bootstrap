@@ -67,7 +67,7 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
             return Read(pattern.Stored);
         }
 
-        if (local is HirMockField field)
+        if (local is HirStateField field)
         {
             return Read(field.Stored);
         }

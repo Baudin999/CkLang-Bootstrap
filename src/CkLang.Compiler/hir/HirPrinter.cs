@@ -71,17 +71,28 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitTrait(HirTrait trait) => $"trait {Head(trait.Head)}{Composes(trait.Composes)} {Methods(trait.Methods)}";
 
-    public string VisitImpl(HirImpl impl) => $"impl{Generics(impl.Generics)} {Type(impl.Trait)}{Where(impl.Where)} {Methods(impl.Methods)}";
+    /// <summary>An impl, and the state its methods read, `with state Counter`, when it names one.</summary>
+    public string VisitImpl(HirImpl impl) => $"impl{Generics(impl.Generics)} {Type(impl.Trait)}{Where(impl.Where)}"
+        + (impl.State is { } state ? $" with state {state.Name.Text}" : string.Empty) + $" {Methods(impl.Methods)}";
+
+    /// <summary>A type as the source would write it, without marks: `Area&lt;Rect&gt;`.</summary>
+    public static string Written(HirType type) => Plain.Type(type);
 
     /// <summary>A mock: each field of its state, as a `let` is, then each of its functions.</summary>
     public string VisitMock(HirMock mock)
     {
-        var fields = mock.Fields.Select(field =>
-            Mark(field, $"let {(field.Mut is null ? string.Empty : "mut ")}{field.Name.Text}: {Type(field.Type)} = {Expression(field.Value)};"));
+        var fields = mock.Fields.Select(Field);
         var functions = mock.Functions.Select(function => Mark(function, VisitFn(function)));
         var members = string.Join(Space, fields.Concat(functions));
         return members.Length == 0 ? $"mock {EmptyBlock}" : $"mock {{ {members} }}";
     }
+
+    /// <summary>The state of a type, an actor's: each field, as a `let` is.</summary>
+    public string VisitState(HirState state) => $"state {state.Name.Text} {{ {string.Join(Space, state.Fields.Select(Field))} }}";
+
+    /// <summary>A field of a mock's state or of a type's, as a `let` is.</summary>
+    private string Field(HirStateField field) =>
+        Mark(field, $"let {(field.Mut is null ? string.Empty : "mut ")}{field.Name.Text}: {Type(field.Type)} = {Expression(field.Value)};");
 
     /// <summary>A leaf: each attribute, and its literal marked as the expression it was written as is.</summary>
     public string VisitLeaf(HirLeaf leaf) => $"newtype {leaf.Name.Text} {{ {string.Join(Separator, leaf.Attributes.Select(attribute =>

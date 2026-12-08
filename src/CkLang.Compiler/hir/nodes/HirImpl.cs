@@ -2,20 +2,30 @@ using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`impl&lt;T&gt; Add&lt;…&gt; where … { fn add(…) … }`.</summary>
-public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? generics, HirType trait, HirWhere? @where, IReadOnlyList<HirFn> methods) : HirItem(span)
+/// <summary>
+/// `impl&lt;T&gt; Add&lt;…&gt; where … { fn add(…) … }`. An impl an `actor` desugars into names the actor's state, whose
+/// fields its methods read and write by their bare names.
+/// </summary>
+public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? generics, HirType trait, HirWhere? @where, IReadOnlyList<HirFn> methods,
+    HirState? state = null) : HirItem(span)
 {
     public HirParameterList<HirTypeParameter>? Generics { get; } = generics;
 
     public HirType Trait { get; } = trait;
 
-    /// <summary>The trait it implements at its types, as the source writes it: `Area&lt;Rect&gt;`. Every layer names an impl by it.</summary>
-    public string Written => Trait.Span.File.Slice(Trait.Span.Span);
+    /// <summary>
+    /// The trait it implements at its types, as the source would write it: `Area&lt;Rect&gt;`, and so for an impl an
+    /// actor desugars into, which no source writes. Every layer names an impl by it.
+    /// </summary>
+    public string Written => HirPrinter.Written(Trait);
 
     /// <summary>Its `where` clause, which the checker refuses, or null.</summary>
     public HirWhere? Where { get; } = @where;
 
     public IReadOnlyList<HirFn> Methods { get; } = methods;
+
+    /// <summary>The state whose fields its methods read and write by their bare names, an item of its file of its own, or null.</summary>
+    public HirState? State { get; } = state;
 
     /// <summary>
     /// Its type parameters, each owned by it, which every method of it takes first, ahead of its own. The checker writes

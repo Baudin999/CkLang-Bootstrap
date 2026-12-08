@@ -11,8 +11,8 @@ namespace CkLang.Compiler.Checker;
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
 /// runs one at a time: the items a program may declare, the stdlib's types, the stdlib's `Int` and `Bool`, the types of
 /// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers and its mock's, each
-/// constant, unless a size checked it first, each field of a mock's state, each body, the recursion bound of each
-/// signature a header declares and that signature against the body it declares, the call graph once every body is read,
+/// constant, unless a size checked it first, each field of a mock's state or an actor's, each body, the recursion bound
+/// of each signature a header declares and that signature against the body it declares, the call graph once every body is read,
 /// the words each instance's call takes, each function's recursion bound, and that no type holds itself, once every
 /// instance of a generic record or data type is made. A step that refuses reports the refusal into the sink and stops
 /// there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose later steps never run, and goes on with the next step, so it reports every refusal. A step
@@ -132,9 +132,10 @@ public sealed class Checking
         }
 
         var mocks = _hir.Stdlib.Concat(sources).SelectMany(unit => unit.Items).OfType<HirMock>().ToList();
-        foreach (var field in mocks.SelectMany(mock => mock.Fields).Where(Read))
+        var states = sources.SelectMany(file => file.Items).OfType<HirState>().SelectMany(state => state.Fields);
+        foreach (var field in mocks.SelectMany(mock => mock.Fields).Concat(states).Where(Read))
         {
-            yield return new Step(field, () => checker.MockField(field));
+            yield return new Step(field, () => checker.StateField(field));
         }
 
         var answers = Answers(mocks).Where(Read).ToList();
@@ -159,6 +160,18 @@ public sealed class Checking
                 foreach (var method in impl.Methods.Where(Read))
                 {
                     yield return new Step(method, () => checker.Fn(method));
+                }
+            }
+        }
+
+        foreach (var file in sources)
+        {
+            foreach (var state in file.Items.OfType<HirState>())
+            {
+                var methods = file.Items.OfType<HirImpl>().Where(impl => impl.State == state).SelectMany(impl => impl.Methods);
+                if (methods.All(Read))
+                {
+                    yield return new Step(state, () => checker.RequireChanged(state));
                 }
             }
         }
@@ -274,7 +287,7 @@ public sealed class Checking
 
         foreach (var fn in units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))))
         {
-            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
+            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink, written: !program));
         }
 
         foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))

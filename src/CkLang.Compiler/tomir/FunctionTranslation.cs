@@ -784,6 +784,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             Assert(asserted.Call, asserted.Condition);
         }
+        else if (value is HirCall repeated && _state.Floor(repeated) is { Leaf.Operation: FloorOperation.Repeat } leaf)
+        {
+            Repeat(leaf.Arguments[0]);
+        }
         else if (value is HirCall output && _state.Listed(output) is { Method: ListMethod.Stdout, List: var bytes })
         {
             _stored.Lists.Output(bytes);
@@ -832,6 +836,20 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _frame.Builder.Seal(new MirRaise(RaiseKind.AssertFailed, log));
 
         _frame.Builder.Start(holds);
+    }
+
+    /// <summary>
+    /// `Floor::repeat(round)`: a loop that runs the round, and runs it again while it answers true; once it answers
+    /// false, the code after it. It is the one loop without a bound, the Supervisor's.
+    /// </summary>
+    private void Repeat(HirExpression round)
+    {
+        var top = _frame.Builder.NewBlock();
+        var after = _frame.Builder.NewBlock();
+        _frame.Builder.Seal(new MirGoto(top));
+        _frame.Builder.Start(top);
+        Branch(round, top, after);
+        _frame.Builder.Start(after);
     }
 
     public void Statements(IEnumerable<HirStatement> statements)
