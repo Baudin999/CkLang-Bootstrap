@@ -125,7 +125,7 @@ public sealed class NarrowingRule(CheckerState state)
     public void RuleOut((object Subject, IEnumerable<object> Cases) narrowing, IEnumerable<object> before, HirPattern? naming)
     {
         var ruled = before;
-        var member = default(CkType?);
+        CkType? member = null;
         if (naming is not null)
         {
             member = state.Program.Member(naming);
