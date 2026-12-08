@@ -157,7 +157,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     /// <summary>
     /// A call that <see cref="Exceeds"/>: the open block ends in the raise of the exceeded bound, and the builder goes
     /// on in a block no path reaches. The code after the call is built there, and the proofs drop the block as
-    /// unreached in `proofs/ReachedBlocks.cs`.
+    /// unreached, through `mir/ReachedBlocks.cs`.
     /// </summary>
     public void Raise()
     {

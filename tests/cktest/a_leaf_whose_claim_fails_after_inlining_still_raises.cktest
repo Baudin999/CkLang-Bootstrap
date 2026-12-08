@@ -1,0 +1,29 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_leaf_whose_claim_fails_after_inlining_still_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn grow(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Int = grow(9223372036854775807, 1)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 5, 20
+
+# expected:
+// grow requires its callers to show `a + b` fits Int. The one call passes 2^63 - 1 and 1, whose sum does not, so the
+// proofs warn at the call and the check stays. After the proofs grow is inlined into main, and both operands of its
+// sum are constants. The fold knows the sum, 2^63, and that it fails the claim, so it leaves the leaf and its check as
+// they are: the run raises the overflow, as the program as written does.
+check clean
+flow main 5:20 grow(9223372036854775807, 1) for grow requires a + b fits i64  checked at run time
+crashes: 101

@@ -12,20 +12,14 @@ namespace CkLang.Compiler.Mir;
 /// checker admits only an index that is a literal, a constant or an unchanging local to name the place a write writes, and
 /// the pass refuses a statement between the copies that writes a local the place is indexed by.
 /// </summary>
-public sealed class InPlaceWrites : MirRewriter
+public static class InPlaceWrites
 {
-    private readonly Dictionary<MirLocal, MirLocal> _moved = [];
-
-    private InPlaceWrites()
-    {
-    }
-
     /// <summary><paramref name="program"/> with each write a leaf computes in place written in place.</summary>
     public static MirProgram Run(MirProgram program) => program with { Functions = [.. program.Functions.Select(Function)] };
 
     private static MirFunction Function(MirFunction function)
     {
-        var uses = Uses.Of(function);
+        var uses = LocalUses.Of(function);
         var dropped = new HashSet<MirLocal>();
         var blocks = function.Blocks.Select(block => block with { Statements = Statements(block.Statements, function, uses, dropped) }).ToList();
         if (dropped.Count == 0)
@@ -33,29 +27,11 @@ public sealed class InPlaceWrites : MirRewriter
             return function;
         }
 
-        var renumbered = new InPlaceWrites();
-        var kept = new List<MirLocalDeclaration>();
-        for (var index = 0; index < function.Locals.Count; index++)
-        {
-            if (!dropped.Contains(new MirLocal(index)))
-            {
-                renumbered._moved[new MirLocal(index)] = new MirLocal(kept.Count);
-                kept.Add(function.Locals[index]);
-            }
-        }
-
-        return function with
-        {
-            Locals = kept,
-            Parameters = [.. function.Parameters.Select(renumbered.Local)],
-            Blocks = [.. blocks.Select(renumbered.Block)],
-        };
+        return KeptLocals.Of(function with { Blocks = blocks }, local => !dropped.Contains(local));
     }
 
-    protected override MirLocal Local(MirLocal local) => _moved[local];
-
     /// <summary><paramref name="statements"/> with each copy-in, leaf and copy-back of a temporary written in place instead.</summary>
-    private static List<MirStatement> Statements(IReadOnlyList<MirStatement> statements, MirFunction function, Uses uses, HashSet<MirLocal> dropped)
+    private static List<MirStatement> Statements(IReadOnlyList<MirStatement> statements, MirFunction function, LocalUses uses, HashSet<MirLocal> dropped)
     {
         var written = statements.ToList();
         for (var start = 0; start < written.Count; start++)
@@ -94,7 +70,7 @@ public sealed class InPlaceWrites : MirRewriter
     /// that copies the temporary back over the place, when every statement between them is a leaf in place on the
     /// temporary or touches neither, and the temporary is named nowhere else in the function; else null.
     /// </summary>
-    private static int? BackAt(List<MirStatement> statements, int start, MirPlace place, MirPlace temporary, Uses uses)
+    private static int? BackAt(List<MirStatement> statements, int start, MirPlace place, MirPlace temporary, LocalUses uses)
     {
         var named = 1;
         for (var at = start + 1; at < statements.Count; at++)
@@ -102,14 +78,14 @@ public sealed class InPlaceWrites : MirRewriter
             var statement = statements[at];
             if (statement is MirCopy { From: var from, To: var to } && Same(from, temporary) && Same(to, place))
             {
-                return named + 1 == uses.Of(temporary.Local) ? at : null;
+                return named + 1 == uses.Count(temporary.Local) ? at : null;
             }
 
             if (OnTemporary(statement, temporary))
             {
                 named++;
             }
-            else if (!Uses.Names(statement, temporary.Local) && !Uses.Names(statement, place.Local) && !Touches(statement, place))
+            else if (!LocalUses.Names(statement, temporary.Local) && !LocalUses.Names(statement, place.Local) && !Touches(statement, place))
             {
                 continue;
             }
@@ -139,7 +115,7 @@ public sealed class InPlaceWrites : MirRewriter
     /// </summary>
     private static bool Touches(MirStatement statement, MirPlace place) => statement switch
     {
-        MirAssign assign => Uses.Names(place, assign.Target),
+        MirAssign assign => LocalUses.Names(place, assign.Target),
         MirCheckFits or MirCheckBound => false,
         _ => true,
     };
@@ -151,45 +127,4 @@ public sealed class InPlaceWrites : MirRewriter
         MirMark mark when mark.List.Local == temporary => mark with { List = place },
         _ => statement,
     };
-
-    /// <summary>How often each local of a function is named, and where a statement or a place names one.</summary>
-    private sealed class Uses : MirRewriter
-    {
-        private readonly Dictionary<MirLocal, int> _named = [];
-
-        public static Uses Of(MirFunction function)
-        {
-            var uses = new Uses();
-            foreach (var block in function.Blocks)
-            {
-                uses.Block(block);
-            }
-
-            return uses;
-        }
-
-        /// <summary>Whether <paramref name="statement"/> names <paramref name="local"/>.</summary>
-        public static bool Names(MirStatement statement, MirLocal local)
-        {
-            var uses = new Uses();
-            uses.Statement(statement);
-            return uses._named.ContainsKey(local);
-        }
-
-        /// <summary>Whether <paramref name="place"/>, its steps among them, names <paramref name="local"/>.</summary>
-        public static bool Names(MirPlace place, MirLocal local)
-        {
-            var uses = new Uses();
-            uses.Place(place);
-            return uses._named.ContainsKey(local);
-        }
-
-        public int Of(MirLocal local) => _named.GetValueOrDefault(local);
-
-        protected override MirLocal Local(MirLocal local)
-        {
-            _named[local] = _named.GetValueOrDefault(local) + 1;
-            return local;
-        }
-    }
 }

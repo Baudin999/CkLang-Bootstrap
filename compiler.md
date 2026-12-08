@@ -275,7 +275,7 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 
 ### 2.9 MIR passes
 
-The driver runs six MIR steps, in this order. After each step that rewrites the MIR it holds the result to
+The driver runs seven MIR steps, in this order. After each step that rewrites the MIR it holds the result to
 `SourceRule`: every node carries a source id its map knows. The proofs check the program as it is written, with its
 calls; an optimisation runs after them, on the proven program, so it never changes what the compiler tells the user.
 
@@ -296,6 +296,7 @@ flowchart LR
     IN --> S3["SourceRule.Held"]
     S3 --> FO["Folding.Run<br/>constants fold, constant branches jump"]
     FO --> S4["SourceRule.Held"]
+    S4 --> RF["ReachedFunctions.Of<br/>functions no root reaches go"]
 ```
 
 #### Closure conversion
@@ -335,7 +336,8 @@ flowchart LR
   the copy. Callees are inlined before their callers. The copy binds each parameter to its argument, and each return
   writes the call's destination and goes to the call's return block. Each copied statement and terminator keeps its own
   source id and adds the call's id to `Inlined`, the calls it came through; `SourceRule` holds every node to lie in its
-  function or name the call that brought it there. A function no root reaches any longer leaves the program.
+  function or name the call that brought it there. A function no root reaches any longer leaves the program once the
+  last optimisation ran, through `ReachedFunctions`.
 - Runs when: `CheckedProject.Optimises`, the one option every verb's compile reads. Every compile sets it but a
   compiler test that does not ask for the optimisations with `# optimised`.
 - Never does: change what the program computes, or what the proofs said of it: each check stays as the proofs left it.
@@ -356,6 +358,15 @@ flowchart LR
   does it fold a leaf that raises or whose claim fails over its constants: that leaf raises when it runs.
 - Runs when: `CheckedProject.Optimises`, as inlining does.
 - Folder: `mir/Folding.cs`.
+
+#### The cuts every MIR pass shares
+
+- `mir/ReachedBlocks.cs` cuts a function to the blocks its entry reaches, renumbered: the proofs, once they turn a
+  branch one-way or prove a claim answered as a value, and folding, once it turns a branch into a jump.
+- `mir/KeptLocals.cs` cuts a function to the locals a pass keeps, renumbered, and `mir/LocalUses.cs` counts how often
+  each local is named and read, which decides them: in-place writes and folding.
+- `mir/ReachedFunctions.cs` cuts a program to the functions its roots reach, renumbered, once the last optimisation
+  that can drop a call ran.
 
 ### 2.10 Lowering to LIR
 

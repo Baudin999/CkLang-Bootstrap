@@ -21,6 +21,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string TypecheckPrefix = "typecheck: ";
     private const string StderrPrefix = "stderr ";
     private const string TouchesPrefix = "touches: ";
+    private const string AbsentPrefix = "no ";
     private const string Bytes = " B";
     private const string Untouched = "none";
     private const string BuildFailed = "ckc run: build failed";
@@ -255,6 +256,20 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
                     : $"the run touches {touched} of its stack, not `{line}`:", ran.Output, RunLines);
         }
 
+        if (line.StartsWith(AbsentPrefix, StringComparison.Ordinal))
+        {
+            return Printed(line[AbsentPrefix.Length..], absent: true);
+        }
+
+        return Printed(line, absent: false);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="line"/>, a verb and what it prints, holds: the verb's output prints it, as a whole line
+    /// or anywhere as the verb's printer says, or, when <paramref name="absent"/>, does not print it.
+    /// </summary>
+    private string? Printed(string line, bool absent)
+    {
         var verb = Printers.Keys.Where(key => line.StartsWith(key + VerbEnd, StringComparison.Ordinal)).MaxBy(key => key.Length);
         if (verb is null)
         {
@@ -264,9 +279,28 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         var want = line[(verb.Length + VerbEnd.Length)..];
         want = want == Clean ? IsClean : want;
         var output = Output(verb);
-        return Printers[verb].Whole
-            ? output.ReplaceLineEndings("\n").Split('\n').Contains(want, StringComparer.Ordinal) ? null : With($"`{verb}` output has no line `{want}`:", output, VerbLines)
-            : output.Contains(want, StringComparison.Ordinal) ? null : With($"`{verb}` output does not contain `{want}`:", output, VerbLines);
+        var prints = output.Contains(want, StringComparison.Ordinal);
+        if (Printers[verb].Whole)
+        {
+            prints = output.ReplaceLineEndings("\n").Split('\n').Contains(want, StringComparer.Ordinal);
+        }
+
+        if (absent && prints)
+        {
+            return With($"`{verb}` output prints `{want}`, which the test says it does not:", output, VerbLines);
+        }
+
+        if (!absent && !prints && Printers[verb].Whole)
+        {
+            return With($"`{verb}` output has no line `{want}`:", output, VerbLines);
+        }
+
+        if (!absent && !prints)
+        {
+            return With($"`{verb}` output does not contain `{want}`:", output, VerbLines);
+        }
+
+        return null;
     }
 
     /// <summary>

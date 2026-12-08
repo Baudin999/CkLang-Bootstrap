@@ -64,66 +64,63 @@ public static class FloorLeaves
     private const string StdoutName = "stdout";
     private const string AssertName = "assert";
 
-    private const int UnaryArity = 1;
-    private const int BinaryArity = 2;
-
     // Arithmetic.
-    public static readonly FloorLeaf Add = Binary(AddName, FloorOperation.Add);
-    public static readonly FloorLeaf Subtract = Binary(SubtractName, FloorOperation.Subtract);
-    public static readonly FloorLeaf Multiply = Binary(MultiplyName, FloorOperation.Multiply);
-    public static readonly FloorLeaf Negate = Unary(NegateName, FloorOperation.Negate);
+    public static readonly FloorLeaf Add = new(AddName, FloorOperation.Add);
+    public static readonly FloorLeaf Subtract = new(SubtractName, FloorOperation.Subtract);
+    public static readonly FloorLeaf Multiply = new(MultiplyName, FloorOperation.Multiply);
+    public static readonly FloorLeaf Negate = new(NegateName, FloorOperation.Negate);
 
     // Division and remainder.
-    public static readonly FloorLeaf SignedDivide = Binary(SignedDivideName, FloorOperation.SignedDivide);
-    public static readonly FloorLeaf UnsignedDivide = Binary(UnsignedDivideName, FloorOperation.UnsignedDivide);
-    public static readonly FloorLeaf SignedRemainder = Binary(SignedRemainderName, FloorOperation.SignedRemainder);
-    public static readonly FloorLeaf UnsignedRemainder = Binary(UnsignedRemainderName, FloorOperation.UnsignedRemainder);
+    public static readonly FloorLeaf SignedDivide = new(SignedDivideName, FloorOperation.SignedDivide);
+    public static readonly FloorLeaf UnsignedDivide = new(UnsignedDivideName, FloorOperation.UnsignedDivide);
+    public static readonly FloorLeaf SignedRemainder = new(SignedRemainderName, FloorOperation.SignedRemainder);
+    public static readonly FloorLeaf UnsignedRemainder = new(UnsignedRemainderName, FloorOperation.UnsignedRemainder);
 
     // Comparisons, which answer 1 or 0.
-    public static readonly FloorLeaf Equal = Binary(EqualName, FloorOperation.Equal);
-    public static readonly FloorLeaf NotEqual = Binary(NotEqualName, FloorOperation.NotEqual);
-    public static readonly FloorLeaf SignedLess = Binary(SignedLessName, FloorOperation.SignedLess);
-    public static readonly FloorLeaf SignedLessOrEqual = Binary(SignedLessOrEqualName, FloorOperation.SignedLessOrEqual);
-    public static readonly FloorLeaf SignedGreater = Binary(SignedGreaterName, FloorOperation.SignedGreater);
-    public static readonly FloorLeaf SignedGreaterOrEqual = Binary(SignedGreaterOrEqualName, FloorOperation.SignedGreaterOrEqual);
-    public static readonly FloorLeaf UnsignedLess = Binary(UnsignedLessName, FloorOperation.UnsignedLess);
-    public static readonly FloorLeaf UnsignedLessOrEqual = Binary(UnsignedLessOrEqualName, FloorOperation.UnsignedLessOrEqual);
-    public static readonly FloorLeaf UnsignedGreater = Binary(UnsignedGreaterName, FloorOperation.UnsignedGreater);
-    public static readonly FloorLeaf UnsignedGreaterOrEqual = Binary(UnsignedGreaterOrEqualName, FloorOperation.UnsignedGreaterOrEqual);
+    public static readonly FloorLeaf Equal = new(EqualName, FloorOperation.Equal);
+    public static readonly FloorLeaf NotEqual = new(NotEqualName, FloorOperation.NotEqual);
+    public static readonly FloorLeaf SignedLess = new(SignedLessName, FloorOperation.SignedLess);
+    public static readonly FloorLeaf SignedLessOrEqual = new(SignedLessOrEqualName, FloorOperation.SignedLessOrEqual);
+    public static readonly FloorLeaf SignedGreater = new(SignedGreaterName, FloorOperation.SignedGreater);
+    public static readonly FloorLeaf SignedGreaterOrEqual = new(SignedGreaterOrEqualName, FloorOperation.SignedGreaterOrEqual);
+    public static readonly FloorLeaf UnsignedLess = new(UnsignedLessName, FloorOperation.UnsignedLess);
+    public static readonly FloorLeaf UnsignedLessOrEqual = new(UnsignedLessOrEqualName, FloorOperation.UnsignedLessOrEqual);
+    public static readonly FloorLeaf UnsignedGreater = new(UnsignedGreaterName, FloorOperation.UnsignedGreater);
+    public static readonly FloorLeaf UnsignedGreaterOrEqual = new(UnsignedGreaterOrEqualName, FloorOperation.UnsignedGreaterOrEqual);
 
     // Bitwise.
-    public static readonly FloorLeaf And = Binary(AndName, FloorOperation.And);
-    public static readonly FloorLeaf Or = Binary(OrName, FloorOperation.Or);
-    public static readonly FloorLeaf Xor = Binary(XorName, FloorOperation.Xor);
-    public static readonly FloorLeaf BitNot = Unary(BitNotName, FloorOperation.BitNot);
+    public static readonly FloorLeaf And = new(AndName, FloorOperation.And);
+    public static readonly FloorLeaf Or = new(OrName, FloorOperation.Or);
+    public static readonly FloorLeaf Xor = new(XorName, FloorOperation.Xor);
+    public static readonly FloorLeaf BitNot = new(BitNotName, FloorOperation.BitNot);
 
     // Shifts.
-    public static readonly FloorLeaf ShiftLeft = Binary(ShiftLeftName, FloorOperation.ShiftLeft);
-    public static readonly FloorLeaf SignedShiftRight = Binary(SignedShiftRightName, FloorOperation.SignedShiftRight);
-    public static readonly FloorLeaf UnsignedShiftRight = Binary(UnsignedShiftRightName, FloorOperation.UnsignedShiftRight);
+    public static readonly FloorLeaf ShiftLeft = new(ShiftLeftName, FloorOperation.ShiftLeft);
+    public static readonly FloorLeaf SignedShiftRight = new(SignedShiftRightName, FloorOperation.SignedShiftRight);
+    public static readonly FloorLeaf UnsignedShiftRight = new(UnsignedShiftRightName, FloorOperation.UnsignedShiftRight);
 
     // IEEE 754's operations over floats, unfolded.
-    public static readonly FloorLeaf FloatAdd = new(FloatAddName, BinaryArity, FloorOperation.FloatAdd);
-    public static readonly FloorLeaf FloatSubtract = new(FloatSubtractName, BinaryArity, FloorOperation.FloatSubtract);
-    public static readonly FloorLeaf FloatMultiply = new(FloatMultiplyName, BinaryArity, FloorOperation.FloatMultiply);
-    public static readonly FloorLeaf FloatDivide = new(FloatDivideName, BinaryArity, FloorOperation.FloatDivide);
-    public static readonly FloorLeaf FloatNegate = new(FloatNegateName, UnaryArity, FloorOperation.FloatNegate);
-    public static readonly FloorLeaf FloatEqual = new(FloatEqualName, BinaryArity, FloorOperation.FloatEqual);
-    public static readonly FloorLeaf FloatNotEqual = new(FloatNotEqualName, BinaryArity, FloorOperation.FloatNotEqual);
-    public static readonly FloorLeaf FloatLess = new(FloatLessName, BinaryArity, FloorOperation.FloatLess);
-    public static readonly FloorLeaf FloatLessOrEqual = new(FloatLessOrEqualName, BinaryArity, FloorOperation.FloatLessOrEqual);
-    public static readonly FloorLeaf FloatGreater = new(FloatGreaterName, BinaryArity, FloorOperation.FloatGreater);
-    public static readonly FloorLeaf FloatGreaterOrEqual = new(FloatGreaterOrEqualName, BinaryArity, FloorOperation.FloatGreaterOrEqual);
-    public static readonly FloorLeaf FloatSquareRoot = new(FloatSquareRootName, UnaryArity, FloorOperation.FloatSquareRoot);
+    public static readonly FloorLeaf FloatAdd = new(FloatAddName, FloorOperation.FloatAdd);
+    public static readonly FloorLeaf FloatSubtract = new(FloatSubtractName, FloorOperation.FloatSubtract);
+    public static readonly FloorLeaf FloatMultiply = new(FloatMultiplyName, FloorOperation.FloatMultiply);
+    public static readonly FloorLeaf FloatDivide = new(FloatDivideName, FloorOperation.FloatDivide);
+    public static readonly FloorLeaf FloatNegate = new(FloatNegateName, FloorOperation.FloatNegate);
+    public static readonly FloorLeaf FloatEqual = new(FloatEqualName, FloorOperation.FloatEqual);
+    public static readonly FloorLeaf FloatNotEqual = new(FloatNotEqualName, FloorOperation.FloatNotEqual);
+    public static readonly FloorLeaf FloatLess = new(FloatLessName, FloorOperation.FloatLess);
+    public static readonly FloorLeaf FloatLessOrEqual = new(FloatLessOrEqualName, FloorOperation.FloatLessOrEqual);
+    public static readonly FloorLeaf FloatGreater = new(FloatGreaterName, FloorOperation.FloatGreater);
+    public static readonly FloorLeaf FloatGreaterOrEqual = new(FloatGreaterOrEqualName, FloorOperation.FloatGreaterOrEqual);
+    public static readonly FloorLeaf FloatSquareRoot = new(FloatSquareRootName, FloorOperation.FloatSquareRoot);
 
     // A float rounded to the integer its name says, unfolded: the checker knows no float to round.
-    public static readonly FloorLeaf FloatTruncate = new(FloatTruncateName, UnaryArity, FloorOperation.FloatTruncate);
-    public static readonly FloorLeaf FloatFloor = new(FloatFloorName, UnaryArity, FloorOperation.FloatFloor);
-    public static readonly FloorLeaf FloatCeil = new(FloatCeilName, UnaryArity, FloorOperation.FloatCeil);
-    public static readonly FloorLeaf FloatRound = new(FloatRoundName, UnaryArity, FloorOperation.FloatRound);
+    public static readonly FloorLeaf FloatTruncate = new(FloatTruncateName, FloorOperation.FloatTruncate);
+    public static readonly FloorLeaf FloatFloor = new(FloatFloorName, FloorOperation.FloatFloor);
+    public static readonly FloorLeaf FloatCeil = new(FloatCeilName, FloorOperation.FloatCeil);
+    public static readonly FloorLeaf FloatRound = new(FloatRoundName, FloorOperation.FloatRound);
 
     // A Bool held as a condition, unfolded: a condition that fails crashes the program, which no fold answers.
-    public static readonly FloorLeaf Assert = new(AssertName, UnaryArity, FloorOperation.Assert);
+    public static readonly FloorLeaf Assert = new(AssertName, FloorOperation.Assert);
 
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
@@ -155,10 +152,4 @@ public static class FloorLeaves
     /// <summary>The table's entry for a leaf the stdlib names. The stdlib declares only leaves the table holds, so any other is a compiler bug.</summary>
     public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name)
         ?? throw new InvalidOperationException($"compiler bug: the stdlib names the Floor leaf `{name}`, which the compiler's table does not hold");
-
-    /// <summary>A leaf over two values, as `iadd` is.</summary>
-    private static FloorLeaf Binary(string name, FloorOperation operation) => new(name, BinaryArity, operation);
-
-    /// <summary>A leaf over one value, as `ineg` is.</summary>
-    private static FloorLeaf Unary(string name, FloorOperation operation) => new(name, UnaryArity, operation);
 }

@@ -107,6 +107,7 @@ the next header. Text before the first header is ignored.
 | `frame fn <label> at return: <local>` | the same, when the first call of the function that returns begins to return, while its frame still holds every slot; when calls of it nest, that is the innermost |
 | `touches: <n> B` | the run of the real built binary touches exactly the deepest `<n>` bytes of its stack, from the top the crt committed, as the inspector measures them; `touches: none` when the program stops before `_start` calls `ck_entry` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
+| `no <verb> <text>` | the line `<verb> <text>` does not hold: the verb's output does not print `<text>`, as `no memory fn down` holds when no function `down` is left to lay out |
 
 Blank lines and lines starting with `//` are comments. Any other line fails
 the test.
@@ -217,8 +218,10 @@ no `memory` line and no `frame` line, and the `stack` line does not name it.
 Folding is another, and it runs after inlining. A local written once with a constant and otherwise only read is that
 constant, a leaf over constants is its answer when it fits, and a branch whose test compares two constants jumps where
 it goes; blocks no jump reaches and locals nothing names any longer leave the function, so a callee's branch on a
-parameter its caller passes as a constant leaves the caller's copy. It decides no dead code: a branch the checker
-knows is dead is no code in any test, optimised or not, as its calls are no call sites.
+parameter its caller passes as a constant leaves the caller's copy, and a function no root reaches once its calls left
+leaves the program, as one whose every call is inlined does. A leaf whose answer fails its claim stays and raises when
+it runs. It decides no dead code: a branch the checker knows is dead is no code in any test, optimised or not, as its
+calls are no call sites.
 
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside main's module is labelled

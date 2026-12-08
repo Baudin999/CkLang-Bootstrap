@@ -14,7 +14,9 @@ namespace CkLang.Compiler.Mir;
 /// It decides no dead code. A branch the checker knows is dead, by a known value or by a test of a type parameter in an
 /// instance, is no code in the language: its calls are no call sites, and it adds no effect, cycle, instance, stack or
 /// refused raise. <c>KnownValues</c> owns that rule, and the lowering into MIR asks it and translates no dead branch, so
-/// the MIR this pass reads holds none. What this pass folds is what the checker never knew.
+/// the MIR this pass reads holds none. The checker knows values only to decide which code is dead and to refuse what
+/// raises whenever it runs; folding them is this pass's. A call in a branch the fold removes may leave its callee
+/// reached by no root, and <see cref="ReachedFunctions"/> cuts it once the last optimisation ran.
 /// </summary>
 public static class Folding
 {
@@ -49,7 +51,7 @@ public static class Folding
     /// </summary>
     private static Dictionary<MirLocal, Int128> Constants(MirFunction function, TypeTable types)
     {
-        var names = Names.Of(function);
+        var uses = LocalUses.Of(function);
         var constants = new Dictionary<MirLocal, Int128>();
         foreach (var block in function.Blocks)
         {
@@ -71,7 +73,7 @@ public static class Folding
                     continue;
                 }
 
-                if (names.Total(local) != names.Reads(local) + 1)
+                if (uses.Count(local) != uses.Reads(local) + 1)
                 {
                     continue;
                 }
@@ -100,49 +102,14 @@ public static class Folding
     }
 
     /// <summary>
-    /// <paramref name="function"/> with only the blocks its entry reaches, in their order, and only the locals that are
-    /// parameters or that a kept block names, in theirs.
+    /// <paramref name="function"/> with only the blocks its entry reaches, as <see cref="ReachedBlocks"/> cuts them, and
+    /// only the locals that are parameters or that a kept block names, as <see cref="KeptLocals"/> cuts them.
     /// </summary>
     private static MirFunction Pruned(MirFunction function)
     {
-        var reached = new SortedSet<int> { 0 };
-        var pending = new Stack<int>([0]);
-        while (pending.TryPop(out var block))
-        {
-            foreach (var exit in MirExits.Of(function.Blocks[block]))
-            {
-                if (reached.Add(exit.Index))
-                {
-                    pending.Push(exit.Index);
-                }
-            }
-        }
-
-        var blocks = new Dictionary<int, MirBlockId>();
-        foreach (var block in reached)
-        {
-            blocks[block] = new MirBlockId(blocks.Count);
-        }
-
-        var kept = function with { Blocks = [.. reached.Select(block => function.Blocks[block])] };
-        var names = Names.Of(kept);
-        var locals = new Dictionary<int, MirLocal>();
-        for (var local = 0; local < function.Locals.Count; local++)
-        {
-            var named = names.Total(new MirLocal(local)) > 0;
-            if (named || function.Parameters.Contains(new MirLocal(local)))
-            {
-                locals[local] = new MirLocal(locals.Count);
-            }
-        }
-
-        var renumbering = new Renumbering(locals, blocks);
-        return function with
-        {
-            Locals = [.. locals.Keys.Select(local => function.Locals[local])],
-            Parameters = [.. function.Parameters.Select(parameter => locals[parameter.Index])],
-            Blocks = [.. kept.Blocks.Select(renumbering.Renumbered)],
-        };
+        var reached = ReachedBlocks.Of(function);
+        var uses = LocalUses.Of(reached);
+        return KeptLocals.Of(reached, local => uses.Count(local) > 0 || reached.Parameters.Contains(local));
     }
 
     /// <summary>
@@ -322,52 +289,5 @@ public static class Folding
 
             return !fits.NonZero || value != 0;
         }
-    }
-
-    /// <summary>
-    /// How often a function names each of its locals: in all, wherever a statement, a place or a terminator names it,
-    /// and as a word it reads.
-    /// </summary>
-    private sealed class Names : MirRewriter
-    {
-        private readonly Dictionary<MirLocal, int> _total = [];
-        private readonly Dictionary<MirLocal, int> _reads = [];
-
-        public static Names Of(MirFunction function)
-        {
-            var names = new Names();
-            foreach (var block in function.Blocks)
-            {
-                names.Block(block);
-            }
-
-            return names;
-        }
-
-        public int Total(MirLocal local) => _total.GetValueOrDefault(local);
-
-        public int Reads(MirLocal local) => _reads.GetValueOrDefault(local);
-
-        protected override MirLocal Local(MirLocal local)
-        {
-            _total[local] = Total(local) + 1;
-            return local;
-        }
-
-        public override MirOperand VisitRead(MirRead read)
-        {
-            _reads[read.Local] = Reads(read.Local) + 1;
-            return base.VisitRead(read);
-        }
-    }
-
-    /// <summary>A function's kept blocks over its kept locals, each named by its new place.</summary>
-    private sealed class Renumbering(IReadOnlyDictionary<int, MirLocal> locals, IReadOnlyDictionary<int, MirBlockId> blocks) : MirRewriter
-    {
-        public MirBlock Renumbered(MirBlock block) => Block(block);
-
-        protected override MirLocal Local(MirLocal local) => locals[local.Index];
-
-        protected override MirBlockId Target(MirBlockId block) => blocks[block.Index];
     }
 }

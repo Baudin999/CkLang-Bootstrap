@@ -14,6 +14,13 @@ public static class FloorOperations
         FloorOperation.FloatGreater, FloorOperation.FloatGreaterOrEqual,
     };
 
+    private static readonly IReadOnlySet<FloorOperation> OverOne = new HashSet<FloorOperation>
+    {
+        FloorOperation.Negate, FloorOperation.BitNot, FloorOperation.FloatNegate, FloorOperation.FloatSquareRoot,
+        FloorOperation.FloatTruncate, FloorOperation.FloatFloor, FloorOperation.FloatCeil, FloorOperation.FloatRound,
+        FloorOperation.Assert,
+    };
+
     private static readonly IReadOnlySet<FloorOperation> Overflowing = new HashSet<FloorOperation>
     {
         FloorOperation.Add, FloorOperation.Subtract, FloorOperation.Multiply, FloorOperation.SignedDivide, FloorOperation.Negate,
@@ -40,6 +47,17 @@ public static class FloorOperations
     {
         FloorOperation.FloatTruncate, FloorOperation.FloatFloor, FloorOperation.FloatCeil, FloorOperation.FloatRound,
     };
+
+    /// <summary>How many values the operation takes: one for a negation, a `bnot`, a square root, a rounding and an assert, two for any other.</summary>
+    public static int Arity(FloorOperation operation)
+    {
+        if (OverOne.Contains(operation))
+        {
+            return 1;
+        }
+
+        return 2;
+    }
 
     /// <summary>Whether the operation compares two values and answers 1 or 0, so a branch can take it as its test.</summary>
     public static bool Compares(FloorOperation operation) => Comparisons.Contains(operation);
@@ -96,8 +114,7 @@ public static class FloorOperations
 
     /// <summary>
     /// The exact answer of <paramref name="operation"/>, one that <see cref="Folds"/>, over <paramref name="values"/>,
-    /// one for an operation over one value and two for an operation over two, at the format <paramref name="at"/> it
-    /// works at: the one owner of what an operation answers before the program runs, for the checker and for every MIR
+    /// as many as its <see cref="Arity"/>, at the format <paramref name="at"/> it works at: the one owner of what an operation answers before the program runs, for the checker and for every MIR
     /// pass. Arithmetic answers its exact value, which may lie past every format, and the format must then hold it, as
     /// the machine raises when it does not. A division and a remainder truncate toward 0, the remainder taking the sign
     /// of the dividend, as the machine's do. A comparison answers 1 or 0; a value is its mathematical value, so the
@@ -110,6 +127,11 @@ public static class FloorOperations
         if (!Folds(operation))
         {
             throw new InvalidOperationException($"compiler bug: `{operation}` is folded, and the compiler folds no float, rounding or assert");
+        }
+
+        if (values.Count != Arity(operation))
+        {
+            throw new InvalidOperationException($"compiler bug: `{operation}` takes {Arity(operation)} values, and is folded over {values.Count}");
         }
 
         var a = (BigInteger)values[0];
@@ -136,7 +158,7 @@ public static class FloorOperations
     {
         FloorOperation.Negate => -a,
         FloorOperation.BitNot => Wrap(at, ~a),
-        _ => throw new InvalidOperationException($"compiler bug: `{operation}` is folded over one value, and it takes two"),
+        _ => throw new InvalidOperationException($"compiler bug: `{operation}` is no operation over one value that folds"),
     };
 
     private static BigInteger Binary(FloorOperation operation, IntegerFormat at, BigInteger a, BigInteger b) => operation switch
@@ -146,21 +168,19 @@ public static class FloorOperations
         FloorOperation.Multiply => a * b,
         FloorOperation.SignedDivide or FloorOperation.UnsignedDivide => a / b,
         FloorOperation.SignedRemainder or FloorOperation.UnsignedRemainder => a % b,
-        FloorOperation.Equal => Truth(a == b),
-        FloorOperation.NotEqual => Truth(a != b),
-        FloorOperation.SignedLess or FloorOperation.UnsignedLess => Truth(a < b),
-        FloorOperation.SignedLessOrEqual or FloorOperation.UnsignedLessOrEqual => Truth(a <= b),
-        FloorOperation.SignedGreater or FloorOperation.UnsignedGreater => Truth(a > b),
-        FloorOperation.SignedGreaterOrEqual or FloorOperation.UnsignedGreaterOrEqual => Truth(a >= b),
+        FloorOperation.Equal => ConcreteBool.Truth(a == b),
+        FloorOperation.NotEqual => ConcreteBool.Truth(a != b),
+        FloorOperation.SignedLess or FloorOperation.UnsignedLess => ConcreteBool.Truth(a < b),
+        FloorOperation.SignedLessOrEqual or FloorOperation.UnsignedLessOrEqual => ConcreteBool.Truth(a <= b),
+        FloorOperation.SignedGreater or FloorOperation.UnsignedGreater => ConcreteBool.Truth(a > b),
+        FloorOperation.SignedGreaterOrEqual or FloorOperation.UnsignedGreaterOrEqual => ConcreteBool.Truth(a >= b),
         FloorOperation.And => a & b,
         FloorOperation.Or => a | b,
         FloorOperation.Xor => a ^ b,
         FloorOperation.ShiftLeft => Wrap(at, a << (int)b),
         FloorOperation.SignedShiftRight or FloorOperation.UnsignedShiftRight => a >> (int)b,
-        _ => throw new InvalidOperationException($"compiler bug: `{operation}` is folded over two values, and it takes one"),
+        _ => throw new InvalidOperationException($"compiler bug: `{operation}` is no operation over two values that folds"),
     };
-
-    private static BigInteger Truth(bool holds) => ConcreteBool.Truth(holds);
 
     private static bool Within(IntegerFormat at, BigInteger amount) => amount >= 0 && amount < at.Bits;
 

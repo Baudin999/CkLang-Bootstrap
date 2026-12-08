@@ -1,0 +1,33 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_function_only_a_removed_branch_calls_leaves_the_program";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<8> depth(n: u8) -> Int = if n == 0 { 0 } else { depth(n - 1) }
+
+fn pick(fast: Bool, n: u8) -> Int {
+   if fast { n::<Int> } else { depth(n) }
+}
+
+fn main() -> Int = pick(true, 3)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// fast is a parameter, so both branches of pick are code, and its call of depth is a call site: depth is in the
+// program the proofs judge. After the proofs pick, called from one place, is inlined into main, but depth, which
+// recurses, is not. The fold makes the test of fast a jump to the then branch, so the else branch and its call leave
+// main, and no root reaches depth any longer: it leaves the program, with no frame to lay out. n is 3, widened to Int.
+check clean
+no memory fn depth
+// main names no word: 3 widened is a constant. On the stack it takes 0 + 8, the return address its call pushes, and
+// with the entry's 8, the test's 16 and a raise's 23 the chain is 8 + 16 + 8 + 23, 55.
+memory stack     55 B   entry 8, fn runs 16, fn main 8, crt 23
+returns: 3

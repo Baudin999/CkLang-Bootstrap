@@ -16,8 +16,8 @@ namespace CkLang.Compiler.Mir;
 /// parameter to its argument and goes to the copy's entry, and each return of the copy writes the call's destination
 /// and goes to the call's return block. Each copied statement and terminator keeps its own source id and adds the
 /// call's to the calls it was inlined through. Functions are inlined in the order of the call graph's components,
-/// <see cref="Cycles.Of"/>, so a callee's body is copied with its own calls already inlined. A function no call reaches
-/// any longer and that is no root leaves the program, and the functions that stay keep their order.
+/// <see cref="Cycles.Of"/>, so a callee's body is copied with its own calls already inlined. A function every call of
+/// which is inlined stays until <see cref="ReachedFunctions"/> cuts the program to the functions its roots reach.
 /// </summary>
 public sealed class Inlining
 {
@@ -50,7 +50,7 @@ public sealed class Inlining
         }
     }
 
-    /// <summary><paramref name="program"/> with every call it may inline inlined, and every function no call reaches any longer gone.</summary>
+    /// <summary><paramref name="program"/> with every call it may inline inlined, each function in its place.</summary>
     public static MirProgram Run(MirProgram program)
     {
         var inlining = new Inlining(program);
@@ -65,7 +65,7 @@ public sealed class Inlining
             }
         }
 
-        return inlining.Kept();
+        return program with { Functions = inlining._inlined };
     }
 
     /// <summary>
@@ -165,55 +165,6 @@ public sealed class Inlining
 
         var statements = function.Blocks.Sum(block => block.Statements.Count);
         return statements <= Small;
-    }
-
-    /// <summary>
-    /// The program of every function a root reaches through the calls left, in the order they were built in, each call
-    /// and root naming its callee's new place.
-    /// </summary>
-    private MirProgram Kept()
-    {
-        var roots = _program.Roots.Select(root => root.Index).ToList();
-        var reached = new SortedSet<int>(roots);
-        var pending = new Stack<int>(roots);
-        while (pending.TryPop(out var caller))
-        {
-            foreach (var call in _inlined[caller].Calls)
-            {
-                if (reached.Add(call.Callee.Index))
-                {
-                    pending.Push(call.Callee.Index);
-                }
-            }
-        }
-
-        var places = new Dictionary<int, MirFunctionId>();
-        foreach (var index in reached)
-        {
-            places[index] = new MirFunctionId(places.Count);
-        }
-
-        var functions = new List<MirFunction>();
-        foreach (var index in reached)
-        {
-            var function = _inlined[index];
-            var blocks = function.Blocks.Select(block => Renumbered(block, places)).ToList();
-            functions.Add(function with { Blocks = blocks });
-        }
-
-        var placed = _program.Roots.Select(root => places[root.Index]).ToList();
-        return _program with { Functions = functions, Roots = placed };
-    }
-
-    /// <summary><paramref name="block"/> with the call it ends in, if any, naming its callee's place in <paramref name="places"/>.</summary>
-    private static MirBlock Renumbered(MirBlock block, IReadOnlyDictionary<int, MirFunctionId> places)
-    {
-        if (block.Terminator is not MirCall call)
-        {
-            return block;
-        }
-
-        return block with { Terminator = call with { Callee = places[call.Callee.Index] } };
     }
 
     /// <summary>
