@@ -14,6 +14,11 @@ namespace CkLang.Compiler.Resolve;
 /// </summary>
 public static class NameResolver
 {
+    /// <summary>The one shape of the stdlib's Option, which a read of a slot and an await answer.</summary>
+    private const string OptionShape = $"data {LanguageNames.Option}<T> {{ | Some<T> | None }}";
+
+    private const string OptionHelp = $"Declare it in Types.ck, as `{OptionShape}`.";
+
     /// <summary>
     /// Resolves every name of <paramref name="program"/>, and reports each refusal into <paramref name="sink"/> as it
     /// meets it. The stdlib's units come first, and a program is read only over a stdlib that holds. The types of
@@ -103,22 +108,33 @@ public static class NameResolver
     /// </summary>
     private static void RequireOption(Refusals refusals, HirFile types, Symbol? declared)
     {
-        if (declared is DataSymbol { Data.Head.Generics.Parameters: [_], Variants: [var some, var none] } && HoldsOne(some) && HoldsNone(none))
-        {
-            return;
-        }
-
-        var option = LanguageNames.Option;
-        var help = $"Declare it in Types.ck, as `data {option}<T> {{ | Some<T> | None }}`.";
         if (declared is null)
         {
-            refusals.Refuse(types.Module.Span, types.Module.Name, $"no stdlib unit declares `data {option}<T> {{ | Some<T> | None }}`", help, ErrorCodes.UnknownType);
+            refusals.Refuse(types.Module.Span, types.Module.Name, $"no stdlib unit declares `{OptionShape}`", OptionHelp, ErrorCodes.UnknownType);
             return;
         }
 
-        refusals.Refuse(types.Module.Span, types.Module.Name, $"the stdlib's `{option}` is not `data {option}<T> {{ | Some<T> | None }}`", help,
-            ErrorCodes.LanguageItemOfAnotherKind);
+        if (declared is not DataSymbol { Data.Head.Generics.Parameters: [_], Variants: [var some, var none] })
+        {
+            OptionOfAnotherKind(refusals, types);
+            return;
+        }
+
+        if (!HoldsOne(some))
+        {
+            OptionOfAnotherKind(refusals, types);
+            return;
+        }
+
+        if (!HoldsNone(none))
+        {
+            OptionOfAnotherKind(refusals, types);
+        }
     }
+
+    /// <summary>Refuses at <paramref name="types"/> a stdlib whose `Option` is of another shape than <see cref="OptionShape"/>.</summary>
+    private static void OptionOfAnotherKind(Refusals refusals, HirFile types) => refusals.Refuse(types.Module.Span, types.Module.Name,
+        $"the stdlib's `{LanguageNames.Option}` is not `{OptionShape}`", OptionHelp, ErrorCodes.LanguageItemOfAnotherKind);
 
     /// <summary>Whether <paramref name="variant"/> holds one value, as `Some&lt;T&gt;`.</summary>
     private static bool HoldsOne(VariantSymbol variant) => variant.Variant is { Fields: null, Head.Generics.Parameters: [_] };
