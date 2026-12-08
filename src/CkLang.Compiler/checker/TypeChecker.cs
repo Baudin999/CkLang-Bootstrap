@@ -392,13 +392,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// operator over literals alone is written in. Without either an integer literal stays Int, and a fractional literal
     /// is a `Decimal` of its places. An integer literal stays an integer beside a `Decimal`, as `price * 3` multiplies by
     /// the Int 3.
-    /// An integer literal is an integer, so one beside a float is refused.
+    /// An integer literal is an integer, so one beside a float is refused. A string or list literal beside a list takes
+    /// that list's type when the operator is over one type, `==` and `!=` and the orders, and is refused when it holds
+    /// more than that list's capacity; under `++` each operand keeps its own bound, so a literal there is typed alone.
     /// </summary>
     private List<CkType> Operands(HirApply application, CkType? placed = null)
     {
         var operands = ExpectedLiterals.Operands(application);
-        var typed = operands.Select(operand => ExpectedLiterals.LiteralsAlone(operand) ? null : Refuse.Usable(operand.Accept(this))).ToList();
-        var other = typed.FirstOrDefault(Number) ?? placed;
+        var sibling = _operators.OverOneType(application);
+        var typed = operands.Select(operand => ExpectedLiterals.LiteralsAlone(operand) || (sibling && ExpectedLiterals.ListLiteral(operand))
+            ? null
+            : Refuse.Usable(operand.Accept(this))).ToList();
+        var other = typed.FirstOrDefault(Number) ?? typed.OfType<ListType>().FirstOrDefault() ?? placed;
         if (other is FloatType real && operands.OfType<HirInteger>().FirstOrDefault() is { } integer)
         {
             throw NoFloat(integer, real);

@@ -107,8 +107,7 @@ test fn two_strings_are_equal_when_they_fill_the_same_slots_with_the_same_bytes(
 
 test fn words_splits_on_each_run_of_spaces() -> Unit {
     let found: Words = words(" one  two three ");
-    let wanted: Words = ["one", "two", "three"];
-    Assert::that(found == wanted);
+    Assert::that(found == ["one", "two", "three"]);
     Assert::that(found.pos() == 3)
 }
 
@@ -118,12 +117,9 @@ test fn a_text_without_a_space_is_one_word_and_an_empty_text_none() -> Unit {
 }
 
 test fn reverse_writes_the_bytes_in_the_opposite_order() -> Unit {
-    let desserts: String = "desserts";
-    let empty: String = "";
-    let a: String = "a";
-    Assert::that(reverse("stressed") == desserts);
-    Assert::that(reverse("") == empty);
-    Assert::that(reverse("a") == a)
+    Assert::that(reverse("stressed") == "desserts");
+    Assert::that(reverse("") == "");
+    Assert::that(reverse("a") == "a")
 }
 
 // `++` moves no item: slot i of the result is slot i of the first, filled or empty, and slot 8 + j is slot j of the
@@ -131,18 +127,14 @@ test fn reverse_writes_the_bytes_in_the_opposite_order() -> Unit {
 // "world" in slots 9 to 13. It is not equal to the string "hello world", whose slots 5 to 10 are filled; it shows as it.
 test fn sentence_joins_slot_by_slot_into_the_sum_of_the_sizes() -> Unit {
     let joined: String<17> = sentence("hello", "world");
-    let compact: String<17> = "hello world";
-    let shown: String = "hello world";
     Assert::that(joined.pos() == 5);
-    Assert::that(joined != compact);
-    Assert::that(joined.show() == shown)
+    Assert::that(joined != "hello world");
+    Assert::that(joined.show() == "hello world")
 }
 
 test fn extend_fills_the_free_slots_or_writes_nothing() -> Unit {
-    let both: String<8> = "abcdefgh";
-    let kept: String<8> = "abcdef";
-    Assert::that(extend("abcdef", "gh") == both);
-    Assert::that(extend("abcdef", "ghi") == kept)
+    Assert::that(extend("abcdef", "gh") == "abcdefgh");
+    Assert::that(extend("abcdef", "ghi") == "abcdef")
 }
 
 // "abcdef" with slot 0 cleared has three free slots: 0, 6 and 7, and its first empty slot is 0. "gh" fills two of them,
@@ -153,10 +145,8 @@ test fn extend_counts_free_slots_and_filled_items_not_the_first_empty_slot() -> 
     mut holed with holed.clear(0);
     let mut sparse: String<8> = "ghi";
     mut sparse with sparse.clear(1);
-    let filled: String = "gbcdefh";
-    let joined: String<8> = "abcdefgi";
     Assert::that(holed.pos() == 0);
-    Assert::that(extend(holed, "gh").show() == filled);
+    Assert::that(extend(holed, "gh").show() == "gbcdefh");
     Assert::that(extend(holed, "ghij") == holed);
-    Assert::that(extend("abcdef", sparse) == joined)
+    Assert::that(extend("abcdef", sparse) == "abcdefgi")
 }

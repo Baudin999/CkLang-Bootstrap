@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_string_literal_past_the_capacity_of_its_sibling_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let found: String<2> = "th";
+   if found == "the" { 1 } else { 0 }
+}
+
+# refusals
+E0715: 5, 16
+
+# expected:
+// A literal beside a String<2> takes its type, so its three bytes are refused as `let s: String<2> = "the"` is.
+check the value measures 3 but its declared size bound is 2

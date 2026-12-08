@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_string_literal_beside_a_string_takes_its_type_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let found: String<8> = "the";
+   let other: String<8> = "tha";
+   let mut score: Int = 0;
+   if found == "the" { mut score with score + 1; }
+   if "the" == found { mut score with score + 2; }
+   if found != "tha" { mut score with score + 4; }
+   if other == "the" { mut score with score + 8; }
+   score
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A string literal beside a String<8> is a String<8>, on either side of `==` and `!=`: it fills the slots of its bytes
+// and leaves the rest empty, so it equals the variable. The score is 1 + 2 + 4, and not the 8 of the unequal one.
+check clean
+returns: 7

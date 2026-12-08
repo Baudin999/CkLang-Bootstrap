@@ -30,6 +30,9 @@ public static class ExpectedLiterals
     /// </summary>
     public static bool Number(CkType? type) => type is IntegerType or FloatType;
 
+    /// <summary>Whether <paramref name="expression"/> is a string literal or a list literal, which takes the list type written beside it.</summary>
+    public static bool ListLiteral(HirExpression expression) => expression is HirString or HirList;
+
     /// <summary>The operator over number literals alone <paramref name="expression"/> is, or null.</summary>
     public static HirApply? Operator(HirExpression expression) =>
         expression is HirApply application && Operands(application).All(LiteralsAlone) ? application : null;

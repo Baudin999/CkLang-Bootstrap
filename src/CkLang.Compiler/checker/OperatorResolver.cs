@@ -62,6 +62,10 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
             ? (Refuse.Resolved(named.Symbol.Value) as TraitSymbol)?.Trait
             : null;
 
+    /// <summary>Whether <paramref name="application"/> goes through a trait of one type parameter, as `Equals&lt;T&gt;` and `Ord&lt;T&gt;` are: both operands are of that type.</summary>
+    public bool OverOneType(HirApply application) =>
+        Trait(Declaration(application)) is { Head.Generics: { Parameters.Count: 1 } };
+
     /// <summary>The method of the body `trait.method(…)` of <paramref name="declaration"/>, or null when the body is written out.</summary>
     public static Token? Method(HirOperatorDecl declaration) =>
         declaration.Body.Tail is HirCall { Callee: HirField { Target: HirName witness } method } && witness.Name.Is(Syntax.Trait) ? method.Name : null;
