@@ -61,18 +61,19 @@ What a phase teaches about a later phase goes into that later phase. A question 
   56153076
 - **A slot read in its own write is an Option**: `xs[i]` in the write of `xs[i]` answers `Option<T>` like every read of
   a slot, so `mut xs[1] with xs[1] / 2` is refused and a program matches; `HirIndex.Held` and `ReadEmptySlot` are gone.
+- **4. `TypeChecker` split along its jobs**: `TypeChecker` stays the visitor that dispatches, and its jobs are classes
+  of their own in `checker/`: `Statements`, `Choices` for `if` and `match`, `Calls`, `Lambdas`, `NarrowingRule` and
+  `Bounds`; the write-place checks joined `Writes`, the answered claims `ArithmeticCalls`, and every job writes a type
+  through `CheckerState`. ac297739..8f06247e
 
-## 4. Split `TypeChecker` along its jobs
+## 20. `::<T>` coercions leave TypeChecker
 
-`checker/TypeChecker.cs` is 2330 lines and implements both `IHirExpressionVisitor<CkType>` and
-`IHirStatementVisitor<bool>`. It holds the statements, the calls, the lambdas and the narrowing of unions in one
-class. Siblings such as `checker/MatchPatterns.cs` and `checker/Writes.cs` show the shape:
-a job of its own, reached from the checker.
+`checker/TypeChecker.cs` still holds what a written `::<T>` converts: `Coerce`, `Joins`, `Rebound`, `RequirePackage`,
+`Coerces` and `LossyHelp`, about 190 lines with one reason to change, the coercion rules. The mismatch refusals of
+`RequireExpected` share `Represented` and `Converted` with them, so those help texts move with the coercions and the
+expectation asks for them.
 
-- [ ] Read the class by job and list the jobs in the commit message. Move one job at a time into a class of its own in
-  `checker/`, keeping `TypeChecker` as the visitor that dispatches. This is one commit only if the gate stays green at
-  the end. If the moves cannot all land together, the first commit moves the statements and the rest become phases
-  here.
+- [ ] Move them into `checker/Coercions.cs`, reached from `TypeChecker.VisitCoercion` as the other jobs are.
 - [ ] `scripts/test.sh` green before committing.
 
 ## 12. Dense code against NAVARONE.md
@@ -81,8 +82,10 @@ No tool finds it. Read the compiler file by file against `~/.claude/rules/NAVARO
 a nested ternary, a condition that does two things, a step hidden in an argument, a signature that lies about null. Fix
 per file. One file, one commit, until none is left. `navarone` shows the signals of each file you touch.
 
-- [ ] Start with the largest: `checker/TypeChecker.cs` after phase 4, then `checker/CallGraph.cs`,
-  `checker/MatchPatterns.cs`, `checker/TypeResolver.cs`, `checker/KnownValues.cs`.
+- [ ] Start with the classes phase 4 split out of `TypeChecker`, densest first: `checker/Calls.cs`, whose
+  `FitArguments` pins and fits in one method, `checker/Choices.cs`, whose `Arms` narrows each arm inline,
+  `checker/Statements.cs`, `checker/NarrowingRule.cs` and `checker/Lambdas.cs`, then `checker/TypeChecker.cs` itself.
+  Then `checker/CallGraph.cs`, `checker/MatchPatterns.cs`, `checker/TypeResolver.cs`, `checker/KnownValues.cs`.
 - [ ] `scripts/test.sh` green before each commit.
 
 ## Branches waiting
