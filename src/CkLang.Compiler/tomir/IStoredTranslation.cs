@@ -19,6 +19,9 @@ public interface IStoredTranslation
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     MirLoad Loaded(CkType type, MirPlace at);
 
+    /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> written at <paramref name="to"/>.</summary>
+    void Moved(CkType type, MirPlace from, MirPlace to);
+
     /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
     MirPlace Place(HirExpression place);
 

@@ -150,22 +150,8 @@ public sealed class DataTranslation(IStoredTranslation stored)
         var tag = Frame.Temporary(State.Int, new MirLoad(Tag(from)));
         Frame.Builder.Chain(smaller.Cases.SkipLast(1),
             (side, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tag, smaller.Tag(side), negated: false), holds, fails)),
-            side => Moved(Side(from, smaller, side), side, union, to),
-            () => Moved(Side(from, smaller, smaller.Cases[^1]), smaller.Cases[^1], union, to));
-    }
-
-    /// <summary>The value of <paramref name="side"/> at <paramref name="from"/> written at <paramref name="to"/> as a value of <paramref name="union"/>.</summary>
-    private void Moved(MirPlace from, CkType side, UnionType union, MirPlace to)
-    {
-        var into = Sided(to, union, side);
-        if (side.Scalar)
-        {
-            stored.Put(side, into, Frame.Temporary(side, stored.Loaded(side, from)));
-        }
-        else
-        {
-            stored.Copy(from, into);
-        }
+            side => stored.Moved(side, Side(from, smaller, side), Sided(to, union, side)),
+            () => stored.Moved(smaller.Cases[^1], Side(from, smaller, smaller.Cases[^1]), Sided(to, union, smaller.Cases[^1])));
     }
 
     /// <summary>The tag of the data value at <paramref name="at"/>, read as an Int.</summary>

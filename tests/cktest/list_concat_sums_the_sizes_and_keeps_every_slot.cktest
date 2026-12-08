@@ -7,15 +7,25 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+record Pair { a: Int, b: Int }
+
 // `a ++ b` is Concat: a `List<Int, 2>` and a `List<Int, 3>` make a new `List<Int, 5>`, and neither changes. Slot i of
 // the result is slot i of a, filled or empty, and slot 2 + j is slot j of b, so a's empty slot 1 and b's hole at slot 1
-// stay empty in c: c holds 7, _, 8, _, 10, and its first empty slot is 1.
+// stay empty in c: c holds 7, _, 8, _, 10, and its first empty slot is 1. A list of records concatenates the same way,
+// each Pair copied whole into its slot: r holds (1, 2), (3, 4), _, first empty at 2. A string is a list of bytes:
+// "ab" and "c" in a `String<3>` make a `String<5>` holding "abc", first empty at 3. 1 * 100 + 2 * 10 + 3.
 fn main() -> Int {
    let a: List<Int, 2> = [7];
    let mut b: List<Int, 3> = [8, 9, 10];
    mut b with b.clear(1);
    let c: List<Int, 5> = a ++ b;
-   c.pos()
+   let p: List<Pair, 1> = [Pair { a: 1, b: 2 }];
+   let q: List<Pair, 2> = [Pair { a: 3, b: 4 }];
+   let r: List<Pair, 3> = p ++ q;
+   let s: String<2> = "ab";
+   let t: String<3> = "c";
+   let u: String<5> = s ++ t;
+   (c.pos() * 100) + ((r.pos() * 10) + u.pos())
 }
 
 test fn runs() -> Unit {
@@ -24,11 +34,18 @@ test fn runs() -> Unit {
 
 # expected:
 check clean
-returns: 1
-// The frame at main's return, read from the running binary. Each list is its bits @0 and its Int slots from @8, and
-// main's named lists lie in source order: a @0 (24), b @24 (32), c @56 (48). a keeps 7 and its empty slot, which its
-// literal zeroed; b keeps its hole at slot 1, whose bytes the clear kept; c's empty slots are zero, since the
-// concatenation writes only the filled ones.
+returns: 123
+// The frame at main's return, read from the running binary. main's named lists lie in source order, each at its size.
+// A list of Int or of Pair, whose 16 bytes align to 8, is its bits @0 and its slots from @8: a @0 (24), b @24 (32),
+// c @56 (48), p @104 (24), q @128 (40), r @168 (56). A string is its bits and then its bytes, aligned to 1: s @224 (3),
+// t @227 (4), u @231 (6). Each operand keeps its slots: a its empty slot 1, which its literal zeroed, b its hole at slot
+// 1, whose bytes the clear kept. A result's empty slots are zero, since the concatenation writes only the filled ones.
 frame fn main at return: a List<Int, 2> @0 (24) = bits @0 10, i64 @8 7, i64 @16 0
 frame fn main at return: b List<Int, 3> @24 (32) = bits @0 101, i64 @8 8, i64 @16 9, i64 @24 10
 frame fn main at return: c List<Int, 5> @56 (48) = bits @0 10101, i64 @8 7, i64 @16 0, i64 @24 8, i64 @32 0, i64 @40 10
+frame fn main at return: p List<Pair, 1> @104 (24) = bits @0 1, i64 @8 1, i64 @16 2
+frame fn main at return: q List<Pair, 2> @128 (40) = bits @0 10, i64 @8 3, i64 @16 4, i64 @24 0, i64 @32 0
+frame fn main at return: r List<Pair, 3> @168 (56) = bits @0 110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 4, i64 @40 0, i64 @48 0
+frame fn main at return: s String<2> @224 (3) = bits @0 11, bytes @1 "ab"
+frame fn main at return: t String<3> @227 (4) = bits @0 100, bytes @1 "c", u8 @2 0, u8 @3 0
+frame fn main at return: u String<5> @231 (6) = bits @0 11100, bytes @1 "abc", u8 @4 0, u8 @5 0

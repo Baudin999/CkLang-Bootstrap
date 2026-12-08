@@ -215,44 +215,29 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `a ++ b`, written at <paramref name="at"/>, a list of both capacities: every slot empty and zeroed, then each
-    /// filled slot i of a written to slot i and filled, and each filled slot j of b to slot j past a's capacity. Each
-    /// item keeps its slot, so an empty slot of a or b is an empty slot of the result. The capacity holds both, so no
-    /// write checks its slot.
+    /// `a ++ b`, the call <paramref name="concat"/> of <paramref name="a"/> and <paramref name="b"/>, written at
+    /// <paramref name="at"/>, a list of both capacities: every slot empty and zeroed, then each filled slot i of a
+    /// written to slot i and filled, and each filled slot j of b to slot j past a's capacity. Each item keeps its slot,
+    /// so an empty slot of a or b is an empty slot of the result. The capacity holds both, so no write checks its slot.
     /// </summary>
-    public void Concatenated(HirCall concat, MirPlace at)
+    public void Concatenated(HirCall concat, HirExpression a, HirExpression b, MirPlace at)
     {
-        var joined = State.Listed(concat)!;
-        var first = List(joined.List);
-        var second = List(joined.Items!);
+        var first = List(a);
+        var second = List(b);
         var list = Stored(at, (ListType)State.TypeOf(concat));
         Start(list, 0);
         Visit(concat.Span, first, index =>
         {
-            Moved(first, index, Element(list, index));
+            stored.Moved(first.Type.Element, Element(first, index), Element(list, index));
             FillSlot(list, index);
         });
         var past = Frame.Constant(first.Type.StoredCapacity, State.Int);
         Visit(concat.Span, second, index =>
         {
             var slot = Frame.Temporary(State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [index, past], null));
-            Moved(second, index, Element(list, slot));
+            stored.Moved(second.Type.Element, Element(second, index), Element(list, slot));
             FillSlot(list, slot);
         });
-    }
-
-    /// <summary>The element at <paramref name="index"/> of <paramref name="from"/> written at <paramref name="to"/>, a scalar through its word.</summary>
-    private void Moved(StoredList from, MirOperand index, MirPlace to)
-    {
-        var type = from.Type.Element;
-        if (!type.Scalar)
-        {
-            stored.Copy(Element(from, index), to);
-            return;
-        }
-
-        var word = Frame.Temporary(type, stored.Loaded(type, Element(from, index)));
-        stored.Put(type, to, word);
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>

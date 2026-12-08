@@ -39,6 +39,8 @@ What a phase teaches about a later phase goes into that later phase. A question 
   `hir/checked/`.
 - **6. One owner of the tail-call rule**: `hir/TailPositions.cs` says what a tail position is, the checker marks the
   self-calls there in place, and `tomir` asks the same rule instead of walking `if` and `match` a second time.
+- **16. `++` is Concat**: `a ++ b` of a `List<T, n>` and a `List<T, m>` makes a new `List<T, n + m>` through the
+  stdlib's `Concat` impl, each slot where it was, and changes neither list; `append` is what phase 16 below keeps.
 
 ## 2. Inlining is a MIR pass of its own
 

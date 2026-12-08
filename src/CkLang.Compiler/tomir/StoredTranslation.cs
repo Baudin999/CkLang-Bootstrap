@@ -216,4 +216,20 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     public MirLoad Loaded(CkType type, MirPlace at) => new(Scalar(type, at));
+
+    /// <summary>
+    /// The value of <paramref name="type"/> at <paramref name="from"/> written at <paramref name="to"/>: a scalar loaded
+    /// into a word and put there, and a value stored in bytes copied.
+    /// </summary>
+    public void Moved(CkType type, MirPlace from, MirPlace to)
+    {
+        if (!type.Scalar)
+        {
+            Copy(from, to);
+            return;
+        }
+
+        var word = Frame.Temporary(type, Loaded(type, from));
+        Put(type, to, word);
+    }
 }
