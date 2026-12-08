@@ -10,9 +10,6 @@ fn reverse(text: String) -> String
 // How many bytes of the text are equal to the target.
 fn count(text: String, target: byte) -> Int
 
-// Whether both texts fill the same slots with the same bytes.
-fn same(a: String, b: String) -> Bool
-
 // The first, a space and the second, as a new string that holds the slots of all three.
 fn sentence(first: String<8>, second: String<8>) -> String<17>
 
@@ -20,5 +17,6 @@ fn sentence(first: String<8>, second: String<8>) -> String<17>
 // comes back as it was.
 fn extend(text: String<8>, extra: String<8>) -> String<8>
 
-// Whether the extra bytes all fit into the free slots of the text.
+// Whether the filled bytes of extra all fit into the free slots of the text, holes in either counted as the list
+// model counts them: the append answers it.
 fn fits(text: String<8>, extra: String<8>) -> Bool
