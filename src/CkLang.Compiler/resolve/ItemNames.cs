@@ -373,13 +373,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// The value parameter <paramref name="named"/> declares where a parameter's type first names it, as `n` of
-    /// `String&lt;size: n&gt;`, of the type of <paramref name="part"/>, the parameter of the type it gives, and bound in
-    /// <paramref name="scope"/>, the scope of its function's type parameters, so each later type that names it reads it.
-    /// It joins <paramref name="bound"/>, the value parameters its function binds.
+    /// `String&lt;size: n&gt;`, bound as <paramref name="part"/>, the parameter of the type it gives, whose type it is
+    /// of, and bound in <paramref name="scope"/>, the scope of its function's type parameters, so each later type that
+    /// names it reads it. It joins <paramref name="bound"/>, the value parameters its function binds.
     /// </summary>
     private Symbol Bind(HirNamedType named, HirTypeParameter part, Scope scope, List<HirTypeParameter> bound)
     {
-        var parameter = new HirTypeParameter(named.Span, named.Name, part.Type);
+        var parameter = new HirTypeParameter(named.Span, named.Name, type: null) { Binds = part };
         var symbol = _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, named.Name));
         _state.Bind(scope, named.Span, named.Name, symbol);
         bound.Add(parameter);

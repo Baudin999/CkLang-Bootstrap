@@ -3,11 +3,25 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`T`, or a value parameter written among type parameters, `size: Size`: a type parameter a data type, a trait, a newtype, a function or an impl declares.</summary>
+/// <summary>
+/// `T`, or a value parameter written among type parameters, `size: Size`: a type parameter a data type, a trait, a
+/// newtype, a function or an impl declares. A value parameter a function's parameter type binds, as `n` of
+/// `fn greet(name: String&lt;size: n&gt;)`, is one too, which the resolver makes where the name is first written.
+/// </summary>
 public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type) : HirParameter(span, name)
 {
     /// <summary>Its type, or null when none is written.</summary>
     public override HirType? Type { get; } = type;
+
+    /// <summary>
+    /// For a value parameter a parameter's type binds, the part of the other type it is bound as, `size` of `String`
+    /// for `n` of `String&lt;size: n&gt;`, whose type is its type too; null for one declared among type parameters. It
+    /// refers to that part, which its own type declares, and holds none of its nodes.
+    /// </summary>
+    public HirTypeParameter? Binds { get; init; }
+
+    /// <summary>The type of its values, written or that of the part it binds: an integer type or an enumeration for a value parameter, null for a type parameter.</summary>
+    public HirType? Kind => Type ?? Binds?.Type;
 
     /// <summary>The type parameter it declares. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);

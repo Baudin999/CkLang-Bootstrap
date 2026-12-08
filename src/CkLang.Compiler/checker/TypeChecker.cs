@@ -1056,7 +1056,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return;
         }
 
-        if (measure is ValueArgument { Value: var count } && bound is ValueArgument { Value: var most })
+        if (measure is ValueArgument { Number: { } count } && bound is ValueArgument { Number: { } most })
         {
             throw Refuse.At(_sink, literal.Span, $"the value measures {count} but its declared size bound is {most}",
                 $"Declare a bound of at least {count}, or write fewer elements.", ErrorCodes.OverMeasure);

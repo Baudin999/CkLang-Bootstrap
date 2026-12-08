@@ -849,19 +849,19 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The type of the value <paramref name="parameter"/>, which a function, an impl or a newtype named
-    /// <paramref name="owner"/> declares, stands for when it is marked a value parameter by its type, as `p: Size`: a
-    /// type each of whose values is known when compiling, an integer type or an enumeration, as <see cref="Enumeration"/>
-    /// says; null for a bare one, a type parameter.
+    /// <paramref name="owner"/> declares, stands for when it is marked a value parameter by its type, as `p: Size`, or by
+    /// the part it binds: a type each of whose values is known when compiling, an integer type or an enumeration, as
+    /// <see cref="Enumeration"/> says; null for a bare one, a type parameter.
     /// </summary>
     private CkType? ValueOf(string owner, HirTypeParameter parameter)
     {
-        if (parameter.Type is not { } written)
+        if (parameter.Kind is not { } written)
         {
             return null;
         }
 
         var kind = Resolve(written);
-        if (kind is IntegerType || Enumeration(written) is not null)
+        if (kind is IntegerType || Enumeration(kind) is not null)
         {
             return kind;
         }
@@ -873,23 +873,28 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// The data type <paramref name="written"/> names when it is an enumeration, of no type parameters and whose every
-    /// variant carries nothing, as `data Currency { | USD | EUR }`, so each of its values is known when compiling; else
-    /// null.
+    /// The data type <paramref name="kind"/> is, by any name, when it is an enumeration, of no type parameters and whose
+    /// every variant carries nothing, as `data Currency { | USD | EUR }`, so each of its values is known when compiling;
+    /// else null.
     /// </summary>
-    private static DataSymbol? Enumeration(HirType written)
+    private CheckedData? Enumeration(CkType kind)
     {
-        if (written is not HirNamedType named || Refuse.Resolved(named.Symbol.Value) is not DataSymbol { Data.Head.Generics: null } data)
+        if (kind is not DataType { Arguments.Count: 0 } data)
         {
             return null;
         }
 
-        if (data.Variants.Any(variant => variant.Fields.Count > 0))
+        if (_instanced.GetValueOrDefault(data) is not CheckedData declared)
         {
             return null;
         }
 
-        return data;
+        if (declared.Variants.Any(variant => variant.Fields.Count > 0))
+        {
+            return null;
+        }
+
+        return declared;
     }
 
     /// <summary>This resolver with <paramref name="bound"/> naming the type each type parameter declaration in it takes.</summary>
@@ -1069,7 +1074,7 @@ public sealed class TypeResolver
                 ErrorCodes.TypeArgumentKind);
         }
 
-        if (bound is null && written is HirNamedType { Symbol.Value: OpenVariantSymbol })
+        if (bound is null && written is HirNamedType { Symbol.Value: OpenVariantSymbol or VariantSymbol })
         {
             Held(owner, parameter, null, written.Span, $"`{Spans.Text(written.Span)}`");
         }
@@ -1079,7 +1084,7 @@ public sealed class TypeResolver
             throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
         }
 
-        if (bound is ValueArgument { Variant: null, Value: var value })
+        if (bound is ValueArgument { Number: { } value })
         {
             Held(owner, parameter, value, written.Span, $"`{Spans.Text(written.Span)}`, {value},");
         }
@@ -1106,7 +1111,12 @@ public sealed class TypeResolver
         var symbol = Refuse.Resolved(named.Symbol.Value);
         if (symbol is OpenVariantSymbol open)
         {
-            return Variant(open, parameter);
+            return Variant(open.Candidates, parameter);
+        }
+
+        if (symbol is VariantSymbol settled)
+        {
+            return Variant([settled], parameter);
         }
 
         if (symbol is TypeParameterSymbol declared)
@@ -1118,24 +1128,22 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// The variant among the candidates of <paramref name="open"/> that the enumeration <paramref name="parameter"/> is
-    /// of declares, as the value a type takes for it, as `USD` of `currency: Currency`; null when the parameter is of no
-    /// enumeration or its enumeration declares none of them.
+    /// The variant among <paramref name="candidates"/> that the enumeration <paramref name="parameter"/> is of declares,
+    /// as the value a type takes for it, as `USD` or `Currency::USD` of `currency: Currency`; null when the parameter is
+    /// of no enumeration or its enumeration declares none of them.
     /// </summary>
-    private ValueArgument? Variant(OpenVariantSymbol open, HirTypeParameter parameter)
+    private ValueArgument? Variant(IReadOnlyList<VariantSymbol> candidates, HirTypeParameter parameter)
     {
-        if (Enumeration(parameter.Type!) is not { } enumeration)
+        if (Enumeration(Resolve(parameter.Type!)) is not { } enumeration)
         {
             return null;
         }
 
-        var variants = enumeration.Data.Variants;
-        for (var index = 0; index < variants.Count; index++)
+        foreach (var variant in enumeration.Variants)
         {
-            if (open.Candidates.Any(candidate => candidate.Variant == variants[index]))
+            if (candidates.Any(candidate => candidate.Variant == variant.Declaration))
             {
-                var data = (DataType)Resolve(parameter.Type!);
-                return new ValueArgument(index) { Variant = RecordType.Of(data, variants[index].Name.Text) };
+                return new ValueArgument(variant.Type);
             }
         }
 
@@ -1176,16 +1184,16 @@ public sealed class TypeResolver
     }
 
     /// <summary>The help that says which values <paramref name="type"/>, the type <paramref name="parameter"/> is of, holds.</summary>
-    private static string Values(CkType type, HirTypeParameter parameter)
+    private string Values(CkType type, HirTypeParameter parameter)
     {
         if (type is IntegerType range)
         {
             return $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}.";
         }
 
-        if (Enumeration(parameter.Type!) is { } enumeration)
+        if (Enumeration(type) is { } enumeration)
         {
-            return $"A `{type}` is one of its variants: {string.Join(", ", enumeration.Data.Variants.Select(variant => $"`{variant.Name.Text}`"))}.";
+            return $"A `{type}` is one of its variants: {string.Join(", ", enumeration.Variants.Select(variant => $"`{variant.Name}`"))}.";
         }
 
         return $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.";

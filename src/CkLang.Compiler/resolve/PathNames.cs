@@ -480,7 +480,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     private Symbol Write(HirPathSegment segment, Symbol symbol, Scope scope)
     {
         state.Write(segment.Symbol, symbol);
-        types.Arguments(segment.Arguments, symbol, scope);
+        types.Arguments(segment.Name, segment.Arguments, symbol, scope);
         return symbol;
     }
 

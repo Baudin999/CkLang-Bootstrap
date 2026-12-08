@@ -108,7 +108,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
         throw new InvalidOperationException($"compiler bug: the size {size}, which a type takes, reached the type table as a type of its own");
 
     public ConcreteType VisitValue(ValueArgument value) =>
-        throw new InvalidOperationException($"compiler bug: the number {value}, which a type takes, reached the type table as a type of its own");
+        throw new InvalidOperationException($"compiler bug: the value {value}, which a type takes, reached the type table as a type of its own");
 
     public ConcreteType VisitError(ErrorType error) => throw new InvalidOperationException("compiler bug: a refused program reached the type table");
 }

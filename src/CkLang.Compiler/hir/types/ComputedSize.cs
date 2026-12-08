@@ -60,7 +60,7 @@ public sealed record ComputedSize : CkType
     /// </summary>
     public static Polynomial? Read(CkType number) => number switch
     {
-        ValueArgument { Variant: null } argument => Polynomial.Number(argument.Value),
+        ValueArgument { Number: { } argument } => Polynomial.Number(argument),
         TypeParameter { Value: IntegerType } parameter => Polynomial.Of(parameter),
         ComputedSize expression => expression.Value,
         _ => null,

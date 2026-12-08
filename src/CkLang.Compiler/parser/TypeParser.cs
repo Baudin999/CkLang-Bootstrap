@@ -108,12 +108,21 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     {
         var open = cursor.Expect(Less);
         var arguments = cursor.Separated(ParseArgument);
-        var named = arguments.FindIndex(argument => argument.Part is not null);
-        if (named >= 0 && arguments.Skip(named).FirstOrDefault(argument => argument.Part is null) is { } positional)
+        var named = false;
+        foreach (var argument in arguments)
         {
-            throw cursor.Refuse(positional.Value.Span, "a type argument given by its position follows one named by its part",
-                "Give the arguments by their position first, then name the rest by their parts, as in `Buffer<8, tail: t>`.",
-                ErrorCodes.PositionAfterPart);
+            if (argument.Part is not null)
+            {
+                named = true;
+                continue;
+            }
+
+            if (named)
+            {
+                throw cursor.Refuse(argument.Value.Span, "a type argument given by its position follows one named by its part",
+                    "Give the arguments by their position first, then name the rest by their parts, as in `Buffer<8, tail: t>`.",
+                    ErrorCodes.PositionAfterPart);
+            }
         }
 
         return new TypeArguments(cursor.File, open, arguments, cursor.ExpectClosing());

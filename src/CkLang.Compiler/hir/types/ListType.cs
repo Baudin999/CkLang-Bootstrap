@@ -20,7 +20,7 @@ public sealed record ListType(CkType Element, CkType? Capacity) : CkType
     /// The capacity as a number when it is one, null for a bare list or one whose value parameter no instance pinned
     /// yet.
     /// </summary>
-    public int? Known => Capacity is ValueArgument { Value: var value } ? checked((int)value) : null;
+    public int? Known => Capacity is ValueArgument { Number: { } value } ? checked((int)value) : null;
 
     /// <summary>The capacity of a list of an instance that is stored, which the checker made sure it carries.</summary>
     public int StoredCapacity =>

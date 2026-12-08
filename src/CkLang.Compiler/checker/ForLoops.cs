@@ -35,7 +35,7 @@ public sealed class ForLoops(CheckerState state)
 
         if (iterable is IntegerType)
         {
-            state.Write(over.Most, ((ValueArgument)bound).Value);
+            state.Write(over.Most, ((ValueArgument)bound).Number);
         }
 
         return bound;
@@ -76,9 +76,9 @@ public sealed class ForLoops(CheckerState state)
 
         public (CkType Element, CkType Bound) VisitParameter(TypeParameter parameter) => throw Refused(parameter);
 
-        /// <summary>A number a type takes is no value's type, so nothing iterates it.</summary>
+        /// <summary>A value a type takes, a number or a variant, is no value's type, so nothing iterates it.</summary>
         public (CkType Element, CkType Bound) VisitValue(ValueArgument value) =>
-            throw new InvalidOperationException($"compiler bug: the number {value}, which a type takes, is the type of the value a `for` iterates");
+            throw new InvalidOperationException($"compiler bug: the value {value}, which a type takes, is the type of the value a `for` iterates");
 
         /// <summary>A size expression a type takes is a number, no value's type, so nothing iterates it.</summary>
         public (CkType Element, CkType Bound) VisitSize(ComputedSize size) =>

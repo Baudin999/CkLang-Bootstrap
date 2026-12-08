@@ -19,6 +19,11 @@ data Currency { | USD | EUR }
 // whose variants carry nothing.
 record Money<currency: Currency, places: Size> { amount: Decimal<places> }
 
+// An alias of an enumeration is that enumeration, so a value parameter may be of it too.
+type Cur = Currency
+
+record Till<currency: Cur> { count: Int }
+
 // Each part is named, so a change says which one moves: grow keeps the head and makes the tail two slots longer.
 fn grow(b: Buffer<head: h, tail: t>) -> Buffer<head: h, tail: t + 2> = Buffer { front: b.front, back: b.back::<List<byte, t + 2>> }
 
@@ -30,16 +35,25 @@ fn label(a: Label<n: k>) -> Int = a.pos()
 // convert takes Money in USD alone, binds p from it and r from the rate, and answers Money in EUR, whose places add.
 fn convert(m: Money<currency: USD, places: p>, rate: Decimal<places: r>) -> Money<currency: EUR, places: p + r> = Money { amount: m.amount * rate }
 
+// A case of a match names a part as a type does.
+fn letters(w: String<3> or Int) -> Int = match w {
+   | Int => 0
+   | text: String<size: 3> => text.pos()
+}
+
 fn main() -> Int {
    let b: Buffer<head: 2, tail: 1> = Buffer { front: "ab", back: "c" };
    let grown: Buffer<2, 3> = grow(b);
    let name: Name<n: 3> = "abc"::<Name<3>>;
    let long: Name<4> = longer(name);
    let tag: Label<n: 5> = "tag";
-   let price: Money<currency: USD, places: 2> = Money { amount: 19.99 };
+   let price: Money<currency: Currency::USD, places: 2> = Money { amount: 19.99 };
    let euros: Money<EUR, 6> = convert(price, 0.9231);
    let kept: Int = if euros.amount == 18.452769 { 1 } else { 0 };
-   grown.back.pos() + label(tag) + kept
+   let till: Till<currency: Currency::EUR> = Till { count: 1 };
+   let ada: String<3> = "ada";
+   let word: String<3> or Int = ada;
+   grown.back.pos() + label(tag) + kept + till.count + letters(word)
 }
 
 test fn runs() -> Unit {
@@ -47,19 +61,24 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 35, 4
-E0795: 35, 4
+E0795: 49, 4
+E0795: 49, 4
+E0795: 49, 4
+E0795: 49, 4
 
 # expected:
-// grown keeps "c" in a back of three slots, so its first empty slot is 1; tag holds 3 bytes; and 19.99 * 0.9231 is
-// 18.452769, nothing lost: 1 + 3 + 1 is 5.
+// grown keeps "c" in a back of three slots, so its first empty slot is 1; tag holds 3 bytes; 19.99 * 0.9231 is
+// 18.452769, nothing lost; the till counts 1; and the word "ada" fills its 3 slots: 1 + 3 + 1 + 1 + 3 is 9.
 check clean
-returns: 5
+returns: 9
 // A value parameter is part of the type and takes no byte of the value. A Buffer<2, 3> is its two lists, each its
 // bits in a byte and its bytes, aligned to 1: front from @0 (3) and back from @3 (4). A Money<EUR, 6> is its amount, a
 // Decimal<6>, an i64 of millionths. main's aggregates lie in source order from @0: b (5), grown (7, from @5), name (4),
-// long (5), tag (6), then price and euros, 8 each, aligned to 8 from @32.
+// long (5), tag (6), then price, euros and till, 8 each, aligned to 8 from @32. A Till<EUR> is its count alone, an i64:
+// its currency, of the alias Cur, is part of its type as Money's is.
 memory main.grown: Buffer<2, 3>  size 7  align 1
 memory main.euros: Money<EUR, 6>  size 8  align 8
+memory main.till: Till<EUR>  size 8  align 8
 frame fn main at return: grown Buffer<2, 3> @5 (7) = bits @0 11, bytes @1 "ab", bits @3 100, bytes @4 "c", u8 @5 0, u8 @6 0
 frame fn main at return: euros Money<EUR, 6> @40 (8) = i64 @0 18452769
+frame fn main at return: till Till<EUR> @48 (8) = i64 @0 1

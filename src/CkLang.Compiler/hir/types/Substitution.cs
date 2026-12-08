@@ -167,17 +167,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     {
         if (inner is ValueArgument near && outer is ValueArgument far)
         {
-            if (near.Variant is not null || far.Variant is not null)
-            {
-                return near == far;
-            }
-
-            if (Int128.Sign(near.Value) != Int128.Sign(far.Value))
-            {
-                return false;
-            }
-
-            return Int128.Abs(near.Value) <= Int128.Abs(far.Value);
+            return ValueWithin(near, far);
         }
 
         var shape = inner.Accept(Shapes.Instance);
@@ -196,6 +186,25 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="near"/> lies within <paramref name="far"/>: a number no farther from zero on its side, and
+    /// a variant only itself.
+    /// </summary>
+    private static bool ValueWithin(ValueArgument near, ValueArgument far)
+    {
+        if (near.Number is not { } inner || far.Number is not { } outer)
+        {
+            return near == far;
+        }
+
+        if (Int128.Sign(inner) != Int128.Sign(outer))
+        {
+            return false;
+        }
+
+        return Int128.Abs(inner) <= Int128.Abs(outer);
     }
 
     /// <summary>Whether <paramref name="type"/> holds a type parameter anywhere.</summary>

@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;
 
@@ -14,9 +15,10 @@ namespace CkLang.Compiler.Resolve;
 /// is a trait. A guard's types may be either. A type argument written as a bare name that names no type may be a size
 /// that names a module constant, `cells` of its own module or `Life::cells` of another, read as a constant reads in an
 /// expression. A type argument named by its part, `size: n`, names a parameter its type declares. Where an argument
-/// gives a value parameter, a bare name may also be a variant of the parameter's type, and in a parameter's type a name
-/// that names nothing yet binds a value parameter of its function. Each place refuses a name that is none of these as
-/// the checker does there today. It reads the types of one file, whose paths name the modules of its side.
+/// gives a value parameter, a name may also be a variant of the parameter's type, bare or through its data type, as
+/// `Currency::USD`, and in a parameter's type a name that names nothing yet binds a value parameter of its function.
+/// Each place refuses a name that is none of these as the checker does there today. It reads the types of one file,
+/// whose paths name the modules of its side.
 /// </summary>
 public sealed class TypeNames(ResolverState state, HirFile file)
 {
@@ -74,13 +76,15 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     }
 
     /// <summary>
-    /// Each type among <paramref name="arguments"/>, which <paramref name="owner"/> takes, where a value's type stands; a
-    /// size written as a number names nothing, and one written as a name names a module constant. One named by its part
-    /// names a parameter <paramref name="owner"/> declares; one given by its position gives the parameter at it. Where
-    /// that parameter is a value parameter, a name may also be a variant of its type, and, where
-    /// <paramref name="bind"/> is given, a name that names nothing yet binds.
+    /// Each type among <paramref name="arguments"/>, which <paramref name="owner"/>, written <paramref name="name"/>,
+    /// takes, where a value's type stands; a size written as a number names nothing, and one written as a name names a
+    /// module constant. One named by its part names a parameter <paramref name="owner"/> declares; one given by its
+    /// position gives the parameter at it. Where that parameter is a value parameter, a name may also be a variant of
+    /// its type, and, where the argument names its part and <paramref name="bind"/> is given, a bare name that names
+    /// nothing yet binds: an argument given by its position binds nothing, as it bound nothing before parts were
+    /// written. The types an argument carries bind as their own parts say.
     /// </summary>
-    public void Arguments(IReadOnlyList<HirTypeArgument>? arguments, Symbol owner, Scope scope,
+    public void Arguments(Token name, IReadOnlyList<HirTypeArgument>? arguments, Symbol owner, Scope scope,
         Func<HirNamedType, HirTypeParameter, Symbol>? bind = null)
     {
         var parameters = Parameters(owner);
@@ -88,26 +92,34 @@ public sealed class TypeNames(ResolverState state, HirFile file)
         for (var index = 0; index < written.Count; index++)
         {
             var parameter = parameters?.ElementAtOrDefault(index);
-            var named = written[index] is HirPart;
+            Func<HirNamedType, HirTypeParameter, Symbol>? binds = null;
             if (written[index] is HirPart part)
             {
-                parameter = Part(part, owner, parameters);
+                parameter = Part(name, part, owner, parameters);
                 if (parameter is null)
                 {
                     Refused(part);
                     continue;
                 }
+
+                binds = bind;
             }
 
-            HirTypeParameter? valued = null;
+            Valued? valued = null;
             if (parameter?.Type is not null)
             {
-                valued = parameter;
+                valued = new Valued(parameter, binds);
             }
 
-            written[index].Given.Accept(new Argument(this, scope, valued, bind, named));
+            written[index].Given.Accept(new Argument(this, scope, valued, bind));
         }
     }
+
+    /// <summary>
+    /// A value parameter, as `size: Size`, that a type argument gives, and what binds a bare name there that names
+    /// nothing yet, or null where none binds.
+    /// </summary>
+    private sealed record Valued(HirTypeParameter Parameter, Func<HirNamedType, HirTypeParameter, Symbol>? Bind);
 
     /// <summary>
     /// Writes the refusal of <paramref name="part"/>, which names no part of its type, into each name its value writes,
@@ -132,7 +144,8 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     /// <summary>
     /// The parameters <paramref name="owner"/> declares, which its arguments give: a record's, a data type's, an
-    /// alias's, a newtype's or a trait's, or a function's own; null for any other symbol, which declares none.
+    /// alias's, a newtype's or a trait's, or a function's own, and those of the type a pattern's case may be, whose
+    /// subject settles it; null for any other symbol, which declares none.
     /// </summary>
     private static IReadOnlyList<HirTypeParameter>? Parameters(Symbol owner)
     {
@@ -141,14 +154,38 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return function.Function.Signature.Generics?.Parameters;
         }
 
+        if (owner is OpenCaseSymbol open)
+        {
+            return Cased(open);
+        }
+
         return SymbolNames.Of(owner)?.Head?.Generics?.Parameters;
     }
 
     /// <summary>
-    /// The parameter among <paramref name="parameters"/>, which <paramref name="owner"/> declares, that
-    /// <paramref name="part"/> names; null, refused, when it declares none of that name.
+    /// The parameters the type among the candidates of <paramref name="open"/> declares, as `size` of `| String&lt;size:
+    /// 8&gt;`: a case written with type arguments is a type, one at most, and never a variant; null when none declares
+    /// any.
     /// </summary>
-    private HirTypeParameter? Part(HirPart part, Symbol owner, IReadOnlyList<HirTypeParameter>? parameters)
+    private static IReadOnlyList<HirTypeParameter>? Cased(OpenCaseSymbol open)
+    {
+        foreach (var candidate in open.Candidates)
+        {
+            if (Parameters(candidate) is { } parameters)
+            {
+                return parameters;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The parameter among <paramref name="parameters"/>, which <paramref name="owner"/>, written
+    /// <paramref name="name"/>, declares, that <paramref name="part"/> names; null, refused, when it declares none of
+    /// that name.
+    /// </summary>
+    private HirTypeParameter? Part(Token name, HirPart part, Symbol owner, IReadOnlyList<HirTypeParameter>? parameters)
     {
         var named = parameters?.FirstOrDefault(parameter => parameter.Name.Text == part.Name.Text);
         if (named is not null)
@@ -163,7 +200,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return null;
         }
 
-        var declared = SymbolNames.Of(owner)?.Name.Text;
+        var declared = name.Text;
         var parts = string.Join(", ", (parameters ?? []).Select(parameter => $"`{parameter.Name.Text}`"));
         var help = parts.Length == 0 ? $"`{declared}` declares no part; write it without one." : $"Name one of the parts `{declared}` declares: {parts}.";
         _state.Write(part.Symbol, _state.Refusals.Refuse(part.Span, part.Name, $"`{declared}` declares no part `{part.Name.Text}`", help,
@@ -227,14 +264,11 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// <summary>
     /// A type argument or a number of a size it computes: a type, or, when it is a name without type arguments that names
     /// no type, the module constant it names as a size, `cells`, which the scope binds, or `Life::cells`, which its
-    /// module declares. Where it gives <paramref name="valued"/>, a value parameter, a bare name may also be a variant of
-    /// the parameter's type, as `USD` of `Money&lt;currency: USD&gt;`, which the checker settles by that type, and, where
-    /// <paramref name="bind"/> is given and the argument names its <paramref name="part"/>, a bare name that names
-    /// nothing yet binds as <paramref name="bind"/> declares it: an argument given by its position binds nothing, as it
-    /// bound nothing before parts were written. The types it carries bind as their own parts say. Refused when it is
-    /// none of these.
+    /// module declares. Where it gives <paramref name="valued"/>, a value parameter, it may also be a value of the
+    /// parameter's type, as <see cref="Given"/> says. The types it carries bind as <paramref name="bind"/> declares, where
+    /// it is given. Refused when it is none of these.
     /// </summary>
-    private void TypeOrSize(HirType type, Scope scope, HirTypeParameter? valued, Func<HirNamedType, HirTypeParameter, Symbol>? bind, bool part)
+    private void TypeOrSize(HirType type, Scope scope, Valued? valued, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
     {
         if (type is not HirNamedType { Arguments: null } named)
         {
@@ -257,13 +291,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return;
         }
 
-        var binds = bind;
-        if (!part)
-        {
-            binds = null;
-        }
-
-        if (valued is not null && named.Module is null && Valued(named, valued, binds) is { } symbol)
+        if (valued is not null && Given(named, valued, scope) is { } symbol)
         {
             _state.Write(named.Symbol, symbol);
             return;
@@ -275,19 +303,55 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     }
 
     /// <summary>
-    /// What <paramref name="named"/>, a bare name that names no type and no constant, gives <paramref name="valued"/>, a
-    /// value parameter: the variants of its name this file reaches, open until the parameter's type settles which, or a
-    /// value parameter <paramref name="bind"/> declares for it; null when it is neither.
+    /// What <paramref name="named"/>, a name that names no type and no constant, gives <paramref name="valued"/>, a value
+    /// parameter: the variant its data type names, as `Currency::USD`; the variants of a bare name this file reaches,
+    /// open until the parameter's type settles which, as `USD`; or a value parameter that what binds there declares for
+    /// a bare name; null when it is none of these.
     /// </summary>
-    private Symbol? Valued(HirNamedType named, HirTypeParameter valued, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
+    private Symbol? Given(HirNamedType named, Valued valued, Scope scope)
     {
+        if (named.Module is { } owner)
+        {
+            return Variant(owner, named, scope);
+        }
+
         var variants = _state.Reachable(file, _state.Declarations.Variants(named.Name.Text));
         if (variants.Count > 0)
         {
             return new OpenVariantSymbol(variants, null);
         }
 
-        return bind?.Invoke(named, valued);
+        return valued.Bind?.Invoke(named, valued.Parameter);
+    }
+
+    /// <summary>
+    /// The variant <paramref name="named"/> names through <paramref name="owner"/>, the data type written before it, as
+    /// `USD` of `Currency::USD`, as this file reaches that type; refused when the type declares no variant of its name,
+    /// and null when <paramref name="owner"/> names no data type.
+    /// </summary>
+    private Symbol? Variant(Token owner, HirNamedType named, Scope scope)
+    {
+        if (Of(owner.Text, generic: false, scope) is not DataSymbol data)
+        {
+            return null;
+        }
+
+        var reached = _state.Reach(file, named.Span, owner, data);
+        if (reached is not DataSymbol)
+        {
+            return reached;
+        }
+
+        foreach (var variant in data.Variants)
+        {
+            if (variant.Variant.Head.Name.Text == named.Name.Text)
+            {
+                return variant;
+            }
+        }
+
+        return _state.Refusals.Refuse(named.Span, named.Name, $"the data type `{owner.Text}` has no variant `{named.Name.Text}`",
+            "Name a variant the data type declares.", ErrorCodes.UnknownType);
     }
 
     /// <summary>
@@ -303,7 +367,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
         public bool VisitNamed(HirNamedType type)
         {
             var symbol = names._state.Write(type.Symbol, resolve(type));
-            names.Arguments(type.Arguments, symbol, scope, bind);
+            names.Arguments(type.Name, type.Arguments, symbol, scope, bind);
             return true;
         }
 
@@ -332,13 +396,12 @@ public sealed class TypeNames(ResolverState state, HirFile file)
         private void Value(HirType type) => names.Value(type, scope, bind);
     }
 
-    private sealed class Argument(TypeNames names, Scope scope, HirTypeParameter? valued, Func<HirNamedType, HirTypeParameter, Symbol>? bind,
-        bool part)
+    private sealed class Argument(TypeNames names, Scope scope, Valued? valued, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
         : IHirTypeArgumentVisitor<bool>
     {
         public bool VisitType(HirType type)
         {
-            names.TypeOrSize(type, scope, valued, bind, part);
+            names.TypeOrSize(type, scope, valued, bind);
             return true;
         }
 

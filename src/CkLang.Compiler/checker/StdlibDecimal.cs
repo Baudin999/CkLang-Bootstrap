@@ -29,7 +29,7 @@ public sealed class StdlibDecimal(HirDistinct? declared)
             return null;
         }
 
-        if (type is DistinctType { Arguments: [ValueArgument { Value: var places }] } named && named.Declaration == declared)
+        if (type is DistinctType { Arguments: [ValueArgument { Number: { } places }] } named && named.Declaration == declared)
         {
             return places;
         }
@@ -61,7 +61,7 @@ public sealed class StdlibDecimal(HirDistinct? declared)
     /// </summary>
     public static Int128? Factor(DistinctType from, DistinctType into, Int128 most)
     {
-        if (from.Arguments[0] is not ValueArgument { Value: var places } || into.Arguments[0] is not ValueArgument { Value: var more })
+        if (from.Arguments[0] is not ValueArgument { Number: { } places } || into.Arguments[0] is not ValueArgument { Number: { } more })
         {
             return null;
         }

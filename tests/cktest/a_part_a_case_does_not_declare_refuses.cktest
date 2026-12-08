@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_part_a_case_does_not_declare_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A case of a match is settled by its subject, and its parts are the type's own: a String declares `size` alone, and
+// the refusal names the type as the case writes it.
+fn letters(w: String<3> or Int) -> Int = match w {
+   | Int => 0
+   | String<count: 3> => 1
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0871: 7, 13
+
+# expected:
+check `String` declares no part `count`
+check --verbose Name one of the parts `String` declares: `size`.
