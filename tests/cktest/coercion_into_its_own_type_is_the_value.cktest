@@ -9,6 +9,8 @@ mod Main
 
 record Point { x: Int, y: Int }
 
+record Priced { amount: Decimal<2>, letter: Char }
+
 fn sum(p: Point) -> Int = p.x + p.y
 
 fn same(xs: List<Int, 2>) -> List<Int, 2> = xs::<List<Int, 2>>
@@ -20,6 +22,9 @@ fn main() -> Int {
    let ys: List<Int, 2> = same(xs)::<List<Int, 2>>;
    let o: Option<Int> = Some(9);
    let r: Option<Int> = o::<Option<Int>>;
+   let d: Decimal<2> = 1.25;
+   let c: Char = 'a';
+   let priced: Priced = Priced { amount: d::<Decimal<2>>, letter: c::<Char> };
    let nine: Int = match r::<Option<Int>> {
       | Some(v) => v
       | None => 0
@@ -32,24 +37,28 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 20, 4
-E0795: 20, 5
-E0795: 20, 5
+E0795: 25, 4
+E0795: 25, 5
+E0795: 25, 5
 
 # expected:
 // `sum` requires p.x + p.y of its callers, over the fields of the Point it is passed, so it warns in no function of its
 // own. main passes `q::<Point>`, a copy whose fields the proofs do not follow through the coercion, so the call does
 // not prove the sum: it warns at that call, and main's two sums warn as before.
 // A record, a list and a data value each coerce into their own type, and the coercion is the value itself: in a let,
-// as an argument, as a returned value, from a call and as a match's subject. 7 + 6 + 9.
+// as an argument, as a returned value, from a call and as a match's subject. 7 + 6 + 9. So does a Decimal, a newtype
+// the stdlib declares, outside the stdlib: into its own type it crosses no representation. And so does a Char, though
+// nothing else converts into a Char.
 check clean
 returns: 22
 // The frame at main's return, read from the running binary. A Point holds x @0 and y @8. A List<Int, 2> holds its
 // occupancy bits in a byte @0 and its slots from @8. An Option<Int> holds its tag in a u8 @0, Some the first variant,
-// and its value @8. Each copy holds what its source holds.
+// and its value @8. A Priced holds its Decimal<2>, an i64 of hundredths, @0 and its Char, a u32, @8: 16 bytes at
+// align 8. Each copy holds what its source holds: 1.25 is 125 hundredths and 'a' is 97.
 frame fn main at return: p Point @0 (16) = i64 @0 3, i64 @8 4
 frame fn main at return: q Point @16 (16) = i64 @0 3, i64 @8 4
 frame fn main at return: xs List<Int, 2> @32 (24) = bits @0 11, i64 @8 5, i64 @16 6
 frame fn main at return: ys List<Int, 2> @56 (24) = bits @0 11, i64 @8 5, i64 @16 6
 frame fn main at return: o Option<Int> @80 (16) = u8 @0 0, i64 @8 9
 frame fn main at return: r Option<Int> @96 (16) = u8 @0 0, i64 @8 9
+frame fn main at return: priced Priced @112 (16) = i64 @0 125, u32 @8 97

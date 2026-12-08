@@ -278,12 +278,18 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
         var units = coercion.Value.Accept(this);
         var from = coercion.Value.Type.Read(phase);
-        if (units is null || from is null || into is null || widening.Rescaling(from, into) is not { } rescaling)
+        if (units is null || from is null || into is null)
         {
             return units;
         }
 
-        return units * Widening.Rescale(rescaling.From, rescaling.Into);
+        var rescaling = widening.Rescaling(from, into);
+        if (rescaling is null)
+        {
+            return units;
+        }
+
+        return units * Widening.Rescale(rescaling.Value.From, rescaling.Value.Into);
     }
 
     public Int128? VisitPath(HirPath path) => Named.Held(path, phase)?.Accept(this);

@@ -51,7 +51,7 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
 
         if (target is CharType)
         {
-            throw Refuse.At(state.Sink, expression, $"this is {actual}, and `::<Char>` converts nothing into a Char",
+            throw Refuse.At(state.Sink, expression, $"this is {actual}, and `::<Char>` converts no other type into a Char",
                 "A char literal writes a Char, as in `'a'`. Whether an integer narrows into a Char is not decided yet.", ErrorCodes.CoercionIntoChar);
         }
 

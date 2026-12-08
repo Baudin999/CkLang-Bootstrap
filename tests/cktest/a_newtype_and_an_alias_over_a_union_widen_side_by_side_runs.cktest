@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_and_an_alias_over_a_union_widen_side_by_side_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+// Answer is a type of its own over a union of two sides, one of them sized by its value parameter.
+newtype Answer<n: Size> = String<n> or Int
+
+// Either is another name for a union, so a union that names it as a side holds its sides, flat.
+type Either = Meters or Bool
+
+fn main() -> Int {
+   let ada: String<3> = "ada";
+   let word: String<3> or Int = ada;
+   let small: Answer<3> = word::<Answer<3>>;
+   let big: Answer<8> = small::<Answer<8>>;
+   let either: Either = 5::<Meters>;
+   let wider: Meters or Bool or Int = either::<Either or Int>;
+   let letters: Int = match big::<String<8> or Int> {
+   | text: String<8> => text.pos()
+   | Int => 10
+   };
+   let meters: Int = match wider {
+   | Meters => 100
+   | Bool => 200
+   | Int => 300
+   };
+   letters + meters
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A newtype converts by its representation, and a union converts side by side, so an Answer<3> widens into an
+// Answer<8> as its `String<3> or Int` widens into `String<8> or Int`: the String<3> into the String<8> and the Int as
+// it is. `Either or Int` is `Meters or Bool or Int`, three sides, and the Meters stays the side Meters. letters is the 3
+// letters of "ada" and meters 100: 103.
+check clean
+returns: 103
+// The frame at main's return, read from the running binary. A newtype lays out as its representation, and a union is
+// its tag, a u8 @0, then its side's value at the alignment of its widest side, in the room of its largest side. Sides
+// tag in the order of how each spells its identity, ordinal: List<byte, 8> (0) before i64 (1), and Bool (0) before
+// Meters (1) and i64 (2). The aggregates lie in source order: ada @0 (4), word @8 (16), small @24 (16), big @40 (24),
+// either @64 (16) and wider @80 (16). The widened string keeps its letters, and its slots past them are empty and 0.
+frame fn main at return: word String<3> or Int @8 (16) = u8 @0 0, bits @8 111, bytes @9 "ada"
+frame fn main at return: small Answer<3> @24 (16) = u8 @0 0, bits @8 111, bytes @9 "ada"
+frame fn main at return: big Answer<8> @40 (24) = u8 @0 0, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: wider Meters or Bool or Int @80 (16) = u8 @0 1, i64 @8 5

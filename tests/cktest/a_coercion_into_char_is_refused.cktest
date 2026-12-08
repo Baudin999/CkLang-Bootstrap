@@ -7,7 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Whether an integer narrows into a Char is not decided, so no `::<Char>` is delivered: a literal and a u32 are refused alike.
+// Whether an integer narrows into a Char is not decided, so no `::<Char>` of an integer is delivered: a literal and a
+// u32 are refused alike. A Char into its own type is the Char itself.
 fn fromLiteral() -> Char = 97::<Char>
 
 fn fromInteger(n: u32) -> Char = n::<Char>
@@ -15,8 +16,8 @@ fn fromInteger(n: u32) -> Char = n::<Char>
 fn main() -> Int = 0
 
 # refusals
-E0810: 4, 28
-E0810: 6, 34
+E0810: 5, 28
+E0810: 7, 34
 
 # expected:
-check `::<Char>` converts nothing into a Char
+check `::<Char>` converts no other type into a Char

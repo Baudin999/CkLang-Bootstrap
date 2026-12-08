@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_and_an_alias_over_a_generic_record_widen_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Buffer<n: Size> { text: String<n>, count: Int }
+
+// Boxed is a type of its own over a Buffer, and Held another name for one.
+newtype Boxed<n: Size> = Buffer<n>
+
+type Held<n: Size> = Buffer<n>
+
+fn main() -> Int {
+   let buffer: Buffer<2> = Buffer { text: "ab", count: 2 };
+   let boxed: Boxed<2> = buffer::<Boxed<2>>;
+   let roomy: Boxed<5> = boxed::<Boxed<5>>;
+   let held: Held<2> = buffer;
+   let larger: Buffer<6> = held::<Held<6>>;
+   larger.text.pos() + roomy::<Buffer<5>>.count
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A newtype converts by its representation and a record field by field, so a Boxed<2> widens into a Boxed<5> as its
+// Buffer<2> widens into a Buffer<5>: its String<2> into a String<5> and its count as it is. Held<6> is Buffer<6>, so
+// the alias widens as the record does. The text's first empty slot is 2 and the count 2: 4.
+check clean
+returns: 4
+// The frame at main's return, read from the running binary. A Buffer<n> holds its String<n>, n bits in a byte and n
+// bytes, @0, and its count, an Int, @8, 16 bytes at align 8 for every n up to 7; a Boxed<n> lays out as its Buffer<n>.
+// The aggregates lie in source order: buffer @0, boxed @16, roomy @32, held @48 and larger @64. Each widened string
+// keeps its letters, and its slots past them are empty and 0.
+frame fn main at return: boxed Boxed<2> @16 (16) = bits @0 11, bytes @1 "ab", i64 @8 2
+frame fn main at return: roomy Boxed<5> @32 (16) = bits @0 11000, bytes @1 "ab", u8 @3 0, u8 @4 0, u8 @5 0, i64 @8 2
+frame fn main at return: larger Buffer<6> @64 (16) = bits @0 110000, bytes @1 "ab", u8 @3 0, u8 @4 0, u8 @5 0, u8 @6 0, i64 @8 2
