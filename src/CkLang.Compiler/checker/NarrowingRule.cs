@@ -20,11 +20,28 @@ public sealed class NarrowingRule(CheckerState state)
     /// The type a read of <paramref name="symbol"/>, a local of <paramref name="type"/>, has here: the one side of a
     /// union the tests around leave it, as in the arm `| Int =&gt; r`, where r is the Int; else <paramref name="type"/>.
     /// </summary>
-    public CkType Side(Symbol symbol, CkType type) =>
-        type is UnionType union && Named.Fixed(symbol) is { } fixedSymbol
-            && union.Sides.Where(side => !state.Scopes.RuledOut(fixedSymbol).Contains(side)).ToList() is [var only]
-            ? only
-            : type;
+    public CkType Side(Symbol symbol, CkType type)
+    {
+        if (type is not UnionType union)
+        {
+            return type;
+        }
+
+        var fixedSymbol = Named.Fixed(symbol);
+        if (fixedSymbol is null)
+        {
+            return type;
+        }
+
+        var ruledOut = state.Scopes.RuledOut(fixedSymbol);
+        var left = union.Sides.Where(side => !ruledOut.Contains(side)).ToList();
+        if (left is [var only])
+        {
+            return only;
+        }
+
+        return type;
+    }
 
     /// <summary>
     /// The variant a field read of a data value goes through, written into the read for lowering: the one variant the
@@ -42,10 +59,13 @@ public sealed class NarrowingRule(CheckerState state)
         var name = field.Name.Text;
         if (Narrows(field.Target, type) is not { } narrowing)
         {
-            throw Refuse.At(state.Sink, field.Target,
-                Named.Mutable(Named.Of(field.Target, state.Phase))
-                    ? $"`{target}` is a `let mut`, which can change, so no test narrows it to one variant of {type} to read `{name}` from"
-                    : $"`{target}` is no name a test narrows, so it may be any variant of {type} to read `{name}` from",
+            var why = $"`{target}` is no name a test narrows, so it may be any variant of {type} to read `{name}` from";
+            if (Named.Mutable(Named.Of(field.Target, state.Phase)))
+            {
+                why = $"`{target}` is a `let mut`, which can change, so no test narrows it to one variant of {type} to read `{name}` from";
+            }
+
+            throw Refuse.At(state.Sink, field.Target, why,
                 "Read the field from a parameter or a `let` without `mut` that a test narrows, or bind it in a `match` arm.",
                 ErrorCodes.NotNarrowable);
         }
@@ -77,15 +97,22 @@ public sealed class NarrowingRule(CheckerState state)
     /// </summary>
     public void Narrow(HirTypeTest test, bool holds)
     {
+        var first = holds != test.Negated;
         if (Narrows(test.Subject, state.Program.TypeOf(test.Subject)) is { } narrowing)
         {
-            var first = holds != test.Negated;
-            RuleOut(narrowing, first ? [] : [state.Program.Case(test.Pattern)!], first ? test.Pattern : null);
+            if (first)
+            {
+                RuleOut(narrowing, [], test.Pattern);
+            }
+            else
+            {
+                RuleOut(narrowing, [state.Program.Case(test.Pattern)!], null);
+            }
         }
 
         if (TypeParameter.Testing(state.Program.TypeOf(test.Subject)) is { } tested)
         {
-            state.Scopes.Assume(new TypeTest(test.Pattern, tested, holds != test.Negated));
+            state.Scopes.Assume(new TypeTest(test.Pattern, tested, first));
         }
     }
 
@@ -97,9 +124,19 @@ public sealed class NarrowingRule(CheckerState state)
     /// </summary>
     public void RuleOut((object Subject, IEnumerable<object> Cases) narrowing, IEnumerable<object> before, HirPattern? naming)
     {
-        var named = naming is null ? null : state.Program.Case(naming);
-        state.Scopes.RuleOut(narrowing.Subject, named is null ? before : before.Concat(narrowing.Cases.Where(other => !other.Equals(named))),
-            naming is null ? null : state.Program.Member(naming));
+        var ruled = before;
+        var member = default(CkType?);
+        if (naming is not null)
+        {
+            member = state.Program.Member(naming);
+            var named = state.Program.Case(naming);
+            if (named is not null)
+            {
+                ruled = before.Concat(narrowing.Cases.Where(other => !other.Equals(named)));
+            }
+        }
+
+        state.Scopes.RuleOut(narrowing.Subject, ruled, member);
     }
 
     /// <summary>
@@ -125,6 +162,13 @@ public sealed class NarrowingRule(CheckerState state)
     }
 
     /// <summary>The cases the tests around rule out of what <paramref name="narrowed"/> narrows, none where it is null.</summary>
-    public IReadOnlySet<object> RuledOut((object Subject, IEnumerable<object> Cases)? narrowed) =>
-        narrowed is { } narrowing ? state.Scopes.RuledOut(narrowing.Subject) : ImmutableHashSet<object>.Empty;
+    public IReadOnlySet<object> RuledOut((object Subject, IEnumerable<object> Cases)? narrowed)
+    {
+        if (narrowed is not { } narrowing)
+        {
+            return ImmutableHashSet<object>.Empty;
+        }
+
+        return state.Scopes.RuledOut(narrowing.Subject);
+    }
 }
