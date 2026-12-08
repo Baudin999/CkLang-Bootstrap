@@ -39,6 +39,24 @@ impl Foo<Point> { bar: 3 }
 fn getBar(f: Foo<bar: b>) -> Int { b }        // 3 for a Point, known when compiling
 ```
 
+Two traits may name the same field. Where the trait is the parameter's type, the trait says which one is meant. On a
+concrete type that implements both, a shared name is written through its trait, as a variant is called through its type;
+a name only one trait has needs no prefix, and a bare shared name is refused. A type's own value parameter keeps the
+bare name over a trait field of the same name:
+
+```
+trait Foo { x: Int }
+trait Bar { x: Bool }
+
+record FooBar {}
+impl Foo<FooBar> { x: 3 }
+impl Bar<FooBar> { x: true }
+
+fn a(f: Foo<x: n>) -> Int { n }                         // Foo's x
+fn c(f: FooBar<Foo::x: n, Bar::x: t>) -> Int { ... }    // both, each through its trait
+fn d(f: FooBar<x: n>) -> Int { n }                      // refused: x is Foo's and Bar's
+```
+
 A trait with two fields, both read, one set in the answer:
 
 ```
