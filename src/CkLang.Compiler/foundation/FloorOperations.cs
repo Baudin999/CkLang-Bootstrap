@@ -114,13 +114,14 @@ public static class FloorOperations
 
     /// <summary>
     /// The exact answer of <paramref name="operation"/>, one that <see cref="Folds"/>, over <paramref name="values"/>,
-    /// as many as its <see cref="Arity"/>, at the format <paramref name="at"/> it works at: the one owner of what an operation answers before the program runs, for the checker and for every MIR
-    /// pass. Arithmetic answers its exact value, which may lie past every format, and the format must then hold it, as
-    /// the machine raises when it does not. A division and a remainder truncate toward 0, the remainder taking the sign
-    /// of the dividend, as the machine's do. A comparison answers 1 or 0; a value is its mathematical value, so the
-    /// signed and unsigned orders fold alike. A bitwise operation answers a value of the format, `bnot` flipping every
-    /// bit it has, and a shift moves the bit pattern within the width, the bits shifted out gone. Null where the
-    /// operation raises whatever the format: on a divisor of 0, or a shift amount outside 0 up to the width less 1.
+    /// as many as its <see cref="Arity"/>, at the format <paramref name="at"/> it works at: the one owner of what an
+    /// operation answers before the program runs, for the checker and for every MIR pass. Arithmetic answers its exact
+    /// value, which may lie past every format, and the format must then hold it, as the machine raises when it does
+    /// not. A division and a remainder truncate toward 0, the remainder taking the sign of the dividend, as the
+    /// machine's do. A comparison answers 1 or 0; a value is its mathematical value, so the signed and unsigned orders
+    /// fold alike. A bitwise operation answers a value of the format, `bnot` flipping every bit it has, and a shift
+    /// moves the bit pattern within the width, the bits shifted out gone. Null where the operation raises whatever the
+    /// format: on a divisor of 0, or a shift amount outside 0 up to the width less 1.
     /// </summary>
     public static BigInteger? Fold(FloorOperation operation, IntegerFormat at, IReadOnlyList<Int128> values)
     {
