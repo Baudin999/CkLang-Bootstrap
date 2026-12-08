@@ -83,6 +83,17 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return true;
     }
 
+    public bool VisitCallStatement(HirCallStatement statement)
+    {
+        if (statement.Writes is { } writes)
+        {
+            return writes.Accept(this);
+        }
+
+        statement.Call.Accept(this);
+        return true;
+    }
+
     /// <summary>`mut p with { a: x }`: the place, then each field, open where the place's type settles it, and its value; a field written twice is refused.</summary>
     public bool VisitUpdate(HirUpdate update)
     {

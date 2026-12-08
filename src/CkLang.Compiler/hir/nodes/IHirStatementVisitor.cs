@@ -7,6 +7,8 @@ public interface IHirStatementVisitor<out T>
 
     T VisitWrite(HirWrite write);
 
+    T VisitCallStatement(HirCallStatement statement);
+
     T VisitAppend(HirAppend append);
 
     T VisitUpdate(HirUpdate update);

@@ -19,7 +19,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     private const string Separator = ", ";
 
     private readonly Dictionary<HirTrait, Impls> _byTrait = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<string, Answers> _byMethod = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Method, int Arity), Answers> _byMethod = [];
 
     /// <summary>
     /// Whether a program file holds <paramref name="node"/>, as an impl whose methods' bodies the checker read: the
@@ -79,18 +79,19 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     public bool Implements(HirTrait trait, CkType at) => Impl(trait, at) is not null;
 
     /// <summary>
-    /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
-    /// null, whose leading parameters take <paramref name="takes"/>, or null when none does. Several are ambiguous,
+    /// The one impl method named <paramref name="method"/> that takes <paramref name="arity"/> parameters, of
+    /// <paramref name="trait"/> or of any trait when it is null, whose leading parameters take <paramref name="takes"/>,
+    /// or null when none does: a name may be declared at several arities, each its own method. Several are ambiguous,
     /// refused at <paramref name="name"/> of the node at <paramref name="at"/>. When none does but a method of that name
     /// and trait that would take <paramref name="takes"/> is left out, its signature or its impl refused, the call
     /// stops: it may have meant that one, whose refusal is reported already.
     /// </summary>
-    public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, IReadOnlyList<CkType> takes, HirSpan at, Token name)
+    public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
-        var found = Found(trait, method, takes);
+        var found = Found(trait, method, arity, takes);
         if (found.Count == 0)
         {
-            return _byMethod.GetValueOrDefault(method)?.Leaves(trait, takes) == true ? throw new ReportedRefusal() : null;
+            return _byMethod.GetValueOrDefault((method, arity))?.Leaves(trait, takes) == true ? throw new ReportedRefusal() : null;
         }
 
         if (found.Count == 1)
@@ -104,18 +105,16 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     }
 
     /// <summary>
-    /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is null,
-    /// whose leading parameters take <paramref name="takes"/>, as <see cref="Method"/> finds it, or null when none does
-    /// or several do. It refuses nothing: the call it is asked for is resolved later, and refused there.
+    /// The arities, in order, at which an impl method is named <paramref name="method"/>, which a call at another is
+    /// told.
     /// </summary>
-    public (HirImpl Impl, HirFn Method)? Only(HirTrait? trait, string method, IReadOnlyList<CkType> takes) =>
-        Found(trait, method, takes) is [var only] ? only : null;
+    public IReadOnlyList<int> Arities(string method) => [.. _byMethod.Keys.Where(key => key.Method == method).Select(key => key.Arity).Order()];
 
-    /// <summary>Each impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is null, whose leading parameters take <paramref name="takes"/>.</summary>
-    private List<(HirImpl Impl, HirFn Method)> Found(HirTrait? trait, string method, IReadOnlyList<CkType> takes)
+    /// <summary>Each impl method named <paramref name="method"/> of <paramref name="arity"/> parameters, of <paramref name="trait"/> or of any trait when it is null, whose leading parameters take <paramref name="takes"/>.</summary>
+    private List<(HirImpl Impl, HirFn Method)> Found(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes)
     {
         var found = new List<(HirImpl Impl, HirFn Method)>();
-        foreach (var answer in _byMethod.GetValueOrDefault(method)?.Taking(takes) ?? [])
+        foreach (var answer in _byMethod.GetValueOrDefault((method, arity))?.Taking(takes) ?? [])
         {
             if ((trait is null || answer.Trait == trait) && answer.Takes(takes, Admits))
             {
@@ -155,11 +154,11 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             IReadOnlyList<CkType> parameters = [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase))];
             if (parameters.Any(type => type.Refused()) || method.Signature.Result.Read(phase).Refused())
             {
-                Leave(impl, trait, trait.Methods.First(declared => declared.Name.Text == method.Name.Text));
+                Leave(impl, trait, ImplSignatures.Declared(trait, method));
             }
             else
             {
-                Named(method.Name.Text).Add(Answer.Of(impl, trait, method, parameters));
+                Named(method.Name.Text, parameters.Count).Add(Answer.Of(impl, trait, method, parameters));
             }
         }
     }
@@ -195,9 +194,10 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
     /// <summary>Leaves out the method of <paramref name="impl"/> that answers <paramref name="declared"/>, at the types its trait declares it takes there.</summary>
     private void Leave(HirImpl impl, HirTrait trait, HirFn declared) =>
-        Named(declared.Name.Text).Leave(trait, ImplSignatures.Takes(declared, impl, trait, phase));
+        Named(declared.Name.Text, declared.Signature.Parameters.Parameters.Count).Leave(trait, ImplSignatures.Takes(declared, impl, trait, phase));
 
-    private Answers Named(string method) => _byMethod.TryGetValue(method, out var named) ? named : _byMethod[method] = new Answers();
+    private Answers Named(string method, int arity) =>
+        _byMethod.TryGetValue((method, arity), out var named) ? named : _byMethod[(method, arity)] = new Answers();
 
     /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Impls.Covers"/> matches.</summary>
     private sealed record Keyed(HirImpl Impl, IReadOnlyList<CkType> Key, bool Generic);

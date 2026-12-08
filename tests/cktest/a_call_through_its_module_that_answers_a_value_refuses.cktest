@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_through_its_module_that_answers_a_value_refuses";
+const deps: List<String> = [];
+
+# page: /Greeter.ckh
+mod Greeter
+
+fn length(name: String) -> Int
+
+# page: /Greeter.ck
+mod Greeter
+
+fn length(name: String) -> Int = name.pos()
+
+# page: /Main.ck
+mod Main
+
+// A call through a module's path that answers a value may not stand as a statement: the value would be dropped.
+fn main() -> Int {
+  Greeter::length("world");
+  0
+}
+
+# refusals
+E0863: 5, 3
+
+# expected:
+check `Greeter::length("world");` answers Int, and a call stands as a statement only where it answers Unit
+check --verbose Bind the value with `let result: Int = Greeter::length("world");`, or use it.

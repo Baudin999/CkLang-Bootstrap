@@ -216,7 +216,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         : new HirBlock(Spans.Of(body), [], Expression(body.Value!), close: null);
 
     /// <summary>
-    /// A block. One that is <paramref name="valueless"/> answers no value, so an `if` or a `match` at its end is a
+    /// A block. One that is <paramref name="valueless"/> answers no value, so an `if`, a `match` or a call at its end is a
     /// statement; any other tail stays, for the checker to refuse.
     /// </summary>
     private HirBlock Block(Block block, bool valueless)
@@ -224,7 +224,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         HirExpression? tail = null;
         var statements = Statements(block.Statements, () =>
         {
-            if (block.Tail is { } written && !(valueless && Branching(written)))
+            if (block.Tail is { } written && !(valueless && Ending(written)))
             {
                 tail = Expression(written);
             }
@@ -252,10 +252,17 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>
     /// Adds <paramref name="tail"/> of a block that answers no value as the statement it is when it is an `if` or a
-    /// `match`, whose branches answer no value either, and answers whether it was one.
+    /// `match`, whose branches answer no value either, or a call, which the checker holds to Unit, and answers whether
+    /// it was one.
     /// </summary>
-    private bool Branching(Expression tail)
+    private bool Ending(Expression tail)
     {
+        if (tail is CallExpression call)
+        {
+            Add(Statement(call));
+            return true;
+        }
+
         if (tail is IfExpression conditional)
         {
             Add(new HirIfStatement(If(conditional, valueless: true), ends: true));
@@ -296,12 +303,25 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
     }
 
+    /// <summary>A call written as a statement, whatever its callee: the call as a statement of its own.</summary>
+    public void VisitCall(CallStatement call) => Add(Statement(call.Call));
+
     /// <summary>
-    /// `xs.clear(2);`, the write of the receiver with the call, `xs = xs.clear(2);`: the receiver is built twice from the
-    /// one the source writes, once as the place and once as the call's target, and keeps the call's `.` as its `=`.
+    /// <paramref name="written"/> as a statement. A call on a bare name, `xs.clear(2);`, is also the write of that name,
+    /// `mut xs with xs.clear(2);`, which the checker holds to when a region limits its writes to the name: the receiver is
+    /// built twice from the one the source writes, once as the place and once as the call's target.
     /// </summary>
-    public void VisitCall(CallStatement call) =>
-        Add(new HirWrite(Spans.Of(call), call.Method.Dot, target: Expression(call.Method.Target), value: Expression(call.Call), called: true));
+    private HirCallStatement Statement(CallExpression written)
+    {
+        var call = Call(written);
+        if (written.Callee is not FieldExpression { Target: NameExpression receiver })
+        {
+            return new HirCallStatement(Spans.Of(written), call, writes: null);
+        }
+
+        var writes = new HirWrite(Spans.Of(written), assigned: null, target: Expression(receiver), value: call);
+        return new HirCallStatement(Spans.Of(written), call, writes);
+    }
 
     public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region),
         region.Name is { } name ? new HirName(Spans.Written(region.File, name.Span), name) : null, Block(region.Body, valueless: true)));
@@ -503,8 +523,10 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     public HirExpression VisitPath(PathExpression path) => new HirPath(Spans.Of(path), [.. path.Segments.Select(HirTypes.Segment)]);
 
-    public HirExpression VisitCall(CallExpression call) =>
-        new HirCall(Spans.Of(call), Expression(call.Callee), [.. call.Arguments.Select(argument => Expression(argument.Value))]);
+    public HirExpression VisitCall(CallExpression call) => Call(call);
+
+    private HirCall Call(CallExpression call) =>
+        new(Spans.Of(call), Expression(call.Callee), [.. call.Arguments.Select(argument => Expression(argument.Value))]);
 
     public HirExpression VisitField(FieldExpression field) => new HirField(Spans.Of(field), Expression(field.Target), field.Name);
 

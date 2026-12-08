@@ -41,16 +41,16 @@ public static class TypeParameters
     }
 
     /// <summary>
-    /// Each method named <paramref name="method"/> that a trait of <paramref name="given"/>, the traits
+    /// Each method named <paramref name="method"/> of <paramref name="arity"/> parameters that a trait of <paramref name="given"/>, the traits
     /// <paramref name="parameter"/> has where <paramref name="receiver"/> is read, declares, of the trait named
     /// <paramref name="trait"/> alone when it is not null, with that trait. A guard gives a method only when its first
     /// parameter is the trait's own type parameter, through which <paramref name="receiver"/> reaches the one impl at its
     /// concrete type.
     /// </summary>
     public static IReadOnlyList<(HirTrait Trait, HirFn Method)> Gives(HirExpression receiver, TypeParameter parameter, IReadOnlyList<HirTrait> given,
-        HirTrait? trait, string method, ErrorSink sink) =>
+        HirTrait? trait, string method, int arity, ErrorSink sink) =>
         [.. given.Where(declared => trait is null || declared == trait)
-            .SelectMany(declared => declared.Methods.Where(candidate => candidate.Name.Text == method)
+            .SelectMany(declared => declared.Methods.Where(candidate => candidate.Name.Text == method && candidate.Signature.Parameters.Parameters.Count == arity)
                 .Select(candidate => ResolvedCall.Bare(declared, candidate, 0) ? (declared, candidate) : throw Refuse.At(sink, receiver,
                     $"`{Spans.Text(receiver)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{declared.Head.Name.Text}::{method}` takes no `{declared.Head.Generics!.Parameters[0].Name.Text}` first, so `{Spans.Text(receiver)}` cannot reach its impl",
                     $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {declared.Head.Generics!.Parameters[0].Name.Text}, …)`.")))];

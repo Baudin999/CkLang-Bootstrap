@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_of_a_slot_named_by_a_let_mut_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `let mut` index may change between the two names, so `rows[i]` in the write of `rows[i]` is no known place: the read
+// answers the slot's Option, which has no `clear`.
+fn main() -> Int {
+   let mut i: Int = 0;
+   mut i with 1;
+   let mut rows: List<List<Int, 4>, 3> = [[1, 2], [3, 4, 5]];
+   mut rows[i] with rows[i].clear();
+   rows.pos()
+}
+# refusals
+E0846: 9, 29
+
+# expected:
+check Option<List<Int, 4>> has no method `clear`

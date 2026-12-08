@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "region_call_statement_of_no_clear_refuses";
+const name: String = "region_call_statement_writes_the_name_it_limits_runs";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -19,17 +19,23 @@ impl Bump<Counter> {
    }
 }
 
-// A method call written as a statement changes its receiver in place, and only a clear does: `c.bumped();` is refused.
+// In `mut c { … }`, a call on `c` that answers a Counter is the write of c, `mut c with c.bumped();`.
 fn main() -> Int {
    let mut c: Counter = Counter { n: 1 };
    mut c {
+      c.bumped();
       c.bumped();
    }
    c.n
 }
 
-# refusals
-E0845: 19, 7
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 20, 7
 
 # expected:
-check `c.bumped();` stands as a statement only as a clear, which empties its list in place
+check clean
+returns: 3

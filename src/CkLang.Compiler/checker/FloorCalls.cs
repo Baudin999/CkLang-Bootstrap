@@ -36,7 +36,7 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
     public (ListCall Listed, CkType Result) Check(HirCall call, HirPathSegment leaf, ListMethod method)
     {
         var (_, result) = Declared(call, leaf);
-        return (new ListCall(method, call.Arguments[0]), result);
+        return (new ListCall(method, call.Arguments[0], call.Arguments.ElementAtOrDefault(1)), result);
     }
 
     /// <summary>

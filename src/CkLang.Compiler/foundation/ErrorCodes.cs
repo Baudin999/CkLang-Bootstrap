@@ -441,18 +441,6 @@ public static class ErrorCodes
     public const string ClosedDataCatchAll = "E0827";
 
     /// <summary>
-    /// tests/cktest/list_clear_outside_its_write_refuses.cktest: `xs.clear()` or `xs.clear(i)` anywhere but as the value
-    /// of the write of xs, `mut xs with xs.clear();`, which empties its slots in place.
-    /// </summary>
-    public const string ClearOutsideItsWrite = "E0841";
-
-    /// <summary>
-    /// tests/cktest/list_clear_of_another_list_refuses.cktest: `mut xs with ys.clear();`, a clear that writes a place other
-    /// than the list it empties.
-    /// </summary>
-    public const string ClearOfAnotherList = "E0842";
-
-    /// <summary>
     /// tests/cktest/an_alias_of_a_type_parameter_refuses.cktest: an alias that declares a type parameter, as `T` of
     /// `type Pair&lt;T&gt; = List&lt;T, 2&gt;`, which is not delivered: an alias takes value parameters alone so far.
     /// </summary>
@@ -465,14 +453,16 @@ public static class ErrorCodes
     public const string AppendOfAnotherList = "E0844";
 
     /// <summary>
-    /// tests/cktest/region_call_statement_of_no_clear_refuses.cktest: a method call written as a statement, `p.m();`,
-    /// that is no clear of a list, the one call that changes its receiver in place.
+    /// tests/cktest/a_call_statement_of_a_value_refuses.cktest: a call written as a statement, `f(x);` or `xs.clear(2);`,
+    /// that answers anything but Unit, which would drop its value, unless it is the write of the name its region limits
+    /// its writes to.
     /// </summary>
-    public const string CallStatementNoClear = "E0845";
+    public const string CallStatementDropsValue = "E0863";
 
     /// <summary>
     /// tests/cktest/list_clear_given_by_an_impl_reads_the_slot.cktest: a method no impl gives the receiver's type, as
-    /// `rows[0].clear()` where the read of the slot answers an Option; and
+    /// `rows[0].clear()` where the read of the slot answers an Option, or none gives at the arity the call has, as
+    /// `xs.clear(1, 2)`: tests/cktest/a_method_called_at_an_arity_it_lacks_refuses.cktest; and
     /// tests/cktest/hir_symbols_trait_path_names_no_method_refuses.cktest: a method the trait a path names does not declare.
     /// </summary>
     public const string NoMethod = "E0846";

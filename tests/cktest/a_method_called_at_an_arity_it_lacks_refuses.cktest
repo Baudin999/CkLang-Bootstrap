@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_method_called_at_an_arity_it_lacks_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A method name may be declared at several arities, and `clear` is at one and at two parameters, the receiver among
+// them: a call at three has no method.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2];
+   xs.clear(1, 2);
+   xs.pos()
+}
+
+# refusals
+E0846: 7, 7
+
+# expected:
+check List<Int, 4> has no method `clear` of 3 parameters

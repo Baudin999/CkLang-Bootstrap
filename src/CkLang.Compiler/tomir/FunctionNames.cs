@@ -78,12 +78,17 @@ public sealed class FunctionNames
                     var trait = impl.Written;
                     foreach (var method in impl.Methods)
                     {
-                        Name(method, new(inStdlib, module, index, trait, method.Name.Text));
+                        Name(method, new(inStdlib, module, index, trait, Overloaded(impl, method)));
                     }
                 }
             }
         }
     }
+
+    /// <summary>The name of <paramref name="method"/>, which its arity follows, `clear/2`, when its impl writes the name at another arity too.</summary>
+    private static string Overloaded(HirImpl impl, HirFn method) => impl.Methods.Count(other => other.Name.Text == method.Name.Text) > 1
+        ? $"{method.Name.Text}/{method.Signature.Parameters.Parameters.Count}"
+        : method.Name.Text;
 
     private void Name(HirFn function, MirFunctionName name)
     {

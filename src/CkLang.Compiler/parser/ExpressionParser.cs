@@ -531,9 +531,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             {
                 statements.Add(Written(null, expression, null));
             }
-            else if (expression is CallExpression { Callee: FieldExpression method } call && cursor.Current.Is(Semicolon))
+            else if (expression is CallExpression call && cursor.Current.Is(Semicolon))
             {
-                statements.Add(new CallStatement(File, call, method, cursor.Take()));
+                statements.Add(new CallStatement(File, call, cursor.Take()));
             }
             else
             {

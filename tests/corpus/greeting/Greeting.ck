@@ -14,7 +14,7 @@ fn farewell() effect Console -> Unit = Console::line("Goodbye.")
 
 // A test's run calls the mock of StdioConsole for each line, which keeps it: one greeting is one line, the name in it.
 test fn a_greeting_is_one_line_with_the_name() -> Unit {
-    let greeted: Unit = greet("Ada");
+    greet("Ada");
     let written: List<String, 16> = ["Hello, Ada!"];
     Assert::that(StdioConsole::mock.lines == written)
 }

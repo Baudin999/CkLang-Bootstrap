@@ -132,6 +132,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The N of `for i in N`, which the checker knows, or null for a `for` over a list.</summary>
     public Int128? Most(HirOver head) => program.Read(head.Most);
 
+    /// <summary>Whether <paramref name="statement"/>, a call, is the write of its receiver, `xs.clear(2);` in `mut xs { … }`.</summary>
+    public bool Rewrites(HirCallStatement statement) => program.Read(statement.Rewrites);
+
     /// <summary>The leaf of every list <paramref name="call"/> is, as `xs.len()` is in place, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 
@@ -144,6 +147,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>Whether the call <paramref name="call"/> is one of `T::wrap(e)` or `T::clamp(e)`, whose value is e's.</summary>
     public bool Cuts(HirCall call) => program.Read(call.Cuts);
+
+    /// <summary>Whether <paramref name="index"/> names the place its own write writes, read in that write's value: the slot's value, checked to be filled.</summary>
+    public bool Held(HirIndex index) => program.Read(index.Held);
 
     /// <summary>Whether <paramref name="index"/> reads its slot and answers an Option, rather than naming the slot a write writes.</summary>
     public bool Reads(HirIndex index) => program.Read(index.Reads);

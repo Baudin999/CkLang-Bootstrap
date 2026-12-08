@@ -11,9 +11,9 @@ fn main() -> Int = withdraw(10, 5)
 
 // Only code with `Assert` in its row may assert: `withdraw` names none, so its call of `Assert::that` is refused.
 fn withdraw(balance: Int, amount: Int) -> Int {
-  let enough: Unit = Assert::that(amount <= balance);
+  Assert::that(amount <= balance);
   balance - amount
 }
 
 # refusals
-E0413: 7, 22
+E0413: 7, 3

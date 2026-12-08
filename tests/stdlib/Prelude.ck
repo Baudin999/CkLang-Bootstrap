@@ -644,12 +644,13 @@ impl<n: Size> Show<List<byte, n>> {
 }
 
 // Every list is a Collection, a string too, since a string is a list of bytes: its slots, its first empty slot and
-// itself with every slot emptied are Floor leaves, which the compiler delivers. A call of one of these methods on a
+// itself with every slot or one slot emptied are Floor leaves, which the compiler delivers. A call of one of these methods on a
 // list is the leaf in place, so it costs what the leaf costs and no call.
 impl<T, n: Size> Collection<List<T, n>, n> {
    fn len(c: List<T, n>) -> Int = Floor::slots<T, n>(c)
    fn pos(c: List<T, n>) -> Int = Floor::first_empty<T, n>(c)
    fn clear(c: List<T, n>) -> List<T, n> = Floor::cleared<T, n>(c)
+   fn clear(c: List<T, n>, slot: Int) -> List<T, n> = Floor::cleared_at<T, n>(c, slot)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

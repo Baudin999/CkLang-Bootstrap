@@ -11,7 +11,7 @@ fn main() -> Int = withdraw(5, 10)
 
 // `withdraw` guards itself: it names `Assert` in its row, so it may assert, and an amount past the balance fails.
 fn withdraw(balance: Int, amount: Int) effect Assert -> Int {
-  let enough: Unit = Assert::that(amount <= balance);
+  Assert::that(amount <= balance);
   balance - amount
 }
 
@@ -20,16 +20,16 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// 10 is past 5, so the assert fails: it logs on stderr where it stands, line 7 and column 22 of Main.ck, and the call
+// 10 is past 5, so the assert fails: it logs on stderr where it stands, line 7 and column 3 of Main.ck, and the call
 // as the source writes it, then crashes the run with the status of a crash, 101. Nothing traps it, and main never
 // returns to the test.
 check clean
 crashes: 101
-stderr Main.ck:7:22: Assert::that(amount <= balance) failed
+stderr Main.ck:7:3: Assert::that(amount <= balance) failed
 // On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
 // it saves, one per word it names; the entry's call takes 8 bytes before them, and a raise at most 23 past them.
 // The test `runs` names one word, `returned`: 0 + 8 + 8. main names one, the Int `withdraw` answers: 0 + 8 + 8.
-// `withdraw` names three, `balance`, `amount` and `balance - amount`; `enough` is a Unit, which takes no byte, and the
+// `withdraw` names three, `balance`, `amount` and `balance - amount`; the assert is a Unit statement, which takes no byte, and the
 // comparison is the assert's test, which no word holds: 0 + 8 + 3 * 8. 8 + 16 + 16 + 32 + 23 is 95.
 // The assert fails in `withdraw`: its %rsp lies 8 + 16 + 16 + 32, 72 bytes below the top of the stack, which is aligned
 // to 16. The crash rounds %rsp down to 16, 80, and its call into the crt pushes 8 bytes below that: the run touches 88.

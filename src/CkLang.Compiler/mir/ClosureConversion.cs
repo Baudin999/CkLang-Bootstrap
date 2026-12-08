@@ -12,9 +12,7 @@ namespace CkLang.Compiler.Mir;
 /// that one carries. So a local of a closure type becomes one local for each word it carries, where it lay among the
 /// locals, and every local after it moves up to make room; a closure that carries none takes no local and no argument.
 /// </summary>
-public sealed class ClosureConversion
-    : IMirStatementVisitor<MirStatement>, IMirRvalueVisitor<MirRvalue>, IMirOperandVisitor<MirOperand>, IMirStepVisitor<MirStep>,
-        IMirTerminatorVisitor<MirTerminator>
+public sealed class ClosureConversion : MirRewriter
 {
     private readonly TypeTable _types;
     private readonly List<MirLocalDeclaration> _locals = [];
@@ -51,16 +49,8 @@ public sealed class ClosureConversion
         }
 
         var parameters = function.Parameters.SelectMany(parameter => _spread[parameter.Index]).ToList();
-        var blocks = function.Blocks.Select(Block).ToList();
+        var blocks = function.Blocks.Select(block => Block(block)).ToList();
         return function with { Locals = [.. _locals], Parameters = parameters, Blocks = blocks };
-    }
-
-    /// <summary><paramref name="block"/> with its statements and its terminator rewritten over the locals as they are now.</summary>
-    private MirBlock Block(MirBlock block)
-    {
-        var statements = block.Statements.Select(statement => statement.Accept(this)).ToList();
-        var terminator = block.Terminator.Accept(this);
-        return block with { Statements = statements, Terminator = terminator };
     }
 
     /// <summary>
@@ -92,7 +82,7 @@ public sealed class ClosureConversion
     }
 
     /// <summary>The local <paramref name="local"/> now is: a word, never a closure, which only a call's argument reads.</summary>
-    private MirLocal Local(MirLocal local)
+    protected override MirLocal Local(MirLocal local)
     {
         if (_closures.Contains(local))
         {
@@ -118,77 +108,11 @@ public sealed class ClosureConversion
         return [argument.Accept(this)];
     }
 
-    private MirPlace Place(MirPlace place) => place with { Local = Local(place.Local), Steps = [.. place.Steps.Select(step => step.Accept(this))] };
-
-    private IReadOnlyList<MirOperand> Operands(IReadOnlyList<MirOperand> operands) => [.. operands.Select(operand => operand.Accept(this))];
-
-    private MirCompare Compare(MirCompare compare) => compare with { Left = compare.Left.Accept(this), Right = compare.Right.Accept(this) };
-
-    public MirStatement VisitAssign(MirAssign assign) => assign with { Target = Local(assign.Target), Value = assign.Value.Accept(this) };
-
-    public MirStatement VisitCheckFits(MirCheckFits check) => check with { Value = check.Value.Accept(this) };
-
-    public MirStatement VisitPut(MirPut put) => put with { Target = Place(put.Target), Value = put.Value.Accept(this) };
-
-    public MirStatement VisitCopy(MirCopy copy) => copy with { From = Place(copy.From), To = Place(copy.To) };
-
-    public MirStatement VisitZero(MirZero zero) => zero with { List = Place(zero.List) };
-
-    public MirStatement VisitCheckBound(MirCheckBound check) => check with { Slot = (MirIndex)check.Slot.Accept(this) };
-
-    public MirStatement VisitMark(MirMark mark) => mark with { List = Place(mark.List), Slot = mark.Slot.Accept(this) };
-
-    public MirStatement VisitOccupy(MirOccupy occupy) => occupy with { List = Place(occupy.List) };
-
-    public MirRvalue VisitUse(MirUse use) => use with { Operand = use.Operand.Accept(this) };
-
-    public MirRvalue VisitLeaf(MirLeaf leaf) => leaf with { Arguments = Operands(leaf.Arguments) };
-
-    public MirRvalue VisitFloat(MirFloat number) => number with { Arguments = Operands(number.Arguments) };
-
-    public MirRvalue VisitToFloat(MirToFloat conversion) => conversion with { Value = conversion.Value.Accept(this) };
-
-    public MirRvalue VisitLoad(MirLoad load) => load with { Source = Place(load.Source) };
-
-    public MirRvalue VisitAddress(MirAddress address) => address with { Of = Place(address.Of) };
-
-    public MirRvalue VisitStaticAddress(MirStaticAddress address) => address;
-
-    public MirRvalue VisitFirstEmpty(MirFirstEmpty first) => first with { List = Place(first.List) };
-
-    public MirRvalue VisitFilled(MirFilled filled) => filled with { List = Place(filled.List), Slot = filled.Slot.Accept(this) };
-
-    public MirOperand VisitRead(MirRead read) => read with { Local = Local(read.Local) };
-
-    public MirOperand VisitConstant(MirConstant constant) => constant;
-
-    public MirOperand VisitLoaded(MirLoaded loaded) => loaded with { Place = Place(loaded.Place) };
-
     /// <summary>A closure is only a call's argument, which <see cref="Words"/> spreads.</summary>
-    public MirOperand VisitClosure(MirClosure closure) => throw new InvalidOperationException("compiler bug: a closure is read where no call passes it");
-
-    public MirStep VisitField(MirField field) => field;
-
-    public MirStep VisitVariant(MirVariant variant) => variant;
-
-    public MirStep VisitTag(MirTag tag) => tag;
-
-    public MirStep VisitIndex(MirIndex index) => index with { Index = index.Index.Accept(this) };
-
-    public MirStep VisitDeref(MirDeref deref) => deref;
-
-    public MirTerminator VisitGoto(MirGoto jump) => jump;
-
-    public MirTerminator VisitBranch(MirBranch branch) => branch with { Test = Compare(branch.Test) };
-
-    public MirTerminator VisitReturn(MirReturn ret) => ret with { Value = ret.Value?.Accept(this) };
-
-    public MirTerminator VisitRaise(MirRaise raise) => raise;
-
-    public MirTerminator VisitOutput(MirOutput output) => output with { Address = output.Address.Accept(this), Count = output.Count.Accept(this) };
+    public override MirOperand VisitClosure(MirClosure closure) => throw new InvalidOperationException("compiler bug: a closure is read where no call passes it");
 
     /// <summary>A call passes the words of each closure among its arguments in its place, and writes its destination as it is now.</summary>
-    public MirTerminator VisitCall(MirCall call)
+    public override MirTerminator VisitCall(MirCall call)
     {
         var destination = call.Destination is { } local ? Local(local) : (MirLocal?)null;
         return call with { Arguments = [.. call.Arguments.SelectMany(Words)], Destination = destination };

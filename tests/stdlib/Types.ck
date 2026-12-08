@@ -6,7 +6,7 @@
 // `(| position: usize, len: usize |)` written there: this compiler stores a
 // list inline, one occupancy bit per slot and then its slots, and the layout
 // layer says how. Two depart from the old stdlib, for the list model:
-// `Collection` declares `len` as the slots, `pos` and `clear`, and requires no
+// `Collection` declares `len` as the slots, `pos` and `clear`, which takes a slot or none, and requires no
 // `Sized`, since `len()` is the one name of the slots; and `String` is an alias
 // of `List<byte, size>`, no newtype, since a string is a list of bytes and no
 // type of its own.
@@ -25,8 +25,8 @@ type Size  = u16                     // the type-level bound on every collection
 trait Collection<T, size: Size> {
    fn len(c: T) -> Int                 // its slots, `size`, known at compile time
    fn pos(c: T) -> Int                 // its first empty slot, where an append writes; `size` when full
-   fn clear(c: T) -> T                 // every slot emptied; `c.clear(i)` empties slot i alone. Written
-                                       // `mut xs with xs.clear();`, or `xs.clear();` in a region
+   fn clear(c: T) -> T                 // every slot emptied: `mut xs with xs.clear();`, or `xs.clear();` in `mut xs { … }`
+   fn clear(c: T, slot: Int) -> T      // slot `slot` emptied alone: `mut xs with xs.clear(i);`
 }
 
 // A string is a list of bytes, not a type of its own: `String<5>` is

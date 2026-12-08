@@ -11,7 +11,7 @@ fn main() -> Int = withdraw(10, 5)
 
 // `withdraw` guards itself: it names `Assert` in its row, so it may assert.
 fn withdraw(balance: Int, amount: Int) effect Assert -> Int {
-  let enough: Unit = Assert::that(amount <= balance);
+  Assert::that(amount <= balance);
   balance - amount
 }
 

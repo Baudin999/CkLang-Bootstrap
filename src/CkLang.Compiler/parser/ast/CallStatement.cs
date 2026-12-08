@@ -4,15 +4,12 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `xs.clear(2);`, a method call written as a statement, which changes its receiver in place: it is the write
-/// `xs = xs.clear(2);`, which only an imperative region holds.
+/// A call written as a statement, `greet("world");`, `Greeting::greet("world");` or `greeter.greet("world");`, whose
+/// result no one reads: it stands only where the call answers Unit.
 /// </summary>
-public sealed class CallStatement(SourceText file, CallExpression call, FieldExpression method, Token semicolon) : Statement(file)
+public sealed class CallStatement(SourceText file, CallExpression call, Token semicolon) : Statement(file)
 {
     public CallExpression Call { get; } = call;
-
-    /// <summary>The callee of <see cref="Call"/>, `xs.clear`, whose target is the receiver the statement writes.</summary>
-    public FieldExpression Method { get; } = method;
 
     public Token Semicolon { get; } = semicolon;
 

@@ -6,8 +6,8 @@ mod Main
 // prints: Goodbye.
 // returns: 0
 fn main() -> Int {
-    let greeted: Unit = Greeting::greet("world");
-    let parted: Unit = Greeting::farewell();
+    Greeting::greet("world");
+    Greeting::farewell();
     0
 }
 

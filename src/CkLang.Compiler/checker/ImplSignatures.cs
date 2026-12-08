@@ -32,6 +32,13 @@ public static class ImplSignatures
     public static IReadOnlyList<CkType> Key(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments, HirSpan at, TypeResolver within) =>
         within.Values(trait.Head.Name.Text, trait.Head.Generics?.Parameters ?? [], arguments, at);
 
+    /// <summary>The method of <paramref name="trait"/> that <paramref name="method"/>, an impl's, answers: the one of its name and arity.</summary>
+    public static HirFn Declared(HirTrait trait, HirFn method) => trait.Methods.First(declared => Answers(declared, method));
+
+    /// <summary>Whether <paramref name="written"/> is <paramref name="declared"/> by name and arity: a name may be declared at several arities.</summary>
+    private static bool Answers(HirFn declared, HirFn written) =>
+        declared.Name.Text == written.Name.Text && declared.Signature.Parameters.Parameters.Count == written.Signature.Parameters.Parameters.Count;
+
     /// <summary>
     /// Why <paramref name="impl"/> does not hold to <paramref name="trait"/>: a method the trait does not declare, one it
     /// declares written other than once, or one whose signature is not the trait's at the impl's types. Null when it holds.
@@ -40,15 +47,15 @@ public static class ImplSignatures
     {
         var written = impl.Written;
         var bound = Bound(impl, trait, phase);
-        if (impl.Methods.FirstOrDefault(method => trait.Methods.All(declared => declared.Name.Text != method.Name.Text)) is { } extra)
+        if (impl.Methods.FirstOrDefault(method => trait.Methods.All(declared => !Answers(declared, method))) is { } extra)
         {
-            return Refuse.At(sink, extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}`",
+            return Refuse.At(sink, extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}` of {Plural.Of(extra.Signature.Parameters.Parameters.Count, "parameter")}",
                 "An impl writes exactly the methods its trait declares.");
         }
 
         foreach (var declared in trait.Methods)
         {
-            var found = impl.Methods.Where(method => method.Name.Text == declared.Name.Text).ToList();
+            var found = impl.Methods.Where(method => Answers(declared, method)).ToList();
             if (found.Count != 1)
             {
                 return Refuse.At(sink, impl.Trait.Span,

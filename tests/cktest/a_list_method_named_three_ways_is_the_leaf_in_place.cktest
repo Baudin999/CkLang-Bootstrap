@@ -34,7 +34,9 @@ test fn runs() -> Unit {
 check clean
 returns: 707
 // No function of the impl is called: the stack holds the test's frame, main's and nothing between them and the raise.
-memory entry 8, fn runs 16, fn main 272, crt 23
+// Main's frame is the 272 bytes of the clears written in place, 24 more for the three Bool words the occupancy checks
+// of rows[0], rows[1] and rows[2] hold, one each: a clear of a slot reads the slot first, and an empty one raises.
+memory entry 8, fn runs 16, fn main 296, crt 23
 // The frame at main's return, read from the running binary: each clear emptied occupancy bits where they lie, and the
 // slots keep their bytes. rows keeps its three slots filled, each a list of 4 at a stride of 40 from @8.
 frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 2, i64 @24 3

@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_unit_call_through_its_module_stands_as_a_statement_runs";
+const deps: List<String> = [];
+
+# page: /Greeter.ckh
+mod Greeter
+
+fn greet(name: String) effect Assert -> Unit
+
+# page: /Greeter.ck
+mod Greeter
+
+fn greet(name: String) effect Assert -> Unit {
+  Assert::that(name.pos() > 0);
+}
+
+# page: /Main.ck
+mod Main
+
+// A function a module declares is called through the module's path, `Greeter::greet(..)`, and when it answers Unit the
+// call stands as a statement.
+fn main() -> Int {
+  Greeter::greet("world");
+  Greeter::greet("ada");
+  4
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 4
+hir fn main() -> Int { Greeter::greet("world"); Greeter::greet("ada"); 4 }

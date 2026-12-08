@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 
 namespace CkLang.Compiler.Checker;
 
@@ -59,13 +60,19 @@ public static class Places
 
     /// <summary>
     /// Whether two places the checker typed are one: the same declaration, and the same fields and slots of it. Two
-    /// slots are one when <paramref name="slots"/> answers so; without it a slot is never the same place as another.
+    /// slots are one when <paramref name="slots"/> answers so; without it a slot is never the same place as another. A
+    /// variant's name is no place, so it is never the same as another, and nothing of it is read before the checker typed it.
     /// <paramref name="phase"/> reads what each name refers to.
     /// </summary>
     public static bool Same(HirPhase phase, HirExpression one, HirExpression other, Func<HirIndex, HirIndex, bool>? slots = null)
     {
         if (one is HirName name && other is HirName same)
         {
+            if (name.Symbol.Value is OpenVariantSymbol || same.Symbol.Value is OpenVariantSymbol)
+            {
+                return false;
+            }
+
             return Named.Of(name, phase) == Named.Of(same, phase);
         }
 

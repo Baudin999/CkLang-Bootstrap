@@ -150,7 +150,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// </summary>
     private (HirImpl Impl, HirFn Method)? Impl(HirApply application, IReadOnlyList<CkType> operands) =>
         Declaration(application) is var declaration && Trait(declaration) is { } trait && Method(declaration) is { } method
-            ? roster.Method(trait, method.Text, operands, application.Span, application.Operator)
+            ? roster.Method(trait, method.Text, operands.Count, operands, application.Span, application.Operator)
             : null;
 
     /// <summary>

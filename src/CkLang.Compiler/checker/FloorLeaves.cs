@@ -63,6 +63,7 @@ public static class FloorLeaves
     private const string SlotsName = "slots";
     private const string FirstEmptyName = "first_empty";
     private const string ClearedName = "cleared";
+    private const string ClearedAtName = "cleared_at";
     private const string StdoutName = "stdout";
     private const string AssertName = "assert";
 
@@ -146,6 +147,7 @@ public static class FloorLeaves
         [SlotsName] = ListMethod.Len,
         [FirstEmptyName] = ListMethod.Pos,
         [ClearedName] = ListMethod.Clear,
+        [ClearedAtName] = ListMethod.Clear,
         [StdoutName] = ListMethod.Stdout,
     };
 

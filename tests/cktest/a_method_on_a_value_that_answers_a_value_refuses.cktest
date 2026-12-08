@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_method_on_a_value_that_answers_a_value_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Greeter { name: String<8> }
+
+trait Make<T> {
+  fn init() -> T
+}
+
+impl Make<Greeter> {
+  fn init() -> Greeter = Greeter { name: "ada" }
+}
+
+trait Measure<T> {
+  fn length(g: T) -> Int
+}
+
+impl Measure<Greeter> {
+  fn length(g: Greeter) -> Int = g.name.pos()
+}
+
+// A method on a value that answers a value may not stand as a statement: the value would be dropped.
+fn main() -> Int {
+  let greeter: Greeter = Make<Greeter>::init();
+  greeter.length();
+  0
+}
+
+# refusals
+E0863: 24, 3
+
+# expected:
+check `greeter.length();` answers Int, and a call stands as a statement only where it answers Unit
+check --verbose Bind the value with `let result: Int = greeter.length();`, or use it.

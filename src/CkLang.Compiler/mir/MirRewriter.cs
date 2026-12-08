@@ -1,0 +1,91 @@
+namespace CkLang.Compiler.Mir;
+
+/// <summary>
+/// A walk over the MIR that rebuilds each node over the locals <see cref="Local"/> answers, so a pass that moves, merges
+/// or counts the locals of a function writes that one method, and one that changes more overrides the node it changes.
+/// Every node keeps what it carries but its locals.
+/// </summary>
+public abstract class MirRewriter
+    : IMirStatementVisitor<MirStatement>, IMirRvalueVisitor<MirRvalue>, IMirOperandVisitor<MirOperand>, IMirStepVisitor<MirStep>,
+        IMirTerminatorVisitor<MirTerminator>
+{
+    /// <summary>The local that stands for <paramref name="local"/> in the rewritten node.</summary>
+    protected abstract MirLocal Local(MirLocal local);
+
+    /// <summary><paramref name="block"/> with its statements and its terminator rewritten.</summary>
+    protected MirBlock Block(MirBlock block) => block with { Statements = [.. block.Statements.Select(Statement)], Terminator = block.Terminator.Accept(this) };
+
+    /// <summary><paramref name="statement"/> rewritten.</summary>
+    protected MirStatement Statement(MirStatement statement) => statement.Accept(this);
+
+    protected MirPlace Place(MirPlace place) => place with { Local = Local(place.Local), Steps = [.. place.Steps.Select(step => step.Accept(this))] };
+
+    protected IReadOnlyList<MirOperand> Operands(IReadOnlyList<MirOperand> operands) => [.. operands.Select(operand => operand.Accept(this))];
+
+    protected MirCompare Compare(MirCompare compare) => compare with { Left = compare.Left.Accept(this), Right = compare.Right.Accept(this) };
+
+    public virtual MirStatement VisitAssign(MirAssign assign) => assign with { Target = Local(assign.Target), Value = assign.Value.Accept(this) };
+
+    public virtual MirStatement VisitCheckFits(MirCheckFits check) => check with { Value = check.Value.Accept(this) };
+
+    public virtual MirStatement VisitPut(MirPut put) => put with { Target = Place(put.Target), Value = put.Value.Accept(this) };
+
+    public virtual MirStatement VisitCopy(MirCopy copy) => copy with { From = Place(copy.From), To = Place(copy.To) };
+
+    public virtual MirStatement VisitZero(MirZero zero) => zero with { List = Place(zero.List) };
+
+    public virtual MirStatement VisitCheckBound(MirCheckBound check) => check with { Slot = (MirIndex)check.Slot.Accept(this) };
+
+    public virtual MirStatement VisitMark(MirMark mark) => mark with { List = Place(mark.List), Slot = mark.Slot.Accept(this) };
+
+    public virtual MirStatement VisitOccupy(MirOccupy occupy) => occupy with { List = Place(occupy.List) };
+
+    public virtual MirRvalue VisitUse(MirUse use) => use with { Operand = use.Operand.Accept(this) };
+
+    public virtual MirRvalue VisitLeaf(MirLeaf leaf) => leaf with { Arguments = Operands(leaf.Arguments) };
+
+    public virtual MirRvalue VisitFloat(MirFloat number) => number with { Arguments = Operands(number.Arguments) };
+
+    public virtual MirRvalue VisitToFloat(MirToFloat conversion) => conversion with { Value = conversion.Value.Accept(this) };
+
+    public virtual MirRvalue VisitLoad(MirLoad load) => load with { Source = Place(load.Source) };
+
+    public virtual MirRvalue VisitAddress(MirAddress address) => address with { Of = Place(address.Of) };
+
+    public virtual MirRvalue VisitStaticAddress(MirStaticAddress address) => address;
+
+    public virtual MirRvalue VisitFirstEmpty(MirFirstEmpty first) => first with { List = Place(first.List) };
+
+    public virtual MirRvalue VisitFilled(MirFilled filled) => filled with { List = Place(filled.List), Slot = filled.Slot.Accept(this) };
+
+    public virtual MirOperand VisitRead(MirRead read) => read with { Local = Local(read.Local) };
+
+    public virtual MirOperand VisitConstant(MirConstant constant) => constant;
+
+    public virtual MirOperand VisitLoaded(MirLoaded loaded) => loaded with { Place = Place(loaded.Place) };
+
+    public virtual MirOperand VisitClosure(MirClosure closure) => closure with { Captures = Operands(closure.Captures) };
+
+    public virtual MirStep VisitField(MirField field) => field;
+
+    public virtual MirStep VisitVariant(MirVariant variant) => variant;
+
+    public virtual MirStep VisitTag(MirTag tag) => tag;
+
+    public virtual MirStep VisitIndex(MirIndex index) => index with { Index = index.Index.Accept(this) };
+
+    public virtual MirStep VisitDeref(MirDeref deref) => deref;
+
+    public virtual MirTerminator VisitGoto(MirGoto jump) => jump;
+
+    public virtual MirTerminator VisitBranch(MirBranch branch) => branch with { Test = Compare(branch.Test) };
+
+    public virtual MirTerminator VisitReturn(MirReturn ret) => ret with { Value = ret.Value?.Accept(this) };
+
+    public virtual MirTerminator VisitRaise(MirRaise raise) => raise;
+
+    public virtual MirTerminator VisitOutput(MirOutput output) => output with { Address = output.Address.Accept(this), Count = output.Count.Accept(this) };
+
+    public virtual MirTerminator VisitCall(MirCall call) =>
+        call with { Arguments = Operands(call.Arguments), Destination = call.Destination is { } local ? Local(local) : null };
+}

@@ -69,8 +69,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
     private readonly Stack<CkType> _yields = new();
 
-    /// <summary>The value of the write read now, and the place it writes, the one place `xs.clear()` may stand; null outside a write.</summary>
-    private (HirExpression Value, HirExpression Target)? _writing;
+    /// <summary>Each slot that names the place its own write writes, read inside that write's value: the slot's value, not its Option.</summary>
+    private readonly HashSet<HirIndex> _held = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each slot a write names, which is a place and no read: it answers its element, never an Option.</summary>
     private readonly HashSet<HirIndex> _places = new(ReferenceEqualityComparer.Instance);
@@ -240,45 +240,53 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write);
-        var outer = _writing;
-        _writing = (write.Value, write.Target);
-        try
-        {
-            Holding(write.Target, () => Expect(write.Value, target));
-        }
-        finally
-        {
-            _writing = outer;
-        }
-
-        if (write is not { Called: true, Value: HirCall call })
-        {
-            return true;
-        }
-
-        if (!Clears(call))
-        {
-            throw NoClear(write);
-        }
-
+        Holding(write.Target, [write.Value], () => Expect(write.Value, target));
         return true;
     }
 
-    /// <summary>Whether <paramref name="call"/>, checked, is the clear leaf of every list, in place.</summary>
-    private bool Clears(HirCall call)
+    /// <summary>A call written as a statement answers Unit: its result is no value to drop, so any other type is refused.</summary>
+    public bool VisitCallStatement(HirCallStatement statement)
     {
-        if (!call.OfList.Holds(Phase))
+        var write = statement.Writes is { } candidate && _writes.LimitedTo(candidate.Target) ? candidate : null;
+        var answered = write is null ? statement.Call.Accept(this) : Holding(write.Target, [statement.Call], () => statement.Call.Accept(this));
+        var type = Refuse.Usable(answered);
+        if (type is UnitType)
         {
-            return false;
+            statement.Unwrite(Phase);
+            return true;
         }
 
-        return _state.Read(call.OfList) is { Method: ListMethod.Clear };
+        if (write is not null && Meets(type, Narrowed(Place(write)), pins: false))
+        {
+            Write(statement.Rewrites, true);
+            return true;
+        }
+
+        var text = Spans.Text(statement.Call);
+        throw Refuse.At(_sink, statement.Call, $"`{text};` answers {type}, and a call stands as a statement only where it answers Unit",
+            DroppedHelp(statement.Call, type, text), ErrorCodes.CallStatementDropsValue);
     }
 
-    /// <summary>The refusal of <paramref name="write"/>, a method call written as a statement, `p.m();`, that is no clear of a list.</summary>
-    private ReportedRefusal NoClear(HirWrite write) =>
-        Refuse.At(_sink, write.Value, $"`{Spans.Text(write.Value)};` stands as a statement only as a clear, which empties its list in place",
-            $"Write the call as the value of a write, as in `mut {Spans.Text(write.Target)} with {Spans.Text(write.Value)};`.", ErrorCodes.CallStatementNoClear);
+    /// <summary>
+    /// How to keep the <paramref name="type"/> that <paramref name="call"/>, written <paramref name="text"/>, answers where
+    /// a statement would drop it: bind it, and when it is the type of the `let mut` name the call is a method of, write it
+    /// into that name, as `mut xs with xs.m(..);` does, whichever the method.
+    /// </summary>
+    private string DroppedHelp(HirCall call, CkType type, string text)
+    {
+        var bound = $"Bind the value with `let result: {type} = {text};`, or use it.";
+        if (call.Callee is not HirField { Target: HirName receiver } || !Named.Mutable(Named.Of(receiver, Phase)))
+        {
+            return bound;
+        }
+
+        if (_program.Read(receiver.Type) != type)
+        {
+            return bound;
+        }
+
+        return $"{bound} The method answers a new `{receiver.Name.Text}`, so to change `{receiver.Name.Text}` write `mut {receiver.Name.Text} with {text};`.";
+    }
 
     /// <summary>
     /// `mut p with { a: x, b: y };` writes those fields of the record p in place, each value of its field's type.
@@ -289,7 +297,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var record = _program.Records.RecordOf(target) ?? throw Refuse.At(_sink, update.Target,
             $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
             ErrorCodes.UpdateOfNoRecord);
-        Holding(update.Target, () =>
+        Holding(update.Target, update.Fields.Select(field => field.Value), () =>
         {
             foreach (var field in update.Fields)
             {
@@ -303,20 +311,39 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// Runs <paramref name="values"/>, the check of what a write of <paramref name="place"/> writes. A write of one slot
-    /// of a list holds the list while its values run, so a value cannot change its shape.
+    /// Runs <paramref name="check"/>, the check of <paramref name="values"/>, what a write of <paramref name="place"/>
+    /// writes. A value that names the place itself reads what the place holds, as `mut rows[0] with rows[0].clear()` does,
+    /// the one rule of every write: a slot among its names answers its element, and raises when the slot is empty, where
+    /// a read of a slot elsewhere answers an Option. A write of one slot of a list holds the list while its values run,
+    /// so a value cannot change its shape.
     /// </summary>
-    private void Holding(HirExpression place, Action values)
+    private void Holding(HirExpression place, IEnumerable<HirExpression> values, Action check) =>
+        Holding(place, values, () =>
+        {
+            check();
+            return true;
+        });
+
+    /// <summary><see cref="Holding(HirExpression, IEnumerable{HirExpression}, Action)"/> for a check that answers a value, which it answers.</summary>
+    private T Holding<T>(HirExpression place, IEnumerable<HirExpression> values, Func<T> check)
     {
+        foreach (var name in values.SelectMany(value => value.Nodes).OfType<HirExpression>().Where(each => _writes.Names(each, place)))
+        {
+            foreach (var slot in Places.Chain(name).OfType<HirIndex>())
+            {
+                _held.Add(slot);
+            }
+        }
+
         if (Places.ListOf(place) is not { } list)
         {
-            values();
-            return;
+            return check();
         }
 
         _scopes.Hold(list);
-        values();
+        var answered = check();
         _scopes.Pop();
+        return answered;
     }
 
     /// <summary>
@@ -359,14 +386,25 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         _writes.RequireRegion(write);
         var place = write.Target;
-        var root = Write(write.Root, WrittenName(place));
+        var root = Writing(place);
+        Write(write.Root, root);
+        var target = Refuse.Usable(place.Accept(this));
+        _writes.RequireUnheld(place, root);
+        return target;
+    }
+
+    /// <summary>
+    /// The checks of a write of <paramref name="place"/> that come before the place is read: its root is a `let mut` the
+    /// write may change, and each slot on its path is a place and no read. Answers the name the write writes.
+    /// </summary>
+    private HirName Writing(HirExpression place)
+    {
+        var root = WrittenName(place);
         Writable(root);
         _writes.Changed(root, place);
         _writes.RequireLimited(root);
         Placed(place);
-        var target = Refuse.Usable(place.Accept(this));
-        _writes.RequireUnheld(place, root);
-        return target;
+        return root;
     }
 
     /// <summary>Notes each slot on the path of <paramref name="place"/>, which a write names, as a place, not a read.</summary>
@@ -379,7 +417,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// Notes the slots of <paramref name="list"/>, the list an append extends or a clear empties in the write of
+    /// Notes the slots of <paramref name="list"/>, the list an append extends in the write of
     /// <paramref name="target"/>, as places when it has the target's path, the same names and fields and a slot where
     /// the target has one: then it names the place the write writes, which <see cref="Writes.RequireWritten"/> holds to
     /// the target's indexes. Any other list is read, and the write refuses it.
@@ -873,11 +911,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var byType = _traits.ByType(call);
-        if (Cleared(call, byType) is var (receiver, target))
-        {
-            PlacedAs(receiver, target);
-        }
-
         var method = call.Callee as HirField;
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
         var resolved = byType ?? Resolve(call, receives);
@@ -936,90 +969,24 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The receiver of <paramref name="call"/> and the place the write read now writes, when the call is its value and
-    /// the clear of every list at the place's type, however it is spelled, asked before the receiver is read; else null.
-    /// <paramref name="byType"/> is the call resolved already when it names its impl by type.
-    /// </summary>
-    private (HirExpression Receiver, HirExpression Target)? Cleared(HirCall call, ResolvedCall? byType)
-    {
-        if (_writing is not var (value, target) || value != call)
-        {
-            return null;
-        }
-
-        if (_program.Read(target.Type) is not { } written)
-        {
-            return null;
-        }
-
-        if (_traits.Clears(call, byType, written) is not { } receiver)
-        {
-            return null;
-        }
-
-        return (receiver, target);
-    }
-
-    /// <summary>
     /// <paramref name="call"/> of <paramref name="leaf"/>, the leaf of every list it reaches in place through
-    /// <paramref name="resolved"/>, whose arguments are the list first and then what the call passes. A call that names
-    /// the impl by its type found the method before it read the list, which is fitted to the method's parameter now, as
-    /// a call fits its arguments; any other found the method by the list's type. `xs.len()`
-    /// answers the list's slots, an Int known at compile time, and `xs.pos()` its first empty slot, an Int. `xs.clear()`
-    /// and `xs.clear(i)` empty every slot or slot i, i held to the bounds an index is held to: each is the list emptied,
-    /// and stands only as the value of the write of xs, `mut xs with xs.clear();`, or `xs.clear();` in a region, which
-    /// empties it in place. No loop clears the list it walks. `clear(i)` is the one call that passes the leaf more
-    /// than its method declares, since the stdlib cannot yet declare one name with two parameter lists.
+    /// <paramref name="resolved"/>, whose arguments are the list first and then what the method declares after it, each
+    /// fitted to its parameter as any call's is. `xs.len()` answers the list's slots, an Int known at compile time, and
+    /// `xs.pos()` its first empty slot, an Int. `xs.clear()` and `xs.clear(i)` answer the list with every slot or slot i
+    /// emptied, i held to the bounds an index is held to.
     /// </summary>
     private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
     {
-        var arguments = resolved.Arguments;
-        var name = resolved.Function.Name.Text;
-        var most = leaf == ListMethod.Clear ? 2 : 1;
-        if (arguments.Count == 0)
-        {
-            RequireArity(call, name, 1, arguments.Count);
-        }
-
-        if (arguments.Count > most)
-        {
-            RequireArity(call, name, most, arguments.Count);
-        }
-
-        var list = arguments[0];
-        if (resolved.Typed == 0)
-        {
-            FitArguments(call, resolved with { Arguments = [list] });
-        }
-
-        if (leaf != ListMethod.Clear)
-        {
-            Write(call.OfList, new ListCall(leaf, list));
-            return Typed(call, _program.Items.Int);
-        }
-
-        var slot = arguments.ElementAtOrDefault(1);
+        var types = FitArguments(call, resolved);
+        var list = resolved.Arguments[0];
+        var slot = resolved.Arguments.ElementAtOrDefault(1);
         Write(call.OfList, new ListCall(leaf, list, slot));
-        if (_writing is not var (value, target) || value != call)
+        if (slot is not null && _state.Read(list.Type) is ListType typed)
         {
-            throw Refuse.At(_sink, call.Span, $"`{Spans.Text(call.Span)}` empties its list in place, so it stands only as the value of the write of that list",
-                $"Write `mut {Spans.Text(list)} with {Spans.Text(call.Span)};`.", ErrorCodes.ClearOutsideItsWrite);
+            _state.Known.Inside(slot, typed, _scopes.Narrowing.Under, _scopes.Caller);
         }
 
-        _writes.RequireWritten(list, target, "a clear empties", $"mut {Spans.Text(target)} with {Spans.Text(target)}.{name}();",
-            ErrorCodes.ClearOfAnotherList);
-
-        var receives = _state.Read(list.Type) ?? throw new InvalidOperationException("compiler bug: the receiver that found a leaf of every list is not typed");
-        if (slot is not null)
-        {
-            Expect(slot, _program.Items.Int);
-            if (receives is ListType typed)
-            {
-                _state.Known.Inside(slot, typed, _scopes.Narrowing.Under, _scopes.Caller);
-            }
-        }
-
-        return Typed(call, receives);
+        return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
     }
 
     /// <summary>
@@ -1169,6 +1136,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _state.Known.Inside(index.Index, list, _scopes.Narrowing.Under, _scopes.Caller);
         if (_places.Contains(index))
         {
+            return Typed(index, list.Element);
+        }
+
+        if (_held.Contains(index))
+        {
+            Write(index.Held, true);
             return Typed(index, list.Element);
         }
 
@@ -1992,8 +1965,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// A block whose value is unused, a loop body, a branch or an arm, ends with no expression: an `if` or a `match` at
-    /// its end is a statement of it.
+    /// A block whose value is unused, a loop body, a branch or an arm, ends with no expression: an `if`, a `match` or a
+    /// call at its end is a statement of it.
     /// </summary>
     private void Valueless(HirBlock block, bool live = true, HirIf? choice = null)
     {

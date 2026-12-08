@@ -15,8 +15,8 @@ fn main() -> Int {
 
 test fn runs() -> Unit {
   let returned: Int = main();
-  let rang: Unit = Assert::that(Book::mock.count == 2);
-  let kept: Unit = Assert::that(Book::mock.amounts.pos() == 2);
+  Assert::that(Book::mock.count == 2);
+  Assert::that(Book::mock.amounts.pos() == 2);
   match Book::mock.amounts[1] {
     | Some(amount) => Assert::that(amount == 22)
     | None => Assert::that(false)

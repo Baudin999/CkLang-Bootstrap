@@ -225,6 +225,21 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
+    /// <summary>
+    /// A call written as a statement answers Unit, which takes no byte: it runs for its work alone. One that is the write of
+    /// its receiver, `xs.clear(2);` in `mut xs { … }`, is that write.
+    /// </summary>
+    public bool VisitCallStatement(HirCallStatement statement)
+    {
+        if (_state.Rewrites(statement) && statement.Writes is { } write)
+        {
+            return VisitWrite(write);
+        }
+
+        Perform(statement.Call);
+        return true;
+    }
+
     /// <summary>`mut p with { a: x };` writes the fields where p lies, found as a write's place is.</summary>
     public bool VisitUpdate(HirUpdate update)
     {
@@ -438,7 +453,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return new Translated.Assigned(_stored.Records.Read(field));
     }
 
-    public Translated VisitIndex(HirIndex index) => throw Stored(index);
+    /// <summary>The slot a write names, read in the value of that write, loads its scalar element where it lies.</summary>
+    public Translated VisitIndex(HirIndex index)
+    {
+        var type = _state.TypeOf(index);
+        if (!_state.Held(index) || !type.Scalar)
+        {
+            throw Stored(index);
+        }
+
+        return new Translated.Assigned(_stored.Loaded(type, _stored.Place(index)));
+    }
 
     /// <summary>A test's read of a scalar field of a mock's state loads it from the field's static object.</summary>
     public Translated VisitMockRead(HirMockRead read)
@@ -682,6 +707,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (value is HirCall called && _state.Checked(called) is { } arithmetic)
         {
             _checked.Into(called, arithmetic, at);
+        }
+        else if (stored && value is HirCall cleared && _state.Listed(cleared) is { Method: ListMethod.Clear })
+        {
+            _stored.Lists.Cleared(cleared, at);
         }
         else if (stored && value is HirCalling call && _state.Built(call) is null)
         {

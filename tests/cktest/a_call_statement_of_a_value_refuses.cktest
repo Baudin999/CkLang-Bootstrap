@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_statement_of_a_value_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A call that answers a value may not stand as a statement: dropping the value is refused, and the help binds it.
+fn main() -> Int {
+  double(3);
+  0
+}
+
+fn double(n: Int) -> Int = n * 2
+
+# refusals
+E0863: 5, 3
+
+# expected:
+check `double(3);` answers Int, and a call stands as a statement only where it answers Unit
+check --verbose Bind the value with `let result: Int = double(3);`, or use it.

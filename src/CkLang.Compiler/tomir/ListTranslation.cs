@@ -92,10 +92,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public void Read(HirIndex read, MirPlace at)
     {
         var list = List(read.Target);
-        var index = Frame.Body.Translate(read.Index);
-        var step = Step(list, index);
-        Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.ReadOutsideBounds, read.Span.Id));
-        var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
+        var (index, step, filled) = Checked(list, read);
         var option = State.DataOf((DataType)State.TypeOf(read));
         var (some, none, join) = (Frame.Builder.NewBlock(), Frame.Builder.NewBlock(), Frame.Builder.NewBlock());
         Frame.Builder.Seal(new MirBranch(Frame.Compared(filled, 0, negated: true), some, none));
@@ -108,6 +105,36 @@ public sealed class ListTranslation(IStoredTranslation stored)
         stored.Data.Tagged(at, option.Variants.Single(variant => !variant.HoldsOneValue));
         Frame.Builder.Seal(new MirGoto(join));
         Frame.Builder.Start(join);
+    }
+
+    /// <summary>
+    /// The index of <paramref name="read"/>, translated, its step into <paramref name="list"/> checked to lie inside the
+    /// capacity, and the bit of that slot, read into a temporary: the steps a read of a slot starts with.
+    /// </summary>
+    private (MirOperand Index, MirIndex Step, MirOperand Filled) Checked(StoredList list, HirIndex read)
+    {
+        var index = Frame.Body.Translate(read.Index);
+        var step = Step(list, index);
+        Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.ReadOutsideBounds, read.Span.Id));
+        var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
+        return (index, step, filled);
+    }
+
+    /// <summary>
+    /// Where the element <paramref name="held"/>, the place its own write writes read in that write's value, lies in the
+    /// list at <paramref name="list"/>: its index is checked to lie inside the capacity and its slot to be filled, and an
+    /// empty slot raises, since the value reads what the slot holds.
+    /// </summary>
+    public MirPlace Held(HirIndex held, MirPlace list)
+    {
+        var holder = Stored(list, (ListType)State.TypeOf(held.Target));
+        var (_, step, filled) = Checked(holder, held);
+        var (reads, empty) = (Frame.Builder.NewBlock(), Frame.Builder.NewBlock());
+        Frame.Builder.Seal(new MirBranch(Frame.Compared(filled, 0, negated: true), reads, empty));
+        Frame.Builder.Start(empty);
+        Frame.Builder.Seal(new MirRaise(RaiseKind.ReadEmptySlot, null));
+        Frame.Builder.Start(reads);
+        return holder.At.Index(step);
     }
 
     /// <summary>
@@ -167,14 +194,16 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `mut xs with xs.clear();` empties every slot of the list at <paramref name="at"/>, and
-    /// `mut xs with xs.clear(i);` slot i, once i is checked to lie inside the capacity, as a write of slot i is. The
-    /// slots keep their bytes.
+    /// `xs.clear()` and `xs.clear(i)`, written at <paramref name="at"/>: the list as it lies, copied, then every slot of
+    /// the copy emptied, or slot i, once i is checked to lie inside the capacity, as a write of slot i is. The slots keep
+    /// their bytes.
     /// </summary>
-    public void Clear(HirCall clear, MirPlace at)
+    public void Cleared(HirCall clear, MirPlace at)
     {
+        var cleared = State.Listed(clear)!;
+        stored.Copy(stored.Place(cleared.List), at);
         var list = Stored(at, (ListType)State.TypeOf(clear));
-        if (State.Listed(clear)?.Slot is not { } slot)
+        if (cleared.Slot is not { } slot)
         {
             Frame.Builder.Emit(new MirOccupy(list.At, 0));
             return;

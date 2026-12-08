@@ -56,7 +56,8 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
 
         var impl = roster.Impl(trait, types, owner.Span) ?? throw Refuse.At(sink, owner.Span,
             $"`{Spans.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
-        var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
+        var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
+            ?? throw ArityOf(member, call.Arguments.Count);
         var checkedMethod = Checked(impl, method, member.Span, member.Name);
         return new ResolvedCall(checkedMethod, null, call.Arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
     }
@@ -80,57 +81,6 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         Refuse.Resolved(method.Symbol.Value);
         return OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments]);
-    }
-
-    /// <summary>
-    /// The receiver of <paramref name="call"/> when the call is the clear of every list at <paramref name="receives"/>,
-    /// else null; asked before the receiver is read, so a receiver that names a slot is a place. <paramref name="byType"/>
-    /// is the call resolved already when it names its impl by type. Otherwise the call finds its method as it will once
-    /// its receiver is read, `x.clear()` among every impl and `Trait::clear(x)` among the trait's, but refuses nothing:
-    /// a call it answers null for is resolved as any is, and refused there.
-    /// </summary>
-    public HirExpression? Clears(HirCall call, ResolvedCall? byType, CkType receives)
-    {
-        if (byType is not null)
-        {
-            return Leaf(byType.Function) == ListMethod.Clear ? byType.Arguments.FirstOrDefault() : null;
-        }
-
-        if (Reached(call, receives) is not var (function, receiver))
-        {
-            return null;
-        }
-
-        if (Leaf(function) != ListMethod.Clear)
-        {
-            return null;
-        }
-
-        return receiver;
-    }
-
-    /// <summary>
-    /// The method <paramref name="call"/>, `x.m()` or `Trait::m(x)`, reaches where x is of <paramref name="receives"/>,
-    /// and x; null for any other call, or when the roster holds no one method there. It refuses nothing.
-    /// </summary>
-    private (HirFn Function, HirExpression Receiver)? Reached(HirCall call, CkType receives)
-    {
-        if (call.Callee is HirField method)
-        {
-            return roster.Only(null, method.Name.Text, [receives]) is (_, var found) ? (found, method.Target) : null;
-        }
-
-        if (call.Callee is not HirPath { Segments: [{ Arguments: null }, { Arguments: null } member] } path)
-        {
-            return null;
-        }
-
-        if (Reaches(path) is not { } trait || call.Arguments is not [var receiver, ..])
-        {
-            return null;
-        }
-
-        return roster.Only(trait, member.Name.Text, [receives]) is (_, var reached) ? (reached, receiver) : null;
     }
 
     /// <summary>
@@ -182,7 +132,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         var trait = given.Given!;
         var receiver = given.Arguments[0];
-        var (impl, method) = roster.Method(trait, given.Function.Name.Text, [receives], receiver.Span, given.Function.Name)
+        var (impl, method) = roster.Method(trait, given.Function.Name.Text, given.Arguments.Count, [receives], receiver.Span, given.Function.Name)
             ?? throw new InvalidOperationException(
                 $"`{trait.Head.Name.Text}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
         return Answered(impl, method, Spans.Written(receiver), null, given.Arguments);
@@ -201,15 +151,14 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             throw new ReportedRefusal();
         }
 
-        if (Given(trait, at, name, receiver, receives) is var (giving, declared))
+        if (Given(trait, at, name, receiver, receives, arguments.Count) is var (giving, declared))
         {
             return new ResolvedCall(declared, null, arguments, 1) { Given = giving };
         }
 
-        var (impl, method) = roster.Method(trait, name.Text, [receives], at, name)
+        var (impl, method) = roster.Method(trait, name.Text, arguments.Count, [receives], at, name)
             ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`", sink)
-                ?? Refuse.At(sink, at, name, $"{receives} has no method `{name.Text}`",
-                    $"Call a method an impl gives {receives}, or read a field without `()`.", ErrorCodes.NoMethod);
+                ?? NoMethod(at, name, receives, arguments.Count);
         return Answered(impl, method, at, name, arguments);
     }
 
@@ -231,14 +180,32 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var trait = TraitRoster.TraitOf(impl);
         return new(answer, new Provided(null, impl.Written), arguments, 1)
         {
-            Declared = (trait, trait.Methods.First(declared => declared.Name.Text == method.Name.Text)),
+            Declared = (trait, ImplSignatures.Declared(trait, method)),
         };
     }
 
-    /// <summary>The one trait method a trait <paramref name="receives"/> has gives as <paramref name="name"/>, or null.</summary>
-    private (HirTrait Trait, HirFn Method)? Given(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives)
+    /// <summary>The refusal of a call at <paramref name="arity"/> of <paramref name="name"/>, which no impl gives <paramref name="receives"/> at that arity.</summary>
+    private ReportedRefusal NoMethod(HirSpan at, Token name, CkType receives, int arity)
     {
-        var gives = receives is TypeParameter parameter ? TypeParameters.Gives(receiver, parameter, given(parameter), trait, name.Text, sink) : [];
+        var arities = roster.Arities(name.Text);
+        var message = arities.Count == 0 || arities.Contains(arity)
+            ? $"{receives} has no method `{name.Text}`"
+            : $"{receives} has no method `{name.Text}` of {Plural.Of(arity, "parameter")}";
+        var help = arities.Count == 0 || arities.Contains(arity)
+            ? $"Call a method an impl gives {receives}, or read a field without `()`."
+            : $"A method `{name.Text}` takes {string.Join(" or ", arities)} parameters, the receiver among them.";
+        return Refuse.At(sink, at, name, message, help, ErrorCodes.NoMethod);
+    }
+
+    /// <summary>The refusal of a call of a member of an impl written by type that the impl declares at no <paramref name="arity"/>.</summary>
+    private ReportedRefusal ArityOf(HirPathSegment member, int arity) =>
+        Refuse.At(sink, member.Span, member.Name, $"`{member.Name.Text}` has no method of {Plural.Of(arity, "parameter")}",
+            $"A method `{member.Name.Text}` takes {string.Join(" or ", roster.Arities(member.Name.Text))} parameters, the receiver among them.", ErrorCodes.NoMethod);
+
+    /// <summary>The one trait method a trait <paramref name="receives"/> has gives as <paramref name="name"/>, or null.</summary>
+    private (HirTrait Trait, HirFn Method)? Given(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives, int arguments)
+    {
+        var gives = receives is TypeParameter parameter ? TypeParameters.Gives(receiver, parameter, given(parameter), trait, name.Text, arguments, sink) : [];
         if (gives.Count <= 1)
         {
             return gives.Count == 0 ? null : gives[0];

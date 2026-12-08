@@ -14,15 +14,16 @@ impl Wipe<List<Int, 4>> {
 }
 
 // Where an impl beside the stdlib's `Collection` gives a list a `clear`, the roster holds two, so `rows[0].clear()` is
-// no clear in place, and its receiver is a read of slot 0, an Option, which neither impl takes.
+// no clear in place, and its receiver is a read of slot 0, an Option, which neither impl takes. Only the place a write
+// writes is read as the list it holds, so `rows[0]` in the write of `rows[1]` is an Option.
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1, 2], [3]];
-   mut rows[0] with rows[0].clear();
+   mut rows[1] with rows[0].clear();
    rows.pos()
 }
 
 # refusals
-E0846: 13, 29
+E0846: 14, 29
 
 # expected:
 check Option<List<Int, 4>> has no method `clear`

@@ -126,6 +126,6 @@ public static class Compilation
     private static MirProgram Mir(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
     {
         var built = SourceRule.Held(MirBuilder.Build(program, roots, types, sink), sink);
-        return SourceRule.Held(ClosureConversion.Run(built), sink);
+        return SourceRule.Held(InPlaceWrites.Run(ClosureConversion.Run(built)), sink);
     }
 }

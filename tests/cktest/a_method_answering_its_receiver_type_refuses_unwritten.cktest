@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_method_answering_its_receiver_type_refuses_unwritten";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { n: Int }
+
+trait Bump<T> {
+   fn bumped(c: T) -> T
+}
+
+impl Bump<Counter> {
+   fn bumped(c: Counter) -> Counter {
+      Counter { n: c.n + 1 }
+   }
+}
+
+// A method that answers its receiver's type does not change the receiver: dropped as a statement, its value is lost, and
+// the help names the write of it, as for any method.
+fn main() -> Int {
+   let mut c: Counter = Counter { n: 1 };
+   c.bumped();
+   c.n
+}
+
+# refusals
+E0863: 19, 4
+
+# expected:
+check `c.bumped();` answers Counter, and a call stands as a statement only where it answers Unit
+check --verbose The method answers a new `c`, so to change `c` write `mut c with c.bumped();`.

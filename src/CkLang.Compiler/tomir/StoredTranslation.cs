@@ -102,6 +102,10 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             return Records.Place(field, Resolved(field.Target, State.TypeOf(field.Target), write));
         }
+        if (value is HirIndex held && State.Held(held))
+        {
+            return Lists.Held(held, Resolved(held.Target, State.TypeOf(held.Target), write));
+        }
         if (value is HirIndex index && !State.Reads(index))
         {
             var path = write ?? throw new InvalidOperationException("compiler bug: a slot is named as a place outside the write that names it");
@@ -115,18 +119,10 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>
-    /// `mut place with value;` for a place stored in bytes or inside them: the value written where the place lies, and
-    /// `mut xs with xs.clear();` emptying the slots of xs in place.
+    /// `mut place with value;` for a place stored in bytes or inside them: the value written where the place lies.
     /// </summary>
     public void Write(HirWrite write)
     {
-        if (write.Value is HirCall call && State.Listed(call) is { Method: ListMethod.Clear } clear)
-        {
-            IReadOnlyList<HirExpression> slot = clear.Slot is null ? [] : [clear.Slot];
-            Write(write.Target, slot, at => Lists.Clear(call, at));
-            return;
-        }
-
         Write(write.Target, [write.Value], at => Written(write.Value, State.TypeOf(write.Target), at, State.Written(write)));
     }
 
