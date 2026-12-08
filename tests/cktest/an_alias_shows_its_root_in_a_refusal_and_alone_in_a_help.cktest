@@ -14,6 +14,11 @@ type Far = Span
 type Steps = Int
 type Flag = Bool
 
+data Two<T> {
+   | Both<T> { a: T, b: T }
+   | Neither
+}
+
 fn walked(n: Steps) -> Steps = n + 1
 
 fn flagged() -> Flag = walked(2)
@@ -24,19 +29,33 @@ fn dropped() -> Unit {
 
 fn measured(far: Far) -> Steps = far
 
+fn added(a: Span, b: Span) -> Span = a + b
+
+fn picked(t: Two<Steps>) -> Int = match t {
+   | Both(v) => 0
+   | Neither => 1
+}
+
 fn main() -> Int = 0
 
 # refusals
-E0702: 12, 24
-E0863: 15, 4
-E0702: 18, 34
+E0702: 17, 24
+E0863: 20, 4
+E0702: 23, 34
+E0728: 25, 40
+error: 28, 6
 
 # expected:
 // A refusal shows a type written through an alias as the alias and the type its chain ends at: Steps ends at i64
-// through Int, Flag at the leaf Bool, and Far at the newtype Meters through Span. A help writes code, so it names the
-// alias alone, as the source would.
+// through Int, Flag at the leaf Bool, and Far and Span at the newtype Meters through Span. A variant names its data
+// type at its arguments as they were written, so Both of a Two<Steps> shows Steps as i64. A help writes code, so it
+// names each type by the alias alone, as the source would: in a binding, a coercion, an impl and a variant's path.
 check this is Steps as i64, but Flag as Bool is expected here
 check `walked(4);` answers Steps as i64, and a call stands as a statement only where it answers Unit
 check --verbose Bind the value with `let result: Steps = walked(4);`, or use it.
 check this is Far as Meters, but Steps as i64 is expected here
 check --verbose `Far as Meters` is a newtype over `Int as i64`, and converts into it alone, as in `far::<Int>`.
+check no impl of `Add` takes Span as Meters and Span as Meters
+check --verbose write the impl, as in `impl Add<Span, Span, Span> { fn add(a: Span, b: Span) -> Span = … }`.
+check `Two<Steps as i64>::Both` is not written `Both<T>`, so it holds no one value in parentheses
+check --verbose Write its fields in braces, or its name alone when it has none, as in `Two<Steps>::Both`.

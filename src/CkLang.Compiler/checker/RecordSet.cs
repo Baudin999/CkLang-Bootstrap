@@ -43,7 +43,7 @@ public sealed class RecordSet(IReadOnlyList<HirValueType> generic, TypeResolver 
     public CheckedRecord? RecordOf(CkType type) => type is RecordType record ? Find(record) : null;
 
     public CheckedRecord Find(RecordType type) =>
-        (type.Union is { } union ? Find(union).Variant(type.Variant!) : types.Instanced(type, Generic) as CheckedRecord) ?? throw new ReportedRefusal();
+        (type.Union is { } union ? Find(union).Variant(type.Declared) : types.Instanced(type, Generic) as CheckedRecord) ?? throw new ReportedRefusal();
 
     /// <summary>The data type <paramref name="type"/> is, or null when it is a type of another kind.</summary>
     public CheckedData? DataOf(CkType type) => type is DataType union ? Find(union) : null;

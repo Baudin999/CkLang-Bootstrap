@@ -93,7 +93,7 @@ public static class TypeParameters
             return TypeParameter.Choosing(pinned) is not null
                 ? $"Pass it where an arm or a test proves {guard.Written}, as in `match {slice} {{ | {arm} => {owner}({slice}) … }}`."
                 : lacking.Count == 0 ? $"Guard `{pinned}` with {guard.Written} too, as `{owner}` does."
-                : $"Write {string.Join(" or ", lacking.Select(trait => $"`impl {trait.Head.Name.Text}<{pinned}>`"))}, or pass a value of a type that has one.";
+                : $"Write {string.Join(" or ", lacking.Select(trait => $"`impl {trait.Head.Name.Text}<{pinned.Source}>`"))}, or pass a value of a type that has one.";
         }
     }
 

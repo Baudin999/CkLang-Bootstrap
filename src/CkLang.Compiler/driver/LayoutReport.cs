@@ -71,9 +71,9 @@ public sealed class LayoutReport
     {
         var (ids, lir) = lowering;
         var functions = lir.Functions.Where(function => subject is null || function.Name == subject).ToList();
-        var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject)
-            .Select(record => (record.Type.Name, (CkType)record.Type, record.Declaration.Span.Id));
-        var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type, union.Declaration.Id));
+        var records = program.Records.All.Where(record => subject is null || record.Type.ToString() == subject)
+            .Select(record => (record.Type.ToString(), (CkType)record.Type, record.Declaration.Span.Id));
+        var data = program.Records.Data.Where(union => subject is null || union.Type.ToString() == subject).Select(union => (union.Type.ToString(), (CkType)union.Type, union.Declaration.Id));
         var names = new FunctionNames(program.Hir, main);
         var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type,
                 At: local.Declaration.Binding.Type.Id))

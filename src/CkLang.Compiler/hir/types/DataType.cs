@@ -17,9 +17,6 @@ public sealed record DataType(string Declared, IReadOnlyList<CkType> Arguments) 
     {
     }
 
-    /// <summary>The name as written: the declaration's, followed by the arguments of an instantiation.</summary>
-    public string Name => Spelled(argument => argument.ToString());
-
     /// <summary>How a data type at arguments prints, `Option&lt;Int&gt;` or `ManyOption&lt;u8, Bool&gt;`.</summary>
     public static string Applied(string declared, IEnumerable<string> arguments) =>
         $"{declared}{ArgumentsOpen}{string.Join(ArgumentSeparator, arguments)}{ArgumentsClose}";

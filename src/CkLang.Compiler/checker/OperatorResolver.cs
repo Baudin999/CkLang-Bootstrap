@@ -122,7 +122,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     {
         var parameters = declaration.Signature.Parameters.Parameters;
         var generics = trait.Head.Generics?.Parameters ?? [];
-        string Taken(string name) => (parameters.Zip(operands).FirstOrDefault(pair => Spans.Text(pair.First.Type!.Span) == name).Second ?? operands[0]).ToString();
+        string Taken(string name) => (parameters.Zip(operands).FirstOrDefault(pair => Spans.Text(pair.First.Type!.Span) == name).Second ?? operands[0]).Source;
         string Spelled(HirType type) => Spans.Text(type.Span) is var written && generics.Any(parameter => parameter.Name.Text == written) ? Taken(written) : written;
         var signature = string.Join(", ", parameters.Select(parameter => $"{parameter.Name.Text}: {Spelled(parameter.Type!)}"));
         return $"impl {trait.Head.Name.Text}<{string.Join(", ", generics.Select(parameter => Taken(parameter.Name.Text)))}> "

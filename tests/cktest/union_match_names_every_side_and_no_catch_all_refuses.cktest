@@ -56,7 +56,7 @@ fn main() -> Int = 0
 check this match on `Int as i64 or NoPath` does not cover NoPath
 check this match is on `Int as i64 or NoPath`, which is closed: its arms name its sides by type, and this arm names none
 check `Bool` is no side of `Int as i64 or NoPath`, so this arm is never reached
-check this arm is never reached: an arm before it already matches `Int as i64`
+check this arm is never reached: an arm before it already matches `Int`
 
 # refusals
 E0719: 7, 4

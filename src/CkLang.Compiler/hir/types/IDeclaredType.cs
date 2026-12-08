@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public interface IDeclaredType
 {
-    /// <summary>The name of its declaration, `Pair` of `Pair&lt;Int, Bool&gt;`; a variant's path.</summary>
+    /// <summary>The name of its declaration, `Pair` of `Pair&lt;Int, Bool&gt;`; a variant's own, `Some`.</summary>
     public string Declared { get; }
 
     /// <summary>One type per type parameter of its declaration, as written.</summary>

@@ -913,7 +913,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         var record = state.Program.Records.DataOf(type)?.Variant(named.ToString()!) ?? state.Program.Records.RecordOf(type);
         if (type is UnionType)
         {
-            return space.Parts is [{ Case: not null } part] ? Shown(part, (CkType)named, top: false) : $"{named}";
+            return space.Parts is [{ Case: not null } part] ? Shown(part, (CkType)named, top: false) : ((CkType)named).Source;
         }
 
         if (record is null || record.Fields.Count == 0 || (top && space.Parts.All(part => part.Case is null)))

@@ -28,7 +28,7 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
     public CkType VisitList(ListType list) => new ListType(Of(list.Element), list.Capacity is null ? null : Of(list.Capacity));
 
     public CkType VisitRecord(RecordType record) =>
-        record is { Union: { } union, Variant: { } variant } ? RecordType.Of((DataType)Of(union), variant)
+        record.Union is { } union ? RecordType.Of((DataType)Of(union), record.Declared)
         : record with { Arguments = [.. record.Arguments.Select(Of)] };
 
     public CkType VisitData(DataType data) => data with { Arguments = [.. data.Arguments.Select(Of)] };

@@ -461,7 +461,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// </summary>
     public CkType VisitRecord(RecordType record) =>
         !Holds(record) ? record
-        : record.Union is { } union ? RecordType.Of((DataType)VisitData(union), record.Variant!)
+        : record.Union is { } union ? RecordType.Of((DataType)VisitData(union), record.Declared)
         : record with { Arguments = [.. record.Arguments.Select(argument => argument.Accept(this))] };
 
     public CkType VisitData(DataType data) =>
@@ -549,7 +549,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
         /// <summary>A record is its declaration's, at its arguments; a variant is its data type's, at the same arguments.</summary>
         public Shape VisitRecord(RecordType record) =>
-            record.Union is { } union ? new(null, (union.Declared, record.Variant), union.Arguments)
+            record.Union is { } union ? new(null, (union.Declared, record.Declared), union.Arguments)
             : new(null, record.Declared, record.Arguments);
 
         public Shape VisitData(DataType data) => new(null, data.Declared, data.Arguments);
