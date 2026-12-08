@@ -22,15 +22,21 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
     /// A lambda typed by itself, which no parameter of type `Fn` takes: stored, or written where a value is expected.
     /// One with a parameter that leaves out its type has nothing to give it one.
     /// </summary>
-    public ReportedRefusal Unpassed(HirLambda lambda) =>
-        lambda.Parameters.FirstOrDefault(parameter => parameter.Type is null) is { } untyped
-            ? Refuse.At(state.Sink, untyped.Span, untyped.Name,
-                $"nothing gives the type of the lambda's parameter `{untyped.Name.Text}` here",
-                "A lambda takes its parameter types from the parameter of type `Fn(…) -> …` it is passed to; pass it to one.",
-                ErrorCodes.CannotInfer)
-            : Refuse.At(state.Sink, lambda.Span,
+    public ReportedRefusal Unpassed(HirLambda lambda)
+    {
+        var untyped = lambda.Parameters.FirstOrDefault(parameter => parameter.Type is null);
+        if (untyped is null)
+        {
+            return Refuse.At(state.Sink, lambda.Span,
                 "a lambda is passed straight into a call, to a parameter of type `Fn(…) -> …`, and is no value to store",
                 "Pass it to such a parameter, as in `count(n => n > 2, xs)`.");
+        }
+
+        return Refuse.At(state.Sink, untyped.Span, untyped.Name,
+            $"nothing gives the type of the lambda's parameter `{untyped.Name.Text}` here",
+            "A lambda takes its parameter types from the parameter of type `Fn(…) -> …` it is passed to; pass it to one.",
+            ErrorCodes.CannotInfer);
+    }
 
     /// <summary>
     /// A lambda passed to a parameter of type <paramref name="fn"/>: one parameter per parameter of fn, each of its
@@ -88,10 +94,14 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
     /// </summary>
     private void Bind(Slot<CkType> stored, HirType? written, CkType type, string source, string help)
     {
-        var declared = written is not null ? checker.Written.ResolveParameter(written) : type;
-        if (declared != type)
+        var declared = type;
+        if (written is not null)
         {
-            throw Refuse.At(state.Sink, written!.Span, $"this parameter is {declared}, but {source} passes {type}", help, ErrorCodes.Mismatch);
+            declared = checker.Written.ResolveParameter(written);
+            if (declared != type)
+            {
+                throw Refuse.At(state.Sink, written.Span, $"this parameter is {declared}, but {source} passes {type}", help, ErrorCodes.Mismatch);
+            }
         }
 
         state.Write(stored, declared);
