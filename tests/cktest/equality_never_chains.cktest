@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "equality_never_chains";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `==` and `!=` share a precedence and yield a Bool, so `a == b != c` is no chain either.
+fn main() -> Int = if 1 == 1 != 2 { 1 } else { 0 }
+
+# refusals
+E0146: 4, 30
+
+# expected:
+check `==` and `!=` compare, and a comparison does not chain

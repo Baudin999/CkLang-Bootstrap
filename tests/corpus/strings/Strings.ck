@@ -74,7 +74,7 @@ fn count(text: String, target: byte) -> Int {
 
 fn sentence(first: String<8>, second: String<8>) -> String<17> {
     let gap: String<1> = [space];
-    (first ++ gap) ++ second
+    first ++ gap ++ second
 }
 
 fn extend(text: String<8>, extra: String<8>) -> String<8> {

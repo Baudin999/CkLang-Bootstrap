@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Parser;
 /// The one map from a glyph and its fixity to its declaration in Operators.ck and its precedence, higher binding
 /// tighter. One glyph may be declared once infix and once prefix, as `-` is. The parser climbs by the precedence; the
 /// checker resolves an application through the declaration. The compiler holds no table of its own. There is no
-/// associativity: two infix operators of one precedence in a row do not parse.
+/// associativity property: two infix operators of one precedence in a row group left to right, as written, unless an
+/// operator's result is no operand of its own kind (<see cref="OperatorDecl.Chains"/>), as a comparison's.
 /// </summary>
 public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph), (OperatorDecl Declaration, int Precedence)> declared)
 {
@@ -51,12 +52,23 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
             : throw new InvalidOperationException($"the parser let through the undeclared operator `{application.Operator.Text}`");
 
     /// <summary>
-    /// The refusal of a chain such as `a + b - c`: <paramref name="applied"/> and the infix operator at
-    /// <paramref name="cursor"/> after its right operand share a precedence, and operators do not associate.
+    /// Holds a chain such as `a + b - c` to the one rule: after the right operand of <paramref name="applied"/>, the
+    /// infix operator at <paramref name="cursor"/> shares its precedence, and the chain groups left to right when both
+    /// operators chain. Otherwise, as `a &lt; b &lt; c`, it is refused.
     /// </summary>
-    public static ReportedRefusal Chained(TokenCursor cursor, Token applied) =>
-        cursor.Refuse(cursor.Current.Span, $"`{applied.Text}` and `{cursor.Current.Text}` share a precedence, and operators do not associate",
-            "Group the chain with parentheses, as in `(a + b) + c`.", ErrorCodes.SamePrecedenceChain);
+    public void HoldChain(TokenCursor cursor, Token applied)
+    {
+        if (Chains(applied) && Chains(cursor.Current))
+        {
+            return;
+        }
+
+        throw cursor.Refuse(cursor.Current.Span, $"`{applied.Text}` and `{cursor.Current.Text}` compare, and a comparison does not chain",
+            "Operators of one precedence chain left to right, as in `a + b - c`; compare each pair, as in `a < b && b < c`.",
+            ErrorCodes.SamePrecedenceChain);
+    }
+
+    private bool Chains(Token op) => declared[(true, op.Text)].Declaration.Chains;
 
     private bool TryFind(bool infix, Token token, out int precedence)
     {

@@ -20,14 +20,14 @@ fn churn(a: f64) -> f64 {
    let g: f64 = f * b;
    let h: f64 = g - c;
    let i: f64 = h + d;
-   (i + e) - f
+   i + e - f
 }
 
 fn main() -> Int {
    let kept: f64 = 1.5;
    let p: Pair = Pair { left: 0.25, right: kept };
    let after: f64 = churn(2.0);
-   if (kept + p.left) + after == 13.5 { 42 } else { 1 }
+   if kept + p.left + after == 13.5 { 42 } else { 1 }
 }
 
 test fn runs() -> Unit {

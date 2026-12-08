@@ -75,7 +75,7 @@ fn main() effect World -> Int {
       mut i with i + 1;
    }
    let index: Int = if match big[u] { | Some(v) => v == 200 | None => false } { 1 } else { 0 };
-   ((lets + arguments) + (fields + arms)) + ((appends + bodies) + index)
+   ((lets + arguments) + (fields + arms)) + (appends + bodies + index)
 }
 
 test fn runs() -> Unit {

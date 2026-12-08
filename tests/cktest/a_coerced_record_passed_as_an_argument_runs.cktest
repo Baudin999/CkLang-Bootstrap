@@ -20,7 +20,7 @@ fn east(p: Place, by: Int) -> Place {
 fn main() -> Int {
    let there: Place = east((Point { x: 0, y: 0 })::<Place>, 1);
    let p: Point = there::<Point>;
-   (p.x + p.y) + 41
+   p.x + p.y + 41
 }
 
 test fn runs() -> Unit {
@@ -30,7 +30,7 @@ test fn runs() -> Unit {
 # warnings
 E0795: 10, 16
 E0795: 16, 4
-E0795: 16, 5
+E0795: 16, 4
 
 # expected:
 // A record literal coerced into Place and passed straight to east is stored as the Point it is, as when it is bound

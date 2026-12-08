@@ -7,8 +7,12 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `a < b > c` is no type argument list: nothing that follows `>` is `::` or `(`.
-fn main() -> Int = a < b > c
+// A comparison yields a Bool, not the kind of value it compares, so `a < b < c` is no chain: compare each pair.
+fn main() -> Int = if 1 < 2 < 3 { 1 } else { 0 }
 
 # refusals
-E0146: 4, 26
+E0146: 4, 29
+
+# expected:
+check `<` and `<` compare, and a comparison does not chain
+check --verbose compare each pair, as in `a < b && b < c`

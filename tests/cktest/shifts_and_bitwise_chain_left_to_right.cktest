@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shifts_and_bitwise_chain_left_to_right";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `1 << 2 << 3` is `(1 << 2) << 3`, 32, and `64 >> 2 >> 3` is 2. `&`, `^` and `|` chain with themselves: `12 & 10 & 8` is 8, `1 ^ 3 ^ 7` is 5, `1 | 2 | 4` is 7.
+fn main() -> Int {
+   let shifted: Int = 1 << 2 << 3;
+   let shifted_back: Int = 64 >> 2 >> 3;
+   let anded: Int = 12 & 10 & 8;
+   let xored: Int = 1 ^ 3 ^ 7;
+   let ored: Int = 1 | 2 | 4;
+   if shifted == 32 && shifted_back == 2 && anded == 8 && xored == 5 && ored == 7 { 54 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 54

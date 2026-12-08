@@ -31,7 +31,7 @@ fn neighbours(grid: Grid, x: Int, y: Int) -> Int {
     if (x >= 0 && x < side) && (y >= 0 && y < side) {
         for row in block {
             for column in block {
-                if (row != centre || column != centre) && alive(grid, (x + column) - centre, (y + row) - centre) {
+                if (row != centre || column != centre) && alive(grid, x + column - centre, y + row - centre) {
                     mut count with count + 1;
                 }
             }

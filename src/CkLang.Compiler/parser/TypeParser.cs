@@ -111,7 +111,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     /// <summary>
     /// One type argument whose operators bind at least as tightly as <paramref name="minimum"/>: a type, an integer
     /// size, or sizes joined by `+`, `-` or `*`, as `64 - n` or `w * h + 1`. It climbs the precedence the operator table
-    /// declares, as an expression does, so two operators of one precedence in a row do not parse and parentheses group.
+    /// declares, as an expression does, so two operators of one precedence in a row group left to right and parentheses group otherwise.
     /// </summary>
     private ArgumentRef ParseSize(int minimum)
     {
@@ -122,7 +122,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
             var right = ParseSize(precedence + 1);
             if (Joins(out var next) && next == precedence)
             {
-                throw OperatorTable.Chained(cursor, applied);
+                operators.HoldChain(cursor, applied);
             }
 
             left = new SizeOperationRef(cursor.File, left, applied, right);

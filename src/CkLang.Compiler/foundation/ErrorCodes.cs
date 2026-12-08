@@ -12,7 +12,7 @@ public static class ErrorCodes
     /// <summary>tests/cktest/integer_literal_runs_into_a_name_refuses.cktest: a decimal number token that runs straight into letters, as `123abc`.</summary>
     public const string NumberRunsIntoName = "E0008";
 
-    /// <summary>tests/cktest/assoc.cktest: two operators of one precedence in a row, which do not associate.</summary>
+    /// <summary>tests/cktest/comparisons_never_chain.cktest: a comparison or equality operator chained with another of its precedence.</summary>
     public const string SamePrecedenceChain = "E0146";
 
     /// <summary>tests/cktest/write_in_the_old_word_order_refuses.cktest: a write spelled `x with mut v`, which is `mut x with v`.</summary>

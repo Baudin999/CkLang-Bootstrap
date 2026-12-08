@@ -61,7 +61,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             var right = ParseBinary(precedence + 1, stop);
             if (Infix(stop, out var next) && next == precedence)
             {
-                throw OperatorTable.Chained(cursor, op);
+                operators.HoldChain(cursor, op);
             }
 
             left = new BinaryExpression(File, left, op, right);

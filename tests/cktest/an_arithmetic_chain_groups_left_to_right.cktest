@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_arithmetic_chain_groups_left_to_right";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `10 - 3 - 2` is `(10 - 3) - 2`, 5, and not `10 - (3 - 2)`, 9. `100 / 10 / 5` is 2 and not 50, and `2 * 3 % 4` is 2 and not 6.
+fn main() -> Int {
+   let a: Int = 10;
+   let b: Int = 3;
+   let c: Int = 2;
+   let d: Int = 100;
+   (a - b - c) * 10000 + d / a / 5 * 1000 + 2 * b % 4 * 10
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 52020

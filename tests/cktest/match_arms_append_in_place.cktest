@@ -48,7 +48,7 @@ fn main() -> Int {
    }
    let first: Int = match even[0] { | Some(v) => v | None => 0 };
    let third: Int = match odd[2] { | Some(v) => v | None => 0 };
-   tally(Rect { w: 3, h: 4 }, tally(Circle { r: 2 }, (first + third) + seen))
+   tally(Rect { w: 3, h: 4 }, tally(Circle { r: 2 }, first + third + seen))
 }
 
 test fn runs() -> Unit {
@@ -60,7 +60,7 @@ E0795: 15, 35
 E0795: 16, 36
 E0795: 16, 41
 E0795: 44, 54
-E0795: 44, 55
+E0795: 44, 54
 
 # expected:
 check clean

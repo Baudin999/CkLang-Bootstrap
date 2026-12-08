@@ -20,7 +20,7 @@ fn main() -> Int {
    let a: Int = apply(n => n * k, 5);
    let b: f64 = twice(v => v + half, one);
    let p: P = apply(q => P { x: q.y, y: q.x + k }, P { x: 1, y: 30 });
-   if b == 2.0 { (a + p.x) + p.y } else { 0 }
+   if b == 2.0 { a + p.x + p.y } else { 0 }
 }
 
 test fn runs() -> Unit {
@@ -29,7 +29,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 16, 18
-E0795: 16, 19
+E0795: 16, 18
 
 # expected:
 // The lambda's q.x + k reads a field of the record it is passed, so the lambda requires it of its callers, apply in

@@ -46,7 +46,7 @@ fn main() -> Int {
    };
    let small: Int = widen(five()) + widen(pick(false));
    let fields: Int = (widen(p.level) + widen(match p.marks[1] { | Some(m) => m | None => 0 })) + (widen(q) + radius(s));
-   ((small + fields) + found) + ((grade(1))::<Int> - 200)
+   (small + fields + found) + ((grade(1))::<Int> - 200)
 }
 
 test fn runs() -> Unit {
@@ -58,7 +58,7 @@ E0795: 41, 22
 E0795: 41, 99
 E0795: 42, 4
 E0795: 42, 5
-E0795: 42, 6
+E0795: 42, 5
 
 # expected:
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from

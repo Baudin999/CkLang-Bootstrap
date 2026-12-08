@@ -9,7 +9,7 @@ mod Main
 
 data Shape { | Circle { r: f64 } | Square { side: f64 } }
 
-fn area(s: Shape) -> f64 = match s { | Circle { r } => (r * r) * 3.0 | Square { side } => side * side }
+fn area(s: Shape) -> f64 = match s { | Circle { r } => r * r * 3.0 | Square { side } => side * side }
 
 fn id<T>(x: T) -> T = x
 

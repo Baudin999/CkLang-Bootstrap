@@ -23,7 +23,7 @@ fn main() -> Int {
    let by_type: Int = Double<Int>::twice(x);
    let by_value: Int = x.twice();
    let by_trait: Int = Double::twice(x);
-   (by_type + by_value) + by_trait
+   by_type + by_value + by_trait
 }
 
 test fn runs() -> Unit {

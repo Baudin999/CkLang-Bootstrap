@@ -20,7 +20,7 @@ fn main() -> Int {
    let a: Int = apply(m => m + base, 3);
    let c: Int = swap(Point { x: 1, y: 2 }, 3);
    let d: Point = grow(Point { x: 1, y: 2 }, 4);
-   (a + c) + d.x
+   a + c + d.x
 }
 
 test fn runs() -> Unit {
@@ -35,7 +35,7 @@ E0795: 7, 112
 E0795: 9, 84
 E0795: 9, 103
 E0795: 16, 4
-E0795: 16, 5
+E0795: 16, 4
 
 # expected:
 // Each self-call is its function's answer, so each is replaced in place, and every argument is computed before any

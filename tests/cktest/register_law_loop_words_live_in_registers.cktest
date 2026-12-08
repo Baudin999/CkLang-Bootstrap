@@ -38,7 +38,7 @@ fn main() -> Int {
       mut n with n + a;
       mut i with i + 1;
    }
-   ((((a + b) + (c + d)) + ((e + f) + (g + h))) + ((k + m) + n)) - 6445
+   ((((a + b) + (c + d)) + ((e + f) + (g + h))) + (k + m + n)) - 6445
 }
 
 test fn runs() -> Unit {

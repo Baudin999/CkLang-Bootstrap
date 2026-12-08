@@ -21,7 +21,7 @@ fn main() -> Int {
    let home: Place = (Point { x: 1, y: 2 })::<Place>;
    let there: Place = east(home, 40);
    let p: Point = there::<Point>;
-   (p.x + p.y) - 1
+   p.x + p.y - 1
 }
 
 test fn runs() -> Unit {
@@ -31,7 +31,7 @@ test fn runs() -> Unit {
 # warnings
 E0795: 10, 16
 E0795: 17, 4
-E0795: 17, 5
+E0795: 17, 4
 
 # expected:
 // east moves home 40 to the east: 41 + 2 - 1 is 42.

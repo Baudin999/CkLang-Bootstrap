@@ -27,7 +27,7 @@ fn main() -> Int {
    let light: Int = weigh(Particle { name: "eve", at: Point { x: 5, y: 6 }, mass: (1)::<i16> });
    let lighter: Int = weigh(Particle { name: "kim", at: Point { x: 0, y: 0 }, mass: (2)::<i16> });
    let shaped: Int = area(shape) + area(Shape::Dot);
-   (light + lighter) + shaped
+   light + lighter + shaped
 }
 
 test fn runs() -> Unit {
@@ -40,7 +40,7 @@ E0795: 10, 21
 E0795: 11, 4
 E0795: 22, 22
 E0795: 23, 4
-E0795: 23, 5
+E0795: 23, 4
 
 # expected:
 // Every line `ckc memory` prints for a program with records, a data type, a list and calls, whole: `ckc memory --html`

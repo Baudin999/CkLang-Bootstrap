@@ -15,14 +15,14 @@
 // Comparisons (`Ord`/`Equals`) bind `<T>` — HOMOGENEOUS, you do not order/equate
 // across types (owner-locked); unary ops bind `<T>`.
 //
-// NO ASSOCIATIVITY (owner decision, 2026-07-11). An operator declares ONLY its
-// precedence — never left/right/none. Chaining two operators at the SAME precedence
-// does not parse; the grouping is written with parentheses: `a + b + c` is a parse
-// error, `(a + b) + c` is not. Associativity is mathematical reasoning about whether
-// `(a·b)·c == a·(b·c)` — it would matter only to a compiler that reassociates for
-// memoization, a separate analysis, never a property the SURFACE language spells. Be
-// explicit. Precedence still orders DIFFERENT operators (`a + b * c` is `a + (b * c)`
-// — `*` binds tighter); only SAME-precedence chains need the parentheses.
+// CHAINS GROUP LEFT TO RIGHT (owner decision, 2026-12-08, which overturns the 2026-07-11 "no associativity"). An
+// operator declares ONLY its precedence — never left/right/none. Precedence orders DIFFERENT operators first
+// (`a + b * c` is `a + (b * c)`); a chain of ONE precedence then groups left to right, as written: `a - b + c` is
+// `(a - b) + c`, `a ++ b ++ c` is `(a ++ b) ++ c`, `a && b && c` is `(a && b) && c`. That is the language's one rule,
+// not a property of an operator, and the compiler never regroups a chain because an operator looks associative: for
+// bounded integers `(a + b) + c` can overflow where `a + (b + c)` does not, so the proofs see the grouping written.
+// The one exception is an operator whose result is no operand of its own kind, a comparison: `a < b < c` and
+// `a == b == c` are refused, write `a < b && b < c`. Sizes read this table, so `n + 2 - 2` groups the same way.
 //
 // THE PRECEDENCE LADDER LIVES HERE. Higher binds tighter. C-ordered. Method
 // names match Prelude.ck 1:1.
@@ -112,8 +112,8 @@ operator infix >> {
 } (a: A, n: B) -> R = trait.shr(a, n)
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Relational — `< <= > >=`, precedence 6. `a < b < c` does not parse (no
-//  associativity — universal); write `(a < b) < c`. The trait is `Ord<T>`
+//  Relational — `< <= > >=`, precedence 6. `a < b < c` is refused (a
+//  comparison yields Bool from two `T`, so it does not chain); write `a < b && b < c`. The trait is `Ord<T>`
 //  (HOMOGENEOUS — you do not order across types).
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -138,8 +138,8 @@ operator infix >= {
 } (a: T, b: T) -> Bool = trait.ge(a, b)
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Equality — `== !=`, precedence 5. `a == b == c` does not parse; write
-//  `(a == b) == c`. The trait is `Equals`, never `Eq`.
+//  Equality — `== !=`, precedence 5. `a == b == c` is refused like a
+//  relational chain; write `a == b && b == c`. The trait is `Equals`, never `Eq`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 operator infix == {
@@ -174,8 +174,8 @@ operator infix | {
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Logical — `&&` (1) and `||` (0). The two loosest slots (C-ordered). No `trait:`
-//  witness: the body is an inline `if`, so they short-circuit. `a && b && c` needs
-//  parentheses like every other same-precedence chain.
+//  witness: the body is an inline `if`, so they short-circuit. `a && b && c` is
+//  `(a && b) && c`, like every other same-precedence chain.
 // ═══════════════════════════════════════════════════════════════════════════
 
 operator infix && {

@@ -45,8 +45,8 @@ fn main() -> Int {
    while<8> z >= (7)::<u8> {
       mut z with z - (1)::<u8>;
    }
-   let signed: Int = (((i + j) + k) + m) + e;
-   let unsigned: u8 = ((u + v) + w) + z;
+   let signed: Int = i + j + k + m + e;
+   let unsigned: u8 = u + v + w + z;
    signed + (unsigned)::<Int>
 }
 

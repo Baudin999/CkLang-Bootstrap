@@ -16,7 +16,7 @@ record Line { n: Int }
 
 impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
 impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
-impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Area<Circle> { fn area(c: Circle) -> Int = 3 * c.r * c.r }
 impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
 
 fn area_or_zero<T>(t: T)

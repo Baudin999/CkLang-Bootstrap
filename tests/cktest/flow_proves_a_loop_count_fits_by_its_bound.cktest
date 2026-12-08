@@ -19,7 +19,7 @@ fn main() -> Int {
    while<3> rounds < 2 {
       mut rounds with rounds + 1;
    }
-   (total - 215) + rounds
+   total - 215 + rounds
 }
 
 test fn runs() -> Unit {

@@ -67,7 +67,7 @@ fn main() effect World -> Int {
    let ys: List<Int, 1> = [m];
    let lists: Int = (neg16(match xs[0] { | Some(v) => v | None => 0 }) + two16(match xs[1] { | Some(v) => v | None => 0 }))
       + neg64(match ys[0] { | Some(v) => v | None => 0 });
-   ((results + again) + writes) + (branches + lists)
+   (results + again + writes) + (branches + lists)
 }
 
 test fn runs() -> Unit {

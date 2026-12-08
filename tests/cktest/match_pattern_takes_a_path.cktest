@@ -16,7 +16,7 @@ data Shape {
 // arguments written or taken from the subject, as `Option::Some(5)` takes them from its value.
 fn area(s: Shape) -> Int =
    match s {
-   | Shape::Circle { r } => (r * r) * 3
+   | Shape::Circle { r } => r * r * 3
    | Shape::Rect { w, h } => w * h
    }
 
@@ -40,7 +40,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 12, 29
-E0795: 12, 30
+E0795: 12, 29
 E0795: 13, 30
 E0795: 24, 25
 E0795: 28, 20

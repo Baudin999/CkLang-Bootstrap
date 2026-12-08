@@ -19,7 +19,7 @@ fn wrapped<k: Size>(xs: List<byte, k>) -> Int {
 }
 
 // The type is the polynomial alone, `List<byte, n>`, and the subtraction stays kept's obligation.
-fn kept<n: Size>(xs: List<byte, (n - 3) + 3>) -> Int = 1
+fn kept<n: Size>(xs: List<byte, n - 3 + 3>) -> Int = 1
 
 // A Ring<70> would hold 64 - 70 bytes: it is refused where the type is made.
 fn ring(r: Ring<70>) -> Int = 0

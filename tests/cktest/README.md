@@ -261,14 +261,14 @@ as `src/CkLang.Compiler/driver/Invariants.cs` says. `ckc invariants <dir>` holds
 # page: /project.ck
 mod Project
 
-const name: String = "assoc";
+const name: String = "comparisons_never_chain";
 const deps: List<String> = [];
 
 # page: /Main.ck
 mod Main
 
-fn main() -> Int = 1 + 2 + 3
+fn main() -> Int = if 1 < 2 < 3 { 1 } else { 0 }
 
 # refusals
-E0146: 3, 26
+E0146: 3, 29
 ```

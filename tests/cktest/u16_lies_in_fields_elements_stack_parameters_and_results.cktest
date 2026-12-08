@@ -11,7 +11,7 @@ mod Main
 record Sample { mark: i8, value: u16, after: u64 }
 
 // Seven u16s fold into one by xor. The seventh passes on the stack, past the six argument registers.
-fn fold(a: u16, b: u16, c: u16, d: u16, e: u16, f: u16, g: u16) -> u16 = ((a ^ b) ^ (c ^ d)) ^ ((e ^ f) ^ g)
+fn fold(a: u16, b: u16, c: u16, d: u16, e: u16, f: u16, g: u16) -> u16 = ((a ^ b) ^ (c ^ d)) ^ (e ^ f ^ g)
 
 // The u16 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
 fn relay(low: u16) -> u16 = fold(1, 2, 4, 8, 16, 32, low)

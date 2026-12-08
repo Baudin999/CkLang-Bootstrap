@@ -22,7 +22,7 @@ fn unwrap(o: Option<Int>) -> Int =
 
 fn area(s: Shape) -> Int =
    match s {
-   | Circle { r } => (r * r) * 3
+   | Circle { r } => r * r * 3
    | Rect { w, h } => w * h
    }
 
@@ -43,7 +43,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 18, 22
-E0795: 18, 23
+E0795: 18, 22
 E0795: 19, 23
 E0795: 28, 23
 E0795: 30, 4

@@ -14,7 +14,7 @@ fn convert(a: i32, b: i32, c: u32, d: i8) -> Converted =
 
 fn main() -> Int {
    let r: Converted = convert(-2147483648, 2147483647, 4294967295, -128);
-   if (r.least + r.most) + r.constant == -8.0 { 42 } else { 1 }
+   if r.least + r.most + r.constant == -8.0 { 42 } else { 1 }
 }
 
 test fn runs() -> Unit {

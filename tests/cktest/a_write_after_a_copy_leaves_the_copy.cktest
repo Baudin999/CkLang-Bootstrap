@@ -18,7 +18,7 @@ fn main() -> Int {
    let first: Int = match xs[0] { | Some(v) => v | None => 0 };
    let kept_by_ys: Int = match ys[0] { | Some(v) => v | None => 0 };
    let kept_by_zs: Int = match zs[0] { | Some(v) => v | None => 0 };
-   (first + kept_by_ys) + kept_by_zs
+   first + kept_by_ys + kept_by_zs
 }
 
 test fn runs() -> Unit {
@@ -27,7 +27,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 14, 4
-E0795: 14, 5
+E0795: 14, 4
 
 # expected:
 check clean

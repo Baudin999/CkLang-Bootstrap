@@ -40,7 +40,7 @@ fn compare(start: u32) -> Int {
    let gt_false: Int = if a > c { 0 } else { 2 };
    let ge_true: Int = if c >= a { 4 } else { 0 };
    let ge_false: Int = if a >= c { 0 } else { 8 };
-   let branches: Int = ((((((lt_true + lt_false) + le_true) + le_false) + gt_true) + gt_false) + ge_true) + ge_false;
+   let branches: Int = lt_true + lt_false + le_true + le_false + gt_true + gt_false + ge_true + ge_false;
    if values == 5 { branches } else { values }
 }
 

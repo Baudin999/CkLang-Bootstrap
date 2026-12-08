@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_chain_groups_left_to_right";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A size reads the one operator table: `n + 2 - 2` is `(n + 2) - 2`, which is n, and `n - 3 + 3` is `(n - 3) + 3`, held where kept is called.
+fn same<n: Size>(xs: List<Int, n>) -> List<Int, n + 2 - 2> = xs
+
+fn kept<n: Size>(xs: List<Int, n - 3 + 3>) -> List<Int, n> = xs
+
+fn main() -> Int {
+   let a: List<Int, 4> = [1, 2, 3, 4];
+   let s: List<Int, 4> = same(a);
+   let k: List<Int, 4> = kept(a);
+   s.len() * 10 + k.len()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 44

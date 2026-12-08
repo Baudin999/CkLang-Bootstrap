@@ -23,9 +23,9 @@ fn widened<n: Size, m: Size>(a: List<Int, n>, b: List<Int, m>) -> List<Int, n + 
    wide
 }
 
-fn same<n: Size>(a: List<Int, n>) -> List<Int, (n + 2) - 2> = a
+fn same<n: Size>(a: List<Int, n>) -> List<Int, n + 2 - 2> = a
 
-fn kept<n: Size>(xs: List<Int, (n - 3) + 3>) -> List<Int, n> = xs
+fn kept<n: Size>(xs: List<Int, n - 3 + 3>) -> List<Int, n> = xs
 
 fn main() -> Int {
    let a: List<Int, 2> = [1, 2];

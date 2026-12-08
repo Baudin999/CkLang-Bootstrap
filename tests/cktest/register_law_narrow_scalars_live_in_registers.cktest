@@ -26,7 +26,7 @@ fn main() -> Int {
    for v in seen {
       mut sum with sum + v;
    }
-   if (low)::<Int> == 0 - 40 { (sum - odds) - 94 } else { 1 }
+   if (low)::<Int> == 0 - 40 { sum - odds - 94 } else { 1 }
 }
 
 test fn runs() -> Unit {
@@ -36,7 +36,7 @@ test fn runs() -> Unit {
 # warnings
 E0795: 20, 20
 E0795: 22, 32
-E0795: 22, 33
+E0795: 22, 32
 
 # expected:
 // A Bool is a byte and an i8 a byte, each named only as a whole scalar of one width, so `odd` and `low` live in

@@ -13,7 +13,7 @@ data Shape { | Circle { r: Int } | Square { side: Int } }
 // builds. The arm tests Some's tag, then Circle's, and binds r where it lies in the subject.
 fn area(o: Option<Shape>) -> Int {
   match o {
-    | Some(Circle { r })     => (3 * r) * r
+    | Some(Circle { r })     => 3 * r * r
     | Some(Square { side })  => side * side
     | None                   => 0
   }
@@ -32,7 +32,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 9, 33
-E0795: 9, 34
+E0795: 9, 33
 E0795: 10, 33
 E0795: 19, 3
 E0795: 19, 4

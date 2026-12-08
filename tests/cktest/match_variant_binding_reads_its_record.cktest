@@ -16,7 +16,7 @@ data Shape {
 // the match needs no catch-all, and a data type has none. A number match ends with `n: Int`.
 fn area(s: Shape) -> Int =
    match s {
-   | Circle { r } => (r * r) * 3
+   | Circle { r } => r * r * 3
    | sq: Square => sq.side * sq.side
    }
 
@@ -40,7 +40,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 12, 22
-E0795: 12, 23
+E0795: 12, 22
 E0795: 13, 20
 E0795: 28, 20
 E0795: 28, 21

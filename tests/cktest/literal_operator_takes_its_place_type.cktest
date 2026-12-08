@@ -12,7 +12,7 @@ mod Main
 // literals stay Int.
 fn three() -> u8 = 1 + 2
 
-fn bump(a: u8) -> u8 = (1 + 2) + a
+fn bump(a: u8) -> u8 = 1 + 2 + a
 
 fn nine() -> i16 = (1 + 2) * 3
 

@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_boolean_chain_groups_left_to_right";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `a && b && c` is `(a && b) && c` and `a || b || c` is `(a || b) || c`.
+fn main() -> Int {
+   let yes: Bool = true;
+   let no: Bool = false;
+   let all: Bool = yes && yes && yes;
+   let some: Bool = no || no || yes;
+   let none: Bool = yes && no && yes;
+   if all && some && !none { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 1

@@ -14,7 +14,7 @@ fn twice(f: Fn(Int) -> Int, n: Int) -> Int = apply(m => f(f(m)), n)
 fn main() -> Int {
    let base: Int = 5;
    let xs: List<Int, 4> = [10, 20, 30];
-   twice(k => (k + base) + match xs[1] { | Some(x) => x | None => 0 }, 1)
+   twice(k => k + base + match xs[1] { | Some(x) => x | None => 0 }, 1)
 }
 
 test fn runs() -> Unit {

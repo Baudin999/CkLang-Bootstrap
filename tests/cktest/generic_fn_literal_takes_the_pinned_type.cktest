@@ -20,7 +20,7 @@ fn main() effect World -> Int {
    let a: u8 = second(small, 200);
    let b: u8 = first(2 + 3, small);
    let c: u8 = second(1, small);
-   (a + b) + c
+   a + b + c
 }
 
 test fn runs() -> Unit {
