@@ -271,7 +271,7 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     }
 
     /// <summary>How a refusal opens on the part <paramref name="field"/> names, or on the value itself when it is null.</summary>
-    private static string Named(string? field) => field is null ? "this is" : $"the field `{field}` is";
+    private static string Named(string? field) => field is null ? "this is" : $"the part `{field}` is";
 
     /// <summary>
     /// A list or a string, the value itself or the part <paramref name="field"/> names, converts into another bound when
@@ -283,7 +283,7 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     {
         if (!ListType.Holds(into.Capacity!, from.Capacity!))
         {
-            var holder = field is null ? $"this {from}" : $"the field `{field}`, a {from},";
+            var holder = field is null ? $"this {from}" : $"the part `{field}`, a {from},";
             var message = from.Known is not null && into.Known is not null
                 ? $"{holder} has {from.Capacity} slots, more than the {into.Capacity} of {into}"
                 : $"{holder} has {from.Capacity} slots, which the {into.Capacity} of {into} holds only in the instances where {into.Capacity} is at least {from.Capacity}";
@@ -321,10 +321,18 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     /// <paramref name="expected"/> is wanted when either is a distinct type the coercion here reaches, which converts
     /// from its representation and into it alone; else null.
     /// </summary>
-    internal string? Represented(HirExpression expression, CkType actual, CkType expected) =>
-        actual is DistinctType from && Coerces(from, expression)
-            ? $"`{from}` is a newtype over `{from.Representation}`, and converts into it alone, as in `{Converted(expression)}::<{from.Representation}>`."
-            : expected is DistinctType into && Coerces(into, expression)
-                ? $"`{into}` is a newtype over `{into.Representation}`, and converts from it alone, as in `{Converted(expression)}::<{into}>`."
-                : null;
+    internal string? Represented(HirExpression expression, CkType actual, CkType expected)
+    {
+        if (actual is DistinctType from && Coerces(from, expression))
+        {
+            return $"`{from}` is a newtype over `{from.Representation}`, and converts into it alone, as in `{Converted(expression)}::<{from.Representation}>`.";
+        }
+
+        if (expected is DistinctType into && Coerces(into, expression))
+        {
+            return $"`{into}` is a newtype over `{into.Representation}`, and converts from it alone, as in `{Converted(expression)}::<{into}>`.";
+        }
+
+        return null;
+    }
 }

@@ -20,6 +20,6 @@ E0702: 5, 50
 # expected:
 // A list's elements convert by the rule its value would: an i64 does not convert into an i32, which holds less, and a
 // Bool converts into no Int. The refusal names the element as the part `[i]` of the list.
-check the field `[i]` is i64, which `::<i32>` does not convert: i32 holds -2147483648 to 2147483647, and i64 holds -9223372036854775808 to 9223372036854775807
-check the field `[i]` is Bool, which does not convert into Int
+check the part `[i]` is i64, which `::<i32>` does not convert: i32 holds -2147483648 to 2147483647, and i64 holds -9223372036854775808 to 9223372036854775807
+check the part `[i]` is Bool, which does not convert into Int
 check --verbose A part converts as a value does: into a number type or a union that holds all of it, or into another instance of its type.
