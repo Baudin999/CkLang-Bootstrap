@@ -13,7 +13,12 @@ session: 6c088734-6d0b-4477-bf93-f49e7feb37a3
 let mut xs: List<Int, 6> = [1, 2, 3];
 xs.len()       // 6
 xs.pos()       // 3: the first empty slot, where the next append writes
-xs.append([4, 5])  // fills from pos() and sets those bits
+mut xs {
+   match xs.append([4, 5]) {   // fills from pos() and sets those bits
+   | Unit => {}
+   | full: CollectionFull => {} // nothing written: the items did not all fit
+   }
+}
 xs.clear()     // clears every bit
 xs.clear(2)    // clears one bit
 xs[5]          // Option<Int>: None when the bit is 0, Some when it is 1
@@ -35,9 +40,13 @@ people.len()   // 3: three Person slots, all allocated
 people.pos()   // 2: slot 2 is the first empty one
 people.clear(0)
 people.pos()   // 0: the hole at slot 0 is now the first empty one
-people.append([Person { first_name: "Grace", last_name: "Hopper", age: 85,
-                    address: Address { street: "Arlington", house_number: 1 } }])
-                // fills slot 0, the first hole; pos() is 2 again
+mut people {
+   match people.append([Person { first_name: "Grace", last_name: "Hopper", age: 85,
+                             address: Address { street: "Arlington", house_number: 1 } }]) {
+   | Unit => {}                 // fills slot 0, the first hole; pos() is 2 again
+   | full: CollectionFull => {}
+   }
+}
 
 match people[1] {
    | Some(p) => p.address.street     // "Adlington Road"
@@ -58,9 +67,9 @@ changes neither list.
 
 A `String<N>` is a `List<byte, N>`, not a type of its own, so a type match cannot tell them apart.
 
-Clearing and appending are mutations and are spelled as one: `mut xs with xs.clear(2);`, `mut xs with xs.append([4]);`, or inside a region of the list, `mut xs { xs.clear(2); xs[3] = 26; }`. The examples above write the bare call for short. `clear(i)` keeps its spelling, though the stdlib cannot yet declare one name with two parameter lists.
+Clearing and appending are mutations. A clear is written `mut xs with xs.clear(2);`, or inside a region of the list, `mut xs { xs.clear(2); xs[3] = 26; }`; the examples above write the bare `clear` for short. An append is a call in a region that writes its receiver, and its answer, `Unit or CollectionFull`, is matched, as `append-must-fit` says. `clear()` and `clear(i)` are one name with two parameter lists.
 
-An append works out its elements first and changes the list after, left to right: `mut xs with xs.append([10, xs.pos()])` on `[1, 2, 3]` gives `1, 2, 3, 10, 3`. A loop may not append to or clear the list it walks.
+An append works out its elements first and changes the list after, left to right: `xs.append([10, xs.pos()])` in a region of `[1, 2, 3]` writes `1, 2, 3, 10, 3`. A loop may not append to or clear the list it walks.
 
 ## Why
 The user settled it through the questions: a list's length is its slots, because it is allocated in full; where we are is a position of its own; and emptiness needs a real mark, not a value that might be a written 0. In the user's words: "could we put a bit in front of the slot? 0 empty, 1 not empty ... This will help us find the first empty hole." And: "xs[5] returns an Option<Int>; at runtime it checks the bit, 0 return None, 1 return Some<Int>." And: "this is also how strings work". On loops: "`for` skips the holes, if you want to find all the holes, you use: `for i in xs.len() { xs[i] .... }` that way you iterate over all positions".
