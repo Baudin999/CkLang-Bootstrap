@@ -22,6 +22,9 @@ public interface IStoredTranslation
     /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> written at <paramref name="to"/>.</summary>
     void Moved(CkType type, MirPlace from, MirPlace to);
 
+    /// <summary>The value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value of <paramref name="into"/>, another instance of its type.</summary>
+    void Widened(CkType from, CkType into, MirPlace source, MirPlace target);
+
     /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
     MirPlace Place(HirExpression place);
 

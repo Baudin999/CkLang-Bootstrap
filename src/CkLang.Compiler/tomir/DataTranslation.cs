@@ -200,11 +200,41 @@ public sealed class DataTranslation(IStoredTranslation stored)
     public void Retag(MirPlace from, UnionType source, UnionType union, MirPlace to)
     {
         var moved = source.Cases.Where(union.Sides.Contains).ToList();
-        var tag = Frame.Temporary(State.Int, new MirLoad(Tag(from)));
-        Frame.Builder.Chain(moved.SkipLast(1),
-            (side, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tag, source.Tag(side), negated: false), holds, fails)),
-            side => stored.Moved(side, Side(from, source, side), Sided(to, union, side)),
-            () => stored.Moved(moved[^1], Side(from, source, moved[^1]), Sided(to, union, moved[^1])));
+        ByTag(from, moved, source.Tag, side => stored.Moved(side, Side(from, source, side), Sided(to, union, side)));
+    }
+
+    /// <summary>
+    /// The data value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a
+    /// value of <paramref name="into"/>, another instance of its data type: the variant its tag names, tested in the order
+    /// of the tags, the last untested, keeps its tag there and its payload is widened into that variant's.
+    /// </summary>
+    public void Widened(DataType from, DataType into, MirPlace source, MirPlace target)
+    {
+        var variants = State.DataOf(from).Variants.Zip(State.DataOf(into).Variants).ToList();
+        ByTag(source, variants, pair => Number(pair.First.Type), pair => Rewritten(pair.First, pair.Second, source, target));
+    }
+
+    /// <summary>The variant <paramref name="variant"/> at <paramref name="source"/> written at <paramref name="target"/> as <paramref name="wider"/>: its tag, then its payload widened.</summary>
+    private void Rewritten(CheckedRecord variant, CheckedRecord wider, MirPlace source, MirPlace target)
+    {
+        var payload = Tagged(target, wider);
+        if (variant.Fields.Count > 0)
+        {
+            stored.Widened(variant.Type, wider.Type, Variant(source, variant.Type), payload);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="each"/> run for the one of <paramref name="cases"/> whose tag, by <paramref name="number"/>, the
+    /// value at <paramref name="at"/> holds: its tag read once and tested in the order of the cases, the last untested.
+    /// </summary>
+    private void ByTag<T>(MirPlace at, IReadOnlyList<T> cases, Func<T, int> number, Action<T> each)
+    {
+        var tag = Frame.Temporary(State.Int, new MirLoad(Tag(at)));
+        Frame.Builder.Chain(cases.SkipLast(1),
+            (held, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tag, number(held), negated: false), holds, fails)),
+            each,
+            () => each(cases[^1]));
     }
 
     /// <summary>The tag of the data value at <paramref name="at"/>, read as an Int.</summary>

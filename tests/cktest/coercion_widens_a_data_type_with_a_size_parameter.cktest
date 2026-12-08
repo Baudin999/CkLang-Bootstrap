@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_widens_a_data_type_with_a_size_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Reply<n: Size> {
+   | Full<n> { code: Int, body: List<Int, n> }
+   | Empty
+}
+
+fn main() -> Int {
+   let full: Reply<2> = Full { code: 4, body: [6] };
+   let empty: Reply<2> = Empty;
+   let wide: Reply<4> = full::<Reply<4>>;
+   let none: Reply<4> = empty::<Reply<4>>;
+   let first: Int = match wide {
+   | Reply::Full { code, body } => code + match body[0] { | Some(v) => v | None => 0 }
+   | Reply::Empty => 0
+   };
+   let second: Int = match none {
+   | Reply::Full { code, body } => 100
+   | Reply::Empty => 1
+   };
+   first + second
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 14, 36
+E0795: 21, 4
+
+# expected:
+// A data type converts variant by variant and field by field, each field by the list rule: Full's `body`, a List<Int,
+// 2>, takes the larger bound of Reply<4>, and Empty holds nothing. A converted value keeps its variant: wide is Full,
+// code 4, slot 0 of its body 6, and none is Empty. 4 + 6 + 1.
+check clean
+returns: 11
+// The frame at main's return, read from the running binary. A Reply<n> holds its tag in a byte @0, Full 0 and Empty 1,
+// then from @8, the Int's alignment, the fields of its variant: Full's code @8 and its body @16, a List<Int, n> of its
+// bits in a byte and its n slots from 8 bytes past them. Full of Reply<2> takes 8 + 24 bytes and of Reply<4> 8 + 40,
+// so a Reply<2> takes 40 bytes and a Reply<4> 56. The widened Full keeps its tag, its code, the bit of slot 0 and its
+// value, and slots 2 and 3 of its body, past the bound of Reply<2>, are empty and hold 0. The widened Empty is its tag
+// alone.
+frame fn main at return: full Reply<2> @0 (40) = u8 @0 0, i64 @8 4, bits @16 10, i64 @24 6
+frame fn main at return: empty Reply<2> @40 (40) = u8 @0 1
+frame fn main at return: wide Reply<4> @80 (56) = u8 @0 0, i64 @8 4, bits @16 1000, i64 @24 6, i64 @40 0, i64 @48 0
+frame fn main at return: none Reply<4> @136 (56) = u8 @0 1

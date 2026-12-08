@@ -83,6 +83,20 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         return () => stored.Put(field.Type, field.At, operand);
     }
 
+    /// <summary>
+    /// The record of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
+    /// of <paramref name="into"/>, another instance of its record: each field widened into the same field there.
+    /// </summary>
+    public void Widened(RecordType from, RecordType into, MirPlace source, MirPlace target)
+    {
+        foreach (var field in State.RecordOf(from).Fields)
+        {
+            var (at, type) = Field(source, from, field.Name);
+            var (to, wider) = Field(target, into, field.Name);
+            stored.Widened(type, wider, at, to);
+        }
+    }
+
     /// <summary>`r.a`: the load of the scalar field a of a record.</summary>
     public MirLoad Read(HirField read)
     {

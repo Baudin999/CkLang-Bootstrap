@@ -505,7 +505,11 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         return Parts(pattern, Builder(value));
     }
 
-    /// <summary>Whether the variant <paramref name="named"/> that <paramref name="pattern"/> names is the one <paramref name="subject"/> builds, and each pattern it holds matches its part.</summary>
+    /// <summary>
+    /// Whether the variant <paramref name="named"/> that <paramref name="pattern"/> names is the one <paramref name="subject"/>
+    /// builds, and each pattern it holds matches its part. A coercion into another instance of its data type keeps its
+    /// variant, so the variant is known by its name.
+    /// </summary>
     private bool? HoldsVariant(HirPattern pattern, HirExpression? subject, CheckedRecord named)
     {
         var builder = Building(subject);
@@ -515,7 +519,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return null;
         }
 
-        if (variant != named)
+        if (variant.Name != named.Name)
         {
             return false;
         }
@@ -630,7 +634,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     /// <summary>
     /// The literal that builds the value of <paramref name="subject"/>: a variant or a record built there, by the `let`
-    /// without `mut` it reads, or by the value it coerces, which a data value coerces into its own type; else null.
+    /// without `mut` it reads, or by the value it coerces, which a data value coerces into its own type or another
+    /// instance of it; else null.
     /// </summary>
     private HirExpression? Builder(HirExpression subject)
     {

@@ -36,8 +36,8 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a place stored in
-    /// bytes copied, a list or a string coerced into a larger bound copied from where the value it converts lies, a list,
-    /// a record or a data value by its translation, and a scalar converted to its type.
+    /// bytes copied, a value coerced into another instance of its type widened from where the value it converts lies, a
+    /// list, a record or a data value by its translation, and a scalar converted to its type.
     /// </summary>
     public void Fill(HirExpression value, CkType type, MirPlace at)
     {
@@ -51,7 +51,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else if (!type.Scalar && value is HirCoercion coercion)
         {
-            Copy(Place(coercion.Value), at);
+            Widened(State.TypeOf(coercion.Value), type, Place(coercion.Value), at);
         }
         else if (type is ListType list)
         {
@@ -245,6 +245,36 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     public MirLoad Loaded(CkType type, MirPlace at) => new(Scalar(type, at));
+
+    /// <summary>
+    /// The value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
+    /// of <paramref name="into"/>, another instance of its type that the checker let `::&lt;T&gt;` convert it into: a
+    /// record field by field, a data value by the variant its tag names, a newtype as its representation, and every other
+    /// part moved, a list into a larger bound rebound where its copy is lowered.
+    /// </summary>
+    public void Widened(CkType from, CkType into, MirPlace source, MirPlace target)
+    {
+        if (from == into)
+        {
+            Moved(from, source, target);
+        }
+        else if (from is DistinctType newtype && into is DistinctType wider)
+        {
+            Widened(newtype.Representation, wider.Representation, source, target);
+        }
+        else if (from is RecordType record && into is RecordType widerRecord)
+        {
+            Records.Widened(record, widerRecord, source, target);
+        }
+        else if (from is DataType data && into is DataType widerData)
+        {
+            Data.Widened(data, widerData, source, target);
+        }
+        else
+        {
+            Copy(source, target);
+        }
+    }
 
     /// <summary>
     /// The value of <paramref name="type"/> at <paramref name="from"/> written at <paramref name="to"/>: a scalar loaded

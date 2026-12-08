@@ -412,13 +412,16 @@ public sealed class TypeResolver
 
     /// <summary>
     /// Checks <paramref name="declared"/>, a record or a data type, where it is declared, whether or not a type names
-    /// it: its head declares type parameters alone. One that declares none is its one type, made here; a generic one is
-    /// made once per instance, the first time it is named.
+    /// it: each value parameter its head declares, as `n: Size`, is of a type that holds numbers. One that declares no
+    /// parameter is its one type, made here; a generic one is made once per instance, the first time it is named.
     /// </summary>
     public void Declare(HirValueType declared)
     {
-        var generics = declared.Head.Generics?.Parameters ?? [];
-        RequireTypeParameters(declared.Head.Name.Text, generics, DataType.Applied(declared.Head.Name.Text, generics.Select(parameter => parameter.Name.Text)));
+        foreach (var parameter in declared.Head.Generics?.Parameters ?? [])
+        {
+            ValueOf(declared.Head.Name.Text, parameter);
+        }
+
         if (declared.Head.Generics is null)
         {
             Instance(declared, []);
@@ -824,20 +827,6 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// Each of <paramref name="generics"/>, which <paramref name="owner"/>, a record or a data type, declares, is a type
-    /// parameter: a value parameter, as `n: Int`, is not delivered there yet, and <paramref name="example"/> shows the
-    /// form that is.
-    /// </summary>
-    private void RequireTypeParameters(string owner, IReadOnlyList<HirTypeParameter> generics, string example)
-    {
-        if (generics.FirstOrDefault(parameter => parameter.Type is not null) is { } value)
-        {
-            throw Refuse.At(_sink, value.Span, $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
-                $"Declare type parameters alone, as in `{example}`.", ErrorCodes.ValueParameter);
-        }
-    }
-
-    /// <summary>
     /// The type of the number <paramref name="parameter"/>, which a function, an impl or a newtype named
     /// <paramref name="owner"/> declares, stands for when it is marked a value parameter by its type, as `p: Size`, an integer type; null for a
     /// bare one, a type parameter.
@@ -870,18 +859,27 @@ public sealed class TypeResolver
     private sealed record Instantiation(HirSpan At, string Name);
 
     /// <summary>
-    /// The type arguments of a generic record or data type: one stored type per type parameter. One that declares a value
-    /// parameter <see cref="Declare"/> refused where it is declared.
+    /// The type arguments of a generic record or data type: a stored type per type parameter, and per value parameter the
+    /// number it takes, as `n` of `record Buffer&lt;n: Size&gt;`.
     /// </summary>
     private List<CkType> Arguments(HirSpan type, HirValueType generic, IReadOnlyList<HirTypeArgument> arguments)
     {
+        var owner = generic.Head.Name.Text;
         var parameters = generic.Head.Generics!.Parameters;
-        if (parameters.Any(parameter => parameter.Type is not null))
+        var applied = Applied(owner, parameters, arguments, type);
+        var resolved = new List<CkType>();
+        foreach (var (parameter, argument) in parameters.Zip(applied))
         {
-            throw new ReportedRefusal();
+            var each = Argument(owner, parameter, argument);
+            if (parameter.Type is null)
+            {
+                each = Stored(each, argument.Span);
+            }
+
+            resolved.Add(each);
         }
 
-        return [.. Applied(generic.Head.Name.Text, parameters, arguments, type).Select(argument => ResolveStored((HirType)argument))];
+        return resolved;
     }
 
     /// <summary>
@@ -1112,7 +1110,8 @@ public sealed class TypeResolver
     /// The distinct type <paramref name="distinct"/> declares, checked where it is declared: each parameter it declares
     /// is a value parameter, as `places: Size`, whose type holds numbers, and its representation is a type a place may
     /// store. A type parameter, as `T` of `newtype Box&lt;T&gt; = T`, is not delivered: the representation would hold it.
-    /// One that declares value parameters is a type at the numbers it takes, each of which makes another type.
+    /// One that declares value parameters is a type at the numbers it takes, each of which makes another type, and its
+    /// representation is checked with each parameter standing for any number of its type.
     /// </summary>
     private CkType Declared(HirDistinct distinct)
     {
@@ -1124,12 +1123,13 @@ public sealed class TypeResolver
                 $"Declare a value parameter with its type, as in `newtype {distinct.Name.Text}<{typed.Name.Text}: Size> = …`.", ErrorCodes.TypeParameterOfDistinct);
         }
 
+        var parameters = new List<CkType>();
         foreach (var parameter in generics)
         {
-            ValueOf(distinct.Name.Text, parameter);
+            parameters.Add(new TypeParameter(distinct, parameters.Count, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = ValueOf(distinct.Name.Text, parameter) });
         }
 
-        return Distinct(distinct, []);
+        return Distinct(distinct, parameters);
     }
 
     /// <summary>
@@ -1191,8 +1191,9 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The distinct type <paramref name="distinct"/> declares at <paramref name="arguments"/>, one number per value
-    /// parameter, over its representation, a type a place may store. A representation that is the distinct type itself,
-    /// directly or through another, is refused: it has no values.
+    /// parameter, over its representation, a type a place may store, in which each value parameter stands for its
+    /// number, as `n` of `newtype Name&lt;n: Size&gt; = String&lt;n&gt;`. A representation that is the distinct type
+    /// itself, directly or through another, is refused: it has no values.
     /// </summary>
     public DistinctType Distinct(HirDistinct distinct, IReadOnlyList<CkType> arguments)
     {
@@ -1204,7 +1205,9 @@ public sealed class TypeResolver
 
         try
         {
-            return new DistinctType(distinct.Name.Text, ResolveStored(distinct.Representation), arguments) { Declaration = distinct };
+            var parameters = distinct.Head.Generics?.Parameters ?? [];
+            var numbers = Binding(parameters.Zip(arguments).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second));
+            return new DistinctType(distinct.Name.Text, numbers.ResolveStored(distinct.Representation), arguments) { Declaration = distinct };
         }
         finally
         {

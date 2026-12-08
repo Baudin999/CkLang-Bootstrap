@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_widens_a_record_with_a_size_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Packet<n: Size> { id: Int, body: List<Int, n> }
+
+fn grown(p: Packet<2>) -> Packet<4> = p::<Packet<4>>
+
+fn main() -> Int {
+   let small: Packet<2> = Packet { id: 7, body: [3, 5] };
+   let large: Packet<4> = small::<Packet<4>>;
+   let returned: Packet<4> = grown(small);
+   (large.id + match large.body[1] { | Some(v) => v | None => 0 }) + match returned.body[2] { | Some(v) => v | None => 100 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 11, 4
+E0795: 11, 5
+
+# expected:
+// A record converts field by field, and each field follows the list rule: `id` stays an Int, and `body`, a List<Int,
+// 2>, takes the larger bound of Packet<4>, so every Packet<2> is a Packet<4>. `::<T>` converts one in a let and as a
+// returned value. large.id is 7, slot 1 of its body holds 5, and slot 2 of the returned body is empty: 7 + 5 + 100.
+check clean
+returns: 112
+// The frame at main's return, read from the running binary. A Packet<n> lays out its fields in source order: id, an
+// Int @0, then body @8, a List<Int, n> that holds its n occupancy bits in a byte @0 and its n slots from @8, 8 bytes
+// apart. A Packet<2> takes 8 + 24 = 32 bytes and a Packet<4> 8 + 40 = 48. The widened record keeps id, its body keeps
+// the bits of slots 0 and 1, set, and their values, and slots 2 and 3 are empty and hold 0.
+frame fn main at return: small Packet<2> @0 (32) = i64 @0 7, bits @8 11, i64 @16 3, i64 @24 5
+frame fn main at return: large Packet<4> @32 (48) = i64 @0 7, bits @8 1100, i64 @16 3, i64 @24 5, i64 @32 0, i64 @40 0
+frame fn main at return: returned Packet<4> @80 (48) = i64 @0 7, bits @8 1100, i64 @16 3, i64 @24 5, i64 @32 0, i64 @40 0

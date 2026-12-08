@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_of_an_instance_into_a_smaller_bound_names_its_field";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Packet<n: Size> { id: Int, body: List<Int, n> }
+
+data Reply<n: Size> {
+   | Full<n> { code: Int, body: List<Int, n> }
+   | Empty
+}
+
+newtype Name<n: Size> = String<n>
+
+newtype Scaled<by: Size> = Int
+
+fn packet(p: Packet<4>) -> Packet<2> = p::<Packet<2>>
+
+fn reply(r: Reply<4>) -> Reply<2> = r::<Reply<2>>
+
+fn name(n: Name<8>) -> Name<3> = n::<Name<3>>
+
+fn scaled(s: Scaled<2>) -> Scaled<3> = s::<Scaled<3>>
+
+fn main() -> Int = 0
+
+# refusals
+E0715: 14, 40
+E0715: 16, 37
+E0715: 18, 34
+E0702: 20, 40
+
+# expected:
+// A record, a data type and a newtype convert by the list rule part by part, so an instance whose list takes a smaller
+// bound does not convert, and the refusal names the field that would drop slots: `body` of the record, `body` of the
+// variant Full, and the newtype's own string.
+check the field `body`, a List<Int, 4>, has 4 slots, more than the 2 of List<Int, 2>
+check the field `Full.body`, a List<Int, 4>, has 4 slots, more than the 2 of List<Int, 2>
+check this String<8> has 8 slots, more than the 3 of String<3>
+check --verbose `::<T>` loses nothing; keep what fits of `body` with the named conversion `slice` before the coercion.
+// A Scaled<2> and a Scaled<3> are both an Int: the number they differ in lies in no part, so it says what the value
+// means, and `::<T>` does not change it.
+check this is Scaled<2>, which does not convert into Scaled<3>: no part of it holds the number they differ in

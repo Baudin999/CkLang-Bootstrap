@@ -6,7 +6,8 @@ namespace CkLang.Compiler.Hir.Types;
 /// `T` in `fn id&lt;T&gt;(t: T) -&gt; T`: a type parameter of a generic function, or of an impl, `impl&lt;T&gt;`, whose every
 /// method takes it first, ahead of its own, known by its <see cref="Owner"/>, the <see cref="HirFn"/> or
 /// <see cref="HirImpl"/> that declares it, and <see cref="Index"/>, its place among the type parameters of each function
-/// that takes it, of the <see cref="Arity"/> its owner's list holds. The body is checked once, with T standing for every type a call
+/// that takes it, of the <see cref="Arity"/> its owner's list holds. A newtype's value parameter, as `n` of
+/// `newtype Name&lt;n: Size&gt; = String&lt;n&gt;`, is one where its representation is checked at its declaration. The body is checked once, with T standing for every type a call
 /// may give it. T gets nothing for free: an unguarded T is held, passed and returned and nothing else, except inside a
 /// test that proves a trait of it, `if t is Area` or an arm's `where T is Area`, which each specialisation decides. Its
 /// <see cref="Guard"/> gives T what it names, in one of the forms <see cref="TypeGuard"/> lists. Each call pins T to the
@@ -19,6 +20,7 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
     {
         HirFn fn => fn.Name.Text,
         HirImpl impl => impl.Written,
+        HirDistinct distinct => distinct.Name.Text,
         { } other => throw new InvalidOperationException($"a type parameter is owned by `{other}`, which is no function and no impl"),
     };
 
