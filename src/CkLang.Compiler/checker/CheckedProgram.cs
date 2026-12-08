@@ -8,10 +8,10 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// What the checker hands on beside the slots it writes into the HIR: every record and data type, the roster of impls,
-/// the call graph, what the compiler knows before the program runs, and the stdlib's `Int` and `Bool`, with the phase
+/// the call graph, what the compiler knows before the program runs, and the stdlib's language items, with the phase
 /// whose slots every later phase reads.
 /// </summary>
-public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, IntegerType @int, CkType @bool, CkType @char, ErrorSink sink)
+public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, LanguageItems items, ErrorSink sink)
 {
     public HirProgram Hir { get; } = hir;
 
@@ -26,12 +26,8 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     public KnownValues Known { get; } = new(phase, roster, sink);
 
-    public IntegerType Int { get; } = @int;
-
-    public CkType Bool { get; } = @bool;
-
-    /// <summary>The stdlib's `Char`, the type a char literal takes.</summary>
-    public CkType Char { get; } = @char;
+    /// <summary>The stdlib's `Int`, `Bool`, `Char` and `Unit`.</summary>
+    public LanguageItems Items { get; } = items;
 
     /// <summary>What the checker wrote into <paramref name="slot"/>.</summary>
     public T Read<T>(Slot<T> slot) => slot.Read(Phase);

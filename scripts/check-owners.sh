@@ -86,6 +86,14 @@ own '\b(IntegerLiterals|FractionLiterals|StringLiterals|CharLiterals|Escapes)\b'
 own '\b(long|Int64|ulong|UInt64)\s*\.\s*(MinValue|MaxValue)\b' 'hir/types/IntegerType.cs' \
     "an integer type's range, which the stdlib declares and IntegerType answers"
 
+# The names of the types the language needs were spelled at each place that found one. LanguageNames spells them, and
+# LanguageItems alone asks the stdlib for the types they name. A name inside a longer string, as the prose of a
+# diagnostic, is wording and not a lookup: the signal matches a string that is only the name.
+own '"(Int|Bool|Char|Unit)"' 'hir/types/LanguageNames.cs' \
+    "spelling the name of a type the language needs, which LanguageNames alone does"
+own '\bRequired\s*\(\s*LanguageNames\.' 'checker/LanguageItems.cs' \
+    "finding the stdlib's Int, Bool, Char or Unit, which LanguageItems alone does"
+
 # A Floor leaf's name, fold and IR hang off its one entry in checker/FloorLeaves.cs.
 own '\bnew\s+FloorLeaf\b|\bFloorLeaf\??\s+\w+\s*(\([^)]*\))?\s*(=|=>)\s*new\s*\(' 'checker/FloorLeaves.cs' \
     "declaring a Floor leaf the compiler folds or lowers"

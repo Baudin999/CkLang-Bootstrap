@@ -475,7 +475,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var help = $"Write the most {most}, a number from 1 up, or a constant of an integer type that holds it, as `steps` of `const steps: Int = 16;`.";
         if (bound is HirInteger)
         {
-            Expect(bound, _program.Int);
+            Expect(bound, _program.Items.Int);
         }
         else
         {
@@ -488,7 +488,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 help, ErrorCodes.SizeNotConstant);
         }
 
-        if (value <= 0 || !_program.Int.Holds(value))
+        if (value <= 0 || !_program.Items.Int.Holds(value))
         {
             throw Refuse.At(_sink, bound, $"the {kind} bound `{Spans.Text(bound)}`, {value}, is not a positive Int",
                 help, ErrorCodes.BoundNotPositive);
@@ -608,7 +608,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             : type;
 
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
-    public CkType VisitInteger(HirInteger literal) => Number(literal, _program.Int);
+    public CkType VisitInteger(HirInteger literal) => Number(literal, _program.Items.Int);
 
     /// <summary>
     /// An integer literal of <paramref name="type"/>, which must hold its value; the compiler knows that value from
@@ -675,7 +675,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             "Write it where a String<N> is expected, as in `let s: String<8> = \"hi\";`.");
 
     /// <summary>A char literal is a Char, whatever the place expects.</summary>
-    public CkType VisitChar(HirChar literal) => Typed(literal, _program.Char);
+    public CkType VisitChar(HirChar literal) => Typed(literal, _program.Items.Char);
 
     public CkType VisitList(HirList list) =>
         throw Refuse.At(_sink, list.Span, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
@@ -699,7 +699,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "Pass it to such a parameter, as in `count(n => n > 2, xs)`."));
 
     /// <summary>`true` and `false` are each a Bool.</summary>
-    public CkType VisitBool(HirBool literal) => Typed(literal, _program.Bool);
+    public CkType VisitBool(HirBool literal) => Typed(literal, _program.Items.Bool);
 
     /// <summary>
     /// An operator application has its operands typed first, then resolves through its trait to a Floor leaf, or to a
@@ -789,7 +789,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         new MatchPatterns(null, subject, _state, Written, RuledOut(Narrows(test.Subject, subject)), _allTraits, Literal).Test(test.Pattern);
-        return Typed(test, _program.Bool);
+        return Typed(test, _program.Items.Bool);
     }
 
     /// <summary>Whether <paramref name="symbol"/>, what the resolver settled a name to, is a type.</summary>
@@ -995,7 +995,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (leaf != ListMethod.Clear)
         {
             Write(call.OfList, new ListCall(leaf, list));
-            return Typed(call, _program.Int);
+            return Typed(call, _program.Items.Int);
         }
 
         var slot = arguments.ElementAtOrDefault(1);
@@ -1012,7 +1012,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var receives = _state.Read(list.Type) ?? throw new InvalidOperationException("compiler bug: the receiver that found a leaf of every list is not typed");
         if (slot is not null)
         {
-            Expect(slot, _program.Int);
+            Expect(slot, _program.Items.Int);
             if (receives is ListType typed)
             {
                 _state.Known.Inside(slot, typed, _scopes.Narrowing.Under, _scopes.Caller);
@@ -1082,12 +1082,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return Typed(conditional, Conditional(conditional, value => value.Accept(this)));
         }
 
-        _operators.RequireWritten(conditional, _program.Bool);
-        Expect(conditional.Condition, _program.Bool);
+        _operators.RequireWritten(conditional, _program.Items.Bool);
+        Expect(conditional.Condition, _program.Items.Bool);
         return Typed(conditional, Branches(conditional, tail =>
         {
-            Expect(tail, _program.Bool);
-            return _program.Bool;
+            Expect(tail, _program.Items.Bool);
+            return _program.Items.Bool;
         }));
     }
 
@@ -1165,7 +1165,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var list = target as ListType
             ?? throw TypeParameters.Lacks(index.Target, target, "no `[index]`", _sink) ?? Refuse.At(_sink, index.Target,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
-        Expect(index.Index, _program.Int);
+        Expect(index.Index, _program.Items.Int);
         _state.Known.Inside(index.Index, list, _scopes.Narrowing.Under, _scopes.Caller);
         if (_places.Contains(index))
         {
@@ -2044,8 +2044,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <paramref name="expected"/> when a block that ends without a value answers it: Unit, or a union with a Unit side,
     /// as `Unit or DiskFull`; else null.
     /// </summary>
-    private static CkType? Unit(CkType expected) =>
-        expected is UnitType || (expected is UnionType union && union.Sides.Contains(UnitType.Instance)) ? expected : null;
+    private CkType? Unit(CkType expected) =>
+        expected == _program.Items.Unit || (expected is UnionType union && union.Sides.Contains(_program.Items.Unit)) ? expected : null;
 
     /// <summary>
     /// The type a branch of an `if` or an arm of a `match` whose value is used answers: its statements first, then its
@@ -2321,7 +2321,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private void RequireTruth(HirExpression condition)
     {
         var type = Refuse.Usable(condition.Accept(this));
-        if (type != _program.Bool)
+        if (type != _program.Items.Bool)
         {
             throw Refuse.At(_sink, condition, $"this condition is {type}, but a condition is a Bool", "Write a comparison, as in `n > 0`.",
                 ErrorCodes.ConditionNotBool);

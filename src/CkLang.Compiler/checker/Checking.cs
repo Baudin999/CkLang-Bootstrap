@@ -23,8 +23,6 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class Checking
 {
-    private const string IntName = IntegerType.IntName;
-
     private readonly HirProgram _hir;
     private readonly HirPhase _phase;
     private readonly HirFile _types;
@@ -91,10 +89,8 @@ public sealed class Checking
         var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
         {
-            var integer = resolver.Required(IntName) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,
-                $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.", ErrorCodes.UnknownType);
-            _program = new CheckedProgram(_hir, _phase, set, roster, integer, resolver.Required(BoolType.BoolName),
-                resolver.Required(CharType.CharName), _sink);
+            var items = LanguageItems.Of(resolver, _types, _sink);
+            _program = new CheckedProgram(_hir, _phase, set, roster, items, _sink);
         }, Fatal: true);
         if (_stopped)
         {

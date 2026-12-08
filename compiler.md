@@ -189,7 +189,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 - Responsibility: decide what the program means and whether it is allowed.
 - Takes in: the resolved HIR, the stdlib types file, the config name and the roots. Hands on: a `CheckedProgram` and the
   roots (`CheckedProject`). The types and facts are in the HIR slots. `CheckedProgram` holds `Records` (`RecordSet`),
-  `Roster` (`TraitRoster`), `Calls` (`CallGraph`) and `Known` (`KnownValues`).
+  `Roster` (`TraitRoster`), `Calls` (`CallGraph`), `Known` (`KnownValues`) and `Items` (`LanguageItems`: the stdlib's `Int`,
+  `Bool`, `Char` and `Unit`, found once, named only by `LanguageNames`).
 - Decides: types, traits and operators, effects, recursion bounds, narrowing, dead branches and which function instances
   exist.
 - The entry point: `EntryPoint` finds `fn main` of `mod Main` and holds its result to an `Int`. `Project.Load` asks it
@@ -201,7 +202,7 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 - The steps, in order:
   1. each item the program may declare, held to `ProgramItems`;
   2. each config binding, which chooses a provider;
-  3. the stdlib's types, then `Int`, `Bool` and `Char` (fatal);
+  3. the stdlib's types, then `Int`, `Bool`, `Char` and `Unit` (fatal);
   4. the types of the stdlib, then those of the program: records, data types, aliases, newtypes, impl signatures;
   5. each root;
   6. each provider's answers and its mock's;

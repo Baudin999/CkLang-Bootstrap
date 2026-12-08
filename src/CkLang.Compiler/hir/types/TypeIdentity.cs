@@ -22,9 +22,9 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitInteger(IntegerType integer) => integer with { Name = integer.Leaf };
 
-    public CkType VisitBool(BoolType truth) => truth with { Name = BoolType.BoolName };
+    public CkType VisitBool(BoolType truth) => truth with { Name = LanguageNames.Bool };
 
-    public CkType VisitChar(CharType character) => character with { Name = CharType.CharName };
+    public CkType VisitChar(CharType character) => character with { Name = LanguageNames.Char };
 
     public CkType VisitFloat(FloatType number) => number with { Name = number.Leaf };
 

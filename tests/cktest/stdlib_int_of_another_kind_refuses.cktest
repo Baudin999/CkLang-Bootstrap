@@ -1,0 +1,62 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_int_of_another_kind_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 1
+
+# page: /stdlib/Types.ck
+mod Types
+
+type Int = Bool
+type Size = u16
+
+type String<size: Size> = List<byte, size>
+type String = String<64>
+
+newtype List<T, size: Size>
+
+# page: /stdlib/Floor.ckh
+mod Floor
+
+newtype i64  { size: 64, signed: true,  float: false }
+newtype u16  { size: 16, signed: false, float: false }
+newtype Bool { size:  8, signed: false, float: false }
+newtype byte { size:  8, signed: false, float: false }
+newtype Char { size: 32, signed: false, float: false }
+newtype Unit { size: 0, signed: false, float: false }
+
+fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
+fn assert<B>(condition: B) where B is Bool -> Unit
+
+# page: /stdlib/Prelude.ck
+mod Prelude
+
+trait Add<A, B, R> { fn add(a: A, b: B) -> R }
+trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
+
+# page: /stdlib/Operators.ck
+mod Operators
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+operator infix ++ {
+   precedence: 8,
+   trait: Concat<A, B, R>,
+} (a: A, b: B) -> R = trait.concat(a, b)
+
+# refusals
+E0318: 1, 5
+
+# expected:
+// Every program needs `Int`, the type an integer literal takes. This Types.ck declares it as an alias of `Bool`, a type
+// that is no integer type, refused once, at Types.ck.
+check Types.ck:1:5: error[E0318]: the stdlib's `Int` is not an integer type
+check --verbose Declare `Int` as an alias of an integer leaf.

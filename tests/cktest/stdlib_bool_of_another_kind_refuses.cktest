@@ -54,9 +54,9 @@ operator infix ++ {
 } (a: A, b: B) -> R = trait.concat(a, b)
 
 # refusals
-E0301: 1, 5
+E0318: 1, 5
 
 # expected:
 // Every program needs `Bool`, which the stdlib declares as an alias or a leaf. This Types.ck declares it as a data
 // type, refused once, at Types.ck, and no program is read over the refused stdlib.
-check Types.ck:1:5: error[E0301]: the stdlib's `Bool` is neither an alias nor a leaf
+check Types.ck:1:5: error[E0318]: the stdlib's `Bool` is neither an alias nor a leaf

@@ -29,7 +29,7 @@ public sealed class ForLoops(CheckerState state)
         state.Write(over.Value.Walks, walks);
         if (over.Index is { } index)
         {
-            state.Write(index.Stored, iterable is IntegerType ? iterable : state.Program.Int);
+            state.Write(index.Stored, iterable is IntegerType ? iterable : state.Program.Items.Int);
             state.Write(index.Walks, null);
         }
 

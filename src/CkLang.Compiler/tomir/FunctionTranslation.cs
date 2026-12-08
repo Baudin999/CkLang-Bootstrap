@@ -722,7 +722,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (type is UnionType union)
         {
-            _stored.Data.Inject(null, UnitType.Instance, union, at);
+            _stored.Data.Inject(null, _state.Unit, union, at);
         }
         else if (type is not UnitType)
         {

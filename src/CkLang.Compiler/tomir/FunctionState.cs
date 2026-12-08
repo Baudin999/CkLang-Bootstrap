@@ -22,10 +22,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     public ErrorSink Sink => sink;
 
     /// <summary>The stdlib's Int, which a loop's counter, a list's slots and its first empty slot are.</summary>
-    public IntegerType Int => program.Int;
+    public IntegerType Int => program.Items.Int;
+
+    /// <summary>The stdlib's Unit, which a block that ends without a value answers.</summary>
+    public UnitType Unit => program.Items.Unit;
 
     /// <summary>The stdlib's Bool, which a comparison answers.</summary>
-    public CkType Bool => program.Bool;
+    public CkType Bool => program.Items.Bool;
 
     /// <summary>The concrete type of <paramref name="expression"/> in this instance.</summary>
     public CkType TypeOf(HirExpression expression) => instance.Concrete(program.TypeOf(expression));

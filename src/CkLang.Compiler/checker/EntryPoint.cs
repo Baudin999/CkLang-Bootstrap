@@ -16,8 +16,6 @@ public static class EntryPoint
 
     public const string Function = "main";
 
-    private const string IntName = IntegerType.IntName;
-
     /// <summary>The `fn main` of `mod Main` among the program's files, or null when no file declares it. A test named `main` is no entry.</summary>
     public static HirFn? Find(HirProgram hir)
     {
@@ -52,12 +50,12 @@ public static class EntryPoint
             return;
         }
 
-        if (result.Equals(program.Int))
+        if (result.Equals(program.Items.Int))
         {
             return;
         }
 
-        throw Refuse.At(sink, main.Signature.Returns.Span, $"`{main.Name.Text}` returns `{result}`, not `{IntName}`",
-            $"`{main.Name.Text}` returns the program's exit code as an `{IntName}`: declare it `-> {IntName}`.", ErrorCodes.EntryNotInt);
+        throw Refuse.At(sink, main.Signature.Returns.Span, $"`{main.Name.Text}` returns `{result}`, not `{LanguageNames.Int}`",
+            $"`{main.Name.Text}` returns the program's exit code as an `{LanguageNames.Int}`: declare it `-> {LanguageNames.Int}`.", ErrorCodes.EntryNotInt);
     }
 }

@@ -30,6 +30,8 @@ What a phase teaches about a later phase goes into that later phase. A question 
   Types by the module each declares, with Operators parsed first.
 - **18. A stdlib path in a refusal**: a stdlib unit goes by `stdlib/Crash.ck` in a refusal, whatever directory it was
   read from; a program's files keep their names.
+- **5. One owner of the language items**: `LanguageItems` finds the stdlib's `Int`, `Bool`, `Char` and `Unit` once and the
+  checked program hands them out, `LanguageNames` holds the only spelling of their names, and the resolver requires all four.
 
 ## 2. Inlining is a MIR pass of its own
 
@@ -73,16 +75,6 @@ a job of its own, reached from the checker.
   `checker/`, keeping `TypeChecker` as the visitor that dispatches. This is one commit only if the gate stays green at
   the end. If the moves cannot all land together, the first commit moves the statements and the rest become phases
   here.
-- [ ] `scripts/test.sh` green before committing.
-
-## 5. One owner of the language items
-
-The names are constants on `hir/types/IntegerType.cs`, `BoolType.cs`, `CharType.cs` and `UnitType.cs`, and a string
-`"Int"` is still written in `checker/RecordLiterals.cs:197`. `checker/StdlibTypes.cs:101` and `checker/Checking.cs:94`
-each pick the items apart.
-
-- [ ] Add one owner that finds `Int`, `Bool`, `Char` and `Unit` in the stdlib and hands them out, and use it in the
-  three places.
 - [ ] `scripts/test.sh` green before committing.
 
 ## 6. One owner of the tail-call rule

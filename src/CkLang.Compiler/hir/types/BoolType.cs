@@ -6,11 +6,8 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public sealed record BoolType(IntegerType Integer) : CkType
 {
-    /// <summary>The Floor leaf that is the class of truth, the type a condition takes.</summary>
-    public const string BoolName = "Bool";
-
     /// <summary>The name it prints: its own, or the alias it was written as.</summary>
-    public string Name { get; init; } = BoolName;
+    public string Name { get; init; } = LanguageNames.Bool;
 
     public bool Equals(BoolType? other) => other is not null && other.Integer == Integer;
 

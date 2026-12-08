@@ -9,9 +9,6 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min, Int128 Max) : CkType
 {
-    /// <summary>The stdlib's integer type every program needs, the type an integer literal takes.</summary>
-    public const string IntName = "Int";
-
     public static IntegerType Of(string leaf, int bits, bool signed)
     {
         var format = new IntegerFormat(bits, signed);

@@ -1,0 +1,17 @@
+namespace CkLang.Compiler.Hir.Types;
+
+/// <summary>
+/// The names the stdlib gives the types the language itself needs: `Int`, the type an integer literal takes, `Bool`,
+/// the type of a condition, `Char`, the type of a char literal, and `Unit`, the type of one value. They are the only
+/// place those names are written. The checker's `LanguageItems` finds the types they name.
+/// </summary>
+public static class LanguageNames
+{
+    public const string Int = "Int";
+    public const string Bool = "Bool";
+    public const string Char = "Char";
+    public const string Unit = "Unit";
+
+    /// <summary>The names a stdlib must declare, each as an alias or a leaf.</summary>
+    public static readonly IReadOnlyList<string> All = [Int, Bool, Char, Unit];
+}

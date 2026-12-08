@@ -7,9 +7,6 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public sealed record UnitType : CkType
 {
-    /// <summary>The Floor leaf that is the type of one value.</summary>
-    public const string UnitName = "Unit";
-
     public static readonly UnitType Instance = new();
 
     private UnitType()
@@ -18,5 +15,5 @@ public sealed record UnitType : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitUnit(this);
 
-    public override string ToString() => Written(UnitName);
+    public override string ToString() => Written(LanguageNames.Unit);
 }

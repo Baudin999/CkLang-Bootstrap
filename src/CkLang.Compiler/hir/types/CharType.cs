@@ -7,14 +7,11 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public sealed record CharType(IntegerType Integer) : CkType
 {
-    /// <summary>The Floor leaf that is the class of Unicode scalar values.</summary>
-    public const string CharName = "Char";
-
     /// <summary>The last Unicode scalar value, U+10FFFF: the greatest value a Char has, though its leaf holds more.</summary>
     public const int LastScalar = 0x10FFFF;
 
     /// <summary>The name it prints: its own, or the alias it was written as.</summary>
-    public string Name { get; init; } = CharName;
+    public string Name { get; init; } = LanguageNames.Char;
 
     public bool Equals(CharType? other) => other is not null && other.Integer == Integer;
 

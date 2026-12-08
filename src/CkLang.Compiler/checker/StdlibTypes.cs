@@ -98,9 +98,17 @@ public sealed class StdlibTypes
         }
 
         var integer = IntegerType.Of(leaf.Name.Text, width, Holds(leaf, SignedAttribute));
-        return leaf.Name.Text == BoolType.BoolName ? new BoolType(integer)
-            : leaf.Name.Text == CharType.CharName ? new CharType(integer)
-            : integer;
+        if (leaf.Name.Text == LanguageNames.Bool)
+        {
+            return new BoolType(integer);
+        }
+
+        if (leaf.Name.Text == LanguageNames.Char)
+        {
+            return new CharType(integer);
+        }
+
+        return integer;
     }
 
     /// <summary>Whether the leaf sets the attribute to `true`.</summary>

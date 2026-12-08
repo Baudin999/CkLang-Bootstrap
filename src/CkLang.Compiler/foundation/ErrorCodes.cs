@@ -60,6 +60,13 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/unknown_type_refuses_used_or_not.cktest: a type that names nothing.</summary>
     public const string UnknownType = "E0301";
 
+    /// <summary>
+    /// tests/cktest/stdlib_bool_of_another_kind_refuses.cktest: a type the language needs, `Int`, `Bool`, `Char` or
+    /// `Unit`, that the stdlib declares, but not as the kind the language reads: `Bool` as a data type, `Int` as no
+    /// integer type, `Unit` as no leaf of no bits.
+    /// </summary>
+    public const string LanguageItemOfAnotherKind = "E0318";
+
     /// <summary>tests/cktest/folder_is_not_a_namespace.cktest: a call's path that starts at no module and no effect.</summary>
     public const string UnknownModule = "E0302";
 

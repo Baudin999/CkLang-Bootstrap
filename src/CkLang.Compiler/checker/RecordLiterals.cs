@@ -194,7 +194,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
     /// <summary>How the generic record or data type <paramref name="name"/> prints at its type arguments in a help, as `Pair&lt;Int, Bool&gt;`.</summary>
     private string Applied(string name) =>
-        DataType.Applied(name, state.Program.Records.Generic(name)!.Head.Generics!.Parameters.Select(_ => "Int"));
+        DataType.Applied(name, state.Program.Records.Generic(name)!.Head.Generics!.Parameters.Select(_ => state.Program.Items.Int.Name));
 
     /// <summary>The generic data type the first name of a path names, as `Option`, or null.</summary>
     private static HirData? Generic(HirPathSegment owner) => owner.Symbol.Value is DataSymbol { Data: { Head.Generics: not null } data } ? data : null;

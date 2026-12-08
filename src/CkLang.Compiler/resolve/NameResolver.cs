@@ -15,14 +15,9 @@ namespace CkLang.Compiler.Resolve;
 public static class NameResolver
 {
     /// <summary>
-    /// The types the stdlib declares for every program: `Int`, the type an integer literal takes, `Bool` and `Char`.
-    /// </summary>
-    private static readonly string[] Needed = [IntegerType.IntName, BoolType.BoolName, CharType.CharName];
-
-    /// <summary>
     /// Resolves every name of <paramref name="program"/>, and reports each refusal into <paramref name="sink"/> as it
     /// meets it. The stdlib's units come first, and a program is read only over a stdlib that holds: when a refusal is
-    /// placed in a unit, a declaration's or a name's, or the stdlib declares a type of <see cref="Needed"/> as no alias
+    /// placed in a unit, a declaration's or a name's, or the stdlib declares a type of <see cref="LanguageNames.All"/> as no alias
     /// and no leaf, refused at <paramref name="types"/>, the unit that declares them, no file of the program is
     /// resolved, and this answers false. The phase is not sealed then: nothing reads a program over a refused stdlib.
     /// </summary>
@@ -37,7 +32,7 @@ public static class NameResolver
             sink.Within(unit.Id, () => ItemNames.File(state, unit));
         }
 
-        foreach (var name in Needed)
+        foreach (var name in LanguageNames.All)
         {
             Require(refusals, types, name, declarations.Named(name, HirSide.Stdlib));
         }
@@ -79,6 +74,6 @@ public static class NameResolver
             return;
         }
 
-        refusals.Refuse(types.Module.Span, types.Module.Name, $"the stdlib's `{name}` is neither an alias nor a leaf", help, ErrorCodes.UnknownType);
+        refusals.Refuse(types.Module.Span, types.Module.Name, $"the stdlib's `{name}` is neither an alias nor a leaf", help, ErrorCodes.LanguageItemOfAnotherKind);
     }
 }
