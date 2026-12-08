@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_parameter_takes_no_positional_argument_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A trait as a parameter's type stands for the type of the value passed, and takes its fields by their parts alone:
+// what `Foo<Point>` would mean there is not decided.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int }
+
+impl Foo<Point> { bar: 3 }
+
+fn getBar(f: Foo<Point, bar: b>) -> Int { b }
+
+fn main() -> Int = 0
+
+# refusals
+E0880: 13, 18
+
+# expected:
+check `Foo` stands for the type of the value passed, and takes its fields alone, each by its part

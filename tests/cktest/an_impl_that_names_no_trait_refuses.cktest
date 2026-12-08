@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_that_names_no_trait_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An impl implements a trait at its types: a record names no trait, and a function type is no named type at all.
+record Point { x: Int }
+
+impl Point { }
+
+impl Fn(Int) -> Int { }
+
+fn main() -> Int = 0
+
+# refusals
+E0879: 6, 6
+E0879: 8, 6
+
+# expected:
+check `Point` is no trait
+check `Fn(Int) -> Int` names no trait: an impl implements a trait at its types

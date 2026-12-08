@@ -1,0 +1,58 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_of_an_enumeration_is_read_in_a_body_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A value parameter is a value known when compiling, of an integer type or of an enumeration, a data type whose
+// variants carry nothing. A body reads one of an enumeration as the variant its instance pins: a type's own, as `c` of
+// `Till<currency: c>`, and a trait's field alike, as `c` of `Priced<cur: c>`.
+data Currency { | USD | EUR }
+
+record Till<currency: Currency> { count: Int }
+
+trait Priced<T> {
+   cur: Currency
+}
+
+record Ticket { seat: Int }
+
+impl Priced<Ticket> { cur: EUR }
+
+fn code(t: Till<currency: c>) -> Currency = c
+
+fn priced(x: Priced<cur: c>) -> Currency = c
+
+fn number(c: Currency) -> Int = match c {
+   | USD => 1
+   | EUR => 2
+}
+
+fn main() -> Int {
+   let till: Till<currency: USD> = Till { count: 4 };
+   let ticket: Ticket = Ticket { seat: 9 };
+   let a: Currency = code(till);
+   let b: Currency = priced(ticket);
+   number(a) * 10 + number(b)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// till's currency is USD, number 1, and Ticket's impl of Priced fixes cur at EUR, number 2: 1 * 10 + 2 is 12.
+returns: 12
+// Each instance is named by the variant it pins, and its frame holds no byte for it: the read is the variant's tag,
+// written as a constant where the value goes.
+memory fn code<USD>  size 0  align 1   code<USD>_t address in register
+memory fn priced<Ticket, EUR>  size 0  align 1   priced<Ticket, EUR>_x address in register
+// A Currency is its tag alone, a byte, since no variant carries a field: USD is 0 and EUR 1, in source order. main lays
+// out till and ticket, 8 bytes each, from @0, then a at @16 and b at @17, each a byte aligned to 1.
+memory main.a: Currency  size 1  align 1   tag u8 @0
+frame fn main at return: a Currency @16 (1) = u8 @0 0
+frame fn main at return: b Currency @17 (1) = u8 @0 1

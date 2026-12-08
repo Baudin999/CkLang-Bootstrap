@@ -928,14 +928,17 @@ Terms are in alphabetical order.
   field. A trait is the type of a function's parameter alone, which stands for a type parameter the trait guards.
 - **trait field**: a value parameter a trait declares, as `size` of `Collection`, of every type that implements it.
   Each impl fixes it, `{ size: n }`, and a parameter's type reads it, `C<size: n>`, through its trait, `Foo::x`, where
-  two traits of the type declare the name. It takes no byte of the value. `TraitFieldSymbol`, `FieldRead`.
+  two traits of the type declare the name. A type parameter of a function the trait guards holds each field as a value
+  parameter of the function, which each call pins and passes on. It takes no byte of the value. `TraitFieldSymbol`,
+  `FieldRead`.
 - **trivia**: whitespace and comments. They ride on the token after them.
 - **type table**: the one `TypeTable` of a program's concrete types, each with an id (`TypeId`). Built by tomir, owned
   by the MIR program, read by layout and tolir.
 - **union**: a type of one of several types, `A or B`. A union value stores its tag first, then its case. `UnionType`.
 - **value parameter**: a value a type takes, known when compiling: a number, such as `n` in `List<T, n>`, or a variant
   of a data type whose variants carry nothing. Written `part: value`, as `String<size: n>`, or by its position. A fresh
-  name in a parameter's type binds it, and instances pin it. A body reads it as the constant its instance pins.
+  name in a parameter's type binds it, and instances pin it. A body reads it as the constant its instance pins, a
+  number or a variant.
 - **warning**: a diagnostic of kind `Warning`: the program builds, and what it does there may fail at run time.
 - **word**: the one unit values are counted in, 8 bytes. The widest integer formats, a scalar local's slot, and what a
   `push` or `call` takes on the stack. `Word`.

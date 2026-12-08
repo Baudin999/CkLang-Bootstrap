@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_passes_through_a_generic_caller_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A type parameter a trait guards has every field of the trait, whether or not its parameter's type names one: outer's
+// C, which its `where` guards with Foo, and plain's f, whose type is Foo. Each holds bar as a value parameter its calls
+// pin, and passes it on to getBar, which reads it.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int }
+
+impl Foo<Point> { bar: 3 }
+
+fn getBar(f: Foo<bar: b>) -> Int { b }
+
+fn outer<C>(c: C) where C is Foo -> Int = getBar(c)
+
+fn plain(f: Foo) -> Int = getBar(f)
+
+fn main() -> Int = outer(Point { x: 1 }) * 10 + plain(Point { x: 1 })
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Point's impl of Foo fixes bar at 3, which each call pins through to getBar: 3 * 10 + 3 is 33.
+check clean
+returns: 33
+// Each instance is named by the type it takes and the bar it holds; the sum is known when compiling.
+memory fn outer<Point, 3>  size 0  align 1   outer<Point, 3>_c address in register
+memory fn plain<Point, 3>  size 0  align 1   plain<Point, 3>_f address in register
+memory fn getBar<Point, 3>  size 0  align 1   getBar<Point, 3>_f address in register
+flow main 20:20 outer(Point { x: 1 }) * 10 + plain(Point { x: 1 }) fits -9223372036854775808 to 9223372036854775807  proven: the value is 33

@@ -23,9 +23,11 @@ public sealed class HirPart(HirSpan span, Token? trait, Token name, HirTypeArgum
     public HirTypeArgument Value { get; } = value;
 
     /// <summary>
-    /// The parameter of the type's declaration it names, or the field of a trait it names, which a trait declares as a
-    /// value parameter, or, on a type that is no trait and no type parameter, the fields of its name it may be, which the
-    /// type's impls settle. The resolver writes it.
+    /// What it names, which the resolver writes: the type parameter of the type's declaration of its name, when it is
+    /// written bare, or else the one field of its name, a <see cref="TraitFieldSymbol"/>, among the traits the type has:
+    /// the trait a parameter's type names, those a type parameter's guard names, or those the impls of a type implement
+    /// at it, narrowed to its trait when it is written through one; or the refusal of a part that names none of these,
+    /// or a field two of those traits declare and it names bare.
     /// </summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 

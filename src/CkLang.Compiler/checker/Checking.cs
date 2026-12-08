@@ -256,7 +256,8 @@ public sealed class Checking
     /// type where it is declared, before any type names it, the type each alias and newtype of the program names, the
     /// type of each field of every trait, the type parameters of every impl, then the type arguments it gives its trait
     /// and the value it fixes for each field of it, the signature of each method of every
-    /// trait and impl and of each program function, and every impl whose type arguments were read. The stdlib's are
+    /// trait and impl and of each program function, every impl whose type arguments were read, and then each field of a
+    /// trait a signature reads of a type that holds no type parameter, against those impls. The stdlib's are
     /// settled before the program's, so a constant a size of the program names is checked with every operator of the
     /// stdlib at hand.
     /// </summary>
@@ -304,6 +305,11 @@ public sealed class Checking
         foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
         {
             yield return new Step(impl.Trait, () => roster.Add(impl));
+        }
+
+        foreach (var fn in units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))).Where(Read))
+        {
+            yield return new Step(fn, () => FunctionDeclarations.Implemented(fn, roster, _phase, _sink));
         }
     }
 

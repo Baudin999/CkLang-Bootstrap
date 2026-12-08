@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_of_a_type_with_no_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Foo is implemented for a Box of Int alone, so a Box of Bool has no field bar, which its signature already knows.
+trait Foo<T> {
+   bar: Int
+}
+
+record Box<T> { x: Int }
+
+impl Foo<Box<Int>> { bar: 1 }
+
+fn concrete(f: Box<Bool, bar: b>) -> Int { b }
+
+fn main() -> Int = 0
+
+# refusals
+E0881: 12, 26
+
+# expected:
+check `Box<Bool>` has no impl of `Foo`, so it has no field `bar`

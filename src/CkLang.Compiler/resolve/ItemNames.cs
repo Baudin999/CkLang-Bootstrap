@@ -226,7 +226,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var generics = impl.Generics?.Parameters ?? [];
         Declare(impl.Generics, impl.Trait is HirNamedType named ? named.Name : null, scope);
         _types.Trait(impl.Trait, scope, trait => _state.Refusals.Refuse(trait.Span, trait.Name, $"`{trait.Name.Text}` is no trait",
-            "Implement a trait the program or the stdlib declares."));
+            "Implement a trait the program or the stdlib declares.", ErrorCodes.ImplOfNoTrait));
+        if (impl.Trait is not HirNamedType)
+        {
+            _state.Refusals.Refuse(impl.Trait.Span, $"`{impl.Written}` names no trait: an impl implements a trait at its types",
+                "Implement a trait the program or the stdlib declares, as `impl Area<Square> { … }`.", ErrorCodes.ImplOfNoTrait);
+        }
+
         Guards(impl.Where, scope, generics, owner: null, taken: []);
         return scope;
     }
@@ -384,14 +390,26 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>, and none
     /// of its impl's, <paramref name="taken"/>. Where <paramref name="bound"/> is given, its parameters' types read what
     /// they are given, and bind a value parameter where they first name it, as <see cref="TypeNames.Pattern"/> says, and
-    /// a parameter's type that names a trait stands for a type parameter of its own, guarded by the trait: each joins
-    /// <paramref name="bound"/>. All of them are read before any parameter is bound, so a parameter never takes the name
-    /// of a value parameter one binds.
+    /// a parameter's type that names a trait stands for a type parameter of its own, guarded by the trait; each type
+    /// parameter a trait guards holds each field of the trait as a value parameter of the function, as
+    /// <see cref="Fielded"/> declares them. Each joins <paramref name="bound"/>. All of them are read before any parameter
+    /// is bound, so a parameter never takes the name of a value parameter one binds.
     /// </summary>
     private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, IReadOnlyList<HirTypeParameter> taken,
         string owner, OwnerSymbol function, List<HirTypeParameter>? bound)
     {
         Guards(signature.Where, scope, own, owner, taken);
+        var guarded = new List<TypeParameterSymbol>();
+        if (bound is not null)
+        {
+            guarded.AddRange(own.Select(_state.TypeParameter).OfType<TypeParameterSymbol>());
+        }
+
+        foreach (var symbol in guarded)
+        {
+            _state.Hold(symbol);
+        }
+
         foreach (var parameter in signature.Parameters.Parameters)
         {
             if (bound is null)
@@ -400,8 +418,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
             else
             {
-                _types.Pattern(parameter.Type, scope, (named, part) => Bind(named, part, scope, bound), named => Stand(named, bound));
+                _types.Pattern(parameter.Type, scope, (named, part) => Bind(named, part, scope, bound), (named, trait) => Stand(named, trait, bound, guarded));
             }
+        }
+
+        foreach (var symbol in guarded)
+        {
+            Fielded(symbol, bound!);
         }
 
         var body = scope.Inner();
@@ -451,11 +474,31 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// `fn getBar(f: Foo&lt;bar: b&gt;)`, stands for: the type of the value passed, which has the trait. It is a type
     /// parameter of its function no name reaches, and joins <paramref name="bound"/>.
     /// </summary>
-    private void Stand(HirNamedType named, List<HirTypeParameter> bound)
+    private TypeParameterSymbol Stand(HirNamedType named, TraitSymbol trait, List<HirTypeParameter> bound, List<TypeParameterSymbol> guarded)
     {
         var parameter = new HirTypeParameter(named.Span, named.Name, type: null) { Trait = named };
-        _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, named.Name));
+        var symbol = new TypeParameterSymbol(parameter, named.Name);
+        _state.Write(parameter.Symbol, symbol);
         bound.Add(parameter);
+        _state.Guard(symbol, [trait]);
+        _state.Hold(symbol);
+        guarded.Add(symbol);
+        return symbol;
+    }
+
+    /// <summary>
+    /// The value parameters <paramref name="guarded"/>, a type parameter of a function its traits guard, holds: one for
+    /// each field of each of them, as `bar` of `Foo` for `C` of `where C is Foo`, declared where a parameter's type first
+    /// binds it, as `b` of `C&lt;bar: b&gt;`, or here, in the order the traits declare them. Each joins
+    /// <paramref name="bound"/>.
+    /// </summary>
+    private void Fielded(TypeParameterSymbol guarded, List<HirTypeParameter> bound)
+    {
+        foreach (var field in _state.Traits(guarded).SelectMany(trait => trait.Fields))
+        {
+            var held = _state.Field(guarded, field, guarded.Declaration.Span, field.Field.Name);
+            bound.Add((HirTypeParameter)held.Declaration);
+        }
     }
 
     /// <summary>

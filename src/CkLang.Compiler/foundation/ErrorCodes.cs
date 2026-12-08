@@ -659,8 +659,21 @@ public static class ErrorCodes
     public const string FieldSet = "E0878";
 
     /// <summary>
-    /// tests/cktest/a_value_parameter_of_an_enumeration_read_in_a_body_refuses.cktest: a body that reads a value
-    /// parameter of an enumeration, whose variant as a value is not delivered yet.
+    /// tests/cktest/an_impl_that_names_no_trait_refuses.cktest: an impl whose head names no trait: a name that is no
+    /// trait, or a type that is no named type, as `impl Fn(Int) -&gt; Int { }`.
     /// </summary>
-    public const string VariantParameterRead = "E0879";
+    public const string ImplOfNoTrait = "E0879";
+
+    /// <summary>
+    /// tests/cktest/a_trait_parameter_takes_no_positional_argument_refuses.cktest: a parameter's type that
+    /// names a trait and gives it an argument by its position, as `Foo&lt;Point, bar: b&gt;`, whose meaning is not decided.
+    /// </summary>
+    public const string TraitByPosition = "E0880";
+
+    /// <summary>
+    /// tests/cktest/a_trait_field_of_a_type_with_no_impl_refuses.cktest: a parameter's type that reads a field of a trait
+    /// of a type that holds no type parameter and has no impl of the trait, as `Box&lt;Bool, bar: b&gt;` where only
+    /// `Box&lt;Int&gt;` implements it.
+    /// </summary>
+    public const string FieldOfNoImpl = "E0881";
 }

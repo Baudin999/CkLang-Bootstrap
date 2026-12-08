@@ -24,6 +24,12 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     /// <summary>The traits the guard of each type parameter names, which give it their fields as parts.</summary>
     private readonly Dictionary<TypeParameterSymbol, IReadOnlyList<TraitSymbol>> _guards = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The value parameter each guarded type parameter of a function holds for each field of its traits.</summary>
+    private readonly Dictionary<(TypeParameterSymbol Guarded, TraitFieldSymbol Field), TypeParameterSymbol> _fields = [];
+
+    /// <summary>The type parameters of functions, which hold a value parameter for each field of their traits.</summary>
+    private readonly HashSet<TypeParameterSymbol> _holding = [];
+
     /// <summary>What this resolution wrote into <paramref name="slot"/>, read back before it seals.</summary>
     public T Read<T>(Slot<T> slot) => slot.Written(phase);
 
@@ -80,6 +86,32 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
 
     /// <summary>Notes <paramref name="traits"/>, the traits the guard of <paramref name="parameter"/> names.</summary>
     public void Guard(TypeParameterSymbol parameter, IReadOnlyList<TraitSymbol> traits) => _guards[parameter] = traits;
+
+    /// <summary>
+    /// The value parameter <paramref name="guarded"/>, a type parameter of a function a trait guards, holds for
+    /// <paramref name="field"/>, a field of that trait, as `bar` of `Foo` for `C` of `where C is Foo`: declared once, by
+    /// <paramref name="name"/>, the first name a parameter's type binds it to, as `b` of `C&lt;bar: b&gt;`, or the
+    /// field's own where none does. Each call pins it to the value the impl at the type it passes fixes.
+    /// </summary>
+    public TypeParameterSymbol Field(TypeParameterSymbol guarded, TraitFieldSymbol field, HirSpan at, Token name)
+    {
+        if (_fields.TryGetValue((guarded, field), out var held))
+        {
+            return held;
+        }
+
+        var parameter = new HirTypeParameter(at, name, type: null) { Binds = field.Field, FieldOf = (HirTypeParameter)guarded.Declaration };
+        held = new TypeParameterSymbol(parameter, name);
+        Write(parameter.Symbol, held);
+        _fields[(guarded, field)] = held;
+        return held;
+    }
+
+    /// <summary>Whether <paramref name="guarded"/> holds value parameters for the fields of its traits: a function's type parameter does, an impl's not yet.</summary>
+    public bool Holds(TypeParameterSymbol guarded) => _holding.Contains(guarded);
+
+    /// <summary>Notes that <paramref name="guarded"/>, a type parameter of a function, holds a value parameter for each field of its traits.</summary>
+    public void Hold(TypeParameterSymbol guarded) => _holding.Add(guarded);
 
     /// <summary>The traits the guard of <paramref name="parameter"/> names; none when it is unguarded.</summary>
     public IReadOnlyList<TraitSymbol> Traits(TypeParameterSymbol parameter) => _guards.GetValueOrDefault(parameter) ?? [];

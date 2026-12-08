@@ -34,11 +34,24 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     private bool Admits(TypeParameter parameter, CkType type) =>
         type is TypeParameter passed ? parameter.Guard.Holds(passed.Guard, passed.Guard.Given([])) : parameter.Guard.Admits(type, this);
 
-    /// <summary>The trait <paramref name="impl"/> implements, which the resolver settled.</summary>
-    public static HirTrait TraitOf(HirImpl impl) =>
-        impl.Trait is HirNamedType named && Refuse.Resolved(named.Symbol.Value) is TraitSymbol trait
-            ? trait.Trait
-            : throw new InvalidOperationException($"the impl `{impl.Written}` names no trait, which the resolver refuses");
+    /// <summary>
+    /// The trait <paramref name="impl"/> implements, which the resolver settled, or the stop of what reads it when the
+    /// resolver refused it: a name that is no trait, or a type that names none.
+    /// </summary>
+    public static HirTrait TraitOf(HirImpl impl)
+    {
+        if (impl.Trait is not HirNamedType named)
+        {
+            throw new ReportedRefusal();
+        }
+
+        if (Refuse.Resolved(named.Symbol.Value) is not TraitSymbol trait)
+        {
+            throw new InvalidOperationException($"compiler bug: the impl `{impl.Written}` names no trait, which the resolver refuses");
+        }
+
+        return trait.Trait;
+    }
 
     /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
     public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments, HirSpan at) =>

@@ -314,9 +314,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         var type = _state.TypeOf(name);
-        if (name.Symbol.Value is TypeParameterSymbol parameter)
+        if (name.Symbol.Value is TypeParameterSymbol parameter && _state.Pinned(parameter).Number is { } number)
         {
-            return new Translated.Held(_frame.Constant(_state.ValueOf(parameter), type));
+            return new Translated.Held(_frame.Constant(number, type));
         }
 
         if (_state.Built(name) is not null || !type.Scalar)

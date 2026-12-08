@@ -252,14 +252,28 @@ public sealed class TypeResolver
     private static bool Reads(HirTypeArgument argument) => argument is HirPart part && Refuse.Resolved(part.Symbol.Value) is TraitFieldSymbol;
 
     /// <summary>
-    /// Each field of a trait that <paramref name="written"/>, the types of the parameters of a function this resolver
-    /// is within, read, as `bar: b` of `Foo&lt;bar: b&gt;`: the type that has it, and what its part names, which binds or
-    /// constrains, of the field's type.
+    /// Each field of a trait that <paramref name="fn"/>, the function this resolver is within, reads: first the value
+    /// parameter it holds for each field of a trait that guards one of its type parameters, then each part of its
+    /// parameters' types that names a field, as `bar: 3` of `Foo&lt;bar: 3&gt;`, which constrains, or binds a value
+    /// parameter of its own on a type that is no type parameter. A part that binds the value parameter a type parameter
+    /// holds reads what that one reads, once.
     /// </summary>
-    public IReadOnlyList<FieldRead> Reads(IEnumerable<HirType> written)
+    public IReadOnlyList<FieldRead> Reads(HirFn fn)
     {
         var reads = new List<FieldRead>();
-        foreach (var named in written.SelectMany(type => type.Nodes).OfType<HirNamedType>())
+        foreach (var held in TypeParameters(fn))
+        {
+            if (held.FieldOf is not { } guarded)
+            {
+                continue;
+            }
+
+            var field = (TraitFieldSymbol)Refuse.Resolved(held.Binds!.Symbol.Value);
+            reads.Add(new FieldRead(_bound[guarded], field.Trait, field.Field, _bound[held], held.Span));
+        }
+
+        var written = fn.Signature.Parameters.Parameters.SelectMany(parameter => parameter.Type.Nodes).OfType<HirNamedType>();
+        foreach (var named in written)
         {
             foreach (var part in (named.Arguments ?? []).OfType<HirPart>())
             {
@@ -268,8 +282,11 @@ public sealed class TypeResolver
                     continue;
                 }
 
-                var value = Given(field.Trait.Head.Name.Text, field.Field, part.Value);
-                reads.Add(new FieldRead(Resolve(named), field.Trait, field.Field, value, part.Span));
+                var read = new FieldRead(Resolve(named), field.Trait, field.Field, Given(field.Trait.Head.Name.Text, field.Field, part.Value), part.Span);
+                if (!reads.Any(read.Reads))
+                {
+                    reads.Add(read);
+                }
             }
         }
 

@@ -493,8 +493,9 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
     /// <summary>
     /// The value <paramref name="read"/>'s field takes at <paramref name="at"/>: what the impl of its trait there fixes,
-    /// or, at a type parameter of the function that calls, what that function's own parameters' types read it as; null
-    /// when they read it as nothing, so a value parameter it binds stays unpinned and the call refuses it.
+    /// or, at a type parameter of the function that calls, the value parameter that function holds for the field, which
+    /// each of its own calls pins, as <see cref="FieldRead"/> says. Null at a type parameter of an impl, which holds none,
+    /// and only a stdlib impl's `where` guards: a value parameter the read binds stays unpinned, and the call refuses it.
     /// </summary>
     private CkType? Fixed(HirCalling call, FieldRead read, CkType at)
     {

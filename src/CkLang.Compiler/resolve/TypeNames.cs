@@ -45,19 +45,30 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// yet binds, as `n` of `String&lt;size: n&gt;`, by what <paramref name="bind"/> declares for it, of the type of the
     /// part, and every later type that names it reads that one. A name that is known keeps its meaning and constrains.
     /// A type that names a trait, bare or with parts, as `Foo&lt;bar: b&gt;`, stands for the type parameter
-    /// <paramref name="stand"/> declares for it, whose parts are the trait's fields.
+    /// <paramref name="stand"/> declares for it, whose parts are the trait's fields. It takes no argument by its position:
+    /// what `Foo&lt;Point&gt;` means there is not decided.
     /// </summary>
-    public void Pattern(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol> bind, Action<HirNamedType> stand)
+    public void Pattern(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol> bind, Func<HirNamedType, TraitSymbol, TypeParameterSymbol> stand)
     {
-        if (type is HirNamedType { Module: null } named && Of(named, scope) is null && BareTrait(named) is TraitSymbol trait)
+        if (type is not HirNamedType { Module: null } named || Of(named, scope) is not null || BareTrait(named) is not TraitSymbol trait)
         {
-            _state.Write(named.Symbol, trait);
-            stand(named);
-            Arguments(named.Name, named.Arguments, trait, scope, bind);
+            Value(type, scope, bind);
             return;
         }
 
-        Value(type, scope, bind);
+        if ((named.Arguments ?? []).FirstOrDefault(argument => argument is not HirPart) is { } positional)
+        {
+            var name = trait.Trait.Head.Name.Text;
+            var refused = _state.Write(named.Symbol, _state.Refusals.Refuse(positional.Span,
+                $"`{name}` stands for the type of the value passed, and takes its fields alone, each by its part",
+                $"Name each field of `{name}` by its part, as `{name}<field: n>`; what an argument by its position means there is not decided.",
+                ErrorCodes.TraitByPosition));
+            Arguments(named.Name, named.Arguments, refused, scope, bind);
+            return;
+        }
+
+        _state.Write(named.Symbol, trait);
+        Arguments(named.Name, named.Arguments, stand(named, trait), scope, bind);
     }
 
     /// <summary>A type where a value's type stands, which binds as <paramref name="bind"/> declares where it is given.</summary>
@@ -173,7 +184,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
                     continue;
                 }
 
-                binds = bind;
+                binds = Held(part, owner, scope) ?? bind;
             }
 
             Valued? valued = null;
@@ -216,6 +227,32 @@ public sealed class TypeNames(ResolverState state, HirFile file)
                 _state.Write(inner.Symbol, refused);
             }
         }
+    }
+
+    /// <summary>
+    /// How a fresh name <paramref name="part"/> gives binds, where it names a field of a trait that guards
+    /// <paramref name="owner"/>, a type parameter of the function: to the value parameter the function holds for that
+    /// field, as `b` of `C&lt;bar: b&gt;` names the one `C` holds for `bar`. Null for any other part, whose fresh name
+    /// declares a value parameter of its own.
+    /// </summary>
+    private Func<HirNamedType, HirTypeParameter, Symbol>? Held(HirPart part, Symbol owner, Scope scope)
+    {
+        if (owner is not TypeParameterSymbol guarded || !_state.Holds(guarded))
+        {
+            return null;
+        }
+
+        if (_state.Read(part.Symbol) is not TraitFieldSymbol field)
+        {
+            return null;
+        }
+
+        return (named, _) =>
+        {
+            var held = _state.Field(guarded, field, named.Span, named.Name);
+            _state.Bind(scope, named.Span, named.Name, held);
+            return held;
+        };
     }
 
     /// <summary>

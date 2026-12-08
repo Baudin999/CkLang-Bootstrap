@@ -27,6 +27,13 @@ public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type) : 
     /// </summary>
     public HirNamedType? Trait { get; init; }
 
+    /// <summary>
+    /// For a value parameter a function holds for a field of a trait that guards one of its type parameters, as `bar` of
+    /// `Foo` for `C` of `where C is Foo`: that type parameter, whose field <see cref="Binds"/> names; null for any other.
+    /// It refers to it, and holds none of its nodes.
+    /// </summary>
+    public HirTypeParameter? FieldOf { get; init; }
+
     /// <summary>The type of its values, written or that of the part it binds: an integer type or an enumeration for a value parameter, null for a type parameter.</summary>
     public HirType? Kind => Type ?? Binds?.Type;
 

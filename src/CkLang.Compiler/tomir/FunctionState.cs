@@ -38,19 +38,25 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     public CkType TypeOf(HirExpression expression) => instance.Concrete(program.TypeOf(expression));
 
     /// <summary>
-    /// The number the instance pins <paramref name="parameter"/>, a value parameter of its function, to, as 4 for `n` of
-    /// `List&lt;Int, n&gt;` at a `List&lt;Int, 4&gt;`: a read of it is that constant, and costs nothing at run time.
+    /// The value the instance pins <paramref name="parameter"/>, a value parameter of its function, to, as 4 for `n` of
+    /// `List&lt;Int, n&gt;` at a `List&lt;Int, 4&gt;`, or `EUR` for `c` of `Till&lt;currency: c&gt;` at a `Till&lt;EUR&gt;`:
+    /// a read of it is that constant, a number or the variant it builds, and costs nothing at run time.
     /// </summary>
-    public Int128 ValueOf(TypeParameterSymbol parameter)
+    public ValueArgument Pinned(TypeParameterSymbol parameter)
     {
         var declared = TypeResolver.TypeParameters(instance.Function);
         var index = declared.ToList().IndexOf((HirTypeParameter)parameter.Declaration);
-        if (instance.Types[index] is not ValueArgument { Number: { } number })
+        if (index < 0)
         {
-            throw new InvalidOperationException($"compiler bug: an instance pins the value parameter `{parameter.Name.Text}` to no number");
+            throw new InvalidOperationException($"compiler bug: a body reads the value parameter `{parameter.Name.Text}`, which its function does not take");
         }
 
-        return number;
+        if (instance.Types[index] is not ValueArgument pinned)
+        {
+            throw new InvalidOperationException($"compiler bug: an instance pins the value parameter `{parameter.Name.Text}` to no value");
+        }
+
+        return pinned;
     }
 
     /// <summary>
@@ -129,8 +135,19 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The variant the field read <paramref name="field"/> reaches through, as it is in this instance, or null.</summary>
     public CheckedRecord? Through(HirField field) => Record(program.Read(field.Through));
 
-    /// <summary>The variant <paramref name="expression"/> builds, as it is in this instance, or null.</summary>
-    public CheckedRecord? Built(HirExpression expression) => Record(program.Known.Built(expression));
+    /// <summary>
+    /// The variant <paramref name="expression"/> builds, as it is in this instance, or null: a read of a value parameter
+    /// of an enumeration builds the variant the instance pins it to.
+    /// </summary>
+    public CheckedRecord? Built(HirExpression expression)
+    {
+        if (expression is HirName { Symbol.Value: TypeParameterSymbol parameter } && Pinned(parameter).Variant is { } variant)
+        {
+            return program.Records.Find(variant);
+        }
+
+        return Record(program.Known.Built(expression));
+    }
 
     /// <summary>
     /// The leaf the operator application <paramref name="apply"/> reaches, at its concrete types in this instance; null

@@ -22,7 +22,7 @@ public static class FunctionDeclarations
         var within = resolver.Within(fn);
         var result = within.ResolveStored(fn.Signature.Returns);
         var parameters = fn.Signature.Parameters.Parameters.Select(parameter => (parameter, Type: within.ResolveParameter(parameter.Type))).ToList();
-        var reads = within.Reads(fn.Signature.Parameters.Parameters.Select(parameter => parameter.Type));
+        var reads = within.Reads(fn);
         IReadOnlyList<CkType> types = [.. parameters.Select(parameter => parameter.Type)];
         var pinned = Substitution.Pinned(types);
         pinned.UnionWith(reads.Select(read => read.Value).OfType<TypeParameter>());
@@ -34,6 +34,29 @@ public static class FunctionDeclarations
         }
 
         fn.Reads.Write(phase, reads);
+    }
+
+    /// <summary>
+    /// Refuses each field of a trait a parameter of <paramref name="fn"/> reads of a type that holds no type parameter, as
+    /// `bar` of `Box&lt;Bool, bar: b&gt;`, where no impl of the trait holds at that type, as <paramref name="roster"/>
+    /// knows once every impl is in it: the type has no such field. A type that holds a type parameter is held at each call.
+    /// </summary>
+    public static void Implemented(HirFn fn, TraitRoster roster, HirPhase phase, ErrorSink sink)
+    {
+        foreach (var read in fn.Reads.Read(phase))
+        {
+            if (Substitution.Holds(read.Of))
+            {
+                continue;
+            }
+
+            if (roster.Field(read.Trait, read.Of, read.Field) is null)
+            {
+                var trait = read.Trait.Head.Name.Text;
+                throw Refuse.At(sink, read.At, $"`{read.Of}` has no impl of `{trait}`, so it has no field `{read.Field.Name.Text}`",
+                    $"Read the field of a type that implements `{trait}`, or implement it for `{read.Of}`.", ErrorCodes.FieldOfNoImpl);
+            }
+        }
     }
 
     /// <summary>
