@@ -53,6 +53,10 @@ What a phase teaches about a later phase goes into that later phase. A question 
 - **16. `append` fills free slots, or answers `CollectionFull`**: `xs.append(ys)` is a list leaf that writes xs in place
   in a region, the first empty slot first, or writes nothing and answers `CollectionFull { free, needed }`, an error
   through the stdlib's `trait Error`. `HirAppend` and the in-place `++` are gone.
+- **19. A coerced record passed straight as an argument**: `StoredTranslation.Resolved` copies the value as written, so
+  a newtype coercion of a record literal is stored as the record it is, in an argument and in a match subject as in a
+  local; a field, a list element and a call's coerced tail value already ran, and a cktest pins each.
+  56153076
 
 ## 4. Split `TypeChecker` along its jobs
 
@@ -85,18 +89,6 @@ word, reverses a string, and more, so the string implementation is robust. It fo
 the language rules and not from a run. Today only `tests/corpus/greeting/Main.ck` uses a `String` at all.
 
 - [ ] Write the program and let each gap it shows in the string implementation become its own phase here.
-- [ ] `scripts/test.sh` green before committing.
-
-## 19. A coerced record passed straight as an argument crashes `tomir`
-
-`east((Point { x: 0, y: 0 })::<Place>, 1)`, with `newtype Place = Point` and `fn east(p: Place, by: Int) -> Place` as
-in `tests/cktest/newtype_over_a_record_runs.cktest`, crashes the compiler: `tomir/FunctionTranslation.cs:401`,
-`VisitRecord`, throws "HirRecord is translated as a word, and it is no scalar", reached from
-`StoredTranslation.Kept` through `CallTranslation.Argument` and `FunctionTranslation.Converted` at line 569. The same
-record bound to a local first, `let home: Place = (Point { x: 1, y: 2 })::<Place>; east(home, 40)`, runs.
-
-- [ ] A coercion of a record literal passed as an argument is stored as the record it is, as the local's is.
-- [ ] A cktest passes `(Point { .. })::<Place>` straight to `east` and pins the frame `east` returns.
 - [ ] `scripts/test.sh` green before committing.
 
 ## Branches waiting
