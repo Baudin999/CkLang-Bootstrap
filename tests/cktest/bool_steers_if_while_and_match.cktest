@@ -30,9 +30,12 @@ test fn runs() -> Unit {
 }
 
 # warnings
+E0802: 14, 24
 E0795: 19, 20
 
 # expected:
+// The proofs show the loop ends only once `more` is false, so `s.more` never holds past it and its block at 14:24 never
+// runs: E0802 warns there, and the run is as before.
 // A `while<N>`, a `match` and an `if` each on a Bool no caller's value reaches inside `steer`, the match and the ifs on
 // Bools read back from a record. With go true the loop runs while i < 4, so i ends at 4 and more at false; the match
 // takes its true arm, where `s.more` is false, so it answers 4 + 10, 14. With go false the loop never runs, so i stays

@@ -39,14 +39,9 @@ public sealed class ReachedBlocks : MirRewriter
     }
 
     /// <summary><paramref name="function"/> with only the blocks a path from its entry reaches, each renumbered by its place among them.</summary>
-    public static MirFunction Of(MirFunction function) => Of(function, Reached(function));
-
-    /// <summary>
-    /// <paramref name="function"/> with only the blocks <paramref name="reached"/> says its entry reaches, as
-    /// <see cref="Reached"/> finds them, each renumbered by its place among them.
-    /// </summary>
-    public static MirFunction Of(MirFunction function, bool[] reached)
+    public static MirFunction Of(MirFunction function)
     {
+        var reached = Reached(function);
         var count = function.Blocks.Count;
         if (reached.All(each => each))
         {

@@ -29,8 +29,11 @@ fn area(s: Shape) -> Int = match s { | Circle { r } => r | Square => 0 }
 # warnings
 E0795: 9, 39
 E0795: 9, 47
+E0802: 11, 30
 
 # expected:
+// The proofs show p.x is 1, so `m > 1` never holds of it and the block at 11:30 never runs: E0802 warns there, and the
+// run is as before.
 check clean
 hir --symbols Main.ck:9:10 n -> loop variable n Main.ck:9:10
 hir --symbols Main.ck:9:13 i -> loop variable i Main.ck:9:13

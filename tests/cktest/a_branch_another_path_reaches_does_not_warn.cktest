@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_branch_another_path_reaches_does_not_warn";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn both(x: Int) -> Int {
+   if x > 0 && x > -5 { 1 } else { 2 }
+}
+
+fn bare(x: Int) -> Int {
+   let mut n: Int = 0;
+   if x > 0 { if x > -5 { mut n with 4; } }
+   n
+}
+
+fn nested(x: Int) -> Int {
+   if x > 0 { if x < 0 { if x == 3 { 8 } else { 16 } } else { 32 } } else { 64 }
+}
+
+fn main() -> Int {
+   let a: Int = both(3) + both(-3);
+   let b: Int = bare(3) + nested(3);
+   (a + b) + nested(-3)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0802: 14, 24
+
+# expected:
+// In both, `x > -5` always holds once `x > 0` does, yet the `else` still runs for every x below 1, which `x > 0` sends
+// there: no warning. In bare, the inner `if` has no `else`, so no written branch is passed by: its test is redundant,
+// yet no code it guards never runs. In nested, past `x > 0` the test `x < 0` never holds, so its `then` block never
+// runs: it warns at that block's `{`, once, and not again at the `if` inside it, whose arms run no more than it does.
+// both(3) is 1 and both(-3) is 2, bare(3) is 4, nested(3) is 32 and nested(-3) is 64: (3 + 36) + 64 is 103.
+check clean
+returns: 103

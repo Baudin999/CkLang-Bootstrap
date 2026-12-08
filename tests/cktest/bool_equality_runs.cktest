@@ -24,7 +24,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 12, 18
+
 # expected:
+// The proofs show a is false by line 12, so `a != false` never holds and its block at 12:18 never runs: E0802 warns
+// there, and the run is as before.
 // `==` and `!=` run at Bool: `b`, a known let, folds, while `a`, a let mut, lowers, so both paths run.
 check clean
 returns: 15

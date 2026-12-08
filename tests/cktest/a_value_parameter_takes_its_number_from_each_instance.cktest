@@ -29,7 +29,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 18, 42
+
 # expected:
+// The proofs show the weights are 5 and 7, so the test always holds and the `else` at 18:42 never runs: E0802 warns
+// there, and the run is as before.
 // Each call pins the value parameter to the number of its argument's type: two instances of the impl's method, at 2
 // and at 3, and two of `keep`, at 1 and at 3, each answering the Decimal of its places. 5 is less than 7.
 check clean

@@ -21,7 +21,13 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 6, 10
+E0802: 9, 11
+
 # expected:
+// The proofs show a is true at line 6 and false at line 9, so `!a` and `!!a` never hold there and their blocks at 6:10
+// and 9:11 never run: E0802 warns there, and the run is as before.
 // `!` negates a Bool value through Prelude's `Not<Bool>`, `ieq` against `false`. `a` is a let mut, so each `!` lowers;
 // `!!a` is `!(!a)`.
 check clean

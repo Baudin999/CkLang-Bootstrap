@@ -57,7 +57,8 @@ the next header. Text before the first header is ignored.
   test. Every test is held to it: a test without the section holds only when its program checks with no refusal.
 - `# warnings` holds one line per warning, `<code>: <line>, <column>`. `ckc check`, which proves the program, must
   report exactly these warnings, in this order, and no other. Every test is held to it: a test without the section holds
-  only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe: `E0795` an answer that
+  only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe, or a branch they show
+  never runs: `E0795` an answer that
   may overflow its integer type, `E0790` a float that may round to no integer of its type, past it or a NaN or an
   infinity, as `x.truncate()` rounds it, `E0796` a divisor that may be 0, and `E0797` a shift amount that may pass the
   width. Its line and column are where the source writes the claim: for `E0795` where the operation starts, at its first
@@ -73,7 +74,10 @@ the next header. Text before the first header is ignored.
   call starts, naming the claim and its function, and never at the claim. A claim whose value reads no parameter is no
   requirement, since no call's values bound it: it warns at the claim, in its own function. A claim inside `T::checked`,
   `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the proofs cannot
-  show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. A count the
+  show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. `E0802` is a
+  written branch of an `if`, its `then` or its `else` block, that never runs: the facts at its `if` show every value
+  that reaches it takes the other branch, and no other path reaches it. It lands where the block starts, at its `{`.
+  A branch the checker knows is dead is no code and never warns, and nor does a branch inside one that warns. A count the
   compiler keeps itself, of a loop's rounds, a comprehension's elements or a recursion's levels, never warns: the
   compiler bounds it. Its author derives each line from the program, never from what the compiler prints: an operation
   warns unless the types of its operands, what its callees return over the values passed, the constants it reads, the

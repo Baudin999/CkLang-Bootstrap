@@ -40,7 +40,7 @@ public static class Folding
                 return current;
             }
 
-            current = Pruned(current with { Blocks = blocks });
+            current = KeptLocals.Named(ReachedBlocks.Of(current with { Blocks = blocks }));
         }
     }
 
@@ -99,17 +99,6 @@ public static class Folding
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// <paramref name="function"/> with only the blocks its entry reaches, as <see cref="ReachedBlocks"/> cuts them, and
-    /// only the locals that are parameters or that a kept block names, as <see cref="KeptLocals"/> cuts them.
-    /// </summary>
-    private static MirFunction Pruned(MirFunction function)
-    {
-        var reached = ReachedBlocks.Of(function);
-        var uses = LocalUses.Of(reached);
-        return KeptLocals.Of(reached, local => uses.Count(local) > 0 || reached.Parameters.Contains(local));
     }
 
     /// <summary>

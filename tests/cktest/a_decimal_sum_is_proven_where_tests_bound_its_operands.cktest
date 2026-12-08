@@ -18,7 +18,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 8, 92
+
 # expected:
+// The proofs show open(1.00, 2.00) answers 3.00, so the inner test always holds and its `else` at 8:92 never runs:
+// E0802 warns there, and the run is as before.
 // A Decimal's `+` is the i64 sum of its units, so its claim is the integers' one. In `bounded` the tests hold each
 // operand from 0.00 to below 10.00, 0 to 999 units, so the sum lies in 0 to 1998 units and the proofs remove its check.
 // In `open` nothing bounds the operands, so the sum is what `open` requires of its callers. Its one call passes 1.00

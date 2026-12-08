@@ -19,6 +19,11 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 8, 44
+
 # expected:
+// The proofs show b is 18446744073709551614, so the test always holds and the `else` at 8:44 never runs: E0802 warns
+// there, and the run is as before.
 check clean
 returns: 7

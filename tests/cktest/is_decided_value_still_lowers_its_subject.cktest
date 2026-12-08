@@ -25,7 +25,9 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 11, 31
+E0802: 12, 20
 
 # expected:
+// The proofs show b always holds, so the `else` at 12:20 never runs: E0802 warns there, and the run is as before.
 check clean
 crashes: 101

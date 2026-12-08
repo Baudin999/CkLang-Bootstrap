@@ -29,7 +29,14 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 16, 61
+E0802: 17, 14
+E0802: 18, 11
+
 # expected:
+// The proofs show every code is the number tested, so each test always holds and the `else` blocks at 16:61, 17:14 and
+// 18:11 never run: E0802 warns there, and the run is as before.
 // A char literal reads the escapes a string literal reads, from the same table: \t is 9, \n is 10, \0 is 0, \\ is 92,
 // \' is 39 and \" is 34. A character written itself is its Unicode scalar value: the euro sign is U+20AC, 8364, and the
 // emoji, two UTF-16 units in the source, is the one scalar U+1F600, 128512. main answers 42.

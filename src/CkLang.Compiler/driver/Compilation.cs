@@ -11,8 +11,9 @@ using CkLang.Compiler.ToMir;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// The whole pipeline: load, check, build the MIR from the HIR, convert its closures, prove what its checks claim,
-/// inline its calls and fold its constants, lower it to LIR, emit x86 assembly, assemble and link. Every step from the
+/// The whole pipeline: load, check, build the MIR from the HIR, convert its closures, prove what its checks claim, cut
+/// the code the proofs show never runs, inline its calls and fold its constants, lower it to LIR, emit x86 assembly,
+/// assemble and link. Every step from the
 /// MIR to the LIR starts at every root of the project at once, so each function is proven and lowered once, whichever
 /// roots reach it; a binary then starts at one root. Each step after the check answers null when a phase refuses the
 /// program, its refusal reported into the project's sink.
@@ -26,11 +27,12 @@ public static class Compilation
     public static IrProgram? Check(CheckedProject project) => Lower(project)?.Lir;
 
     /// <summary>
-    /// The LIR of <paramref name="project"/> from every root, lowered from its MIR once the proofs have run and, when the
-    /// project <see cref="CheckedProject.Optimises"/>, the optimisations have rewritten the proven program, with the
-    /// table of the types it names: the one lowering a binary is emitted from and `ckc memory` reports. An optimisation
-    /// runs after the proofs, which check the program as it is written, calls and all, so it never changes what the
-    /// compiler tells the user.
+    /// The LIR of <paramref name="project"/> from every root, lowered from its MIR once the proofs have run, the code
+    /// they show never runs is cut and, when the project <see cref="CheckedProject.Optimises"/>, the optimisations have
+    /// rewritten the proven program, with the table of the types it names: the one lowering a binary is emitted from and
+    /// `ckc memory` reports. The cut runs in every compile, as the proofs' removal of a check they prove does: a
+    /// function's own frame holds no code that never runs. An optimisation runs after the proofs, which check the
+    /// program as it is written, calls and all, so it never changes what the compiler tells the user.
     /// </summary>
     public static Lowering? Lower(CheckedProject project)
     {
@@ -40,10 +42,16 @@ public static class Compilation
             return null;
         }
 
-        var program = proven.Program;
+        var decided = project.Clock.Measure(PhaseNames.Decide, () => Boundary.Run(project.Sink, () => SourceRule.Held(Deciding.Run(proven.Program), project.Sink)));
+        if (decided is null)
+        {
+            return null;
+        }
+
+        var program = decided;
         if (project.Optimises)
         {
-            var optimised = project.Clock.Measure(PhaseNames.Optimise, () => Boundary.Run(project.Sink, () => Optimised(proven.Program, project.Sink)));
+            var optimised = project.Clock.Measure(PhaseNames.Optimise, () => Boundary.Run(project.Sink, () => Optimised(decided, project.Sink)));
             if (optimised is null)
             {
                 return null;
@@ -62,9 +70,9 @@ public static class Compilation
     }
 
     /// <summary>
-    /// The proven <paramref name="program"/> with its calls inlined, then what only the MIR knows folded, then cut to
-    /// the functions its roots still reach, each node leading back to its source: a branch that becomes constant once a
-    /// call is inlined folds too.
+    /// The proven and decided <paramref name="program"/> with its calls inlined, then what only the MIR knows folded,
+    /// then cut to the functions its roots still reach, each node leading back to its source: a branch that becomes
+    /// constant once a call is inlined folds too.
     /// </summary>
     private static MirProgram Optimised(MirProgram program, ErrorSink sink)
     {

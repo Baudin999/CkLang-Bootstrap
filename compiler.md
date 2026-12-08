@@ -43,7 +43,8 @@ flowchart TD
         M1["MIR builder<br/>MirBuilder, one MirFunction per instance"]
         M1 -->|"MirProgram"| M2["Closure conversion<br/>ClosureConversion"]
         M2 -->|"MirProgram, no function values"| M3["Proofs<br/>Proving: prove, warn, refuse,<br/>remove checks"]
-        M3 -->|"Proven.Program: MirProgram"| M4["Inlining<br/>Inlining (forgotten)"]
+        M3 -->|"Proven.Program: MirProgram"| MD["Deciding<br/>Deciding (forgotten)"]
+        MD -->|"MirProgram, decided branches cut"| M4["Inlining<br/>Inlining (forgotten)"]
         M4 -->|"MirProgram, calls inlined"| M5["Folding<br/>Folding (forgotten)"]
     end
 
@@ -98,6 +99,7 @@ the front half.
 | MIR builder, with monomorphization | `tomir/` | `MirProgram` | yes, MIR |
 | Closure conversion | `mir/ClosureConversion.cs` | `MirProgram` | forgotten |
 | Proofs | `proofs/` | `Proven` | forgotten |
+| Deciding | `mir/Deciding.cs` | `MirProgram` | forgotten |
 | Inlining | `mir/Inlining.cs` | `MirProgram` | forgotten |
 | Folding | `mir/Folding.cs` | `MirProgram` | forgotten |
 | Lowering to LIR | `tolir/`, `ir/` | `IrProgram` | yes, LIR |
@@ -287,11 +289,13 @@ flowchart LR
     S2 --> PR["Proving.Run"]
     PR --> P1["prove each function<br/>(FunctionProofs)"]
     P1 --> P2["judge requirements at calls<br/>(Requirements)"]
-    P2 --> P3["warn on arithmetic claims left<br/>(Warnings, E0795)"]
+    P2 --> P3["warn on arithmetic claims left and arms<br/>that never run (Warnings, E0795, E0802)"]
     P3 --> P4["refuse narrowings left<br/>(Narrowings, E0840)"]
     P4 --> P5["remove proven checks"]
     P5 --> OUT["Proven: MirProgram, proofs,<br/>requirements, meetings"]
-    OUT --> IN["Inlining.Run<br/>calls become copies of their callees"]
+    OUT --> DE["Deciding.Run<br/>decided branches jump, blocks no path reaches go"]
+    DE --> S5["SourceRule.Held"]
+    S5 --> IN["Inlining.Run<br/>calls become copies of their callees"]
     IN --> S3["SourceRule.Held"]
     S3 --> FO["Folding.Run<br/>constants fold, constant branches jump"]
     FO --> S4["SourceRule.Held"]
@@ -318,17 +322,29 @@ flowchart LR
   check whose claim the facts prove on every path is removed and its proof recorded. A claim a function cannot prove
   from its parameters alone becomes a `Requirement` on its callers. Each call is read with what is known of its
   arguments and meets the requirement (`Meetings`): proven, passed on to the caller's own callers, or left to a check at
-  run time. A claim every call proves leaves its function. A loop's pass count is bounded by `Passes`. Blocks no path
-  reaches go, and a branch the facts show one-way becomes a jump.
-- Reports: every arithmetic claim that stays is a warning (E0795). A narrowing (`::<T>`) it cannot prove is a refusal
+  run time. A claim every call proves leaves its function. A loop's pass count is bounded by `Passes`. A branch the
+  facts show one-way is marked with what its test answers, `MirBranch.Holds`, and the proofs read past it as a jump;
+  they cut no block.
+- Reports: every arithmetic claim that stays is a warning (E0795). A written arm of an `if` that a decided branch
+  passes by and no path reaches never runs, and is a warning (E0802). A narrowing (`::<T>`) it cannot prove is a refusal
   (E0840), which stops the pipeline. When in doubt the check stays.
 - Never does: claim more than it proves, or add a check.
 - Folder: `proofs/`.
 
+#### Deciding
+
+- Responsibility: cut the code the proofs show never runs.
+- Takes in: `Proven.Program`. Hands on: a `MirProgram` where each branch the proofs marked with `Holds` is a jump along
+  the edge it takes, and the blocks no path reaches any longer are gone, through `ReachedBlocks`.
+- Runs when: every compile, as the proofs' removal of a check they prove does, so a function's frame is laid out over
+  code that runs.
+- Never does: decide anything itself. The proofs record each decision; this pass acts on it.
+- Folder: `mir/Deciding.cs`.
+
 #### Inlining
 
 - Responsibility: run a callee's work in its caller's frame.
-- Takes in: `Proven.Program`. Hands on: a `MirProgram` where each inlined call is a copy of its callee's body.
+- Takes in: the decided `MirProgram`. Hands on: a `MirProgram` where each inlined call is a copy of its callee's body.
 - Decides: a call is inlined when its callee is called from one place in the whole program, or is a small leaf, whose
   source makes no call and whose MIR holds at most `Inlining.Small` statements. Never a call of a root, of a function
   that recurses, or of an effect's operation, and nothing into a caller that recurses, whose every level would grow by
@@ -360,8 +376,8 @@ flowchart LR
 
 #### The cuts every MIR pass shares
 
-- `mir/ReachedBlocks.cs` cuts a function to the blocks its entry reaches, renumbered: the proofs, once they turn a
-  branch one-way or prove a claim answered as a value, and folding, once it turns a branch into a jump.
+- `mir/ReachedBlocks.cs` cuts a function to the blocks its entry reaches, renumbered: deciding, once the proofs marked a
+  branch one-way or proved a claim answered as a value, and folding, once it turns a branch into a jump.
 - `mir/KeptLocals.cs` cuts a function to the locals a pass keeps, renumbered, and `mir/LocalUses.cs` counts how often
   each local is named and read, which decides them: in-place writes and folding.
 - `mir/ReachedFunctions.cs` cuts a program to the functions its roots reach, renumbered, once the last optimisation
@@ -857,7 +873,7 @@ Terms are in alphabetical order.
   parser. `OperatorTable`.
 - **outgoing area**: the words a function's calls pass on the stack, at the base of its frame.
 - **parser**: the step that turns tokens into the AST.
-- **pass**: a step over one representation. A MIR pass is `ClosureConversion`, the proofs, `Inlining` or `Folding`.
+- **pass**: a step over one representation. A MIR pass is `ClosureConversion`, the proofs, `Deciding`, `Inlining` or `Folding`.
 - **phase**: one run of a pass over the HIR, whose slots are written and then sealed (`HirPhase`). The driver also
   measures a named phase of its own (`PhaseNames`).
 - **place**: where a value lies. In MIR, a local and the steps that reach into it (`MirPlace`). In LIR, an address mode

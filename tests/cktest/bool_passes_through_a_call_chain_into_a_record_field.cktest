@@ -26,7 +26,11 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 16, 56
+
 # expected:
+// The proofs show neg(2 < 1) is true, so the `else` at 16:56 never runs: E0802 warns there, and the run is as before.
 // flags answers 1, 40 or 2, one of its branches, so flags(3) + 2 lies from 3 to 42 and fits: nothing warns.
 // A Bool is false or true, a parameter and a call's answer alike. `neg` takes one and gives one back, and `twice`
 // passes the one `neg` returns to `neg` again. In main `2 < 1` is false, so `neg` answers true and main runs

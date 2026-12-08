@@ -11,6 +11,7 @@ public static class PhaseNames
     public const string Check = "check";
     public const string Mir = "mir and its passes";
     public const string Proofs = "proofs";
+    public const string Decide = "decided branches";
     public const string Optimise = "mir optimisations";
     public const string Lir = "lir";
     public const string Emit = "emit";

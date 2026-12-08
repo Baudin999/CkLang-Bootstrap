@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_branch_the_proofs_show_never_runs_warns";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { low: Int, high: Int }
+
+fn sign(x: Int) -> Int {
+   if x > 0 {
+      if x > -5 { 1 } else { let pair: Pair = Pair { low: x, high: 2 }; pair.high }
+   } else {
+      3
+   }
+}
+
+fn main() -> Int = sign(7) * 10 + sign(-7)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0802: 7, 28
+
+# expected:
+// x is a parameter, so the checker knows neither branch of either `if` is dead. The proofs do: past `x > 0`, x is at
+// least 1, so `x > -5` always holds, and its `else` block never runs. It warns there, at the arm's `{`, and at nothing
+// else: the outer `else` runs for every x below 1. A warning is no refusal, so the program checks clean and runs:
+// sign(7) is 1 and sign(-7) is 3, so main returns 1 * 10 + 3, 13.
+check clean
+check a_branch_the_proofs_show_never_runs_warns/Main.ck:7:28: warning[E0802]: this branch never runs: every value that reaches its `if` takes the other branch
+// The arm that never runs is cut from sign before the lowering, in every compile, and its Pair with it: no frame of
+// sign holds one, and x, a word, lives in a register.
+memory fn sign   size 0  align 1   sign_x Int in register
+returns: 13

@@ -8,9 +8,11 @@ namespace CkLang.Compiler.Proofs;
 /// <see cref="Starts"/> finds them. Then each check is held to the facts before it, a proven one is removed, and one
 /// that is not stays: a proven check statement goes whole, and a leaf whose check is proven stays without it. A block no
 /// edge reaches is held to what holds everywhere, what each local's type holds. A claim answered as a value that the
-/// facts show fails whenever it is reached ends its block with a jump to its answer, and a branch whose one edge the
-/// facts show is never taken becomes a jump along the other. Then the blocks no path from the entry reaches any more go,
-/// as <see cref="ReachedBlocks"/> says, and the proofs of their checks with them. The function is first held to
+/// facts show fails whenever it is reached ends its block with a jump to its answer. A branch whose one edge the facts
+/// show is never taken is marked with what its test answers, and the proofs read past it as the jump
+/// <see cref="Deciding"/> makes of it. A block no path reaches then proves nothing, and is warned of when a decided
+/// branch passes it by and it starts a written arm of an `if`. The proofs cut no block: <see cref="Deciding"/> cuts
+/// each that no path reaches. The function is first held to
 /// <see cref="Addressing"/>, and every write and argument to the types of the locals it reaches, the rules every fact
 /// rests on. Each claim that is not proven and whose value the function computes from its parameters alone, reading at
 /// least one, is a requirement its callers may prove, and each call is read with what is known of its arguments, for
@@ -36,8 +38,8 @@ public static class FunctionProofs
         var starts = Starts.Of(function, callees, terms, constants, types);
         var proven = function.Blocks.Select((block, index) => Block(function, index, starts[index], callees.Functions, types, terms, constants)).ToList();
         Returned(proven, callees, terms);
-        var cut = function with { Blocks = [.. proven.Select(each => each.Block)] };
-        var reached = ReachedBlocks.Reached(cut);
+        var kept = function with { Blocks = [.. proven.Select(each => each.Block)] };
+        var reached = ReachedBlocks.Reached(Deciding.Decided(kept));
         var proofs = new List<Proof>();
         var requirements = new List<Requirement>();
         var sites = new List<CallSite>();
@@ -69,7 +71,48 @@ public static class FunctionProofs
         }
 
         var proofsInOrder = proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start).ToList();
-        return new(ReachedBlocks.Of(cut, reached), proofsInOrder, returns, sites, requirements, guard, Result(terms, returning));
+        var dead = Dead(kept, reached).OrderBy(arm => sink.Resolve(arm).Span.Start).ToList();
+        return new(kept, proofsInOrder, returns, sites, requirements, guard, Result(terms, returning), dead);
+    }
+
+    /// <summary>
+    /// Each written arm of an `if` in <paramref name="function"/> that a branch the facts decided never goes on to, and
+    /// that no path reaches by <paramref name="reached"/>: the branch itself is reached, so an arm inside an arm that
+    /// never runs is not named again, and an arm another path still reaches runs.
+    /// </summary>
+    private static HashSet<SourceId> Dead(MirFunction function, bool[] reached)
+    {
+        var dead = new HashSet<SourceId>();
+        for (var index = 0; index < function.Blocks.Count; index++)
+        {
+            if (!reached[index])
+            {
+                continue;
+            }
+
+            if (function.Blocks[index].Terminator is not MirBranch { Holds: { } holds } branch)
+            {
+                continue;
+            }
+
+            var never = branch.Then;
+            if (holds)
+            {
+                never = branch.Else;
+            }
+
+            if (reached[never.Index])
+            {
+                continue;
+            }
+
+            if (function.Blocks[never.Index].Arm is { } arm)
+            {
+                dead.Add(arm);
+            }
+        }
+
+        return dead;
     }
 
     /// <summary>
@@ -258,7 +301,7 @@ public static class FunctionProofs
         var terminator = block.Terminator;
         if (start is not null)
         {
-            terminator = Decided(terminator, facts);
+            terminator = Marked(terminator, facts);
         }
 
         return new(block with { Statements = kept, Terminator = terminator }, proofs, open, sites, returning);
@@ -280,26 +323,25 @@ public static class FunctionProofs
 
     /// <summary>
     /// <paramref name="terminator"/>, a branch whose one edge the facts at its end, <paramref name="facts"/>, show is
-    /// never taken made a jump along the other, as the test of a clamp's side its operands decide; any other as it is.
+    /// never taken marked with what its test answers, as the test of a clamp's side its operands decide; any other as it
+    /// is. A branch neither of whose edges can be taken is no choice: no value reaches it, since what runs before it
+    /// always fails, and it stays as it is. <see cref="Deciding"/> makes a marked branch a jump along its one edge.
     /// </summary>
-    private static MirTerminator Decided(MirTerminator terminator, Facts facts)
+    private static MirTerminator Marked(MirTerminator terminator, Facts facts)
     {
         if (terminator is not MirBranch branch)
         {
             return terminator;
         }
 
-        if (Edges.Taken(facts, branch.Test, holds: true) is null)
+        var holds = Edges.Taken(facts, branch.Test, holds: true) is not null;
+        var fails = Edges.Taken(facts, branch.Test, holds: false) is not null;
+        if (holds == fails)
         {
-            return new MirGoto(branch.Else) { Source = branch.Source };
+            return branch;
         }
 
-        if (Edges.Taken(facts, branch.Test, holds: false) is null)
-        {
-            return new MirGoto(branch.Then) { Source = branch.Source };
-        }
-
-        return branch;
+        return branch with { Holds = holds };
     }
 
     /// <summary>

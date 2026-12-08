@@ -19,7 +19,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 8, 24
+
 # expected:
+// The proofs show seven answers its last argument, true, so the `else` at 8:24 never runs: E0802 warns there, and the
+// run is as before.
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
 // several: x is 40, so x + 2 is 42, so it fits and nothing warns.
 // `seven` takes seven words at each of its two instances, at Int and at Bool, and answers its seventh, g, which goes

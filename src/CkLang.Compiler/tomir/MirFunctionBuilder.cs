@@ -19,6 +19,7 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     private readonly SourceId _declared = source;
     private MirBlockId _current = new(0);
     private SourceId _started = source;
+    private SourceId? _arm;
     private bool _ended;
 
     /// <summary>The node the translation works on, which each node the builder makes takes as its source.</summary>
@@ -64,7 +65,7 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     public void Seal(MirTerminator terminator)
     {
         RequireOpen();
-        _blocks[_current.Index] = new MirBlock([.. _open], terminator with { Source = At }, _started);
+        _blocks[_current.Index] = new MirBlock([.. _open], terminator with { Source = At }, _started) { Arm = _arm };
         _open.Clear();
         _ended = true;
     }
@@ -74,7 +75,23 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     {
         _current = block;
         _started = At;
+        _arm = null;
         _ended = false;
+    }
+
+    /// <summary>
+    /// Marks the open block as the start of <paramref name="arm"/>, the `then` or the `else` block of a written `if`.
+    /// Only a block that holds nothing yet starts one.
+    /// </summary>
+    public void Arm(SourceId arm)
+    {
+        RequireOpen();
+        if (_open.Count > 0)
+        {
+            throw new InvalidOperationException("compiler bug: the MIR builder marks a block that already holds a statement as the start of an arm");
+        }
+
+        _arm = arm;
     }
 
     /// <summary>

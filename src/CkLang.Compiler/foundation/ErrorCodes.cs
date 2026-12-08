@@ -330,6 +330,12 @@ public static class ErrorCodes
     /// </summary>
     public const string MayRoundPastType = "E0790";
 
+    /// <summary>
+    /// tests/cktest/a_branch_the_proofs_show_never_runs_warns.cktest: a written branch of an `if` that every value
+    /// reaching the `if` passes by, as the proofs show, so it never runs.
+    /// </summary>
+    public const string NeverRuns = "E0802";
+
     /// <summary>tests/cktest/arithmetic_shift_that_may_pass_its_width_warns.cktest: a shift's amount the proofs cannot show lies inside the width, which the program checks at run time.</summary>
     public const string MayShiftPastWidth = "E0797";
 

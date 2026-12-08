@@ -25,7 +25,9 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 12, 20
+E0802: 12, 56
 
 # expected:
+// The proofs show go always holds, so the `else` at 12:56 never runs: E0802 warns there, and the run is as before.
 check clean
 crashes: 101

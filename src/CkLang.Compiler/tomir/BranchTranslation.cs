@@ -13,12 +13,12 @@ public sealed class BranchTranslation(Frame frame)
     /// </summary>
     public void Branch(HirIf choice, Action<HirBlock> each) =>
         Tested(choice, each, () => frame.Builder.Chain([choice], (test, holds, fails) => frame.Body.Branch(test.Condition, holds, fails),
-            test => each(test.Then),
+            test => Arm(choice, test.Then, each),
             () =>
             {
                 if (choice.Otherwise is { } block)
                 {
-                    each(block);
+                    Arm(choice, block, each);
                 }
             }));
 
@@ -34,10 +34,25 @@ public sealed class BranchTranslation(Frame frame)
             var otherwise = frame.Builder.NewBlock();
             frame.Body.Branch(choice.Condition, then, otherwise);
             frame.Builder.Start(then);
-            each(choice.Then);
+            Arm(choice, choice.Then, each);
             frame.Builder.Start(otherwise);
-            each(choice.Otherwise!);
+            Arm(choice, choice.Otherwise!, each);
         });
+
+    /// <summary>
+    /// <paramref name="block"/>, a branch of <paramref name="choice"/>, handed to <paramref name="each"/> in the open
+    /// block, which starts it: marked as an arm the source writes when <paramref name="choice"/> is a written `if`, and
+    /// not the `if` of a written operator, whose branches the source never writes.
+    /// </summary>
+    private void Arm(HirIf choice, HirBlock block, Action<HirBlock> each)
+    {
+        if (!choice.Operator)
+        {
+            frame.Builder.Arm(block.Id);
+        }
+
+        each(block);
+    }
 
     /// <summary>
     /// The branch of <paramref name="choice"/> that is code in this instance, handed to <paramref name="each"/> after the

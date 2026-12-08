@@ -13,6 +13,16 @@ public sealed class KeptLocals : MirRewriter
     {
     }
 
+    /// <summary>
+    /// <paramref name="function"/> with only its parameters and the locals its blocks still name, renumbered in their
+    /// order: what a pass that cuts blocks leaves, so no frame holds a local of code that is gone.
+    /// </summary>
+    public static MirFunction Named(MirFunction function)
+    {
+        var uses = LocalUses.Of(function);
+        return Of(function, local => uses.Count(local) > 0 || function.Parameters.Contains(local));
+    }
+
     /// <summary><paramref name="function"/> with only the locals <paramref name="keeps"/> holds of, renumbered in their order.</summary>
     public static MirFunction Of(MirFunction function, Func<MirLocal, bool> keeps)
     {

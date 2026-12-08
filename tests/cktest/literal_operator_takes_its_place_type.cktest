@@ -31,7 +31,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 19, 43
+
 # expected:
+// The proofs show below() always answers true, so the `else` at 19:43 never runs: E0802 warns there, and the run is as
+// before.
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
 // several: the widened results sum to 16, 18, 34 and 35, so nothing warns.
 check clean

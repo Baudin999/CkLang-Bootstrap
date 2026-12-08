@@ -42,9 +42,12 @@ test fn runs() -> Unit {
 }
 
 # warnings
+E0802: 20, 52
 E0795: 28, 18
 E0795: 30, 4
 
 # expected:
+// The proofs show f is false, so `t && f` never holds and the block at 20:52 never runs: E0802 warns there, and the run
+// is as before.
 check clean
 returns: 124

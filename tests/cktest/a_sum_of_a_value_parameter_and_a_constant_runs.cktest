@@ -22,7 +22,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 11, 39
+
 # expected:
+// The proofs show made.small is 0.015, so the test always holds and the `else` at 11:39 never runs: E0802 warns there,
+// and the run is as before.
 // A term of a sum may name a constant as a size does: `a + places` adds the number the call pins a to and the 2 the
 // constant holds. The call passes 1.5, a Decimal<1>, so a is 1 and shift answers a Decimal<3>, the field's type; its
 // body multiplies by 0.01, a Decimal<2>, whose product is a Decimal<1 + 2> too. 1.5 * 0.01 is 0.015, so main returns 1.

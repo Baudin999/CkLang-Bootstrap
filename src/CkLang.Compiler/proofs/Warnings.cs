@@ -14,7 +14,8 @@ namespace CkLang.Compiler.Proofs;
 /// reports nothing, and so does a claim in a branch the checker knows is dead, since such a branch lowers to nothing,
 /// and a claim the facts show no path reaches, since it never runs. The help names only what applies: a wider type
 /// where one exists, and always the test before. The warning is a migration state: once trapping arithmetic errors is
-/// built, it becomes an error.
+/// built, it becomes an error. It also warns at each written arm of an `if` the facts show never runs, since a branch
+/// no value takes is code that does nothing; a branch the checker knows is dead is no code, and is not warned of.
 /// </summary>
 public static class Warnings
 {
@@ -57,6 +58,20 @@ public static class Warnings
             {
                 Warn(meeting.Call, fits, Placing.At(meeting, sink), sink);
             }
+        }
+    }
+
+    /// <summary>
+    /// One warning into <paramref name="sink"/> at each of <paramref name="arms"/>, a written arm of an `if` that the
+    /// facts show never runs: every value that reaches the `if` takes its other branch.
+    /// </summary>
+    public static void Dead(IEnumerable<SourceId> arms, ErrorSink sink)
+    {
+        foreach (var arm in arms)
+        {
+            sink.Warn(arm, "this branch never runs: every value that reaches its `if` takes the other branch",
+                "Its condition answers the same wherever the program reaches it, so the branch is code that does nothing. Remove it with the test, or check that the values before the `if` are the ones you meant.",
+                ErrorCodes.NeverRuns);
         }
     }
 

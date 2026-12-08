@@ -20,7 +20,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# warnings
+E0802: 9, 53
+
 # expected:
+// The proofs show s.tag is 7, so the inner test always holds and its `else` at 9:53 never runs: E0802 warns there, and
+// the run is as before.
 // An f64 is a field like any other: written into the record where the literal builds it, read back where weigh reads
 // it through the address its caller passes. 2.5 times -4 is -10 exactly, and main answers 42.
 check clean
