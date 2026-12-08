@@ -445,6 +445,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             }
         }
 
+        Fields(call, function, pinned);
         Match(call, matching, function, pinned);
         foreach (var (literal, list, capacity) in measured)
         {
@@ -456,6 +457,56 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         {
             checker.Expect(argument, Instance(call, type, function, pinned));
         }
+    }
+
+    /// <summary>
+    /// Each field of a trait the parameters of <paramref name="function"/> read, at the type the values passed pin: the
+    /// value the impl fixes there pins the value parameter the part binds, as `b` of `Foo&lt;bar: b&gt;`, or is the value
+    /// the part names, which a call that passes another value is refused for.
+    /// </summary>
+    private void Fields(HirCalling call, HirFn function, CkType?[] pinned)
+    {
+        foreach (var read in state.Program.Read(function.Reads))
+        {
+            var at = Substitution.Of(read.Of, function, pinned);
+            if (Substitution.Holds(at) && at is not TypeParameter)
+            {
+                continue;
+            }
+
+            var fixedValue = Fixed(call, read, at);
+            if (fixedValue is null)
+            {
+                continue;
+            }
+
+            Substitution.Pin(read.Value, fixedValue, pinned);
+            var named = Substitution.Of(read.Value, function, pinned);
+            if (!Equals(named, fixedValue))
+            {
+                var trait = read.Trait.Head.Name.Text;
+                throw Refuse.At(state.Sink, call, $"`{function.Name.Text}` reads `{read.Field.Name.Text}` of `{trait}` as `{named}`, and the impl of `{trait}` at `{at}` fixes it at `{fixedValue}`",
+                    $"Pass a value whose type's impl of `{trait}` fixes `{read.Field.Name.Text}` at `{named}`.", ErrorCodes.FieldMismatch);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The value <paramref name="read"/>'s field takes at <paramref name="at"/>: what the impl of its trait there fixes,
+    /// or, at a type parameter of the function that calls, what that function's own parameters' types read it as; null
+    /// when they read it as nothing, so a value parameter it binds stays unpinned and the call refuses it.
+    /// </summary>
+    private CkType? Fixed(HirCalling call, FieldRead read, CkType at)
+    {
+        if (at is not TypeParameter parameter)
+        {
+            return state.Program.Roster.Field(read.Trait, at, read.Field) ?? throw Refuse.At(state.Sink, call,
+                $"`{at}` has no impl of `{read.Trait.Head.Name.Text}`", $"Pass a value of a type that implements `{read.Trait.Head.Name.Text}`.",
+                ErrorCodes.NoTraitImpl);
+        }
+
+        var reads = state.Scopes.Caller is { } caller ? state.Program.Read(caller.Reads) : [];
+        return reads.FirstOrDefault(own => Equals(own.Of, parameter) && own.Field == read.Field)?.Value;
     }
 
     /// <summary>

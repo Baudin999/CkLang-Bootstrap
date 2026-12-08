@@ -16,12 +16,15 @@ public static class ImplSignatures
 
     /// <summary>
     /// Writes the type arguments <paramref name="impl"/> gives its trait, one per parameter of the trait and of its kind,
-    /// a type for a type parameter and a size for a size, read with the impl's type parameters.
+    /// a type for a type parameter and a size for a size, then the value it fixes for each field of its trait, each read
+    /// with the impl's type parameters.
     /// </summary>
     public static void Head(HirImpl impl, TypeResolver resolver, HirPhase phase)
     {
         var trait = TraitRoster.TraitOf(impl);
-        impl.Arguments.Write(phase, Key(trait, ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span, resolver.Within(impl)));
+        var within = resolver.Within(impl);
+        impl.Arguments.Write(phase, Key(trait, ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span, within));
+        impl.Values.Write(phase, within.Fixed(impl, trait));
     }
 
     /// <summary>

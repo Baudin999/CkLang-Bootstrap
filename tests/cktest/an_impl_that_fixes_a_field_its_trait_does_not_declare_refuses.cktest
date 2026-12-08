@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_that_fixes_a_field_its_trait_does_not_declare_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Foo declares `bar` alone, so an impl that fixes `baz` names no field of it, and a field is fixed by its bare name.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int }
+
+impl Foo<Point> {
+   bar: 3
+   baz: 4
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0871: 12, 4
+
+# expected:
+check `Foo` declares no field `baz`

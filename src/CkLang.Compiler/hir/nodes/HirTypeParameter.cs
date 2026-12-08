@@ -20,6 +20,13 @@ public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type) : 
     /// </summary>
     public HirTypeParameter? Binds { get; init; }
 
+    /// <summary>
+    /// For the type parameter a parameter's type stands for by naming a trait, as `Foo&lt;bar: b&gt;` of
+    /// `fn getBar(f: Foo&lt;bar: b&gt;)`: that type, which names the trait it has and the parts it reads of it; null for
+    /// any other. It refers to that type, which its parameter holds, and holds none of its nodes.
+    /// </summary>
+    public HirNamedType? Trait { get; init; }
+
     /// <summary>The type of its values, written or that of the part it binds: an integer type or an enumeration for a value parameter, null for a type parameter.</summary>
     public HirType? Kind => Type ?? Binds?.Type;
 

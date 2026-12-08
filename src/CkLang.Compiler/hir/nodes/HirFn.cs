@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
@@ -31,9 +32,10 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
     public Slot<OwnerSymbol> Declares { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The value parameters its parameters' types bind where they first name them, as `n` of
-    /// `fn greet(name: String&lt;size: n&gt;)`, in the order they are written: each is declared there, of the type of the
-    /// part it gives, so its `&lt;…&gt;` need not declare it. The resolver writes them; none when it binds none.
+    /// The type parameters its parameters' types declare, in the order they are written: each value parameter they bind
+    /// where they first name it, as `n` of `fn greet(name: String&lt;size: n&gt;)`, of the type of the part it gives, so
+    /// its `&lt;…&gt;` need not declare it, and the type parameter a parameter's type that names a trait stands for, as
+    /// `Foo` of `fn getBar(f: Foo&lt;bar: b&gt;)`, guarded by the trait. The resolver writes them; none when they declare none.
     /// </summary>
     public Slot<IReadOnlyList<HirTypeParameter>> Bound { get; } = new(HirPass.Resolve, []);
 
@@ -45,6 +47,13 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
     /// </summary>
     public Slot<IReadOnlyList<TypeParameter>?> Generics { get; } = Slot<IReadOnlyList<TypeParameter>?>.Abandonable(HirPass.Check, null);
 
+    /// <summary>
+    /// Each field of a trait its parameters' types read, as `bar: b` of `f: Foo&lt;bar: b&gt;`, in the order they are
+    /// written: each call pins what the part names to the value the impl at the type it passes fixes. The checker writes
+    /// them with its signature; a tree it refused, or does not read, holds none.
+    /// </summary>
+    public Slot<IReadOnlyList<FieldRead>> Reads { get; } = Slot<IReadOnlyList<FieldRead>>.Abandonable(HirPass.Check, []);
+
     /// <summary>What owns the type parameters it takes: itself, and the impl of a method of an impl, whose type parameters it takes first.</summary>
     public IReadOnlyList<HirNode> TypeOwners => Declares.Value is ImplMethodSymbol { Impl: var impl } ? [this, impl] : [this];
 
@@ -52,7 +61,7 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Bound, Generics, Levels];
+    protected override IEnumerable<IHirSlot> Slots() => [Declares, Bound, Generics, Reads, Levels];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }

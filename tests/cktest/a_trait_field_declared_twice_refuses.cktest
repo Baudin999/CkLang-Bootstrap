@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each type parameter and each field of a trait has one name: Foo declares `bar` twice, and Baz a field named as its
+// type parameter.
+trait Foo<T> {
+   bar: Int
+   bar: Int
+}
+
+trait Baz<T> {
+   T: Int
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0813: 7, 4
+E0813: 11, 4
+
+# expected:
+check `Foo` declares `bar` twice
+check `Baz` declares `T` twice

@@ -88,6 +88,39 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at], Admits);
 
+    /// <summary>
+    /// The value the impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, a
+    /// concrete type, fixes for <paramref name="field"/>: what its body writes, at the types its key pins its type
+    /// parameters to, as `size: n` of `impl&lt;E, n: Size&gt; Collection&lt;List&lt;E, n&gt;&gt;` is 4 at a
+    /// `List&lt;Int, 4&gt;`. Null when no impl of the trait holds at the type.
+    /// </summary>
+    public CkType? Field(HirTrait trait, CkType at, HirTypeParameter field)
+    {
+        if (Impl(trait, at) is not { } impl)
+        {
+            return null;
+        }
+
+        var pinned = new CkType?[impl.TypeParameters.Read(phase)!.Count];
+        Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip([at])], pinned);
+        var value = impl.Values.Read(phase)![IndexOf(trait.Fields, field)];
+        return value.Accept(new Substitution(new Dictionary<HirNode, IReadOnlyList<CkType?>> { [impl] = pinned }));
+    }
+
+    /// <summary>The place of <paramref name="field"/> among <paramref name="fields"/>, a trait's.</summary>
+    private static int IndexOf(IReadOnlyList<HirTypeParameter> fields, HirTypeParameter field)
+    {
+        for (var index = 0; index < fields.Count; index++)
+        {
+            if (fields[index] == field)
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidOperationException($"compiler bug: the field `{field.Name.Text}` is no field of the trait that reads it");
+    }
+
     public bool Implements(HirTrait trait, CkType at) => Impl(trait, at) is not null;
 
     /// <summary>

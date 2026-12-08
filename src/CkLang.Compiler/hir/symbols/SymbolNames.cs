@@ -62,6 +62,8 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitTrait(TraitSymbol symbol) => new(symbol.Trait.Head, symbol.Trait.Head.Name, symbol.Trait.Head);
 
+    public Declared? VisitTraitField(TraitFieldSymbol symbol) => new(symbol.Field, symbol.Field.Name);
+
     public Declared? VisitTypeParameter(TypeParameterSymbol symbol) => new(symbol.Declaration, symbol.Name);
 
     public Declared? VisitEffect(EffectSymbol symbol) => new(symbol.Effect, symbol.Effect.Name);

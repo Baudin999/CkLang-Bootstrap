@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_field_two_traits_of_a_type_declare_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Foo and Bar both declare a field `x`, and FooBar implements both, so a bare `x` of a FooBar could be either: each
+// is written through its trait, as `Foo::x`.
+trait Foo<T> {
+   x: Int
+}
+
+trait Bar<T> {
+   x: Int
+}
+
+record FooBar { v: Int }
+
+impl Foo<FooBar> { x: 5 }
+
+impl Bar<FooBar> { x: 6 }
+
+fn bare(v: FooBar<x: n>) -> Int { n }
+
+fn main() -> Int = 0
+
+# refusals
+E0874: 19, 19
+
+# expected:
+// The body's read of n stops with the part's refusal, reported once.
+check `FooBar` has the field `x` of `Foo` and `Bar`
+check --verbose Write it through its trait, as `Foo::x: …`.

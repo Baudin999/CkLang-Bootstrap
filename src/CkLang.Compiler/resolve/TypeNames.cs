@@ -14,9 +14,14 @@ namespace CkLang.Compiler.Resolve;
 /// as <see cref="ResolverState.Reach"/> holds. A trait is no such type. Where a trait stands, after `impl`, `composes` or `trait:`, a name
 /// is a trait. A guard's types may be either. A type argument written as a bare name that names no type may be a size
 /// that names a module constant, `cells` of its own module or `Life::cells` of another, read as a constant reads in an
-/// expression. A type argument named by its part, `size: n`, names a parameter its type declares. Where an argument
-/// gives a value parameter, a name may also be a variant of the parameter's type, bare or through its data type, as
-/// `Currency::USD`, and in a parameter's type a name that names nothing yet binds a value parameter of its function.
+/// expression. A type argument named by its part, `size: n`, names a parameter its type declares, or else a field of a
+/// trait the type has, which a trait declares as a value parameter of every type that implements it: the traits a
+/// type parameter's guard names, the trait a parameter's type names, or the traits a type's impls implement, written
+/// through its trait, `Foo::x: n`, where two of them declare one name. Where an argument gives a value parameter, a
+/// name may also be a variant of the parameter's type, bare or through its data type, as `Currency::USD`, and in a
+/// parameter's type a name that names nothing yet binds a value parameter of its function. A parameter's type that
+/// names a trait, as `Foo&lt;bar: b&gt;`, stands for a type parameter of its function the trait guards; a trait stands
+/// as no other type.
 /// Each place refuses a name that is none of these as the checker does there today. It reads the types of one file,
 /// whose paths name the modules of its side.
 /// </summary>
@@ -39,12 +44,77 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// A type where a parameter's type stands, which reads what it is given: a name a value part takes that names nothing
     /// yet binds, as `n` of `String&lt;size: n&gt;`, by what <paramref name="bind"/> declares for it, of the type of the
     /// part, and every later type that names it reads that one. A name that is known keeps its meaning and constrains.
+    /// A type that names a trait, bare or with parts, as `Foo&lt;bar: b&gt;`, stands for the type parameter
+    /// <paramref name="stand"/> declares for it, whose parts are the trait's fields.
     /// </summary>
-    public void Pattern(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol> bind) => Value(type, scope, bind);
+    public void Pattern(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol> bind, Action<HirNamedType> stand)
+    {
+        if (type is HirNamedType { Module: null } named && Of(named, scope) is null && BareTrait(named) is TraitSymbol trait)
+        {
+            _state.Write(named.Symbol, trait);
+            stand(named);
+            Arguments(named.Name, named.Arguments, trait, scope, bind);
+            return;
+        }
+
+        Value(type, scope, bind);
+    }
 
     /// <summary>A type where a value's type stands, which binds as <paramref name="bind"/> declares where it is given.</summary>
     private void Value(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol>? bind) =>
-        Named(type, scope, named => Reached(named, scope) ?? Unknown(named), bind);
+        Named(type, scope, named => Reached(named, scope) ?? Standing(named) ?? Unknown(named), bind);
+
+    /// <summary>
+    /// The refusal of <paramref name="named"/>, a trait where a value's type stands, other than a parameter's: a value
+    /// of a trait would need a table of its methods to call, so a trait is the type of a parameter alone; null when it
+    /// names no trait.
+    /// </summary>
+    private UnresolvedSymbol? Standing(HirNamedType named)
+    {
+        if (BareTrait(named) is not TraitSymbol trait)
+        {
+            return null;
+        }
+
+        var name = trait.Trait.Head.Name.Text;
+        return _state.Refusals.Refuse(named.Span, named.Name, $"`{name}` is a trait, which is the type of a function's parameter alone",
+            $"Take the value as a parameter, as in `fn f(x: {name})`, or name a type that implements `{name}`.", ErrorCodes.TraitAsType);
+    }
+
+    /// <summary>
+    /// The value <paramref name="impl"/> fixes for each field of its trait, `bar: 3`: each names a field the trait
+    /// declares, bare, and its value is read as a type argument of that field is, in <paramref name="scope"/>, which holds
+    /// the impl's type parameters. An impl whose trait is refused fixes nothing: each field is refused with it.
+    /// </summary>
+    public void Fixed(HirImpl impl, Scope scope)
+    {
+        if (impl.Trait is not HirNamedType named)
+        {
+            return;
+        }
+
+        var implemented = _state.Read(named.Symbol);
+        foreach (var part in impl.Fields)
+        {
+            if (implemented is not TraitSymbol trait)
+            {
+                Refused(part, implemented);
+                continue;
+            }
+
+            var field = trait.Fields.FirstOrDefault(each => each.Field.Name.Text == part.Name.Text);
+            if (field is null || part.Trait is not null)
+            {
+                var declared = trait.Trait.Head.Name.Text;
+                Refused(part, _state.Refusals.Refuse(part.Span, part.Name, $"`{declared}` declares no field `{part.Written}`",
+                    $"Fix each field `{declared}` declares by its bare name, as `{part.Name.Text}: …`.", ErrorCodes.UnknownPart));
+                continue;
+            }
+
+            _state.Write(part.Symbol, field);
+            part.Value.Accept(new Argument(this, scope, new Valued(field.Field, null), null));
+        }
+    }
 
     /// <summary>A type a guard names, `i32` or `Area` in `where T is i32 or Area`: a type or a trait.</summary>
     public void Guard(HirType type, Scope scope) => Named(type, scope, named =>
@@ -95,10 +165,11 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             Func<HirNamedType, HirTypeParameter, Symbol>? binds = null;
             if (written[index] is HirPart part)
             {
-                parameter = Part(name, part, owner, parameters);
+                parameter = Part(name, part, owner, parameters, reads: bind is not null);
                 if (parameter is null)
                 {
-                    Refused(part);
+                    Refused(part, _state.Read(part.Symbol));
+                    Unbound(part, scope, bind);
                     continue;
                 }
 
@@ -122,12 +193,17 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     private sealed record Valued(HirTypeParameter Parameter, Func<HirNamedType, HirTypeParameter, Symbol>? Bind);
 
     /// <summary>
-    /// Writes the refusal of <paramref name="part"/>, which names no part of its type, into each name its value writes,
-    /// a type's or a part's: what a name means there depends on the part, so it is refused with it, and once.
+    /// Writes <paramref name="refused"/>, the refusal of <paramref name="part"/>, which names no part of its type, into
+    /// it and each name its value writes, a type's or a part's: what a name means there depends on the part, so it is
+    /// refused with it, and once.
     /// </summary>
-    private void Refused(HirPart part)
+    private void Refused(HirPart part, Symbol refused)
     {
-        var refused = _state.Read(part.Symbol);
+        if (!_state.Wrote(part.Symbol))
+        {
+            _state.Write(part.Symbol, refused);
+        }
+
         foreach (var node in part.Value.Nodes)
         {
             if (node is HirNamedType named)
@@ -140,6 +216,26 @@ public sealed class TypeNames(ResolverState state, HirFile file)
                 _state.Write(inner.Symbol, refused);
             }
         }
+    }
+
+    /// <summary>
+    /// Binds the name <paramref name="part"/>, refused, would have bound where a parameter's type reads it, as `n` of
+    /// `FooBar&lt;x: n&gt;`, to its refusal as a value, so a body that reads it stops with the refusal reported once.
+    /// </summary>
+    private void Unbound(HirPart part, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
+    {
+        if (bind is null || part.Value is not HirNamedType { Module: null, Arguments: null } named)
+        {
+            return;
+        }
+
+        var text = named.Name.Text;
+        if (scope.Type(text) is not null || scope.Value(text) is not null)
+        {
+            return;
+        }
+
+        _state.Bind(scope, named.Span, named.Name, _state.Read(part.Symbol));
     }
 
     /// <summary>
@@ -181,14 +277,15 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     }
 
     /// <summary>
-    /// The parameter among <paramref name="parameters"/>, which <paramref name="owner"/>, written
-    /// <paramref name="name"/>, declares, that <paramref name="part"/> names; null, refused, when it declares none of
-    /// that name.
+    /// The parameter <paramref name="part"/> names of <paramref name="owner"/>, written <paramref name="name"/>: one of
+    /// <paramref name="parameters"/>, which it declares, when the part is written bare, since a type's own part keeps its
+    /// bare name; else the field of a trait it has of that name, as <see cref="Field"/> finds it, which a parameter's
+    /// type reads, as <paramref name="reads"/> says, and no other type sets yet. Null, refused, when it is none of these.
     /// </summary>
-    private HirTypeParameter? Part(Token name, HirPart part, Symbol owner, IReadOnlyList<HirTypeParameter>? parameters)
+    private HirTypeParameter? Part(Token name, HirPart part, Symbol owner, IReadOnlyList<HirTypeParameter>? parameters, bool reads)
     {
         var named = parameters?.FirstOrDefault(parameter => parameter.Name.Text == part.Name.Text);
-        if (named is not null)
+        if (named is not null && part.Trait is null)
         {
             _state.Write(part.Symbol, _state.TypeParameter(named));
             return named;
@@ -200,12 +297,104 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return null;
         }
 
+        if (Field(name, part, owner, parameters) is not { } field)
+        {
+            return null;
+        }
+
+        if (!reads)
+        {
+            _state.Write(part.Symbol, _state.Refusals.Refuse(part.Span, part.Name,
+                $"`{part.Written}` is a field of `{field.Trait.Head.Name.Text}`, which each impl fixes, and a type that sets it is not delivered yet",
+                $"Read it where a parameter's type stands, as in `fn f(x: {name.Text}<{part.Written}: n>)`.", ErrorCodes.FieldSet));
+            return null;
+        }
+
+        _state.Write(part.Symbol, field);
+        return field.Field;
+    }
+
+    /// <summary>
+    /// The field <paramref name="part"/> names among the traits <paramref name="owner"/>, written <paramref name="name"/>,
+    /// has, as <see cref="Traits"/> lists them, through the trait it is written through when it names one. Null, refused,
+    /// when none of them declares one of its name, and when two of them do and it is written bare: each is written through
+    /// its trait, as a variant is through its type.
+    /// </summary>
+    private TraitFieldSymbol? Field(Token name, HirPart part, Symbol owner, IReadOnlyList<HirTypeParameter>? parameters)
+    {
+        var traits = Traits(owner);
+        if (part.Trait is { } through)
+        {
+            traits = [.. traits.Where(trait => trait.Trait.Head.Name.Text == through.Text)];
+        }
+
+        var fields = traits.SelectMany(trait => trait.Fields).Where(field => field.Field.Name.Text == part.Name.Text).ToList();
+        if (fields is [var only])
+        {
+            return only;
+        }
+
         var declared = name.Text;
-        var parts = string.Join(", ", (parameters ?? []).Select(parameter => $"`{parameter.Name.Text}`"));
+        if (fields.Count > 1)
+        {
+            var sharing = string.Join(" and ", fields.Select(field => $"`{field.Trait.Head.Name.Text}`"));
+            _state.Write(part.Symbol, _state.Refusals.Refuse(part.Span, part.Name, $"`{declared}` has the field `{part.Name.Text}` of {sharing}",
+                $"Write it through its trait, as `{Syntax.Path(fields[0].Trait.Head.Name.Text, part.Name.Text)}: …`.", ErrorCodes.SharedPart));
+            return null;
+        }
+
+        var named = new List<string>();
+        if (part.Trait is null)
+        {
+            named.AddRange((parameters ?? []).Select(parameter => parameter.Name.Text));
+        }
+
+        named.AddRange(traits.SelectMany(trait => trait.Fields).Select(field => field.Field.Name.Text));
+        var parts = string.Join(", ", named.Distinct().Select(each => $"`{each}`"));
         var help = parts.Length == 0 ? $"`{declared}` declares no part; write it without one." : $"Name one of the parts `{declared}` declares: {parts}.";
-        _state.Write(part.Symbol, _state.Refusals.Refuse(part.Span, part.Name, $"`{declared}` declares no part `{part.Name.Text}`", help,
+        _state.Write(part.Symbol, _state.Refusals.Refuse(part.Span, part.Name, $"`{declared}` declares no part `{part.Written}`", help,
             ErrorCodes.UnknownPart));
         return null;
+    }
+
+    /// <summary>
+    /// The traits whose fields <paramref name="owner"/> has as parts: a trait's own, the traits a type parameter's guard
+    /// names, and for any other type the traits of one type parameter its impls implement at it, as this file sees them,
+    /// whichever alias names it.
+    /// </summary>
+    private IReadOnlyList<TraitSymbol> Traits(Symbol owner)
+    {
+        if (owner is TraitSymbol trait)
+        {
+            return [trait];
+        }
+
+        if (owner is TypeParameterSymbol parameter)
+        {
+            return _state.Traits(parameter);
+        }
+
+        var type = Root(owner);
+        var traits = new List<TraitSymbol>();
+        foreach (var impl in _state.Declarations.Impls(file.Side))
+        {
+            if (!_state.ReadHead(impl))
+            {
+                continue;
+            }
+
+            if (impl.Trait is not HirNamedType { Arguments: [HirNamedType at] } head || _state.Read(head.Symbol) is not TraitSymbol implemented)
+            {
+                continue;
+            }
+
+            if (type is not null && Root(_state.Read(at.Symbol)) == type && !traits.Contains(implemented))
+            {
+                traits.Add(implemented);
+            }
+        }
+
+        return traits;
     }
 
     /// <summary>
@@ -214,6 +403,11 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// </summary>
     public Symbol? Of(HirNamedType named, Scope scope)
     {
+        if (named.Module is null && named.Arguments is { } parts && parts.All(argument => argument is HirPart) && scope.Type(named.Name.Text) is { } parameter)
+        {
+            return parameter;
+        }
+
         var generic = named.Arguments is not null;
         if (named.Module is { } module)
         {
@@ -354,19 +548,35 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// </summary>
     public Symbol? Data(Symbol type)
     {
-        var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
-        var reached = type;
-        while (reached is AliasSymbol alias && seen.Add(alias))
-        {
-            reached = _state.Target(alias.Alias);
-        }
-
+        var reached = Root(type);
         if (reached is UnresolvedSymbol or DataSymbol)
         {
             return reached;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The type <paramref name="type"/> ends at through every alias on the way, as `List` of `String`, since an alias is
+    /// its target; null for aliases that name each other, which their declarations refuse, and for one whose target is no
+    /// named type.
+    /// </summary>
+    private Symbol? Root(Symbol? type)
+    {
+        var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        var reached = type;
+        while (reached is AliasSymbol alias)
+        {
+            if (!seen.Add(alias))
+            {
+                return null;
+            }
+
+            reached = _state.Target(alias.Alias);
+        }
+
+        return reached;
     }
 
     /// <summary>

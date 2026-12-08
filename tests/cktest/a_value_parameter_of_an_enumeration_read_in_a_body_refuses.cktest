@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_of_an_enumeration_read_in_a_body_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A body reads a value parameter of an integer type as the number its instance pins; a variant of an enumeration as a
+// value of a body is not delivered yet.
+data Currency { | USD | EUR }
+
+record Till<currency: Currency> { count: Int }
+
+fn code(t: Till<currency: c>) -> Currency = c
+
+fn main() -> Int = 0
+
+# refusals
+E0879: 9, 45
+
+# expected:
+check `c` is a value parameter of `Currency`, whose variant a body reads is not delivered yet

@@ -31,7 +31,8 @@ type Size  = u16                     // the type-level bound on every collection
 //  holds all its slots from the start, each filled or empty by its occupancy bit.
 // ═══════════════════════════════════════════════════════════════════════════
 
-trait Collection<T, size: Size> {
+trait Collection<T> {
+   size: Size
    fn len(c: T) -> Int                 // its slots, `size`, known at compile time
    fn pos(c: T) -> Int                 // its first empty slot, where an append writes; `size` when full
    fn clear(c: T) -> T                 // every slot emptied: `mut xs with xs.clear();`, or `xs.clear();` in `mut xs { … }`
@@ -71,7 +72,7 @@ data IntegerBound { | Overflow | ShiftPastWidth | DivideByZero }
 record CollectionFull { free: Int, needed: Int }
 
 # refusals
-E0301: 48, 40
+E0301: 49, 40
 
 # expected:
 check `T` is a type parameter of the impl, so the `where` of `map` cannot guard it

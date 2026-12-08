@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_that_leaves_out_a_field_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A trait has no run-time values, so each impl fixes every field its trait declares, once: Point's leaves out
+// `channels`, and Line's fixes `rate` twice.
+trait Sensor<T> {
+   rate: Int
+   channels: Int
+}
+
+record Point { x: Int }
+
+record Line { a: Int }
+
+impl Sensor<Point> { rate: 4 }
+
+impl Sensor<Line> {
+   rate: 4
+   rate: 5
+   channels: 1
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0875: 14, 6
+E0872: 18, 4
+
+# expected:
+check `Sensor<Point>` fixes no value for the field `channels`, which `Sensor` declares
+check `Sensor<Line>` fixes the field `rate` twice

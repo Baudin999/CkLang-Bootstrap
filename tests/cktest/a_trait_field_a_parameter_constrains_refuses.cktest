@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_a_parameter_constrains_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A known value in a parameter's type constrains: three takes only a type whose impl of Foo fixes bar at 3, and a
+// Pair's fixes it at 40.
+trait Foo<T> {
+   bar: Int
+}
+
+record Pair { a: Int }
+
+impl Foo<Pair> { bar: 40 }
+
+fn three(f: Foo<bar: 3>) -> Int = 3
+
+fn main() -> Int {
+   let q: Pair = Pair { a: 1 };
+   three(q)
+}
+
+# refusals
+E0876: 17, 4
+
+# expected:
+check `three` reads `bar` of `Foo` as `3`, and the impl of `Foo` at `Pair` fixes it at `40`

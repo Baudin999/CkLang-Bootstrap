@@ -621,7 +621,46 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/a_part_given_twice_refuses.cktest: a type argument named by a part another argument already gives,
-    /// by its name or by its position.
+    /// by its name or by its position; and tests/cktest/an_impl_that_leaves_out_a_field_refuses.cktest: an impl that
+    /// fixes a field of its trait twice.
     /// </summary>
     public const string PartTwice = "E0872";
+
+    /// <summary>
+    /// tests/cktest/a_field_two_traits_of_a_type_declare_refuses.cktest: a part written bare that two traits of its type
+    /// declare as a field, as `x` of `FooBar&lt;x: n&gt;` where `Foo` and `Bar` both declare `x`.
+    /// </summary>
+    public const string SharedPart = "E0874";
+
+    /// <summary>
+    /// tests/cktest/an_impl_that_leaves_out_a_field_refuses.cktest: an impl that fixes no value for a field its trait
+    /// declares.
+    /// </summary>
+    public const string FieldNotFixed = "E0875";
+
+    /// <summary>
+    /// tests/cktest/a_trait_field_a_parameter_constrains_refuses.cktest: a call that passes a value whose type's impl
+    /// fixes a field of its trait at another value than the parameter's type names, as `Foo&lt;bar: 4&gt;` given a type
+    /// whose `bar` is 3.
+    /// </summary>
+    public const string FieldMismatch = "E0876";
+
+    /// <summary>
+    /// tests/cktest/a_trait_as_the_type_of_a_let_refuses.cktest: a trait where a value's type stands other than a
+    /// parameter's, as `let x: Foo`, which would need a table of its methods, and a parameter's type that names a trait
+    /// of more than one type parameter.
+    /// </summary>
+    public const string TraitAsType = "E0877";
+
+    /// <summary>
+    /// tests/cktest/a_trait_field_set_in_a_result_refuses.cktest: a part that names a field of a trait where a type is
+    /// made, as a result's or a `let`'s: each impl fixes it, and a type that sets it is not delivered yet.
+    /// </summary>
+    public const string FieldSet = "E0878";
+
+    /// <summary>
+    /// tests/cktest/a_value_parameter_of_an_enumeration_read_in_a_body_refuses.cktest: a body that reads a value
+    /// parameter of an enumeration, whose variant as a value is not delivered yet.
+    /// </summary>
+    public const string VariantParameterRead = "E0879";
 }

@@ -314,6 +314,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         var type = _state.TypeOf(name);
+        if (name.Symbol.Value is TypeParameterSymbol parameter)
+        {
+            return new Translated.Held(_frame.Constant(_state.ValueOf(parameter), type));
+        }
+
         if (_state.Built(name) is not null || !type.Scalar)
         {
             throw Stored(name);

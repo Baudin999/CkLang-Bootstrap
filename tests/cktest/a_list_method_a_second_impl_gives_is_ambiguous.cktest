@@ -24,4 +24,4 @@ fn main() -> Int {
 E0729: 13, 7
 
 # expected:
-check method `len` is ambiguous: declared by Collection<List<T, n>, n>, Measure<List<Int, 4>>
+check method `len` is ambiguous: declared by Collection<List<E, n>>, Measure<List<Int, 4>>

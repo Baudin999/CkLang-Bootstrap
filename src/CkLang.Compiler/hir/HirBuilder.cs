@@ -169,10 +169,12 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         Spans.Of(trait),
         HirTypes.Head(trait, trait.Name, trait.Generics, TypeParameter),
         trait.Composes is { } composes ? HirTypes.Composes(composes) : null,
+        [.. trait.Fields.Select(TypeParameter)],
         [.. trait.Methods.Select(Fn)]));
 
     void IItemVisitor.VisitImpl(ImplDecl impl) => _items.Add(new HirImpl(
-        Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where), [.. impl.Methods.Select(Fn)]));
+        Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where),
+        [.. impl.Fields.Select(HirTypes.Part)], [.. impl.Methods.Select(Fn)]));
 
     /// <summary>
     /// A mock: its state, each field a `let` as a function's body writes one, which is one object of the record

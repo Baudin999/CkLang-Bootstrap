@@ -2,6 +2,7 @@ using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.ToMir;
@@ -35,6 +36,22 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>The concrete type of <paramref name="expression"/> in this instance.</summary>
     public CkType TypeOf(HirExpression expression) => instance.Concrete(program.TypeOf(expression));
+
+    /// <summary>
+    /// The number the instance pins <paramref name="parameter"/>, a value parameter of its function, to, as 4 for `n` of
+    /// `List&lt;Int, n&gt;` at a `List&lt;Int, 4&gt;`: a read of it is that constant, and costs nothing at run time.
+    /// </summary>
+    public Int128 ValueOf(TypeParameterSymbol parameter)
+    {
+        var declared = TypeResolver.TypeParameters(instance.Function);
+        var index = declared.ToList().IndexOf((HirTypeParameter)parameter.Declaration);
+        if (instance.Types[index] is not ValueArgument { Number: { } number })
+        {
+            throw new InvalidOperationException($"compiler bug: an instance pins the value parameter `{parameter.Name.Text}` to no number");
+        }
+
+        return number;
+    }
 
     /// <summary>
     /// The value <paramref name="expression"/> is: past each `::<T>` that converts a value into its own type in this

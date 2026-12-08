@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_is_read_where_a_parameter_names_its_trait_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A trait has no run-time values, so a field it declares needs no keyword, and each impl fixes its value: `bar` is
+// a value parameter of every type that implements Foo. A parameter whose type names the trait reads it, as `b` of
+// `Foo<bar: b>`, and a body reads it as the value the impl fixed.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int, y: Int }
+
+record Pair { a: Int }
+
+impl Foo<Point> { bar: 3 }
+
+impl Foo<Pair> { bar: 40 }
+
+fn getBar(f: Foo<bar: b>) -> Int { b }
+
+// A call from a body whose parameter has the trait passes the field on: twice reads b, and getBar reads it again.
+fn twice(f: Foo<bar: b>) -> Int { getBar(f) + b }
+
+fn main() -> Int {
+   let p: Point = Point { x: 1, y: 2 };
+   let q: Pair = Pair { a: 5 };
+   getBar(p) + getBar(q) + twice(p)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// getBar at a Point reads 3 and at a Pair 40; twice at a Point reads 3 twice: 3 + 40 + 6 is 49.
+check clean
+returns: 49
+// Each read is the constant its instance pins, known when compiling: the proofs know every sum's value, and twice's
+// instance at a Point is named by the 3 its impl fixes.
+flow main 26:4 getBar(p) + getBar(q) fits -9223372036854775808 to 9223372036854775807  proven: the value is 43
+flow main 26:4 getBar(p) + getBar(q) + twice(p) fits -9223372036854775808 to 9223372036854775807  proven: the value is 49
+flow twice<Point, 3> 21:35 getBar(f) + b fits -9223372036854775808 to 9223372036854775807  proven: the value is 6
+// A field of a trait takes no byte of the value: a Point is its two Ints, 16 bytes aligned to 8, and a Pair its one.
+memory Point     size 16  align 8   x Int as i64 @0, y Int as i64 @8
+memory Pair      size 8  align 8   a Int as i64 @0

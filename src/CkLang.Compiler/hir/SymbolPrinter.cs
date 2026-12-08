@@ -108,6 +108,9 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitTrait(TraitSymbol symbol) => Declared("trait", symbol, symbol.Trait.Head.Name.Text);
 
+    public string VisitTraitField(TraitFieldSymbol symbol) =>
+        Declared("field", symbol, $"{symbol.Trait.Head.Name.Text}::{symbol.Field.Name.Text}");
+
     public string VisitTypeParameter(TypeParameterSymbol symbol) => Declared("type parameter", symbol, symbol.Name.Text);
 
     public string VisitEffect(EffectSymbol symbol) => Declared("effect", symbol, symbol.Effect.Name.Text);

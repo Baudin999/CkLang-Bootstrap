@@ -218,6 +218,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return ConstantRead(name, constant);
         }
 
+        if (symbol is TypeParameterSymbol parameter)
+        {
+            return ValueParameterRead(name, parameter);
+        }
+
         if (symbol is FunctionSymbol)
         {
             throw Refuse.At(_sink, name.Span,
@@ -237,6 +242,24 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var local = Named.Local(symbol) ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
         return _state.Typed(name, _scopes.Narrowed(_narrowing.Side(symbol, Refuse.Usable(_program.StoredOf(local)))));
+    }
+
+    /// <summary>
+    /// <paramref name="name"/> reads <paramref name="parameter"/>, a value parameter of the function it is in, as `n` of
+    /// `fn f&lt;n: Size&gt;` or `b` of `Foo&lt;bar: b&gt;`: a number of its kind, which each instance pins, so it costs
+    /// nothing at run time. A variant of an enumeration is no value of a body yet.
+    /// </summary>
+    private CkType ValueParameterRead(HirName name, TypeParameterSymbol parameter)
+    {
+        var kind = (_written.Parameter(parameter) as TypeParameter)?.Value ?? throw new InvalidOperationException(
+            $"compiler bug: `{name.Name.Text}` reads a value parameter its function does not take");
+        if (kind is not IntegerType)
+        {
+            throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is a value parameter of `{kind}`, whose variant a body reads is not delivered yet",
+                "Read a value parameter of an integer type, or match on the value that has it.", ErrorCodes.VariantParameterRead);
+        }
+
+        return _state.Typed(name, kind);
     }
 
     /// <summary>

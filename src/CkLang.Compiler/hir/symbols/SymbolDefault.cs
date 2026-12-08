@@ -50,6 +50,8 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 
     public virtual T VisitTrait(TraitSymbol symbol) => Otherwise(symbol);
 
+    public virtual T VisitTraitField(TraitFieldSymbol symbol) => Otherwise(symbol);
+
     public virtual T VisitTypeParameter(TypeParameterSymbol symbol) => Otherwise(symbol);
 
     public virtual T VisitEffect(EffectSymbol symbol) => Otherwise(symbol);

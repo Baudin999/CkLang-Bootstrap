@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // Every list and every string is a `Collection` by the stdlib's impl, and a call of its methods is the Floor leaf in
-// place however it names the impl: by its type, `Collection<List<Int, 4>, 4>::len(xs)`, by the trait,
+// place however it names the impl: by its type, `Collection<List<Int, 4>>::len(xs)`, by the trait,
 // `Collection::len(s)`, or on the value, `s.pos()`. xs has 4 slots and its first empty one is 3, so a is 7; the
 // clear named by type empties xs in place, so its first empty slot is 0; s has 5 slots and its first empty one is 2,
 // so b is 7. A clear of the list a slot of rows holds, matched from the slot's Option, in each spelling empties every
@@ -16,13 +16,13 @@ mod Main
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
    let s: String<5> = "ab";
-   let a: Int = Collection<List<Int, 4>, 4>::len(xs) + Collection<List<Int, 4>, 4>::pos(xs);
-   mut xs with Collection<List<Int, 4>, 4>::clear(xs);
+   let a: Int = Collection<List<Int, 4>>::len(xs) + Collection<List<Int, 4>>::pos(xs);
+   mut xs with Collection<List<Int, 4>>::clear(xs);
    let b: Int = Collection::len(s) + s.pos();
    let mut rows: List<List<Int, 4>, 3> = [[1, 2], [3], [4, 5, 6]];
    mut rows[0] with match rows[0] { | Some(row) => row.clear() | None => [] };
    mut rows[1] with match rows[1] { | Some(row) => Collection::clear(row) | None => [] };
-   mut rows[2] with match rows[2] { | Some(row) => Collection<List<Int, 4>, 4>::clear(row, 1) | None => [] };
+   mut rows[2] with match rows[2] { | Some(row) => Collection<List<Int, 4>>::clear(row, 1) | None => [] };
    (a * 100) + ((xs.pos() * 10) + b)
 }
 

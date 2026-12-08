@@ -254,7 +254,8 @@ public sealed class Checking
     /// <summary>
     /// The steps that settle the types of <paramref name="units"/>, the stdlib's or the program's: every record and data
     /// type where it is declared, before any type names it, the type each alias and newtype of the program names, the
-    /// type parameters of every impl, then the type arguments it gives its trait, the signature of each method of every
+    /// type of each field of every trait, the type parameters of every impl, then the type arguments it gives its trait
+    /// and the value it fixes for each field of it, the signature of each method of every
     /// trait and impl and of each program function, and every impl whose type arguments were read. The stdlib's are
     /// settled before the program's, so a constant a size of the program names is checked with every operator of the
     /// stdlib at hand.
@@ -273,6 +274,11 @@ public sealed class Checking
             {
                 yield return new Step(declared, () => resolver.Declared(declared));
             }
+        }
+
+        foreach (var trait in items.OfType<HirTrait>().Where(Read))
+        {
+            yield return new Step(trait, () => resolver.Fields(trait));
         }
 
         foreach (var impl in items.OfType<HirImpl>().Where(Read))

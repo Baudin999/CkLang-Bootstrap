@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_of_bool_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A field of a trait is a value parameter of every type that implements it, and a value parameter of Bool is not
+// delivered: its kind is an integer type or an enumeration.
+trait Foo<T> {
+   on: Bool
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0792: 6, 8
+
+# expected:
+check `Foo` declares `on` of `Bool`, whose values are not known when compiling

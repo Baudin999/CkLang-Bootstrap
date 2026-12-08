@@ -18,6 +18,7 @@ public static class Expectations
     public const string Item = "`fn`, `const`, `record`, `data`, `effect`, `newtype`, `type`, `trait`, `impl`, `mock`, `actor` or `operator`";
     public const string MockMember = "`let` or `fn`: a mock holds its state and its functions";
     public const string ActorMember = "`let` or `fn`: an actor holds its fields and its functions";
+    public const string TraitMember = "`fn` or a field, `name: …`: a trait holds its fields and its methods, an impl its fields' values and its methods";
     public const string ConfigMember = "a binding, `Effect <- Provider`, or the actor list, `actors: [ … ]`";
     public const string ActorType = "an actor's type, as `Tally {}`";
     public const string Body = "`=` or a block";

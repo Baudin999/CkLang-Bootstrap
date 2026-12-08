@@ -15,8 +15,20 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     /// <summary>Each alias whose target is not read yet, with how its own file reads it.</summary>
     private readonly Dictionary<HirAlias, Action> _unread = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Each impl whose head is not read yet, with how its own file reads it.</summary>
+    private readonly Dictionary<HirImpl, Func<Scope>> _unreadHeads = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The scope of each impl whose head is read, which holds its type parameters for its methods.</summary>
+    private readonly Dictionary<HirImpl, Scope> _heads = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The traits the guard of each type parameter names, which give it their fields as parts.</summary>
+    private readonly Dictionary<TypeParameterSymbol, IReadOnlyList<TraitSymbol>> _guards = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>What this resolution wrote into <paramref name="slot"/>, read back before it seals.</summary>
     public T Read<T>(Slot<T> slot) => slot.Written(phase);
+
+    /// <summary>Whether this resolution wrote <paramref name="slot"/> already.</summary>
+    public bool Wrote<T>(Slot<T> slot) => slot.Holds(phase);
 
     /// <summary>Notes <paramref name="read"/>, how the file that declares <paramref name="alias"/> reads its target, which <see cref="Target"/> runs once.</summary>
     public void Declare(HirAlias alias, Action read) => _unread.Add(alias, read);
@@ -40,6 +52,37 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
 
         return named.Symbol.Written(phase);
     }
+
+    /// <summary>Notes <paramref name="read"/>, how the file that declares <paramref name="impl"/> reads its head, which <see cref="Head"/> runs once.</summary>
+    public void Declare(HirImpl impl, Func<Scope> read) => _unreadHeads.Add(impl, read);
+
+    /// <summary>
+    /// Reads the head of <paramref name="impl"/> where it is declared, once, by whichever comes first: the impl's own item,
+    /// or a part that asks which traits a type implements. Whether the head is read: not while it is being read, by a
+    /// part its own head writes.
+    /// </summary>
+    public bool ReadHead(HirImpl impl)
+    {
+        if (_unreadHeads.Remove(impl, out var read))
+        {
+            _heads[impl] = read();
+        }
+
+        return _heads.ContainsKey(impl);
+    }
+
+    /// <summary>The scope of <paramref name="impl"/>, which holds its type parameters for its methods, its head read.</summary>
+    public Scope Head(HirImpl impl)
+    {
+        ReadHead(impl);
+        return _heads[impl];
+    }
+
+    /// <summary>Notes <paramref name="traits"/>, the traits the guard of <paramref name="parameter"/> names.</summary>
+    public void Guard(TypeParameterSymbol parameter, IReadOnlyList<TraitSymbol> traits) => _guards[parameter] = traits;
+
+    /// <summary>The traits the guard of <paramref name="parameter"/> names; none when it is unguarded.</summary>
+    public IReadOnlyList<TraitSymbol> Traits(TypeParameterSymbol parameter) => _guards.GetValueOrDefault(parameter) ?? [];
 
     /// <summary>
     /// The one symbol of <paramref name="parameter"/>, which its declaration holds: made and written by whichever comes

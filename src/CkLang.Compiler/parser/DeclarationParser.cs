@@ -38,7 +38,7 @@ public sealed class DeclarationParser
                 _cursor.Expect(EqualsSign), _types.ParseType()),
             [Trait] = ParseTrait,
             [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseGenerics(), _types.ParseType(), _types.ParseWhere(), _cursor.Expect(OpenBrace),
-                ParseMethods(), _cursor.Expect(CloseBrace)),
+                ParseMembers(_types.ParsePart), _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
             [Mock] = ParseMock,
             [ActorWord] = ParseActor,
@@ -114,6 +114,32 @@ public sealed class DeclarationParser
         }
 
         return methods;
+    }
+
+    /// <summary>
+    /// The members of a trait or an impl, in any order, up to its `}`: each method, and each field a name and a colon
+    /// start, which <paramref name="field"/> reads: a trait's `bar: Int`, an impl's `bar: 3`.
+    /// </summary>
+    private List<Node> ParseMembers(Func<Node> field)
+    {
+        var members = new List<Node>();
+        while (!_cursor.Current.Is(CloseBrace))
+        {
+            if (_cursor.Current.Is(Fn))
+            {
+                members.Add(ParseFn());
+            }
+            else if (TokenCursor.IsName(_cursor.Current) && _cursor.Peek(1).Is(Colon))
+            {
+                members.Add(field());
+            }
+            else
+            {
+                throw _cursor.Unexpected(Expectations.TraitMember);
+            }
+        }
+
+        return members;
     }
 
     /// <summary>`{ field: Type, … }`, the fields of a record or of a variant, one or more.</summary>
@@ -244,8 +270,8 @@ public sealed class DeclarationParser
         var name = _cursor.ExpectName(Expectations.TypeName);
         var generics = ParseGenerics();
         var composes = _cursor.Current.Is(Composes) ? ParseComposes() : null;
-        return new TraitDecl(File, keyword, name, generics, composes, _cursor.Expect(OpenBrace), ParseMethods(),
-            _cursor.Expect(CloseBrace));
+        return new TraitDecl(File, keyword, name, generics, composes, _cursor.Expect(OpenBrace),
+            ParseMembers(() => _types.ParseParameter(Expectations.FieldName, typed: true)), _cursor.Expect(CloseBrace));
     }
 
     /// <summary>

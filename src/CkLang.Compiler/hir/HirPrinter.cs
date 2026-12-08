@@ -69,11 +69,11 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitEffect(HirEffect effect) => $"effect {effect.Name.Text} {Methods(effect.Operations)}";
 
-    public string VisitTrait(HirTrait trait) => $"trait {Head(trait.Head)}{Composes(trait.Composes)} {Methods(trait.Methods)}";
+    public string VisitTrait(HirTrait trait) => $"trait {Head(trait.Head)}{Composes(trait.Composes)} {Members(trait.Fields.Select(Parameter), trait.Methods)}";
 
     /// <summary>An impl, and the state its methods read, `with state Counter`, when it names one.</summary>
     public string VisitImpl(HirImpl impl) => $"impl{Generics(impl.Generics)} {Type(impl.Trait)}{Where(impl.Where)}"
-        + (impl.State is { } state ? $" with state {state.Name.Text}" : string.Empty) + $" {Methods(impl.Methods)}";
+        + (impl.State is { } state ? $" with state {state.Name.Text}" : string.Empty) + $" {Members(impl.Fields.Select(VisitPart), impl.Methods)}";
 
     /// <summary>A type as the source would write it, without marks: `Area&lt;Rect&gt;`.</summary>
     public static string Written(HirType type) => Plain.Type(type);
@@ -243,7 +243,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitOperation(HirSizeOperation operation) =>
         Mark(operation, $"{operation.Left.Accept(this)} {operation.Operator.Text} {operation.Right.Accept(this)}");
 
-    public string VisitPart(HirPart part) => Mark(part, $"{part.Name.Text}: {part.Value.Accept(this)}");
+    public string VisitPart(HirPart part) =>
+        Mark(part, $"{part.Written}: {part.Value.Accept(this)}");
 
     /// <summary>
     /// <paramref name="text"/>, the print of <paramref name="node"/>, after its mark when spans show: where it starts and
@@ -285,9 +286,12 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         return Mark(block, text.Length == 0 ? EmptyBlock : $"{{ {text} }}", block.Close is null ? Braceless : null);
     }
 
-    private string Methods(IEnumerable<HirFn> methods)
+    private string Methods(IEnumerable<HirFn> methods) => Members([], methods);
+
+    /// <summary>The block of a trait or an impl: its <paramref name="fields"/>, printed, then its methods.</summary>
+    private string Members(IEnumerable<string> fields, IEnumerable<HirFn> methods)
     {
-        var text = string.Join(Space, methods.Select(method => Mark(method, VisitFn(method))));
+        var text = string.Join(Space, fields.Concat(methods.Select(method => Mark(method, VisitFn(method)))));
         return text.Length == 0 ? EmptyBlock : $"{{ {text} }}";
     }
 

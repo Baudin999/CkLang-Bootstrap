@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_collections_size_is_read_through_its_field_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `size` is a field of the stdlib's Collection, which its impl for every list fixes at the list's capacity. `C<size: n>`
+// reads it of any C the guard makes a Collection, and `Collection<size: n>` of the type a value of it has; a string is
+// a list of bytes, so it is a Collection too. A body reads the size it binds as the number the instance pins.
+fn count<C>(c: C<size: n>) where C is Collection -> Int { n }
+
+fn total(c: Collection<size: n>) -> Int { n }
+
+// A value parameter a function declares is read in its body the same way.
+fn slots<k: Size>(xs: List<Int, k>) -> Int { k }
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   let s: String<size: 7> = "abc";
+   count(xs) * 100 + total(s) * 10 + slots([1, 2, 3])
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// xs has 4 slots, s 7 bytes and the literal 3 slots: 4 * 100 + 7 * 10 + 3 is 473.
+check clean
+returns: 473
+// Each instance is named by the size it reads, and each read is that number, known when compiling.
+flow main 16:4 count(xs) * 100 fits -9223372036854775808 to 9223372036854775807  proven: the value is 400
+flow main 16:4 count(xs) * 100 + total(s) * 10 + slots([1, 2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value is 473
+// A list's size takes no byte beyond its slots: xs is its 4 occupancy bits in a byte, its 4 Ints from the next word,
+// 8 + 4 * 8, 40 bytes. slots at 3 holds its list's address in a register and nothing in its frame: k is no slot.
+memory main.xs: List<Int as i64, 4>  size 40  align 8   bits @0 (1), items @8, stride 8
+memory fn slots<3>  size 0  align 1   slots<3>_xs address in register

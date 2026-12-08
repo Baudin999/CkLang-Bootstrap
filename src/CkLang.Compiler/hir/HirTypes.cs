@@ -77,12 +77,22 @@ public static class HirTypes
     /// <summary>One type argument: what it writes, named by its part when it names one.</summary>
     private static HirTypeArgument Argument(TypeArgument argument)
     {
-        var value = Argument(argument.Value);
-        if (argument.Part is not { } part)
+        if (argument.Part is null)
         {
-            return value;
+            return Argument(argument.Value);
         }
 
-        return new HirPart(Spans.Written(argument.File, TextSpan.Cover(part.Span, argument.Value.Span)), part, value);
+        return Part(argument);
+    }
+
+    /// <summary>
+    /// A type argument named by its part, `size: n`, or through its trait, `Foo::x: n`, and the value an impl fixes for
+    /// a field of its trait, `bar: 3`, which is written the same way.
+    /// </summary>
+    public static HirPart Part(TypeArgument argument)
+    {
+        var part = argument.Part ?? throw new InvalidOperationException($"compiler bug: `{argument}` names no part, which the parser reads before a part's value");
+        var first = argument.Trait ?? part;
+        return new HirPart(Spans.Written(argument.File, TextSpan.Cover(first.Span, argument.Value.Span)), argument.Trait, part, Argument(argument.Value));
     }
 }

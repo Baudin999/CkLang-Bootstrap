@@ -58,6 +58,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             {
                 state.Declare(alias, () => items.Alias(alias));
             }
+
+            if (item is HirImpl impl)
+            {
+                state.Declare(impl, () => items.Head(impl));
+            }
         }
 
         return items;
@@ -179,6 +184,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         var scope = _file.Inner();
         Declare(trait.Head.Generics, trait.Head.Name, scope);
+        Fields(trait, scope);
         Composes(trait.Composes, trait.Head.Name, scope);
         foreach (var method in trait.Methods)
         {
@@ -190,9 +196,26 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// An impl, whose type parameters are in scope in each of its methods; the fields of the state it names, an
-    /// actor's, are bound by their names in that scope too, so its methods read and write them bare.
+    /// actor's, are bound by their names in that scope too, so its methods read and write them bare. Each field of its
+    /// trait it fixes names a field the trait declares, and its value reads the impl's type parameters.
     /// </summary>
     public bool VisitImpl(HirImpl impl)
+    {
+        var scope = _state.Head(impl);
+        _types.Fixed(impl, scope);
+        foreach (var method in impl.Methods)
+        {
+            Function(method, scope, taken: impl.Generics?.Parameters ?? []);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The head of <paramref name="impl"/>, read once, here or by a part that asks which traits a type implements: its
+    /// type parameters, the trait it implements and its `where`, in the scope it answers, which its methods read.
+    /// </summary>
+    private Scope Head(HirImpl impl)
     {
         var scope = _file.Inner();
         foreach (var field in impl.State?.Fields ?? [])
@@ -205,12 +228,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         _types.Trait(impl.Trait, scope, trait => _state.Refusals.Refuse(trait.Span, trait.Name, $"`{trait.Name.Text}` is no trait",
             "Implement a trait the program or the stdlib declares."));
         Guards(impl.Where, scope, generics, owner: null, taken: []);
-        foreach (var method in impl.Methods)
-        {
-            Function(method, scope, taken: generics);
-        }
-
-        return true;
+        return scope;
     }
 
     /// <summary>
@@ -316,7 +334,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
         }
 
-        var body = Signature(declaration.Signature, scope, own: [], taken: [], owner: glyph, function, bind: null);
+        var body = Signature(declaration.Signature, scope, own: [], taken: [], owner: glyph, function, bound: null);
         if (witness is not null)
         {
             var symbol = new WitnessSymbol(declaration, witness);
@@ -344,8 +362,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
         Declare(signature.Generics, fn.Name, scope);
         var bound = new List<HirTypeParameter>();
-        var body = Signature(signature, scope, signature.Generics?.Parameters ?? [], taken, fn.Name.Text, function,
-            (named, part) => Bind(named, part, scope, bound));
+        var body = Signature(signature, scope, signature.Generics?.Parameters ?? [], taken, fn.Name.Text, function, bound);
         if (bound.Count > 0)
         {
             _state.Write(fn.Bound, bound);
@@ -365,23 +382,25 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// answers the scope of its body, which holds its parameters, each owned by <paramref name="function"/>. A second
     /// parameter of a name is refused: it declares
     /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>, and none
-    /// of its impl's, <paramref name="taken"/>. Where <paramref name="bind"/> is given, its parameters' types read what
-    /// they are given, and bind a value parameter where they first name it, as <see cref="TypeNames.Pattern"/> says; all
-    /// of them are read before any parameter is bound, so a parameter never takes the name of a value parameter one binds.
+    /// of its impl's, <paramref name="taken"/>. Where <paramref name="bound"/> is given, its parameters' types read what
+    /// they are given, and bind a value parameter where they first name it, as <see cref="TypeNames.Pattern"/> says, and
+    /// a parameter's type that names a trait stands for a type parameter of its own, guarded by the trait: each joins
+    /// <paramref name="bound"/>. All of them are read before any parameter is bound, so a parameter never takes the name
+    /// of a value parameter one binds.
     /// </summary>
     private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, IReadOnlyList<HirTypeParameter> taken,
-        string owner, OwnerSymbol function, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
+        string owner, OwnerSymbol function, List<HirTypeParameter>? bound)
     {
         Guards(signature.Where, scope, own, owner, taken);
         foreach (var parameter in signature.Parameters.Parameters)
         {
-            if (bind is null)
+            if (bound is null)
             {
                 _types.Value(parameter.Type, scope);
             }
             else
             {
-                _types.Pattern(parameter.Type, scope, bind);
+                _types.Pattern(parameter.Type, scope, (named, part) => Bind(named, part, scope, bound), named => Stand(named, bound));
             }
         }
 
@@ -409,6 +428,34 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         _state.Bind(scope, named.Span, named.Name, symbol);
         bound.Add(parameter);
         return symbol;
+    }
+
+    /// <summary>The traits <paramref name="guard"/> names among its types, whose fields the type parameter it guards has as parts.</summary>
+    private List<TraitSymbol> Traits(HirGuard guard)
+    {
+        IEnumerable<HirType> types = [guard.First, .. guard.Joined.Select(joined => joined.Type)];
+        var traits = new List<TraitSymbol>();
+        foreach (var type in types.OfType<HirNamedType>())
+        {
+            if (_state.Read(type.Symbol) is TraitSymbol trait)
+            {
+                traits.Add(trait);
+            }
+        }
+
+        return traits;
+    }
+
+    /// <summary>
+    /// The type parameter <paramref name="named"/>, a parameter's type that names a trait, as `Foo` of
+    /// `fn getBar(f: Foo&lt;bar: b&gt;)`, stands for: the type of the value passed, which has the trait. It is a type
+    /// parameter of its function no name reaches, and joins <paramref name="bound"/>.
+    /// </summary>
+    private void Stand(HirNamedType named, List<HirTypeParameter> bound)
+    {
+        var parameter = new HirTypeParameter(named.Span, named.Name, type: null) { Trait = named };
+        _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, named.Name));
+        bound.Add(parameter);
     }
 
     /// <summary>
@@ -441,6 +488,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             foreach (var joined in guard.Joined)
             {
                 _types.Guard(joined.Type, scope);
+            }
+
+            if (guarded is TypeParameterSymbol guardedParameter)
+            {
+                _state.Guard(guardedParameter, Traits(guard));
             }
         }
     }
@@ -484,6 +536,24 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             return _state.TypeParameter(parameter);
         }, parameter => _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice",
             "Give each type parameter its own name.", ErrorCodes.TypeParameterTwice));
+    }
+
+    /// <summary>
+    /// The fields of <paramref name="trait"/>, each the type of its value, which <paramref name="scope"/> reads. A field
+    /// whose name a type parameter or an earlier field of the trait bears is refused: each part of a type has one name.
+    /// </summary>
+    private void Fields(HirTrait trait, Scope scope)
+    {
+        var named = new HashSet<string>((trait.Head.Generics?.Parameters ?? []).Select(parameter => parameter.Name.Text), StringComparer.Ordinal);
+        foreach (var field in trait.Fields)
+        {
+            _types.Value(field.Type!, scope);
+            if (!named.Add(field.Name.Text))
+            {
+                _state.Refusals.Refuse(field.Span, field.Name, $"`{trait.Head.Name.Text}` declares `{field.Name.Text}` twice",
+                    "Give each type parameter and each field of a trait its own name.", ErrorCodes.TypeParameterTwice);
+            }
+        }
     }
 
     /// <summary>The types of the fields of a record or a variant, which <paramref name="scope"/> reads; each field's symbol is its declaration's.</summary>

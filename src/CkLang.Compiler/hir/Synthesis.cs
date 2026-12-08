@@ -95,5 +95,5 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     public HirValueParameter Parameter(string name, HirType type) => new(Span, Word(name), type);
 
     /// <summary>`impl Trait&lt;…&gt; { methods }`, whose methods read and write the fields of <paramref name="state"/> by their bare names.</summary>
-    public HirImpl Impl(HirNamedType trait, IReadOnlyList<HirFn> methods, HirState? state) => new(Span, generics: null, trait, where: null, methods, state);
+    public HirImpl Impl(HirNamedType trait, IReadOnlyList<HirFn> methods, HirState? state) => new(Span, generics: null, trait, where: null, fields: [], methods, state);
 }

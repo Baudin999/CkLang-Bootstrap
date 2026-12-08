@@ -63,7 +63,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     /// <summary>`(Int, Int) -&gt; Bool` after `Fn`: the type of each parameter, none or more, and the result's.</summary>
     private FnTypeSignature ParseFnType() =>
         new(cursor.File, cursor.Expect(OpenParen),
-            cursor.Separated(() => new TypeArgument(cursor.File, null, null, ParseType(), cursor.TakeIf(Comma)), CloseParen),
+            cursor.Separated(() => new TypeArgument(cursor.File, null, null, null, null, ParseType(), cursor.TakeIf(Comma)), CloseParen),
             cursor.Expect(CloseParen), cursor.Expect(Arrow), ParseType());
 
     /// <summary>
@@ -75,7 +75,8 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         new(cursor.File, cursor.Expect(open), cursor.Separated(() => ParseParameter(what, typed), empty ? close : null),
             cursor.Expect(close));
 
-    private Parameter ParseParameter(string what, bool typed)
+    /// <summary>One parameter, `a: T`, named as <paramref name="what"/> says, its type written when <paramref name="typed"/>, and the comma after it.</summary>
+    public Parameter ParseParameter(string what, bool typed)
     {
         var name = cursor.ExpectName(what);
         var colon = typed ? cursor.Expect(Colon) : cursor.TakeIf(Colon);
@@ -128,23 +129,37 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         return new TypeArguments(cursor.File, open, arguments, cursor.ExpectClosing());
     }
 
-    /// <summary>One type argument, named by its part, `size: n`, when a name and a colon start it, and the comma after it.</summary>
+    /// <summary>
+    /// One type argument, named by its part, `size: n`, when a name and a colon start it, or by a part written through
+    /// its trait, `Foo::x: n`, and the comma after it.
+    /// </summary>
     private TypeArgument ParseArgument()
     {
-        Token? part = null;
-        Token? colon = null;
-        if (TokenCursor.IsName(cursor.Current) && cursor.Peek(1).Is(Colon))
+        if (paths.PartTrait() is var (trait, separator))
         {
-            part = cursor.Take();
-            colon = cursor.Take();
+            return ParsePart(trait, separator);
         }
 
-        return new TypeArgument(cursor.File, part, colon, ParseSize(0), cursor.TakeIf(Comma));
+        if (TokenCursor.IsName(cursor.Current) && cursor.Peek(1).Is(Colon))
+        {
+            return ParsePart(null, null);
+        }
+
+        return new TypeArgument(cursor.File, null, null, null, null, ParseSize(0), cursor.TakeIf(Comma));
     }
+
+    /// <summary>
+    /// `bar: 3` of `impl Foo&lt;Point&gt; { bar: 3 }`, the value an impl fixes for a field of its trait, read as a type
+    /// argument named by its part is, and the comma after it, when one follows.
+    /// </summary>
+    public TypeArgument ParsePart() => ParsePart(null, null);
+
+    private TypeArgument ParsePart(Token? trait, Token? separator) =>
+        new(cursor.File, trait, separator, cursor.ExpectName(Expectations.FieldName), cursor.Expect(Colon), ParseSize(0), cursor.TakeIf(Comma));
 
     /// <summary>`A, B&lt;C&gt;`: one type or more, each with the comma after it.</summary>
     public IReadOnlyList<TypeArgument> ParseTypeList() =>
-        cursor.Separated(() => new TypeArgument(cursor.File, null, null, ParseType(), cursor.TakeIf(Comma)));
+        cursor.Separated(() => new TypeArgument(cursor.File, null, null, null, null, ParseType(), cursor.TakeIf(Comma)));
 
     /// <summary>
     /// One type argument whose operators bind at least as tightly as <paramref name="minimum"/>: a type, an integer

@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_as_the_type_of_a_let_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A trait is the type of a function's parameter alone, which stands for the type of the value passed: a `let` of a
+// trait, and a result of one, would need a table of its methods to call. A parameter's type names a trait of one type
+// parameter alone so far: Append takes two.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int }
+
+impl Foo<Point> { bar: 3 }
+
+fn make() -> Foo = Point { x: 1 }
+
+fn main() -> Int {
+   let f: Foo = Point { x: 1 };
+   0
+}
+
+fn joined(a: Append) -> Int = 0
+
+# refusals
+E0877: 14, 14
+E0877: 17, 11
+E0877: 21, 14
+
+# expected:
+check `Foo` is a trait, which is the type of a function's parameter alone
+check `Append` takes 2 type parameters, and a parameter's type names a trait of one alone so far: not delivered yet

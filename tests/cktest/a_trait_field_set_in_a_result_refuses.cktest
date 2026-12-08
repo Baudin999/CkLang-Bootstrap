@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_set_in_a_result_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each impl fixes a field of its trait, and a parameter's type reads it; a result that sets it is not delivered yet,
+// nor an impl's head, whose part asks which traits Point has while that head is read.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int }
+
+impl Foo<Point> { bar: 3 }
+
+fn moved(p: Point) -> Point<bar: 4> = p
+
+trait Bar<T> {
+   baz: Int
+}
+
+impl Bar<Point<bar: 3>> { baz: 1 }
+
+fn main() -> Int = 0
+
+# refusals
+E0878: 13, 29
+E0878: 19, 16
+
+# expected:
+check `bar` is a field of `Foo`, which each impl fixes, and a type that sets it is not delivered yet

@@ -11,7 +11,7 @@ mod Main provides Quad
 // stores, a leaf or an operator, but each parses anywhere, so the HIR of a program holds them.
 data Shape<T> { | Circle { r: T } | Square }
 
-trait Area<T> composes Collection<T, 4> { fn area(shape: T) -> Int }
+trait Area<T> composes Collection<T> { fn area(shape: T) -> Int }
 
 impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int = 1 }
 
@@ -54,7 +54,7 @@ error: 17, 1
 // stores, 13:1; a leaf, 15:1; and an operator, 17:1.
 hir mod Main provides Quad
 hir data Shape<T> { | Circle { r: T } | Square }
-hir trait Area<T> composes Collection<T, 4> { fn area(shape: T) -> Int }
+hir trait Area<T> composes Collection<T> { fn area(shape: T) -> Int }
 hir impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int { 1 } }
 hir type Count = u16
 hir newtype Meters<size: Size>

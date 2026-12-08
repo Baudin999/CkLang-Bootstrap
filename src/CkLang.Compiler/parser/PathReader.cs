@@ -63,6 +63,44 @@ public sealed class PathReader(TokenCursor cursor)
     }
 
     /// <summary>
+    /// The trait and the `::` that a part written through its trait starts with, `Foo::` of `Foo::x: n`, taken when a
+    /// name and a `:` follow them; null, taking nothing, when none starts here.
+    /// </summary>
+    public (Token Trait, Token Separator)? PartTrait()
+    {
+        if (!TokenCursor.IsName(cursor.Current) || !cursor.Peek(1).Is(PathSeparator))
+        {
+            return null;
+        }
+
+        if (!TokenCursor.IsName(cursor.Peek(2)) || !cursor.Peek(3).Is(Colon))
+        {
+            return null;
+        }
+
+        return (cursor.Take(), cursor.Take());
+    }
+
+    /// <summary>
+    /// The place of the part's name <paramref name="at"/> tokens ahead, past the trait a part written through it starts
+    /// with, `Foo::` of `Foo::x: n`: <paramref name="at"/> itself when none does. It only peeks.
+    /// </summary>
+    public int PartStart(int at)
+    {
+        if (!TokenCursor.IsName(cursor.PeekClosing(at)) || !cursor.PeekClosing(at + 1).Is(PathSeparator))
+        {
+            return at;
+        }
+
+        if (!TokenCursor.IsName(cursor.PeekClosing(at + 2)) || !cursor.PeekClosing(at + 3).Is(Colon))
+        {
+            return at;
+        }
+
+        return at + 2;
+    }
+
+    /// <summary>
     /// Whether <paramref name="next"/>, the token after a path's type arguments, goes on with the path: a `::` or a
     /// coercion.
     /// </summary>

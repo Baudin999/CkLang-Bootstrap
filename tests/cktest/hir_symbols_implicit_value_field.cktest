@@ -21,5 +21,5 @@ check clean
 hir --symbols Main.ck:6:25 T -> type parameter T Main.ck:6:10
 hir --symbols Main.ck:6:25 T -> field Full.value Main.ck:6:25
 hir --symbols Main.ck:6:35 T -> type parameter T Main.ck:6:10
-hir --symbols Main.ck:8:52 value -> open field Some.value stdlib/Types.ck:48:25 | field Full.value Main.ck:6:25
+hir --symbols Main.ck:8:52 value -> open field Some.value stdlib/Types.ck:49:25 | field Full.value Main.ck:6:25
 hir --symbols Main.ck:10:46 value -> field Full.value Main.ck:6:25

@@ -13,22 +13,27 @@ public static class FunctionDeclarations
 {
     /// <summary>
     /// Writes the signature of <paramref name="fn"/> once all of it is read and holds, so a signature refused leaves none,
-    /// and a call to it stops with the refusal reported once. A type parameter no parameter holds is no refusal here: a
-    /// call writes it after the function's name, as `make&lt;Int&gt;(42)`.
+    /// and a call to it stops with the refusal reported once: its result, its parameters' types and each field of a trait
+    /// they read. A type parameter no parameter holds is no refusal here: a call writes it after the function's name, as
+    /// `make&lt;Int&gt;(42)`.
     /// </summary>
     public static void Signature(HirFn fn, TypeResolver resolver, HirPhase phase, ErrorSink sink)
     {
         var within = resolver.Within(fn);
         var result = within.ResolveStored(fn.Signature.Returns);
         var parameters = fn.Signature.Parameters.Parameters.Select(parameter => (parameter, Type: within.ResolveParameter(parameter.Type))).ToList();
+        var reads = within.Reads(fn.Signature.Parameters.Parameters.Select(parameter => parameter.Type));
         IReadOnlyList<CkType> types = [.. parameters.Select(parameter => parameter.Type)];
         var pinned = Substitution.Pinned(types);
+        pinned.UnionWith(reads.Select(read => read.Value).OfType<TypeParameter>());
         RequireMatched(fn, parameters, pinned, sink);
         fn.Signature.Result.Write(phase, result);
         foreach (var (parameter, type) in parameters)
         {
             parameter.Stored.Write(phase, type);
         }
+
+        fn.Reads.Write(phase, reads);
     }
 
     /// <summary>

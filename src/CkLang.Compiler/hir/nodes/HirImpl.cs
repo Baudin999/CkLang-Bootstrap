@@ -3,11 +3,12 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
-/// `impl&lt;T&gt; Add&lt;…&gt; where … { fn add(…) … }`. An impl an `actor` desugars into names the actor's state, whose
-/// fields its methods read and write by their bare names.
+/// `impl&lt;T&gt; Add&lt;…&gt; where … { bar: 3 fn add(…) … }`: the value it fixes for each field of its trait, and its
+/// methods. An impl an `actor` desugars into names the actor's state, whose fields its methods read and write by their
+/// bare names.
 /// </summary>
-public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? generics, HirType trait, HirWhere? @where, IReadOnlyList<HirFn> methods,
-    HirState? state = null) : HirItem(span)
+public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? generics, HirType trait, HirWhere? @where, IReadOnlyList<HirPart> fields,
+    IReadOnlyList<HirFn> methods, HirState? state = null) : HirItem(span)
 {
     public HirParameterList<HirTypeParameter>? Generics { get; } = generics;
 
@@ -21,6 +22,9 @@ public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? ge
 
     /// <summary>Its `where` clause, which the checker refuses, or null.</summary>
     public HirWhere? Where { get; } = @where;
+
+    /// <summary>The value it fixes for each field of its trait, as `bar: 3` or `size: n`, each a part of its trait.</summary>
+    public IReadOnlyList<HirPart> Fields { get; } = fields;
 
     public IReadOnlyList<HirFn> Methods { get; } = methods;
 
@@ -39,9 +43,15 @@ public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? ge
     /// </summary>
     public Slot<IReadOnlyList<CkType>?> Arguments { get; } = new(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Generics, Trait, Where, .. Methods];
+    /// <summary>
+    /// The value it fixes for each field of its trait, in the order the trait declares them, read with its type
+    /// parameters, each a number, a variant or a value parameter of it. The checker writes it once with its head.
+    /// </summary>
+    public Slot<IReadOnlyList<CkType>?> Values { get; } = new(HirPass.Check, null);
 
-    protected override IEnumerable<IHirSlot> Slots() => [TypeParameters, Arguments];
+    protected override IEnumerable<HirNode?> Parts() => [Generics, Trait, Where, .. Fields, .. Methods];
+
+    protected override IEnumerable<IHirSlot> Slots() => [TypeParameters, Arguments, Values];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitImpl(this);
 }

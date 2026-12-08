@@ -23,7 +23,8 @@ type Int    = i64
 type Size   = u16
 type Broken = Option<Int, Int>
 
-trait Collection<T, size: Size> {
+trait Collection<T> {
+   size: Size
    fn len(c: T) -> Int
    fn pos(c: T) -> Int
    fn clear(c: T) -> T

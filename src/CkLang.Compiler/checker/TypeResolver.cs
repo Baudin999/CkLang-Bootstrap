@@ -211,12 +211,118 @@ public sealed class TypeResolver
         return symbol is AliasSymbol or DistinctSymbol || ValueType(symbol) is not null;
     }
 
-    /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
+    /// <summary>
+    /// The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity: a parameter's type
+    /// that names a trait is the type parameter it stands for. A part that names a field of a trait is no part of the
+    /// type: the type's impl fixes it, and a parameter's type reads it, as <see cref="Reads"/> says.
+    /// </summary>
     private CkType Named(HirNamedType named)
     {
-        var type = Named(named.Symbol.Value, named.Arguments, named.Span);
+        if (Refuse.Resolved(named.Symbol.Value) is TraitSymbol trait)
+        {
+            return _bound.GetValueOrDefault(named) ?? throw new InvalidOperationException(
+                $"compiler bug: the trait `{trait.Trait.Head.Name.Text}` stands where a type is resolved, which the resolver refuses but in a parameter's type");
+        }
+
+        var type = Named(named.Symbol.Value, Own(named.Arguments), named.Span);
         return named.Module is { } module ? type with { Through = module.Text } : type;
     }
+
+    /// <summary>
+    /// The arguments of <paramref name="arguments"/> its type takes: each but a part that names a field of a trait; null
+    /// when it writes none of them.
+    /// </summary>
+    private static IReadOnlyList<HirTypeArgument>? Own(IReadOnlyList<HirTypeArgument>? arguments)
+    {
+        if (arguments is null)
+        {
+            return null;
+        }
+
+        var own = arguments.Where(argument => !Reads(argument)).ToList();
+        if (own.Count == 0)
+        {
+            return null;
+        }
+
+        return own;
+    }
+
+    /// <summary>Whether <paramref name="argument"/> is a part that names a field of a trait.</summary>
+    private static bool Reads(HirTypeArgument argument) => argument is HirPart part && Refuse.Resolved(part.Symbol.Value) is TraitFieldSymbol;
+
+    /// <summary>
+    /// Each field of a trait that <paramref name="written"/>, the types of the parameters of a function this resolver
+    /// is within, read, as `bar: b` of `Foo&lt;bar: b&gt;`: the type that has it, and what its part names, which binds or
+    /// constrains, of the field's type.
+    /// </summary>
+    public IReadOnlyList<FieldRead> Reads(IEnumerable<HirType> written)
+    {
+        var reads = new List<FieldRead>();
+        foreach (var named in written.SelectMany(type => type.Nodes).OfType<HirNamedType>())
+        {
+            foreach (var part in (named.Arguments ?? []).OfType<HirPart>())
+            {
+                if (Refuse.Resolved(part.Symbol.Value) is not TraitFieldSymbol field)
+                {
+                    continue;
+                }
+
+                var value = Given(field.Trait.Head.Name.Text, field.Field, part.Value);
+                reads.Add(new FieldRead(Resolve(named), field.Trait, field.Field, value, part.Span));
+            }
+        }
+
+        return reads;
+    }
+
+    /// <summary>
+    /// The value each field of <paramref name="trait"/> takes where <paramref name="impl"/> fixes it, in the order the
+    /// trait declares them, read with the impl's type parameters: each field is fixed once.
+    /// </summary>
+    public IReadOnlyList<CkType> Fixed(HirImpl impl, HirTrait trait)
+    {
+        var values = new List<CkType>();
+        foreach (var field in trait.Fields)
+        {
+            var given = impl.Fields.Where(part => part.Symbol.Value is TraitFieldSymbol named && named.Field == field).ToList();
+            if (given.Count == 0)
+            {
+                throw Refuse.At(_sink, impl.Trait.Span, $"`{impl.Written}` fixes no value for the field `{field.Name.Text}`, which `{trait.Head.Name.Text}` declares",
+                    $"Fix it in the impl's body, as `{field.Name.Text}: …`; a trait has no run-time values, so each impl fixes each of its fields.",
+                    ErrorCodes.FieldNotFixed);
+            }
+
+            if (given.Count > 1)
+            {
+                throw Refuse.At(_sink, given[1].Span, given[1].Name, $"`{impl.Written}` fixes the field `{field.Name.Text}` twice",
+                    "Fix each field once.", ErrorCodes.PartTwice);
+            }
+
+            values.Add(Given(trait.Head.Name.Text, field, given[0].Value));
+        }
+
+        return values;
+    }
+
+    /// <summary>
+    /// Refuses each field of <paramref name="trait"/> whose value is of a type whose values are not known when compiling:
+    /// a field is a value parameter of the type that implements the trait.
+    /// </summary>
+    public void Fields(HirTrait trait)
+    {
+        foreach (var field in trait.Fields)
+        {
+            ValueOf(trait.Head.Name.Text, field);
+        }
+    }
+
+    /// <summary>
+    /// What <paramref name="argument"/> stands for as <paramref name="owner"/>'s <paramref name="parameter"/>, held to
+    /// its kind first, as one of a type's arguments is.
+    /// </summary>
+    private CkType Given(string owner, HirTypeParameter parameter, HirTypeArgument argument) =>
+        Argument(owner, parameter, OfKind(owner, parameter, argument));
 
     /// <summary>
     /// The type <paramref name="segment"/>, the first name of a variant's path, names with its type arguments, as
@@ -553,11 +659,48 @@ public sealed class TypeResolver
             var made = generics.Skip(taken.Count).ToList();
             var guards = Guards(fn);
             fn.Generics.Write(_phase, [.. taken, .. made.Select((parameter, index) => new TypeParameter(fn, taken.Count + index, generics.Count,
-                parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)) { Value = ValueOf(fn.Name.Text, parameter) })]);
+                parameter.Name.Text, Guard(parameter, guards)) { Value = ValueOf(fn.Name.Text, parameter) })]);
         }
 
         var written = fn.Generics.Written(_phase) ?? throw new ReportedRefusal();
-        return written.Count == 0 ? this : Binding(generics.Zip(written).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second));
+        if (written.Count == 0)
+        {
+            return this;
+        }
+
+        var bound = generics.Zip(written).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second);
+        foreach (var (parameter, type) in generics.Zip(written))
+        {
+            if (parameter.Trait is { } stands)
+            {
+                bound[stands] = type;
+            }
+        }
+
+        return Binding(bound);
+    }
+
+    /// <summary>
+    /// What guards <paramref name="parameter"/>, one a function makes: the trait a parameter's type names, when it stands
+    /// for that type, a trait of one type parameter; else what its `where` gives it, as <paramref name="guards"/> holds.
+    /// </summary>
+    private TypeGuard Guard(HirTypeParameter parameter, Dictionary<HirTypeParameter, TypeGuard> guards)
+    {
+        if (parameter.Trait is not { } stands)
+        {
+            return guards.GetValueOrDefault(parameter, TypeGuard.None);
+        }
+
+        var trait = ((TraitSymbol)Refuse.Resolved(stands.Symbol.Value)).Trait;
+        var arity = trait.Head.Generics?.Parameters.Count ?? 0;
+        if (arity != 1)
+        {
+            throw Refuse.At(_sink, stands.Span, stands.Name,
+                $"`{trait.Head.Name.Text}` takes {Plural.Of(arity, "type parameter")}, and a parameter's type names a trait of one alone so far: not delivered yet",
+                "Name a trait of one type parameter, as `Area` of `trait Area<T>`.", ErrorCodes.TraitAsType);
+        }
+
+        return new GivingGuard([trait]);
     }
 
     /// <summary>
@@ -578,6 +721,9 @@ public sealed class TypeResolver
         var written = impl.TypeParameters.Written(_phase) ?? throw new ReportedRefusal();
         return written.Count == 0 ? this : Binding(generics.Zip(written).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second));
     }
+
+    /// <summary>What <paramref name="parameter"/> stands for here: a type parameter within its function, or what an instance pins it to.</summary>
+    public CkType? Parameter(TypeParameterSymbol parameter) => _bound.GetValueOrDefault(parameter.Declaration);
 
     /// <summary>
     /// The type parameters <paramref name="fn"/> takes, in the order of its <see cref="HirFn.Generics"/>: first its
@@ -855,6 +1001,11 @@ public sealed class TypeResolver
     /// </summary>
     private CkType? ValueOf(string owner, HirTypeParameter parameter)
     {
+        if (parameter.Binds?.Symbol.Value is TraitFieldSymbol field)
+        {
+            return ValueOf(field.Trait.Head.Name.Text, field.Field);
+        }
+
         if (parameter.Kind is not { } written)
         {
             return null;

@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_of_two_fields_is_read_in_one_body_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A trait declares each field on a line of its own, and each impl fixes every one of them. A parameter's type reads
+// as many as it names, each by its part, and a body computes with them as with any value parameter.
+trait Sensor<T> {
+   rate: Int
+   channels: Int
+}
+
+record Microphone { gain: Int }
+
+impl Sensor<Microphone> {
+   rate: 48000
+   channels: 2
+}
+
+fn samplesPerSecond(s: Sensor<rate: r, channels: c>) -> Int { r * c }
+
+fn main() -> Int {
+   let mic: Microphone = Microphone { gain: 7 };
+   samplesPerSecond(mic) / 1000
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A Microphone samples 48000 times a second on each of its 2 channels: 96000 samples, and main answers 96.
+check clean
+returns: 96
+// The instance at a Microphone is named by the two values its impl fixes, and its product is known when compiling.
+flow samplesPerSecond<Microphone, 48000, 2> 17:63 r * c fits -9223372036854775808 to 9223372036854775807  proven: the value is 96000
+// The fields take no byte of a Microphone: it is its gain alone.
+memory Microphone  size 8  align 8   gain Int as i64 @0

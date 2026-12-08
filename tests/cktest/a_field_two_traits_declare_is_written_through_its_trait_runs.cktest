@@ -1,0 +1,65 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_field_two_traits_declare_is_written_through_its_trait_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Foo and Bar both declare a field `x`, of two types. Where the trait is the parameter's type, the trait says which x
+// is meant. On a concrete type that implements both, the shared name is written through its trait, `Foo::x`, and a
+// known value constrains: `Bar::x: High` takes a type whose impl of Bar fixes x at High.
+trait Foo<T> {
+   x: Int
+}
+
+trait Bar<T> {
+   x: Level
+}
+
+data Level { | Low | High }
+
+record FooBar { v: Int }
+
+impl Foo<FooBar> { x: 5 }
+
+impl Bar<FooBar> { x: High }
+
+fn viaTrait(f: Foo<x: n>) -> Int { n }
+
+fn through(v: FooBar<Foo::x: n, Bar::x: High>) -> Int { n }
+
+// A type's own value parameter keeps the bare name over a trait field of that name, which is written through its trait.
+record Tag<x: Int> { v: Int }
+
+impl<k: Int> Foo<Tag<k>> { x: 9 }
+
+fn own(t: Tag<x: m, Foo::x: f>) -> Int { m * 10 + f }
+
+fn main() -> Int {
+   let fb: FooBar = FooBar { v: 1 };
+   let tag: Tag<x: 2> = Tag { v: 1 };
+   viaTrait(fb) * 1000 + through(fb) * 100 + own(tag)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// FooBar's Foo fixes x at 5, read through the trait and through the type; tag's own x is 2 and its Foo's x is 9:
+// 5 * 1000 + 5 * 100 + 2 * 10 + 9 is 5529.
+check clean
+returns: 5529
+// own's instance is named by tag's own x, 2, then by the 9 its impl of Foo fixes, and both reads are known when compiling.
+flow own<2, 9> 31:42 m * 10 + f fits -9223372036854775808 to 9223372036854775807  proven: the value is 29
+flow main 36:4 viaTrait(fb) * 1000 + through(fb) * 100 + own(tag) fits -9223372036854775808 to 9223372036854775807  proven: the value is 5529
+// A trait prints its fields before its methods, an impl the values it fixes, and a part its trait when written through it.
+hir trait Foo<T> { x: Int }
+hir impl Bar<FooBar> { x: High }
+hir fn through(v: FooBar<Foo::x: n, Bar::x: High>) -> Int { n }
+// Tag's bare x is its own value parameter; Foo::x is the field Foo declares.
+hir --symbols Main.ck:31:15 x -> type parameter x Main.ck:27:12
+hir --symbols Main.ck:31:26 x -> field Foo::x Main.ck:7:4
+hir --symbols Main.ck:29:28 x -> field Foo::x Main.ck:7:4

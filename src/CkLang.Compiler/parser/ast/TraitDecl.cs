@@ -3,7 +3,10 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`trait Add&lt;A, B, R&gt; { fn add(a: A, b: B) -> R }`: a trait, the traits it composes, and its methods.</summary>
+/// <summary>
+/// `trait Add&lt;A, B, R&gt; { fn add(a: A, b: B) -> R }`: a trait, the traits it composes, and its members in the order
+/// written: its fields, as `bar: Int`, each a value parameter of every type that implements it, and its methods.
+/// </summary>
 public sealed class TraitDecl(
     SourceText file,
     Token keyword,
@@ -11,7 +14,7 @@ public sealed class TraitDecl(
     ParameterList? generics,
     ComposesClause? composes,
     Token open,
-    IReadOnlyList<FnDecl> methods,
+    IReadOnlyList<Node> members,
     Token close) : Item(file)
 {
     public Token Keyword { get; } = keyword;
@@ -24,11 +27,17 @@ public sealed class TraitDecl(
 
     public Token Open { get; } = open;
 
-    public IReadOnlyList<FnDecl> Methods { get; } = methods;
+    /// <summary>Its fields and its methods, in the order written.</summary>
+    public IReadOnlyList<Node> Members { get; } = members;
+
+    /// <summary>Its fields, `bar: Int`, each a name and the type of its value.</summary>
+    public IEnumerable<Parameter> Fields => Members.OfType<Parameter>();
+
+    public IEnumerable<FnDecl> Methods => Members.OfType<FnDecl>();
 
     public Token Close { get; } = close;
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitTrait(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Composes, Open, .. Methods, Close];
+    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Composes, Open, .. Members, Close];
 }

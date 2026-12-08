@@ -275,8 +275,27 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         {
             Capture(text, scoped);
         }
+        else
+        {
+            scoped = ValueParameter(text);
+        }
 
         return _state.Write(name.Symbol, Named(name, scoped));
+    }
+
+    /// <summary>
+    /// The value parameter the scope binds <paramref name="name"/> to, as `n` of `fn f&lt;n: Size&gt;` or of
+    /// `String&lt;size: n&gt;`, which a body reads as the value each instance pins it to, known when compiling, so no
+    /// lambda captures it; null for a type parameter, which is no value, and for a name the scope binds to none.
+    /// </summary>
+    private TypeParameterSymbol? ValueParameter(string name)
+    {
+        if (_scope.Type(name) is { Declaration: HirTypeParameter { Kind: not null } } parameter)
+        {
+            return parameter;
+        }
+
+        return null;
     }
 
     /// <summary>

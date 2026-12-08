@@ -26,6 +26,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private readonly Dictionary<string, EffectSymbol> _effects = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Glyph, bool Infix), OperatorSymbol> _operators = [];
 
+    /// <summary>Every impl, with the side that declares it.</summary>
+    private readonly List<(HirImpl Impl, HirSide Side)> _impls = [];
+
     /// <summary>The mock each module holds, by the module's name; a module holds one at most.</summary>
     private readonly Dictionary<string, HirMock> _mocks = new(StringComparer.Ordinal);
 
@@ -163,6 +166,10 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     public EffectSymbol? Effect(string name) => _effects.GetValueOrDefault(name);
 
+    /// <summary>Every impl a file of <paramref name="side"/> sees: the stdlib's, and a project file the project's too.</summary>
+    public IEnumerable<HirImpl> Impls(HirSide side) =>
+        _impls.Where(each => side == HirSide.Project || each.Side == HirSide.Stdlib).Select(each => each.Impl);
+
     /// <summary>The mock the module <paramref name="module"/> holds, of the stdlib or the project, or null.</summary>
     public HirMock? Mock(string module) => _mocks.GetValueOrDefault(module);
 
@@ -250,6 +257,11 @@ public sealed class Declarations : IHirItemVisitor<bool>
         var symbol = Declare(trait.Declares, new TraitSymbol(trait));
         Own(symbol);
         Claim(symbol, Declaring.Side);
+        foreach (var field in symbol.Fields)
+        {
+            Declare(field.Field.Symbol, field);
+        }
+
         foreach (var method in symbol.Methods)
         {
             Declare(method.Method.Declares, method);
@@ -274,6 +286,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     public bool VisitImpl(HirImpl impl)
     {
+        _impls.Add((impl, Declaring.Side));
         foreach (var method in impl.Methods)
         {
             Declare(method.Declares, new ImplMethodSymbol(impl, method));
