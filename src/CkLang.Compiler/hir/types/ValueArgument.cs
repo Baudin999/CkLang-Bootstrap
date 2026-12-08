@@ -19,7 +19,28 @@ public sealed record ValueArgument(Int128 Value) : CkType
     /// every instance: the measure is the bound, nothing, or a number no greater than the number the bound is. A value
     /// parameter may stand for any number its type holds, so it holds only itself and is held only by itself.
     /// </summary>
-    public static bool Holds(CkType bound, CkType measure) =>
-        measure == bound
-        || (measure is ValueArgument { Value: var count } && (count == 0 || (bound is ValueArgument { Value: var most } && count <= most)));
+    public static bool Holds(CkType bound, CkType measure)
+    {
+        if (measure == bound)
+        {
+            return true;
+        }
+
+        if (measure is not ValueArgument { Value: var count })
+        {
+            return false;
+        }
+
+        if (count == 0)
+        {
+            return true;
+        }
+
+        if (bound is not ValueArgument { Value: var most })
+        {
+            return false;
+        }
+
+        return count <= most;
+    }
 }

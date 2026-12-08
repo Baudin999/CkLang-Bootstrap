@@ -38,7 +38,20 @@ public sealed class StdlibDecimal(HirDistinct? declared)
     }
 
     /// <summary>Whether <paramref name="type"/> is the stdlib's `Decimal` at a number of places, known or a parameter.</summary>
-    public bool Is(CkType type) => declared is not null && type is DistinctType { Arguments: [_] } named && named.Declaration == declared;
+    public bool Is(CkType type)
+    {
+        if (declared is null)
+        {
+            return false;
+        }
+
+        if (type is not DistinctType { Arguments: [_] } named)
+        {
+            return false;
+        }
+
+        return named.Declaration == declared;
+    }
 
     /// <summary>
     /// The factor 10^(q - p) by which the units of a `Decimal&lt;p&gt;` become those of a `Decimal&lt;q&gt;`, q at least p;
