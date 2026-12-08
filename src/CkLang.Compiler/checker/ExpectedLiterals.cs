@@ -32,19 +32,12 @@ public static class ExpectedLiterals
     public static bool Number(CkType? type) => type is IntegerType or FloatType;
 
     /// <summary>
-    /// Whether <paramref name="operand"/> takes the type of the operand beside it: a number literal, or an operator
-    /// over number literals alone, under any operator, and a string literal or a list literal where the operator is
-    /// <paramref name="overOneType"/>, as `==` and `&lt;` are and `++`, whose operands keep their own bounds, is not.
+    /// Whether <paramref name="operand"/> waits for the operand beside it: a number literal, or an operator over number
+    /// literals alone, a string literal or a list literal, under any operator. It takes the type of that operand where
+    /// the operator is over one type, as `==` and `&lt;` are, and the element type of its list where each operand keeps
+    /// its own bound, as under `++`.
     /// </summary>
-    public static bool TakesSibling(HirExpression operand, bool overOneType)
-    {
-        if (LiteralsAlone(operand))
-        {
-            return true;
-        }
-
-        return overOneType && operand is (HirString or HirList);
-    }
+    public static bool TakesSibling(HirExpression operand) => LiteralsAlone(operand) || operand is (HirString or HirList);
 
     /// <summary>The operator over number literals alone <paramref name="expression"/> is, or null.</summary>
     public static HirApply? Operator(HirExpression expression) =>

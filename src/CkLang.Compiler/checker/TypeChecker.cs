@@ -315,14 +315,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// A string literal no place gives a bound is a string of its own length: its bytes, which the checker decodes, are
-    /// the slots of a `String&lt;n&gt;`, as `"ab" ++ "cde"` is a `String&lt;5&gt;`. Where a place gives it a bound it takes that
-    /// one, as <see cref="FitsList"/> says.
+    /// A string literal no place gives a bound is a string of its own length, as `"ab" ++ "cde"` is a `String&lt;5&gt;`.
+    /// Where a place gives it a bound it takes that one, as <see cref="FitsList"/> says.
     /// </summary>
     public CkType VisitString(HirString literal)
     {
-        var bytes = Write(literal.Bytes, StringLiterals.Bytes(literal.Literal))!;
-        return _state.Typed(literal, new ListType(_program.Items.Byte, new ValueArgument(bytes.Length)));
+        var own = OwnSlot(literal, _program.Items.Byte);
+        FitsList(literal, own);
+        return own;
     }
 
     /// <summary>A char literal is a Char, whatever the place expects.</summary>
@@ -332,38 +332,44 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// A list literal no place gives a bound is a list of its own length, of the type of its first element. Where a
     /// place gives it a bound it takes that one, as <see cref="FitsList"/> says.
     /// </summary>
-    public CkType VisitList(HirList list) => OwnLength(list, null);
-
-    /// <summary>
-    /// <paramref name="list"/> as long as it is written, of <paramref name="element"/>, or of the type of its first
-    /// element when none is given. A list with neither has no element type to take.
-    /// </summary>
-    private CkType OwnLength(HirList list, CkType? element)
+    public CkType VisitList(HirList list)
     {
-        if (element is null && list.Elements.Count == 0)
+        if (list.Elements.Count == 0)
         {
             throw Refuse.At(_sink, list.Span, "an empty list literal has no element type", "Bind it with a type, as in `let xs: List<Int, 4> = [];`.",
                 ErrorCodes.CannotInfer);
         }
 
-        var rest = list.Elements;
-        if (element is null)
+        var element = Refuse.Usable(list.Elements[0].Accept(this));
+        for (var at = 1; at < list.Elements.Count; at++)
         {
-            element = Refuse.Usable(rest[0].Accept(this));
-            rest = [.. rest.Skip(1)];
+            Expect(list.Elements[at], element);
         }
 
-        foreach (var each in rest)
+        return _state.Typed(list, OwnSlot(list, element));
+    }
+
+    /// <summary>
+    /// The slot <paramref name="literal"/>, a string or a list literal, fills when no place gives it a bound: a list of
+    /// <paramref name="element"/> as long as the literal is written.
+    /// </summary>
+    private ListType OwnSlot(HirExpression literal, CkType element) => new(element, new ValueArgument(Length(literal)));
+
+    /// <summary>The slots a string literal, one per byte it decodes to, or a list literal, one per element, writes.</summary>
+    private int Length(HirExpression literal)
+    {
+        if (literal is HirString quoted)
         {
-            Expect(each, element);
+            return StringLiterals.Bytes(quoted.Literal).Length;
         }
 
-        return _state.Typed(list, new ListType(element, new ValueArgument(list.Elements.Count)));
+        return ((HirList)literal).Elements.Count;
     }
 
     public CkType VisitCollect(HirCollect collect) =>
         throw Refuse.At(_sink, collect.Span, "a comprehension needs a declared list type",
-            "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.");
+            "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.",
+            ErrorCodes.CannotInfer);
 
     /// <summary>A lambda typed by itself, which no parameter of type `Fn` takes, is refused.</summary>
     public CkType VisitLambda(HirLambda lambda) => throw _lambdas.Unpassed(lambda);
@@ -441,7 +447,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var typed = new List<CkType?>();
         foreach (var operand in operands)
         {
-            if (ExpectedLiterals.TakesSibling(operand, overOneType) || operand is HirList)
+            if (ExpectedLiterals.TakesSibling(operand))
             {
                 typed.Add(null);
             }
@@ -494,17 +500,19 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// An operand no one typed yet: the type <paramref name="other"/> gives it when it fits, else its own. A list literal
-    /// under an operator over two types, `++`, keeps its own bound, and takes only the element type of the list beside it.
+    /// An operand no one typed yet: the slot its sibling <paramref name="other"/> gives it when it fits, else its own
+    /// type. Under an operator over two types, `++`, a string or list literal fills a list of the sibling's element as
+    /// long as the literal is written.
     /// </summary>
     private CkType FittedToOther(HirExpression operand, CkType? other, bool overOneType)
     {
-        if (operand is HirList list && !overOneType)
+        var slot = other;
+        if (!overOneType && other is ListType list && operand is (HirString or HirList))
         {
-            return OwnLength(list, (other as ListType)?.Element);
+            slot = OwnSlot(operand, list.Element);
         }
 
-        if (other is not null && Fitted(operand, other) is { } fitted)
+        if (slot is not null && Fitted(operand, slot) is { } fitted)
         {
             return fitted;
         }
@@ -981,7 +989,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (list.HoldsText && literal is HirString quoted)
         {
-            Measure(literal, new ValueArgument(Write(quoted.Bytes, StringLiterals.Bytes(quoted.Literal))!.Length), list.Capacity);
+            Write(quoted.Bytes, StringLiterals.Bytes(quoted.Literal));
+            Measure(literal, new ValueArgument(Length(quoted)), list.Capacity);
             _state.Typed(quoted, list);
             return true;
         }
@@ -991,7 +1000,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return false;
         }
 
-        Measure(literal, new ValueArgument(elements.Elements.Count), list.Capacity);
+        Measure(literal, new ValueArgument(Length(elements)), list.Capacity);
         foreach (var element in elements.Elements)
         {
             Expect(element, list.Element);

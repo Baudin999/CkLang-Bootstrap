@@ -14,11 +14,8 @@ public sealed record ListType(CkType Element, CkType? Capacity, string Name = Li
 {
     public const string ListName = "List";
 
-    /// <summary>The Floor leaf a string holds, and the element a string literal writes.</summary>
-    public const string TextElement = "byte";
-
     /// <summary>Whether a string literal's bytes are its elements.</summary>
-    public bool HoldsText => Element is IntegerType { Leaf: TextElement };
+    public bool HoldsText => Element is IntegerType { Leaf: LanguageNames.Byte };
 
     /// <summary>
     /// The capacity as a number when it is one, null for a bare list or one whose value parameter no instance pinned

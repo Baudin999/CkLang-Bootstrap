@@ -11,7 +11,7 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class LanguageItems
 {
-    private LanguageItems(IntegerType @int, CkType @bool, CkType @char, CkType @byte, UnitType unit, StdlibDecimal @decimal)
+    private LanguageItems(IntegerType @int, CkType @bool, CkType @char, IntegerType @byte, UnitType unit, StdlibDecimal @decimal)
     {
         Decimal = @decimal;
         Int = @int;
@@ -31,7 +31,7 @@ public sealed class LanguageItems
     public CkType Char { get; }
 
     /// <summary>The element of a string, and of a string literal.</summary>
-    public CkType Byte { get; }
+    public IntegerType Byte { get; }
 
     /// <summary>The type of the one value a block that ends without a value answers.</summary>
     public UnitType Unit { get; }
@@ -57,8 +57,14 @@ public sealed class LanguageItems
                 $"Declare `{LanguageNames.Unit}` as a leaf with `size: 0`.", ErrorCodes.LanguageItemOfAnotherKind);
         }
 
+        if (resolver.Required(LanguageNames.Byte) is not IntegerType octet)
+        {
+            throw Refuse.At(sink, types.Module.Span, types.Module.Name, $"the stdlib's `{LanguageNames.Byte}` is not an integer type",
+                $"Declare `{LanguageNames.Byte}` as an integer leaf.", ErrorCodes.LanguageItemOfAnotherKind);
+        }
+
         var truth = resolver.Required(LanguageNames.Bool);
         var character = resolver.Required(LanguageNames.Char);
-        return new LanguageItems(integer, truth, character, resolver.Required(ListType.TextElement), unit, StdlibDecimal.Of(resolver.Stdlib));
+        return new LanguageItems(integer, truth, character, octet, unit, StdlibDecimal.Of(resolver.Stdlib));
     }
 }
