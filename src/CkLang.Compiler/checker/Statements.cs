@@ -307,7 +307,7 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
         return (yielding.Element ?? throw new UnreachableException("a comprehension's body yields no element"), bound);
     }
 
-    /// <summary>The element type a comprehension's yields are held to, which the first yield sets when no slot gave it.</summary>
+    /// <summary>The element type a comprehension's yields are held to, which the body's yield sets when no slot gave it.</summary>
     private sealed class Yielding
     {
         public CkType? Element { get; set; }

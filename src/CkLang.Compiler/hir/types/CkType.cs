@@ -49,12 +49,13 @@ public abstract record CkType
         }
 
         var root = TypeIdentity.Of(this);
+        var spelled = root.ToString();
         if (root is UnionType)
         {
-            return $"{Written(Alias)}{As}({root})";
+            spelled = $"({spelled})";
         }
 
-        return Written(Alias) + As + root;
+        return Written(Alias) + As + spelled;
     }
 
     private string Written(string spelled) => Through is null ? spelled : Syntax.Path(Through, spelled);
