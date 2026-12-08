@@ -1,0 +1,108 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_over_a_type_parameter_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+record Gone { at: Int }
+
+record Late { by: Int }
+
+// A field may be a union over a type parameter: each instance of Slot lays it out at its own type.
+record Slot<T> { held: T or NoPath }
+
+// At each instance `T or NoPath` is a data type with a variant per side, and it is flat: where T is `Int or Gone`, it
+// is `Int or Gone or NoPath`, three sides, and t, a value of the smaller union, takes its side's tag in the larger one.
+fn wrap<T>(t: T, far: Bool) -> T or NoPath {
+   if far { NoPath { from: 0, to: 9 } } else { t }
+}
+
+// A match over the union names the side T by its type.
+fn or_else<T>(r: T or NoPath, fallback: T) -> T {
+   match r {
+   | NoPath => fallback
+   | t: T => t
+   }
+}
+
+// Whether the union holds a value of T, whichever sides T has in this instance.
+fn present<T>(r: T or NoPath, like: T) -> Bool = r is T
+
+// A union has any number of sides, any of them a type parameter, and each instance flattens it: where T is Bool and U
+// is `Int or Gone`, this is `NoPath or Bool or Late or Int or Gone`, five sides.
+fn four<T, U>(t: T, u: U, pick: Int) -> NoPath or T or Late or U {
+   if pick == 0 { t } else if pick == 1 { u } else { Late { by: pick } }
+}
+
+// Two type parameters are two sides, where they stand at two types.
+fn either<T, U>(t: T, u: U, first: Bool) -> T or U {
+   if first { t } else { u }
+}
+
+fn main() -> Int {
+   let near: Int or NoPath = wrap(5, false);
+   let far: Bool or NoPath = wrap(true, true);
+   let gone: Int or Gone = Gone { at: 4 };
+   let flat: Int or Gone or NoPath = wrap(gone, false);
+   let slot: Slot<Int> = Slot<Int> { held: wrap(6, false) };
+   let pair: Int or Bool = either(7, false, true);
+   let held: Int = match flat {
+   | Int => 0
+   | Gone { at } => at
+   | NoPath => 0
+   };
+   let seen: Int = match pair {
+   | n: Int => n
+   | Bool => 0
+   };
+   // Where T is `Int or Gone`, the side T of `Int or Gone or NoPath` is two sides: the arm `t: T` takes either, and t is
+   // a value of `Int or Gone`, each side retagged into it.
+   let other: Int or Gone = 3;
+   let kept: Int or Gone = or_else(flat, other);
+   let back: Int = match kept {
+   | Int => 0
+   | Gone { at } => at
+   };
+   let many: NoPath or Bool or Late or Int or Gone = four(true, other, 1);
+   let third: Int = match many {
+   | NoPath => 0
+   | Bool => 0
+   | Late => 0
+   | n: Int => n
+   | Gone => 0
+   };
+   let answered: Bool = (or_else(near, 0) == 5 && or_else(wrap(8, true), 1) == 1) && or_else(slot.held, 0) == 6;
+   let matched: Bool = (held == 4 && seen == 7) && (back == 4 && third == 3);
+   let tested: Bool = present(flat, other) && !present(wrap(other, true), other);
+   if (answered && matched) && tested { 7 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// near is 5, wrap(8, true) is NoPath so or_else answers 1, slot.held is 6, flat holds Gone at 4, pair holds 7, kept is
+// flat's Gone at 4, many holds other's Int 3, and flat holds a value of `Int or Gone` where `wrap(other, true)` holds
+// NoPath: every check holds, so main answers 7.
+returns: 7
+// A union's sides take their tags by how each spells its identity: `Int or NoPath` tags NoPath 0 and i64 1, 24 bytes
+// with the payload @8. `Bool or NoPath` tags Bool 0 and NoPath 1, 24 bytes with the payload @8. `Int or Gone` tags Gone 0
+// and i64 1, 16 bytes; `Int or Gone or NoPath` tags Gone 0, NoPath 1 and i64 2, 24 bytes. `Slot<Int>` holds its field
+// `Int or NoPath`, 24 bytes. `Int or Bool` tags Bool 0 and i64 1, 16 bytes. kept holds flat's Gone retagged into
+// `Int or Gone`. `NoPath or Bool or Late or Int or Gone` tags Bool 0, Gone 1, Late 2, NoPath 3 and i64 4, 24 bytes.
+frame fn main at return: near Int or NoPath @0 (24) = u8 @0 1, i64 @8 5
+frame fn main at return: far Bool or NoPath @24 (24) = u8 @0 1, i64 @8 0, i64 @16 9
+frame fn main at return: gone Int or Gone @48 (16) = u8 @0 0, i64 @8 4
+frame fn main at return: flat Int or Gone or NoPath @64 (24) = u8 @0 0, i64 @8 4
+frame fn main at return: slot Slot<Int> @88 (24) = u8 @0 1, i64 @8 6
+frame fn main at return: pair Int or Bool @112 (16) = u8 @0 1, i64 @8 7
+frame fn main at return: other Int or Gone @144 (16) = u8 @0 1, i64 @8 3
+frame fn main at return: kept Int or Gone @160 (16) = u8 @0 0, i64 @8 4
+frame fn main at return: many NoPath or Bool or Late or Int or Gone @184 (24) = u8 @0 4, i64 @8 3

@@ -140,7 +140,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             state.Known.Inside(slot, typed, state.Scopes.Narrowing.Under, state.Scopes.Caller);
         }
 
-        return state.Typed(call, Substitution.Of(Refuse.Usable(state.Program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
+        return state.Typed(call, Result(call, resolved.Function, types));
     }
 
     /// <summary>
@@ -186,7 +186,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         RequireNoTest(call, resolved.Function);
         var types = FitArguments(call, resolved);
         state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
-        return state.Typed(call, Substitution.Of(Refuse.Usable(state.Program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
+        return state.Typed(call, Result(call, resolved.Function, types));
     }
 
     /// <summary>
@@ -225,7 +225,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     {
         var types = FitArguments(call, given);
         state.Program.Calls.Defer(call, null, given, state.Scopes);
-        return state.Typed(call, Substitution.Of(Refuse.Usable(state.Program.Read(given.Function.Signature.Result)), given.Function, types));
+        return state.Typed(call, Result(call, given.Function, types));
     }
 
     /// <summary>
@@ -308,7 +308,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             Substitution.Pin(declared[index], state.Program.TypeOf(callee.Arguments[index]), pinned);
         }
 
-        FitGeneric(callee, declared, pinned);
+        FitGeneric(call, callee, declared, pinned);
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
     }
@@ -326,7 +326,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// The values of a generic callee that are not typed already: those that pin a type parameter pin it, in the order
     /// the rules of <see cref="FitArguments"/> give, and the others are fitted at the types pinned.
     /// </summary>
-    private void FitGeneric(ResolvedCall callee, IReadOnlyList<CkType> declared, CkType?[] pinned)
+    private void FitGeneric(HirCalling call, ResolvedCall callee, IReadOnlyList<CkType> declared, CkType?[] pinned)
     {
         var function = callee.Function;
         var unpinning = new List<(HirExpression Argument, CkType Declared)>();
@@ -353,7 +353,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             }
             else
             {
-                Pin(argument, type, reached, function, pinned);
+                Pin(call, argument, type, reached, function, pinned);
             }
         }
 
@@ -362,7 +362,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             var type = pinned[reached.Index];
             if (type is null)
             {
-                Pin(argument, reached, reached, function, pinned);
+                Pin(call, argument, reached, reached, function, pinned);
             }
             else
             {
@@ -372,12 +372,12 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
         foreach (var (literal, list, capacity) in measured)
         {
-            Measured(literal, list, capacity, function, pinned);
+            Measured(call, literal, list, capacity, function, pinned);
         }
 
         foreach (var (argument, type) in unpinning)
         {
-            checker.Expect(argument, Substitution.Of(type, function, pinned));
+            checker.Expect(argument, Instance(call, type, function, pinned));
         }
     }
 
@@ -388,13 +388,13 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// which another value pins, as the receiver of an append does; a literal whose element no other value pins is typed
     /// by itself, which refuses it.
     /// </summary>
-    private void Measured(HirList literal, ListType declared, TypeParameter capacity, HirFn function, CkType?[] pinned)
+    private void Measured(HirCalling call, HirList literal, ListType declared, TypeParameter capacity, HirFn function, CkType?[] pinned)
     {
         pinned[capacity.Index] ??= new ValueArgument(literal.Elements.Count);
-        var type = Substitution.Of(declared, function, pinned);
+        var type = Instance(call, declared, function, pinned);
         if (Substitution.Holds(type))
         {
-            Pin(literal, declared, capacity, function, pinned);
+            Pin(call, literal, declared, capacity, function, pinned);
             return;
         }
 
@@ -405,15 +405,36 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <paramref name="argument"/>, typed by itself, pins the type parameter <paramref name="reached"/> that
     /// <paramref name="declared"/> reaches, and is exactly the type its parameter is once pinned.
     /// </summary>
-    private void Pin(HirExpression argument, CkType declared, TypeParameter reached, HirFn function, CkType?[] pinned)
+    private void Pin(HirCalling call, HirExpression argument, CkType declared, TypeParameter reached, HirFn function, CkType?[] pinned)
     {
         var actual = Refuse.Usable(argument.Accept(checker));
         Substitution.Pin(declared, actual, pinned);
-        checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Substitution.Of(declared, function, pinned)), pins: declared == reached);
+        checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, function, pinned)), pins: declared == reached);
         if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, state.Program.Roster, state.Given, state.Sink) is { } refusal)
         {
             throw refusal;
         }
+    }
+
+    /// <summary>The result of <paramref name="function"/> at <paramref name="types"/>, the instance <paramref name="call"/> makes.</summary>
+    private CkType Result(HirCalling call, HirFn function, IReadOnlyList<CkType> types) =>
+        Instance(call, Refuse.Usable(state.Program.Read(function.Signature.Result)), function, types);
+
+    /// <summary>
+    /// <paramref name="declared"/>, written in the signature of <paramref name="function"/>, at the types
+    /// <paramref name="pinned"/> holds so far, of the instance <paramref name="call"/> makes. The signature is resolved
+    /// again at them first, so a union in it that names one type on two sides there is refused at the call.
+    /// </summary>
+    private CkType Instance(HirCalling call, CkType declared, HirFn function, IReadOnlyList<CkType?> pinned)
+    {
+        if (pinned.Count == 0)
+        {
+            return declared;
+        }
+
+        var name = $"`{function.Name.Text}` at `{string.Join(", ", pinned.OfType<CkType>())}`";
+        checker.Written.Instantiate(function, Substitution.At(function, pinned), [function.Signature], call.Span, name);
+        return Substitution.Of(declared, function, pinned);
     }
 
     private void RequireArity(HirCalling call, string callee, int declared, int found)

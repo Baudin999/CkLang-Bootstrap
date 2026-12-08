@@ -1,0 +1,68 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_over_a_type_parameter_names_a_type_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+record Slot<T> { held: T or NoPath }
+
+trait Pick<T> {
+    fn pick(t: T) -> T or NoPath
+}
+
+// At each instance a union over a type parameter is a data type with a variant per side, and a data type names each
+// variant once. An instance that gives two sides one type is refused where it is made, and the sides are never
+// collapsed: the call, the type and the impl below each make `NoPath or NoPath`.
+fn wrap<T>(t: T) -> T or NoPath = t
+
+fn either<T, U>(t: T, u: U) -> T or U = t
+
+fn called() -> Int {
+   let r: NoPath = wrap(NoPath { from: 0, to: 1 });
+   0
+}
+
+fn named(s: Slot<NoPath>) -> Int = 0
+
+impl Pick<NoPath> {
+    fn pick(t: NoPath) -> NoPath = t
+}
+
+// Two type parameters at one type are two sides of one type.
+fn paired() -> Int {
+   let r: Int = either(1, 2);
+   0
+}
+
+// Every pair of sides is held apart, however far apart they stand: where U is NoPath, the first side and the last are
+// one type.
+fn four<T, U>(t: T, u: U) -> NoPath or T or Bool or U = t
+
+fn apart() -> Int {
+   let r: Int = four(1, NoPath { from: 0, to: 1 });
+   0
+}
+
+// A union is flat: where T is `Int or NoPath`, `T or NoPath` names NoPath on two sides.
+fn flattened(n: Int or NoPath) -> Int {
+   let r: Int = wrap(n);
+   0
+}
+
+fn main() -> Int = 0
+
+# expected:
+check this makes `wrap` at `NoPath`, where the union `T or NoPath` names `NoPath` twice, and a union is the set of its sides
+
+# refusals
+E0804: 19, 20
+E0804: 23, 13
+E0804: 25, 6
+E0804: 31, 17
+E0804: 40, 17
+E0804: 46, 17

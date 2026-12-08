@@ -29,9 +29,12 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             return type;
         }
 
-        var types = function.TypeOwners.ToDictionary(owner => owner, _ => arguments);
-        return type.Accept(new Substitution(types));
+        return type.Accept(At(function, arguments));
     }
+
+    /// <summary>The substitution of the type parameters of <paramref name="function"/> by <paramref name="arguments"/>, one per place.</summary>
+    public static Substitution At(HirFn function, IReadOnlyList<CkType?> arguments) =>
+        new(function.TypeOwners.ToDictionary(owner => owner, _ => arguments));
 
     private readonly IReadOnlyDictionary<HirNode, IReadOnlyList<CkType?>> _types = types;
 
@@ -170,7 +173,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
     {
-        if (declared is ValueSum)
+        if (declared is ValueSum or UnionType)
         {
             return;
         }
@@ -198,7 +201,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// `Pair&lt;i64, U&gt;` are both `Pair&lt;i64, i64&gt;`. A type parameter reached anywhere in the pairs is one type. A
     /// sum binds nothing and never makes two types differ: once the rest is bound, a sum and its pair are one when
     /// both settle to one number or one sum, and a sum with a term still free may be any number, so it is one with
-    /// its pair: `Decimal&lt;a + b&gt;` is `Decimal&lt;9&gt;` where a is 7 and b is 2.
+    /// its pair: `Decimal&lt;a + b&gt;` is `Decimal&lt;9&gt;` where a is 7 and b is 2. A union is a set, whose sides
+    /// pair with no place, so it binds nothing either and settles as a sum does.
     /// </summary>
     public static IReadOnlyList<CkType>? Unified(IReadOnlyList<(CkType First, CkType Second)> pairs)
     {
@@ -223,8 +227,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     /// <summary>
     /// Whether one substitution, extending <paramref name="bound"/>, makes <paramref name="first"/> and
-    /// <paramref name="second"/> one type, each pair whose side is a sum left in <paramref name="computed"/> to settle
-    /// once every other pair is bound.
+    /// <paramref name="second"/> one type, each pair whose side is a sum or a union left in <paramref name="computed"/>
+    /// to settle once every other pair is bound.
     /// </summary>
     private static bool Unify(CkType first, CkType second, Dictionary<TypeParameter, CkType> bound, List<(CkType Sum, CkType Pair)> computed)
     {
@@ -240,7 +244,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             return Bind(at, one, bound);
         }
 
-        if (one is ValueSum || other is ValueSum)
+        if (one is ValueSum or UnionType || other is ValueSum or UnionType)
         {
             computed.Add((one, other));
             return true;
@@ -347,8 +351,27 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public CkType VisitDistinct(DistinctType distinct) =>
         !Holds(distinct) ? distinct : distinct with { Arguments = [.. distinct.Arguments.Select(argument => argument.Accept(this))] };
 
-    /// <summary>A side of a union is never a type parameter and holds none, so a union holds none.</summary>
-    public CkType VisitUnion(UnionType union) => union;
+    /// <summary>
+    /// `T or NoPath` is the union of its sides, each replaced, a union a side becomes flattened into its own, as
+    /// `Int or Bool or NoPath` where T is `Int or Bool`. Where two sides become one type the instance is refused where
+    /// it is resolved, <see cref="UnionType.Of"/> the one rule, so the union is <see cref="ErrorType"/> here: it is
+    /// never collapsed into fewer sides.
+    /// </summary>
+    public CkType VisitUnion(UnionType union)
+    {
+        if (!Holds(union))
+        {
+            return union;
+        }
+
+        var sides = union.Sides.Select(side => side.Accept(this));
+        if (UnionType.Of(sides, out _) is not { } replaced)
+        {
+            return ErrorType.Instance;
+        }
+
+        return replaced;
+    }
 
     public CkType VisitUnit(UnitType unit) => unit;
 
@@ -398,8 +421,11 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         /// <summary>A distinct type is its declaration's, at its arguments.</summary>
         public Shape VisitDistinct(DistinctType distinct) => new(null, (distinct.Name, distinct.Representation), distinct.Arguments);
 
-        /// <summary>A union holds no type parameter: none of its sides holds one.</summary>
-        public Shape VisitUnion(UnionType union) => new(null, union, []);
+        /// <summary>
+        /// A union is its sides, each of which may hold a type parameter. It is a set, so a call pins nothing through it,
+        /// and two unions are of one kind when they have as many sides.
+        /// </summary>
+        public Shape VisitUnion(UnionType union) => new(null, (nameof(UnionType), union.Sides.Count), union.Sides, Typed: false);
 
         public Shape VisitUnit(UnitType unit) => new(null, unit, []);
 

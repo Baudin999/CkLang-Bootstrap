@@ -77,6 +77,21 @@ public static class ImplSignatures
     }
 
     /// <summary>
+    /// Resolves the signature of each method of <paramref name="trait"/> again with <paramref name="resolver"/> at the
+    /// types <paramref name="impl"/> gives it, the instance of the trait the impl makes, so a union in it that names one
+    /// type on two sides there is refused at the impl's head.
+    /// </summary>
+    public static void Instantiate(HirImpl impl, HirTrait trait, TypeResolver resolver, HirPhase phase)
+    {
+        var bound = Bound(impl, trait, phase);
+        foreach (var declared in trait.Methods)
+        {
+            var at = Substitution.At(declared, At(declared, null, bound, phase));
+            resolver.Instantiate(declared, at, [declared.Signature], impl.Trait.Span, $"`{impl.Written}`");
+        }
+    }
+
+    /// <summary>
     /// The types <paramref name="declared"/>, a method of <paramref name="trait"/>, takes at <paramref name="impl"/>: its
     /// trait's types with the impl's type arguments in their place, and its own type parameters kept.
     /// </summary>
@@ -111,10 +126,20 @@ public static class ImplSignatures
     /// </summary>
     private static IReadOnlyList<CkType> Wanted(HirFn declared, HirFn? answer, IReadOnlyList<CkType> arguments, HirPhase phase)
     {
-        var own = answer?.Generics.Read(phase)!.Where(parameter => parameter.Owner == answer).ToList() ?? [];
-        IReadOnlyList<CkType?> at = [.. declared.Generics.Read(phase)!.Select((_, index) =>
-            index < arguments.Count ? arguments[index] : (CkType?)own.ElementAtOrDefault(index - arguments.Count))];
+        var at = At(declared, answer, arguments, phase);
         return [.. Signature(declared, phase).Select(type => Substitution.Of(type, declared, at))];
+    }
+
+    /// <summary>
+    /// The type each type parameter of <paramref name="declared"/> stands at: each of <paramref name="arguments"/> in
+    /// place of its trait's at its place, then each type parameter <paramref name="answer"/> owns, when it is given, in
+    /// place of its own, else none.
+    /// </summary>
+    private static IReadOnlyList<CkType?> At(HirFn declared, HirFn? answer, IReadOnlyList<CkType> arguments, HirPhase phase)
+    {
+        var own = answer?.Generics.Read(phase)!.Where(parameter => parameter.Owner == answer).ToList() ?? [];
+        return [.. declared.Generics.Read(phase)!.Select((_, index) =>
+            index < arguments.Count ? arguments[index] : (CkType?)own.ElementAtOrDefault(index - arguments.Count))];
     }
 
     /// <summary>The type arguments <paramref name="impl"/> gives the type parameters of <paramref name="trait"/>, its sizes left out.</summary>

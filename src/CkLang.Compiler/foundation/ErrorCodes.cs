@@ -362,11 +362,13 @@ public static class ErrorCodes
     /// </summary>
     public const string NoSide = "E0800";
 
-    /// <summary>tests/cktest/union_side_named_twice_refuses.cktest: a union that names one side twice, an alias or a union inside it among them.</summary>
+    /// <summary>
+    /// tests/cktest/union_side_named_twice_refuses.cktest, tests/cktest/union_over_a_type_parameter_names_a_type_twice_refuses.cktest
+    /// and tests/cktest/union_over_a_type_parameter_made_through_a_generic_call_refuses.cktest: a union that names one
+    /// side twice, an alias or a union inside it among them, or an instance that makes a union over a type parameter
+    /// name one type on two sides.
+    /// </summary>
     public const string SideTwice = "E0804";
-
-    /// <summary>tests/cktest/union_over_a_type_parameter_refuses.cktest: a union whose side holds a type parameter, which is not delivered yet.</summary>
-    public const string SideOfTypeParameter = "E0805";
 
     /// <summary>tests/cktest/char_literal_with_no_character_refuses.cktest: `''`, a char literal with nothing between its quotes.</summary>
     public const string EmptyChar = "E0806";

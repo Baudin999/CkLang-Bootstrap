@@ -108,13 +108,42 @@ public sealed class DataTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// Whether the tag of the value of <paramref name="union"/> at <paramref name="at"/> names <paramref name="side"/>, or
-    /// names another when <paramref name="negated"/>: an `is` test of a union, and a match arm that names a side.
+    /// names another when <paramref name="negated"/>: an `is` test of a union, and a match arm that names a side. A side
+    /// that is a union in this instance, T of `T or NoPath` where T is `Int or Bool`, is the sides it holds, so the tag
+    /// names one of them.
     /// </summary>
-    public MirCompare Is(MirPlace at, UnionType union, CkType side, bool negated) =>
-        Frame.Compared(Frame.Temporary(State.Int, new MirLoad(Tag(at))), union.Tag(side), negated);
+    public MirCompare Is(MirPlace at, UnionType union, CkType side, bool negated)
+    {
+        var tag = Frame.Temporary(State.Int, new MirLoad(Tag(at)));
+        if (side is not UnionType sides)
+        {
+            return Frame.Compared(tag, union.Tag(side), negated);
+        }
 
-    /// <summary>Where the value of <paramref name="side"/> lies in the value of <paramref name="union"/> at <paramref name="at"/>: its payload.</summary>
-    public MirPlace Side(MirPlace at, UnionType union, CkType side) => at.Variant(union.Tag(side), Frame.Id(side));
+        var among = Frame.NewLocal(null, State.Bool);
+        Frame.Builder.Chain(sides.Cases,
+            (each, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tag, union.Tag(each), negated: false), holds, fails)),
+            _ => Frame.Assign(among, Frame.Constant(ConcreteBool.True, State.Bool)),
+            () => Frame.Assign(among, Frame.Constant(ConcreteBool.False, State.Bool)));
+        return Frame.Compared(new MirRead(among), ConcreteBool.True, negated);
+    }
+
+    /// <summary>
+    /// Where the value of <paramref name="side"/> lies in the value of <paramref name="union"/> at <paramref name="at"/>:
+    /// its payload. A side that is a union in this instance is a value of that smaller union, written apart from the
+    /// larger one, each of its sides with its own tag there.
+    /// </summary>
+    public MirPlace Side(MirPlace at, UnionType union, CkType side)
+    {
+        if (side is not UnionType smaller)
+        {
+            return at.Variant(union.Tag(side), Frame.Id(side));
+        }
+
+        var held = Frame.StoredLocal(null, smaller);
+        Retag(at, union, smaller, held);
+        return held;
+    }
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="side"/>, written at <paramref name="at"/> as a value of
@@ -141,17 +170,20 @@ public sealed class DataTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// The value of <paramref name="smaller"/> at <paramref name="from"/> written at <paramref name="to"/> as a value of
-    /// <paramref name="union"/>, every side of which it holds, as a coercion writes it: the side its tag names, tested in
-    /// the order of its tags, the last untested, takes its tag in the larger union and is moved into its payload there.
+    /// The value of <paramref name="source"/> at <paramref name="from"/> written at <paramref name="to"/> as a value of
+    /// <paramref name="union"/>: the side its tag names, tested in the order of its tags, the last untested, takes its
+    /// tag in the other union and is moved into its payload there. Into a larger union, as a coercion writes it, every
+    /// side moves; into a smaller one, the sides of a side that is a union in this instance, only those it holds, which
+    /// a test before proved the tag names.
     /// </summary>
-    public void Retag(MirPlace from, UnionType smaller, UnionType union, MirPlace to)
+    public void Retag(MirPlace from, UnionType source, UnionType union, MirPlace to)
     {
+        var moved = source.Cases.Where(union.Sides.Contains).ToList();
         var tag = Frame.Temporary(State.Int, new MirLoad(Tag(from)));
-        Frame.Builder.Chain(smaller.Cases.SkipLast(1),
-            (side, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tag, smaller.Tag(side), negated: false), holds, fails)),
-            side => stored.Moved(side, Side(from, smaller, side), Sided(to, union, side)),
-            () => stored.Moved(smaller.Cases[^1], Side(from, smaller, smaller.Cases[^1]), Sided(to, union, smaller.Cases[^1])));
+        Frame.Builder.Chain(moved.SkipLast(1),
+            (side, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tag, source.Tag(side), negated: false), holds, fails)),
+            side => stored.Moved(side, Side(from, source, side), Sided(to, union, side)),
+            () => stored.Moved(moved[^1], Side(from, source, moved[^1]), Sided(to, union, moved[^1])));
     }
 
     /// <summary>The tag of the data value at <paramref name="at"/>, read as an Int.</summary>

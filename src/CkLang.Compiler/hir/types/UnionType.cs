@@ -5,17 +5,18 @@ namespace CkLang.Compiler.Hir.Types;
 /// <summary>
 /// `Int or NoPath`: a union of types, the set of its <see cref="Sides"/>, so `Int or NoPath` and `NoPath or Int` are one
 /// type. It is closed: a value of it is a value of exactly one side, and its sides are its cases, as a data type's
-/// variants are. A side is any type a place stores but a union, which flattens into the union around it, and a type
-/// parameter, which is not delivered yet. At run time a tag says which side a value holds. A side's tag is its place
-/// among <see cref="Cases"/>, the sides ordered by how each spells its identity, ordinal, never by the order they are
-/// written in. It prints its sides as they were written.
+/// variants are. A side is any type a place stores but a union, which flattens into the union around it. A side may
+/// hold a type parameter, as `T or CollectionFull`: each instance replaces it, and the union it becomes is flat, as
+/// `Int or NoPath or CollectionFull` where T is `Int or NoPath`, and names no type twice. At run time a tag says which
+/// side a value holds. A side's tag is its place among <see cref="Cases"/>, the sides ordered by how each spells its
+/// identity, ordinal, never by the order they are written in. It prints its sides as they were written.
 /// </summary>
 public sealed record UnionType : CkType
 {
     private UnionType(IReadOnlyList<CkType> sides)
     {
         Sides = sides;
-        Cases = [.. sides.OrderBy(side => TypeIdentity.Of(side).ToString(), StringComparer.Ordinal)];
+        Cases = [.. sides.OrderBy(side => Substitution.Spelled(side).ToString(), StringComparer.Ordinal)];
     }
 
     /// <summary>Each side, once, in the order the source writes them, a union written inside flattened in its place.</summary>

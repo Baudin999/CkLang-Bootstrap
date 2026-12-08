@@ -41,6 +41,9 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private Dictionary<HirFn, IReadOnlyList<HirFn>> _cycles = new(ReferenceEqualityComparer.Instance);
     private HashSet<HirFn>? _mocking;
 
+    /// <summary>Each instance <see cref="Instantiate"/> made, so a round of <see cref="Reach"/> makes each once.</summary>
+    private readonly HashSet<FunctionInstance> _instantiated = [];
+
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
 
@@ -297,15 +300,16 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// instances the sites so far reach, which <see cref="Explore"/> keeps finite, and the last round's walk, which
     /// added no site, is the graph of the program's instances. Then a chain whose types grow is refused, the cycles
     /// among the instances are found and each one without its bound refused, each method a guard gives holds the site
-    /// it is at each concrete receiver, and each self-call in place is marked so.
+    /// it is at each concrete receiver, and each self-call in place is marked so. Each instance the walk meets is made by
+    /// <paramref name="resolver"/> as <see cref="Instantiate"/> says.
     /// </summary>
-    public void Reach(TraitCalls traits, CheckedProgram program)
+    public void Reach(TraitCalls traits, CheckedProgram program, TypeResolver resolver)
     {
         var before = -1;
         while (_sites.Count > before)
         {
             before = _sites.Count;
-            _graph = Explore(program);
+            _graph = Explore(program, resolver);
             Round(traits, program);
         }
 
@@ -411,7 +415,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// and the instance each reaches, walked from every function without type parameters, the functions in source
     /// order. A chain whose types grow is refused as the walk meets it, so the walk ends.
     /// </summary>
-    private Dictionary<FunctionInstance, List<(CallSite Site, FunctionInstance Callee)>> Explore(CheckedProgram program)
+    private Dictionary<FunctionInstance, List<(CallSite Site, FunctionInstance Callee)>> Explore(CheckedProgram program, TypeResolver resolver)
     {
         var graph = new Dictionary<FunctionInstance, List<(CallSite Site, FunctionInstance Callee)>>();
         foreach (var root in Callers().Where(caller => program.Read(caller.Generics) is null or []))
@@ -419,7 +423,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             var instance = FunctionInstance.Of(root);
             if (!graph.ContainsKey(instance))
             {
-                Visit(instance, [], graph, program);
+                Visit(instance, [], [], graph, program, resolver);
             }
         }
 
@@ -428,10 +432,11 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// Adds <paramref name="instance"/> to <paramref name="graph"/> with each call it runs, then each instance those
-    /// calls reach that the graph lacks, at the end of <paramref name="chain"/>, the instances whose calls led here.
+    /// calls reach that the graph lacks, at the end of <paramref name="chain"/>, the instances whose calls led here, made
+    /// by the calls of <paramref name="sites"/>, one for each but the first.
     /// </summary>
-    private void Visit(FunctionInstance instance, List<FunctionInstance> chain, Dictionary<FunctionInstance, List<(CallSite Site, FunctionInstance Callee)>> graph,
-        CheckedProgram program)
+    private void Visit(FunctionInstance instance, List<FunctionInstance> chain, List<CallSite> sites,
+        Dictionary<FunctionInstance, List<(CallSite Site, FunctionInstance Callee)>> graph, CheckedProgram program, TypeResolver resolver)
     {
         var calls = new List<(CallSite Site, FunctionInstance Callee)>();
         graph[instance] = calls;
@@ -450,10 +455,31 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
                 throw Grown(site, grown, callee);
             }
 
-            Visit(callee, chain, graph, program);
+            sites.Add(site);
+            Instantiate(callee, sites, resolver);
+            Visit(callee, chain, sites, graph, program, resolver);
+            sites.RemoveAt(sites.Count - 1);
         }
 
         chain.RemoveAt(chain.Count - 1);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="instance"/>, which the last of <paramref name="sites"/> calls, once: <paramref name="resolver"/>
+    /// resolves each union and each instance of a generic record or data type its function writes again at its types, so
+    /// a union that names one type on two sides there is refused at the last call of the chain that wrote its types, the
+    /// call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath` through `wrap(u)` in `f`.
+    /// </summary>
+    private void Instantiate(FunctionInstance instance, List<CallSite> sites, TypeResolver resolver)
+    {
+        if (instance.Types.Count == 0 || !_instantiated.Add(instance))
+        {
+            return;
+        }
+
+        var made = sites.LastOrDefault(site => !site.Types.Any(Substitution.Holds)) ?? sites[^1];
+        var name = $"`{instance.Function.Name.Text}` at `{string.Join(", ", instance.Types)}`";
+        resolver.Instantiate(instance.Function, Substitution.At(instance.Function, instance.Types), [instance.Function], made.Call.Span, name);
     }
 
     /// <summary>

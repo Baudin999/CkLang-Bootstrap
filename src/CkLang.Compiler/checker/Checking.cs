@@ -176,7 +176,7 @@ public sealed class Checking
             }
         }
 
-        yield return new Step(null, () => _program!.Calls.Reach(checker.Traits, _program), Fatal: true);
+        yield return new Step(null, () => _program!.Calls.Reach(checker.Traits, _program, resolver), Fatal: true);
         if (_stopped)
         {
             yield break;

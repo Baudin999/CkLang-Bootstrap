@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_over_t_in_a_field_through_a_generic_call_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+record Slot<T> { held: T or NoPath }
+
+fn keep<U>(u: U) -> Int {
+   let s: Slot<U> = Slot { held: u };
+   0
+}
+
+// `keep` at NoPath makes `Slot<NoPath>`, whose field `T or NoPath` names NoPath twice. The refusal points at the call
+// that wrote the type, here.
+fn main() -> Int = keep(NoPath { from: 0, to: 1 })
+
+# expected:
+check this makes `keep` at `NoPath`, where the union `T or NoPath` names `NoPath` twice, and a union is the set of its sides
+
+# refusals
+E0804: 14, 20

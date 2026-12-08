@@ -44,18 +44,25 @@ public sealed class TypeResolver
     private readonly Dictionary<string, CkType> _making;
 
     /// <summary>
+    /// The instance whose type arguments this resolver binds its type parameters to, and where the program makes it: a
+    /// union that names one type on two sides here is that instance's to answer for; null outside an instance.
+    /// </summary>
+    private readonly Instantiation? _instantiation;
+
+    /// <summary>
     /// The resolver of the program's types against the stdlib's, which writes each function's type parameters with
     /// <paramref name="phase"/>, reads the number of a size that names a constant from <paramref name="constants"/> and
     /// reports each refusal into <paramref name="sink"/>.
     /// </summary>
     public TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, ErrorSink sink)
         : this(stdlib, phase, constants, sink, new Dictionary<HirNode, CkType>(), new HashSet<HirItem>(ReferenceEqualityComparer.Instance),
-            [], [], new(StringComparer.Ordinal))
+            [], [], new(StringComparer.Ordinal), null)
     {
     }
 
     private TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound,
-        HashSet<HirItem> expanding, List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making)
+        HashSet<HirItem> expanding, List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making,
+        Instantiation? instantiation)
     {
         _stdlib = stdlib;
         _phase = phase;
@@ -66,6 +73,7 @@ public sealed class TypeResolver
         _instances = instances;
         _instanced = instanced;
         _making = making;
+        _instantiation = instantiation;
     }
 
     /// <summary>
@@ -87,29 +95,87 @@ public sealed class TypeResolver
 
     /// <summary>
     /// `Int or NoPath`: the union of its sides, each resolved in turn, a union among them flattened into its own. A side
-    /// that comes twice is refused, and so is a side that holds a type parameter, which only an instance would settle.
+    /// may hold a type parameter, as `T or CollectionFull`, and each instance resolves the union again at its types.
+    /// A union names each type once, as a data type names each variant once: one that names a type twice is refused
+    /// where it is written, or, when a side that names a type parameter brings it, at the instance whose type argument
+    /// does, as `T or NoPath` is where T is `NoPath`. The two sides are never collapsed into one.
     /// </summary>
     private UnionType Union(HirUnionType union)
     {
-        var sides = new List<CkType>();
+        var sides = new List<(HirType Written, CkType Side)>();
         foreach (var written in union.Sides)
         {
-            var side = Resolve(written);
-            if (Substitution.Holds(side))
+            sides.Add((written, Resolve(written)));
+            if (UnionType.Of(sides.Select(each => each.Side), out var twice) is null)
             {
-                throw Refuse.At(_sink, written.Span, $"the side `{Spans.Text(written.Span)}` holds a type parameter, and a union over one is not delivered yet",
-                    "Write each side as a named type, as in `Int or NoPath`.", ErrorCodes.SideOfTypeParameter);
-            }
-
-            sides.Add(side);
-            if (UnionType.Of(sides, out var twice) is null)
-            {
-                throw Refuse.At(_sink, written.Span, $"the union `{Spans.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
-                    "Name each side once; an alias is the type it names, and a union inside a union adds its sides.", ErrorCodes.SideTwice);
+                throw Twice(union, sides, twice!);
             }
         }
 
-        return UnionType.Of(sides, out _)!;
+        return UnionType.Of(sides.Select(each => each.Side), out _)!;
+    }
+
+    /// <summary>
+    /// The refusal of <paramref name="union"/>, whose <paramref name="sides"/> name <paramref name="twice"/> twice: at
+    /// the instance that makes it when a side that names a type parameter brings it, else where the union is written.
+    /// </summary>
+    private ReportedRefusal Twice(HirUnionType union, IReadOnlyList<(HirType Written, CkType Side)> sides, CkType twice)
+    {
+        var bringing = sides.Where(each => Brings(each.Side, twice));
+        if (_instantiation is { } instance && bringing.Any(each => NamesTypeParameter(each.Written)))
+        {
+            return Refuse.At(_sink, instance.At,
+                $"this makes {instance.Name}, where the union `{Spans.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
+                "A union over a type parameter is a data type with one variant per side at each instance, so no instance gives two of its sides one type.",
+                ErrorCodes.SideTwice);
+        }
+
+        return Refuse.At(_sink, sides[^1].Written.Span, $"the union `{Spans.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
+            "Name each side once; an alias is the type it names, and a union inside a union adds its sides.", ErrorCodes.SideTwice);
+    }
+
+    /// <summary>Whether <paramref name="side"/> brings <paramref name="type"/> into a union: it is the type, or a union that has it as a side.</summary>
+    private static bool Brings(CkType side, CkType type)
+    {
+        if (side is UnionType inner)
+        {
+            return inner.Sides.Contains(type);
+        }
+
+        return side == type;
+    }
+
+    /// <summary>Whether <paramref name="written"/> names a type parameter anywhere in it.</summary>
+    private static bool NamesTypeParameter(HirType written) =>
+        written.Nodes.OfType<HirNamedType>().Any(named => Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol);
+
+    /// <summary>
+    /// Resolves again each union and each instance of a generic record or data type that <paramref name="written"/>,
+    /// nodes of <paramref name="fn"/>, hold, at <paramref name="instance"/>, the types of one instance of it, which the
+    /// program makes at <paramref name="at"/> and a refusal names <paramref name="name"/>: a union that names one type
+    /// twice there is refused at <paramref name="at"/>.
+    /// </summary>
+    public void Instantiate(HirFn fn, Substitution instance, IEnumerable<HirNode> written, HirSpan at, string name)
+    {
+        var resolver = Binding(Within(fn).Narrowed(instance)._bound, new(at, name));
+        foreach (var type in written.SelectMany(node => node.Nodes).OfType<HirType>())
+        {
+            if (MadeAgain(type))
+            {
+                resolver.Resolve(type);
+            }
+        }
+    }
+
+    /// <summary>Whether <paramref name="written"/> is a union or an instance of a generic record or data type, which an instance makes again.</summary>
+    private static bool MadeAgain(HirType written)
+    {
+        if (written is HirUnionType)
+        {
+            return true;
+        }
+
+        return written is HirNamedType { Arguments: not null } named && ValueType(Refuse.Resolved(named.Symbol.Value)) is not null;
     }
 
     /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
@@ -171,7 +237,7 @@ public sealed class TypeResolver
                     ErrorCodes.HoldsItself);
             }
 
-            return Instance(generic, given);
+            return Instance(generic, given, at);
         }
 
         if (symbol is NewtypeSymbol { Newtype.Head.Name.Text: ListType.ListName } && _stdlib.Newtype(ListType.ListName) is not null)
@@ -368,7 +434,7 @@ public sealed class TypeResolver
     /// type, `Option&lt;i64&gt;`, whose variants hold an `i64`. The type answered is the one written, so a slot keeps its
     /// alias.
     /// </summary>
-    public CkType Instance(HirValueType declared, IReadOnlyList<CkType> arguments)
+    public CkType Instance(HirValueType declared, IReadOnlyList<CkType> arguments, HirSpan? at = null)
     {
         var type = declared.Instance(arguments);
         if (!_instanced.TryAdd(type, null))
@@ -378,7 +444,14 @@ public sealed class TypeResolver
 
         var name = declared.Head.Name.Text;
         var spelled = arguments.Select(Substitution.Spelled).ToList();
-        var resolver = Binding((declared.Head.Generics?.Parameters ?? []).Zip(spelled).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second));
+        var bound = (declared.Head.Generics?.Parameters ?? []).Zip(spelled).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second);
+        var instantiation = _instantiation;
+        if (instantiation is null && at is { } written)
+        {
+            instantiation = new(written, $"`{type}`");
+        }
+
+        var resolver = Binding(bound, instantiation);
         _making[name] = type;
         ICheckedValueType made;
         try
@@ -787,8 +860,14 @@ public sealed class TypeResolver
     }
 
     /// <summary>This resolver with <paramref name="bound"/> naming the type each type parameter declaration in it takes.</summary>
-    private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound) =>
-        new(_stdlib, _phase, _constants, _sink, bound, _expanding, _instances, _instanced, _making);
+    private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound) => Binding(bound, _instantiation);
+
+    /// <summary>This resolver with <paramref name="bound"/>, inside <paramref name="instantiation"/>, the instance that binds them.</summary>
+    private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound, Instantiation? instantiation) =>
+        new(_stdlib, _phase, _constants, _sink, bound, _expanding, _instances, _instanced, _making, instantiation);
+
+    /// <summary>An instance of a generic function or type, which the program makes at <paramref name="At"/> and a refusal names <paramref name="Name"/>.</summary>
+    private sealed record Instantiation(HirSpan At, string Name);
 
     /// <summary>
     /// The type arguments of a generic record or data type: one stored type per type parameter. One that declares a value
