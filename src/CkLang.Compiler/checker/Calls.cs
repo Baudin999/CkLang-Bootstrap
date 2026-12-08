@@ -308,7 +308,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// that the call names declares them, the trait's for a method an impl answers, whose own type parameters the impl's
     /// method declares in the same places. Its values pin the rest. A type is held to its parameter's guard.
     /// </summary>
-    private void Name(HirCalling call, ResolvedCall callee, IReadOnlyList<TypeParameter> generics, CkType?[] pinned)
+    private void PinWritten(HirCalling call, ResolvedCall callee, IReadOnlyList<TypeParameter> generics, CkType?[] pinned)
     {
         if (Written(call) is not { } written)
         {
@@ -317,17 +317,18 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
         var function = callee.Function;
         var declared = callee.Declared?.Method ?? function;
-        var first = TypeResolver.Taken(function).Count;
         var own = declared.Signature.Generics?.Parameters ?? [];
-        foreach (var (place, (type, argument)) in checker.Written.Named(function.Name.Text, own, written, call.Span))
+        var places = ImplSignatures.OwnPlaces(declared, function) ?? throw new InvalidOperationException(
+            $"compiler bug: `{function.Name.Text}` answers `{declared.Name.Text}` with another count of type parameters of its own, which its impl is refused for");
+        foreach (var (place, (type, argument)) in checker.Written.CallArguments(function.Name.Text, own, written, call.Span))
         {
-            var parameter = generics[first + place];
+            var parameter = generics[places[place]];
             if (argument is HirType typed && TypeParameters.Refuses(parameter, typed, type, state.Program.Roster, state.Given, state.Sink) is { } refusal)
             {
                 throw refusal;
             }
 
-            pinned[first + place] = Substitution.Spelled(type);
+            pinned[places[place]] = Substitution.Spelled(type);
         }
     }
 
@@ -379,7 +380,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             pinned[index] = callee.Types[index];
         }
 
-        Name(call, callee, generics, pinned);
+        PinWritten(call, callee, generics, pinned);
         if (generics.Count == 0)
         {
             FitPlain(callee, declared);

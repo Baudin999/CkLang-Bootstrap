@@ -22,7 +22,8 @@ fn main() -> Int {
    let mut row: Row = [4, 5, 6, 7];
    mut row with row.clear(1);
    let rs: List<Int, 3> = row.cut<3>();
-   s.len() + ys.len() + zs.len() + ws.len() + rs.len()
+   let named: List<Int, 1> = Cut::cut<1>(xs);
+   s.len() + ys.len() + zs.len() + ws.len() + rs.len() + named.len()
 }
 
 test fn runs() -> Unit {
@@ -33,9 +34,10 @@ test fn runs() -> Unit {
 // A cut keeps the first n slots of a list, each where it was and filled or empty as it was, and drops the rest: "hello"
 // cut to 3 is "hel", a String<3>, and [1, 2, 3] in 8 slots cut to 2 is [1, 2]. A cut to 12 slots keeps all 8, and the
 // 4 past them are empty. shorten cuts through the Cut its guard names. The row's emptied slot 1 stays empty in its cut.
-// main answers the slots of each: 3 + 2 + 12 + 2 + 3 = 22.
+// A call through the trait, `Cut::cut<1>(xs)`, names the
+// method's own n as a method call does. main answers the slots of each: 3 + 2 + 12 + 2 + 3 + 1 = 23.
 check clean
-returns: 22
+returns: 23
 // The frame at main's return, read from the running binary. A list is its occupancy bits, one per slot in slot order
 // from @0, then its slots from the alignment of its element, 8 bytes apart for an Int; a string's bytes follow its one
 // byte of bits at @1. The lets lie in source order: s @0 (4), xs @8 (72), ys @80 (24), zs @104 (104), ws @208 (24),

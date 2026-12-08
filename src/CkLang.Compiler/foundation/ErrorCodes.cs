@@ -688,4 +688,11 @@ public static class ErrorCodes
     /// or made by an instance, as `shorten&lt;Point, 2&gt;` makes `C&lt;size: n&gt;` of a Point.
     /// </summary>
     public const string FieldFixed = "E0882";
+
+    /// <summary>
+    /// tests/cktest/a_call_naming_type_arguments_wrongly_refuses.cktest: a method call on a value that names type
+    /// arguments, as `x.pick&lt;2&gt;()`, where the traits that declare a method of that name declare other type
+    /// parameters, of another name, kind or place, so the arguments mean nothing until the receiver's type picks one.
+    /// </summary>
+    public const string MethodArgumentsDisagree = "E0883";
 }

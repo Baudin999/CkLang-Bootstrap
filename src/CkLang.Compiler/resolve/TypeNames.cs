@@ -277,9 +277,9 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     /// <summary>
     /// The parameters <paramref name="owner"/> declares, which its arguments give: a record's, a data type's, an
-    /// alias's, a newtype's or a trait's, a function's own or a trait method's own, those of the first method a call on
-    /// a value may reach that declares any, whose impls declare theirs in the same places, and those of the type a
-    /// pattern's case may be, whose subject settles it; null for any other symbol, which declares none.
+    /// alias's, a newtype's or a trait's, a function's own or a trait method's own, and those every candidate of a
+    /// method a call on a value may reach or of a case a pattern may be agrees on, as <see cref="Agreed"/> says; null
+    /// for any other symbol, which declares none.
     /// </summary>
     private static IReadOnlyList<HirTypeParameter>? Parameters(Symbol owner)
     {
@@ -295,33 +295,81 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
         if (owner is OpenMethodSymbol methods)
         {
-            return methods.Candidates.Select(Parameters).FirstOrDefault(parameters => parameters is not null);
+            return Agreed(methods.Candidates);
         }
 
         if (owner is OpenCaseSymbol open)
         {
-            return Cased(open);
+            return Agreed(open.Candidates);
         }
 
         return SymbolNames.Of(owner)?.Head?.Generics?.Parameters;
     }
 
     /// <summary>
-    /// The parameters the type among the candidates of <paramref name="open"/> declares, as `size` of `| String&lt;size:
-    /// 8&gt;`: a case written with type arguments is a type, one at most, and never a variant; null when none declares
-    /// any.
+    /// The parameters each of <paramref name="candidates"/> that declares any declares, which <see cref="Agrees"/> holds
+    /// to be one list: of the trait methods a call on a value may reach, whose impls declare theirs in the same places,
+    /// or of the type a pattern's case may be, as `size` of `| String&lt;size: 8&gt;`, one at most, since a case written
+    /// with type arguments is never a variant. Null when none declares any.
     /// </summary>
-    private static IReadOnlyList<HirTypeParameter>? Cased(OpenCaseSymbol open)
+    private static IReadOnlyList<HirTypeParameter>? Agreed(IEnumerable<Symbol> candidates)
     {
-        foreach (var candidate in open.Candidates)
+        var declared = candidates.Select(Parameters).OfType<IReadOnlyList<HirTypeParameter>>().ToList();
+        if (declared.Count == 0)
         {
-            if (Parameters(candidate) is { } parameters)
+            return null;
+        }
+
+        if (!Agrees(declared))
+        {
+            throw new InvalidOperationException(
+                $"compiler bug: the candidates that declare `{declared[0][0].Name.Text}` declare other parameters, which the call refuses before its arguments are read");
+        }
+
+        return declared[0];
+    }
+
+    /// <summary>
+    /// Whether every one of <paramref name="candidates"/> that declares parameters declares the same: of one name, one
+    /// kind and one place each, so a part or an argument by position means one parameter whichever candidate answers.
+    /// </summary>
+    public static bool Agrees(IEnumerable<Symbol> candidates) => Agrees([.. candidates.Select(Parameters).OfType<IReadOnlyList<HirTypeParameter>>()]);
+
+    private static bool Agrees(IReadOnlyList<IReadOnlyList<HirTypeParameter>> declared)
+    {
+        foreach (var parameters in declared.Skip(1))
+        {
+            if (parameters.Count != declared[0].Count)
             {
-                return parameters;
+                return false;
+            }
+
+            for (var place = 0; place < parameters.Count; place++)
+            {
+                if (!Same(parameters[place], declared[0][place]))
+                {
+                    return false;
+                }
             }
         }
 
-        return null;
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="one"/> and <paramref name="other"/> are of one name and one kind: a type, or a value of one type.</summary>
+    private static bool Same(HirTypeParameter one, HirTypeParameter other)
+    {
+        if (one.Name.Text != other.Name.Text)
+        {
+            return false;
+        }
+
+        if (one.Type is null || other.Type is null)
+        {
+            return one.Type is null && other.Type is null;
+        }
+
+        return one.Type is HirNamedType kind && other.Type is HirNamedType otherKind && Equals(kind.Symbol.Value, otherKind.Symbol.Value);
     }
 
     /// <summary>

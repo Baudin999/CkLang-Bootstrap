@@ -451,9 +451,24 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>Every method of the name <paramref name="method"/> calls on a value, open; refused when no trait declares one.</summary>
     private Symbol Methods(HirField method)
     {
-        var methods = Declarations.Methods(method.Name.Text);
-        return methods.Count > 0 ? new OpenMethodSymbol(methods) : _state.Refusals.Refuse(method.Span, method.Name,
-            $"no trait declares a method `{method.Name.Text}`", "Call a method an impl gives the value's type, or read a field without `()`.");
+        var name = method.Name.Text;
+        var methods = Declarations.Methods(name);
+        if (methods.Count == 0)
+        {
+            return _state.Refusals.Refuse(method.Span, method.Name, $"no trait declares a method `{name}`",
+                "Call a method an impl gives the value's type, or read a field without `()`.");
+        }
+
+        if (method.Arguments is not null && !TypeNames.Agrees(methods))
+        {
+            var traits = string.Join(", ", methods.Select(each => $"`{each.Trait.Head.Name.Text}`"));
+            var first = methods[0].Trait.Head.Name.Text;
+            return _state.Refusals.Refuse(method.Span, method.Name,
+                $"`{name}` names type arguments, and the methods `{name}` of {traits} declare other type parameters, so which one it names is not known before its receiver's type is",
+                $"Name the trait, as in `{first}::{name}<…>(x)`.", ErrorCodes.MethodArgumentsDisagree);
+        }
+
+        return new OpenMethodSymbol(methods);
     }
 
     /// <summary>

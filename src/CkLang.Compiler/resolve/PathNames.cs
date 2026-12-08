@@ -259,7 +259,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     }
 
     /// <summary>
-    /// `Trait::method` or `Trait&lt;T&gt;::method`: the trait, and the method it declares of that name. Only the impl that
+    /// `Trait::method` or `Trait&lt;T&gt;::method`, either with the method's own types after its name, as
+    /// `Cut::cut&lt;2&gt;`: the trait, and the method it declares of that name. Only the impl that
     /// answers the call depends on types; the method is settled here. A method the trait does not declare is refused.
     /// </summary>
     private void Method(HirPath path, Symbol reached, Scope scope)
@@ -286,10 +287,10 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// <summary>The method of <paramref name="trait"/> that <paramref name="path"/>, `Trait::method`, names last.</summary>
     private Symbol Member(HirPath path, TraitSymbol trait)
     {
-        if (path.Segments is not [_, { Arguments: null } named])
+        if (path.Segments is not [_, var named])
         {
             return state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no method",
-                "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
+                "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument, and either may name the method's own types, as `Cut::cut<2>(xs)`.");
         }
 
         var declared = trait.Methods.FirstOrDefault(method => method.Method.Name.Text == named.Name.Text);

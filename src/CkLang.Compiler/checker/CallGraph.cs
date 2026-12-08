@@ -384,11 +384,13 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             types[index] = resolved.Types[index];
         }
 
-        var own = given.Types.Skip(TypeResolver.Taken(given.Function).Count).ToList();
-        var first = TypeResolver.Taken(method).Count;
-        for (var index = 0; index < own.Count && first + index < types.Length; index++)
+        var declared = given.Function;
+        var own = ImplSignatures.OwnPlaces(declared, declared)!;
+        var places = ImplSignatures.OwnPlaces(declared, method) ?? throw new InvalidOperationException(
+            $"compiler bug: `{method.Name.Text}` answers `{declared.Name.Text}` with another count of type parameters of its own, which its impl is refused for");
+        for (var index = 0; index < own.Count; index++)
         {
-            types[first + index] ??= Substitution.Of(own[index], caller, pinned);
+            types[places[index]] ??= Substitution.Of(given.Types[own[index]], caller, pinned);
         }
 
         return [.. types.Select(type => type ?? throw new InvalidOperationException(

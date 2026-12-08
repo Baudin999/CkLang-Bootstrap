@@ -7,10 +7,11 @@ namespace CkLang.Compiler.Hir.Types;
 /// <see cref="Field"/> of <see cref="Trait"/> set to <see cref="Value"/>. A field a trait declares is a value parameter of
 /// every type that implements it, so the type is the one the impl at the type the base stands for names with its field
 /// at the value: once a substitution makes the base that type, <see cref="Impls"/> answers it, as `List&lt;Int, 8&gt;`
-/// with `size` set to 2 is `List&lt;Int, 2&gt;`. Until then it stays itself. The impls are where it asks, no part of
-/// what it is: two are one type when their base, their field and their value are.
+/// with `size` set to 2 is `List&lt;Int, 2&gt;`. Until then it stays itself, and spells its part as
+/// <see cref="Written"/>, as `Foo::x` where two traits declare an `x`. The impls are where it asks and the spelling is
+/// how it was written, no part of what it is: two are one type when their base, their field and their value are.
 /// </summary>
-public sealed record FieldSetType(CkType Base, HirTrait Trait, HirTypeParameter Field, CkType Value, ITraitImpls Impls) : CkType
+public sealed record FieldSetType(CkType Base, HirTrait Trait, HirTypeParameter Field, string Written, CkType Value, ITraitImpls Impls) : CkType
 {
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitSet(this);
 
@@ -19,7 +20,7 @@ public sealed record FieldSetType(CkType Base, HirTrait Trait, HirTypeParameter 
 
     public override int GetHashCode() => HashCode.Combine(Base, Field, Value);
 
-    protected override string Spelled(Func<CkType, string> part) => $"{part(Base)}<{Field.Name.Text}: {part(Value)}>";
+    protected override string Spelled(Func<CkType, string> part) => $"{part(Base)}<{Written}: {part(Value)}>";
 
     /// <summary>
     /// The type it is once <paramref name="replaced"/> stands for its base and <paramref name="value"/> for its value: the

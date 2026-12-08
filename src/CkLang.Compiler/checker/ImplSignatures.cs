@@ -145,27 +145,58 @@ public static class ImplSignatures
 
     /// <summary>
     /// The type each type parameter of <paramref name="declared"/> stands at: each of <paramref name="arguments"/> in
-    /// place of its trait's at its place, then each type parameter <paramref name="answer"/> owns, when it is given, in
-    /// place of its own, else none.
+    /// place of its trait's at its place; then, when <paramref name="answer"/> is given, each of its own in place of the
+    /// trait method's own it answers, as <see cref="OwnPlaces"/> pairs them, and each it binds in a parameter's type in
+    /// place of the one the trait method binds at the same place among those, which the comparison of the two
+    /// signatures holds; else none.
     /// </summary>
     private static IReadOnlyList<CkType?> At(HirFn declared, HirFn? answer, IReadOnlyList<CkType> arguments, HirPhase phase)
     {
-        var own = answer?.Generics.Read(phase)!.Where(parameter => parameter.Owner == answer).ToList() ?? [];
-        var count = declared.Generics.Read(phase)!.Count;
-        var at = new List<CkType?>();
-        for (var index = 0; index < count; index++)
+        var at = new CkType?[declared.Generics.Read(phase)!.Count];
+        for (var index = 0; index < arguments.Count; index++)
         {
-            if (index < arguments.Count)
-            {
-                at.Add(arguments[index]);
-                continue;
-            }
+            at[index] = arguments[index];
+        }
 
-            var ownIndex = index - arguments.Count;
-            at.Add(own.ElementAtOrDefault(ownIndex));
+        if (answer is null || OwnPlaces(declared, answer) is not { } places)
+        {
+            return at;
+        }
+
+        var answered = answer.Generics.Read(phase)!;
+        var own = OwnPlaces(declared, declared)!;
+        for (var index = 0; index < own.Count; index++)
+        {
+            at[own[index]] = answered[places[index]];
+        }
+
+        var bound = arguments.Count + own.Count;
+        var answeredBound = TypeResolver.Taken(answer).Count + own.Count;
+        for (var index = 0; bound + index < at.Length; index++)
+        {
+            at[bound + index] = answered.ElementAtOrDefault(answeredBound + index);
         }
 
         return at;
+    }
+
+    /// <summary>
+    /// The place among the type parameters of <paramref name="answer"/> of each type parameter of its own that
+    /// <paramref name="declared"/>, a trait's method, declares, in order: <paramref name="answer"/> is the method of an
+    /// impl that answers it, which declares its own in the same places, or <paramref name="declared"/> itself, and each
+    /// takes those of its impl or its trait first. Null when <paramref name="answer"/> declares another count of its own,
+    /// whose signature its impl is refused for.
+    /// </summary>
+    public static IReadOnlyList<int>? OwnPlaces(HirFn declared, HirFn answer)
+    {
+        var own = declared.Signature.Generics?.Parameters.Count ?? 0;
+        if ((answer.Signature.Generics?.Parameters.Count ?? 0) != own)
+        {
+            return null;
+        }
+
+        var first = TypeResolver.Taken(answer).Count;
+        return [.. Enumerable.Range(first, own)];
     }
 
     /// <summary>The type arguments <paramref name="impl"/> gives the type parameters of <paramref name="trait"/>, its sizes left out.</summary>

@@ -165,53 +165,35 @@ public sealed class TypeResolver
     /// makes again, at <paramref name="instance"/>, the types of one instance of it, which the program makes at
     /// <paramref name="at"/> and a refusal names <paramref name="name"/>: a union that names one type twice there, and a
     /// size whose subtraction falls below zero or whose number its type does not hold there, are refused at
-    /// <paramref name="at"/>. A parameter's type reads each field of a trait it names, as
-    /// <see cref="ResolveParameter"/> does, and any other type sets it.
+    /// <paramref name="at"/>. A parameter's type is resolved as <see cref="ResolveParameter"/> resolves it, and any other
+    /// type as <see cref="Resolve"/> does.
     /// </summary>
     public void Instantiate(HirFn fn, Substitution instance, IEnumerable<HirNode> written, HirSpan at, string name)
     {
         var resolver = Binding(Within(fn).Narrowed(instance)._bound, new(at, name));
-        var reading = resolver.Reading();
         var nodes = written.SelectMany(node => node.Nodes).ToList();
-        var read = new HashSet<HirNode>(ReferenceEqualityComparer.Instance);
+        var parameters = new HashSet<HirNode>(ReferenceEqualityComparer.Instance);
         foreach (var parameter in nodes.OfType<HirParameter>())
         {
-            if (parameter.Type is { } type)
+            if (parameter.Type is not { } type)
             {
-                read.UnionWith(Read(type));
+                continue;
+            }
+
+            parameters.UnionWith(type.Nodes);
+            if (type.Nodes.OfType<HirType>().Any(MadeAgain))
+            {
+                resolver.ResolveParameter(type);
             }
         }
 
         foreach (var type in nodes.OfType<HirType>())
         {
-            if (!MadeAgain(type))
-            {
-                continue;
-            }
-
-            if (read.Contains(type))
-            {
-                reading.Resolve(type);
-            }
-            else
+            if (!parameters.Contains(type) && MadeAgain(type))
             {
                 resolver.Resolve(type);
             }
         }
-    }
-
-    /// <summary>
-    /// The types a parameter's type <paramref name="written"/> reads: each of it, but the result of a function type, which
-    /// a call of it makes.
-    /// </summary>
-    private static IEnumerable<HirNode> Read(HirType written)
-    {
-        if (written is HirFnType function)
-        {
-            return function.Parameters.SelectMany(Read);
-        }
-
-        return written.Nodes;
     }
 
     /// <summary>
@@ -308,9 +290,14 @@ public sealed class TypeResolver
     {
         var trait = field.Trait;
         var value = Given(trait.Head.Name.Text, field.Field, part.Value);
-        if (type is TypeParameter or ErrorType)
+        if (type is ErrorType)
         {
-            return new FieldSetType(type, trait, field.Field, value, _roster).At(type, value);
+            return type;
+        }
+
+        if (type is TypeParameter)
+        {
+            return new FieldSetType(type, trait, field.Field, part.Written, value, _roster);
         }
 
         if (_roster.Set(trait, type, field.Field, value) is { } set)
@@ -1279,11 +1266,16 @@ public sealed class TypeResolver
     /// <summary>
     /// The place among <paramref name="parameters"/>, which <paramref name="owner"/> declares, of the one
     /// <paramref name="part"/>, which the resolver settled, names: the one of its name. The method that answers a call on
-    /// a value settles which parameters its parts name, so a part it does not declare is refused here.
+    /// a value settles which parameters its parts name, so a part it does not declare is refused here. A part the
+    /// resolver refused stops it, reported once already.
     /// </summary>
     private int Place(string owner, IReadOnlyList<HirTypeParameter> parameters, HirPart part)
     {
-        Refuse.Resolved(part.Symbol.Value);
+        if (part.Symbol.Value is UnresolvedSymbol)
+        {
+            throw new ReportedRefusal();
+        }
+
         for (var index = 0; index < parameters.Count; index++)
         {
             if (parameters[index].Name.Text == part.Name.Text)
@@ -1304,7 +1296,7 @@ public sealed class TypeResolver
     /// parameter a number, a value parameter of the caller, a variant, or a size computed from those. A part the call
     /// leaves out is the call's values' to pin.
     /// </summary>
-    public IReadOnlyDictionary<int, (CkType Type, HirTypeArgument Written)> Named(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written, HirSpan at)
+    public IReadOnlyDictionary<int, (CkType Type, HirTypeArgument Written)> CallArguments(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written, HirSpan at)
     {
         if (written.Count > parameters.Count)
         {
