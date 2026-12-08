@@ -11,17 +11,15 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Checks the bodies of a program over its HIR, statements and expressions in one recursive pass, and writes what it
-/// settles into each node's slots. A statement holds expressions, and an `if`, a `match` or a loop holds blocks of
-/// statements, so the pass owns all three. An expression is typed one of two ways: by itself, through its visitor
-/// method, or against the type its place expects, through <see cref="Expect"/> and <see cref="Coerce"/>. Its helpers
-/// answer what they are handed and never call back. It stops each item at its first refusal; <see cref="Checking"/>
-/// goes on with the next.
+/// settles into each node's slots. It is the visitor that dispatches: each statement goes to <see cref="Statements"/>,
+/// an `if` and a `match` to <see cref="Choices"/>, a call of a function to <see cref="Calls"/>, a lambda to
+/// <see cref="Lambdas"/>, and what a test narrows to <see cref="NarrowingRule"/>. Each of them types the expressions it
+/// holds through this checker, so the pass stays one recursion. An expression is typed one of two ways: by itself,
+/// through its visitor method, or against the type its place expects, through <see cref="Expect"/> and
+/// <see cref="Coerce"/>. It stops each item at its first refusal; <see cref="Checking"/> goes on with the next.
 /// </summary>
 public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVisitor<bool>
 {
-
-
-
     /// <summary>The stdlib's data type a read of a list slot answers.</summary>
     private const string OptionName = "Option";
 
@@ -174,6 +172,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
     }
 
+    /// <summary>Checks <paramref name="statements"/> in order, each through the visitor of its kind.</summary>
     internal void CheckStatements(IEnumerable<HirStatement> statements)
     {
         foreach (var statement in statements)
