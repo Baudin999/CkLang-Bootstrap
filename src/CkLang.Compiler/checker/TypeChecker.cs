@@ -22,8 +22,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string Argument = "argument";
     private const string LambdaParameter = "parameter";
 
-    private const string BranchWithoutValue = "this branch ends without a value, and the `if` answers one";
-    private const string ArmWithoutValue = "this arm ends without a value, and the `match` answers one";
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
     private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
@@ -52,6 +50,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly FloorBodies _bodies;
     private readonly ArithmeticCalls _arithmetic;
     private readonly NarrowingRule _narrowing;
+    private readonly Choices _choices;
     private readonly IReadOnlyList<HirTrait> _allTraits;
 
     /// <summary>
@@ -76,7 +75,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private TypeResolver _written;
 
     /// <summary>The resolver of a type written where the checker reads now: <see cref="_written"/>, narrowed in a type arm.</summary>
-    private TypeResolver Written => _scopes.NarrowedTypes is { } narrowing ? _written.Narrowed(narrowing) : _written;
+    internal TypeResolver Written => _scopes.NarrowedTypes is { } narrowing ? _written.Narrowed(narrowing) : _written;
 
     /// <summary>The checker of the bodies of <paramref name="program"/>, which reports each refusal into <paramref name="sink"/>.</summary>
     public TypeChecker(CheckedProgram program, TypeResolver resolver, Effects effects, IReadOnlyList<HirTrait> traits, ErrorSink sink)
@@ -97,6 +96,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _bodies = new FloorBodies(resolver, program.Phase);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
         _narrowing = new NarrowingRule(_state);
+        _choices = new Choices(_state, this, _narrowing, traits);
         _allTraits = traits;
     }
 
@@ -161,7 +161,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
         var tail = body.Tail;
-        if (tail is null && Unit(returns) is null)
+        if (tail is null && _choices.Unit(returns) is null)
         {
             throw Refuse.At(_sink, body.Span, $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
                 "End the body with an expression of the return type, without a `;`.");
@@ -192,7 +192,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
     }
 
-    private void CheckStatements(IEnumerable<HirStatement> statements)
+    internal void CheckStatements(IEnumerable<HirStatement> statements)
     {
         foreach (var statement in statements)
         {
@@ -339,7 +339,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         _scopes.Region(region);
-        Valueless(region.Body);
+        _choices.Valueless(region.Body);
         _scopes.Pop();
         _writes.RequireChanged(region);
         return true;
@@ -350,14 +350,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (loop.Head is HirWhile head)
         {
             Write(head.Most, Most(head.Bound, "iteration", "iterations this loop may take"));
-            RequireTruth(head.Condition);
-            Valueless(loop.Body);
+            _choices.RequireTruth(head.Condition);
+            _choices.Valueless(loop.Body);
             return true;
         }
 
         var over = (HirOver)loop.Head;
         Enter(over);
-        Valueless(loop.Body);
+        _choices.Valueless(loop.Body);
         _scopes.Pop();
         if (over.Mut is not null)
         {
@@ -436,13 +436,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     public bool VisitIfStatement(HirIfStatement statement)
     {
-        Valueless(statement.If);
+        _choices.Valueless(statement.If);
         return true;
     }
 
     public bool VisitMatchStatement(HirMatchStatement statement)
     {
-        Valueless(statement.Match);
+        _choices.Valueless(statement.Match);
         return true;
     }
 
@@ -681,7 +681,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 ErrorCodes.Mismatch);
         }
 
-        new MatchPatterns(null, subject, _state, Written, _narrowing.RuledOut(_narrowing.Narrows(test.Subject, subject)), _allTraits, Literal).Test(test.Pattern);
+        new MatchPatterns(null, subject, _state, Written, _narrowing.RuledOut(_narrowing.Narrows(test.Subject, subject)), _allTraits, _choices.Literal).Test(test.Pattern);
         return _state.Typed(test, _program.Items.Bool);
     }
 
@@ -939,12 +939,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (!conditional.Operator)
         {
-            return _state.Typed(conditional, Conditional(conditional, value => value.Accept(this)));
+            return _state.Typed(conditional, _choices.Conditional(conditional, value => value.Accept(this)));
         }
 
         _operators.RequireWritten(conditional, _program.Items.Bool);
         Expect(conditional.Condition, _program.Items.Bool);
-        return _state.Typed(conditional, Branches(conditional, tail =>
+        return _state.Typed(conditional, _choices.Branches(conditional, tail =>
         {
             Expect(tail, _program.Items.Bool);
             return _program.Items.Bool;
@@ -952,7 +952,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>A `match` whose value is used, each arm's value typed by itself.</summary>
-    public CkType VisitMatch(HirMatch match) => _state.Typed(match, Matched(match, value => value.Accept(this)));
+    public CkType VisitMatch(HirMatch match) => _state.Typed(match, _choices.Matched(match, value => value.Accept(this)));
 
     public CkType VisitRecord(HirRecord record) => Built(record, _records.Check(record, Inferred(record)));
 
@@ -1022,7 +1022,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// that <paramref name="pins"/> a type parameter is exactly the type pinned: it never widens. A parameter of type
     /// `Fn` passed to one writes that it passes it on, as a lambda and a function by its name write in <see cref="Fits"/>.
     /// </summary>
-    private void Expect(HirExpression expression, CkType expected, bool pins = false)
+    internal void Expect(HirExpression expression, CkType expected, bool pins = false)
     {
         var narrowed = _scopes.Narrowed(Refuse.Usable(expected));
         RequireExpected(expression, Fitted(expression, narrowed, pins) ?? Refuse.Usable(expression.Accept(this)), narrowed, pins);
@@ -1292,8 +1292,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.", ErrorCodes.FnChosenAtRunTime);
         }
 
-        return expression is HirIf { Operator: false } conditional ? _state.Typed(conditional, Conditional(conditional, branch => Branch(branch, expected, pins), Unit(expected)))
-            : expression is HirMatch match ? _state.Typed(match, Matched(match, branch => Branch(branch, expected, pins), Unit(expected)))
+        return expression is HirIf { Operator: false } conditional ? _state.Typed(conditional, _choices.Conditional(conditional, branch => Branch(branch, expected, pins), _choices.Unit(expected)))
+            : expression is HirMatch match ? _state.Typed(match, _choices.Matched(match, branch => Branch(branch, expected, pins), _choices.Unit(expected)))
             : Fits(expression, expected) ? expected : null;
     }
 
@@ -1684,8 +1684,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         Answering(null, () =>
         {
-            Open(lambda.Body);
-            Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
+            _choices.Open(lambda.Body);
+            Expect(_choices.Tail(lambda.Body, LambdaWithoutValue), fn.Result);
         });
         _scopes.Pop();
         _scopes.Pop();
@@ -1807,303 +1807,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var over = (HirOver)comprehension.Loop.Head;
         var bound = Enter(over);
         _yields.Push(list.Element);
-        Open(comprehension.Loop.Body);
+        _choices.Open(comprehension.Loop.Body);
         _scopes.Pop();
         _yields.Pop();
         _scopes.Pop();
         return bound;
     }
 
-    /// <summary>An `if` whose value is unused needs no `else`, and none of its branches answers a value.</summary>
-    private void Valueless(HirIf conditional)
-    {
-        RequireTruth(conditional.Condition);
-        var dead = Dead(conditional);
-        Valueless(conditional.Then, conditional.Then != dead, conditional);
-        if (conditional.Otherwise is { } otherwise)
-        {
-            Valueless(otherwise, otherwise != dead, conditional);
-        }
-
-        Write(conditional.Type, null);
-    }
-
-    /// <summary>
-    /// A block whose value is unused, a loop body, a branch or an arm, ends with no expression: an `if`, a `match` or a
-    /// call at its end is a statement of it.
-    /// </summary>
-    private void Valueless(HirBlock block, bool live = true, HirIf? choice = null)
-    {
-        Open(block, live, choice);
-        if (block.Tail is { } tail)
-        {
-            throw Refuse.At(_sink, tail, "this block has no value, so it cannot end with an expression",
-                "Write the expression as a statement, or move it out of the block.");
-        }
-
-        _scopes.Pop();
-    }
-
-    /// <summary>
-    /// An `if` whose value is used: it needs an `else`, and every branch answers a value of the type the first one
-    /// answers, each value typed by <paramref name="value"/>: by itself, or against the type the `if`'s place expects.
-    /// </summary>
-    private CkType Conditional(HirIf conditional, Func<HirExpression, CkType> value, CkType? unit = null)
-    {
-        RequireTruth(conditional.Condition);
-        return conditional.Otherwise is null
-            ? throw Refuse.At(_sink, conditional.Span, conditional.Word,
-                "this `if` has no `else`, so it has no value when its condition is false",
-                "Write an `else` branch, or use the `if` where its value is unused.", ErrorCodes.NotExhaustive)
-            : Branches(conditional, value, unit);
-    }
-
-    /// <summary>
-    /// The branches of <paramref name="choice"/>, whose condition is checked and which has an `else`: each answers a
-    /// value typed by <paramref name="value"/>, of the type the first one answers. A branch a known condition rules
-    /// out is dead, and a call in it is no call site.
-    /// </summary>
-    private CkType Branches(HirIf choice, Func<HirExpression, CkType> value, CkType? unit = null)
-    {
-        var otherwise = choice.Otherwise!;
-        var dead = Dead(choice);
-        var type = Valued(choice.Then, choice.Then != dead, value, choice: choice, unit: unit);
-        var other = Valued(otherwise, otherwise != dead, value, choice: choice, unit: unit);
-        return other == type ? type : throw Refuse.At(_sink, Answer(otherwise),
-            $"this branch answers {other}, but the first branch answers {type}",
-            "Make every branch of the `if` answer a value of one type.", ErrorCodes.Mismatch);
-    }
-
-    /// <summary>Where <paramref name="block"/> answers its value: its tail, or the block itself where it ends without one and answers Unit.</summary>
-    private static HirSpan Answer(HirBlock block) => block.Tail is { } tail ? Spans.Written(tail) : block.Span;
-
-    /// <summary>
-    /// <paramref name="expected"/> when a block that ends without a value answers it: Unit, or a union with a Unit side,
-    /// as `Unit or DiskFull`; else null.
-    /// </summary>
-    private CkType? Unit(CkType expected) =>
-        expected == _program.Items.Unit || (expected is UnionType union && union.Sides.Contains(_program.Items.Unit)) ? expected : null;
-
-    /// <summary>
-    /// The type a branch of an `if` or an arm of a `match` whose value is used answers: its statements first, then its
-    /// tail, which <paramref name="value"/> types. One without a tail answers <paramref name="unit"/>, the type its place
-    /// expects when that holds Unit, and is refused with <paramref name="missing"/> where it is null.
-    /// </summary>
-    private CkType Valued(HirBlock block, bool live, Func<HirExpression, CkType> value, string missing = BranchWithoutValue, HirIf? choice = null,
-        CkType? unit = null)
-    {
-        Open(block, live, choice);
-        var type = block.Tail is null && unit is not null ? unit : Refuse.Usable(value(Tail(block, missing)));
-        _scopes.Pop();
-        return type;
-    }
-
-    /// <summary>A `match` whose value is unused: none of its arms answers a value.</summary>
-    private void Valueless(HirMatch match)
-    {
-        Arms(match, (body, live) => Valueless(body, live));
-        Write(match.Type, null);
-    }
-
-    /// <summary>
-    /// A `match` whose value is used: every arm answers a value of the type the first one answers, each value typed by
-    /// <paramref name="value"/>: by itself, or against the type the match's place expects.
-    /// </summary>
-    private CkType Matched(HirMatch match, Func<HirExpression, CkType> value, CkType? unit = null)
-    {
-        var types = new List<CkType>();
-        Arms(match, (body, live) => types.Add(Valued(body, live, value, ArmWithoutValue, unit: unit)));
-        var (other, at) = types.Zip(match.Arms).FirstOrDefault(arm => arm.First != types[0]);
-        return other is null ? types[0] : throw Refuse.At(_sink, Answer(at.Body),
-            $"this arm answers {other}, but the first arm answers {types[0]}",
-            "Make every arm of the `match` answer a value of one type.", ErrorCodes.Mismatch);
-    }
-
-    /// <summary>
-    /// Each arm of <paramref name="match"/>, written and checked like a lambda: its pattern is its parameter. Every
-    /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
-    /// through <paramref name="body"/> in a scope where its pattern's names are bound, read only, and that each arm
-    /// narrows by <see cref="NarrowingRule.RuleOut"/>. The scope is not fenced: an arm runs in place, so it writes what its block may
-    /// write, except a name the subject reads while its names bind the subject's place. A known subject leaves every arm
-    /// but the one it takes dead, and a call there is no call site. An arm with a `where` also assumes its test, and
-    /// since the test may fail, it covers nothing and rules nothing out of the arms after it; an arm after it that it
-    /// <see cref="MatchPatterns.Covers"/> assumes its test failed.
-    /// </summary>
-    private void Arms(HirMatch match, Action<HirBlock, bool> body)
-    {
-        var subject = Refuse.Usable(match.Subject.Accept(this));
-        var narrowed = _narrowing.Narrows(match.Subject, subject);
-        var patterns = new MatchPatterns(match, subject, _state, Written, _narrowing.RuledOut(narrowed), _allTraits, Literal);
-        var binds = match.Arms.Select(arm => patterns.Binds(arm.Pattern, arm.Where is { } where && Tested(where))).ToList();
-        patterns.Complete();
-        var code = _state.Known.Arms(match);
-        var tested = TypeParameter.Testing(subject);
-        var before = new List<object>();
-        foreach (var (arm, names) in match.Arms.Zip(binds))
-        {
-            if (names.Count == 0)
-            {
-                _scopes.Push();
-            }
-            else
-            {
-                _scopes.Match(match.Subject);
-            }
-
-            var named = _program.Case(arm.Pattern);
-            if (narrowed is { } narrowing)
-            {
-                _narrowing.RuleOut(narrowing, before, arm.Pattern);
-            }
-
-            if (named is not null && arm.Where is null && patterns.CoversCase(arm.Pattern))
-            {
-                before.Add(named);
-            }
-
-            if (tested is not null)
-            {
-                foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => earlier.Where is null))
-                {
-                    _scopes.Assume(new TypeTest(earlier.Pattern, tested, false));
-                }
-
-                _scopes.Assume(new TypeTest(arm.Pattern, tested, true));
-            }
-
-            foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => patterns.Covers(earlier.Pattern, arm.Pattern)))
-            {
-                if (earlier.Where is { } failed)
-                {
-                    _scopes.Assume(_program.Read(failed.Test)! with { Holds = false });
-                }
-            }
-
-            if (arm.Where is { } where)
-            {
-                _scopes.Assume(_program.Read(where.Test)!);
-            }
-
-            foreach (var (binding, type) in names)
-            {
-                // The pattern checked the type its own binding writes, which may name a variant rather than a type.
-                Write(binding.Stored, type);
-            }
-
-            body(arm.Body, code.Contains(arm));
-            _scopes.Pop();
-        }
-    }
-
-    /// <summary>
-    /// The literal pattern <paramref name="literal"/>, an integer, a char or a truth, which matches a value of
-    /// <paramref name="type"/> of its own kind and fits it as a `let`'s value fits its type: the subject's when it is
-    /// <paramref name="top"/>, or a part's inside it.
-    /// </summary>
-    private void Literal(HirLiteralPattern literal, CkType type, bool top)
-    {
-        var (pattern, matches) = literal.Literal switch
-        {
-            HirBool => ("a truth", "a Bool"),
-            HirChar => ("a char", "a Char"),
-            _ => ("an integer", "a number"),
-        };
-        var fits = literal.Literal switch
-        {
-            HirBool => type is BoolType,
-            HirChar => type is CharType,
-            _ => type is IntegerType,
-        };
-        if (!fits)
-        {
-            throw Refuse.At(_sink, literal.Literal, $"{pattern} pattern matches {matches}, and {(top ? "this match is on" : "the value it matches is")} {type}",
-                LiteralHelp(type), ErrorCodes.Mismatch);
-        }
-
-        Expect(literal.Literal, type);
-    }
-
-    /// <summary>What a literal pattern that does not fit a value of <paramref name="type"/> should be instead.</summary>
-    private static string LiteralHelp(CkType type)
-    {
-        if (type is BoolType)
-        {
-            return MatchPatterns.TruthHelp;
-        }
-
-        if (type is IntegerType or CharType)
-        {
-            return "Write an arm of the subject's own kind: a char literal on a Char, an integer on an integer.";
-        }
-
-        if (type is UnionType union)
-        {
-            return $"Match each side by its type, as in `| n: {union.Sides[0]} =>`.";
-        }
-
-        if (type is DataType)
-        {
-            return "Name its variants, one arm for each.";
-        }
-
-        return $"Bind the whole value with its type, as in `| n: {type} =>`.";
-    }
-
-    /// <summary>
-    /// The test the `where` of an arm writes, `where T is Area`: one guard of a type parameter here, guarded or not, read
-    /// as a function's guard is, whose narrower guard decides it in each specialisation. Answers true.
-    /// </summary>
-    private bool Tested(HirWhere where)
-    {
-        if (where.Guards is not [var guard])
-        {
-            throw Refuse.At(_sink, where.Guards[1].Span, "an arm's `where` tests one type parameter",
-                "Test one type parameter per arm, joining its traits with `and`, as in `where T is Area and Sides`.");
-        }
-
-        var (parameter, narrower) = Written.Test(guard);
-        Write(where.Narrower, narrower);
-        Write(where.Test, new TypeTest(where, parameter, true));
-        return true;
-    }
-
-    /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>
-    private HirExpression Tail(HirBlock block, string missing) => block.Tail ?? throw (block.Close is { } close
-        ? Refuse.At(_sink, block.Span, close, missing, "End it with an expression, without a `;`.")
-        : Refuse.At(_sink, block.Span, missing, "End it with an expression, without a `;`."));
-
-    /// <summary>
-    /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
-    /// <paramref name="live"/> is no call site. A branch of a <paramref name="choice"/> is narrowed by every type test
-    /// its condition proves there, as `s is P &amp;&amp; t is Q` proves both in its then. The block holds each test of a
-    /// type parameter around it, which decides the instances it runs in.
-    /// </summary>
-    private void Open(HirBlock block, bool live = true, HirIf? choice = null)
-    {
-        _scopes.Push(live);
-        if (choice is not null)
-        {
-            foreach (var (test, holds) in CheckedProgram.Facts(choice.Condition, block == choice.Then))
-            {
-                _narrowing.Narrow(test, holds);
-            }
-        }
-
-        Write(block.Under, _scopes.Narrowing.Under);
-        CheckStatements(block.Statements);
-    }
-    /// <summary>The branch of <paramref name="choice"/> that is dead by <see cref="KnownValues.Choose"/>, or null.</summary>
-    private HirBlock? Dead(HirIf choice) =>
-        _state.Known.Choose(choice) is not { } known ? null : known.Code == choice.Then ? choice.Otherwise : choice.Then;
-
-    /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
-    private void RequireTruth(HirExpression condition)
-    {
-        var type = Refuse.Usable(condition.Accept(this));
-        if (type != _program.Items.Bool)
-        {
-            throw Refuse.At(_sink, condition, $"this condition is {type}, but a condition is a Bool", "Write a comparison, as in `n > 0`.",
-                ErrorCodes.ConditionNotBool);
-        }
-    }
 }
