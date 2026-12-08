@@ -64,16 +64,18 @@ returns: 0
 // The Counter is one object of the record its state is, registered beside the stack: `received`, an Int, at 0;
 // `stopped`, a Bool, at 8; the ring, List<Counter.slot0, 5>, at 16, the alignment of Int: its five occupancy bits in one
 // byte at 16, then five slots from 24, the alignment of Int again. A slot is the plex of one call of the receive, and
-// this receive neither answers nor awaits, so the plex is its message alone, a Tick of 8 bytes. Five of them are 40
-// bytes, to 64: the actor lies on a cache line of its own, aligned to 64, which it fills, so the Supervisor registers
-// 64 bytes.
+// this receive neither answers nor awaits, so the plex is its message, a Tick of 8 bytes, and `next`, the slot of the
+// call sent after it, an Int at 8, which keeps the ring's calls in the order they were sent: 16 bytes. Five of them
+// are 80 bytes, to 104. The ends of that queue follow, `actor.head0`, the first call still to start, at 104 and
+// `actor.tail0`, the last sent, at 112, to 120: the actor lies on cache lines of its own, aligned to 64, two of them,
+// 8 bytes filling the second, so the Supervisor registers 128 bytes.
 memory Tick      size 8  align 8   n Int as i64 @0
-memory Counter.slot0  size 8  align 8   message Tick @0 (8)
-memory actor Counter  size 64  align 64   received Int as i64 @0, stopped Bool @8, ring Tick @16 (48: 5 slots x 8 @24, bits @16 (1))
-memory registered  64 B   actor Counter 64
+memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
+memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @104, actor.tail0 Int as i64 @112, ring Tick @16 (88: 5 slots x 16 @24, bits @16 (1)), 8 B to fill its last line
+memory registered  128 B   actor Counter 128
 
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
 // the Supervisor's rounds down to the Counter's serve, which walks its ring, the receive it calls and the mocked
-// Console's line. The whole memory is that stack and the 64 bytes the Supervisor registers: 1921 + 64 = 1985.
-memory stack     1921 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 264, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
-memory memory    1985 B   stack 1921, registered 64
+// Console's line. The whole memory is that stack and the 128 bytes the Supervisor registers: 2089 + 128 = 2217.
+memory stack     2089 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 432, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
+memory memory    2217 B   stack 2089, registered 128

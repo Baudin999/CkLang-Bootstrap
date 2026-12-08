@@ -135,6 +135,9 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     public HirLoop For(string variable, string index, HirExpression iterable, HirBlock body) =>
         new(Span, new HirOver(Span, mut: null, new HirLoopVariable(Span, Word(variable)), new HirLoopVariable(Span, Word(index)), iterable), body);
 
+    /// <summary>`while&lt;bound&gt; condition { body }`.</summary>
+    public HirLoop While(HirExpression bound, HirExpression condition, HirBlock body) => new(Span, new HirWhile(Span, bound, condition), body);
+
     /// <summary>`mut for (variable, index) in iterable { body }`, whose element the body writes where it lies.</summary>
     public HirLoop MutFor(string variable, string index, HirExpression iterable, HirBlock body) =>
         new(Span, new HirOver(Span, Word(MutWord), new HirLoopVariable(Span, Word(variable)), new HirLoopVariable(Span, Word(index)), iterable), body);

@@ -61,6 +61,7 @@ check clean
 crashes: 101
 stderr RoundRobin.ck:23:4: Floor::assert<Bool>(mailbox_had_room) failed
 
-// A slot is the plex of a call, and the receive neither answers nor awaits, so it is the Tick alone, 8 bytes. Four
-// slots of 8 bytes from 24 end the record at 56, so 8 bytes fill the actor's cache line.
-memory actor Counter  size 64  align 64   received Int as i64 @0, stopped Bool @8, ring Tick @16 (40: 4 slots x 8 @24, bits @16 (1)), 8 B to fill its last line
+// A slot is the plex of a call, and the receive neither answers nor awaits, so it is the Tick and `next`, the slot of
+// the call sent after it, 16 bytes. Four slots of 16 bytes from 24 end the ring at 88; the queue's ends, `actor.head0`
+// and `actor.tail0`, follow at 88 and 96, to 104, so 24 bytes fill the actor's second cache line.
+memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line

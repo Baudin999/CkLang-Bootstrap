@@ -64,8 +64,13 @@ check clean
 returns: 0
 
 // Each ring holds the plex of a call of its own receive, and neither receive answers or awaits, so the plex is its
-// message alone, 8 bytes. List<Tick, 2> at 16 is one byte of bits, then two slots from 24, 24 bytes; List<Tock, 1> at
-// 40 one byte of bits, then one slot at 48, 16 bytes. The record ends at 56, and 8 bytes fill the actor's cache line.
+// message, 8 bytes, and, in a ring of more than one slot, `next`, the slot of the call sent after it, which keeps the
+// order the calls were sent in: 16 bytes in List<Tick, 2>, whose queue's ends `actor.head0` and `actor.tail0` the
+// actor holds too. A ring of one slot holds one call, which none passes, so List<Tock, 1> keeps no queue and its slot
+// is the Tock alone. List<Tick, 2> at 16 is one byte of bits, then two slots from 24, 40 bytes; the queue's ends at
+// 56 and 64; List<Tock, 1> at 72 one byte of bits, then one slot at 80, 16 bytes. The record ends at 88, and 40 bytes
+// fill the actor's second cache line.
+memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
 memory Counter.slot1  size 8  align 8   message Tock @0 (8)
-memory actor Counter  size 64  align 64   count Int as i64 @0, stopped Bool @8, ring Tick @16 (24: 2 slots x 8 @24, bits @16 (1)), ring Tock @40 (16: 1 slot x 8 @48, bits @40 (1)), 8 B to fill its last line
-memory registered  64 B   actor Counter 64
+memory actor Counter  size 128  align 64   count Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @56, actor.tail0 Int as i64 @64, ring Tick @16 (40: 2 slots x 16 @24, bits @16 (1)), ring Tock @72 (16: 1 slot x 8 @80, bits @72 (1)), 40 B to fill its last line
+memory registered  128 B   actor Counter 128

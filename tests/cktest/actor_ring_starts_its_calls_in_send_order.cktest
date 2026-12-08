@@ -1,0 +1,105 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_ring_starts_its_calls_in_send_order";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Echo {}, Mirror {}, Feeder {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["echo 1", "mirror 1", "echo 2", "echo 3", "mirror 2", "mirror 3", "mirror 4"]);
+}
+
+# page: /Order.ck
+mod Order
+
+record Go { echo: Bool }
+record Feed { n: Int }
+record Ping { n: Int, echo: Bool }
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { echo: true });
+    Supervisor::SendMessage<Asker>(Go { echo: false });
+  }
+
+  fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
+    if go.echo {
+      let first: Int = await Supervisor::SendMessage<Echo>(Ping { n: 1, echo: false });
+      Supervisor::SendMessage<Echo>(Ping { n: 3, echo: false });
+    } else {
+      let first: Int = await Supervisor::SendMessage<Mirror>(Ping { n: 1, echo: false });
+      Supervisor::stop<Asker>();
+    }
+  }
+}
+
+actor Feeder {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Feeder>(Feed { n: 2 });
+  }
+
+  fn receive<Feed, 1>(feed: Feed) effect Supervisor -> Unit {
+    Supervisor::SendMessage<Echo>(Ping { n: feed.n, echo: false });
+    Supervisor::SendMessage<Mirror>(Ping { n: feed.n, echo: true });
+    Supervisor::stop<Feeder>();
+  }
+}
+
+actor Echo {
+  fn receive<Ping, 4>(ping: Ping) effect Supervisor, Console -> Int {
+    match ping.n {
+      | 1 => Console::line("echo 1")
+      | 2 => Console::line("echo 2")
+      | _ => Console::line("echo 3")
+    }
+    if ping.n == 3 {
+      Supervisor::stop<Echo>();
+    } else {
+    }
+    ping.n
+  }
+}
+
+actor Mirror {
+  fn receive<Ping, 4>(ping: Ping) effect Supervisor, Console -> Int {
+    match ping.n {
+      | 1 => Console::line("mirror 1")
+      | 2 => Console::line("mirror 2")
+      | 3 => Console::line("mirror 3")
+      | _ => Console::line("mirror 4")
+    }
+    if ping.echo {
+      Supervisor::SendMessage<Mirror>(Ping { n: 3, echo: false });
+      Supervisor::SendMessage<Mirror>(Ping { n: 4, echo: false });
+    } else {
+    }
+    if ping.n == 4 {
+      Supervisor::stop<Mirror>();
+    } else {
+    }
+    ping.n
+  }
+}
+
+# expected:
+// A ring starts its calls in the order they were sent, whichever slot each lies in. Round 1: the Asker starts both
+// Go calls, each sends a Ping 1 and waits, Echo and Mirror each answer theirs in slot 0, and the Feeder sends each a
+// Ping 2, into slot 1. Round 2: the Asker takes Echo's answer, which frees slot 0, and sends Echo a Ping 3, which
+// lands there, in front of Ping 2; Echo starts Ping 2 before Ping 3. It takes Mirror's answer too, freeing its slot 0.
+// Mirror starts Ping 2, which sends Mirror a Ping 3, into slot 0, behind the walk, and a Ping 4, into slot 2, ahead
+// of it; both were sent during the turn, so both start in the next, Ping 3 first.
+check clean
+returns: 0
