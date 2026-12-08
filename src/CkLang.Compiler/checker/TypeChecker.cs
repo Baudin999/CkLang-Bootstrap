@@ -309,8 +309,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Runs <paramref name="check"/>, the check of what a write of <paramref name="place"/> writes. A write of one slot
-    /// of a list holds the list while its values run, so a value cannot change its shape. A value reads the place as
-    /// any read does: a slot among it answers an Option.
+    /// of a list holds the list while its values run, so a value cannot change its shape. A read of a slot in the value
+    /// answers an Option, as every read of a slot does.
     /// </summary>
     private void Holding(HirExpression place, Action check) =>
         Holding(place, () =>
