@@ -42,4 +42,6 @@ public interface IHirExpressionVisitor<out T>
     T VisitIndex(HirIndex index);
 
     T VisitCollect(HirCollect collect);
+
+    T VisitAwait(HirAwait awaited);
 }

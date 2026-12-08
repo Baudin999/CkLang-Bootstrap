@@ -157,6 +157,18 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return holder.At.Index(step);
     }
 
+    /// <summary>
+    /// The first slot of the list of <paramref name="type"/> at <paramref name="at"/>: whether it is filled, and where its
+    /// element lies, which a capacity of one or more always holds.
+    /// </summary>
+    public (MirOperand Filled, MirPlace Element) First(MirPlace at, ListType type)
+    {
+        var list = Stored(at, type);
+        var first = Frame.Constant(0, State.Int);
+        var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, first));
+        return (filled, list.At.Index(Step(list, first)));
+    }
+
     /// <summary>The slot <paramref name="at"/> of <paramref name="list"/> filled, which a write wrote.</summary>
     public void FillSlot(StoredList list, MirOperand at) => Frame.Builder.Emit(new MirMark(list.At, at, Filled: true));
 

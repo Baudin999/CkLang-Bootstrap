@@ -46,4 +46,6 @@ public interface IExpressionVisitor<out T>
     T VisitIndex(IndexExpression index);
 
     T VisitComprehension(ComprehensionExpression comprehension);
+
+    T VisitAwait(AwaitExpression awaited);
 }

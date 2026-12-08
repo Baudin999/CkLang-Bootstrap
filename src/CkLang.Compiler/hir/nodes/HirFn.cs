@@ -25,6 +25,9 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
 
     public HirSignature Signature { get; } = signature;
 
+    /// <summary>Where its frame waits when a call of it stops at an `await`, an actor's receive's slot, or null for a function that never stops.</summary>
+    public HirHome? Home { get; init; }
+
     /// <summary>Its body; `= value` is a block of its tail alone.</summary>
     public HirBlock? Body { get; } = body;
 

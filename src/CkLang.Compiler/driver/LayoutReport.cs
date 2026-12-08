@@ -1,5 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Ir;
@@ -214,13 +215,39 @@ public sealed class LayoutReport
         return field.Name.Text;
     }
 
-    /// <summary>The ring <paramref name="type"/>, laid out as <paramref name="layout"/> at <paramref name="offset"/> in its actor's object.</summary>
+    /// <summary>
+    /// The ring <paramref name="type"/>, laid out as <paramref name="layout"/> at <paramref name="offset"/> in its actor's
+    /// object, known by the message its receive takes: each slot is the plex `Slot&lt;M, R, F&gt;` of one call, its
+    /// message first, which a reader steps into.
+    /// </summary>
     private MemoryRing Ring(ListType type, int offset, BoundedLayout layout, TypeId? list)
     {
         var (bitsOffset, bitsBytes) = layout.Bits;
         var elements = Enumerable.Range(0, layout.Capacity).Select(index => offset + layout.ElementOffset(index)).ToList();
-        return new MemoryRing(type.Element.ToString(), offset, layout.Size, layout.Capacity, layout.Stride, offset + bitsOffset, bitsBytes, elements,
+        var slot = (RecordType)Stored(type.Element);
+        var message = slot.Arguments[0];
+        return new MemoryRing(message.ToString(), Waits(slot), offset, layout.Size, layout.Capacity, layout.Stride, offset + bitsOffset, bitsBytes, elements,
             Held(type.Element), list);
+    }
+
+    /// <summary>
+    /// Where a call that waits on an answer keeps itself in <paramref name="slot"/>, the plex of one call of a receive:
+    /// its await point and its frame, by their offsets in the slot; null for a receive that never awaits, whose frame
+    /// keeps nothing.
+    /// </summary>
+    private MemoryWait? Waits(RecordType slot)
+    {
+        var layout = (RecordLayout)Of(slot);
+        var fields = _records.Find(slot);
+        var point = layout.Fields[fields.IndexOf(ActorDesugaring.PointField)!.Value];
+        var frame = layout.Fields[fields.IndexOf(ActorDesugaring.FrameField)!.Value];
+        var kept = _layouts.Of(frame.Type).Size;
+        if (kept == 0)
+        {
+            return null;
+        }
+
+        return new MemoryWait(point.Offset, frame.Offset, kept);
     }
 
     /// <summary>The entry of <paramref name="type"/>, which the source writes at <paramref name="at"/>, where a type past the reach is refused.</summary>
@@ -276,6 +303,11 @@ public sealed class LayoutReport
     private IEnumerable<MemoryPart> Parts(CkType written, TypeLayout layout)
     {
         var type = Stored(written);
+        if (layout is RecordLayout kept && _types[_ids.Of(type)] is ConcreteRecord { Names: { } names } frame)
+        {
+            return Padded(names.Zip(frame.Fields, kept.Fields).Select(field => FramePart(field.First, field.Second, field.Third)), kept.TailPadding);
+        }
+
         if (layout is RecordLayout record && type is RecordType declared)
         {
             var fields = _records.Find(declared).Fields;
@@ -314,6 +346,16 @@ public sealed class LayoutReport
 
     private static IEnumerable<MemoryPart> Padded(IEnumerable<MemoryPart> parts, int padding) =>
         padding == 0 ? parts : parts.Append(new($"{Number(padding)} B tail padding", null));
+
+    /// <summary>
+    /// A field of a frame a receive keeps while it waits: the local it keeps, by its name, of the type the MIR gave it,
+    /// which a reader steps into when its entry is laid out.
+    /// </summary>
+    private MemoryPart FramePart(string name, TypeId type, FieldLayout field)
+    {
+        TypeId? holds = _held.ContainsKey(type) ? type : null;
+        return SlotPart(MemorySlotKind.Field, name, _types[type].Name, field.Offset, type, _layouts.Of(type).Size, holds);
+    }
 
     private IEnumerable<MemoryPart> FieldParts(string name, CkType type, FieldLayout field)
     {

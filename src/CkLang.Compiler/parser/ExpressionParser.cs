@@ -32,6 +32,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         (token => token.Is(Trait), (parser, _) => parser.ParseWitness()),
         (token => token.Is(If), (parser, stop) => parser.ParseIf(stop)),
         (token => token.Is(Match), (parser, stop) => parser.ParseMatch(stop)),
+        (token => token.Is(Await), (parser, stop) => parser.ParseAwait(stop)),
         (token => token.Is(OpenParen), (parser, _) => parser.ParseParen()),
         (token => token.Is(OpenBracket), (parser, _) => parser.ParseList()),
     ];
@@ -96,6 +97,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
         return new IsExpression(File, subject, isWord, notWord, Case(path, null));
     }
+
+    /// <summary>`await` and the expression it waits on, which binds as tightly as a call: `await f(x) + 1` adds to the answer.</summary>
+    private AwaitExpression ParseAwait(string? stop) => new(File, cursor.Take(), ParsePostfix(stop));
 
     /// <summary>`not` opens no expression: it negates a type test after `is`, and never a value.</summary>
     private ReportedRefusal NotOnAValue() => cursor.Refuse(cursor.Current.Span,

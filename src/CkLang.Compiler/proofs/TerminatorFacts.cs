@@ -25,6 +25,21 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitOutput(MirOutput output) => [(output.Return, facts)];
 
     /// <summary>
+    /// A stop keeps every local as it was when the call goes on at the block it resumes at, as a call does; what lies
+    /// in memory others write meanwhile is forgotten, as after a call. A stop that never goes on hands no block anything.
+    /// </summary>
+    public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitPause(MirPause pause)
+    {
+        if (pause.Resume is not { } resume)
+        {
+            return [];
+        }
+
+        facts.Called();
+        return [(resume, facts)];
+    }
+
+    /// <summary>
     /// The callee writes the destination alone, or, when it returns no word, the bytes its first argument points at: the
     /// caller's other locals keep their values, so their facts hold. The destination holds what its own type holds,
     /// what the callee's result type holds, which a destination wider than the result, as a u8 result widened into an

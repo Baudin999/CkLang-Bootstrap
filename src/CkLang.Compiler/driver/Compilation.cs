@@ -27,7 +27,7 @@ public static class Compilation
 
     /// <summary>
     /// The LIR of <paramref name="project"/> from every root, lowered from its MIR once the proofs have run, the code
-    /// they show never runs is cut and, when the project <see cref="CheckedProject.Optimises"/>, the optimisations have
+    /// they show never runs is cut, every stop at an await is lowered by <see cref="Pausing"/> and, when the project <see cref="CheckedProject.Optimises"/>, the optimisations have
     /// rewritten the proven program, with the table of the types it names: the one lowering a binary is emitted from
     /// and `ckc memory` reports. The cut runs in every compile, as the proofs' removal of a check they prove does: a
     /// function's own frame holds no code that never runs. An optimisation runs after the proofs, which check the
@@ -47,10 +47,11 @@ public static class Compilation
             return null;
         }
 
-        var program = decided;
+        var paused = SourceRule.Held(Pausing.Run(decided, types.Define), project.Sink);
+        var program = paused;
         if (project.Optimises)
         {
-            var optimised = project.Clock.Measure(PhaseNames.Optimise, () => Boundary.Run(project.Sink, () => Optimised(decided, project.Sink)));
+            var optimised = project.Clock.Measure(PhaseNames.Optimise, () => Boundary.Run(project.Sink, () => Optimised(paused, project.Sink)));
             if (optimised is null)
             {
                 return null;

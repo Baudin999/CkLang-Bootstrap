@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
@@ -43,6 +44,14 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
     private readonly Stack<List<HirStatement>> _blocks = new();
+
+    /// <summary>The name of the ticket an await keeps, numbered after it.</summary>
+    private const string AwaitTicket = "await.slot";
+
+    private const string Int = LanguageNames.Int;
+
+    /// <summary>The awaits built so far, which number the ticket each keeps, so no two share a name.</summary>
+    private int _awaits;
 
     private HirBuilder(OperatorTable operators, ErrorSink sink, HirPhase phase)
     {
@@ -612,6 +621,51 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private HirCall Call(CallExpression call) =>
         new(Spans.Of(call), Expression(call.Callee), [.. call.Arguments.Select(argument => Expression(argument.Value))]);
+
+    /// <summary>
+    /// `await Supervisor::SendMessage&lt;A&gt;(m)`: the send made as `Supervisor::Ask&lt;A&gt;(m)`, whose ticket the call keeps,
+    /// then `Supervisor::Waits(ticket)` and `Supervisor::TakeAnswer(ticket)` over it, as <see cref="HirAwait"/> says. An
+    /// await of anything but a send is refused: only an actor's answer fills the slot a call waits on.
+    /// </summary>
+    public HirExpression VisitAwait(AwaitExpression awaited)
+    {
+        if (Sent(awaited.Operand) is not { } send)
+        {
+            _sink.Report(awaited.Operand.Id, "`await` waits for the answer of a send to an actor, and this is no send",
+                "Await a send, as in `await Supervisor::SendMessage<Store>(message)`; call anything else without `await`.", ErrorCodes.AwaitTakesSend);
+            return Expression(awaited.Operand);
+        }
+
+        var (effect, operation) = (send.Segments[0], send.Segments[1]);
+
+        var make = new Synthesis(awaited.File, awaited.Span);
+        var ticket = $"{AwaitTicket}{_awaits++}";
+        var sent = HirTypes.Segment(operation);
+        var ask = new HirPathSegment(sent.Span, make.Word(ActorDesugaring.AskOperation), sent.Arguments);
+        var call = (CallExpression)awaited.Operand;
+        var arguments = call.Arguments.Select(argument => Expression(argument.Value)).ToList();
+        var made = new HirCall(Spans.Of(call), new HirPath(Spans.Of(send), [HirTypes.Segment(effect), ask]), arguments);
+        var let = make.Let(ticket, make.Type(Int), made);
+        var waits = make.Call(make.Segment(ActorDesugaring.SupervisorEffect), make.Segment(ActorDesugaring.WaitsOperation), [make.Name(ticket)]);
+        var answer = make.Call(make.Segment(ActorDesugaring.SupervisorEffect), make.Segment(ActorDesugaring.TakeAnswerOperation), [make.Name(ticket)]);
+        return new HirAwait(Spans.Of(awaited), let, waits, answer);
+    }
+
+    /// <summary>The path of the send <paramref name="operand"/> is, `Supervisor::SendMessage&lt;A&gt;(m)`, or null for anything else.</summary>
+    private static PathExpression? Sent(Expression operand)
+    {
+        if (operand is not CallExpression { Callee: PathExpression { Segments: [var effect, var operation] } path })
+        {
+            return null;
+        }
+
+        if (!effect.Name.Is(ActorDesugaring.SupervisorEffect) || !operation.Name.Is(ActorDesugaring.SendOperation))
+        {
+            return null;
+        }
+
+        return path;
+    }
 
     public HirExpression VisitField(FieldExpression field) => new HirField(Spans.Of(field), Expression(field.Target), field.Name, HirTypes.Arguments(field.Arguments));
 

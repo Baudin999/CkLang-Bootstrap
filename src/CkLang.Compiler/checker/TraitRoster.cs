@@ -52,6 +52,9 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         return trait.Trait;
     }
 
+    /// <summary>The key of each impl of <paramref name="trait"/>, in declaration order.</summary>
+    public IEnumerable<IReadOnlyList<CkType>> Keys(HirTrait trait) => _byTrait.GetValueOrDefault(trait)?.Keys ?? [];
+
     /// <summary>The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, IReadOnlyList<CkType> key) => _byTrait.GetValueOrDefault(trait)?.Held(key, Admits);
 
@@ -355,6 +358,8 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         private readonly List<Keyed> _all = [];
         private readonly List<Keyed> _generic = [];
         private readonly Dictionary<IReadOnlyList<CkType>, Keyed> _concrete = new(KeyEquality.Instance);
+
+        public IEnumerable<IReadOnlyList<CkType>> Keys => _all.Select(held => held.Key);
 
         public void Add(Keyed held)
         {

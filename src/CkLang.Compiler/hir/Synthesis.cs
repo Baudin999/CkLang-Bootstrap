@@ -14,6 +14,10 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     private const string True = "true";
     private const string False = "false";
     private const string Open = "{";
+    private const string OpenParen = "(";
+    private const string Minus = "-";
+    private const string EqualSign = "==";
+    private const string MutWord = "mut";
 
     /// <summary>The span of every node it makes.</summary>
     public HirSpan Span { get; } = Spans.Synthetic(file, span);
@@ -37,16 +41,57 @@ public sealed class Synthesis(SourceText file, TextSpan span)
 
     public HirBool Bool(bool value) => new(Span, Word(value ? True : False));
 
-    public HirInteger Integer(Token literal) => new(Span, sign: null, new Token(TokenKind.Integer, string.Empty, span.Start, literal.Text, span));
+    public HirInteger Integer(Token literal) => Integer(literal.Text);
+
+    /// <summary>The integer literal <paramref name="digits"/>, or its negation when <paramref name="negative"/>, as `-1`.</summary>
+    public HirInteger Integer(string digits, bool negative = false)
+    {
+        var sign = negative ? new Token(TokenKind.Punctuation, string.Empty, span.Start, Minus, span) : null;
+        return new(Span, sign, new Token(TokenKind.Integer, string.Empty, span.Start, digits, span));
+    }
 
     /// <summary>`first == second`, which the operator's trait answers, as a written one is.</summary>
-    public HirApply Equal(HirExpression first, HirExpression second) =>
-        new(Span, new Token(TokenKind.Punctuation, string.Empty, span.Start, "==", span), first, second);
+    public HirApply Equal(HirExpression first, HirExpression second) => Apply(EqualSign, first, second);
+
+    /// <summary>`first op second` for the infix operator <paramref name="op"/>, which its trait answers, as a written one is.</summary>
+    public HirApply Apply(string op, HirExpression first, HirExpression second) =>
+        new(Span, new Token(TokenKind.Punctuation, string.Empty, span.Start, op, span), first, second);
+
+    /// <summary>`target.name`.</summary>
+    public HirField Field(HirExpression target, string name) => new(Span, target, Word(name));
+
+    /// <summary>`target[index]`, a slot of a list.</summary>
+    public HirIndex Index(HirExpression target, HirExpression index) => new(Span, target, index);
+
+    /// <summary>`record name { fields }`, a record of no type parameters.</summary>
+    public HirRecordDecl Record(string name, IReadOnlyList<HirFieldDecl> fields) =>
+        new(Span, new HirTypeHead<HirTypeParameter>(Span, Word(name), generics: null), new HirParameterList<HirFieldDecl>(Span, Word(Open), fields));
+
+    /// <summary>`match subject { arms }`.</summary>
+    public HirMatch Match(HirExpression subject, IReadOnlyList<HirMatchArm> arms) => new(Span, subject, arms);
+
+    /// <summary>`| Variant(binding) =&gt; body`, or `| Variant =&gt; body` when <paramref name="binding"/> is null.</summary>
+    public HirMatchArm Arm(string variant, string? binding, HirBlock body)
+    {
+        HirPatternList? values = null;
+        if (binding is not null)
+        {
+            var bound = new HirBindingPattern(Span, Word(binding), type: null);
+            values = new HirPatternList(Span, Word(OpenParen), [new HirPatternField(Span, name: null, alone: false, bound)]);
+        }
+
+        return new(Span, new HirVariantPattern(Span, [Segment(variant)], values), where: null, body);
+    }
+
+    /// <summary>`name(arguments)`, a call through a bare name, as `Some(answer)` builds its variant.</summary>
+    public HirCall Call(string name, IReadOnlyList<HirExpression> arguments) => new(Span, Name(name), arguments);
 
     /// <summary>`Name&lt;arguments&gt;`, or `Name` alone without them.</summary>
     public HirNamedType Type(string name, IReadOnlyList<HirTypeArgument>? arguments = null) => new(Span, Word(name), arguments);
 
-    public HirSize Size(Token literal) => new(Span, new Token(TokenKind.Integer, string.Empty, span.Start, literal.Text, span));
+    public HirSize Size(Token literal) => Size(literal.Text);
+
+    public HirSize Size(string digits) => new(Span, new Token(TokenKind.Integer, string.Empty, span.Start, digits, span));
 
     public HirPathSegment Segment(string name, IReadOnlyList<HirTypeArgument>? arguments = null) => new(Span, Word(name), arguments);
 
@@ -72,9 +117,16 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     /// <summary>`let name: type = value`.</summary>
     public HirLet Let(string name, HirType type, HirExpression value) => new(Span, mut: null, new HirBinding(Span, Word(name), type, value));
 
+    /// <summary>`let mut name: type = value`.</summary>
+    public HirLet MutLet(string name, HirType type, HirExpression value) => new(Span, Word(MutWord), new HirBinding(Span, Word(name), type, value));
+
     /// <summary>`for variable in iterable { body }`.</summary>
     public HirLoop For(string variable, HirExpression iterable, HirBlock body) =>
         new(Span, new HirOver(Span, mut: null, new HirLoopVariable(Span, Word(variable)), index: null, iterable), body);
+
+    /// <summary>`mut for (variable, index) in iterable { body }`, whose element the body writes where it lies.</summary>
+    public HirLoop MutFor(string variable, string index, HirExpression iterable, HirBlock body) =>
+        new(Span, new HirOver(Span, Word(MutWord), new HirLoopVariable(Span, Word(variable)), new HirLoopVariable(Span, Word(index)), iterable), body);
 
     /// <summary>
     /// `fn name(parameters) effect row -> returns { body }`, a function without generics, whose row names

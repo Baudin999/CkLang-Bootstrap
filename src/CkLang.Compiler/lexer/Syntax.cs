@@ -72,6 +72,9 @@ public static class Syntax
     /// <summary>`match o { | Some(v) =&gt; v | None =&gt; 0 }`: `|` starts each arm, and `=&gt;` opens its body.</summary>
     public const string Match = "match";
 
+    /// <summary>`await Supervisor::SendMessage&lt;Store&gt;(m)`: the call waits for the answer of the send, in a receive alone.</summary>
+    public const string Await = "await";
+
     /// <summary>The name a binding takes when no code reads it, as in `| Some(_) =&gt;`.</summary>
     public const string Discard = "_";
 
@@ -149,7 +152,7 @@ public static class Syntax
     public static IReadOnlySet<string> Keywords { get; } = new HashSet<string>(
     [
         Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Mock, ActorWord, Trait, Impl,
-        TypeWord, Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
+        TypeWord, Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In, Await,
     ], StringComparer.Ordinal);
 
     public static IReadOnlyList<string> Punctuation { get; } =

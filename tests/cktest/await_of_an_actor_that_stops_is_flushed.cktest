@@ -1,0 +1,72 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_of_an_actor_that_stops_is_flushed";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Store {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get", "done"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Int }
+record Get { key: Int }
+record Done { key: Int }
+
+actor Store {
+  fn start() -> Unit {
+  }
+
+  fn receive<Get, 1>(get: Get) effect Supervisor, Console -> Int {
+    Console::line("get");
+    Supervisor::SendMessage<Asker>(Done { key: get.key });
+    Supervisor::stop<Store>();
+    get.key
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    Console::line("answered");
+  }
+
+  fn receive<Done, 1>(done: Done) effect Supervisor, Console -> Unit {
+    Console::line("done");
+    Supervisor::stop<Asker>();
+  }
+}
+
+# expected:
+// The Asker waits on the Store's answer. The Store writes `get`, sends the Asker a Done and stops itself before it
+// answers, which flushes its ring and the call it was making, so the call awaiting it is flushed too: the Asker never
+// writes `answered`, its call ends where it waited, and its slot is free. The next round serves the Done, which writes
+// `done` and stops the Asker.
+check clean
+returns: 0
+
+// The Asker's waiting receive keeps the ticket in its frame, 8 bytes, so its slot is 32; its Done receive never awaits,
+// so its slot is 24 and its frame empty.
+memory Asker.frame0  size 8  align 8   await.slot0 Int as i64 @0
+memory Asker.frame1  size 0  align 1
+memory actor Asker  size 128  align 64   stopped Bool @0, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), ring Done @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line

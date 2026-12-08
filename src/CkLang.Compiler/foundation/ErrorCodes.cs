@@ -695,4 +695,16 @@ public static class ErrorCodes
     /// parameters, of another name, kind or place, so the arguments mean nothing until the receiver's type picks one.
     /// </summary>
     public const string MethodArgumentsDisagree = "E0883";
+
+    /// <summary>
+    /// tests/cktest/await_outside_a_receive_refuses.cktest: an `await` outside the body of an actor's receive, whose
+    /// slot alone holds a frame that waits.
+    /// </summary>
+    public const string AwaitOutsideReceive = "E0922";
+
+    /// <summary>
+    /// tests/cktest/await_of_no_send_refuses.cktest: an `await` of anything but a send to an actor,
+    /// `Supervisor::SendMessage&lt;A&gt;(m)`, whose answer alone fills the slot it waits on.
+    /// </summary>
+    public const string AwaitTakesSend = "E0923";
 }

@@ -509,6 +509,15 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
+    /// <summary>An await binds its ticket where it stands, and its polls read it.</summary>
+    public Symbol? VisitAwait(HirAwait awaited)
+    {
+        awaited.Ticket.Accept(this);
+        awaited.Waits.Accept(this);
+        awaited.Answer.Accept(this);
+        return null;
+    }
+
     public bool VisitLiteral(HirLiteralPattern pattern)
     {
         pattern.Literal.Accept(this);

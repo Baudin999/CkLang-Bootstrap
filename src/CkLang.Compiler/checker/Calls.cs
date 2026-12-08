@@ -209,6 +209,17 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     }
 
     /// <summary>
+    /// `Supervisor::Waits(ticket)` or `Supervisor::TakeAnswer(ticket)`, an await's polls: the operation its path names,
+    /// pinned to <paramref name="types"/>, which the await's send pins and no value the poll takes does.
+    /// </summary>
+    public CkType Pinned(HirCall call, IReadOnlyList<CkType> types)
+    {
+        Callee(call);
+        var resolved = paths.Resolve((HirPath)call.Callee, call.Arguments);
+        return Called(call, resolved with { Types = types });
+    }
+
+    /// <summary>
     /// Refuses <paramref name="at"/>, a call of <paramref name="function"/> or a name that passes it, when it is a
     /// test: a test is a root entry, the start of a run of its own, and no call reaches it.
     /// </summary>

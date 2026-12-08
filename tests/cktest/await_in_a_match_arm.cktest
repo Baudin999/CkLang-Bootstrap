@@ -1,0 +1,77 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_in_a_match_arm";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Store {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get", "arm 40"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Option<Int> }
+record Get { key: Int }
+
+actor Store {
+  let table: List<Int, 4> = [10, 20, 30, 40];
+
+  fn start() -> Unit {
+  }
+
+  fn receive<Get, 1>(get: Get) effect Console -> Int {
+    Console::line("get");
+    match table[get.key] {
+      | Some(value) => value
+      | None => 0
+    }
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: Some(3) });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let n: Int = match go.key {
+      | Some(key) => await Supervisor::SendMessage<Store>(Get { key: key })
+      | None => 0
+    };
+    if n == 40 {
+      Console::line("arm 40");
+    } else {
+    }
+    Supervisor::stop<Store>();
+    Supervisor::stop<Asker>();
+  }
+}
+
+# expected:
+// The arm that matches `Some(3)` waits for the Store's answer for key 3, 40, which is the value of the `match`.
+check clean
+returns: 0
+
+memory MailSlot<Get, i64, Store.frame0>  size 32  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer i64 @16, point Int as i64 @24, frame Store.frame0 @32 (0)
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
+
+// The frame keeps the ticket alone, as in a branch. The slot holds the Go, an Option<Int> of 16 bytes at 0, the two
+// Bools at 16 and 17, the Unit answer at 18, the await point at 24 and the frame at 32: 40 bytes.
+memory Asker.frame0  size 8  align 8   await.slot0 Int as i64 @0
+memory MailSlot<Go, Unit, Asker.frame0>  size 40  align 8   message Go @0 (16), awaited Bool @16, ended Bool @17, answer Unit @18 (0), point Int as i64 @24, frame Asker.frame0 @32 (8)
+memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (48: 1 slot x 40 @16, bits @8 (1)), 8 B to fill its last line

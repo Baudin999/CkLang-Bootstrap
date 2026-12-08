@@ -39,6 +39,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly NarrowingRule _narrowing;
     private readonly Choices _choices;
     private readonly Calls _calls;
+    private readonly Sends _sends;
     private readonly Lambdas _lambdas;
     private readonly Bounds _bounds;
     private readonly Statements _statements;
@@ -71,7 +72,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), (value, type) => Expect(value, type), sink);
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, traits);
-        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, new Sends(program.Roster, traits, sink));
+        _sends = new Sends(program.Roster, traits, sink);
+        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, _sends);
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
         _bounds = new Bounds(_state, this);
         _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
@@ -270,6 +272,30 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         return _state.Typed(read, Refuse.Usable(_program.Read(field.Stored)));
+    }
+
+    /// <summary>
+    /// An await stands in the body of an actor's receive alone, outside any lambda: only a receive's slot holds a frame
+    /// that waits. Its ticket is checked as any `let` is, its send pins the actor and the message, the receive the
+    /// message reaches gives the answer's type, and its polls are pinned at those types, which no value they take pins.
+    /// It is the answer.
+    /// </summary>
+    public CkType VisitAwait(HirAwait awaited)
+    {
+        if (_scopes.Caller?.Home is null || _scopes.Fenced is not null)
+        {
+            throw Refuse.At(_sink, awaited, $"`{Spans.Text(awaited)}` awaits outside the body of a receive",
+                "Await in an actor's `receive`, whose slot keeps its frame while it waits; elsewhere, send with `Supervisor::SendMessage` and let a receive answer.",
+                ErrorCodes.AwaitOutsideReceive);
+        }
+
+        _statements.Let(awaited.Ticket);
+        var asked = _program.Calls.Site((HirCall)awaited.Ticket.Binding.Value);
+        var (actor, message) = (asked.Types[0], asked.Types[1]);
+        var answer = _sends.Answer(actor, message);
+        _calls.Pinned(awaited.Waits, [actor, message]);
+        _calls.Pinned(awaited.Answer, [actor, message, answer]);
+        return _state.Typed(awaited, answer);
     }
 
     /// <summary>An integer literal that no place gives a type is an Int.</summary>

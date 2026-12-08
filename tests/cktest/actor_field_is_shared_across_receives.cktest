@@ -63,8 +63,10 @@ E0795: 22, 20
 check clean
 returns: 0
 
-// Each ring holds the plex of its own message: List<Tick, 2> at 16 is one byte of bits, then two 8-byte slots from 24,
-// 24 bytes; List<Tock, 1> at 40 one byte of bits, then one slot at 48, 16 bytes. The record ends at 56, and 8 bytes
-// fill the actor's cache line.
-memory actor Counter  size 64  align 64   count Int as i64 @0, stopped Bool @8, ring Tick @16 (24: 2 slots x 8 @24, bits @16 (1)), ring Tock @40 (16: 1 slot x 8 @48, bits @40 (1)), 8 B to fill its last line
-memory registered  64 B   actor Counter 64
+// Each ring holds the plex of a call of its own receive: its message, 8 bytes at 0, whether it is awaited at 8, whether
+// it ended at 9, its Unit answer at 10, the await point at 16 and an empty frame at 24, 24 bytes. List<Tick, 2> at 16 is
+// one byte of bits, then two slots from 24, 56 bytes; List<Tock, 1> at 72 one byte of bits, then one slot at 80, 32
+// bytes. The record ends at 104, and 24 bytes fill the actor's second cache line.
+memory MailSlot<Tock, Unit, Counter.frame1>  size 24  align 8   message Tock @0 (8), awaited Bool @8, ended Bool @9, answer Unit @10 (0), point Int as i64 @16, frame Counter.frame1 @24 (0)
+memory actor Counter  size 128  align 64   count Int as i64 @0, stopped Bool @8, ring Tick @16 (56: 2 slots x 24 @24, bits @16 (1)), ring Tock @72 (32: 1 slot x 24 @80, bits @72 (1)), 24 B to fill its last line
+memory registered  128 B   actor Counter 128

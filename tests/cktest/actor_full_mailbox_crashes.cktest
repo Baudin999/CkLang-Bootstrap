@@ -59,7 +59,7 @@ E0795: 20, 23
 // the mailbox had room fails, so the run crashes before main returns.
 check clean
 crashes: 101
-stderr RoundRobin.ck:20:4: Floor::assert<Bool>(mailbox_had_room) failed
+stderr RoundRobin.ck:23:4: Floor::assert<Bool>(mailbox_had_room) failed
 
-// Four slots from 24 end the record at 56, so 8 bytes fill the actor's cache line.
-memory actor Counter  size 64  align 64   received Int as i64 @0, stopped Bool @8, ring Tick @16 (40: 4 slots x 8 @24, bits @16 (1)), 8 B to fill its last line
+// Four slots of 24 bytes from 24 end the record at 120, so 8 bytes fill the actor's second cache line.
+memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, ring Tick @16 (104: 4 slots x 24 @24, bits @16 (1)), 8 B to fill its last line

@@ -45,6 +45,12 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
         return added;
     }
 
+    /// <summary>
+    /// Gives the frame record <paramref name="id"/> names, which its source declares without fields, the fields
+    /// <paramref name="frame"/> lays out: the locals a function keeps across a stop, which only the MIR knows.
+    /// </summary>
+    public void Define(TypeId id, ConcreteRecord frame) => _types[id.Index] = frame;
+
     /// <summary>The type <paramref name="id"/> names, which this gave out.</summary>
     public ConcreteType this[TypeId id] => _types[id.Index];
 

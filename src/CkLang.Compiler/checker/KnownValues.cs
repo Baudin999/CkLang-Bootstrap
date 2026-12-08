@@ -351,6 +351,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
     public Int128? VisitCollect(HirCollect collect) => null;
 
+    public Int128? VisitAwait(HirAwait awaited) => null;
+
     public Int128? VisitBool(HirBool literal) => ConcreteBool.Truth(literal.Value);
 
     /// <summary>The value the literal of <paramref name="pattern"/> matches: its integer, or the integer its truth is.</summary>

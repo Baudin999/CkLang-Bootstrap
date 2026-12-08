@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_outside_a_receive_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Store {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+record Get { key: Int }
+
+actor Store {
+  fn start() -> Unit {
+  }
+
+  fn receive<Get, 1>(get: Get) -> Int {
+    get.key
+  }
+}
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  await Supervisor::SendMessage<Store>(Get { key: 1 })
+}
+
+# refusals
+E0922: 16, 3
+
+# expected:
+// main is no receive: no slot keeps its frame while it waits, so it cannot await.
+check Main.ck:16:3: error[E0922]: `await Supervisor::SendMessage<Store>(Get { key: 1 })` awaits outside the body of a receive

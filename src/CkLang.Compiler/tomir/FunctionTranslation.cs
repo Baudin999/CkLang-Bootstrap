@@ -27,6 +27,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly RecursionTranslation _recursion;
     private readonly StoredTranslation _stored;
     private readonly CheckedTranslation _checked;
+    private readonly AwaitTranslation _awaits;
 
     private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, StaticTable statics,
         Func<FunctionInstance, MirFunctionId> callee, ErrorSink sink)
@@ -40,6 +41,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _matches = new MatchTranslation(_stored);
         _recursion = new RecursionTranslation(_frame, _stored);
         _calls = new CallTranslation(_frame, callee, _stored, _recursion);
+        _awaits = new AwaitTranslation(_stored, _calls);
     }
 
     /// <summary>
@@ -67,7 +69,28 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _recursion.Enter();
         Statements(body.Statements);
         Return(body.Tail, type, result);
-        return _frame.Builder.Finish(name, parameters, _recursion.Recursion, type.Scalar ? _frame.Id(type) : null);
+        var function = _frame.Builder.Finish(name, parameters, _recursion.Recursion, type.Scalar ? _frame.Id(type) : null);
+        return function with { Home = Home(parameters) };
+    }
+
+    /// <summary>
+    /// Where the frame of the function waits when a call of it stops at an await, as its declaration says: the record
+    /// at the address one of its <paramref name="parameters"/> holds, and in it the field of the await point and the
+    /// field of the frame; null for a function that never stops, a lambda among them.
+    /// </summary>
+    private MirHome? Home(IReadOnlyList<MirLocal> parameters)
+    {
+        if (_state.Instance.Lambda is not null || _state.Instance.Function.Home is not { } home)
+        {
+            return null;
+        }
+
+        var slot = (RecordType)_state.StoredOf(home.Slot);
+        var record = _state.RecordOf(slot);
+        var at = _frame.Placed(home.Slot) ?? throw new InvalidOperationException($"compiler bug: the slot `{home.Slot.Name.Text}` arrived in a word");
+        var point = record.IndexOf(home.Point) ?? throw new InvalidOperationException($"compiler bug: the slot `{slot}` has no field `{home.Point}`");
+        var frame = record.IndexOf(home.Frame) ?? throw new InvalidOperationException($"compiler bug: the slot `{slot}` has no field `{home.Frame}`");
+        return new MirHome(parameters.ToList().IndexOf(at.Local), _frame.Id(slot), point, frame);
     }
 
     /// <summary>
@@ -480,6 +503,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitCollect(HirCollect collect) => throw Stored(collect);
 
+    /// <summary>An await whose answer is a word: the word loaded from the answer, once the call goes on.</summary>
+    public Translated VisitAwait(HirAwait awaited)
+    {
+        var (at, type) = _awaits.Answer(awaited);
+        return new Translated.Assigned(_stored.Loaded(type, at));
+    }
+
     /// <summary>
     /// The defect of translating <paramref name="expression"/> as a word. Only a scalar is: a string, a list, a record,
     /// a comprehension, a read of a list slot, which answers an Option, and a variant a name or a path builds are stored
@@ -722,6 +752,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             var root = _state.Written(appended);
             _stored.Write(appended.List, [items], (place, fill) => _stored.Lists.Appended(append, root, place, at, fill));
         }
+        else if (stored && value is HirAwait awaited)
+        {
+            _stored.Copy(_awaits.Answer(awaited).At, at);
+        }
         else if (stored && value is HirCalling call && _state.Built(call) is null)
         {
             _calls.Into(call, at);
@@ -800,6 +834,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (value is HirCalling call)
         {
             _calls.Perform(call);
+        }
+        else if (value is HirAwait awaited)
+        {
+            _awaits.Answer(awaited);
         }
         else if (value is not null && Choose(value) is { } choose)
         {

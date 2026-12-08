@@ -96,4 +96,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
             [FunctionLowering.Constant(IrTarget.WriteCall), FunctionLowering.Constant(IrTarget.StandardOutput), lowering.Word(output.Address), lowering.Word(output.Count)];
         return new IrCall(IrTarget.SyscallSymbol, words, [], null, null, To(output.Return));
     }
+
+    /// <summary>A stop reaches no LIR: <see cref="Pausing"/> lowers it into the stores and the return it is first.</summary>
+    public IrTerminator VisitPause(MirPause pause) => throw new InvalidOperationException("compiler bug: a stop reached the lowering into LIR before the pausing pass");
 }

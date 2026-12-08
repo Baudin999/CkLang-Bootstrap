@@ -1,0 +1,90 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_a_receive_awaits_an_answer_before_it_sends_the_next";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Store {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get", "first 20", "get", "both"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Int }
+record Get { key: Int }
+
+actor Store {
+  let table: List<Int, 4> = [10, 20, 30, 40];
+
+  fn start() -> Unit {
+  }
+
+  fn receive<Get, 1>(get: Get) effect Console -> Int {
+    Console::line("get");
+    match table[get.key] {
+      | Some(value) => value
+      | None => 0
+    }
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let first: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    if first == 20 {
+      Console::line("first 20");
+    } else {
+    }
+    let second: Int = await Supervisor::SendMessage<Store>(Get { key: 3 });
+    if first == 20 && second == 40 {
+      Console::line("both");
+    } else {
+    }
+    Supervisor::stop<Store>();
+    Supervisor::stop<Asker>();
+  }
+}
+
+# expected:
+// The Asker sends the Store a Get for key 1 and waits in its slot; the Store answers 20 in the same round. The next
+// round the Asker goes on with 20, and only then sends the next Get, for key 3, which the Store's one slot can take
+// since the first call's answer was taken and its slot freed. It goes on with 40 the round after, and both answers are
+// there: `first` was kept in the frame while the second send waited.
+check clean
+returns: 0
+
+// The Store never awaits, so its frame keeps nothing. A slot of its ring is the plex of one call: the Get, 8 bytes at
+// 0; whether it is awaited at 8; whether it ended at 9; its answer, an Int, at 16; its await point at 24; its empty
+// frame at 32: 32 bytes. Its object holds the table, a List<Int, 4> of one byte of bits and four Ints from 8, 40
+// bytes; `stopped` at 40; the ring at 48, its bits at 48 and its slot at 56, to 88: two cache lines, 128 bytes.
+memory MailSlot<Get, i64, Store.frame0>  size 32  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer i64 @16, point Int as i64 @24, frame Store.frame0 @32 (0)
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
+
+// The Asker's receive keeps, at its first await, the ticket of its send; at its second, the ticket of that send and
+// `first`, which it reads after: three Ints, in the order the receive declares them, `first` before the ticket its
+// value waits on. Its slot holds the Go, 8 bytes at 0, the two Bools at 8 and 9, its Unit answer at 10, the await
+// point at 16 and the 24-byte frame at 24: 48 bytes. Its object is `stopped` at 0 and the ring at 8, bits at 8 and the
+// slot at 16, to 64: one cache line.
+memory Asker.frame0  size 24  align 8   first Int as i64 @0, await.slot0 Int as i64 @8, await.slot1 Int as i64 @16
+memory MailSlot<Go, Unit, Asker.frame0>  size 48  align 8   message Go @0 (8), awaited Bool @8, ended Bool @9, answer Unit @10 (0), point Int as i64 @16, frame Asker.frame0 @24 (24)
+memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (56: 1 slot x 48 @16, bits @8 (1))
+memory registered  192 B   actor Store 128, actor Asker 64

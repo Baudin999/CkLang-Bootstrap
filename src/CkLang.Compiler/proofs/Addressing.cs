@@ -83,6 +83,8 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitOutput(MirOutput output) => [.. output.Address.Accept(this), .. output.Count.Accept(this)];
 
+    public IEnumerable<Use> VisitPause(MirPause pause) => [];
+
     public IEnumerable<Use> VisitCall(MirCall call) =>
         [.. call.Arguments.SelectMany(argument => argument.Accept(this)), .. Word(call.Destination)];
 

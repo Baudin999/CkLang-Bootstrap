@@ -14,4 +14,6 @@ public interface IMirTerminatorVisitor<out T>
     T VisitCall(MirCall call);
 
     T VisitOutput(MirOutput output);
+
+    T VisitPause(MirPause pause);
 }

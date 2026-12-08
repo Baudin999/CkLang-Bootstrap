@@ -13,6 +13,9 @@ namespace CkLang.Compiler.Mir;
 public sealed record MirFunction(MirFunctionName Name, IReadOnlyList<MirLocalDeclaration> Locals, IReadOnlyList<MirLocal> Parameters,
     IReadOnlyList<MirBlock> Blocks, SourceId Source, MirRecursion? Recursion, TypeId? Returns)
 {
+    /// <summary>Where its frame waits when a call of it stops at a <see cref="MirPause"/>, or null for a function that never stops.</summary>
+    public MirHome? Home { get; init; }
+
     /// <summary>Every call the function makes, in the order of its blocks: each ends the block it is in.</summary>
     public IEnumerable<MirCall> Calls => Blocks.Select(block => block.Terminator).OfType<MirCall>();
 }

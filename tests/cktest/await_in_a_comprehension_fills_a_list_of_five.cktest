@@ -1,0 +1,80 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_in_a_comprehension_fills_a_list_of_five";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Store {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get", "get", "get", "get", "get", "five answers"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { keys: List<Int, 5> }
+record Get { key: Int }
+
+actor Store {
+  let table: List<Int, 4> = [10, 20, 30, 40];
+
+  fn start() -> Unit {
+  }
+
+  fn receive<Get, 1>(get: Get) effect Console -> Int {
+    Console::line("get");
+    match table[get.key] {
+      | Some(value) => value
+      | None => 0
+    }
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { keys: [0, 1, 2, 3, 0] });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let answers: List<Int, 5> = [for key in go.keys => await Supervisor::SendMessage<Store>(Get { key: key })];
+    if answers == [10, 20, 30, 40, 10] {
+      Console::line("five answers");
+    } else {
+    }
+    Supervisor::stop<Store>();
+    Supervisor::stop<Asker>();
+  }
+}
+
+# expected:
+// Each pass of the comprehension sends one Get and waits for its answer before the next pass sends the next, so the
+// Store's one slot is enough, and `answers` holds the five answers in the order of the keys.
+check clean
+returns: 0
+
+memory MailSlot<Get, i64, Store.frame0>  size 32  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer i64 @16, point Int as i64 @24, frame Store.frame0 @32 (0)
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
+
+// While a pass waits, the frame keeps what the passes after it read: `answers`, the list the comprehension fills, a
+// List<Int, 5> of one byte of bits and five Ints from 8, 48 bytes; the count of answers written so far and the index of
+// the key the comprehension walks, two Ints the source does not name; and the ticket of the send: 72 bytes. The slot
+// holds the Go, its list of five keys, 48 bytes at 0, the two Bools at 48 and 49, the Unit answer at 50, the await
+// point at 56 and the frame at 64: 136 bytes. The Asker's object is `stopped` at 0 and the ring at 8, bits at 8 and
+// the slot at 16, to 152: three cache lines, 192 bytes.
+memory Asker.frame0  size 72  align 8   answers List<Int as i64, 5> @0 (48), temporary Int as i64 @48, temporary Int as i64 @56, await.slot0 Int as i64 @64
+memory MailSlot<Go, Unit, Asker.frame0>  size 136  align 8   message Go @0 (48), awaited Bool @48, ended Bool @49, answer Unit @50 (0), point Int as i64 @56, frame Asker.frame0 @64 (72)
+memory actor Asker  size 192  align 64   stopped Bool @0, ring Go @8 (144: 1 slot x 136 @16, bits @8 (1)), 40 B to fill its last line
+memory registered  320 B   actor Store 128, actor Asker 192
