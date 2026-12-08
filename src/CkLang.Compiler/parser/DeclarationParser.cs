@@ -270,7 +270,8 @@ public sealed class DeclarationParser
         var name = _cursor.ExpectName(Expectations.TypeName);
         var generics = ParseGenerics();
         var composes = _cursor.Current.Is(Composes) ? ParseComposes() : null;
-        return new TraitDecl(File, keyword, name, generics, composes, _cursor.Expect(OpenBrace),
+        var where = _types.ParseWhere();
+        return new TraitDecl(File, keyword, name, generics, composes, where, _cursor.Expect(OpenBrace),
             ParseMembers(() => _types.ParseParameter(Expectations.FieldName, typed: true)), _cursor.Expect(CloseBrace));
     }
 

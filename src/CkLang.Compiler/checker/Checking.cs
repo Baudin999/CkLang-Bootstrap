@@ -82,8 +82,8 @@ public sealed class Checking
 
         var reads = new ConstantReads(files.SelectMany(file => file.Items).OfType<HirConst>());
         var constants = new Constants(reads, _sink);
-        var resolver = new TypeResolver(stdlib!, _phase, constants, _sink);
-        var roster = new TraitRoster(resolver, _phase, files.Select(file => file.Span.File).ToHashSet(), _sink);
+        var roster = new TraitRoster(_phase, files.Select(file => file.Span.File).ToHashSet(), _sink);
+        var resolver = new TypeResolver(stdlib!, _phase, constants, roster, _sink);
         var items = units.SelectMany(unit => unit.Items).ToList();
         var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
@@ -255,8 +255,10 @@ public sealed class Checking
     /// The steps that settle the types of <paramref name="units"/>, the stdlib's or the program's: every record and data
     /// type where it is declared, before any type names it, the type each alias and newtype of the program names, the
     /// type of each field of every trait, the type parameters of every impl, then the type arguments it gives its trait
-    /// and the value it fixes for each field of it, the signature of each method of every
-    /// trait and impl and of each program function, every impl whose type arguments were read, and then each field of a
+    /// and the value it fixes for each field of it, the key of every impl whose type arguments were read, so a signature
+    /// sets a field of a trait through it, the signature of each method of every trait and impl and of each program
+    /// function, then each impl refused there left out, each other one's instance of its trait and the impl held to its
+    /// trait, and then each field of a
     /// trait a signature reads of a type that holds no type parameter, against those impls. The stdlib's are
     /// settled before the program's, so a constant a size of the program names is checked with every operator of the
     /// stdlib at hand.
@@ -289,17 +291,7 @@ public sealed class Checking
 
         foreach (var impl in items.OfType<HirImpl>().Where(Read))
         {
-            yield return new Step(impl.Trait, () => ImplSignatures.Head(impl, resolver, _phase));
-        }
-
-        foreach (var fn in units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))))
-        {
-            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
-        }
-
-        foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
-        {
-            yield return new Step(impl.Trait, () => ImplSignatures.Instantiate(impl, resolver, _phase));
+            yield return new Step(impl.Trait, () => ImplSignatures.Head(impl, resolver, _phase, _sink));
         }
 
         foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
@@ -307,7 +299,24 @@ public sealed class Checking
             yield return new Step(impl.Trait, () => roster.Add(impl));
         }
 
-        foreach (var fn in units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))).Where(Read))
+        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))).ToList();
+        foreach (var fn in signed)
+        {
+            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
+        }
+
+        yield return new Step(null, roster.LeaveClashed);
+        foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
+        {
+            yield return new Step(impl.Trait, () => ImplSignatures.Instantiate(impl, resolver, _phase));
+        }
+
+        foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
+        {
+            yield return new Step(impl.Trait, () => roster.Hold(impl, resolver));
+        }
+
+        foreach (var fn in signed.Where(Read))
         {
             yield return new Step(fn, () => FunctionDeclarations.Implemented(fn, roster, _phase, _sink));
         }

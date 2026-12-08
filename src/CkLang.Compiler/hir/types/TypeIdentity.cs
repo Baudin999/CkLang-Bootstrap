@@ -45,6 +45,8 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitParameter(TypeParameter parameter) => parameter;
 
+    public CkType VisitSet(FieldSetType set) => set with { Base = Of(set.Base), Value = Of(set.Value) };
+
     public CkType VisitValue(ValueArgument value) => value;
 
     public CkType VisitSize(ComputedSize size) => size;

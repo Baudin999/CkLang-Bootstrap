@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_its_impl_fixes_refuses";
+const deps: List<String> = [];
+
+# page: /stdlib/Stretching.ck
+// Spot's impl of Spotted fixes `mark` at 3, a value of its own, so the instance Stretch makes at Spot, whose
+// signature sets `mark` to the method's own v, is no type. A trait method declares type parameters of its own only in
+// the stdlib.
+mod Stretching
+
+trait Spotted<T> {
+   mark: Int
+}
+
+record Spot { x: Int }
+
+impl Spotted<Spot> { mark: 3 }
+
+trait Stretch<T> where T is Spotted {
+   fn stretch<v: Int>(t: T) -> T<mark: v>
+}
+
+impl Stretch<Spot> {
+   fn stretch<v: Int>(t: Spot) -> Spot = t
+}
+
+# page: /Main.ck
+mod Main
+
+// Point's impl of Foo fixes bar at 3, a value of its own, so a result that sets bar to 4 is no type; bar set to 3 is
+// Point itself.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int }
+
+impl Foo<Point> { bar: 3 }
+
+fn moved(p: Point) -> Point<bar: 4> = p
+
+fn kept(p: Point) -> Point<bar: 3> = p
+
+fn main() -> Int = 0
+
+# refusals
+E0882: 18, 6
+E0882: 13, 23
+
+# expected:
+check this makes `Stretch<Spot>`, where `T<mark: v>` is Spot with `mark` set to v, and the impl of `Spotted` at Spot fixes it at 3
+check `Point<bar: 4>` is Point with `bar` set to 4, and the impl of `Foo` at Point fixes it at 3

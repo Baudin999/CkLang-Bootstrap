@@ -155,8 +155,10 @@ public static class ErrorCodes
     /// <summary>
     /// tests/cktest/data_generic_none_needs_its_type_refuses.cktest and
     /// tests/cktest/generic_fn_pins_no_type_through_a_union_side_refuses.cktest and
-    /// tests/cktest/actor_stop_without_its_actor_refuses.cktest: a type argument nothing gives, as of a generic data
-    /// type's variant, or of a function at a call whose values pin it nowhere and that does not write it after the name.
+    /// tests/cktest/actor_stop_without_its_actor_refuses.cktest and
+    /// tests/cktest/a_size_that_would_have_to_be_solved_refuses.cktest: a type argument nothing gives, as of a generic
+    /// data type's variant, or of a function at a call whose values pin it nowhere, as `w * h` against 12 pins neither,
+    /// and that does not write it after the name.
     /// </summary>
     public const string CannotInfer = "E0706";
 
@@ -427,8 +429,10 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/a_size_that_would_have_to_be_solved_refuses.cktest: a size expression written in a parameter's type
-    /// that a call would have to solve from its argument, as `a * b` or `a + b` where no other parameter pins `a`. A
-    /// size is matched only where one value parameter is left, added or subtracted.
+    /// that a call would have to solve from its argument, as `a + b` where no other parameter pins `a`, of a value
+    /// parameter no call names: an impl's, its trait's or one a parameter's type binds. A size is matched only where one
+    /// value parameter is left, added or subtracted; a function's own value parameter a call leaves so is refused at the
+    /// call, with <see cref="CannotInfer"/>.
     /// </summary>
     public const string SizeSolved = "E0825";
 
@@ -653,8 +657,9 @@ public static class ErrorCodes
     public const string TraitAsType = "E0877";
 
     /// <summary>
-    /// tests/cktest/a_trait_field_set_in_a_result_refuses.cktest: a part that names a field of a trait where a type is
-    /// made, as a result's or a `let`'s: each impl fixes it, and a type that sets it is not delivered yet.
+    /// tests/cktest/a_trait_field_in_an_impl_head_refuses.cktest: a part that names a field of a trait in the head of an
+    /// impl, as `impl Bar&lt;Point&lt;bar: 3&gt;&gt;`: the head is read before any impl is held, so a field set there is
+    /// not delivered yet.
     /// </summary>
     public const string FieldSet = "E0878";
 
@@ -673,7 +678,14 @@ public static class ErrorCodes
     /// <summary>
     /// tests/cktest/a_trait_field_of_a_type_with_no_impl_refuses.cktest: a parameter's type that reads a field of a trait
     /// of a type that holds no type parameter and has no impl of the trait, as `Box&lt;Bool, bar: b&gt;` where only
-    /// `Box&lt;Int&gt;` implements it.
+    /// `Box&lt;Int&gt;` implements it, and a type that sets one, as a result's `Box&lt;Bool, bar: 4&gt;`.
     /// </summary>
     public const string FieldOfNoImpl = "E0881";
+
+    /// <summary>
+    /// tests/cktest/a_trait_field_its_impl_fixes_refuses.cktest: a type that sets a field of a trait its impl fixes at a
+    /// value of its own to another value, as `Point&lt;bar: 4&gt;` where `impl Foo&lt;Point&gt; { bar: 3 }`, written so
+    /// or made by an instance, as `shorten&lt;Point, 2&gt;` makes `C&lt;size: n&gt;` of a Point.
+    /// </summary>
+    public const string FieldFixed = "E0882";
 }

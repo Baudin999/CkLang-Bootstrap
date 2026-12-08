@@ -702,6 +702,29 @@ impl<E, n: Size> Collection<List<E, n>> {
    fn clear(c: List<E, n>, slot: Int) -> List<E, n> = Floor::cleared_at<E, n>(c, slot)
 }
 
+// `c.cut<n>()` keeps the first n slots of a collection, each where it was, filled or empty as it was; the slots from n
+// on are what it loses, so a cut is a named step and never a `::<T>`. A cut to more slots than the collection has loses
+// nothing, and the slots past its own are empty, as a widening leaves them. Its answer is the collection's own type
+// with its `size` set to n, as `String<5>` cut to 3 is a `String<3>`.
+trait Cut<C> where C is Collection {
+   fn cut<n: Size>(c: C) -> C<size: n>
+}
+
+// A list keeps each filled slot below n where it was; every other slot of the answer is empty.
+impl<E, m: Size> Cut<List<E, m>> {
+   fn cut<n: Size>(c: List<E, m>) -> List<E, n> {
+      let mut kept: List<E, n> = [];
+      mut kept {
+         for (x, i) in c {
+            if i < kept.len() {
+               kept[i] = x;
+            }
+         }
+      }
+      kept
+   }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  Decimal — CkLang's exact fractional number, `Decimal<p>` of Types.ck, over
 //  the i64 inside: each body reads its decimals as their i64 units, which changes

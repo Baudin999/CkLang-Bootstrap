@@ -69,7 +69,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitEffect(HirEffect effect) => $"effect {effect.Name.Text} {Methods(effect.Operations)}";
 
-    public string VisitTrait(HirTrait trait) => $"trait {Head(trait.Head)}{Composes(trait.Composes)} {Members(trait.Fields.Select(Parameter), trait.Methods)}";
+    public string VisitTrait(HirTrait trait) => $"trait {Head(trait.Head)}{Composes(trait.Composes)}{Where(trait.Where)} {Members(trait.Fields.Select(Parameter), trait.Methods)}";
 
     /// <summary>An impl, and the state its methods read, `with state Counter`, when it names one.</summary>
     public string VisitImpl(HirImpl impl) => $"impl{Generics(impl.Generics)} {Type(impl.Trait)}{Where(impl.Where)}"
@@ -188,7 +188,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitCall(HirCall call) => $"{Expression(call.Callee)}({string.Join(Separator, call.Arguments.Select(Expression))})";
 
-    public string VisitField(HirField field) => $"{Expression(field.Target)}.{field.Name.Text}";
+    public string VisitField(HirField field) => $"{Expression(field.Target)}.{field.Name.Text}{Arguments(field.Arguments)}";
 
     public string VisitMockRead(HirMockRead read) => $"{read.Module.Text}::mock.{read.Field.Text}";
 

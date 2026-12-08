@@ -184,6 +184,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         var scope = _file.Inner();
         Declare(trait.Head.Generics, trait.Head.Name, scope);
+        Guards(trait.Where, scope, trait.Head.Generics?.Parameters ?? [], trait.Head.Name.Text, taken: []);
         Fields(trait, scope);
         Composes(trait.Composes, trait.Head.Name, scope);
         foreach (var method in trait.Methods)

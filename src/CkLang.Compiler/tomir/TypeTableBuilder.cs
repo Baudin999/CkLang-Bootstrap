@@ -104,6 +104,9 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     public ConcreteType VisitParameter(TypeParameter parameter) =>
         throw new InvalidOperationException($"compiler bug: `{parameter}` is a type parameter of `{parameter.OwnerName}`, which lowering replaces before it is met");
 
+    public ConcreteType VisitSet(FieldSetType set) =>
+        throw new InvalidOperationException($"compiler bug: `{set}` sets a field of a type parameter, which lowering replaces before it is met");
+
     public ConcreteType VisitSize(ComputedSize size) =>
         throw new InvalidOperationException($"compiler bug: the size {size}, which a type takes, reached the type table as a type of its own");
 

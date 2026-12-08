@@ -14,12 +14,15 @@ namespace CkLang.Compiler.Checker;
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
 /// operator names, the resolver settled.
 /// </summary>
-public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnlySet<SourceText> program, ErrorSink sink) : ITraitImpls
+public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, ErrorSink sink) : ITraitImpls
 {
     private const string Separator = ", ";
 
     private readonly Dictionary<HirTrait, Impls> _byTrait = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(string Method, int Arity), Answers> _byMethod = [];
+
+    /// <summary>Each impl <see cref="Add"/> refused, whose methods <see cref="LeaveClashed"/> leaves out once signatures are read.</summary>
+    private readonly List<HirImpl> _clashed = [];
 
     /// <summary>
     /// Whether a program file holds <paramref name="node"/>, as an impl whose methods' bodies the checker read: the
@@ -27,12 +30,8 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// </summary>
     public bool InProgram(HirNode node) => program.Contains(node.Span.File);
 
-    /// <summary>Whether <paramref name="method"/> declares type parameters of its own, beyond the ones its impl gives it.</summary>
-    public bool OwnsGenerics(HirFn method) => method.Generics.Read(phase)!.Any(parameter => parameter.Owner == method);
-
-    /// <summary>Whether <paramref name="type"/> meets the guard of <paramref name="parameter"/>, an impl's: a type that has its traits, or a type parameter whose own guard gives them.</summary>
-    private bool Admits(TypeParameter parameter, CkType type) =>
-        type is TypeParameter passed ? parameter.Guard.Holds(passed.Guard, passed.Guard.Given([])) : parameter.Guard.Admits(type, this);
+    /// <summary>Whether <paramref name="type"/> meets the guard of <paramref name="parameter"/>, an impl's, as <see cref="Meets"/> says.</summary>
+    private bool Admits(TypeParameter parameter, CkType type) => Meets(parameter.Guard, type);
 
     /// <summary>
     /// The trait <paramref name="impl"/> implements, which the resolver settled, or the stop of what reads it when the
@@ -53,51 +52,21 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         return trait.Trait;
     }
 
-    /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
-    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments, HirSpan at) =>
-        _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(trait, arguments, at, resolver), Admits);
-
-    /// <summary>
-    /// The type each type parameter of <paramref name="method"/>, of <paramref name="impl"/>, takes where the types
-    /// <paramref name="arguments"/> write name the impl, as `Collection&lt;List&lt;Int, 4&gt;, 4&gt;` pins `T` to Int and
-    /// `n` to 4: the impl's type parameters come first in its methods', and its key reaches each.
-    /// </summary>
-    public IReadOnlyList<CkType> Pinned(HirImpl impl, HirFn method, IReadOnlyList<HirTypeArgument> arguments, HirSpan at)
-    {
-        var named = ImplSignatures.Key(TraitOf(impl), arguments, at, resolver);
-        var pinned = new CkType?[method.Generics.Read(phase)!.Count];
-        Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip(named)], pinned);
-
-        var types = new List<CkType>();
-        foreach (var type in pinned)
-        {
-            if (type is null)
-            {
-                throw new InvalidOperationException(
-                    $"compiler bug: `{impl.Written}` named by its types pins no type of `{method.Name.Text}`, though its key reaches each");
-            }
-
-            types.Add(type);
-        }
-
-        return types;
-    }
-
     /// <summary>The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, IReadOnlyList<CkType> key) => _byTrait.GetValueOrDefault(trait)?.Held(key, Admits);
 
     /// <summary>
-    /// The type each type parameter of <paramref name="method"/>, of <paramref name="impl"/>, takes where the concrete
-    /// types <paramref name="key"/> name the impl.
+    /// The type each type parameter of <paramref name="impl"/> takes where the types <paramref name="key"/> name it, as
+    /// `Collection&lt;List&lt;Int, 4&gt;&gt;` pins `E` to Int and `n` to 4: its key reaches each. They come first among
+    /// the type parameters of each of its methods, and a method's own follow them.
     /// </summary>
-    public IReadOnlyList<CkType> Pinned(HirImpl impl, HirFn method, IReadOnlyList<CkType> key)
+    public IReadOnlyList<CkType> Pinned(HirImpl impl, IReadOnlyList<CkType> key)
     {
-        var pinned = new CkType?[method.Generics.Read(phase)!.Count];
+        var pinned = new CkType?[impl.TypeParameters.Read(phase)!.Count];
         Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip(key)], pinned);
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
-            $"compiler bug: `{impl.Written}` named by its types pins no type of `{method.Name.Text}`, though its key reaches each"))];
+            $"compiler bug: `{impl.Written}` named by its types pins no type parameter of its own, though its key reaches each"))];
     }
-
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at], Admits);
 
@@ -114,11 +83,51 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             return null;
         }
 
+        var pinned = Pins(impl, at);
+        return Fixed(impl, trait, field).Accept(new Substitution(new Dictionary<HirNode, IReadOnlyList<CkType?>> { [impl] = pinned }));
+    }
+
+    /// <summary>
+    /// <paramref name="at"/>, a type the impl of <paramref name="trait"/>, a trait of one type parameter, holds at, with
+    /// <paramref name="field"/> set to <paramref name="value"/>: the type the impl's head names where the value parameter
+    /// it fixes the field at takes the value, as `List&lt;Int, 8&gt;` with `size` set to 2 is `List&lt;Int, 2&gt;` through
+    /// `impl&lt;E, n: Size&gt; Collection&lt;List&lt;E, n&gt;&gt; { size: n }`. A field the impl fixes at a value of its
+    /// own, as `bar: 3`, is set to that value alone, which leaves the type as it is. Null when no impl of the trait holds
+    /// at the type, or it fixes the field at another value.
+    /// </summary>
+    public CkType? Set(HirTrait trait, CkType at, HirTypeParameter field, CkType value)
+    {
+        if (Impl(trait, at) is not { } impl)
+        {
+            return null;
+        }
+
+        var pinned = Pins(impl, at);
+        var held = Fixed(impl, trait, field);
+        if (held is TypeParameter parameter && parameter.Owner == impl)
+        {
+            pinned[parameter.Index] = value;
+        }
+
+        var substitution = new Substitution(new Dictionary<HirNode, IReadOnlyList<CkType?>> { [impl] = pinned });
+        if (!Equals(held.Accept(substitution), value))
+        {
+            return null;
+        }
+
+        return impl.Arguments.Read(phase)![0].Accept(substitution);
+    }
+
+    /// <summary>The type each type parameter of <paramref name="impl"/> takes where its key, of one type, takes <paramref name="at"/>.</summary>
+    private CkType?[] Pins(HirImpl impl, CkType at)
+    {
         var pinned = new CkType?[impl.TypeParameters.Read(phase)!.Count];
         Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip([at])], pinned);
-        var value = impl.Values.Read(phase)![IndexOf(trait.Fields, field)];
-        return value.Accept(new Substitution(new Dictionary<HirNode, IReadOnlyList<CkType?>> { [impl] = pinned }));
+        return pinned;
     }
+
+    /// <summary>The value <paramref name="impl"/> fixes for <paramref name="field"/> of <paramref name="trait"/>, read with its type parameters.</summary>
+    private CkType Fixed(HirImpl impl, HirTrait trait, HirTypeParameter field) => impl.Values.Read(phase)![IndexOf(trait.Fields, field)];
 
     /// <summary>The place of <paramref name="field"/> among <paramref name="fields"/>, a trait's.</summary>
     private static int IndexOf(IReadOnlyList<HirTypeParameter> fields, HirTypeParameter field)
@@ -187,10 +196,10 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     }
 
     /// <summary>
-    /// Adds <paramref name="impl"/>, which matches its trait and holds a key no other impl holds, the type arguments its
-    /// head wrote; a method of it answers its trait's method of its name at every receiver its key covers. A method whose
-    /// signature was refused answers none, and an impl refused answers no method of its trait: each is left out, so a
-    /// call it could have answered stops.
+    /// Adds the key of <paramref name="impl"/>, the type arguments its head wrote, which no other impl holds: the trait
+    /// holds at every type it covers. Its methods answer once <see cref="Hold"/> holds them to the trait, after every
+    /// impl's key is in, since a signature may set a field an impl fixes, as `C&lt;size: n&gt;` does. An impl refused
+    /// answers no method of its trait, as <see cref="LeaveClashed"/> says.
     /// </summary>
     public void Add(HirImpl impl)
     {
@@ -198,17 +207,40 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         var key = impl.Arguments.Read(phase)!;
         var impls = _byTrait.TryGetValue(trait, out var held) ? held : _byTrait[trait] = new Impls();
         var generic = Impls.Generic(key);
-        if ((ImplSignatures.Refusal(impl, trait, phase, sink) ?? Clash(impl, trait, key, impls, generic)) is { } refused)
+        if (Clash(impl, trait, key, impls, generic) is { } refused)
         {
-            foreach (var declared in trait.Methods)
-            {
-                Leave(impl, trait, declared);
-            }
-
+            _clashed.Add(impl);
             throw refused;
         }
 
         impls.Add(new Keyed(impl, key, generic));
+    }
+
+    /// <summary>
+    /// Leaves out each method of every impl <see cref="Add"/> refused, at the types its trait's signatures take there,
+    /// which are read once every key is in: a call it could have answered stops.
+    /// </summary>
+    public void LeaveClashed()
+    {
+        foreach (var impl in _clashed)
+        {
+            LeaveAll(impl, TraitOf(impl));
+        }
+    }
+
+    /// <summary>
+    /// Holds <paramref name="impl"/>, whose key <see cref="Add"/> added, to its trait, as <see cref="Unheld"/> says: a
+    /// method of it then answers its trait's method of its name at every receiver its key covers. A method whose
+    /// signature was refused answers none, and an impl refused answers no method of its trait.
+    /// </summary>
+    public void Hold(HirImpl impl, TypeResolver resolver)
+    {
+        var trait = TraitOf(impl);
+        if (Unheld(impl, trait, resolver) is { } refused)
+        {
+            LeaveAll(impl, trait);
+            throw refused;
+        }
 
         foreach (var method in impl.Methods)
         {
@@ -221,6 +253,57 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             {
                 Named(method.Name.Text, parameters.Count).Add(Answer.Of(impl, trait, method, parameters));
             }
+        }
+    }
+
+    /// <summary>
+    /// Why <paramref name="impl"/> does not hold to <paramref name="trait"/>: its methods are not the trait's, as
+    /// <see cref="ImplSignatures.Refusal"/> says, or a type it gives a type parameter the guard of the trait's `where`
+    /// does not admit, as `Cut&lt;Point&gt;` where `Cut&lt;C&gt;` asks `C is Collection` and Point has no impl of it,
+    /// which <paramref name="resolver"/> reads. Null when it holds.
+    /// </summary>
+    private ReportedRefusal? Unheld(HirImpl impl, HirTrait trait, TypeResolver resolver)
+    {
+        if (ImplSignatures.Refusal(impl, trait, phase, sink) is { } refused)
+        {
+            return refused;
+        }
+
+        var parameters = trait.Head.Generics?.Parameters ?? [];
+        var key = impl.Arguments.Read(phase)!;
+        foreach (var guard in trait.Where?.Guards ?? [])
+        {
+            var place = IndexOf(parameters, (HirTypeParameter)((TypeParameterSymbol)Refuse.Resolved(guard.Symbol.Value)).Declaration);
+            var given = resolver.Gives(guard);
+            var at = key[place];
+            if (!Meets(given, at))
+            {
+                return Refuse.At(sink, impl.Trait.Span,
+                    $"`{impl.Written}` gives `{guard.Name.Text}` the type {at}, and `{trait.Head.Name.Text}` takes `{guard.Name.Text}` as {given.Written}",
+                    $"Implement `{trait.Head.Name.Text}` at a type that meets its `where`, or give {at} what the guard names.", ErrorCodes.Mismatch);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether <paramref name="type"/> meets <paramref name="guard"/>: a type that has its traits, or a type parameter whose own guard gives them.</summary>
+    private bool Meets(TypeGuard guard, CkType type)
+    {
+        if (type is TypeParameter passed)
+        {
+            return guard.Holds(passed.Guard, passed.Guard.Given([]));
+        }
+
+        return guard.Admits(type, this);
+    }
+
+    /// <summary>Leaves out every method of <paramref name="impl"/>, which was refused.</summary>
+    private void LeaveAll(HirImpl impl, HirTrait trait)
+    {
+        foreach (var declared in trait.Methods)
+        {
+            Leave(impl, trait, declared);
         }
     }
 

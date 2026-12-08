@@ -125,7 +125,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     {
         if (cursor.Current.Is(Dot))
         {
-            return new FieldExpression(File, expression, cursor.Take(), cursor.ExpectName(Expectations.FieldName));
+            var dot = cursor.Take();
+            var name = cursor.ExpectName(Expectations.FieldName);
+            return new FieldExpression(File, expression, dot, name, ParseMethodArguments());
         }
 
         if (cursor.Current.Is(OpenBracket))
@@ -140,6 +142,13 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
         return paths.AtCoercion ? ParseCoercion(expression) : null;
     }
+
+    /// <summary>
+    /// The `&lt;…&gt;` after a method's name, read as the type arguments its call writes when a call's `(` follows the
+    /// `&gt;`, as `cut&lt;3&gt;` of `s.cut&lt;3&gt;()`; any other `&lt;` is a comparison.
+    /// </summary>
+    private TypeArguments? ParseMethodArguments() =>
+        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && cursor.PeekClosing(end).Is(OpenParen) ? types.ParseArguments() : null;
 
     private CoercionExpression ParseCoercion(Expression value) =>
         new(File, value, cursor.Take(), types.ParseType(), cursor.ExpectClosing());

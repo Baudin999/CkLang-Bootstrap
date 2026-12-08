@@ -13,11 +13,16 @@ operator prefix ! {
    precedence: 11,
 } (a: Bool) -> Bool = if a { false } else { true }
 
-// The Prelude's bodies write `++`, so this unit declares it as Operators.ck does.
+// The Prelude's bodies write `++` and `<`, so this unit declares them as Operators.ck does.
 operator infix ++ {
    precedence: 8,
    trait: Concat<A, B, R>,
 } (a: A, b: B) -> R = trait.concat(a, b)
+
+operator infix < {
+   precedence: 6,
+   trait: Ord<T>,
+} (a: T, b: T) -> Bool = trait.lt(a, b)
 
 // Floor's headers write a size `n + m`, which climbs the precedence of `+`, so this unit declares it as Operators.ck does.
 operator infix + {

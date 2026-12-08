@@ -26,6 +26,7 @@ public static class FunctionDeclarations
         IReadOnlyList<CkType> types = [.. parameters.Select(parameter => parameter.Type)];
         var pinned = Substitution.Pinned(types);
         pinned.UnionWith(reads.Select(read => read.Value).OfType<TypeParameter>());
+        pinned.UnionWith(Named(fn, phase));
         RequireMatched(fn, parameters, pinned, sink);
         fn.Signature.Result.Write(phase, result);
         foreach (var (parameter, type) in parameters)
@@ -60,11 +61,23 @@ public static class FunctionDeclarations
     }
 
     /// <summary>
+    /// The type parameters a call of <paramref name="fn"/> may name after its name, as `w` and `h` of
+    /// `grid&lt;3, 4&gt;(cells)`: those it declares itself, and none its impl or its trait gives it or its parameters'
+    /// types bind.
+    /// </summary>
+    private static IEnumerable<TypeParameter> Named(HirFn fn, HirPhase phase)
+    {
+        var own = fn.Signature.Generics?.Parameters.Count ?? 0;
+        return fn.Generics.Read(phase)!.Skip(TypeResolver.Taken(fn).Count).Take(own);
+    }
+
+    /// <summary>
     /// Each size expression a parameter of <paramref name="fn"/> writes in its type names only value parameters a call
     /// pins, <paramref name="pinned"/>: through another parameter, as `z: Decimal&lt;a + b&gt;` beside
-    /// `x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;`, or by matching it, as `n` of `xs: List&lt;T, n + 3&gt;`. One left
-    /// naming a value parameter no call pins is refused: a call would have to solve it from its argument, and the
-    /// checker matches a size but never solves an equation, as `a * b` against 12.
+    /// `x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;`, by matching it, as `n` of `xs: List&lt;T, n + 3&gt;`, or by naming
+    /// it after the function's name, as `grid&lt;3, 4&gt;(cells)` names `w` and `h` of `cells: List&lt;Int, w * h&gt;`.
+    /// One left naming a value parameter no call pins is refused: a call would have to solve it from its argument, and
+    /// the checker matches a size but never solves an equation, as `a * b` against 12.
     /// </summary>
     private static void RequireMatched(HirFn fn, IReadOnlyList<(HirValueParameter Parameter, CkType Type)> parameters, HashSet<TypeParameter> pinned,
         ErrorSink sink)
@@ -80,7 +93,7 @@ public static class FunctionDeclarations
 
                 throw Refuse.At(sink, parameter.Type.Span,
                     $"the parameter type `{Spans.Text(parameter.Type.Span)}` of `{fn.Name.Text}` takes the size `{size}`, which a call would have to solve for `{loose.Name}` from its argument",
-                    $"A size is matched only where one value parameter is left, added or subtracted, as `n + 3` against 8; pin `{loose.Name}` by another parameter, as `y: List<T, {loose.Name}>`, or write the size where it is computed, as the result.",
+                    $"A size is matched only where one value parameter is left, added or subtracted, as `n + 3` against 8; pin `{loose.Name}` by another parameter, as `y: List<T, {loose.Name}>`, declare it among the function's own for a call to name, or write the size where it is computed, as the result.",
                     ErrorCodes.SizeSolved);
             }
         }

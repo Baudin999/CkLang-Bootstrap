@@ -11,13 +11,14 @@ trait Narrow<A, R> {
    fn narrow(a: A) -> R
 }
 
-// A product is never undone: a call of twice would have to halve its argument's size to find n, and sizes never divide.
+// A product is never undone: a call of twice would have to halve its argument's size to find n, and sizes never divide,
+// so a call names n, as `twice<n: 2>(xs)` does.
 fn twice<n: Size>(xs: List<byte, 2 * n>) -> Int = 1
 
-// Nor is an equation of two unknowns solved: w * h against 12 has many answers.
+// Nor is an equation of two unknowns solved: w * h against 12 has many answers, so a call names both.
 fn grid<w: Size, h: Size>(cells: List<Int, w * h>) -> Int = 1
 
-// A sum of two value parameters no other parameter of the method pins leaves two unknowns, a and b.
+// A sum of two value parameters of an impl, which no call names, leaves two unknowns, a and b, where it is declared.
 impl<a: Size, b: Size> Narrow<Decimal<a + b>, Decimal<a>> { fn narrow(x: Decimal<a + b>) -> Decimal<a> = x }
 
 // An alias is the type it names, so a parameter of `Twice<n>` takes the product `2 * n` too.
@@ -25,16 +26,22 @@ type Twice<n: Size> = List<Int, n * 2>
 
 fn doubled<n: Size>(x: Twice<n>) -> Int = 1
 
+fn halved(four: List<byte, 4>) -> Int = twice(four)
+
+fn split(cells: List<Int, 12>) -> Int = grid(cells)
+
+fn undone(pair: List<Int, 2>) -> Int = doubled(pair)
+
 fn main() -> Int = 0
 
 # refusals
-E0825: 8, 23
-E0825: 11, 34
-E0825: 14, 74
-E0825: 19, 24
+E0825: 15, 74
+E0706: 22, 41
+E0706: 24, 41
+E0706: 26, 40
 
 # expected:
-check the parameter type `List<byte, 2 * n>` of `twice` takes the size `2 * n`, which a call would have to solve for `n` from its argument
-check the parameter type `List<Int, w * h>` of `grid` takes the size `w * h`, which a call would have to solve for `w` from its argument
 check the parameter type `Decimal<a + b>` of `narrow` takes the size `a + b`, which a call would have to solve for `a` from its argument
-check the parameter type `Twice<n>` of `doubled` takes the size `2 * n`, which a call would have to solve for `n` from its argument
+check no value this call passes pins `n` of `twice`, so the call writes it after the name
+check no value this call passes pins `w` of `grid`, so the call writes it after the name
+check no value this call passes pins `n` of `doubled`, so the call writes it after the name

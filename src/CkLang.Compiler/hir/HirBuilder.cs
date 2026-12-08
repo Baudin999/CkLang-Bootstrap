@@ -169,6 +169,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         Spans.Of(trait),
         HirTypes.Head(trait, trait.Name, trait.Generics, TypeParameter),
         trait.Composes is { } composes ? HirTypes.Composes(composes) : null,
+        HirTypes.Where(trait.Where),
         [.. trait.Fields.Select(TypeParameter)],
         [.. trait.Methods.Select(Fn)]));
 
@@ -612,7 +613,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     private HirCall Call(CallExpression call) =>
         new(Spans.Of(call), Expression(call.Callee), [.. call.Arguments.Select(argument => Expression(argument.Value))]);
 
-    public HirExpression VisitField(FieldExpression field) => new HirField(Spans.Of(field), Expression(field.Target), field.Name);
+    public HirExpression VisitField(FieldExpression field) => new HirField(Spans.Of(field), Expression(field.Target), field.Name, HirTypes.Arguments(field.Arguments));
 
     public HirExpression VisitMockRead(MockRead read) => new HirMockRead(Spans.Of(read), read.Module, read.Field);
 

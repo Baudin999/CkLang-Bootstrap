@@ -11,21 +11,21 @@ mod Main
 // held to it where the instance is made, never where the type is declared.
 type Trimmed<n: Size> = String<n - 3>
 
-newtype Cut<n: Size> = List<byte, n - 3>
+newtype Nip<n: Size> = List<byte, n - 3>
 
 // An alias of an instance makes it: Short makes Trimmed<1>.
 type Short = Trimmed<1>
 
 fn short(t: Trimmed<2>) -> Int = 0
 
-fn cut(c: Cut<1>) -> Int = 0
+fn cut(c: Nip<1>) -> Int = 0
 
 // Trimmed<3> holds 0 bytes, which is a size.
 fn fine(t: Trimmed<3>) -> Int = 0
 
-// The call makes deep at 2, whose body names Cut<k>.
+// The call makes deep at 2, whose body names Nip<k>.
 fn deep<k: Size>(xs: List<byte, k>) -> Int {
-   let c: Cut<k> = []::<Cut<k>>;
+   let c: Nip<k> = []::<Nip<k>>;
    0
 }
 
@@ -45,5 +45,5 @@ E0865: 27, 4
 # expected:
 check this makes `Trimmed<1>`, where `n - 3` is 1 - 3, which falls below zero
 check this makes `Trimmed<2>`, where `n - 3` is 2 - 3, which falls below zero
-check this makes `Cut<1>`, where `n - 3` is 1 - 3, which falls below zero
+check this makes `Nip<1>`, where `n - 3` is 1 - 3, which falls below zero
 check this makes `deep` at `2`, where `n - 3` is 2 - 3, which falls below zero

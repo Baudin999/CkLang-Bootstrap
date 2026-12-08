@@ -354,7 +354,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
                 if (!_resolved.ContainsKey((call, key)))
                 {
                     var resolved = traits.Specialised(given!, key);
-                    var types = given!.Keyed is null ? Pins(resolved.Function, key.Types[0], program) : resolved.Types;
+                    var types = Pins(resolved, given!, caller, pinned, key, program);
                     Add(_resolved[(call, key)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments, under) { Types = types });
                 }
             }
@@ -362,27 +362,38 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>
-    /// The type each type parameter of <paramref name="method"/>, an impl's method, is pinned to by its receiver of
-    /// <paramref name="receives"/>: a method of a generic impl takes its impl's type parameters from it, as
-    /// `Option&lt;T&gt;` from `Option&lt;Rect&gt;`; a method of a concrete impl takes none.
+    /// The type each type parameter of the impl's method <paramref name="resolved"/> reaches takes where it answers
+    /// <paramref name="given"/> in the instance of <paramref name="caller"/> at <paramref name="pinned"/>: its impl's, from
+    /// the concrete receiver of <paramref name="key"/>, as `Option&lt;T&gt;` from `Option&lt;Rect&gt;`, or from the
+    /// types the trait is named by, which <paramref name="resolved"/> holds; then its own, in their places, the types the
+    /// call pinned the trait method's own to there, which the impl's method declares in the same places.
     /// </summary>
-    private static IReadOnlyList<CkType> Pins(HirFn method, CkType receives, CheckedProgram program)
+    private static IReadOnlyList<CkType> Pins(ResolvedCall resolved, ResolvedCall given, HirFn caller, IReadOnlyList<CkType> pinned, DispatchKey key,
+        CheckedProgram program)
     {
-        var receiver = program.Read(method.Signature.Parameters.Parameters[0].Stored);
-        var pins = new List<CkType>();
-        foreach (var type in Substitution.Pinned(program.Read(method.Generics)!.Count, receiver, receives))
+        var method = resolved.Function;
+        var types = new CkType?[program.Read(method.Generics)!.Count];
+        if (given.Keyed is null)
         {
-            if (type is null)
-            {
-                throw new InvalidOperationException($"the receiver {receives} pins no type of `{method.Name.Text}`, though its impl's key reaches each");
-            }
-
-            pins.Add(type);
+            var receiver = program.Read(method.Signature.Parameters.Parameters[0].Stored);
+            Substitution.Pin(receiver, key.Types[0], types);
         }
 
-        return pins;
-    }
+        for (var index = 0; index < resolved.Types.Count; index++)
+        {
+            types[index] = resolved.Types[index];
+        }
 
+        var own = given.Types.Skip(TypeResolver.Taken(given.Function).Count).ToList();
+        var first = TypeResolver.Taken(method).Count;
+        for (var index = 0; index < own.Count && first + index < types.Length; index++)
+        {
+            types[first + index] ??= Substitution.Of(own[index], caller, pinned);
+        }
+
+        return [.. types.Select(type => type ?? throw new InvalidOperationException(
+            $"the call of `{method.Name.Text}` at {key} pins no type of it, though its key and the call reach each"))];
+    }
     /// <summary>
     /// Whether a call under the tests <paramref name="under"/> runs in the specialisation of <paramref name="caller"/> at
     /// <paramref name="pinned"/>: each test holds as it says of the concrete type its type parameter is there.

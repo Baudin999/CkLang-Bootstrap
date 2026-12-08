@@ -71,7 +71,8 @@ public static class HirTypes
         _ => throw new InvalidOperationException($"compiler bug: `{argument}` is a type argument of no kind the HIR knows"),
     };
 
-    private static List<HirTypeArgument>? Arguments(TypeArguments? arguments) =>
+    /// <summary>The type arguments <paramref name="arguments"/> writes, or null when it is none.</summary>
+    public static List<HirTypeArgument>? Arguments(TypeArguments? arguments) =>
         arguments is null ? null : [.. arguments.Arguments.Select(Argument)];
 
     /// <summary>One type argument: what it writes, named by its part when it names one.</summary>

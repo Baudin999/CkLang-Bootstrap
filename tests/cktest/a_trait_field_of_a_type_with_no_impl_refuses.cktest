@@ -7,7 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Foo is implemented for a Box of Int alone, so a Box of Bool has no field bar, which its signature already knows.
+// Foo is implemented for a Box of Int alone, so a Box of Bool has no field bar, which its signature already knows,
+// whether a parameter's type reads it or a result's type sets it.
 trait Foo<T> {
    bar: Int
 }
@@ -18,10 +19,14 @@ impl Foo<Box<Int>> { bar: 1 }
 
 fn concrete(f: Box<Bool, bar: b>) -> Int { b }
 
+fn made(f: Box<Bool>) -> Box<Bool, bar: 4> = f
+
 fn main() -> Int = 0
 
 # refusals
-E0881: 12, 26
+E0881: 13, 26
+E0881: 15, 26
 
 # expected:
 check `Box<Bool>` has no impl of `Foo`, so it has no field `bar`
+check `Box<Bool, bar: 4>` is Box<Bool> with `bar` set to 4, and Box<Bool> has no impl of `Foo`

@@ -417,7 +417,8 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         else if (call.Callee is HirField method)
         {
             var target = method.Target.Accept(this);
-            _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : Methods(method));
+            var symbol = _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : Methods(method));
+            _types.Arguments(method.Name, method.Arguments, symbol, _scope);
         }
         else
         {

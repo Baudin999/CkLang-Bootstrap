@@ -47,7 +47,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return Apply(call, callee, parameter, fn);
         }
 
-        var byType = traits.ByTypeParameters(call, type => Refuse.Usable(checker.Written.Resolve(type))) ?? traits.ByType(call);
+        var byType = traits.ByTypeParameters(call, type => Refuse.Usable(checker.Written.Resolve(type))) ?? traits.ByType(call, checker.Written);
         CkType? receives = null;
         if (call.Callee is HirField method)
         {
@@ -238,12 +238,13 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <summary>
     /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the signature of the
     /// trait's method, its arguments fitted as any generic call's are: the receiver pins the trait's type parameter, and
-    /// the other arguments pin the method's own. Each specialisation reaches its impl's method later.
+    /// the other arguments, and the types the call writes after its name, pin the method's own, which the deferred call
+    /// keeps. Each specialisation reaches its impl's method later, at them.
     /// </summary>
     private CkType Dispatched(HirCall call, ResolvedCall given)
     {
         var types = FitArguments(call, given);
-        state.Program.Calls.Defer(call, null, given, state.Scopes);
+        state.Program.Calls.Defer(call, null, given with { Types = types }, state.Scopes);
         return state.Typed(call, Result(call, given.Function, types));
     }
 
@@ -269,19 +270,14 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return traits.Resolve(method, receives!, arguments);
         }
 
-        if (path is not null && path.Segments.All(segment => segment.Arguments is null))
+        if (path is { Segments: [var only] })
+        {
+            return new ResolvedCall(Function(only.Symbol.Value, only.Name, only.Span), null, arguments, 0);
+        }
+
+        if (path is not null && path.Segments.SkipLast(1).All(segment => segment.Arguments is null))
         {
             return paths.Resolve(path, arguments);
-        }
-
-        if (path is { Segments: [{ Arguments: null }, { Arguments: { } written }] })
-        {
-            return Pinning(paths.Resolve(path, arguments), written, path);
-        }
-
-        if (path is { Segments: [{ Arguments: { } named } only] })
-        {
-            return Pinning(new ResolvedCall(Function(only.Symbol.Value, only.Name, only.Span), null, arguments, 0), named, path);
         }
 
         if (call.Callee is not HirName callee)
@@ -306,39 +302,54 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     }
 
     /// <summary>
-    /// <paramref name="resolved"/>, a function or an operation its name or its path names with the types
-    /// <paramref name="written"/> after it, as `make&lt;Int&gt;(42)` or `Supervisor::SendMessage&lt;Counter&gt;(tick)`:
-    /// they pin its first type parameters, in order, and its values pin the rest. A call that writes more types than its
-    /// function takes, or a size, is refused.
+    /// Pins each type parameter of its own that <paramref name="callee"/>'s function declares and <paramref name="call"/>
+    /// names after the function's name, as `make&lt;Int&gt;(42)`, `grid&lt;3, 4&gt;(cells)`, `xs.cut&lt;n: 2&gt;()` or
+    /// `Supervisor::SendMessage&lt;Counter&gt;(tick)`: by its position among them or by its name, as the declaration
+    /// that the call names declares them, the trait's for a method an impl answers, whose own type parameters the impl's
+    /// method declares in the same places. Its values pin the rest. A type is held to its parameter's guard.
     /// </summary>
-    private ResolvedCall Pinning(ResolvedCall resolved, IReadOnlyList<HirTypeArgument> written, HirPath path)
+    private void Name(HirCalling call, ResolvedCall callee, IReadOnlyList<TypeParameter> generics, CkType?[] pinned)
     {
-        var generics = state.Program.Read(resolved.Function.Generics) ?? throw new ReportedRefusal();
-        if (written.Count > generics.Count)
+        if (Written(call) is not { } written)
         {
-            throw Refuse.At(state.Sink, path, $"`{Spans.Text(path)}` writes {Plural.Of(written.Count, "type")}, but `{resolved.Function.Name.Text}` takes {generics.Count}",
-                "Write a type for each of its first type parameters, in order; its values pin the rest.", ErrorCodes.TypeArity);
+            return;
         }
 
-        var types = new List<CkType>();
-        foreach (var argument in written)
+        var function = callee.Function;
+        var declared = callee.Declared?.Method ?? function;
+        var first = TypeResolver.Taken(function).Count;
+        var own = declared.Signature.Generics?.Parameters ?? [];
+        foreach (var (place, (type, argument)) in checker.Written.Named(function.Name.Text, own, written, call.Span))
         {
-            if (argument is not HirType type)
-            {
-                throw Refuse.At(state.Sink, argument.Span, $"`{Spans.Text(argument.Span)}` is a size, where `{resolved.Function.Name.Text}` takes a type",
-                    "Write a type.", ErrorCodes.TypeArgumentKind);
-            }
-
-            var pinned = Refuse.Usable(checker.Written.Resolve(type));
-            if (TypeParameters.Refuses(generics[types.Count], type, pinned, state.Program.Roster, state.Given, state.Sink) is { } refusal)
+            var parameter = generics[first + place];
+            if (argument is HirType typed && TypeParameters.Refuses(parameter, typed, type, state.Program.Roster, state.Given, state.Sink) is { } refusal)
             {
                 throw refusal;
             }
 
-            types.Add(pinned);
+            pinned[first + place] = Substitution.Spelled(type);
+        }
+    }
+
+    /// <summary>
+    /// The type arguments <paramref name="call"/> writes after the name of the function it calls, as `cut&lt;3&gt;` of
+    /// `s.cut&lt;3&gt;()` or `make&lt;Int&gt;` of `make&lt;Int&gt;(42)`, or null when it writes none: an operator's
+    /// application and a call through a trait named by its types, `Double&lt;Int&gt;::twice(21)`, write them on no
+    /// function's name.
+    /// </summary>
+    private static IReadOnlyList<HirTypeArgument>? Written(HirCalling call)
+    {
+        if (call is HirCall { Callee: HirField method })
+        {
+            return method.Arguments;
         }
 
-        return resolved with { Types = types };
+        if (call is HirCall { Callee: HirPath path })
+        {
+            return path.Segments[^1].Arguments;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -362,16 +373,17 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
         IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Refuse.Usable(state.Program.Read(parameter.Stored)))];
         var generics = state.Program.Read(function.Generics) ?? throw new ReportedRefusal();
-        if (generics.Count == 0)
-        {
-            FitPlain(callee, declared);
-            return [];
-        }
-
         var pinned = new CkType?[generics.Count];
         for (var index = 0; index < callee.Types.Count; index++)
         {
             pinned[index] = callee.Types[index];
+        }
+
+        Name(call, callee, generics, pinned);
+        if (generics.Count == 0)
+        {
+            FitPlain(callee, declared);
+            return [];
         }
 
         Substitution.Pin([.. declared.Take(callee.Typed).Zip(callee.Arguments.Take(callee.Typed).Select(state.Program.TypeOf))], pinned);
@@ -523,10 +535,16 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return;
         }
 
+        throw Unpinned(call, function, loose);
+    }
+
+    /// <summary>The refusal of <paramref name="call"/>, which leaves the type parameter of <paramref name="function"/> at <paramref name="loose"/> unpinned.</summary>
+    private ReportedRefusal Unpinned(HirCalling call, HirFn function, int loose)
+    {
         var generics = state.Program.Read(function.Generics) ?? throw new ReportedRefusal();
         var name = generics[loose].Name;
-        throw Refuse.At(state.Sink, call, $"no value this call passes pins `{name}` of `{function.Name.Text}`, so the call writes it after the name",
-            $"Write the types up to `{name}` in order after the name, as in `{function.Name.Text}<Int>(…)`; a union's side and a function type pin none.",
+        return Refuse.At(state.Sink, call, $"no value this call passes pins `{name}` of `{function.Name.Text}`, so the call writes it after the name",
+            $"Name it after the function's name, as in `{function.Name.Text}<{name}: …>(…)`; a union's side, a function type and a product of sizes pin none.",
             ErrorCodes.CannotInfer);
     }
 
@@ -534,12 +552,19 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// The values of <paramref name="matching"/>, each passed to a type whose size expression pins a value parameter no
     /// other value pins, as `xs` to `List&lt;T, n + 3&gt;`: each typed by itself, then each size matched against the
     /// number at its place once the others are pinned, as `n + 3` against 8 pins n to 5, and each value is then exactly
-    /// the type its parameter is.
+    /// the type its parameter is. A size no match undoes, as `w * h` against 12, leaves its value parameters unpinned,
+    /// which the call names, and is refused.
     /// </summary>
     private void Match(HirCalling call, List<(HirExpression Argument, CkType Declared)> matching, HirFn function, CkType?[] pinned)
     {
         var typed = matching.Select(each => (each.Argument, each.Declared, Actual: Refuse.Usable(each.Argument.Accept(checker)))).ToList();
         Substitution.Pin([.. typed.Select(each => (each.Declared, each.Actual))], pinned);
+        var computed = typed.SelectMany(each => Substitution.Computed(each.Declared)).SelectMany(expression => expression.Parameters);
+        if (computed.FirstOrDefault(parameter => pinned[parameter.Index] is null) is { } loose)
+        {
+            throw Unpinned(call, function, loose.Index);
+        }
+
         foreach (var (argument, declared, actual) in typed)
         {
             checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, function, pinned)));

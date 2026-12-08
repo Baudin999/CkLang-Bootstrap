@@ -176,7 +176,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             Func<HirNamedType, HirTypeParameter, Symbol>? binds = null;
             if (written[index] is HirPart part)
             {
-                parameter = Part(name, part, owner, parameters, reads: bind is not null);
+                parameter = Part(name, part, owner, parameters);
                 if (parameter is null)
                 {
                     Refused(part, _state.Read(part.Symbol));
@@ -277,14 +277,25 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     /// <summary>
     /// The parameters <paramref name="owner"/> declares, which its arguments give: a record's, a data type's, an
-    /// alias's, a newtype's or a trait's, or a function's own, and those of the type a pattern's case may be, whose
-    /// subject settles it; null for any other symbol, which declares none.
+    /// alias's, a newtype's or a trait's, a function's own or a trait method's own, those of the first method a call on
+    /// a value may reach that declares any, whose impls declare theirs in the same places, and those of the type a
+    /// pattern's case may be, whose subject settles it; null for any other symbol, which declares none.
     /// </summary>
     private static IReadOnlyList<HirTypeParameter>? Parameters(Symbol owner)
     {
         if (owner is FunctionSymbol function)
         {
             return function.Function.Signature.Generics?.Parameters;
+        }
+
+        if (owner is TraitMethodSymbol method)
+        {
+            return method.Method.Signature.Generics?.Parameters;
+        }
+
+        if (owner is OpenMethodSymbol methods)
+        {
+            return methods.Candidates.Select(Parameters).FirstOrDefault(parameters => parameters is not null);
         }
 
         if (owner is OpenCaseSymbol open)
@@ -317,9 +328,9 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// The parameter <paramref name="part"/> names of <paramref name="owner"/>, written <paramref name="name"/>: one of
     /// <paramref name="parameters"/>, which it declares, when the part is written bare, since a type's own part keeps its
     /// bare name; else the field of a trait it has of that name, as <see cref="Field"/> finds it, which a parameter's
-    /// type reads, as <paramref name="reads"/> says, and no other type sets yet. Null, refused, when it is none of these.
+    /// type reads and any other type sets. Null, refused, when it is none of these.
     /// </summary>
-    private HirTypeParameter? Part(Token name, HirPart part, Symbol owner, IReadOnlyList<HirTypeParameter>? parameters, bool reads)
+    private HirTypeParameter? Part(Token name, HirPart part, Symbol owner, IReadOnlyList<HirTypeParameter>? parameters)
     {
         var named = parameters?.FirstOrDefault(parameter => parameter.Name.Text == part.Name.Text);
         if (named is not null && part.Trait is null)
@@ -336,14 +347,6 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
         if (Field(name, part, owner, parameters) is not { } field)
         {
-            return null;
-        }
-
-        if (!reads)
-        {
-            _state.Write(part.Symbol, _state.Refusals.Refuse(part.Span, part.Name,
-                $"`{part.Written}` is a field of `{field.Trait.Head.Name.Text}`, which each impl fixes, and a type that sets it is not delivered yet",
-                $"Read it where a parameter's type stands, as in `fn f(x: {name.Text}<{part.Written}: n>)`.", ErrorCodes.FieldSet));
             return null;
         }
 

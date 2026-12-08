@@ -733,6 +733,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
         public Int128 VisitSize(ComputedSize size) => value;
 
+        public Int128 VisitSet(FieldSetType set) => value;
+
         public Int128 VisitError(ErrorType error) => value;
     }
 }

@@ -8,15 +8,19 @@ const deps: List<String> = [];
 mod Main
 
 // `s.map(6)` is the method `Box` gives `S`: the receiver pins the trait's `T`,
-// and the argument pins `map`'s own `U`, so `6` is no mismatch with `U`. The
-// specialisation at Int reaches `Box<i64>::map`, which declares a type parameter of its own, and
-// no call pins that yet, so it is refused, once.
+// and the argument pins `map`'s own `U`, so `6` is no mismatch with `U`. Each
+// specialisation reaches the impl's `map`, whose own `U` the call's argument pins
+// there as it pinned the trait's.
 fn through<S>(s: S) where S is Box -> Int = s.map(6)
 
 fn main() -> Int {
    let x: Int = 5;
    let o: Option<Int> = Some(1);
    through(x) + through(o)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
 }
 
 # page: /stdlib/Types.ck
@@ -83,8 +87,7 @@ trait Error<E> { fn hint(e: E) -> String }
 data IntegerBound { | Overflow | ShiftPastWidth | DivideByZero }
 record CollectionFull { free: Int, needed: Int }
 
-# refusals
-error: 7, 45
-
 # expected:
-check `Box<i64>::map` declares type parameters of its own, which a call does not pin yet
+// Each call of through answers 6, the argument map hands back.
+check clean
+returns: 12

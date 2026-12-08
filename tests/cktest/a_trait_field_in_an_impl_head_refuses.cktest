@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_in_an_impl_head_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An impl's head is read before any impl answers its trait, so a type there that sets a field of a trait, which an
+// impl would answer, is not delivered yet. Elsewhere a type sets it.
+trait Foo<T> {
+   bar: Int
+}
+
+record Point { x: Int }
+
+impl Foo<Point> { bar: 3 }
+
+trait Bar<T> {
+   baz: Int
+}
+
+impl Bar<Point<bar: 3>> { baz: 1 }
+
+fn main() -> Int = 0
+
+# refusals
+E0878: 17, 16
+
+# expected:
+check `Bar<Point<bar: 3>>` sets `bar`, a field of a trait, in its head, which is read before any impl answers it: not delivered yet

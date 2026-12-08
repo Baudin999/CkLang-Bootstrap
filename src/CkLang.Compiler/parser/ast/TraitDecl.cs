@@ -4,8 +4,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `trait Add&lt;A, B, R&gt; { fn add(a: A, b: B) -> R }`: a trait, the traits it composes, and its members in the order
-/// written: its fields, as `bar: Int`, each a value parameter of every type that implements it, and its methods.
+/// `trait Add&lt;A, B, R&gt; { fn add(a: A, b: B) -> R }`: a trait, the traits it composes, a `where` clause that guards
+/// its type parameters when one is written, as `where C is Collection`, and its members in the order written: its
+/// fields, as `bar: Int`, each a value parameter of every type that implements it, and its methods.
 /// </summary>
 public sealed class TraitDecl(
     SourceText file,
@@ -13,6 +14,7 @@ public sealed class TraitDecl(
     Token name,
     ParameterList? generics,
     ComposesClause? composes,
+    WhereClause? where,
     Token open,
     IReadOnlyList<Node> members,
     Token close) : Item(file)
@@ -24,6 +26,8 @@ public sealed class TraitDecl(
     public ParameterList? Generics { get; } = generics;
 
     public ComposesClause? Composes { get; } = composes;
+
+    public WhereClause? Where { get; } = where;
 
     public Token Open { get; } = open;
 
@@ -39,5 +43,5 @@ public sealed class TraitDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitTrait(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Composes, Open, .. Members, Close];
+    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Composes, Where, Open, .. Members, Close];
 }

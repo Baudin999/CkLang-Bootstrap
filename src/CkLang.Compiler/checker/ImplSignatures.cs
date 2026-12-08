@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
@@ -17,11 +18,19 @@ public static class ImplSignatures
     /// <summary>
     /// Writes the type arguments <paramref name="impl"/> gives its trait, one per parameter of the trait and of its kind,
     /// a type for a type parameter and a size for a size, then the value it fixes for each field of its trait, each read
-    /// with the impl's type parameters.
+    /// with the impl's type parameters. A head is read before any impl is held, so a type in it that sets a field of a
+    /// trait, as `impl Bar&lt;Point&lt;bar: 3&gt;&gt;`, which an impl would answer, is refused: not delivered yet.
     /// </summary>
-    public static void Head(HirImpl impl, TypeResolver resolver, HirPhase phase)
+    public static void Head(HirImpl impl, TypeResolver resolver, HirPhase phase, ErrorSink sink)
     {
         var trait = TraitRoster.TraitOf(impl);
+        if (impl.Trait.Nodes.OfType<HirPart>().FirstOrDefault(part => part.Symbol.Value is TraitFieldSymbol) is { } set)
+        {
+            throw Refuse.At(sink, set.Span, set.Name,
+                $"`{impl.Written}` sets `{set.Written}`, a field of a trait, in its head, which is read before any impl answers it: not delivered yet",
+                "Write the type without the field in the head; the impl of its trait fixes the field.", ErrorCodes.FieldSet);
+        }
+
         var within = resolver.Within(impl);
         impl.Arguments.Write(phase, Key(trait, ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span, within));
         impl.Values.Write(phase, within.Fixed(impl, trait));

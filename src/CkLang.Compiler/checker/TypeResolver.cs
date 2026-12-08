@@ -34,6 +34,15 @@ public sealed class TypeResolver
     /// <summary>The module constants, which give the number of a size that names one.</summary>
     private readonly Constants _constants;
 
+    /// <summary>The impls of the stdlib and the program, through which a type sets a field of a trait.</summary>
+    private readonly TraitRoster _roster;
+
+    /// <summary>
+    /// Whether it reads where a parameter's type stands: a part that names a field of a trait is read there, as
+    /// <see cref="Reads"/> says, and set anywhere else.
+    /// </summary>
+    private readonly bool _reading;
+
     /// <summary>What each type parameter declaration in scope here names: a type parameter, or the type argument it takes.</summary>
     private readonly IReadOnlyDictionary<HirNode, CkType> _bound;
 
@@ -51,22 +60,24 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The resolver of the program's types against the stdlib's, which writes each function's type parameters with
-    /// <paramref name="phase"/>, reads the number of a size that names a constant from <paramref name="constants"/> and
-    /// reports each refusal into <paramref name="sink"/>.
+    /// <paramref name="phase"/>, reads the number of a size that names a constant from <paramref name="constants"/>, sets a field of a trait
+    /// through the impls of <paramref name="roster"/> and reports each refusal into <paramref name="sink"/>.
     /// </summary>
-    public TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, ErrorSink sink)
-        : this(stdlib, phase, constants, sink, new Dictionary<HirNode, CkType>(), new HashSet<HirItem>(ReferenceEqualityComparer.Instance),
-            [], [], new(StringComparer.Ordinal), null)
+    public TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, TraitRoster roster, ErrorSink sink)
+        : this(stdlib, phase, constants, roster, sink, new Dictionary<HirNode, CkType>(), new HashSet<HirItem>(ReferenceEqualityComparer.Instance),
+            [], [], new(StringComparer.Ordinal), null, reading: false)
     {
     }
 
-    private TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound,
+    private TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, TraitRoster roster, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound,
         HashSet<HirItem> expanding, List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making,
-        Instantiation? instantiation)
+        Instantiation? instantiation, bool reading)
     {
         _stdlib = stdlib;
         _phase = phase;
         _constants = constants;
+        _roster = roster;
+        _reading = reading;
         _sink = sink;
         _bound = bound;
         _expanding = expanding;
@@ -154,18 +165,53 @@ public sealed class TypeResolver
     /// makes again, at <paramref name="instance"/>, the types of one instance of it, which the program makes at
     /// <paramref name="at"/> and a refusal names <paramref name="name"/>: a union that names one type twice there, and a
     /// size whose subtraction falls below zero or whose number its type does not hold there, are refused at
-    /// <paramref name="at"/>.
+    /// <paramref name="at"/>. A parameter's type reads each field of a trait it names, as
+    /// <see cref="ResolveParameter"/> does, and any other type sets it.
     /// </summary>
     public void Instantiate(HirFn fn, Substitution instance, IEnumerable<HirNode> written, HirSpan at, string name)
     {
         var resolver = Binding(Within(fn).Narrowed(instance)._bound, new(at, name));
-        foreach (var type in written.SelectMany(node => node.Nodes).OfType<HirType>())
+        var reading = resolver.Reading();
+        var nodes = written.SelectMany(node => node.Nodes).ToList();
+        var read = new HashSet<HirNode>(ReferenceEqualityComparer.Instance);
+        foreach (var parameter in nodes.OfType<HirParameter>())
         {
-            if (MadeAgain(type))
+            if (parameter.Type is { } type)
+            {
+                read.UnionWith(Read(type));
+            }
+        }
+
+        foreach (var type in nodes.OfType<HirType>())
+        {
+            if (!MadeAgain(type))
+            {
+                continue;
+            }
+
+            if (read.Contains(type))
+            {
+                reading.Resolve(type);
+            }
+            else
             {
                 resolver.Resolve(type);
             }
         }
+    }
+
+    /// <summary>
+    /// The types a parameter's type <paramref name="written"/> reads: each of it, but the result of a function type, which
+    /// a call of it makes.
+    /// </summary>
+    private static IEnumerable<HirNode> Read(HirType written)
+    {
+        if (written is HirFnType function)
+        {
+            return function.Parameters.SelectMany(Read);
+        }
+
+        return written.Nodes;
     }
 
     /// <summary>
@@ -187,8 +233,9 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// Whether an instance makes <paramref name="written"/> again: a union, a type that computes a size, or an instance of
-    /// a generic record or data type, of an alias or of a newtype, each of which may hold either.
+    /// Whether an instance makes <paramref name="written"/> again: a union, a type that computes a size or sets a field
+    /// of a trait, or an instance of a generic record or data type, of an alias or of a newtype, each of which may hold
+    /// any of them.
     /// </summary>
     private static bool MadeAgain(HirType written)
     {
@@ -202,7 +249,7 @@ public sealed class TypeResolver
             return false;
         }
 
-        if (arguments.Any(argument => argument.Given is HirSizeOperation))
+        if (arguments.Any(argument => argument.Given is HirSizeOperation || Field(argument) is not null))
         {
             return true;
         }
@@ -214,7 +261,8 @@ public sealed class TypeResolver
     /// <summary>
     /// The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity: a parameter's type
     /// that names a trait is the type parameter it stands for. A part that names a field of a trait is no part of the
-    /// type: the type's impl fixes it, and a parameter's type reads it, as <see cref="Reads"/> says.
+    /// type's own: where a parameter's type stands, which this resolver reads, the type reads it, as
+    /// <see cref="Reads"/> says; anywhere else it sets it, as <see cref="Set"/> says.
     /// </summary>
     private CkType Named(HirNamedType named)
     {
@@ -224,39 +272,72 @@ public sealed class TypeResolver
                 $"compiler bug: the trait `{trait.Trait.Head.Name.Text}` stands where a type is resolved, which the resolver refuses but in a parameter's type");
         }
 
-        var type = Named(named.Symbol.Value, Own(named.Arguments), named.Span);
+        List<HirTypeArgument>? own = [.. (named.Arguments ?? []).Where(argument => Field(argument) is null)];
+        if (own.Count == 0)
+        {
+            own = null;
+        }
+
+        var type = Named(named.Symbol.Value, own, named.Span);
+        if (!_reading)
+        {
+            foreach (var part in (named.Arguments ?? []).OfType<HirPart>())
+            {
+                if (Field(part) is { } field)
+                {
+                    type = Set(type, named, part, field);
+                }
+            }
+        }
+
         return named.Module is { } module ? type with { Through = module.Text } : type;
     }
 
+    /// <summary>The field of a trait <paramref name="argument"/> names, a part, or null for any other argument.</summary>
+    private static TraitFieldSymbol? Field(HirTypeArgument argument) => argument is HirPart part ? Refuse.Resolved(part.Symbol.Value) as TraitFieldSymbol : null;
+
     /// <summary>
-    /// The arguments of <paramref name="arguments"/> its type takes: each but a part that names a field of a trait; null
-    /// when it writes none of them.
+    /// <paramref name="type"/> with <paramref name="field"/>, which <paramref name="part"/> names, set to the value the
+    /// part gives, as `C&lt;size: n&gt;` of a result: of a type parameter, which a trait of it declares the field of, the
+    /// type its instance makes, a <see cref="FieldSetType"/>; of any other type, the type the impl of the trait at it names
+    /// with the field at that value, as `List&lt;Int, 8&gt;` with `size` set to 2 is `List&lt;Int, 2&gt;`. A type with no
+    /// impl of the trait is refused, and so is one whose impl fixes the field at another value than a value parameter of
+    /// its own, at the instance that makes it, or where it is written.
     /// </summary>
-    private static IReadOnlyList<HirTypeArgument>? Own(IReadOnlyList<HirTypeArgument>? arguments)
+    private CkType Set(CkType type, HirNamedType named, HirPart part, TraitFieldSymbol field)
     {
-        if (arguments is null)
+        var trait = field.Trait;
+        var value = Given(trait.Head.Name.Text, field.Field, part.Value);
+        if (type is TypeParameter or ErrorType)
         {
-            return null;
+            return new FieldSetType(type, trait, field.Field, value, _roster).At(type, value);
         }
 
-        var own = arguments.Where(argument => !Reads(argument)).ToList();
-        if (own.Count == 0)
+        if (_roster.Set(trait, type, field.Field, value) is { } set)
         {
-            return null;
+            return set;
         }
 
-        return own;
+        var name = trait.Head.Name.Text;
+        var setting = $"{type} with `{part.Written}` set to {value}";
+        if (_roster.Field(trait, type, field.Field) is not { } held)
+        {
+            throw Refused(named, $"{setting}, and {type} has no impl of `{name}`",
+                $"Set the field of a type that implements `{name}`, or implement it for {type}.", ErrorCodes.FieldOfNoImpl);
+        }
+
+        throw Refused(named, $"{setting}, and the impl of `{name}` at {type} fixes it at {held}",
+            $"A field takes another value only where its impl fixes it at a value parameter of its own, as `size: n` of `impl<E, n: Size> Collection<List<E, n>>`.",
+            ErrorCodes.FieldFixed);
     }
 
-    /// <summary>Whether <paramref name="argument"/> is a part that names a field of a trait.</summary>
-    private static bool Reads(HirTypeArgument argument) => argument is HirPart part && Refuse.Resolved(part.Symbol.Value) is TraitFieldSymbol;
-
     /// <summary>
-    /// Each field of a trait that <paramref name="fn"/>, the function this resolver is within, reads: first the value
+    /// Each field of a trait that <paramref name="fn"/>, the function this resolver is within, reads, each once: the value
     /// parameter it holds for each field of a trait that guards one of its type parameters, then each part of its
-    /// parameters' types that names a field, as `bar: 3` of `Foo&lt;bar: 3&gt;`, which constrains, or binds a value
-    /// parameter of its own on a type that is no type parameter. A part that binds the value parameter a type parameter
-    /// holds reads what that one reads, once.
+    /// parameters' types that names a field and gives a value other than one of those, as `bar: 3` of
+    /// `Foo&lt;bar: 3&gt;`, which constrains, or `b` of `Box&lt;bar: b&gt;`, which binds a value parameter of its own on
+    /// a type that is no type parameter. A part that names the value parameter a type parameter holds, as `b` of
+    /// `C&lt;bar: b&gt;` where `C is Foo`, names that read.
     /// </summary>
     public IReadOnlyList<FieldRead> Reads(HirFn fn)
     {
@@ -272,26 +353,28 @@ public sealed class TypeResolver
             reads.Add(new FieldRead(_bound[guarded], field.Trait, field.Field, _bound[held], held.Span));
         }
 
+        var reading = Reading();
         var written = fn.Signature.Parameters.Parameters.SelectMany(parameter => parameter.Type.Nodes).OfType<HirNamedType>();
         foreach (var named in written)
         {
             foreach (var part in (named.Arguments ?? []).OfType<HirPart>())
             {
-                if (Refuse.Resolved(part.Symbol.Value) is not TraitFieldSymbol field)
+                if (Field(part) is not { } field || NamesHeld(part))
                 {
                     continue;
                 }
 
-                var read = new FieldRead(Resolve(named), field.Trait, field.Field, Given(field.Trait.Head.Name.Text, field.Field, part.Value), part.Span);
-                if (!reads.Any(read.Reads))
-                {
-                    reads.Add(read);
-                }
+                var value = Given(field.Trait.Head.Name.Text, field.Field, part.Value);
+                reads.Add(new FieldRead(reading.Resolve(named), field.Trait, field.Field, value, part.Span));
             }
         }
 
         return reads;
     }
+
+    /// <summary>Whether <paramref name="part"/> gives the value parameter a type parameter of its function holds for a field.</summary>
+    private static bool NamesHeld(HirPart part) =>
+        part.Value is HirNamedType { Symbol.Value: TypeParameterSymbol { Declaration: HirTypeParameter { FieldOf: not null } } };
 
     /// <summary>
     /// The value each field of <paramref name="trait"/> takes where <paramref name="impl"/> fixes it, in the order the
@@ -523,7 +606,7 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The type of a parameter, of a function or of a lambda: one a `let` may store, or `Fn(Int) -&gt; Bool`, whose
-    /// parameters are parameters in turn and whose result a `let` may store.
+    /// parameters are parameters in turn and whose result a `let` may store. It reads each field of a trait it names.
     /// </summary>
     public CkType ResolveParameter(HirType type)
     {
@@ -532,7 +615,7 @@ public sealed class TypeResolver
             return new FnType([.. function.Parameters.Select(ResolveParameter)], ResolveStored(function.Result));
         }
 
-        return ResolveStored(type);
+        return Reading().ResolveStored(type);
     }
 
     /// <summary>
@@ -751,7 +834,7 @@ public sealed class TypeResolver
     public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) => [.. Taken(fn), .. fn.Signature.Generics?.Parameters ?? [], .. fn.Bound.Value];
 
     /// <summary>The type parameters <paramref name="fn"/> takes from its impl or its trait.</summary>
-    private static IReadOnlyList<HirTypeParameter> Taken(HirFn fn)
+    public static IReadOnlyList<HirTypeParameter> Taken(HirFn fn)
     {
         if (fn.Declares.Value is ImplMethodSymbol { Impl.Generics.Parameters: var generics })
         {
@@ -785,8 +868,20 @@ public sealed class TypeResolver
             "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", ErrorCodes.UnknownType);
     }
 
-    /// <summary>What each guard of <paramref name="fn"/>'s `where` gives, by the type parameter it guards, which the resolver bound it to.</summary>
-    private Dictionary<HirTypeParameter, TypeGuard> Guards(HirFn fn) => Guards(fn.Signature.Where?.Guards ?? []);
+    /// <summary>
+    /// What each guard of <paramref name="fn"/>'s `where` gives, and of its trait's when it is a trait's method, by the
+    /// type parameter it guards, which the resolver bound it to.
+    /// </summary>
+    private Dictionary<HirTypeParameter, TypeGuard> Guards(HirFn fn)
+    {
+        IEnumerable<HirGuard> guards = fn.Signature.Where?.Guards ?? [];
+        if (fn.Declares.Value is TraitMethodSymbol { Trait.Where: { } where })
+        {
+            guards = guards.Concat(where.Guards);
+        }
+
+        return Guards(guards);
+    }
 
     /// <summary>What each of <paramref name="written"/> gives, by the type parameter it guards.</summary>
     private Dictionary<HirTypeParameter, TypeGuard> Guards(IEnumerable<HirGuard> written)
@@ -811,7 +906,7 @@ public sealed class TypeResolver
     /// `or`, one word throughout, each once. Its first entry decides floor types or traits, and a guard of both is a
     /// later slice. A guard never names a data type, a record, a newtype or a list.
     /// </summary>
-    private TypeGuard Gives(HirGuard guard)
+    public TypeGuard Gives(HirGuard guard)
     {
         List<(Token? Joiner, HirType Type)> types = [(null, guard.First), .. guard.Joined.Select(joined => ((Token?)joined.Joiner, joined.Type))];
         foreach (var (_, written) in types)
@@ -1070,7 +1165,11 @@ public sealed class TypeResolver
 
     /// <summary>This resolver with <paramref name="bound"/>, inside <paramref name="instantiation"/>, the instance that binds them.</summary>
     private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound, Instantiation? instantiation) =>
-        new(_stdlib, _phase, _constants, _sink, bound, _expanding, _instances, _instanced, _making, instantiation);
+        new(_stdlib, _phase, _constants, _roster, _sink, bound, _expanding, _instances, _instanced, _making, instantiation, _reading);
+
+    /// <summary>This resolver where a parameter's type stands, which reads each field of a trait it names.</summary>
+    private TypeResolver Reading() =>
+        new(_stdlib, _phase, _constants, _roster, _sink, _bound, _expanding, _instances, _instanced, _making, _instantiation, reading: true);
 
     /// <summary>An instance of a generic function or type, which the program makes at <paramref name="At"/> and a refusal names <paramref name="Name"/>.</summary>
     private sealed record Instantiation(HirSpan At, string Name);
@@ -1127,30 +1226,12 @@ public sealed class TypeResolver
 
     /// <summary>
     /// What each of <paramref name="written"/>, written for <paramref name="owner"/>, gives, in the place of the part it
-    /// gives among <paramref name="parameters"/>: one given by its position gives the part at it, and one named by its part
-    /// the part it names, so the two are one form from here on. A part given twice is refused, and so is a part left out
-    /// before one that is given; one left out after every given part leaves fewer arguments, which the arity refuses.
+    /// gives among <paramref name="parameters"/>, as <see cref="Places"/> puts it: a part left out before one that is
+    /// given is refused; one left out after every given part leaves fewer arguments, which the arity refuses.
     /// </summary>
     private List<HirTypeArgument> Placed(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written)
     {
-        var placed = new SortedDictionary<int, HirTypeArgument>();
-        for (var index = 0; index < written.Count; index++)
-        {
-            var argument = written[index];
-            var at = index;
-            if (argument is HirPart part)
-            {
-                at = Place(parameters, part);
-            }
-
-            if (!placed.TryAdd(at, argument.Given))
-            {
-                var name = parameters[at].Name.Text;
-                throw Refuse.At(_sink, argument.Span, $"`{owner}` is given its part `{name}` twice",
-                    $"Give each part once, by its position or by its name, `{name}: …`.", ErrorCodes.PartTwice);
-            }
-        }
-
+        var placed = Places(owner, parameters, written);
         var given = 0;
         foreach (var at in placed.Keys)
         {
@@ -1167,19 +1248,80 @@ public sealed class TypeResolver
         return [.. placed.Values];
     }
 
-    /// <summary>The place among <paramref name="parameters"/> of the one <paramref name="part"/> names, which the resolver settled.</summary>
-    private static int Place(IReadOnlyList<HirTypeParameter> parameters, HirPart part)
+    /// <summary>
+    /// What each of <paramref name="written"/>, written for <paramref name="owner"/>, gives, by the place of the part it
+    /// gives among <paramref name="parameters"/>: one given by its position gives the part at it, and one named by its
+    /// part the part of that name, so the two are one form from here on. A part given twice is refused.
+    /// </summary>
+    private SortedDictionary<int, HirTypeArgument> Places(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written)
     {
-        var named = ((TypeParameterSymbol)Refuse.Resolved(part.Symbol.Value)).Declaration;
+        var placed = new SortedDictionary<int, HirTypeArgument>();
+        for (var index = 0; index < written.Count; index++)
+        {
+            var argument = written[index];
+            var at = index;
+            if (argument is HirPart part)
+            {
+                at = Place(owner, parameters, part);
+            }
+
+            if (!placed.TryAdd(at, argument.Given))
+            {
+                var name = parameters[at].Name.Text;
+                throw Refuse.At(_sink, argument.Span, $"`{owner}` is given its part `{name}` twice",
+                    $"Give each part once, by its position or by its name, `{name}: …`.", ErrorCodes.PartTwice);
+            }
+        }
+
+        return placed;
+    }
+
+    /// <summary>
+    /// The place among <paramref name="parameters"/>, which <paramref name="owner"/> declares, of the one
+    /// <paramref name="part"/>, which the resolver settled, names: the one of its name. The method that answers a call on
+    /// a value settles which parameters its parts name, so a part it does not declare is refused here.
+    /// </summary>
+    private int Place(string owner, IReadOnlyList<HirTypeParameter> parameters, HirPart part)
+    {
+        Refuse.Resolved(part.Symbol.Value);
         for (var index = 0; index < parameters.Count; index++)
         {
-            if (parameters[index] == named)
+            if (parameters[index].Name.Text == part.Name.Text)
             {
                 return index;
             }
         }
 
-        throw new InvalidOperationException($"compiler bug: the part `{part.Name.Text}` names a parameter its type does not declare, which the resolver refuses");
+        var parts = string.Join(", ", parameters.Select(parameter => $"`{parameter.Name.Text}`"));
+        var help = parts.Length == 0 ? $"`{owner}` declares no part; write it without one." : $"Name one of the parts `{owner}` declares: {parts}.";
+        throw Refuse.At(_sink, part.Span, part.Name, $"`{owner}` declares no part `{part.Written}`", help, ErrorCodes.UnknownPart);
+    }
+
+    /// <summary>
+    /// What each of <paramref name="written"/>, the type arguments a call writes after the name of <paramref name="owner"/>
+    /// at <paramref name="at"/>, gives, by the place of the part it gives among <paramref name="parameters"/>, the
+    /// function's own type parameters, as <see cref="Places"/> puts it: a type for a type parameter, and for a value
+    /// parameter a number, a value parameter of the caller, a variant, or a size computed from those. A part the call
+    /// leaves out is the call's values' to pin.
+    /// </summary>
+    public IReadOnlyDictionary<int, (CkType Type, HirTypeArgument Written)> Named(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written, HirSpan at)
+    {
+        if (written.Count > parameters.Count)
+        {
+            throw Refuse.At(_sink, at,
+                $"`{owner}` takes {Plural.Of(parameters.Count, TypeArgumentWord)} after its name, found {written.Count}",
+                $"Write at most one type argument per type parameter `{owner}` declares, by its position or by its name; its values pin the rest.",
+                ErrorCodes.TypeArity);
+        }
+
+        var named = new Dictionary<int, (CkType Type, HirTypeArgument Written)>();
+        foreach (var (place, argument) in Places(owner, parameters, written))
+        {
+            var parameter = parameters[place];
+            named[place] = (Argument(owner, parameter, OfKind(owner, parameter, argument)), argument);
+        }
+
+        return named;
     }
 
     /// <summary>

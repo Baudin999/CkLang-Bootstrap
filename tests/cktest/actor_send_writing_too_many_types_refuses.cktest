@@ -38,4 +38,4 @@ E0708: 7, 5
 
 # expected:
 // SendMessage takes the actor and the message's type; the message pins the second, so a third has nothing to pin.
-check Counting.ck:7:5: error[E0708]: `Supervisor::SendMessage<Counter, Tick, Tick>` writes 3 types, but `SendMessage` takes 2
+check Counting.ck:7:5: error[E0708]: `SendMessage` takes 2 type arguments after its name, found 3

@@ -38,10 +38,11 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
 
     /// <summary>
     /// <paramref name="call"/> resolved before any of its arguments is read, when it is `Trait&lt;T&gt;::method(a)`: the
-    /// method of the impl its written types name, whose type parameters those types pin, so each argument is fitted at
-    /// them. Null for any other call, which its receiver resolves.
+    /// method of the impl its written types name, as <paramref name="resolver"/> reads them where the call is written,
+    /// whose type parameters those types pin, so each argument is fitted at them. Null for any other call, which its
+    /// receiver resolves.
     /// </summary>
-    public ResolvedCall? ByType(HirCall call)
+    public ResolvedCall? ByType(HirCall call, TypeResolver resolver)
     {
         if (call.Callee is not HirPath path || Reaches(path) is not { } trait)
         {
@@ -54,12 +55,12 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             return null;
         }
 
-        var impl = roster.Impl(trait, types, owner.Span) ?? throw Refuse.At(sink, owner.Span,
+        var key = ImplSignatures.Key(trait, types, owner.Span, resolver);
+        var impl = roster.Impl(trait, key) ?? throw Refuse.At(sink, owner.Span,
             $"`{HirPrinter.Written(owner)}` has no impl", "Call the trait at a type it is implemented for.", ErrorCodes.NoTraitImpl);
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
             ?? throw ArityOf(member, call.Arguments.Count);
-        var checkedMethod = Checked(impl, method, member.Span, member.Name);
-        return new ResolvedCall(checkedMethod, null, call.Arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
+        return Keyed(impl, method, call.Arguments, key);
     }
 
     /// <summary>
@@ -139,7 +140,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
 
     /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`, which the resolver checked.</summary>
     private static (HirPathSegment Owner, HirPathSegment Member) Method(HirPath path) =>
-        path.Segments is [var owner, { Arguments: null } member] ? (owner, member) : throw new ReportedRefusal();
+        path.Segments is [var owner, var member] ? (owner, member) : throw new ReportedRefusal();
 
     /// <summary>
     /// The specialisation of <paramref name="given"/>, a method a guard gave a type parameter, where the receiver is the
@@ -159,7 +160,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var (impl, method) = roster.Method(trait, given.Function.Name.Text, given.Arguments.Count, [receives], receiver.Span, given.Function.Name)
             ?? throw new InvalidOperationException(
                 $"`{trait.Head.Name.Text}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
-        return Answered(impl, method, Spans.Written(receiver), null, given.Arguments);
+        return Answered(impl, method, given.Arguments);
     }
 
     /// <summary>
@@ -174,7 +175,22 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var impl = roster.Impl(trait, key.Types) ?? throw Refuse.At(sink, given.At!, $"`{trait.Head.Name.Text}<{key}>` has no impl",
             "Call the trait at types it is implemented for.", ErrorCodes.NoTraitImpl);
         var method = impl.Methods.First(candidate => candidate.Name.Text == name && candidate.Signature.Parameters.Parameters.Count == given.Arguments.Count);
-        return new ResolvedCall(method, null, given.Arguments, 0) { Types = roster.Pinned(impl, method, key.Types) };
+        return Keyed(impl, method, given.Arguments, key.Types);
+    }
+
+    /// <summary>
+    /// The call of <paramref name="method"/> of <paramref name="impl"/>, which the types <paramref name="key"/> name,
+    /// with <paramref name="arguments"/>: the key pins the impl's type parameters, and the trait's declaration of the
+    /// method names its own.
+    /// </summary>
+    private ResolvedCall Keyed(HirImpl impl, HirFn method, IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> key)
+    {
+        var trait = TraitRoster.TraitOf(impl);
+        return new ResolvedCall(method, null, arguments, 0)
+        {
+            Types = roster.Pinned(impl, key),
+            Declared = (trait, ImplSignatures.Declared(trait, method)),
+        };
     }
 
     /// <summary>
@@ -227,7 +243,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var (impl, method) = roster.Method(trait, name.Text, arguments.Count, [receives], at, name)
             ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`", sink)
                 ?? NoMethod(at, name, receives, arguments.Count);
-        return Answered(impl, method, at, name, arguments);
+        return Answered(impl, method, arguments);
     }
 
     /// <summary>
@@ -235,18 +251,16 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// impl whose body is its own, with its <paramref name="operands"/> in order, every one typed to find the method.
     /// </summary>
     public ResolvedCall Operator(HirImpl impl, HirFn method, HirApply application, IReadOnlyList<HirExpression> operands) =>
-        Answered(impl, method, application.Span, application.Operator, operands) with { Typed = operands.Count };
+        Answered(impl, method, operands) with { Typed = operands.Count };
 
     /// <summary>
     /// The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first, and
-    /// the trait's declaration of the method; a stdlib impl's is refused at <paramref name="name"/>, or at
-    /// <paramref name="at"/> when it is null.
+    /// the trait's declaration of the method.
     /// </summary>
-    private ResolvedCall Answered(HirImpl impl, HirFn method, HirSpan at, Token? name, IReadOnlyList<HirExpression> arguments)
+    private ResolvedCall Answered(HirImpl impl, HirFn method, IReadOnlyList<HirExpression> arguments)
     {
-        var answer = Checked(impl, method, at, name);
         var trait = TraitRoster.TraitOf(impl);
-        return new(answer, new Provided(null, impl.Written), arguments, 1)
+        return new(method, new Provided(null, impl.Written), arguments, 1)
         {
             Declared = (trait, ImplSignatures.Declared(trait, method)),
         };
@@ -285,20 +299,4 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             $"Name the trait to choose, as in `{traits[0]}::{name.Text}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
-    /// <summary>
-    /// A call reaches any impl's method as a function, but one that declares type parameters of its own: no call pins
-    /// them yet, so it is refused at <paramref name="name"/>, or at <paramref name="at"/> when it is null.
-    /// </summary>
-    private HirFn Checked(HirImpl impl, HirFn method, HirSpan at, Token? name)
-    {
-        if (!roster.OwnsGenerics(method))
-        {
-            return method;
-        }
-
-        var message = $"`{impl.Written}::{method.Name.Text}` declares type parameters of its own, which a call does not pin yet";
-        throw name is null ? Refuse.At(sink, at, message, OwnGenericsHelp) : Refuse.At(sink, at, name, message, OwnGenericsHelp);
-    }
-
-    private const string OwnGenericsHelp = "Call a method that declares no type parameters of its own.";
 }
