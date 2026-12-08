@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_alias_shows_its_root_in_a_refusal_and_alone_in_a_help";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+type Span = Meters
+type Far = Span
+type Steps = Int
+type Flag = Bool
+
+fn walked(n: Steps) -> Steps = n + 1
+
+fn flagged() -> Flag = walked(2)
+
+fn dropped() -> Unit {
+   walked(4);
+}
+
+fn measured(far: Far) -> Steps = far
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 12, 24
+E0863: 15, 4
+E0702: 18, 34
+
+# expected:
+// A refusal shows a type written through an alias as the alias and the type its chain ends at: Steps ends at i64
+// through Int, Flag at the leaf Bool, and Far at the newtype Meters through Span. A help writes code, so it names the
+// alias alone, as the source would.
+check this is Steps as i64, but Flag as Bool is expected here
+check `walked(4);` answers Steps as i64, and a call stands as a statement only where it answers Unit
+check --verbose Bind the value with `let result: Steps = walked(4);`, or use it.
+check this is Far as Meters, but Steps as i64 is expected here
+check --verbose `Far as Meters` is a newtype over `Int as i64`, and converts into it alone, as in `far::<Int>`.

@@ -21,4 +21,4 @@ E0728: 5, 52
 // `+` takes two decimals of the same places and keeps them, so a Decimal<2> meets no Decimal<3>. A Decimal times an
 // Int is a Decimal, and the Prelude gives no impl with the Int first.
 check `+` goes through `Add`, and no impl of `Add` takes Decimal<2> and Decimal<3>
-check `*` goes through `Mul`, and no impl of `Mul` takes Int and Decimal<2>
+check `*` goes through `Mul`, and no impl of `Mul` takes Int as i64 and Decimal<2>

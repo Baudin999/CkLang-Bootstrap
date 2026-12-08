@@ -33,4 +33,4 @@ E0795: 15, 4
 // Slot 2 is the first empty one now: 2 * 100 + 26.
 check clean
 returns: 226
-frame fn main at return: xs List<Int, 5> @0 (48) = bits @0 11010, i64 @8 1, i64 @16 2, i64 @32 26
+frame fn main at return: xs List<Int as i64, 5> @0 (48) = bits @0 11010, i64 @8 1, i64 @16 2, i64 @32 26

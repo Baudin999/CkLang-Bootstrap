@@ -48,5 +48,5 @@ returns: 4042
 // The frames, read from the running binary. `dirty` fills its list with 99 at the stack `clean` takes after it; at
 // `clean`'s return its list holds slots 0 and 5 filled, 40 in slot 0, 2 in slot 5, and zero in every other slot, in
 // memory.
-frame fn dirty at return: xs List<Int, 8> @0 (72) = bits @0 11111111, i64 @8 99, i64 @16 99, i64 @24 99, i64 @32 99, i64 @40 99, i64 @48 99, i64 @56 99, i64 @64 99
-frame fn clean at return: ys List<Int, 8> @0 (72) = bits @0 10000100, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0, i64 @40 0, i64 @48 2, i64 @56 0, i64 @64 0
+frame fn dirty at return: xs List<Int as i64, 8> @0 (72) = bits @0 11111111, i64 @8 99, i64 @16 99, i64 @24 99, i64 @32 99, i64 @40 99, i64 @48 99, i64 @56 99, i64 @64 99
+frame fn clean at return: ys List<Int as i64, 8> @0 (72) = bits @0 10000100, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0, i64 @40 0, i64 @48 2, i64 @56 0, i64 @64 0

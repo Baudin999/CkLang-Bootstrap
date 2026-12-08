@@ -20,5 +20,5 @@ E0702: 5, 23
 # expected:
 // The checker goes on past a refusal: each function's body is checked, so
 // both refusals print, in source order.
-check Main.ck:3:21: error[E0702]: this is Bool, but Int is expected here
-check Main.ck:5:23: error[E0702]: this is Int, but Bool is expected here
+check Main.ck:3:21: error[E0702]: this is Bool, but Int as i64 is expected here
+check Main.ck:5:23: error[E0702]: this is Int as i64, but Bool is expected here

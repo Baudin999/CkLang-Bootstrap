@@ -63,5 +63,5 @@ public sealed record UnionType : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitUnion(this);
 
-    public override string ToString() => string.Join($" {Syntax.Or} ", Sides);
+    protected override string Spelled(Func<CkType, string> part) => string.Join($" {Syntax.Or} ", Sides.Select(part));
 }

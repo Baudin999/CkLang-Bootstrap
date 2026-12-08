@@ -37,8 +37,8 @@ test fn runs() -> Unit {
 // call passes the Walk its literal puts, 11 and 31, whose sum fits, so nothing warns.
 // 30 + 1 is 31, and 11 + 31 is 42.
 check clean
-// The compiler's account names each field by the type the source writes: the alias prints its own name, Age.
-memory Walk      size 16  align 8   who Age @0, far Meters @8
+// The compiler's account names each field by the type the source writes: the alias prints its own name and the leaf it ends at, Age as u8.
+memory Walk      size 16  align 8   who Age as u8 @0, far Meters @8
 returns: 42
 // The frame at main's return, read from the running binary. A Walk holds its Age, a u8, @0, and its Meters, an Int,
 // @8 at its alignment of 8: 16 bytes. The Age holds 31 and the Meters 11, each in its representation's format.

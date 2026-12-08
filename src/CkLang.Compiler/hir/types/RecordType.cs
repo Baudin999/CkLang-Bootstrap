@@ -23,7 +23,7 @@ public sealed record RecordType(string Declared, IReadOnlyList<CkType> Arguments
     public string? Variant { get; init; }
 
     /// <summary>The name as written: the declaration's, followed by the arguments of an instantiation, or a variant's path.</summary>
-    public string Name => Arguments.Count == 0 ? Declared : DataType.Applied(Declared, Arguments.Select(argument => argument.ToString()));
+    public string Name => Spelled(argument => argument.ToString());
 
     /// <summary>The variant named <paramref name="variant"/> of <paramref name="union"/>, printed by its path, as `Option&lt;Int&gt;::Some`.</summary>
     public static RecordType Of(DataType union, string variant) => new(Syntax.Path(union.Name, variant)) { Union = union, Variant = variant };
@@ -39,5 +39,5 @@ public sealed record RecordType(string Declared, IReadOnlyList<CkType> Arguments
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitRecord(this);
 
-    public override string ToString() => Written(Name);
+    protected override string Spelled(Func<CkType, string> part) => Arguments.Count == 0 ? Declared : DataType.Applied(Declared, Arguments.Select(part));
 }

@@ -760,7 +760,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             var text = Spans.Text(fraction.Span);
             throw Refuse.At(_sink, fraction.Span, $"`{text}` is a fractional literal, a {taken}, and {expected} is expected here",
-                $"Write it where a Decimal or a float type is expected, as in `let x: {taken} = {text}` or `let x: f64 = {text}`.", ErrorCodes.Mismatch);
+                $"Write it where a Decimal or a float type is expected, as in `let x: {taken.Source} = {text}` or `let x: f64 = {text}`.", ErrorCodes.Mismatch);
         }
 
         if (expression is HirInteger integer && _decimals.Places(expected) is { } places)
@@ -773,13 +773,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (!pins && actual is IntegerType && expected is IntegerType)
         {
             throw Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
-                $"Write `{Coercions.Converted(expression)}::<{expected}>`; the proofs must show it fits, as a test before it can.", ErrorCodes.Mismatch);
+                $"Write `{Coercions.Converted(expression)}::<{expected.Source}>`; the proofs must show it fits, as a test before it can.", ErrorCodes.Mismatch);
         }
 
         if (!pins && expected is FloatType number && number.HoldsAll(actual))
         {
             throw Refuse.At(_sink, expression, $"this is {actual}, which converts into {expected}, and a conversion is written",
-                $"Write `{Coercions.Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch);
+                $"Write `{Coercions.Converted(expression)}::<{expected.Source}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch);
         }
 
         if (expected is UnionType union)
@@ -796,7 +796,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (actual is CharType && expected is IntegerType)
         {
-            return $"A Char is no integer: write `::<{expected}>` after it to convert it.";
+            return $"A Char is no integer: write `::<{expected.Source}>` after it to convert it.";
         }
 
         if (expected is CharType && actual is IntegerType)
@@ -815,7 +815,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         var text = Spans.Text(literal.Span);
         return Refuse.At(_sink, literal.Span, $"`{text}` is an integer literal, an integer, and {expected} is expected here",
-            $"Write `{text}::<{expected}>` or `{text}.0`.", ErrorCodes.Mismatch);
+            $"Write `{text}::<{expected.Source}>` or `{text}.0`.", ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -828,7 +828,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (actual is UnionType smaller && union.Holds(smaller))
         {
             return Refuse.At(_sink, expression, $"this is `{smaller}`, whose every side `{union}` holds, and a union goes into a larger one only where a coercion is written",
-                $"Write `{Coercions.Converted(expression)}::<{union}>`, which loses nothing.", ErrorCodes.Mismatch);
+                $"Write `{Coercions.Converted(expression)}::<{union.Source}>`, which loses nothing.", ErrorCodes.Mismatch);
         }
 
         return Refuse.At(_sink, expression, $"this is {actual}, which is no side of `{union}`",

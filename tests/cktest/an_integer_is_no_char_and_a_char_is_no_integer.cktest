@@ -26,7 +26,7 @@ E0702: 9, 38
 E0702: 11, 42
 
 # expected:
-check this is Int, but Char is expected here
-check this is Char, but Int is expected here
+check this is Int as i64, but Char is expected here
+check this is Char, but Int as i64 is expected here
 check this is u32, but Char is expected here
 check this is Char, but u64 is expected here

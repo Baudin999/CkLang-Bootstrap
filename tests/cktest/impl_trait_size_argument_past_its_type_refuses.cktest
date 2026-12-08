@@ -25,4 +25,4 @@ fn main() -> Int = 0
 E0792: 11, 18
 
 # expected:
-check `Measured` takes a `Size` for `size`, and `65536` is no `Size`
+check `Measured` takes a `Size as u16` for `size`, and `65536` is no `Size as u16`

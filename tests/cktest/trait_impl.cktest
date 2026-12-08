@@ -25,5 +25,5 @@ test fn runs() -> Unit {
 // One impl syntax; there is no `impl ... for ...`. `Double<Int>::twice(21)` is a plain call into the impl's method,
 // which holds a in a word and `a * 2` in its one temporary. Both live in registers, so its frame takes no bytes.
 check clean
-memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int in register
+memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int as i64 in register
 returns: 42

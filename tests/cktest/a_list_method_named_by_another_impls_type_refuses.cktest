@@ -18,4 +18,4 @@ fn main() -> Int {
 E0702: 7, 37
 
 # expected:
-check this is List<Int, 4>, but List<i64, 6> is expected here
+check this is List<Int as i64, 4>, but List<i64, 6> is expected here

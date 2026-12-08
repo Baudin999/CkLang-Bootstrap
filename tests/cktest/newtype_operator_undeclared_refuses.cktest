@@ -21,4 +21,4 @@ E0728: 9, 7
 
 # expected:
 check `+` goes through `Add`, and no impl of `Add` takes Meters and Meters
-check --verbose `Meters` is a newtype, which has none of `Int`'s operators until it declares them: write the impl, as in `impl Add<Meters, Meters, Meters> { fn add(a: Meters, b: Meters) -> Meters = … }`.
+check --verbose `Meters` is a newtype, which has none of `Int as i64`'s operators until it declares them: write the impl, as in `impl Add<Meters, Meters, Meters> { fn add(a: Meters, b: Meters) -> Meters = … }`.

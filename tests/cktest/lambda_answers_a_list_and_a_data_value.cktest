@@ -37,8 +37,8 @@ E0795: 14, 38
 // bits in a byte, then its three Int slots from byte 8, 32 bytes; s from byte 32, its tag in a byte, Square the second
 // variant, 1, and its field from byte 8.
 check clean
-memory fn list<main.lambda1>  size 0  align 1   list<main.lambda1>_n Int in register
-memory fn shape<main.lambda2>  size 0  align 1   shape<main.lambda2>_n Int in register
-frame fn main at return: xs List<Int, 3> @0 (32) = bits @0 11, i64 @8 2, i64 @16 12
+memory fn list<main.lambda1>  size 0  align 1   list<main.lambda1>_n Int as i64 in register
+memory fn shape<main.lambda2>  size 0  align 1   shape<main.lambda2>_n Int as i64 in register
+frame fn main at return: xs List<Int as i64, 3> @0 (32) = bits @0 11, i64 @8 2, i64 @16 12
 frame fn main at return: s Shape @32 (16) = u8 @0 1, i64 @8 15
 returns: 43

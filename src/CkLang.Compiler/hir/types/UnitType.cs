@@ -15,5 +15,5 @@ public sealed record UnitType : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitUnit(this);
 
-    public override string ToString() => Written(LanguageNames.Unit);
+    protected override string Spelled(Func<CkType, string> part) => LanguageNames.Unit;
 }

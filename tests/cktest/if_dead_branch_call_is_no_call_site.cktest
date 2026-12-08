@@ -49,7 +49,7 @@ check clean
 // 8 + 16 + 16 + 24 + 23 is 87. The run takes that chain and raises nothing, and `bump`'s last saved register is the
 // lowest word it writes, so it touches the chain down to its last byte and none of the raise's: 87 - 23 is 64.
 memory fn main   size 0  align 1
-memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
+memory fn bump   size 0  align 1   bump_a Int as i64 in register, bump_b Int as i64 in register
 memory stack     87 B   entry 8, fn runs 16, fn main 16, fn bump 24, crt 23
 returns: 5
 touches: 64 B

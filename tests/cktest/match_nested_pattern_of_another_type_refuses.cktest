@@ -52,6 +52,6 @@ E0303: 33, 12
 
 # expected:
 check this pattern names `Extent`, but the value it matches is `Point`, a record
-check this binding is Int, but the value it binds is Shape
+check this binding is Int as i64, but the value it binds is Shape
 check a truth pattern matches a Bool, and the value it matches is i64
 check this pattern matches a value of i64, which is no data type, so it has no variant `Circle`

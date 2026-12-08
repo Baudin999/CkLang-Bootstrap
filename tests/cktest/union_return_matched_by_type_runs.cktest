@@ -49,5 +49,5 @@ returns: 3
 // tags by how each spells its identity, `NoPath` before `i64`, so NoPath is 0 and Int 1. The tag is a u8 @0, and the
 // payload lies @8, the widest side's alignment, 16 bytes for NoPath's two Ints: 24 bytes in all. The two unions lie
 // first in main's frame, each in source order.
-frame fn main at return: near Int or NoPath @0 (24) = u8 @0 1, i64 @8 4
-frame fn main at return: far Int or NoPath @24 (24) = u8 @0 0, i64 @8 1, i64 @16 6
+frame fn main at return: near Int as i64 or NoPath @0 (24) = u8 @0 1, i64 @8 4
+frame fn main at return: far Int as i64 or NoPath @24 (24) = u8 @0 0, i64 @8 1, i64 @16 6

@@ -15,5 +15,5 @@ public sealed record ErrorType : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitError(this);
 
-    public override string ToString() => "an unknown type";
+    protected override string Spelled(Func<CkType, string> part) => "an unknown type";
 }

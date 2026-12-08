@@ -37,8 +37,8 @@ E0795: 3, 97
 //
 // The run takes that chain and raises nothing: it touches 8 + 16 + 16 + 48 + 48 + 24, 160.
 check clean
-memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
-memory fn apply<apply.lambda1>#2  size 0  align 1   apply<apply.lambda1>_n#2 Int in register
+memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int as i64 in register
+memory fn apply<apply.lambda1>#2  size 0  align 1   apply<apply.lambda1>_n#2 Int as i64 in register
 memory stack     183 B   entry 8, fn runs 16, fn main 16, fn apply<main.lambda1> 48, fn apply<apply.lambda1>#2 48, fn apply.lambda1 24, crt 23
 returns: 1
 touches: 160 B

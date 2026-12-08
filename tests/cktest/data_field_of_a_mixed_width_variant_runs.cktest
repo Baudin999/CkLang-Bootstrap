@@ -29,7 +29,7 @@ E0795: 11, 4
 
 # expected:
 check clean
-memory Packet::Mixed  size 24  align 8   a u8 @0, b Int @8, c Int @16
+memory Packet::Mixed  size 24  align 8   a u8 @0, b Int as i64 @8, c Int as i64 @16
 returns: 45
 // The frame at main's return, read from the running binary: the tag u8 @0, Mixed 0, then Mixed from @8, its a u8 @8,
 // b @16 and c @24.

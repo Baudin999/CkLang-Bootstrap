@@ -14,4 +14,4 @@ fn main() -> Int = 0xFFFF_FFFF_FFFF_FFFF
 E0764: 4, 20
 
 # expected:
-check the value 18446744073709551615 does not fit `Int`
+check the value 18446744073709551615 does not fit `Int as i64`

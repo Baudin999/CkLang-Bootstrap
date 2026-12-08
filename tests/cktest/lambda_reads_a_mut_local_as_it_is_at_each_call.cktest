@@ -39,9 +39,9 @@ test fn runs() -> Unit {
 // 0 + 8 + 6 * 8, apply and the lambda 0 + 8 + 3 * 8. 8 + 16 + 56 + 32 + 32 + 23 is 167, with the entry's 8 and a
 // raise's 23. The run takes that chain and raises nothing: 167 - 23 is 144.
 check clean
-memory fn main   size 0  align 1   main_i Int in register, main_s Int in register
-memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
-memory fn apply<main.lambda2>  size 0  align 1   apply<main.lambda2>_n Int in register
+memory fn main   size 0  align 1   main_i Int as i64 in register, main_s Int as i64 in register
+memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int as i64 in register
+memory fn apply<main.lambda2>  size 0  align 1   apply<main.lambda2>_n Int as i64 in register
 memory stack     167 B   entry 8, fn runs 16, fn main 56, fn apply<main.lambda1> 32, fn main.lambda1 32, crt 23
 returns: 50
 touches: 144 B

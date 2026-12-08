@@ -37,6 +37,6 @@ returns: 42
 // The frame at main's return, read from the running binary. The list of two lists holds its occupancy bits in a byte
 // @0 and its slots from @8, 40 bytes apart. After the copy, slot 0 holds one filled slot, 40, and three empty zero
 // slots; slot 1 keeps its four 9s, every slot filled, and `ys` is slot 0 again.
-frame fn main at return: rows List<List<Int, 4>, 2> @0 (88) = bits @0 11, bits @8 1000, i64 @16 40, i64 @24 0, i64 @32 0, i64 @40 0, bits @48 1111, i64 @56 9, i64 @64 9, i64 @72 9, i64 @80 9
-frame fn main at return: xs List<Int, 4> @88 (40) = bits @0 1000, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0
-frame fn main at return: ys List<Int, 4> @128 (40) = bits @0 1000, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0
+frame fn main at return: rows List<List<Int as i64, 4>, 2> @0 (88) = bits @0 11, bits @8 1000, i64 @16 40, i64 @24 0, i64 @32 0, i64 @40 0, bits @48 1111, i64 @56 9, i64 @64 9, i64 @72 9, i64 @80 9
+frame fn main at return: xs List<Int as i64, 4> @88 (40) = bits @0 1000, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0
+frame fn main at return: ys List<Int as i64, 4> @128 (40) = bits @0 1000, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0

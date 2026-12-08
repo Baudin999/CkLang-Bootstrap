@@ -30,4 +30,4 @@ returns: 13
 // The frame at main's return, read from the running binary: the outer bits @0, slots 0 and 2 filled, then each inner
 // list from @8, 40 bytes apart: slot 0 holds 1, slot 1 is empty and zeroed, and slot 2 holds 7 in its slot 1, the one
 // it fills.
-frame fn main at return: rows List<List<Int, 4>, 4> @0 (168) = bits @0 1010, bits @8 1000, i64 @16 1, bits @48 0000, bits @88 0100, i64 @96 0, i64 @104 7
+frame fn main at return: rows List<List<Int as i64, 4>, 4> @0 (168) = bits @0 1010, bits @8 1000, i64 @16 1, bits @48 0000, bits @88 0100, i64 @96 0, i64 @104 7

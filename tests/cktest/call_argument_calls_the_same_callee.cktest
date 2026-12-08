@@ -37,7 +37,7 @@ E0795: 14, 4
 // so the inner `sub1` writes no `a` of the outer one; main holds the word each inner result passes in and the word of
 // `a + b`. Every word lives in a register, so no frame holds a byte.
 check clean
-memory fn main   size 0  align 1   main_a Int in register, main_b Int in register
-memory fn double  size 0  align 1   double_x Int in register
-memory fn sub1   size 0  align 1   sub1_a Int in register, sub1_b Int in register, sub1_n Int in register
+memory fn main   size 0  align 1   main_a Int as i64 in register, main_b Int as i64 in register
+memory fn double  size 0  align 1   double_x Int as i64 in register
+memory fn sub1   size 0  align 1   sub1_a Int as i64 in register, sub1_b Int as i64 in register, sub1_n Int as i64 in register
 returns: 43

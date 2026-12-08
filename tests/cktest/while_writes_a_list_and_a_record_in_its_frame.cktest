@@ -56,5 +56,5 @@ check clean
 returns: 16052
 // The frame at collatz's return, read from the running binary: every slot filled, each append writing the first empty
 // one, every value the loop appended, in order, and the record the loop wrote field by field.
-frame fn collatz at return: path List<Int, 16> @8 (136) = bits @0 1111111111111111, i64 @8 7, i64 @16 22, i64 @24 11, i64 @32 34, i64 @40 17, i64 @48 52, i64 @56 26, i64 @64 13, i64 @72 40, i64 @80 20, i64 @88 10, i64 @96 5, i64 @104 16, i64 @112 8, i64 @120 4, i64 @128 2
+frame fn collatz at return: path List<Int as i64, 16> @8 (136) = bits @0 1111111111111111, i64 @8 7, i64 @16 22, i64 @24 11, i64 @32 34, i64 @40 17, i64 @48 52, i64 @56 26, i64 @64 13, i64 @72 40, i64 @80 20, i64 @88 10, i64 @96 5, i64 @104 16, i64 @112 8, i64 @120 4, i64 @128 2
 frame fn collatz at return: trail Trail @144 (16) = u8 @0 16, i64 @8 52

@@ -30,4 +30,4 @@ E0795: 12, 4
 // rows has no empty slot left, its first empty slot its capacity 2, and slot 1's list holds 5: 2 * 10 + 5.
 check clean
 returns: 25
-frame fn main at return: rows List<List<Int, 2>, 2> @0 (56) = bits @0 11, bits @8 11, i64 @16 1, i64 @24 2, bits @32 10, i64 @40 5
+frame fn main at return: rows List<List<Int as i64, 2>, 2> @0 (56) = bits @0 11, bits @8 11, i64 @16 1, i64 @24 2, bits @32 10, i64 @40 5

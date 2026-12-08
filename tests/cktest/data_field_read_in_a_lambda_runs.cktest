@@ -53,9 +53,9 @@ E0795: 16, 20
 // raise's: 375 - 23 is 352.
 check clean
 memory fn grow   size 40  align 8   grow_s address in register, temporaries @0 (40)
-memory fn total<main.lambda1>  size 0  align 1   total<main.lambda1>_xs address in register, total<main.lambda1>_n Int in register, total<main.lambda1>_x Int in register
-memory fn total<grow.lambda1>  size 8  align 8   total<grow.lambda1>_xs address in register, total<grow.lambda1>_n Int in register, total<grow.lambda1>_x Int in register, temporaries @0 (8)
-memory fn grow.lambda1  size 0  align 1   grow.lambda1_n Int in register
+memory fn total<main.lambda1>  size 0  align 1   total<main.lambda1>_xs address in register, total<main.lambda1>_n Int as i64 in register, total<main.lambda1>_x Int as i64 in register
+memory fn total<grow.lambda1>  size 8  align 8   total<grow.lambda1>_xs address in register, total<grow.lambda1>_n Int as i64 in register, total<grow.lambda1>_x Int as i64 in register, temporaries @0 (8)
+memory fn grow.lambda1  size 0  align 1   grow.lambda1_n Int as i64 in register
 memory stack     375 B   entry 8, fn runs 16, fn main 144, fn grow 88, fn total<grow.lambda1> 64, fn grow.lambda1 32, crt 23
 returns: 19
 touches: 352 B

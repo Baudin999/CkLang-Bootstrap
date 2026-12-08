@@ -27,7 +27,7 @@ fn main() -> Int {
 # expected:
 // A function passed as `Fn(Int) -> Bool` is exactly `(Int) -> Bool`: a size
 // is part of a type, so nothing converts.
-check `isSmall` is `Fn(i8) -> Bool`, but it is passed as `Fn(Int) -> Bool`
+check `isSmall` is `Fn(i8) -> Bool`, but it is passed as `Fn(Int as i64) -> Bool`
 
 # refusals
 E0702: 17, 10

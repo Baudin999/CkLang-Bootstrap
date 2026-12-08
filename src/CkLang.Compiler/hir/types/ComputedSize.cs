@@ -82,5 +82,5 @@ public sealed record ComputedSize : CkType
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitSize(this);
 
-    public override string ToString() => Value.ToString();
+    protected override string Spelled(Func<CkType, string> part) => Value.ToString();
 }

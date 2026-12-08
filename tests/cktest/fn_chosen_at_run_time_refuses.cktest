@@ -33,4 +33,4 @@ E0791: 20, 10
 # expected:
 // What a parameter of type `Fn` takes is fixed where it is written; nothing
 // chooses it at run time, so no pointer to a function ever exists.
-check Main.ck:20:10: error[E0791]: a parameter of type `Fn(Int) -> Bool` takes one lambda or one function, chosen where it is written, and this chooses at run time
+check Main.ck:20:10: error[E0791]: a parameter of type `Fn(Int as i64) -> Bool` takes one lambda or one function, chosen where it is written, and this chooses at run time

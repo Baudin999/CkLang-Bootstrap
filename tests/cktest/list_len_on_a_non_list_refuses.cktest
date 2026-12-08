@@ -17,4 +17,4 @@ fn main() -> Int {
 E0846: 6, 5
 
 # expected:
-check Main.ck:6:5: error[E0846]: Int has no method `len`
+check Main.ck:6:5: error[E0846]: Int as i64 has no method `len`

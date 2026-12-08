@@ -18,4 +18,4 @@ fn main() -> Int {
 E0728: 7, 9
 
 # expected:
-check no impl of `Equals` takes List<Int, 3> and List<Int, 4>
+check no impl of `Equals` takes List<Int as i64, 3> and List<Int as i64, 4>

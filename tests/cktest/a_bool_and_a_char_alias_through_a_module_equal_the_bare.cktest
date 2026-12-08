@@ -34,14 +34,14 @@ test fn runs() -> Unit {
 
 # expected:
 // A type written through its module is the same type as written bare: `Box::Flag` is a Bool and takes a Bool and
-// gives one, and `Box::Letter` is a Char the same way. A written alias keeps its name, on a Bool and a Char as on an
-// Int: through the module it prints `Box::Flag`, bare `Flag`. A Bool is 1 byte and a Char 4 bytes, aligned
+// gives one, and `Box::Letter` is a Char the same way. A written alias prints its name and the leaf it ends at, on a
+// Bool and a Char as on an Int: through the module it prints `Box::Flag as Bool`, bare `Flag as Bool`. A Bool is 1 byte and a Char 4 bytes, aligned
 // to their size.
 check clean
 returns: 1
-memory main.flag: Box::Flag  size 1  align 1
-memory main.own: Flag      size 1  align 1
+memory main.flag: Box::Flag as Bool  size 1  align 1
+memory main.own: Flag as Bool  size 1  align 1
 memory main.bare: Bool      size 1  align 1
-memory main.letter: Box::Letter  size 4  align 4
-memory main.mine: Letter    size 4  align 4
+memory main.letter: Box::Letter as Char  size 4  align 4
+memory main.mine: Letter as Char  size 4  align 4
 memory main.plain: Char      size 4  align 4

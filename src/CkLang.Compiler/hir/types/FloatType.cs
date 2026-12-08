@@ -5,13 +5,11 @@ namespace CkLang.Compiler.Hir.Types;
 /// <summary>
 /// An IEEE 754 binary float type, built from a Floor leaf that declares `float: true` and its `size` in bits, which
 /// names its <see cref="Format"/>: f32 is binary32 and f64 binary64. Rounding on every operation, NaN and the
-/// infinities are what the type means. An alias is the same type under another name: two float types are equal when
-/// their leaf is, and each prints the name it was written as. Its width in memory is the layout layer's answer.
+/// infinities are what the type means. Two float types are equal when their leaf is. Its width in memory is the layout
+/// layer's answer.
 /// </summary>
-public sealed record FloatType(string Name, string Leaf, FloatFormat Format) : CkType
+public sealed record FloatType(string Leaf, FloatFormat Format) : CkType
 {
-    public static FloatType Of(string leaf, FloatFormat format) => new(leaf, leaf, format);
-
     /// <summary>
     /// Whether every value of <paramref name="source"/> is a value of this type exactly, so a coercion of it loses
     /// nothing: an integer type all of whose values lie within the integers the format holds, as every i16 is an f32,
@@ -30,5 +28,5 @@ public sealed record FloatType(string Name, string Leaf, FloatFormat Format) : C
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitFloat(this);
 
-    public override string ToString() => Written(Name);
+    protected override string Spelled(Func<CkType, string> part) => Leaf;
 }

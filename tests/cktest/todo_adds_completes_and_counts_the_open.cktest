@@ -121,7 +121,7 @@ test fn runs() -> Unit {
 // padding. A List<Task, 8> holds its 8 occupancy bits in 1 byte, then eight slots of stride 32 from @8: 8 + 8 * 32 = 264.
 check clean
 returns: 2
-memory Task      size 32  align 8   id Int @0, title.bits @8 (2), title.bytes @10 (16), done Bool @26, 5 B tail padding
+memory Task      size 32  align 8   id Int as i64 @0, title.bits @8 (2), title.bytes @10 (16), done Bool @26, 5 B tail padding
 memory main.tasks: Todo::Tasks  size 264  align 8   bits @0 (1), items @8, stride 32
 // The frame at main's return: slots 0 to 3 are filled, so the occupancy bits read 11110000. Slot k starts at @8 + 32 * k,
 // and a title of n characters fills the first n of its 16 bits and bytes.

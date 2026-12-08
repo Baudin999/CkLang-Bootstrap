@@ -16,4 +16,4 @@ fn main() -> Int = kind(4)
 E0702: 6, 25
 
 # expected:
-check Main.ck:6:25: error[E0702]: this is Int, but Option<U> is expected here
+check Main.ck:6:25: error[E0702]: this is Int as i64, but Option<U> is expected here

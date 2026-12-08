@@ -58,11 +58,11 @@ fn count(keep: Fn(Int) -> Bool, n: Int) -> Int = if keep(n) { 1 } else { 0 }
 // `Tally::count` that Util passes its own `odd` to, `Tally::count<Util::odd>`, apart from `Tally::count<odd>`, the one
 // Main passes its `odd` to. (2 + 4) * 10 + (1 + 1) is 62.
 check clean
-memory double.d: Int       size 8  align 8
-memory Util::double.d: Int       size 8  align 8
-memory fn double  size 0  align 1   double_x Int in register, double_d Int in register
-memory fn Util::double  size 0  align 1   Util::double_x Int in register, Util::double_d Int in register
-memory fn Tally::count<odd>  size 0  align 1   Tally::count<odd>_n Int in register
-memory fn Tally::count<Util::odd>  size 0  align 1   Tally::count<Util::odd>_n Int in register
-memory fn Util::odd  size 0  align 1   Util::odd_n Int in register
+memory double.d: Int as i64  size 8  align 8
+memory Util::double.d: Int as i64  size 8  align 8
+memory fn double  size 0  align 1   double_x Int as i64 in register, double_d Int as i64 in register
+memory fn Util::double  size 0  align 1   Util::double_x Int as i64 in register, Util::double_d Int as i64 in register
+memory fn Tally::count<odd>  size 0  align 1   Tally::count<odd>_n Int as i64 in register
+memory fn Tally::count<Util::odd>  size 0  align 1   Tally::count<Util::odd>_n Int as i64 in register
+memory fn Util::odd  size 0  align 1   Util::odd_n Int as i64 in register
 returns: 62

@@ -27,5 +27,5 @@ returns: 101
 // List<String<8>, 3> holds its 3 bits in a byte @0 and its slots from @1, 9 bytes apart: 28 bytes. The widened list
 // fills slots 0 and 1, each the widened string, its own bits kept, its bytes kept and its bytes past them 0, and slot
 // 2 is empty and every byte of it 0.
-frame fn main at return: names List<String<3>, 2> @0 (9) = bits @0 11, bits @1 11, bytes @2 "ab", bits @5 111, bytes @6 "cde"
-frame fn main at return: wide List<String<8>, 3> @9 (28) = bits @0 110, bits @1 11000000, bytes @2 "ab", u16 @4 0, u32 @6 0, bits @10 11100000, bytes @11 "cde", u8 @14 0, u32 @15 0, u8 @19 0, u64 @20 0
+frame fn main at return: names List<String<3> as List<byte, 3>, 2> @0 (9) = bits @0 11, bits @1 11, bytes @2 "ab", bits @5 111, bytes @6 "cde"
+frame fn main at return: wide List<String<8> as List<byte, 8>, 3> @9 (28) = bits @0 110, bits @1 11000000, bytes @2 "ab", u16 @4 0, u32 @6 0, bits @10 11100000, bytes @11 "cde", u8 @14 0, u32 @15 0, u8 @19 0, u64 @20 0

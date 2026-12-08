@@ -23,4 +23,4 @@ fn main() -> Int = 0
 E0702: 9, 14
 
 # expected:
-check this arm answers Int, but the first arm answers T
+check this arm answers Int as i64, but the first arm answers T

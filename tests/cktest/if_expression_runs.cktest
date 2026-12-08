@@ -27,5 +27,5 @@ test fn runs() -> Unit {
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
 // several: pick answers 40 or 2, so hit + miss lies from 4 to 80, so it fits and nothing warns.
 check clean
-memory fn pick   size 0  align 1   pick_a Int in register
+memory fn pick   size 0  align 1   pick_a Int as i64 in register
 returns: 42

@@ -40,12 +40,12 @@ returns: 123
 // c @56 (48), p @104 (24), q @128 (40), r @168 (56). A string is its bits and then its bytes, aligned to 1: s @224 (3),
 // t @227 (4), u @231 (6). Each operand keeps its slots: a its empty slot 1, which its literal zeroed, b its hole at slot
 // 1, whose bytes the clear kept. A result's empty slots are zero, since the concatenation writes only the filled ones.
-frame fn main at return: a List<Int, 2> @0 (24) = bits @0 10, i64 @8 7, i64 @16 0
-frame fn main at return: b List<Int, 3> @24 (32) = bits @0 101, i64 @8 8, i64 @16 9, i64 @24 10
-frame fn main at return: c List<Int, 5> @56 (48) = bits @0 10101, i64 @8 7, i64 @16 0, i64 @24 8, i64 @32 0, i64 @40 10
+frame fn main at return: a List<Int as i64, 2> @0 (24) = bits @0 10, i64 @8 7, i64 @16 0
+frame fn main at return: b List<Int as i64, 3> @24 (32) = bits @0 101, i64 @8 8, i64 @16 9, i64 @24 10
+frame fn main at return: c List<Int as i64, 5> @56 (48) = bits @0 10101, i64 @8 7, i64 @16 0, i64 @24 8, i64 @32 0, i64 @40 10
 frame fn main at return: p List<Pair, 1> @104 (24) = bits @0 1, i64 @8 1, i64 @16 2
 frame fn main at return: q List<Pair, 2> @128 (40) = bits @0 10, i64 @8 3, i64 @16 4, i64 @24 0, i64 @32 0
 frame fn main at return: r List<Pair, 3> @168 (56) = bits @0 110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 4, i64 @40 0, i64 @48 0
-frame fn main at return: s String<2> @224 (3) = bits @0 11, bytes @1 "ab"
-frame fn main at return: t String<3> @227 (4) = bits @0 100, bytes @1 "c", u8 @2 0, u8 @3 0
-frame fn main at return: u String<5> @231 (6) = bits @0 11100, bytes @1 "abc", u8 @4 0, u8 @5 0
+frame fn main at return: s String<2> as List<byte, 2> @224 (3) = bits @0 11, bytes @1 "ab"
+frame fn main at return: t String<3> as List<byte, 3> @227 (4) = bits @0 100, bytes @1 "c", u8 @2 0, u8 @3 0
+frame fn main at return: u String<5> as List<byte, 5> @231 (6) = bits @0 11100, bytes @1 "abc", u8 @4 0, u8 @5 0

@@ -35,4 +35,4 @@ E0511: 6, 6
 
 # expected:
 // A test's run calls the mock's `note` wherever it calls the operation, so it takes and answers exactly its types.
-check Book.ck:6:6: error[E0511]: the mock's `note` of `Book` is `(i8) -> Int`, but the operation `Ledger::note` is `(Int) -> Int`
+check Book.ck:6:6: error[E0511]: the mock's `note` of `Book` is `(i8) -> Int as i64`, but the operation `Ledger::note` is `(Int as i64) -> Int as i64`

@@ -23,11 +23,11 @@ test fn runs() -> Unit {
 # expected:
 // A String is a List<byte, N>: one layout, one index path, two display names.
 check clean
-memory main.s: String<8>  size 9  align 1   bits @0 (1), bytes @1 (8)
+memory main.s: String<8> as List<byte, 8>  size 9  align 1   bits @0 (1), bytes @1 (8)
 memory main.bytes: List<byte, 8>  size 9  align 1   bits @0 (1), bytes @1 (8)
 // "hi"[0] is 104 and its copy's [1] is 105.
 returns: 209
 // The frame at main's return, read from the running binary: the string and its copy as a list of byte, each its
 // occupancy bits @0, the first two slots filled, and its bytes from @1.
-frame fn main at return: s String<8> @0 (9) = bits @0 11000000, bytes @1 "hi"
+frame fn main at return: s String<8> as List<byte, 8> @0 (9) = bits @0 11000000, bytes @1 "hi"
 frame fn main at return: bytes List<byte, 8> @9 (9) = bits @0 11000000, bytes @1 "hi"

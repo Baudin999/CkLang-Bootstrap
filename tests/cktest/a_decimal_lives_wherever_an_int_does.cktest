@@ -36,7 +36,7 @@ test fn runs() -> Unit {
 // of a generic function takes it as its type: pick answers 0.5 of its two Decimal<1>, and main answers 1.
 check clean
 returns: 1
-memory Line      size 16  align 8   price Decimal<2> @0, count Int @8
+memory Line      size 16  align 8   price Decimal<2> @0, count Int as i64 @8
 memory fn pick<Decimal<1>>
 // The frame at main's return, read from the running binary. A Line holds its price, 19.99 as 1999 units, @0 and its
 // count @8. The list holds its occupancy bits, all three set, in a byte @0 and its slots after it: 0.5 pads to 50

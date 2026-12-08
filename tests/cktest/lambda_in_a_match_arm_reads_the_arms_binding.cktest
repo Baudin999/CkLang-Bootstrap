@@ -35,10 +35,10 @@ E0795: 10, 4
 // main's first lambda names its parameter n and its binding v, which its inner lambda captures. o, an Option<Int>,
 // lies at the base of main's frame: its tag in a byte, Some the first variant, 0, and its Int from byte 8.
 check clean
-memory fn apply<pick.lambda1>  size 0  align 1   apply<pick.lambda1>_n Int in register
-memory fn apply<pick.lambda2>  size 0  align 1   apply<pick.lambda2>_n Int in register
-memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in register, main.lambda1_v i64 in register
-memory fn apply<main.lambda2>  size 0  align 1   apply<main.lambda2>_n Int in register
-memory fn main.lambda2  size 0  align 1   main.lambda2_m Int in register
-frame fn main at return: o Option<Int> @0 (16) = u8 @0 0, i64 @8 3
+memory fn apply<pick.lambda1>  size 0  align 1   apply<pick.lambda1>_n Int as i64 in register
+memory fn apply<pick.lambda2>  size 0  align 1   apply<pick.lambda2>_n Int as i64 in register
+memory fn main.lambda1  size 0  align 1   main.lambda1_n Int as i64 in register, main.lambda1_v i64 in register
+memory fn apply<main.lambda2>  size 0  align 1   apply<main.lambda2>_n Int as i64 in register
+memory fn main.lambda2  size 0  align 1   main.lambda2_m Int as i64 in register
+frame fn main at return: o Option<Int as i64> @0 (16) = u8 @0 0, i64 @8 3
 returns: 13

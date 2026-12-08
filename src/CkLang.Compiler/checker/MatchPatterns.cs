@@ -264,7 +264,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             message = $"this binding is {resolved}, but the match is on {type}";
         }
 
-        var help = $"Bind the whole value as `{type}`.";
+        var help = $"Bind the whole value as `{type.Source}`.";
         if (data is not null)
         {
             help = $"Bind one variant by its name, as in `| {data.Variants[0].Name.ToLowerInvariant()}: {data.Variants[0].Name} =>`.";
@@ -388,7 +388,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         }
 
         var record = state.Program.Records.RecordOf(side) ?? throw Refuse.At(state.Sink, pattern.Span,
-            $"`{side}` is no record, so this pattern binds no fields of it", $"Bind the side whole, as in `| n: {side} =>`.", ErrorCodes.Mismatch);
+            $"`{side}` is no record, so this pattern binds no fields of it", $"Bind the side whole, as in `| n: {side.Source} =>`.", ErrorCodes.Mismatch);
         var (part, binds) = Values(fields, record, side, top: false);
         return (new Space(side, [part]), binds);
     }
@@ -422,7 +422,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         if (!union.Sides.Contains(written))
         {
             throw Refuse.At(state.Sink, at, $"`{written}` is no side of `{union}`, so {Never}",
-                $"Name a side of the union, as in `| {union.Sides[0]} =>`.", ErrorCodes.NoSide);
+                $"Name a side of the union, as in `| {union.Sides[0].Source} =>`.", ErrorCodes.NoSide);
         }
 
         return state.Write(pattern.Side, written)!;
@@ -453,7 +453,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         }
 
         throw Refuse.At(state.Sink, pattern.Span, $"this pattern is on `{union}`, a union, and names a side by its type",
-            $"Name one side, as in `| {union.Sides[0]} =>`.", ErrorCodes.Mismatch);
+            $"Name one side, as in `| {union.Sides[0].Source} =>`.", ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -472,7 +472,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         var union = (UnionGuard)guard.Guard;
         var bare = pattern as HirCasePattern ?? throw Refuse.At(state.Sink, pattern.Span,
             $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one member of {union.Written}",
-            $"Name a member, as in `| {union.Members[0]} =>`, or end with `| _ =>`; a type match has no value arms.", ErrorCodes.Mismatch);
+            $"Name a member, as in `| {union.Members[0].Source} =>`, or end with `| _ =>`; a type match has no value arms.", ErrorCodes.Mismatch);
         var written = resolver.Case(bare.Symbol.Value, null, bare.Span, stored: false);
         var member = union.Members.FirstOrDefault(candidate => candidate == written) ?? throw Refuse.At(state.Sink, pattern.Span,
             $"{Never}: `{subject}` is {union.Written}, never {written}", NeverHelp, ErrorCodes.UnreachableArm);
@@ -641,12 +641,12 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             if (top)
             {
                 what = "this match is on";
-                help = $"Match a data type's variants, or bind the whole value with its type, as in `| n: {type} =>`.";
+                help = $"Match a data type's variants, or bind the whole value with its type, as in `| n: {type.Source} =>`.";
             }
             else
             {
                 what = "this pattern matches a value of";
-                help = $"Match a data type's variants, or bind the whole value, as in `n: {type}`.";
+                help = $"Match a data type's variants, or bind the whole value, as in `n: {type.Source}`.";
             }
 
             throw Refuse.At(state.Sink, pattern.Span, name, $"{what} {type}, which is no data type, so it has no variant `{name.Text}`", help, ErrorCodes.NotData);
@@ -738,10 +738,10 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
                 TruthHelp, ErrorCodes.ClosedTypeCatchAll);
         }
 
-        var help = $"Match each side by its type, as in `n: {union.Sides[0]}`.";
+        var help = $"Match each side by its type, as in `n: {union.Sides[0].Source}`.";
         if (top)
         {
-            help = $"Match each side by its type, as in `| n: {union.Sides[0]} => …`.";
+            help = $"Match each side by its type, as in `| n: {union.Sides[0].Source} => …`.";
         }
 
         return Refuse.At(state.Sink, pattern.Span,
@@ -761,7 +761,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             var shown = Shown(first, data.Type, top: false);
             return Refuse.At(state.Sink, pattern.Span,
                 $"this `_` stands for a value of `{type}`, which is closed: a pattern names its variants at every depth",
-                $"Write a pattern for each variant, as in `{shown}`, or bind it, as in `{data.Variants[0].Name.ToLowerInvariant()}: {type}`.",
+                $"Write a pattern for each variant, as in `{shown}`, or bind it, as in `{data.Variants[0].Name.ToLowerInvariant()}: {type.Source}`.",
                 ErrorCodes.ClosedDataCatchAll);
         }
 
@@ -861,7 +861,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         {
             throw Refuse.At(state.Sink, word,
                 $"this match on {subject} covers every value only when its last arm binds the whole value",
-                $"End it with `| _ =>`, or with a binding such as `| n: {subject} =>`.{WhereNote}", ErrorCodes.NotExhaustive);
+                $"End it with `| _ =>`, or with a binding such as `| n: {subject.Source} =>`.{WhereNote}", ErrorCodes.NotExhaustive);
         }
 
         if (missing.Count > 0)

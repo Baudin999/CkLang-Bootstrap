@@ -202,9 +202,9 @@ E0795: 99, 27
 // 216.
 check clean
 returns: 23
-memory Order     size 24  align 8   id Int @0, price Int @8, qty Int @16
-memory Book      size 408  align 8   bids.bits @0 (1), bids.items @8 (8 x 24), asks.bits @200 (1), asks.items @208 (8 x 24), filled Int @400
-memory Fill      size 216  align 8   resting.bits @0 (1), resting.items @8 (8 x 24), left Int @200, volume Int @208
+memory Order     size 24  align 8   id Int as i64 @0, price Int as i64 @8, qty Int as i64 @16
+memory Book      size 408  align 8   bids.bits @0 (1), bids.items @8 (8 x 24), asks.bits @200 (1), asks.items @208 (8 x 24), filled Int as i64 @400
+memory Fill      size 216  align 8   resting.bits @0 (1), resting.items @8 (8 x 24), left Int as i64 @200, volume Int as i64 @208
 // The frame at main's return: the bids hold only slot 0, the order 7 at 103 for 7. The asks hold no order, and slots
 // 0, 1 and 2 keep the last order each held, which a clear leaves in place: 6 at 98 for 6, 2 at 101 for 2 and 3 at 102
 // for 5. filled is 23.

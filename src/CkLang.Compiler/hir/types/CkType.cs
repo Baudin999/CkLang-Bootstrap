@@ -11,15 +11,46 @@ public abstract record CkType
 {
     public abstract T Accept<T>(ICkTypeVisitor<T> visitor);
 
+    private const string As = " as ";
+
     /// <summary>
     /// The module the source names the type through, `Box` of `Box::Cells`; null for a type written bare. It is no part
-    /// of what a type is, the way an alias's name is none: the equality of a type is its kind's, and every kind's
-    /// builds on this one, which leaves it out. <see cref="TypeIdentity"/> drops it.
+    /// of what a type is: the equality of a type is its kind's, and every kind's builds on this one, which leaves it out.
+    /// <see cref="TypeIdentity"/> drops it.
     /// </summary>
     public string? Through { get; init; }
 
-    /// <summary><paramref name="spelled"/>, the type's own spelling, behind the module it was written through.</summary>
-    protected string Written(string spelled) => Through is null ? spelled : Syntax.Path(Through, spelled);
+    /// <summary>
+    /// The alias the source names the type by, `Span` of `type Span = Meters`, and of `type Far = Span` the last one,
+    /// `Far`; null for a type written by what it is. It is no part of what a type is, as <see cref="Through"/> is none:
+    /// equality, layout, matching and widening never see it, and <see cref="TypeIdentity"/> drops it.
+    /// </summary>
+    public string? Alias { get; init; }
+
+    /// <summary>
+    /// The type as the source wrote it, for code a help shows: the alias alone when it has one, as `Steps`, else its own
+    /// spelling with each part so, behind the module it was written through.
+    /// </summary>
+    public string Source => Alias is null ? Written(Spelled(part => part.Source)) : Written(Alias);
+
+    /// <summary>The type's own spelling, by what it is, each part as <paramref name="part"/> spells it.</summary>
+    protected abstract string Spelled(Func<CkType, string> part);
+
+    /// <summary>
+    /// The type as a message shows it, behind the module it was written through: its own spelling, or an alias and the
+    /// type its chain ends at, every alias inside that dropped, as `Far as Meters` or `Steps as i64`.
+    /// </summary>
+    public sealed override string ToString()
+    {
+        if (Alias is null)
+        {
+            return Written(Spelled(part => part.ToString()));
+        }
+
+        return Written(Alias) + As + TypeIdentity.Of(this);
+    }
+
+    private string Written(string spelled) => Through is null ? spelled : Syntax.Path(Through, spelled);
 
     /// <summary>
     /// Whether <paramref name="other"/> is a type of this kind; each kind adds what else makes two of its types one.

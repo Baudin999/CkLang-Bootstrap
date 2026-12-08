@@ -18,9 +18,9 @@ fn shrink(r: Int or NoPath or Bool) -> Int or NoPath = r::<Int or NoPath>
 fn main() -> Int = 0
 
 # expected:
-check this is `Int or NoPath`, whose every side `Int or NoPath or Bool` holds, and a union goes into a larger one only where a coercion is written
+check this is `Int as i64 or NoPath`, whose every side `Int as i64 or NoPath or Bool` holds, and a union goes into a larger one only where a coercion is written
 check --verbose Write `r::<Int or NoPath or Bool>`, which loses nothing.
-check this is `Int or NoPath or Bool`, and `Int or NoPath` has no side Bool, which `::<T>` would lose
+check this is `Int as i64 or NoPath or Bool`, and `Int as i64 or NoPath` has no side Bool, which `::<T>` would lose
 
 # refusals
 E0702: 6, 54

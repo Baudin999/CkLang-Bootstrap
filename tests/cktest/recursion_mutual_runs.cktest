@@ -39,8 +39,8 @@ E0795: 5, 66
 // The run stacks nine frames below main, five of even and four of odd, and raises nothing: it touches
 // 8 + 16 + 24 + 9 * 56, 552.
 check clean
-memory fn even   size 0  align 1   even_n Int in register
-memory fn odd    size 0  align 1   odd_n Int in register
+memory fn even   size 0  align 1   even_n Int as i64 in register
+memory fn odd    size 0  align 1   odd_n Int as i64 in register
 memory stack     1191 B   entry 8, fn runs 16, fn main 24, fn even 56 x 10, fn odd 56 x 10, crt 23
 binary stack     1191 B   ck_stack_bytes, absolute
 returns: 42

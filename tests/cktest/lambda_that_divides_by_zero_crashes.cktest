@@ -27,5 +27,5 @@ E0796: 8, 4
 // not know; it is 0, so the division raises inside the lambda, called from apply, and the program never returns from
 // main.
 check clean
-memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
+memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int as i64 in register
 crashes: 101

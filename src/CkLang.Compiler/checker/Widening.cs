@@ -204,7 +204,7 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
                 $"{into} holds {narrow.Min} to {narrow.Max}, and {from} holds {wide.Min} to {wide.Max}",
             _ => "an integer holds no fraction, no NaN and no infinity",
         };
-        return new Refusal($"{Named(field)} {from}, which `::<{into}>` does not convert: {lost}", LossyHelp, ErrorCodes.LossyCoercion);
+        return new Refusal($"{Named(field)} {from}, which `::<{into.Source}>` does not convert: {lost}", LossyHelp, ErrorCodes.LossyCoercion);
     }
 
     /// <summary>

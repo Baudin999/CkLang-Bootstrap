@@ -40,8 +40,8 @@ test fn runs() -> Unit {
 // 199, with the entry's 8 and a raise's 23. The run takes that deepest chain and raises nothing, so it touches it down
 // to its last byte and none of the raise's: 199 - 23 is 176.
 check clean
-memory fn twice<main.lambda2>.lambda1  size 0  align 1   twice<main.lambda2>.lambda1_m Int in register
-memory fn twice<main.lambda3>.lambda1  size 0  align 1   twice<main.lambda3>.lambda1_m Int in register
+memory fn twice<main.lambda2>.lambda1  size 0  align 1   twice<main.lambda2>.lambda1_m Int as i64 in register
+memory fn twice<main.lambda3>.lambda1  size 0  align 1   twice<main.lambda3>.lambda1_m Int as i64 in register
 memory stack     199 B   entry 8, fn runs 16, fn main 48, fn twice<main.lambda2> 24, fn apply<twice<main.lambda2>.lambda1> 24, fn twice<main.lambda2>.lambda1 32, fn main.lambda2 24, crt 23
 returns: 66
 touches: 176 B

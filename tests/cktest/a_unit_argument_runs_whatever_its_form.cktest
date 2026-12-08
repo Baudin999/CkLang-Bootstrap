@@ -35,6 +35,6 @@ E0802: 12, 59
 check clean
 returns: 27
 // Both effects ran: x is 7, then 27. pick takes only its Int, in a register, and main holds no memory.
-memory fn main   size 0  align 1   main_x Int in register, main_first Int in register, main_second Int in register
-memory fn pick   size 0  align 1   pick_a Int in register
+memory fn main   size 0  align 1   main_x Int as i64 in register, main_first Int as i64 in register, main_second Int as i64 in register
+memory fn pick   size 0  align 1   pick_a Int as i64 in register
 memory fn zero   size 0  align 1

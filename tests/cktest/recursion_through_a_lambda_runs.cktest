@@ -40,9 +40,9 @@ E0795: 5, 78
 // The run stacks the test, main, four frames of outer and three of apply and of the lambda, and raises nothing:
 // 8 + 16 + 16 + 4 * 48 + 3 * (32 + 40) is 448.
 check clean
-memory fn outer  size 0  align 1   outer_n Int in register
-memory fn apply<outer.lambda1>  size 0  align 1   apply<outer.lambda1>_n Int in register
-memory fn outer.lambda1  size 0  align 1   outer.lambda1_m Int in register
+memory fn outer  size 0  align 1   outer_n Int as i64 in register
+memory fn apply<outer.lambda1>  size 0  align 1   apply<outer.lambda1>_n Int as i64 in register
+memory fn outer.lambda1  size 0  align 1   outer.lambda1_m Int as i64 in register
 memory stack     543 B   entry 8, fn runs 16, fn main 16, fn outer 48 x 4, fn apply<outer.lambda1> 32 x 4, fn outer.lambda1 40 x 4, crt 23
 returns: 6
 touches: 448 B

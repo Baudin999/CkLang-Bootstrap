@@ -20,5 +20,5 @@ E0754: 8, 7
 
 # expected:
 // A condition is a Bool, and `bytes` is a list: the `if` is refused at its condition, line 8, column 7, which it names
-// by the alias the source wrote.
-check this condition is Bytes, but a condition is a Bool
+// by the alias the source wrote and the list it ends at.
+check this condition is Bytes as List<byte, 8>, but a condition is a Bool

@@ -23,5 +23,5 @@ test fn runs() -> Unit {
 // no temporary, and 7 + 6000000000 - 5999999965 is 42 only when no bit of either constant is lost. Both locals live
 // in registers, so the frame holds no byte.
 check clean
-memory fn main   size 0  align 1   main_n Int in register, main_small Int in register
+memory fn main   size 0  align 1   main_n Int as i64 in register, main_small Int as i64 in register
 returns: 42

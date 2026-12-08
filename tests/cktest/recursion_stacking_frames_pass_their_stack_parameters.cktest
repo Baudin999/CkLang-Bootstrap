@@ -49,7 +49,7 @@ check clean
 returns: 3456714
 // The first entry is main's call: f and g are main's 6 and 7. The first return is the innermost level's, n 0, which
 // reads the words the level at n 1 wrote: its g and its a, 1 and 2.
-frame fn spread at entry: f Int incoming @0 (8) = i64 @0 6
-frame fn spread at entry: g Int incoming @8 (8) = i64 @0 7
-frame fn spread at return: f Int incoming @0 (8) = i64 @0 1
-frame fn spread at return: g Int incoming @8 (8) = i64 @0 2
+frame fn spread at entry: f Int as i64 incoming @0 (8) = i64 @0 6
+frame fn spread at entry: g Int as i64 incoming @8 (8) = i64 @0 7
+frame fn spread at return: f Int as i64 incoming @0 (8) = i64 @0 1
+frame fn spread at return: g Int as i64 incoming @8 (8) = i64 @0 2

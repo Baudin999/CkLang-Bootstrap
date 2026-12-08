@@ -14,4 +14,4 @@ fn main() -> Int = 1_000_000_000_000_000_000_000_000_000_000_000_000_000
 E0764: 4, 20
 
 # expected:
-check does not fit `Int`
+check does not fit `Int as i64`

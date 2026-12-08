@@ -43,5 +43,5 @@ check clean
 returns: 123
 // The frame at main's return, read from the running binary. xs lies @0, its bits and then its four Int slots, as its
 // literal left it: slots 0 to 2 filled with 1, 2 and 3, and slot 3 empty and zeroed. ys lies after it @40.
-frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 0
-frame fn main at return: ys List<Int, 2> @40 (24) = bits @0 11, i64 @8 7, i64 @16 8
+frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 0
+frame fn main at return: ys List<Int as i64, 2> @40 (24) = bits @0 11, i64 @8 7, i64 @16 8

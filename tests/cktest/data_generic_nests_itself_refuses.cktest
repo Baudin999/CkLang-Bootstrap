@@ -24,4 +24,4 @@ E0798: 5, 22
 // Each `Nest<X>` would hold a `Nest<Option<X>>`, a new instance every time, so
 // making the instances never ends. The checker refuses the field that names the
 // data type again at other type arguments.
-check Main.ck:5:22: error[E0798]: `Nest<Option<T>>` names `Nest` inside `Nest<Int>` at other type arguments, so each instance holds a new one and they never end
+check Main.ck:5:22: error[E0798]: `Nest<Option<T>>` names `Nest` inside `Nest<Int as i64>` at other type arguments, so each instance holds a new one and they never end

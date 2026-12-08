@@ -30,7 +30,7 @@ test fn runs() -> Unit {
 // its representation's parts, as it does a plain list or record.
 check clean
 memory main.row: Row       size 24  align 8   bits @0 (1), items @8, stride 8
-memory main.home: Place     size 16  align 8   x Int @0, y Int @8
+memory main.home: Place     size 16  align 8   x Int as i64 @0, y Int as i64 @8
 returns: 0
 frame fn main at return: row Row @0 (24) = bits @0 11, i64 @8 4, i64 @16 5
 frame fn main at return: home Place @24 (16) = i64 @0 1, i64 @8 2

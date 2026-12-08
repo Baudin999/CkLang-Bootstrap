@@ -24,4 +24,4 @@ test fn runs() -> Unit {
 check clean
 returns: 1
 // The frame at main's return: xs as its literal wrote it, both slots filled, 1 and 2, and no 3 anywhere.
-frame fn main at return: xs List<Int, 2> @0 (24) = bits @0 11, i64 @8 1, i64 @16 2
+frame fn main at return: xs List<Int as i64, 2> @0 (24) = bits @0 11, i64 @8 1, i64 @16 2

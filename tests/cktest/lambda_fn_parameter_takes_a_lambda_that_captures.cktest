@@ -38,6 +38,6 @@ E0795: 5, 11
 // with the entry's 8 and a raise's 23. The run takes that chain and raises nothing: 239 - 23 is 216.
 check clean
 memory stack     239 B   entry 8, fn runs 16, fn main 16, fn use<main.lambda1> 56, fn main.lambda1<use.lambda1> 40, fn use.lambda1 80, crt 23
-frame fn use<main.lambda1> at return: ys List<Int, 2> @0 (24) = bits @0 11, i64 @8 7, i64 @16 9
+frame fn use<main.lambda1> at return: ys List<Int as i64, 2> @0 (24) = bits @0 11, i64 @8 7, i64 @16 9
 returns: 49
 touches: 216 B

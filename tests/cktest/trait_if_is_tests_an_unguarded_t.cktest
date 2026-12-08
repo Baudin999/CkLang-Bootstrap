@@ -64,10 +64,10 @@ E0795: 27, 3
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 295 - 23 is 272.
 check clean
-memory fn sum<Rect>  size 0  align 1   sum<Rect>_o address in register, sum<Rect>_zero Int in register
-memory fn sum<i64>  size 0  align 1   sum<i64>_o address in register, sum<i64>_zero Int in register, sum<i64>_t i64 in register
-memory fn area_or_one<Rect>  size 0  align 1   area_or_one<Rect>_t address in register, area_or_one<Rect>_one Int in register
-memory fn area_or_one<i64>  size 0  align 1   area_or_one<i64>_t i64 in register, area_or_one<i64>_one Int in register
+memory fn sum<Rect>  size 0  align 1   sum<Rect>_o address in register, sum<Rect>_zero Int as i64 in register
+memory fn sum<i64>  size 0  align 1   sum<i64>_o address in register, sum<i64>_zero Int as i64 in register, sum<i64>_t i64 in register
+memory fn area_or_one<Rect>  size 0  align 1   area_or_one<Rect>_t address in register, area_or_one<Rect>_one Int as i64 in register
+memory fn area_or_one<i64>  size 0  align 1   area_or_one<i64>_t i64 in register, area_or_one<i64>_one Int as i64 in register
 memory stack     295 B   entry 8, fn runs 16, fn main 168, fn sum<Rect> 56, fn Area<Rect>::area 24, crt 23
 returns: 123
 touches: 272 B

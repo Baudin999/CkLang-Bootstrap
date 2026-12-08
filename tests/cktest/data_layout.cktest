@@ -28,7 +28,7 @@ fn main() -> Int = 0
 // Each variant is a record, named by its data type's name and its own.
 check clean
 memory Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)
-memory Shape::Circle  size 8  align 8   r Int @0
+memory Shape::Circle  size 8  align 8   r Int as i64 @0
 memory Color     size 1  align 1   tag u8 @0, Color::Red @1 (0), Color::Green @1 (0), Color::Blue @1 (0)
 memory Color::Red  size 0  align 1
 memory Sprite    size 32  align 8   color Color @0 (1), shape Shape @8 (16), z i8 @24, 7 B tail padding

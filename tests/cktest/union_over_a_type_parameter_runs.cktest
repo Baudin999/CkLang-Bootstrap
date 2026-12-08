@@ -110,14 +110,14 @@ returns: 7
 // and i64 1, 16 bytes; `Int or Gone or NoPath` tags Gone 0, NoPath 1 and i64 2, 24 bytes. `Slot<Int>` holds its field
 // `Int or NoPath`, 24 bytes. `Int or Bool` tags Bool 0 and i64 1, 16 bytes. kept holds flat's Gone retagged into
 // `Int or Gone`. `NoPath or Bool or Late or Int or Gone` tags Bool 0, Gone 1, Late 2, NoPath 3 and i64 4, 24 bytes.
-frame fn main at return: near Int or NoPath @0 (24) = u8 @0 1, i64 @8 5
+frame fn main at return: near Int as i64 or NoPath @0 (24) = u8 @0 1, i64 @8 5
 frame fn main at return: far Bool or NoPath @24 (24) = u8 @0 1, i64 @8 0, i64 @16 9
-frame fn main at return: gone Int or Gone @48 (16) = u8 @0 0, i64 @8 4
-frame fn main at return: flat Int or Gone or NoPath @64 (24) = u8 @0 0, i64 @8 4
-frame fn main at return: slot Slot<Int> @88 (24) = u8 @0 1, i64 @8 6
-frame fn main at return: pair Int or Bool @112 (16) = u8 @0 1, i64 @8 7
-frame fn main at return: other Int or Gone @144 (16) = u8 @0 1, i64 @8 3
-frame fn main at return: kept Int or Gone @160 (16) = u8 @0 0, i64 @8 4
-frame fn main at return: many NoPath or Bool or Late or Int or Gone @184 (24) = u8 @0 4, i64 @8 3
-frame fn main at return: tight Int or Gone @224 (16) = u8 @0 0, i64 @8 4
-frame fn main at return: loose Int or Gone @240 (16) = u8 @0 0, i64 @8 4
+frame fn main at return: gone Int as i64 or Gone @48 (16) = u8 @0 0, i64 @8 4
+frame fn main at return: flat Int as i64 or Gone or NoPath @64 (24) = u8 @0 0, i64 @8 4
+frame fn main at return: slot Slot<Int as i64> @88 (24) = u8 @0 1, i64 @8 6
+frame fn main at return: pair Int as i64 or Bool @112 (16) = u8 @0 1, i64 @8 7
+frame fn main at return: other Int as i64 or Gone @144 (16) = u8 @0 1, i64 @8 3
+frame fn main at return: kept Int as i64 or Gone @160 (16) = u8 @0 0, i64 @8 4
+frame fn main at return: many NoPath or Bool or Late or Int as i64 or Gone @184 (24) = u8 @0 4, i64 @8 3
+frame fn main at return: tight Int as i64 or Gone @224 (16) = u8 @0 0, i64 @8 4
+frame fn main at return: loose Int as i64 or Gone @240 (16) = u8 @0 0, i64 @8 4

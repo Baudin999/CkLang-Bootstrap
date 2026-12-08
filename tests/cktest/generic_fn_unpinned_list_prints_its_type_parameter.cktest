@@ -17,4 +17,4 @@ E0702: 5, 25
 # expected:
 // A number passed where a list of T is taken pins nothing, so the refusal
 // names the type the parameter declares, with its T unpinned.
-check Main.ck:5:25: error[E0702]: this is Int, but List<T, 3> is expected here
+check Main.ck:5:25: error[E0702]: this is Int as i64, but List<T, 3> is expected here

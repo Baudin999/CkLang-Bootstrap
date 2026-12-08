@@ -38,9 +38,9 @@ E0702: 20, 40
 // A record, a data type and a newtype convert by the list rule part by part, so an instance whose list takes a smaller
 // bound does not convert, and the refusal names the field that would drop slots: `body` of the record, `body` of the
 // variant Full, and the newtype's own string.
-check the part `body`, a List<Int, 4>, has 4 slots, more than the 2 of List<Int, 2>
-check the part `Full.body`, a List<Int, 4>, has 4 slots, more than the 2 of List<Int, 2>
-check this String<8> has 8 slots, more than the 3 of String<3>
+check the part `body`, a List<Int as i64, 4>, has 4 slots, more than the 2 of List<Int as i64, 2>
+check the part `Full.body`, a List<Int as i64, 4>, has 4 slots, more than the 2 of List<Int as i64, 2>
+check this String<8> as List<byte, 8> has 8 slots, more than the 3 of String<3> as List<byte, 3>
 check --verbose `::<T>` loses nothing; keep what fits of `body` with the named conversion `slice` before the coercion.
 // A Scaled<2> and a Scaled<3> are both an Int: the number they differ in lies in no part, so it says what the value
 // means, and `::<T>` does not change it.

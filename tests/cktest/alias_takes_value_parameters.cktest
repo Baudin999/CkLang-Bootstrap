@@ -26,5 +26,5 @@ E0795: 10, 4
 
 # expected:
 check clean
-memory main.r: Row<3>    size 32  align 8   bits @0 (1), items @8, stride 8
+memory main.r: Row<3> as List<i64, 3>  size 32  align 8   bits @0 (1), items @8, stride 8
 returns: 9

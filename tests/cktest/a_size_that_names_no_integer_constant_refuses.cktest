@@ -49,7 +49,7 @@ E0857: 25, 51
 // type. A list whose capacity `cells` names is the type List<Int, 4>, and a message about the type spells it by that
 // value.
 check `flag` names the constant `flag`, a `Bool`, and a size is an integer
-check `List` takes a `Size` for `size`, and `below`, -1, is no `Size`
+check `List` takes a `Size as u16` for `size`, and `below`, -1, is no `Size as u16`
 check `nothing` names no type and no constant
 check `cells` is a constant, which stands for a number, and a type is wanted here
-check this is List<Int, 4>, but List<Int, 5> is expected here
+check this is List<Int as i64, 4>, but List<Int as i64, 5> is expected here

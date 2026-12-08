@@ -18,4 +18,4 @@ fn main() -> Int = keep(7)
 E0702: 6, 32
 
 # expected:
-check this is Int, which narrows into u8
+check this is Int as i64, which narrows into u8

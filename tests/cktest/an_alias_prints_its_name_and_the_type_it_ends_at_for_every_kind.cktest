@@ -1,0 +1,74 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_alias_prints_its_name_and_the_type_it_ends_at_for_every_kind";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+record Point { x: Int, y: Int }
+
+data Mark {
+   | On
+   | Off
+}
+
+type Span = Meters
+type Far = Span
+type Steps = Int
+type Ratio = f64
+type Flag = Bool
+type Letter = Char
+type Row = List<Steps, 2>
+type Spot = Point
+type Sign = Mark
+type Maybe = Option<Steps>
+type Either = Steps or Mark
+type Name = String<4>
+
+fn main() -> Int {
+   let span: Span = 3::<Meters>;
+   let far: Far = span;
+   let steps: Steps = 4;
+   let ratio: Ratio = 0.5;
+   let flag: Flag = true;
+   let letter: Letter = 'a';
+   let row: Row = [6, 7];
+   let spot: Spot = Point { x: 1, y: 2 };
+   let sign: Sign = Mark::On;
+   let maybe: Maybe = Some(5);
+   let either: Either = steps;
+   let name: Name = "ada";
+   steps
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// An alias is the type it names under another name, so a slot written through one prints the alias and the type its
+// chain ends at. The chain ends at a newtype or a Floor leaf, never at another alias: Span ends at the newtype Meters,
+// Far ends there through Span, and Steps ends at i64 through the stdlib's alias Int. Inside the root every alias is
+// dropped, so Row prints its element as i64 and Maybe its argument. The alias changes no layout: each slot takes what
+// its root takes, an i64 8 bytes, a Bool 1, a Char 4, a list of two i64 its occupancy byte and two slots from @8.
+check clean
+returns: 4
+memory main.span: Span as Meters  size 8  align 8
+memory main.far: Far as Meters  size 8  align 8
+memory main.steps: Steps as i64  size 8  align 8
+memory main.ratio: Ratio as f64  size 8  align 8
+memory main.flag: Flag as Bool  size 1  align 1
+memory main.letter: Letter as Char  size 4  align 4
+memory main.row: Row as List<i64, 2>  size 24  align 8   bits @0 (1), items @8, stride 8
+memory main.spot: Spot as Point  size 16  align 8   x Int as i64 @0, y Int as i64 @8
+memory main.sign: Sign as Mark  size 1  align 1   tag u8 @0, Mark::On @1 (0), Mark::Off @1 (0)
+memory main.maybe: Maybe as Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
+memory main.either: Either as i64 or Mark  size 16  align 8   tag u8 @0, Mark @8 (1), Steps as i64 @8 (8)
+memory main.name: Name as List<byte, 4>  size 5  align 1   bits @0 (1), bytes @1 (4)
+// The frame at main's return, read from the running binary: the Row holds 6 and 7 in both its slots, the Spot 1 and 2.
+frame fn main at return: row Row as List<i64, 2> @0 (24) = bits @0 11, i64 @8 6, i64 @16 7
+frame fn main at return: spot Spot as Point @24 (16) = i64 @0 1, i64 @8 2

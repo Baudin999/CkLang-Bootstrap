@@ -19,5 +19,5 @@ E0764: 7, 4
 
 # expected:
 // A known value that does not fit is refused at compile time, never left to wrap.
-check the value 9223372036854775808 does not fit `Int`
+check the value 9223372036854775808 does not fit `Int as i64`
 typecheck: E0764

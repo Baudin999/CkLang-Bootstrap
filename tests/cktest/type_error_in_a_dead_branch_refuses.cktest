@@ -23,5 +23,5 @@ E0702: 8, 25
 # expected:
 // `1 < 2` is known true, so the else branch is dead and never runs, but a dead branch is still type-checked: an Int
 // does not convert into a Bool, there as anywhere.
-check this is Int, but Bool is expected here
+check this is Int as i64, but Bool is expected here
 typecheck: E0702

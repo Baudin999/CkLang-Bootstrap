@@ -43,6 +43,6 @@ test fn runs() -> Unit {
 // function, which triples. Each holds a and b in a register each, so neither frame takes a byte.
 // 2 * 14 + 2 * 21 = 70.
 check clean
-memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int in register, Double<Int>::twice_b Int in register
-memory fn impl0_twice  size 0  align 1   impl0_twice_a Int in register, impl0_twice_b Int in register
+memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int as i64 in register, Double<Int>::twice_b Int as i64 in register
+memory fn impl0_twice  size 0  align 1   impl0_twice_a Int as i64 in register, impl0_twice_b Int as i64 in register
 returns: 70

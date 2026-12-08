@@ -23,4 +23,4 @@ test fn runs() -> Unit {
 // 4 * 10 is 40, and 40 + 4 is 44.
 check clean
 returns: 44
-memory fn main   size 0  align 1   main_total Int in register
+memory fn main   size 0  align 1   main_total Int as i64 in register

@@ -34,7 +34,7 @@ test fn runs() -> Unit {
 //
 // The run takes that chain and raises nothing, so it touches all of it but the raise's bytes: 79 - 23 is 56.
 check clean
-memory fn main   size 0  align 1   main_big Bool in register, main_live Int in register
+memory fn main   size 0  align 1   main_big Bool in register, main_live Int as i64 in register
 memory stack     79 B   entry 8, fn runs 16, fn main 32, crt 23
 returns: 7
 touches: 56 B

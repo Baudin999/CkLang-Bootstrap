@@ -93,7 +93,7 @@ public sealed class StdlibTypes
                 "Declare its width in bits, as in `size: 8`.");
         if (Holds(leaf, FloatAttribute))
         {
-            return FloatFormat.Of(width) is { } format ? FloatType.Of(leaf.Name.Text, format)
+            return FloatFormat.Of(width) is { } format ? new FloatType(leaf.Name.Text, format)
                 : throw new InvalidOperationException($"compiler bug: the stdlib declares the float leaf `{leaf.Name.Text}` of {width} bits, and every float is binary32 or binary64");
         }
 

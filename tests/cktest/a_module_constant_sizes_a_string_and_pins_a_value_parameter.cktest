@@ -37,5 +37,5 @@ test fn runs() -> Unit {
 check clean
 memory main_s String<5>
 memory fn name<5>  size 0  align 1   name<5>_s address in register
-memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int in register, count<byte, 5>_x byte in register
+memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int as i64 in register, count<byte, 5>_x byte in register
 returns: 5

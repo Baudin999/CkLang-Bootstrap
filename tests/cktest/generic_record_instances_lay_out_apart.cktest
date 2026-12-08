@@ -29,5 +29,5 @@ returns: 42
 memory Pair<u8, i64>  size 16  align 8   first u8 @0, second i64 @8
 memory Pair<i64, u8>  size 16  align 8   first i64 @0, second u8 @8, 7 B tail padding
 // The frame at main's return, read from the running binary: small @0, then wide @16, each field at its instance's offset.
-frame fn main at return: small Pair<u8, Int> @0 (16) = u8 @0 7, i64 @8 42
-frame fn main at return: wide Pair<Int, u8> @16 (16) = i64 @0 500, u8 @8 9
+frame fn main at return: small Pair<u8, Int as i64> @0 (16) = u8 @0 7, i64 @8 42
+frame fn main at return: wide Pair<Int as i64, u8> @16 (16) = i64 @0 500, u8 @8 9

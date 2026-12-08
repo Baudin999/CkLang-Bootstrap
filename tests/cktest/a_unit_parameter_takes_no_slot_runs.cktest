@@ -29,6 +29,6 @@ returns: 10
 // no slot. again and sync have a frame of 0 bytes. main takes no slot either: the Unit that `again(sync())` gives is
 // run, never held.
 memory fn main   size 0  align 1
-memory fn pick   size 0  align 1   pick_a Int in register, pick_b Int in register
+memory fn pick   size 0  align 1   pick_a Int as i64 in register, pick_b Int as i64 in register
 memory fn again  size 0  align 1
 memory fn sync   size 0  align 1

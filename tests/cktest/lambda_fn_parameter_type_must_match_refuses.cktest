@@ -17,4 +17,4 @@ fn main() -> Int = use((g: Fn(Int) -> Bool) => 1)
 E0702: 7, 28
 
 # expected:
-check this parameter is Fn(Int) -> Bool, but `Fn(Fn(Int) -> Int) -> Int` passes Fn(Int) -> Int
+check this parameter is Fn(Int as i64) -> Bool, but `Fn(Fn(Int as i64) -> Int as i64) -> Int as i64` passes Fn(Int as i64) -> Int as i64

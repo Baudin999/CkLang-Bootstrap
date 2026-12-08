@@ -1,16 +1,15 @@
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// `List&lt;T, N&gt;`, N slots of T, the one bounded type. An alias of a list is the same list and prints the alias
-/// name, as `type Bytes = List&lt;byte, 8&gt;` prints `Bytes`, and an alias at value parameters prints its name at
-/// their numbers: the stdlib's `type String&lt;size: Size&gt; = List&lt;byte, size&gt;` makes `String&lt;5&gt;` the type
+/// `List&lt;T, N&gt;`, N slots of T, the one bounded type. An alias at value parameters names it at their numbers: the
+/// stdlib's `type String&lt;size: Size&gt; = List&lt;byte, size&gt;` makes `String&lt;5&gt;` the type
 /// `List&lt;byte, 5&gt;`, the way `Int` is `i64`. A null capacity is the bare `List&lt;T&gt;` that project.ck's `deps`
 /// declares; nothing stores one, so it never reaches the layout layer. The capacity is a number a type takes, as
 /// `places` of `Decimal&lt;places&gt;` is: a <see cref="ValueArgument"/>, or inside a function that takes it a value
 /// parameter, as `n` of `fn count&lt;U, n: Size&gt;(xs: List&lt;U, n&gt;)`, which each call pins to the capacity of
 /// its argument.
 /// </summary>
-public sealed record ListType(CkType Element, CkType? Capacity, string Name = ListType.ListName) : CkType
+public sealed record ListType(CkType Element, CkType? Capacity) : CkType
 {
     public const string ListName = "List";
 
@@ -33,8 +32,13 @@ public sealed record ListType(CkType Element, CkType? Capacity, string Name = Li
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitList(this);
 
-    public override string ToString() =>
-        Capacity is null ? $"{ListName}<{Element}>"
-        : Name == ListName ? $"{ListName}<{Element}, {Capacity}>"
-        : Written(Name);
+    protected override string Spelled(Func<CkType, string> part)
+    {
+        if (Capacity is null)
+        {
+            return $"{ListName}<{part(Element)}>";
+        }
+
+        return $"{ListName}<{part(Element)}, {part(Capacity)}>";
+    }
 }

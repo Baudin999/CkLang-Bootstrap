@@ -17,7 +17,7 @@ fn pick(o: Option<Int>) -> Int =
 fn main() -> Int = pick(None)
 
 # expected:
-check this pattern names its variant through `Option<Bool>`, but the match is on `Option<Int>`
+check this pattern names its variant through `Option<Bool>`, but the match is on `Option<Int as i64>`
 
 # refusals
 E0702: 6, 6

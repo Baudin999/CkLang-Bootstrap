@@ -19,4 +19,4 @@ fn main() -> Int {
 E0728: 7, 25
 
 # expected:
-check `/` goes through `Div`, and no impl of `Div` takes Option<Int> and Int
+check `/` goes through `Div`, and no impl of `Div` takes Option<Int as i64> and Int as i64

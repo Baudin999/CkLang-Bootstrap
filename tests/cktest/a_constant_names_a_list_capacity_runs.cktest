@@ -42,6 +42,6 @@ test fn runs() -> Unit {
 // A List<Int, 4> holds its 4 occupancy bits in 1 byte, then its 4 Int slots of 8 bytes from @8, aligned to 8: 40
 // bytes. Board holds the marks from @0 and turns, an Int, at @40: 48 bytes.
 check clean
-memory Board     size 48  align 8   marks.bits @0 (1), marks.items @8 (4 x 8), turns Int @40
-memory main.xs: List<Int, 4>  size 40  align 8   bits @0 (1), items @8, stride 8
+memory Board     size 48  align 8   marks.bits @0 (1), marks.items @8 (4 x 8), turns Int as i64 @40
+memory main.xs: List<Int as i64, 4>  size 40  align 8   bits @0 (1), items @8, stride 8
 returns: 7

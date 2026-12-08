@@ -16,4 +16,4 @@ fn main() -> Int = 0
 E0851: 4, 37
 
 # expected:
-check `Int or Bool` is no floor type, and a guard lists floor types so far
+check `Int as i64 or Bool` is no floor type, and a guard lists floor types so far

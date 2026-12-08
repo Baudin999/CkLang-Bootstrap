@@ -30,5 +30,5 @@ E0795: 9, 50
 // and `Option<Option<Int>>` close two lists at once. A `>>` that closes no
 // type, as in `n >> 2` and `1 < n >> 1`, is the shift.
 check clean
-memory Option<Option<Int>>  size 24
+memory Option<Option<Int as i64>>  size 24
 returns: 19

@@ -53,8 +53,8 @@ E0795: 8, 30
 // 8 + 16 + 64 + 32 + 56 + 32 + 24 + 24 + 23 is 279, with the entry's 8 and a raise's 23. The run takes that chain and
 // raises nothing: 279 - 23 is 256.
 check clean
-memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int in register
+memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int as i64 in register
 memory stack     279 B   entry 8, fn runs 16, fn main 64, fn shifted<main.lambda1> 32, fn sum<shifted<main.lambda1>.lambda1> 56, fn shifted<main.lambda1>.lambda1 32, fn apply<main.lambda1> 24, fn main.lambda1 24, crt 23
-frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3
+frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3
 returns: 63
 touches: 256 B

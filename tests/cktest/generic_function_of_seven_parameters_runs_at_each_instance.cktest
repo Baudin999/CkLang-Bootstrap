@@ -41,7 +41,7 @@ E0802: 8, 24
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 151 - 23 is 128.
 check clean
-memory fn main   size 8  align 8   outgoing @0 (8), main_x Int in register, main_y Bool in register
+memory fn main   size 8  align 8   outgoing @0 (8), main_x Int as i64 in register, main_y Bool in register
 memory fn seven<i64>  size 8  align 8   seven<i64>_a i64 in register, seven<i64>_b i64 in register, seven<i64>_c i64 in register, seven<i64>_d i64 in register, seven<i64>_e i64 in register, seven<i64>_f i64 @0, seven<i64>_g i64 incoming @0 in register
 memory fn seven<Bool>  size 8  align 8   seven<Bool>_a Bool in register, seven<Bool>_b Bool in register, seven<Bool>_c Bool in register, seven<Bool>_d Bool in register, seven<Bool>_e Bool in register, seven<Bool>_f Bool @0, seven<Bool>_g Bool incoming @0 in register
 memory stack     151 B   entry 8, fn runs 16, fn main 40, fn seven<i64> 64, crt 23

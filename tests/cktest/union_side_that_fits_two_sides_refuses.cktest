@@ -23,7 +23,7 @@ E0858: 7, 52
 # expected:
 // A String<3> fits both a String<5> and a String<8>, so it has no one place in the larger union, and the refusal names
 // both sides. It holds for a union of any number of sides: the Int or the Bool beside it changes nothing.
-check this is `String<3> or Int`, whose side `String<3>` converts into `String<5>` and `String<8>`, both sides of `String<5> or String<8> or Int`
-check this is `String<3> or Bool`, whose side `String<3>` converts into `String<5>` and `String<8>`, both sides of `String<5> or String<8> or Bool`
+check this is `String<3> as List<byte, 3> or Int as i64`, whose side `String<3> as List<byte, 3>` converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8> or Int as i64`
+check this is `String<3> as List<byte, 3> or Bool`, whose side `String<3> as List<byte, 3>` converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8> or Bool`
 // A value that is no union is the one side it is, so the refusal speaks of the value.
-check this is `String<3>`, which converts into `String<5>` and `String<8>`, both sides of `String<5> or String<8>`
+check this is `String<3> as List<byte, 3>`, which converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8>`

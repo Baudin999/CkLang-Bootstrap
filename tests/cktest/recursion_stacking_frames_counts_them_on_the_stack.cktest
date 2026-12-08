@@ -40,8 +40,8 @@ E0795: 3, 63
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 287 - 23 is 264.
 check clean
-memory fn main   size 0  align 1   main_total Int in register
-memory fn sum    size 0  align 1   sum_n Int in register
+memory fn main   size 0  align 1   main_total Int as i64 in register
+memory fn sum    size 0  align 1   sum_n Int as i64 in register
 memory stack     287 B   entry 8, fn runs 16, fn main 16, fn sum 56 x 4, crt 23
 binary stack     287 B   ck_stack_bytes, absolute
 returns: 6

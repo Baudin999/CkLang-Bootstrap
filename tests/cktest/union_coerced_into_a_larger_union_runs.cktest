@@ -45,9 +45,9 @@ returns: 3
 // `Int or NoPath` tags NoPath 0 and Int 1; `Int or NoPath or Bool` tags Bool 0, NoPath 1 and Int 2, each 24 bytes with
 // the payload @8. `u8 or Bool` tags Bool 0 and u8 1, its payload @1, 2 bytes in all; `u8 or Bool or Int` tags Bool 0,
 // Int 1 and u8 2, its payload @8, 16 bytes in all.
-frame fn main at return: s Int or NoPath @0 (24) = u8 @0 1, i64 @8 5
-frame fn main at return: big Int or NoPath or Bool @24 (24) = u8 @0 2, i64 @8 5
-frame fn main at return: p Int or NoPath @48 (24) = u8 @0 0, i64 @8 0, i64 @16 9
-frame fn main at return: wide Bool or NoPath or Int @72 (24) = u8 @0 1, i64 @8 0, i64 @16 9
+frame fn main at return: s Int as i64 or NoPath @0 (24) = u8 @0 1, i64 @8 5
+frame fn main at return: big Int as i64 or NoPath or Bool @24 (24) = u8 @0 2, i64 @8 5
+frame fn main at return: p Int as i64 or NoPath @48 (24) = u8 @0 0, i64 @8 0, i64 @16 9
+frame fn main at return: wide Bool or NoPath or Int as i64 @72 (24) = u8 @0 1, i64 @8 0, i64 @16 9
 frame fn main at return: tiny u8 or Bool @96 (2) = u8 @0 1, u8 @1 7
-frame fn main at return: grown u8 or Bool or Int @104 (16) = u8 @0 2, u8 @8 7
+frame fn main at return: grown u8 or Bool or Int as i64 @104 (16) = u8 @0 2, u8 @8 7

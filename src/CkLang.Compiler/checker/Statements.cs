@@ -83,7 +83,7 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     /// </summary>
     private string DroppedHelp(HirCall call, CkType type, string text)
     {
-        var bound = $"Bind the value with `let result: {type} = {text};`, or use it.";
+        var bound = $"Bind the value with `let result: {type.Source} = {text};`, or use it.";
         if (call.Callee is not HirField { Target: HirName receiver } || !Named.Mutable(Named.Of(receiver, state.Phase)))
         {
             return bound;

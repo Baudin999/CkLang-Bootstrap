@@ -150,7 +150,7 @@ E0795: 55, 54
 // stride 48 from @8: 8 + 4 * 48 = 200.
 check clean
 returns: 2575581
-memory Player    size 48  align 8   id Int @0, x Int @8, y Int @16, dx Int @24, dy Int @32, health Int @40
+memory Player    size 48  align 8   id Int as i64 @0, x Int as i64 @8, y Int as i64 @16, dx Int as i64 @24, dy Int as i64 @32, health Int as i64 @40
 memory main.players: Game::Players  size 200  align 8   bits @0 (1), items @8, stride 48
 // The frame at main's return: slot k starts at @8 + 48 * k, its fields at +0 id, +8 x, +16 y, +24 dx, +32 dy, +40 health.
 frame fn main at return: players Game::Players @0 (200) = bits @0 1111, i64 @8 0, i64 @16 5, i64 @24 0, i64 @32 1, i64 @40 0, i64 @48 50, i64 @56 1, i64 @64 -1, i64 @72 0, i64 @80 -1, i64 @88 0, i64 @96 50, i64 @104 2, i64 @112 2, i64 @120 -3, i64 @128 0, i64 @136 -1, i64 @144 50, i64 @152 3, i64 @160 4, i64 @168 4, i64 @176 -1, i64 @184 -1, i64 @192 100

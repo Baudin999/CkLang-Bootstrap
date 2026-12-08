@@ -40,5 +40,5 @@ frame fn main at return: small Pair<i32> @0 (16) = i32 @0 -5, i64 @8 7
 frame fn main at return: big Pair<i64> @16 (16) = i64 @0 -5, i64 @8 7
 frame fn main at return: half Pair<f32> @32 (16) = f32 @0 1.5, i64 @8 2
 frame fn main at return: whole Pair<f64> @48 (16) = f64 @0 1.5, i64 @8 2
-frame fn main at return: held Box<Int or u8> @64 (16) = u8 @0 0, i64 @8 9
-frame fn main at return: wider Box<Bool or Int or u8> @80 (16) = u8 @0 1, i64 @8 9
+frame fn main at return: held Box<Int as i64 or u8> @64 (16) = u8 @0 0, i64 @8 9
+frame fn main at return: wider Box<Bool or Int as i64 or u8> @80 (16) = u8 @0 1, i64 @8 9

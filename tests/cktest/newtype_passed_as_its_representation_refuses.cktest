@@ -28,5 +28,5 @@ E0702: 12, 11
 E0702: 15, 30
 
 # expected:
-check --verbose `Meters` is a newtype over `Int`, and converts into it alone, as in `m::<Int>`.
-check --verbose `Meters` is a newtype over `Int`, and converts from it alone, as in `(21)::<Meters>`.
+check --verbose `Meters` is a newtype over `Int as i64`, and converts into it alone, as in `m::<Int>`.
+check --verbose `Meters` is a newtype over `Int as i64`, and converts from it alone, as in `(21)::<Meters>`.

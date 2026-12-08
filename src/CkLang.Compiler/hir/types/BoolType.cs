@@ -6,14 +6,11 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public sealed record BoolType(IntegerType Integer) : CkType
 {
-    /// <summary>The name it prints: its own, or the alias it was written as.</summary>
-    public string Name { get; init; } = LanguageNames.Bool;
-
     public bool Equals(BoolType? other) => other is not null && other.Integer == Integer;
 
     public override int GetHashCode() => Integer.GetHashCode();
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitBool(this);
 
-    public override string ToString() => Written(Name);
+    protected override string Spelled(Func<CkType, string> part) => LanguageNames.Bool;
 }

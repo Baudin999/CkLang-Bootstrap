@@ -158,7 +158,7 @@ E0795: 54, 26
 // from @8: 72. An Outcome holds a tag u8 @0 and then its variant at @8, the widest the Moved accounts' 72 bytes: 80.
 check clean
 returns: 800
-memory Account   size 16  align 8   id Int @0, balance Int @8
+memory Account   size 16  align 8   id Int as i64 @0, balance Int as i64 @8
 memory Outcome   size 80  align 8   tag u8 @0, Outcome::Moved @8 (72), Outcome::Overdrawn @8 (8), Outcome::Malformed @8 (0)
 // The frame at main's return: slots 0, 1 and 2 are filled, and slot 3 never was, so the occupancy bits read 1110.
 frame fn main at return: accounts Ledger::Accounts @0 (72) = bits @0 1110, i64 @8 1, i64 @16 0, i64 @24 2, i64 @32 350, i64 @40 3, i64 @48 450

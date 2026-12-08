@@ -17,5 +17,6 @@ public sealed record FnType(IReadOnlyList<CkType> Parameters, CkType Result) : C
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitFn(this);
 
-    public override string ToString() => $"{Syntax.FnType}({string.Join(Separator, Parameters)}) {Syntax.Arrow} {Result}";
+    protected override string Spelled(Func<CkType, string> part) =>
+        $"{Syntax.FnType}({string.Join(Separator, Parameters.Select(part))}) {Syntax.Arrow} {part(Result)}";
 }

@@ -3,16 +3,15 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// An integer type and the values it holds, built from a Floor leaf's `size` and `signed`. An alias is the same type
-/// under another name: two integer types are equal when their leaf is, and each prints the name it was written as.
-/// Its width in memory is the layout layer's answer.
+/// An integer type and the values it holds, built from a Floor leaf's `size` and `signed`. Two integer types are
+/// equal when their leaf is. Its width in memory is the layout layer's answer.
 /// </summary>
-public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min, Int128 Max) : CkType
+public sealed record IntegerType(string Leaf, int Bits, Int128 Min, Int128 Max) : CkType
 {
     public static IntegerType Of(string leaf, int bits, bool signed)
     {
         var format = new IntegerFormat(bits, signed);
-        return new(leaf, leaf, bits, format.Min, format.Max);
+        return new(leaf, bits, format.Min, format.Max);
     }
 
     public bool Signed => Min < 0;
@@ -37,5 +36,5 @@ public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min,
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitInteger(this);
 
-    public override string ToString() => Written(Name);
+    protected override string Spelled(Func<CkType, string> part) => Leaf;
 }

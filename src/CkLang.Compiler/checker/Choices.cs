@@ -300,7 +300,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
 
         if (type is UnionType union)
         {
-            return $"Match each side by its type, as in `| n: {union.Sides[0]} =>`.";
+            return $"Match each side by its type, as in `| n: {union.Sides[0].Source} =>`.";
         }
 
         if (type is DataType)
@@ -308,7 +308,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
             return "Name its variants, one arm for each.";
         }
 
-        return $"Bind the whole value with its type, as in `| n: {type} =>`.";
+        return $"Bind the whole value with its type, as in `| n: {type.Source} =>`.";
     }
 
     /// <summary>

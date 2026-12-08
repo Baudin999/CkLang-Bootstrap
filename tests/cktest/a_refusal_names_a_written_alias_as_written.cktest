@@ -30,5 +30,5 @@ E0702: 14, 5
 # expected:
 // A refusal names the type of the value the user wrote as they wrote it, `Option<Int>` and `Pair<u8, Int>`, though the
 // layout and the registry spell the same types by what they are, `Option<i64>` and `Pair<u8, i64>`.
-check this match is on `Option<Int>`, which is closed
-check but the value it matches is `Pair<u8, Int>`, a record
+check this match is on `Option<Int as i64>`, which is closed
+check but the value it matches is `Pair<u8, Int as i64>`, a record

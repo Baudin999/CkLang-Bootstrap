@@ -20,4 +20,4 @@ fn main() -> Int {
 E0792: 5, 30
 
 # expected:
-check `List` takes a `Size` for `size`, and `n`, 70000, is no `Size`
+check `List` takes a `Size as u16` for `size`, and `n`, 70000, is no `Size as u16`

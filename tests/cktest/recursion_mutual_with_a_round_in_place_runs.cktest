@@ -40,6 +40,6 @@ E0795: 3, 106
 // 8 + 16 + 16 + 3 * 96 + 2 * 48 + 23 is 447, with the entry's 8 and a raise's 23. The account once took nine frames of
 // walk, one per level, 1023 bytes, a stack no run can use: six of the nine levels are rounds in place.
 check clean
-memory fn walk   size 40  align 8   walk_n Int in register, walk_m Int in register, temporaries @0 (40)
+memory fn walk   size 40  align 8   walk_n Int as i64 in register, walk_m Int as i64 in register, temporaries @0 (40)
 memory stack     447 B   entry 8, fn runs 16, fn main 16, fn walk 96 x 3, fn back 48 x 2, crt 23
 returns: 2

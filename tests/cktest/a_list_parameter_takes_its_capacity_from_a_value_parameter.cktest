@@ -43,9 +43,9 @@ E0795: 21, 21
 // String<5>, and `name` at 5. Each takes its list by address, and holds c, x and the temporaries of its loop in
 // registers, so no frame takes a byte.
 check clean
-memory fn count<i64, 3>  size 0  align 1   count<i64, 3>_xs address in register, count<i64, 3>_c Int in register, count<i64, 3>_x i64 in register
-memory fn count<byte, 2>  size 0  align 1   count<byte, 2>_xs address in register, count<byte, 2>_c Int in register, count<byte, 2>_x byte in register
-memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int in register, count<byte, 5>_x byte in register
+memory fn count<i64, 3>  size 0  align 1   count<i64, 3>_xs address in register, count<i64, 3>_c Int as i64 in register, count<i64, 3>_x i64 in register
+memory fn count<byte, 2>  size 0  align 1   count<byte, 2>_xs address in register, count<byte, 2>_c Int as i64 in register, count<byte, 2>_x byte in register
+memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int as i64 in register, count<byte, 5>_x byte in register
 memory fn name<5>  size 0  align 1   name<5>_s address in register
 // Every frame size is known, so the deepest call chain is too: the test, main, `name<5>` and `count<byte, 5>`. On the
 // stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves,

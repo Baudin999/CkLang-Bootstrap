@@ -42,6 +42,6 @@ E0795: 20, 4
 // registers too, n among them once it arrives. Both frames hold only what lives in memory: spin's nothing, and main's
 // the one temporary its six registers leave over. kept is 0 + 0 + 1 + 3, and spin(5) is 10.
 check clean
-memory fn main   size 8  align 8   main_kept Int in register, main_round Int in register, temporaries @0 (8)
-memory fn spin   size 0  align 1   spin_n Int in register, spin_total Int in register, spin_i Int in register
+memory fn main   size 8  align 8   main_kept Int as i64 in register, main_round Int as i64 in register, temporaries @0 (8)
+memory fn spin   size 0  align 1   spin_n Int as i64 in register, spin_total Int as i64 in register, spin_i Int as i64 in register
 returns: 42

@@ -29,6 +29,6 @@ returns: 55
 // The frame at main's return, read from the running binary. A string is its bits and then its bytes, aligned to 1, and
 // main's strings lie in source order: s @0 (3), t @3 (4), u @7 (6). u holds s's bytes in its slots 0 and 1 and t's in
 // 2 to 4.
-frame fn main at return: s String<2> @0 (3) = bits @0 11, bytes @1 "ab"
-frame fn main at return: t String<3> @3 (4) = bits @0 111, bytes @1 "cde"
-frame fn main at return: u String<5> @7 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: s String<2> as List<byte, 2> @0 (3) = bits @0 11, bytes @1 "ab"
+frame fn main at return: t String<3> as List<byte, 3> @3 (4) = bits @0 111, bytes @1 "cde"
+frame fn main at return: u String<5> as List<byte, 5> @7 (6) = bits @0 11111, bytes @1 "abcde"

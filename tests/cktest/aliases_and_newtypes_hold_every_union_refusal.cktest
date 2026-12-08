@@ -87,12 +87,12 @@ E0858: 61, 36
 E0804: 66, 37
 
 # expected:
-check this is `Label<3>`, which converts into `Label<5>` and `Wide`, both sides of `Label<5> or Wide`
+check this is `Label<3> as List<byte, 3>`, which converts into `Label<5> as List<byte, 5>` and `Wide as List<byte, 8>`, both sides of `Label<5> as List<byte, 5> or Wide as List<byte, 8>`
 check this is `Name<3>`, which converts into `Name<5>` and `Name<8>`, both sides of `Name<5> or Name<8>`
-check this is `Name<3> or Int`, whose side `Name<3>` converts into `Name<5>` and `Name<8>`, both sides of `Name<5> or Name<8> or Int`
-check the union `Steps or Int` names `Int` twice, and a union is the set of its sides
-check the union `Meters or Span` names `Meters` twice, and a union is the set of its sides
+check this is `Name<3> or Int as i64`, whose side `Name<3>` converts into `Name<5>` and `Name<8>`, both sides of `Name<5> or Name<8> or Int as i64`
+check the union `Steps or Int` names `Int as i64` twice, and a union is the set of its sides
+check the union `Meters or Span` names `Span as Meters` twice, and a union is the set of its sides
 check this is `Answer<3>`, which converts into `Answer<5>` and `Answer<8>`, both sides of `Answer<5> or Answer<8>`
-check this is `String<3> or String<8>`, whose side `String<3>` converts into `String<5>` and `String<8>`, both sides of `String<5> or String<8>`
+check this is `String<3> as List<byte, 3> or String<8> as List<byte, 8>`, whose side `String<3> as List<byte, 3>` converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8>`
 check the union `Either or Bool` names `Bool` twice, and a union is the set of its sides
 check this makes `flat` at `Meters or Bool`, where the union `T or Meters` names `Meters` twice, and a union is the set of its sides

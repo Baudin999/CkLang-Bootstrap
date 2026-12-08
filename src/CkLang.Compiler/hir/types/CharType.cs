@@ -10,14 +10,11 @@ public sealed record CharType(IntegerType Integer) : CkType
     /// <summary>The last Unicode scalar value, U+10FFFF: the greatest value a Char has, though its leaf holds more.</summary>
     public const int LastScalar = 0x10FFFF;
 
-    /// <summary>The name it prints: its own, or the alias it was written as.</summary>
-    public string Name { get; init; } = LanguageNames.Char;
-
     public bool Equals(CharType? other) => other is not null && other.Integer == Integer;
 
     public override int GetHashCode() => Integer.GetHashCode();
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitChar(this);
 
-    public override string ToString() => Written(Name);
+    protected override string Spelled(Func<CkType, string> part) => LanguageNames.Char;
 }

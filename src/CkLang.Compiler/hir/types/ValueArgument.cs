@@ -12,7 +12,7 @@ public sealed record ValueArgument(Int128 Value) : CkType
 {
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitValue(this);
 
-    public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+    protected override string Spelled(Func<CkType, string> part) => Value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Whether a size <paramref name="bound"/>, a list's capacity or a type's places, holds <paramref name="measure"/> in

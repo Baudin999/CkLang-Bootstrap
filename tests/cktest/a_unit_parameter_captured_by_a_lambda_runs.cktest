@@ -27,4 +27,4 @@ returns: 5
 memory fn main   size 0  align 1
 memory fn f      size 0  align 1
 memory fn sync   size 0  align 1
-memory fn f.lambda1  size 0  align 1   f.lambda1_n Int in register
+memory fn f.lambda1  size 0  align 1   f.lambda1_n Int as i64 in register

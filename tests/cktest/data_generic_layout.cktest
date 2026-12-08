@@ -34,8 +34,8 @@ memory Option<i64>::Some  size 8  align 8   value i64 @0
 memory Option<i64>::None  size 0  align 1
 memory Option<List<byte, 5>>  size 7  align 1   tag u8 @0, Option<List<byte, 5>>::Some @1 (6), Option<List<byte, 5>>::None @1 (0)
 memory ManyOption<u8, Bool>  size 24  align 8   tag u8 @0, ManyOption<u8, Bool>::Some @8 (16), ManyOption<u8, Bool>::None @8 (0)
-memory ManyOption<u8, Bool>::Some  size 16  align 8   a u8 @0, b Bool @1, c Int @8
-memory Slot      size 24  align 8   o Option<Int> @0 (16), s Option<String<5>> @16 (7), 1 B tail padding
+memory ManyOption<u8, Bool>::Some  size 16  align 8   a u8 @0, b Bool @1, c Int as i64 @8
+memory Slot      size 24  align 8   o Option<Int as i64> @0 (16), s Option<String<5> as List<byte, 5>> @16 (7), 1 B tail padding
 // The frame at main's return, read from the running binary: the None of a ManyOption<u8, Bool>, its tag 1 @0.
 frame fn main at return: m ManyOption<u8, Bool> @0 (24) = u8 @0 1
 // main returns 0.

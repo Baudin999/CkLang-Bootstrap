@@ -29,6 +29,6 @@ test fn runs() -> Unit {
 // it has an Int m. 6 + 6 is 12.
 check clean
 memory fn apply<i64, main.lambda1>  size 0  align 1   apply<i64, main.lambda1>_x i64 in register
-memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in register
-memory fn main.lambda2  size 0  align 1   main.lambda2_m Int in register
+memory fn main.lambda1  size 0  align 1   main.lambda1_n Int as i64 in register
+memory fn main.lambda2  size 0  align 1   main.lambda2_m Int as i64 in register
 returns: 12

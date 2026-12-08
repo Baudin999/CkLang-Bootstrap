@@ -20,4 +20,4 @@ fn main() -> Int {
 E0846: 8, 29
 
 # expected:
-check Option<List<Int, 4>> has no method `pos`
+check Option<List<Int as i64, 4>> has no method `pos`

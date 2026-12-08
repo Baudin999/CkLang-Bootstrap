@@ -71,12 +71,12 @@ E0795: 47, 4
 // main the data values lie in the frame, and so does `count`: the words the append counts with are
 // named more often, and they take the registers.
 check clean
-memory main_c Color @0 (1), main_shapes List<Shape, 4> @8 (72), main_a Tile @80 (32), main_b Tile @112 (32), main_count Int @144, main_shape Shape @152 (16)
+memory main_c Color @0 (1), main_shapes List<Shape, 4> @8 (72), main_a Tile @80 (32), main_b Tile @112 (32), main_count Int as i64 @144, main_shape Shape @152 (16)
 memory fn favourite  size 0  align 1
 memory fn paint  size 0  align 1   paint_c address in register, paint_s address in register
 memory fn keep   size 0  align 1   keep_s address in register
-memory fn pick   size 0  align 1   pick_side Int in register, pick_twice Int in register
-memory fn weigh  size 0  align 1   weigh_t address in register, weigh_w Int in register
+memory fn pick   size 0  align 1   pick_side Int as i64 in register, pick_twice Int as i64 in register
+memory fn weigh  size 0  align 1   weigh_t address in register, weigh_w Int as i64 in register
 returns: 42
 // The frame at main's return, read from the running binary. Each value a callee built through the address its caller
 // passed lies in main's frame: a Color is its tag u8, Blue 2 and Green 1; a Shape its tag u8 @0, the Square's 1, and

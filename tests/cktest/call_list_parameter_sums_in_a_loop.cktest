@@ -38,6 +38,6 @@ E0795: 8, 38
 // returns, which live in registers, so main's frame holds `xs` alone. `sum`'s frame holds the Option among its
 // temporaries.
 check clean
-memory fn main   size 40  align 8   main_xs List<Int, 4> @0 (40)
-memory fn sum    size 32  align 8   sum_xs address in register, sum_count Int in register, sum_total Int in register, sum_at Int in register, sum_x i64 @0, temporaries @8 (24)
+memory fn main   size 40  align 8   main_xs List<Int as i64, 4> @0 (40)
+memory fn sum    size 32  align 8   sum_xs address in register, sum_count Int as i64 in register, sum_total Int as i64 in register, sum_at Int as i64 in register, sum_x i64 @0, temporaries @8 (24)
 returns: 10

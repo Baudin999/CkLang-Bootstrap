@@ -45,5 +45,5 @@ returns: 1913
 // and its slots from @8 keep what was written: 1, the 9 the append wrote into slot 1, and 3. ys holds its 20 bits in 3
 // bytes @0, every slot filled but 13, and its 20 bytes from @3, each 1, slot 13's among them, read 8, 8 and 4 at a
 // time.
-frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 9, i64 @24 3
+frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 9, i64 @24 3
 frame fn main at return: ys List<u8, 20> @64 (23) = bits @0 11111111111110111111, u64 @3 72340172838076673, u64 @11 72340172838076673, u32 @19 16843009

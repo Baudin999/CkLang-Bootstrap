@@ -31,4 +31,4 @@ returns: 0
 // rounded lies at main's frame's base: a byte of occupancy bits, then its Ints from offset 8. 2.5 rounds toward 0 to 2
 // and to the nearest, away from 0, to 3; -2.5 rounds down and to the nearest to -3. The largest binary32 below 2^63 is
 // 2^63 - 2^39, an integer, which every rounding keeps and the Int holds.
-frame fn main at return: rounded List<Int, 5> @0 (48) = bits @0 11111, i64 @8 2, i64 @16 3, i64 @24 -3, i64 @32 -3, i64 @40 9223371487098961920
+frame fn main at return: rounded List<Int as i64, 5> @0 (48) = bits @0 11111, i64 @8 2, i64 @16 3, i64 @24 -3, i64 @32 -3, i64 @40 9223371487098961920

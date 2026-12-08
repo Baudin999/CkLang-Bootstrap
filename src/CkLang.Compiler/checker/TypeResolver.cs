@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Checker;
 /// Turns a written type into a checked one, by the symbol the resolver wrote for its name: a declared record or data
 /// type, a scalar or an alias the stdlib declares, or `List&lt;T, N&gt;` when the stdlib declares it, and
 /// `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64` leaf, printed as
-/// `Int`. A generic record or data type at type arguments, `Pair&lt;Int, Bool&gt;` or `Option&lt;Int&gt;`, is a type of
+/// `Int as i64`. A generic record or data type at type arguments, `Pair&lt;Int, Bool&gt;` or `Option&lt;Int&gt;`, is a type of
 /// its own, made once per instantiation the first time it is named; inside it a type parameter names its argument. An
 /// instance at a type parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation
 /// names its concrete instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt; Bool`,
@@ -1131,7 +1131,7 @@ public sealed class TypeResolver
 
         try
         {
-            return Resolve(alias.Target).Accept(new Aliased(name));
+            return Resolve(alias.Target) with { Alias = name };
         }
         finally
         {
@@ -1373,41 +1373,4 @@ public sealed class TypeResolver
 
     private ReportedRefusal Unknown(HirSpan type) =>
         Refuse.At(_sink, type, $"the type `{Spans.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
-
-    /// <summary>
-    /// An alias's target under the alias's name: an integer, a Bool, a Char, a float or a list prints the name it was
-    /// written as, and a type of any other kind keeps its own.
-    /// </summary>
-    private sealed class Aliased(string name) : ICkTypeVisitor<CkType>
-    {
-        public CkType VisitInteger(IntegerType integer) => integer with { Name = name };
-
-        public CkType VisitBool(BoolType truth) => truth with { Name = name };
-
-        public CkType VisitChar(CharType character) => character with { Name = name };
-
-        public CkType VisitFloat(FloatType number) => number with { Name = name };
-
-        public CkType VisitList(ListType list) => list with { Name = name };
-
-        public CkType VisitRecord(RecordType record) => record;
-
-        public CkType VisitData(DataType data) => data;
-
-        public CkType VisitDistinct(DistinctType distinct) => distinct;
-
-        public CkType VisitUnion(UnionType union) => union;
-
-        public CkType VisitUnit(UnitType unit) => unit;
-
-        public CkType VisitFn(FnType fn) => fn;
-
-        public CkType VisitParameter(TypeParameter parameter) => parameter;
-
-        public CkType VisitValue(ValueArgument value) => value;
-
-        public CkType VisitSize(ComputedSize size) => size;
-
-        public CkType VisitError(ErrorType error) => error;
-    }
 }

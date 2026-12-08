@@ -106,7 +106,7 @@ public static class TypeParameters
 
         public (string Message, string Help) VisitUnion(UnionGuard union) =>
             ($"`{slice}` is a `{parameter}`, which is {union.Written} and has {missing} until a `match` narrows it",
-                $"Match on its type, as in `match {slice} {{ | {union.Members[0]} => … }}`, and use it as that member in the arm.");
+                $"Match on its type, as in `match {slice} {{ | {union.Members[0].Source} => … }}`, and use it as that member in the arm.");
 
         public (string Message, string Help) VisitGiving(GivingGuard giving) =>
             ($"`{slice}` is a `{parameter}`, which is {giving.Written} and has {missing}: its guard gives the methods of {giving.Written} alone",

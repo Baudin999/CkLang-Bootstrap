@@ -18,5 +18,5 @@ fn main() -> Int {
 E0792: 6, 26
 
 # expected:
-check `List` takes a `Size` for `size`, and `65536` is no `Size`
-check --verbose A `Size` is a `u16`, a number from 0 to 65535.
+check `List` takes a `Size as u16` for `size`, and `65536` is no `Size as u16`
+check --verbose A `Size as u16` is a `u16`, a number from 0 to 65535.

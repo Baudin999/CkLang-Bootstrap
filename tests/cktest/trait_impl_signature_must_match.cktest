@@ -21,4 +21,4 @@ fn main() -> Int = 0
 error: 8, 7
 
 # expected:
-check `Double<Int>::twice` is `(i8) -> Int`, but its trait declares it as `(Int) -> Int`
+check `Double<Int>::twice` is `(i8) -> Int as i64`, but its trait declares it as `(Int as i64) -> Int as i64`

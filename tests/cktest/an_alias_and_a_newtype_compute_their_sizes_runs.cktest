@@ -45,7 +45,7 @@ returns: 16
 // bits in a byte and n bytes, aligned to 1, and a List<Int, 4> its 4 bits in a byte, then four Ints from @8, 40
 // bytes at align 8. main's aggregates lie in source order: ab @0 (3), cde @3 (4), joint @7 (6), five @13 (6), then
 // doubled at the next 8, @24 (40), trimmed @64 (3), three @67 (7), six @74 (7), and held at the next 8, @88 (40).
-frame fn main at return: joint Joined<2, 3> @7 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: joint Joined<2, 3> as List<byte, 5> @7 (6) = bits @0 11111, bytes @1 "abcde"
 frame fn main at return: doubled Doubled<2> @24 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 0
-frame fn main at return: trimmed Trimmed<5> @64 (3) = bits @0 11, bytes @1 "xy"
+frame fn main at return: trimmed Trimmed<5> as List<byte, 2> @64 (3) = bits @0 11, bytes @1 "xy"
 frame fn main at return: three Three<1, 2, 3> @67 (7) = bits @0 111111, bytes @1 "abcdef"

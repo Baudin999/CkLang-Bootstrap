@@ -64,4 +64,4 @@ returns: 16
 // and 0.
 frame fn main at return: joint Name<5> @7 (6) = bits @0 11111, bytes @1 "abcde"
 frame fn main at return: long Tag<5> @17 (6) = bits @0 11100, bytes @1 "fgh", u8 @4 0, u8 @5 0
-frame fn main at return: text String<5> @41 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: text String<5> as List<byte, 5> @41 (6) = bits @0 11111, bytes @1 "abcde"

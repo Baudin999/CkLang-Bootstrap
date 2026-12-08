@@ -25,5 +25,5 @@ test fn runs() -> Unit {
 // its bytes, 3, 4 and 5.
 check clean
 returns: 2
-memory fn main   size 216  align 8   main_rows List<List<Int, 4>, 3> @0 (128), temporaries @128 (88)
-frame fn main at return: rows List<List<Int, 4>, 3> @0 (128) = bits @0 110, bits @8 1100, i64 @16 1, i64 @24 2, bits @48 0000, i64 @56 3, i64 @64 4, i64 @72 5
+memory fn main   size 216  align 8   main_rows List<List<Int as i64, 4>, 3> @0 (128), temporaries @128 (88)
+frame fn main at return: rows List<List<Int as i64, 4>, 3> @0 (128) = bits @0 110, bits @8 1100, i64 @16 1, i64 @24 2, bits @48 0000, i64 @56 3, i64 @64 4, i64 @72 5

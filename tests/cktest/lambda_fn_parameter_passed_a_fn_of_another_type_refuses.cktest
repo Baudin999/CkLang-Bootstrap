@@ -17,4 +17,4 @@ fn main() -> Int = use(g => g(2))
 E0702: 5, 49
 
 # expected:
-check `isEven` is `Fn(Int) -> Bool`, but it is passed as `Fn(Int) -> Int`
+check `isEven` is `Fn(Int as i64) -> Bool`, but it is passed as `Fn(Int as i64) -> Int as i64`

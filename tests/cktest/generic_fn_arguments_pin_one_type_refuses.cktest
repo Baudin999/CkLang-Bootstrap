@@ -21,4 +21,4 @@ E0702: 8, 16
 # expected:
 // The first argument pins T to u8, and the second is that type exactly: an Int
 // is refused, never converted. Only an untyped literal takes the pinned type.
-check Main.ck:8:16: error[E0702]: this is Int, but u8 is expected here
+check Main.ck:8:16: error[E0702]: this is Int as i64, but u8 is expected here

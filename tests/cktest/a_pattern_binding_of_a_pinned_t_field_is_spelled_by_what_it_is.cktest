@@ -32,5 +32,5 @@ test fn runs() -> Unit {
 check clean
 memory Option<i64>::Some  size 8  align 8   value i64 @0
 memory fn keep<i64>  size 0  align 1   keep<i64>_o address in register, keep<i64>_fallback i64 in register, keep<i64>_v i64 in register
-memory fn main   size 16  align 8   main_o Option<Int> @0 (16)
+memory fn main   size 16  align 8   main_o Option<Int as i64> @0 (16)
 returns: 4

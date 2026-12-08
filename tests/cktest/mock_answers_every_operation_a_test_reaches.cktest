@@ -73,10 +73,10 @@ check clean
 // function's first six words live in registers, so these frames hold no byte, and each slot is marked by its
 // instance. The mock's `note` holds its parameter in its frame: the words its append counts
 // with are named more often, and they take the registers.
-memory fn main   size 0  align 1   main_first Int in register, main_second Int in register
-memory fn Till::ring  size 0  align 1   Till::ring_amount Int in register
-memory fn Book::note  size 0  align 1   Book::note_amount Int in register
-memory fn main.mocked  size 0  align 1   main_first.mocked Int in register, main_second.mocked Int in register
-memory fn Till::ring.mocked  size 0  align 1   Till::ring_amount.mocked Int in register
-memory Book::mock.note_amount Int @0
+memory fn main   size 0  align 1   main_first Int as i64 in register, main_second Int as i64 in register
+memory fn Till::ring  size 0  align 1   Till::ring_amount Int as i64 in register
+memory fn Book::note  size 0  align 1   Book::note_amount Int as i64 in register
+memory fn main.mocked  size 0  align 1   main_first.mocked Int as i64 in register, main_second.mocked Int as i64 in register
+memory fn Till::ring.mocked  size 0  align 1   Till::ring_amount.mocked Int as i64 in register
+memory Book::mock.note_amount Int as i64 @0
 returns: 2

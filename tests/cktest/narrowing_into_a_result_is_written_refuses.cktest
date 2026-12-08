@@ -16,4 +16,4 @@ fn main() -> Int = narrow(7)::<Int>
 E0702: 4, 27
 
 # expected:
-check this is Int, which narrows into u8
+check this is Int as i64, which narrows into u8

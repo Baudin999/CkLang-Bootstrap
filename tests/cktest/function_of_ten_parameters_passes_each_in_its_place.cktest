@@ -35,14 +35,14 @@ test fn runs() -> Unit {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 319 - 23 is 296.
 check clean
-memory fn spread  size 32  align 8   outgoing @0 (32), spread_n Int in register
-memory fn digits  size 144  align 8   digits_a Int in register, digits_b Int in register, digits_c Int in register, digits_d Int in register, digits_e Int in register, digits_f Int in register, temporaries @0 (144), digits_g Int incoming @0, digits_h Int incoming @8, digits_i Int incoming @16, digits_j Int incoming @24
+memory fn spread  size 32  align 8   outgoing @0 (32), spread_n Int as i64 in register
+memory fn digits  size 144  align 8   digits_a Int as i64 in register, digits_b Int as i64 in register, digits_c Int as i64 in register, digits_d Int as i64 in register, digits_e Int as i64 in register, digits_f Int as i64 in register, temporaries @0 (144), digits_g Int as i64 incoming @0, digits_h Int as i64 incoming @8, digits_i Int as i64 incoming @16, digits_j Int as i64 incoming @24
 memory stack     319 B   entry 8, fn runs 16, fn main 16, fn spread 56, fn digits 200, crt 23
 returns: 1234567890
 touches: 296 B
 // The frame at digits' entry, read from the running binary: g to j lie in the incoming area, the words spread wrote
 // into its outgoing area, 7, 8, 9 and its own n, 0. Each is its own local, by its own place in the signature.
-frame fn digits at entry: g Int incoming @0 (8) = i64 @0 7
-frame fn digits at entry: h Int incoming @8 (8) = i64 @0 8
-frame fn digits at entry: i Int incoming @16 (8) = i64 @0 9
-frame fn digits at entry: j Int incoming @24 (8) = i64 @0 0
+frame fn digits at entry: g Int as i64 incoming @0 (8) = i64 @0 7
+frame fn digits at entry: h Int as i64 incoming @8 (8) = i64 @0 8
+frame fn digits at entry: i Int as i64 incoming @16 (8) = i64 @0 9
+frame fn digits at entry: j Int as i64 incoming @24 (8) = i64 @0 0

@@ -59,26 +59,26 @@ E0795: 35, 4
 // their result through. Every word of the three, each address among them, lives in a register, so none of their
 // frames holds a byte. At run time it is only a tag and its variant's fields.
 check clean
-memory main.e: Option<Int>  size 16
-memory main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
-memory fn wrap   size 0  align 1   wrap_x Int in register
-memory fn pick   size 0  align 1   pick_n Int in register, pick_m Int in register
-memory fn weigh  size 0  align 1   weigh_o address in register, weigh_w Int in register
+memory main.e: Option<Int as i64>  size 16
+memory main_a Option<Int as i64> @0 (16), main_b Option<Int as i64> @16 (16)
+memory fn wrap   size 0  align 1   wrap_x Int as i64 in register
+memory fn pick   size 0  align 1   pick_n Int as i64 in register, pick_m Int as i64 in register
+memory fn weigh  size 0  align 1   weigh_o address in register, weigh_w Int as i64 in register
 returns: 42
 // The frame at main's return, read from the running binary. An Option<Int> is its tag u8 @0, Some 0 and None 1 in the
 // stdlib's order, and Some's value @8, 16 bytes; an Option<String<5>> is its tag @0 and the string's occupancy bits @1
 // and bytes @2, 7 bytes at align 1; a ManyOption<u8, Bool> is its tag @0 and Some's a u8 @8, b Bool @9 and c Int @16,
 // 24 bytes. Each let lies after the one before at its own alignment, and each result a call built lies in its let.
-frame fn main at return: a Option<Int> @0 (16) = u8 @0 0, i64 @8 5
-frame fn main at return: b Option<Int> @16 (16) = u8 @0 1
-frame fn main at return: c Option<Int> @32 (16) = u8 @0 1
-frame fn main at return: d Option<Int> @48 (16) = u8 @0 0, i64 @8 7
-frame fn main at return: e Option<Int> @64 (16) = u8 @0 0, i64 @8 9
-frame fn main at return: f Option<String<5>> @80 (7) = u8 @0 0, bits @1 11000, bytes @2 "hi"
+frame fn main at return: a Option<Int as i64> @0 (16) = u8 @0 0, i64 @8 5
+frame fn main at return: b Option<Int as i64> @16 (16) = u8 @0 1
+frame fn main at return: c Option<Int as i64> @32 (16) = u8 @0 1
+frame fn main at return: d Option<Int as i64> @48 (16) = u8 @0 0, i64 @8 7
+frame fn main at return: e Option<Int as i64> @64 (16) = u8 @0 0, i64 @8 9
+frame fn main at return: f Option<String<5> as List<byte, 5>> @80 (7) = u8 @0 0, bits @1 11000, bytes @2 "hi"
 frame fn main at return: g ManyOption<u8, Bool> @88 (24) = u8 @0 0, u8 @8 1, u8 @9 1, i64 @16 3
 frame fn main at return: h ManyOption<u8, Bool> @112 (24) = u8 @0 1
-frame fn main at return: xs List<Option<Int>, 3> @136 (56) = bits @0 111, u8 @8 0, i64 @16 1, u8 @24 1, u8 @40 0, i64 @48 3
+frame fn main at return: xs List<Option<Int as i64>, 3> @136 (56) = bits @0 111, u8 @8 0, i64 @16 1, u8 @24 1, u8 @40 0, i64 @48 3
 frame fn main at return: k Holder @192 (24) = u8 @0 0, i64 @8 4, i64 @16 2
-frame fn main at return: w Option<Int> @216 (16) = u8 @0 0, i64 @8 6
-frame fn main at return: p Option<Int> @232 (16) = u8 @0 1
-frame fn main at return: q Option<Int> @248 (16) = u8 @0 0, i64 @8 6
+frame fn main at return: w Option<Int as i64> @216 (16) = u8 @0 0, i64 @8 6
+frame fn main at return: p Option<Int as i64> @232 (16) = u8 @0 1
+frame fn main at return: q Option<Int as i64> @248 (16) = u8 @0 0, i64 @8 6

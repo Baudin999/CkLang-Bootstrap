@@ -22,7 +22,7 @@ fn nested(n: Int) -> (Int or NoPath) or NoPath = n
 fn main() -> Int = 0
 
 # expected:
-check the union `Int or Int` names `Int` twice, and a union is the set of its sides
+check the union `Int or Int` names `Int as i64` twice, and a union is the set of its sides
 
 # refusals
 E0804: 9, 28

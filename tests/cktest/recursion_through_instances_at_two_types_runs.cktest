@@ -45,7 +45,7 @@ E0795: 10, 15
 // 8 + 8 + 6 * 8. main names a and its answer, 0 + 8 + 2 * 8, and the test 0 + 8 + 8. 8 + 16 + 24 + 2 * 56 + 2 * 64 + 23
 // is 311, with the entry's 8 and a raise's 23.
 check clean
-memory fn flip<i32>  size 0  align 1   flip<i32>_t i32 in register, flip<i32>_n Int in register
-memory fn flip<i64>  size 8  align 8   flip<i64>_t i64 @0, flip<i64>_n Int in register, flip<i64>_a i32 in register
+memory fn flip<i32>  size 0  align 1   flip<i32>_t i32 in register, flip<i32>_n Int as i64 in register
+memory fn flip<i64>  size 8  align 8   flip<i64>_t i64 @0, flip<i64>_n Int as i64 in register, flip<i64>_a i32 in register
 memory stack     311 B   entry 8, fn runs 16, fn main 24, fn flip<i32> 56 x 2, fn flip<i64> 64 x 2, crt 23
 returns: 2

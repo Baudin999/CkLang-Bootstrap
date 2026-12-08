@@ -18,8 +18,8 @@ fn narrow(n: i32) -> Int or NoPath = n
 fn main() -> Int = 0
 
 # expected:
-check this is Bool, which is no side of `Int or NoPath`
-check this is i32, which is no side of `Int or NoPath`
+check this is Bool, which is no side of `Int as i64 or NoPath`
+check this is i32, which is no side of `Int as i64 or NoPath`
 
 # refusals
 E0800: 6, 37

@@ -26,4 +26,4 @@ fn main() -> Int {
 E0701: 15, 10
 
 # expected:
-check this lambda takes 2 parameters, but it is passed as `Fn(Int) -> Bool`
+check this lambda takes 2 parameters, but it is passed as `Fn(Int as i64) -> Bool`

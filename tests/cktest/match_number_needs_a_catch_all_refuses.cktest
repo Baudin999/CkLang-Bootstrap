@@ -17,7 +17,7 @@ fn parity(n: Int) -> Int =
 fn main() -> Int = parity(3)
 
 # expected:
-check this match on Int covers every value only when its last arm binds the whole value
+check this match on Int as i64 covers every value only when its last arm binds the whole value
 
 # refusals
 E0719: 5, 4

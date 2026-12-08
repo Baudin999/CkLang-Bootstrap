@@ -133,6 +133,6 @@ E0795: 38, 27
 // A Sample is x1, x2 and label, three Ints, 24 bytes, and a Model w1, w2 and bias, 24 bytes.
 check clean
 returns: 8
-memory Sample    size 24  align 8   x1 Int @0, x2 Int @8, label Int @16
-memory Model     size 24  align 8   w1 Int @0, w2 Int @8, bias Int @16
+memory Sample    size 24  align 8   x1 Int as i64 @0, x2 Int as i64 @8, label Int as i64 @16
+memory Model     size 24  align 8   w1 Int as i64 @0, w2 Int as i64 @8, bias Int as i64 @16
 frame fn Perceptron::train at return: model Model @0 (24) = i64 @0 3, i64 @8 1, i64 @16 -9

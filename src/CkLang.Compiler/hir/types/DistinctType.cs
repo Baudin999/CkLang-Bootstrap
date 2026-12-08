@@ -51,7 +51,5 @@ public sealed record DistinctType(string Name, CkType Representation, IReadOnlyL
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitDistinct(this);
 
-    public override string ToString() => Written(Spelled);
-
-    private string Spelled => Arguments.Count == 0 ? Name : DataType.Applied(Name, Arguments.Select(argument => argument.ToString()));
+    protected override string Spelled(Func<CkType, string> part) => Arguments.Count == 0 ? Name : DataType.Applied(Name, Arguments.Select(part));
 }

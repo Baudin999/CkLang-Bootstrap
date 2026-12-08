@@ -142,7 +142,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         {
             throw Refuse.At(state.Sink, bound,
                 $"`{name.Text}` is both a variant of `{type}` and a name bound here",
-                $"Name the variant by its path, as in `{Syntax.Path(data.Type.Name, name.Text)}`, or rename the binding.",
+                $"Name the variant by its path, as in `{Syntax.Path(data.Type.Source, name.Text)}`, or rename the binding.",
                 ErrorCodes.AmbiguousName);
         }
 
@@ -194,7 +194,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
     /// <summary>How the generic record or data type <paramref name="name"/> prints at its type arguments in a help, as `Pair&lt;Int, Bool&gt;`.</summary>
     private string Applied(string name) =>
-        DataType.Applied(name, state.Program.Records.Generic(name)!.Head.Generics!.Parameters.Select(_ => state.Program.Items.Int.Name));
+        DataType.Applied(name, state.Program.Records.Generic(name)!.Head.Generics!.Parameters.Select(_ => LanguageNames.Int));
 
     /// <summary>The generic data type the first name of a path names, as `Option`, or null.</summary>
     private static HirData? Generic(HirPathSegment owner) => owner.Symbol.Value is DataSymbol { Data: { Head.Generics: not null } data } ? data : null;

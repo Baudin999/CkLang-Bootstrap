@@ -19,5 +19,5 @@ fn double(n: Int) -> Int = n * 2
 E0863: 5, 3
 
 # expected:
-check `double(3);` answers Int, and a call stands as a statement only where it answers Unit
+check `double(3);` answers Int as i64, and a call stands as a statement only where it answers Unit
 check --verbose Bind the value with `let result: Int = double(3);`, or use it.

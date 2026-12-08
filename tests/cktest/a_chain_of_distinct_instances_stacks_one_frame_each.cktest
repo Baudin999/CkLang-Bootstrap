@@ -34,7 +34,7 @@ test fn runs() -> Unit {
 // register, so neither frame takes a byte: 0 + 8 + 3 * 8 each. main names a and its answer, 0 + 8 + 2 * 8, and the
 // test 0 + 8 + 8. 8 + 16 + 24 + 32 + 32 + 23 is 135, with the entry's 8 and the crt's 23.
 check clean
-memory fn at<i32>  size 0  align 1   at<i32>_t i32 in register, at<i32>_n Int in register
-memory fn at<i64>  size 0  align 1   at<i64>_t i64 in register, at<i64>_n Int in register
+memory fn at<i32>  size 0  align 1   at<i32>_t i32 in register, at<i32>_n Int as i64 in register
+memory fn at<i64>  size 0  align 1   at<i64>_t i64 in register, at<i64>_n Int as i64 in register
 memory stack     135 B   entry 8, fn runs 16, fn main 24, fn at<i32> 32, fn at<i64> 32, crt 23
 returns: 5

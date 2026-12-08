@@ -126,12 +126,12 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     {
         if (actual is DistinctType from && Coerces(from, expression))
         {
-            return $"`{from}` is a newtype over `{from.Representation}`, and converts into it alone, as in `{Converted(expression)}::<{from.Representation}>`.";
+            return $"`{from}` is a newtype over `{from.Representation}`, and converts into it alone, as in `{Converted(expression)}::<{from.Representation.Source}>`.";
         }
 
         if (expected is DistinctType into && Coerces(into, expression))
         {
-            return $"`{into}` is a newtype over `{into.Representation}`, and converts from it alone, as in `{Converted(expression)}::<{into}>`.";
+            return $"`{into}` is a newtype over `{into.Representation}`, and converts from it alone, as in `{Converted(expression)}::<{into.Source}>`.";
         }
 
         return null;

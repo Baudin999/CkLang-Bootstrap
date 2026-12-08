@@ -34,6 +34,6 @@ check clean
 returns: 42
 // The frame at main's return, read from the running binary. A List<Int, 4> is its bits @0 and four Int slots from @8:
 // 40 bytes. main's named lists lie first, in source order: xs @0, ys @40, zs @80. Only xs holds the 40, only zs the 7.
-frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1100, i64 @8 40, i64 @16 2
-frame fn main at return: ys List<Int, 4> @40 (40) = bits @0 1100, i64 @8 1, i64 @16 2
-frame fn main at return: zs List<Int, 4> @80 (40) = bits @0 1100, i64 @8 1, i64 @16 7
+frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1100, i64 @8 40, i64 @16 2
+frame fn main at return: ys List<Int as i64, 4> @40 (40) = bits @0 1100, i64 @8 1, i64 @16 2
+frame fn main at return: zs List<Int as i64, 4> @80 (40) = bits @0 1100, i64 @8 1, i64 @16 7

@@ -22,7 +22,7 @@ fn area(s: Shape) -> Int =
 fn main() -> Int = area(Circle { r: 1 })
 
 # expected:
-check this binding is Int, but the match is on Shape
+check this binding is Int as i64, but the match is on Shape
 
 # refusals
 E0702: 12, 9

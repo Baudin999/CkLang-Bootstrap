@@ -42,7 +42,7 @@ E0795: 5, 109
 // The run calls apply before the self-call, so its deepest chain reaches apply from the third level, n 1: the fourth,
 // n 0, calls nothing. It raises nothing, and touches 8 + 16 + 16 + 3 * 64 + 32 + 40 + 24, 328, within the 415.
 check clean
-memory fn walk<main.lambda1>  size 8  align 8   walk<main.lambda1>_n Int in register, temporaries @0 (8)
+memory fn walk<main.lambda1>  size 8  align 8   walk<main.lambda1>_n Int as i64 in register, temporaries @0 (8)
 memory stack     415 B   entry 8, fn runs 16, fn main 16, fn walk<main.lambda1> 64 x 4, fn apply<walk<main.lambda1>.lambda1> 32, fn walk<main.lambda1>.lambda1 40, fn main.lambda1 24, crt 23
 returns: 18
 touches: 328 B

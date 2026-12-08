@@ -26,4 +26,4 @@ E0846: 13, 6
 # expected:
 // A trait declares `twice`, so the resolver leaves the call open. The checker knows the receiver is an Int, which no impl
 // of `Twice` takes, and refuses the call by the type.
-check Int has no method `twice`
+check Int as i64 has no method `twice`

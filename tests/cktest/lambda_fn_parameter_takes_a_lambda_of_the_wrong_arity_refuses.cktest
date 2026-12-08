@@ -16,4 +16,4 @@ E0701: 3, 49
 
 # expected:
 // main's lambda takes g as `Fn(Int) -> Int`, so a lambda use passes for it takes one parameter.
-check this lambda takes 2 parameters, but it is passed as `Fn(Int) -> Int`
+check this lambda takes 2 parameters, but it is passed as `Fn(Int as i64) -> Int as i64`

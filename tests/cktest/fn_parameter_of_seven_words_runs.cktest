@@ -33,8 +33,8 @@ test fn runs() -> Unit {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 199 - 23 is 176.
 check clean
-memory fn apply<weigh>  size 8  align 8   outgoing @0 (8), apply<weigh>_x Int in register
-memory fn weigh  size 48  align 8   weigh_a Int in register, weigh_b Int in register, weigh_c Int in register, weigh_d Int in register, weigh_e Int in register, weigh_f Int in register, temporaries @0 (48), weigh_g Int incoming @0
+memory fn apply<weigh>  size 8  align 8   outgoing @0 (8), apply<weigh>_x Int as i64 in register
+memory fn weigh  size 48  align 8   weigh_a Int as i64 in register, weigh_b Int as i64 in register, weigh_c Int as i64 in register, weigh_d Int as i64 in register, weigh_e Int as i64 in register, weigh_f Int as i64 in register, temporaries @0 (48), weigh_g Int as i64 incoming @0
 memory stack     199 B   entry 8, fn runs 16, fn main 16, fn apply<weigh> 32, fn weigh 104, crt 23
 returns: 51
 touches: 176 B

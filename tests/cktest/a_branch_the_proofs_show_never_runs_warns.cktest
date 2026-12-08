@@ -35,5 +35,5 @@ check clean
 check a_branch_the_proofs_show_never_runs_warns/Main.ck:7:28: warning[E0802]: this branch never runs: no value that reaches its `if` or `match` takes it
 // The arm that never runs is cut from sign before the lowering, in every compile, and its Pair with it: no frame of
 // sign holds one, and x, a word, lives in a register.
-memory fn sign   size 0  align 1   sign_x Int in register
+memory fn sign   size 0  align 1   sign_x Int as i64 in register
 returns: 13

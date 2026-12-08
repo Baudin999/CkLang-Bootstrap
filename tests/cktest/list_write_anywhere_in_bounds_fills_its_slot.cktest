@@ -27,4 +27,4 @@ check clean
 returns: 12
 // The frame at main's return, read from the running binary: slots 0 and 3 filled, 40 in slot 0, 2 in slot 3 and zero
 // between.
-frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1001, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 2
+frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1001, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 2

@@ -20,4 +20,4 @@ fn main() -> Int {
 E0782: 8, 8
 
 # expected:
-check this is Int, and a field list writes fields of a record
+check this is Int as i64, and a field list writes fields of a record

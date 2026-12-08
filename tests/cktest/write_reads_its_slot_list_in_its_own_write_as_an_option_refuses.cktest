@@ -18,4 +18,4 @@ fn main() -> Int {
 E0846: 7, 29
 
 # expected:
-check Option<List<Int, 4>> has no method `clear`
+check Option<List<Int as i64, 4>> has no method `clear`

@@ -26,4 +26,4 @@ fn main() -> Int {
 E0702: 15, 14
 
 # expected:
-check this parameter is u8, but `Fn(Int) -> Bool` passes Int
+check this parameter is u8, but `Fn(Int as i64) -> Bool` passes Int as i64

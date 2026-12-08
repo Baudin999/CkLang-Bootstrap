@@ -32,5 +32,5 @@ test fn runs() -> Unit {
 // No constant takes a slot. The list lies in the frame, and so does the Option each read answers, among the
 // temporaries; the words the six registers do not hold lie in the frame too.
 check clean
-memory fn main   size 96  align 8   main_values List<Int, 2> @0 (24), main_n Int in register, main_v i64 in register, main_big Int in register, main_v i64 @24, main_score Int in register, main_below Bool @32, temporaries @40 (56)
+memory fn main   size 96  align 8   main_values List<Int as i64, 2> @0 (24), main_n Int as i64 in register, main_v i64 in register, main_big Int as i64 in register, main_v i64 @24, main_score Int as i64 in register, main_below Bool @32, temporaries @40 (56)
 returns: 42

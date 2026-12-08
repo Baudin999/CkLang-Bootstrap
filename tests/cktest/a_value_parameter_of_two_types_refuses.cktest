@@ -18,4 +18,4 @@ fn main() -> Int = 0
 E0822: 6, 41
 
 # expected:
-check `p` stands for a `Size`, and `Wide` takes a `u64` for `n`
+check `p` stands for a `Size as u16`, and `Wide` takes a `u64` for `n`

@@ -32,7 +32,7 @@ E0826: 14, 14
 E0826: 17, 25
 
 # expected:
-check this makes `mul` at `65535, 1`, where `a + b` is 65536, past what a `Size` holds, 0 to 65535
-check this makes `square` at `40000`, where `x * x` is 80000, past what a `Size` holds, 0 to 65535
-check this makes `Wide<65535, 1>`, where `a + b` is 65536, past what a `Size` holds, 0 to 65535
-check is 340240830764391036687105719527812890625, past what a `Size` holds, 0 to 65535
+check this makes `mul` at `65535, 1`, where `a + b` is 65536, past what a `Size as u16` holds, 0 to 65535
+check this makes `square` at `40000`, where `x * x` is 80000, past what a `Size as u16` holds, 0 to 65535
+check this makes `Wide<65535, 1>`, where `a + b` is 65536, past what a `Size as u16` holds, 0 to 65535
+check is 340240830764391036687105719527812890625, past what a `Size as u16` holds, 0 to 65535

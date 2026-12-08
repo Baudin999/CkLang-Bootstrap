@@ -22,6 +22,6 @@ E0801: 6, 28
 E0801: 8, 30
 
 # expected:
-check this is Int, which `::<f64>` does not convert: f64 holds every integer exactly only within 2^53 of zero, and Int reaches 9223372036854775807
+check this is Int as i64, which `::<f64>` does not convert: f64 holds every integer exactly only within 2^53 of zero, and Int as i64 reaches 9223372036854775807
 check this is u64, which `::<f64>` does not convert: f64 holds every integer exactly only within 2^53 of zero, and u64 reaches 18446744073709551615
 check --verbose `::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.

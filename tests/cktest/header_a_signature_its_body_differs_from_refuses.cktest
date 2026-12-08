@@ -51,7 +51,7 @@ E0315: 11, 4
 // another row, `count` another recursion bound, and `pick` and `keep` guard their type parameter otherwise, the one
 // leaving out the guard its header writes and the other writing one its header leaves out. Each is refused at the
 // body's name.
-check `Util::scale` is `(Int) -> Int`, but its header declares it as `(Int) -> i32`
+check `Util::scale` is `(Int as i64) -> Int as i64`, but its header declares it as `(Int as i64) -> i32`
 check `Util::read` names no effect in its row, but its header names `Meter`
 check `Util::count` is `rec<9>`, but its header declares it `rec<8>`
 check `Util::pick` guards `T` by nothing, but its header guards it by `i32`

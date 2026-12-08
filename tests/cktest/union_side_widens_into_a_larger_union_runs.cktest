@@ -33,5 +33,5 @@ check clean
 returns: 104
 // Sides tag by how each spells its identity, ordinal: a String sorts before i64, so String tags 0 and Int 1 in the three
 // unions. Their payload lies @8, past the tag, since an Int aligns to 8, and each takes the room of its largest side.
-frame fn main at return: wide_word String<8> or Int @40 (24) = u8 @0 0, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
-frame fn main at return: wide_number String<8> or Int @64 (24) = u8 @0 1, i64 @8 7
+frame fn main at return: wide_word String<8> as List<byte, 8> or Int as i64 @40 (24) = u8 @0 0, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: wide_number String<8> as List<byte, 8> or Int as i64 @64 (24) = u8 @0 1, i64 @8 7

@@ -19,5 +19,5 @@ E0702: 5, 54
 
 # expected:
 // A String<8> does not fit a String<3>, and an Int fits no Bool or String: a side with no side to go to would be lost.
-check this is `String<8> or Int`, and `String<3> or Int` has no side String<8>, which `::<T>` would lose
-check this is `String<3> or Int`, and `String<8> or Bool` has no side Int, which `::<T>` would lose
+check this is `String<8> as List<byte, 8> or Int as i64`, and `String<3> as List<byte, 3> or Int as i64` has no side String<8> as List<byte, 8>, which `::<T>` would lose
+check this is `String<3> as List<byte, 3> or Int as i64`, and `String<8> as List<byte, 8> or Bool` has no side Int as i64, which `::<T>` would lose

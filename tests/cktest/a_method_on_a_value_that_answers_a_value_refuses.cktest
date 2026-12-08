@@ -36,5 +36,5 @@ fn main() -> Int {
 E0863: 24, 3
 
 # expected:
-check `greeter.length();` answers Int, and a call stands as a statement only where it answers Unit
+check `greeter.length();` answers Int as i64, and a call stands as a statement only where it answers Unit
 check --verbose Bind the value with `let result: Int = greeter.length();`, or use it.

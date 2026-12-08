@@ -68,6 +68,6 @@ returns: 131
 // The frame at main's return, read from the running binary. A List<Int, 6> holds its occupancy bits in a byte, then six
 // Int slots from @8: 56 bytes. main passes every word of its calls in registers, so its named lists lie first, in
 // source order: xs @0, even @56 and odd @112, each holding what the arms appended, in the order the loop walked.
-frame fn main at return: xs List<Int, 6> @0 (56) = bits @0 111111, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 4, i64 @40 5, i64 @48 6
-frame fn main at return: even List<Int, 6> @56 (56) = bits @0 111000, i64 @8 2, i64 @16 4, i64 @24 6
-frame fn main at return: odd List<Int, 6> @112 (56) = bits @0 111000, i64 @8 1, i64 @16 3, i64 @24 5
+frame fn main at return: xs List<Int as i64, 6> @0 (56) = bits @0 111111, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 4, i64 @40 5, i64 @48 6
+frame fn main at return: even List<Int as i64, 6> @56 (56) = bits @0 111000, i64 @8 2, i64 @16 4, i64 @24 6
+frame fn main at return: odd List<Int as i64, 6> @112 (56) = bits @0 111000, i64 @8 1, i64 @16 3, i64 @24 5
