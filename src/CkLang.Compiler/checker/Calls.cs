@@ -243,11 +243,6 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         var asked = paths.Instead(path, call.Arguments, ActorDesugaring.AskOperation);
-        if (path is { Segments: [{ Arguments: null }, { Arguments: { } written }] })
-        {
-            asked = Pinning(asked, written, path);
-        }
-
         return Called(call, asked);
     }
 

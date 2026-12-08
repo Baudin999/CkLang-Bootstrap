@@ -5,16 +5,16 @@ const name: String = "a_call_naming_type_arguments_wrongly_refuses";
 const deps: List<String> = [];
 
 # page: /stdlib/Takes.ck
-// Two traits declare a method `take` whose own type parameters differ, so `x.take<2>()` means nothing until its
+// Two traits declare a method `grab` whose own type parameters differ, so `x.grab<2>()` means nothing until its
 // receiver's type picks one; a trait method declares type parameters of its own only in the stdlib.
 mod Takes
 
 trait Front<T> {
-   fn take<k: Size>(t: T) -> Int
+   fn grab<k: Size>(t: T) -> Int
 }
 
 trait Back<T> {
-   fn take<U>(t: T) -> Int
+   fn grab<U>(t: T) -> Int
 }
 
 # page: /Main.ck
@@ -45,8 +45,8 @@ impl Slots<Bool> {
    fn slots(t: Bool) -> Int = 0
 }
 
-// Which `take` a call names is not known before its receiver's type is, so its type arguments mean nothing yet.
-fn taken(a: Spot) -> Int = a.take<2>()
+// Which `grab` a call names is not known before its receiver's type is, so its type arguments mean nothing yet.
+fn taken(a: Spot) -> Int = a.grab<2>()
 
 fn main() -> Int = 0
 
@@ -64,4 +64,4 @@ check `grid` takes 2 type arguments after its name, found 3
 check `Spot`, written after the name, pins `T` to Spot, which has no impl `Ord<Spot>`, and `least` takes `T` as Ord
 check Spot has no method `cut`
 check `Slots<Bool>` gives `T` the type Bool, and `Slots` takes `T` as Collection
-check `take` names type arguments, and the methods `take` of `Front`, `Back` declare other type parameters, so which one it names is not known before its receiver's type is
+check `grab` names type arguments, and the methods `grab` of `Front`, `Back` declare other type parameters, so which one it names is not known before its receiver's type is
