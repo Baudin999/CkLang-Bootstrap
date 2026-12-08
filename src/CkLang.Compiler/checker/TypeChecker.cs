@@ -394,7 +394,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// the Int 3.
     /// An integer literal is an integer, so one beside a float is refused. A string or list literal beside a list takes
     /// that list's type when the operator is over one type, `==` and `!=` and the orders, and is refused when it holds
-    /// more than that list's capacity; under `++` each operand keeps its own bound, so a literal there is typed alone.
+    /// more than that list's capacity. Under `++` each operand keeps its own bound, so such a literal is typed by itself,
+    /// which refuses it: a string literal takes its bound from where it is written, and a list literal needs a declared list type.
     /// </summary>
     private List<CkType> Operands(HirApply application, CkType? placed = null)
     {
