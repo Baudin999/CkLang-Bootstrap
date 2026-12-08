@@ -21,8 +21,8 @@ fn main() -> Int {
    let big_circle: Shape = Shape::Circle { r: 5 };
    let small_circle: Shape = Shape::Circle { r: 1 };
    let square: Shape = Shape::Square { side: 9 };
-   let flags: Int = (count(big(big_circle)) + (2 * count(big(small_circle)))) + (4 * count(big(square)));
-   (flags + (10 * score(big_circle))) + (100 * (score(small_circle) + score(square)))
+   let flags: Int = count(big(big_circle)) + (2 * count(big(small_circle))) + (4 * count(big(square)));
+   flags + (10 * score(big_circle)) + (100 * (score(small_circle) + score(square)))
 }
 
 test fn runs() -> Unit {
@@ -31,10 +31,10 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 18, 4
-E0795: 18, 5
-E0795: 18, 14
-E0795: 18, 42
-E0795: 18, 49
+E0795: 18, 4
+E0795: 18, 13
+E0795: 18, 40
+E0795: 18, 47
 
 # expected:
 // count answers 1 or 0, one of its branches, so each count(...) lies from 0 to 1 and the sum of flags, from 0 to 7,

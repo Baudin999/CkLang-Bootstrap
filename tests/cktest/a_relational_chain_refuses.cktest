@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_relational_chain_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A comparison yields a Bool, not the kind of value it compares, so `a < b < c` is no chain: compare each pair.
+fn main() -> Int = if 1 < 2 < 3 { 1 } else { 0 }
+
+# refusals
+E0146: 4, 29
+
+# expected:
+check `<` and `<` cannot chain: the result of `<` is never its own left operand
+check --verbose compare each pair, as in `a < b && b < c`

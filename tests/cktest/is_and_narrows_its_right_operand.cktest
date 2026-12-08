@@ -13,7 +13,7 @@ data S { | P | Q | Z }
 // covers Q and Z, exactly the variants left.
 fn score(s: S) -> Int = if s is not P && (match s { | Q => true | Z => false }) { 1 } else { 0 }
 
-fn main() -> Int = (score(S::Q) + (2 * score(S::Z))) + (4 * score(S::P))
+fn main() -> Int = score(S::Q) + (2 * score(S::Z)) + (4 * score(S::P))
 
 test fn runs() -> Unit {
   let returned: Int = main();

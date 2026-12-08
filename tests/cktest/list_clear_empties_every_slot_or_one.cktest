@@ -26,7 +26,7 @@ fn main() -> Int {
    }
    let k: Int = hole + 12;
    mut ys with ys.clear(k);
-   ((hole * 1000) + (refilled * 100)) + ((xs.pos() * 10) + ys.pos())
+   (hole * 1000) + (refilled * 100) + ((xs.pos() * 10) + ys.pos())
 }
 
 test fn runs() -> Unit {
@@ -35,8 +35,8 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 22, 4
-E0795: 22, 5
-E0795: 22, 22
+E0795: 22, 4
+E0795: 22, 21
 
 # expected:
 check clean

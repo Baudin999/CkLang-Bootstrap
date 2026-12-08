@@ -21,7 +21,7 @@ fn lowest(n: i8) -> Int = match n {
   | _ => 0
 }
 
-fn main() effect World -> Int = (sign(World::hide(-1)::<Int>) + sign(World::hide(0)::<Int>)) + (sign(World::hide(5)::<Int>) + lowest(World::hide(-128)))
+fn main() effect World -> Int = sign(World::hide(-1)::<Int>) + sign(World::hide(0)::<Int>) + (sign(World::hide(5)::<Int>) + lowest(World::hide(-128)))
 
 test fn runs() -> Unit {
   let returned: Int = main();

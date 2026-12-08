@@ -13,7 +13,7 @@ fn once(f: Fn(Int) -> Int, n: Int) -> Int = apply(m => f(m), n)
 
 fn twice(f: Fn(Int) -> Int, n: Int) -> Int = apply(m => f(f(m)), n)
 
-fn main() -> Int = (once(k => k + 1, 40) + twice(k => k * 3, 2)) + twice(k => k - 1, 9)
+fn main() -> Int = once(k => k + 1, 40) + twice(k => k * 3, 2) + twice(k => k - 1, 9)
 
 test fn runs() -> Unit {
   let returned: Int = main();

@@ -22,7 +22,7 @@ else {
    0
 }
 
-fn main() -> Int = (score(Shape::Circle { r: 5 }, Tint::Red) + (10 * score(Shape::Circle { r: 7 }, Tint::Blue))) + score(Shape::Dot, Tint::Red)
+fn main() -> Int = score(Shape::Circle { r: 5 }, Tint::Red) + (10 * score(Shape::Circle { r: 7 }, Tint::Blue)) + score(Shape::Dot, Tint::Red)
 
 test fn runs() -> Unit {
   let returned: Int = main();
@@ -31,8 +31,8 @@ test fn runs() -> Unit {
 # warnings
 E0795: 11, 17
 E0795: 18, 20
-E0795: 18, 21
-E0795: 18, 65
+E0795: 18, 20
+E0795: 18, 64
 
 # expected:
 check clean

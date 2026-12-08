@@ -16,7 +16,7 @@ fn flip(n: Int) -> Int = n / -1
 
 fn ratio(n: Int, d: Int) -> Int = if d != 0 { n / d } else { 0 }
 
-fn main() -> Int = (half(-85) + flip(-2)) + ratio(84, -4)
+fn main() -> Int = half(-85) + flip(-2) + ratio(84, -4)
 
 test fn runs() -> Unit {
   let returned: Int = main();
@@ -33,6 +33,6 @@ flow flip 8:26 n / -1 fits -9223372036854775808 to 9223372036854775807  proven a
 flow ratio 10:47 n / d fits -9223372036854775808 to 9223372036854775807  proven at every call
 flow flip requires n / -1 fits i64
 flow ratio requires n / d fits i64
-flow main 12:33 flip(-2) for flip requires n / -1 fits i64  proven: the value is 2
-flow main 12:45 ratio(84, -4) for ratio requires n / d fits i64  proven: the value is -21
+flow main 12:32 flip(-2) for flip requires n / -1 fits i64  proven: the value is 2
+flow main 12:43 ratio(84, -4) for ratio requires n / d fits i64  proven: the value is -21
 returns: -61

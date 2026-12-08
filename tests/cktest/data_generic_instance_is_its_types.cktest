@@ -27,7 +27,7 @@ fn main() -> Int {
    let s: Option<String<5>> = Some("hi");
    let n: Option<Option<Int>> = Some(Some(1));
    let p: Pair<Point, Int> = Pair<Point, Int>::Both { a: Point { x: 1, y: 2 }, b: 3 };
-   (take(a) + text(s)) + (nested(n) + point(p))
+   take(a) + text(s) + (nested(n) + point(p))
 }
 
 test fn runs() -> Unit {

@@ -18,7 +18,7 @@ fn main() -> Int {
       | Some(v) => v
       | None => 0
    };
-   ((xs.pos() * 100) + (fourth * 10)) + fifth
+   (xs.pos() * 100) + (fourth * 10) + fifth
 }
 
 test fn runs() -> Unit {
@@ -27,8 +27,8 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 14, 4
-E0795: 14, 5
-E0795: 14, 25
+E0795: 14, 4
+E0795: 14, 24
 
 # expected:
 // Evaluation is left to right: the elements `[10, xs.pos()]` are worked out first, as xs stands before the append, so

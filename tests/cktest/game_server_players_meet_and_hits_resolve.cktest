@@ -59,7 +59,7 @@ impl Simulation<Players> {
     fn checksum(players: Players) -> Int {
         let mut sum: Int = 0;
         for player in players::<Slots> {
-            mut sum with ((sum * mix + player.health) + player.x * column_weight) + player.y;
+            mut sum with sum * mix + player.health + player.x * column_weight + player.y;
         }
         sum
     }
@@ -121,10 +121,10 @@ E0795: 39, 29
 E0795: 48, 65
 E0795: 48, 65
 E0795: 55, 26
-E0795: 55, 27
-E0795: 55, 28
-E0795: 55, 28
-E0795: 55, 57
+E0795: 55, 26
+E0795: 55, 26
+E0795: 55, 26
+E0795: 55, 54
 
 # expected:
 // `step` requires `player.x + player.dx` and `player.y + player.dy` of its callers, over the fields of the player it is

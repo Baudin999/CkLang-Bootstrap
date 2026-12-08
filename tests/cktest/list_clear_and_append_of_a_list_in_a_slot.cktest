@@ -24,7 +24,7 @@ fn main() -> Int {
       | None => 0
    };
    let person: Int = match people[0] {
-      | Some(p) => (p.age - 26) + p.name.pos()
+      | Some(p) => p.age - 26 + p.name.pos()
       | None => 0
    };
    (five * 100) + person
@@ -35,7 +35,7 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 20, 21
+E0795: 20, 20
 E0795: 23, 4
 E0795: 23, 5
 

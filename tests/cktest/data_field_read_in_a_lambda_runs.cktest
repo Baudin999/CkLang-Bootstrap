@@ -20,7 +20,7 @@ fn total(f: Fn(Int) -> Int, xs: List<Int, 4>) -> Int {
 // The lambda is written where s is a Circle, so it reads `r` of the s it captures.
 fn grow(s: Shape) -> Int = if s is Circle { total(n => n + s.r, [1, 2]) } else { 0 }
 
-fn main() -> Int = (grow(Shape::Circle { r: 5 }) + total(n => n * 2, [3])) + grow(Shape::Dot)
+fn main() -> Int = grow(Shape::Circle { r: 5 }) + total(n => n * 2, [3]) + grow(Shape::Dot)
 
 test fn runs() -> Unit {
   let returned: Int = main();
@@ -31,7 +31,7 @@ E0795: 8, 18
 E0795: 8, 22
 E0795: 14, 56
 E0795: 16, 20
-E0795: 16, 21
+E0795: 16, 20
 
 # expected:
 // The lambda captures s, a Shape, by place: its address arrives in `total<grow.lambda1>`, the instance of `total`

@@ -13,7 +13,7 @@ data Shape { | Circle { r: Int } | Square { side: Int } | Dot { weight: Int } }
 // field.
 fn weight(s: Shape) -> Int = if s is Circle || s is Square { 0 } else { s.weight }
 
-fn main() -> Int = (weight(Shape::Dot { weight: 6 }) + weight(Shape::Circle { r: 1 })) + weight(Shape::Square { side: 2 })
+fn main() -> Int = weight(Shape::Dot { weight: 6 }) + weight(Shape::Circle { r: 1 }) + weight(Shape::Square { side: 2 })
 
 test fn runs() -> Unit {
   let returned: Int = main();
@@ -21,7 +21,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 9, 20
-E0795: 9, 21
+E0795: 9, 20
 
 # expected:
 check clean

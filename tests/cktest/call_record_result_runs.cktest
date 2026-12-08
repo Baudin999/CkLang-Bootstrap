@@ -13,7 +13,7 @@ fn swap(p: Point) -> Point = Point { x: p.y, y: p.x }
 
 fn main() -> Int {
    let p: Point = swap(Point { x: 1, y: 40 });
-   (swap(p).x + p.x) + p.y
+   swap(p).x + p.x + p.y
 }
 
 test fn runs() -> Unit {
@@ -22,7 +22,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 9, 4
-E0795: 9, 5
+E0795: 9, 4
 
 # expected:
 // A record result is written through the address of the caller's destination, which `swap` takes first; its record

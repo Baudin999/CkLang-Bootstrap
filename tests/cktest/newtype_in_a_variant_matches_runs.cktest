@@ -23,7 +23,7 @@ fn distance(m: Move) -> Int = match m {
 fn main() -> Int {
    let a: Move = Walk { far: 40::<Meters> };
    let b: Move = Rest;
-   (distance(a) + distance(b)) + 2
+   distance(a) + distance(b) + 2
 }
 
 test fn runs() -> Unit {
@@ -32,7 +32,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 19, 4
-E0795: 19, 5
+E0795: 19, 4
 
 # expected:
 // 40 + 0 + 2 is 42.

@@ -15,7 +15,7 @@ fn main() -> Int {
    let second: Int = match people[1] { | Some(p) => p.age | None => 100 };
    let third: Int = match people[2] { | Some(p) => p.age * 3 | None => 0 };
    let last: Int = match people[11] { | Some(p) => p.age | None => 1000 };
-   ((people.pos() * 10) + third) + (second + last)
+   (people.pos() * 10) + third + (second + last)
 }
 
 test fn runs() -> Unit {
@@ -25,8 +25,8 @@ test fn runs() -> Unit {
 # warnings
 E0795: 9, 52
 E0795: 11, 4
-E0795: 11, 5
-E0795: 11, 37
+E0795: 11, 4
+E0795: 11, 35
 
 # expected:
 // A slot no one wrote is empty, before a filled slot or after the last, so its read answers None, though its memory

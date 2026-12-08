@@ -24,7 +24,7 @@ fn main() -> Int {
       mut kept with kept + spin(round);
       mut round with round + 1;
    }
-   (kept + spin(5)) + 28
+   kept + spin(5) + 28
 }
 
 test fn runs() -> Unit {
@@ -34,7 +34,7 @@ test fn runs() -> Unit {
 # warnings
 E0795: 17, 21
 E0795: 20, 4
-E0795: 20, 5
+E0795: 20, 4
 
 # expected:
 // main calls `spin` five times, and kept and round live in registers across every call: spin saves each register it

@@ -9,7 +9,7 @@ const epochs: Int = 20;
 
 impl Classifier<Model> {
     fn predict(model: Model, sample: Sample) -> Int {
-        if (model.w1 * sample.x1 + model.w2 * sample.x2) + model.bias >= 0 { above } else { under }
+        if model.w1 * sample.x1 + model.w2 * sample.x2 + model.bias >= 0 { above } else { under }
     }
 
     fn correct(model: Model, samples: Samples) -> Int {

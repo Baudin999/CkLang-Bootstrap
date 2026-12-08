@@ -26,8 +26,8 @@ fn nested(a: Bool, b: Bool) -> Int {
 
 // Each answers 1 when `a && b` holds, plus 2 when `a || b` holds.
 fn main() -> Int {
-   let j: Int = ((joined(true, true) + joined(true, false) * 4) + joined(false, true) * 16) + joined(false, false) * 64;
-   let k: Int = ((nested(true, true) + nested(true, false) * 4) + nested(false, true) * 16) + nested(false, false) * 64;
+   let j: Int = joined(true, true) + joined(true, false) * 4 + joined(false, true) * 16 + joined(false, false) * 64;
+   let k: Int = nested(true, true) + nested(true, false) * 4 + nested(false, true) * 16 + nested(false, false) * 64;
    j * 2 - k
 }
 
@@ -37,17 +37,17 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 22, 17
-E0795: 22, 18
-E0795: 22, 19
-E0795: 22, 40
-E0795: 22, 67
-E0795: 22, 95
+E0795: 22, 17
+E0795: 22, 17
+E0795: 22, 38
+E0795: 22, 64
+E0795: 22, 91
 E0795: 23, 17
-E0795: 23, 18
-E0795: 23, 19
-E0795: 23, 40
-E0795: 23, 67
-E0795: 23, 95
+E0795: 23, 17
+E0795: 23, 17
+E0795: 23, 38
+E0795: 23, 64
+E0795: 23, 91
 E0795: 24, 4
 E0795: 24, 4
 

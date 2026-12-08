@@ -21,7 +21,7 @@ fn main() -> Int {
    let a: u8 = 5;
    let same: Int = if a == 5 { 1 } else { 0 };
    let below: Int = if 4 < a { 10 } else { 0 };
-   ((widen(bump(a)) + widen(flip(a))) + ((chain(10))::<Int> + same)) + below
+   widen(bump(a)) + widen(flip(a)) + ((chain(10))::<Int> + same) + below
 }
 
 test fn runs() -> Unit {

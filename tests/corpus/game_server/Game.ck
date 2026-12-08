@@ -52,7 +52,7 @@ impl Simulation<Players> {
     fn checksum(players: Players) -> Int {
         let mut sum: Int = 0;
         for player in players::<Slots> {
-            mut sum with ((sum * mix + player.health) + player.x * column_weight) + player.y;
+            mut sum with sum * mix + player.health + player.x * column_weight + player.y;
         }
         sum
     }

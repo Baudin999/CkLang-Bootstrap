@@ -42,7 +42,7 @@ fn main() -> Int {
   let b: Option<Option<Int>> = Some(Some(7));
   let c: Option<Option<Int>> = Some(None);
   let d: Option<Color> = Some(Green);
-  ((radius(a) * 1000) + (depth(b) * 100)) + ((depth(c) * 10) + hue(d))
+  (radius(a) * 1000) + (depth(b) * 100) + ((depth(c) * 10) + hue(d))
 }
 
 test fn runs() -> Unit {
@@ -51,11 +51,11 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 38, 3
+E0795: 38, 3
 E0795: 38, 4
-E0795: 38, 5
-E0795: 38, 26
-E0795: 38, 46
-E0795: 38, 47
+E0795: 38, 25
+E0795: 38, 44
+E0795: 38, 45
 
 # expected:
 // radius(a) is the side 4, depth(b) the 7 inside, depth(c) 1 and hue(d) 2.

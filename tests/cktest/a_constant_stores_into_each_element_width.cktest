@@ -24,7 +24,7 @@ fn main() -> Int {
    for v in bytes { mut sums with sums + v::<Int>; }
    let mut word: Int = -18000000000;
    for v in words { mut word with word + v; }
-   ((wide + half) + (sums + word)) + 42
+   wide + half + (sums + word) + 42
 }
 
 test fn runs() -> Unit {
@@ -34,8 +34,8 @@ test fn runs() -> Unit {
 # warnings
 E0795: 19, 35
 E0795: 20, 4
-E0795: 20, 5
-E0795: 20, 22
+E0795: 20, 4
+E0795: 20, 19
 
 # expected:
 // A constant stores into an element of each width, 4, 2, 1 and 8 bytes, as a list literal's element and as a write at

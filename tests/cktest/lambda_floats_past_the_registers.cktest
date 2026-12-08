@@ -22,8 +22,8 @@ fn main() -> Int {
    let i: f64 = 8.0;
    let j: f64 = 9.0;
    let one: f64 = 1.0;
-   let r: f64 = apply(v => (((v + a) + (b + c)) + ((d + e) + (g + h))) + (i + j), 0.5);
-   let s: f64 = nine((p, q, t, u, w, x, y, z, last) => (((p + q) + (t + u)) + ((w + x) + (y + z))) + (last * j), one);
+   let r: f64 = apply(v => v + a + (b + c) + (d + e + (g + h)) + (i + j), 0.5);
+   let s: f64 = nine((p, q, t, u, w, x, y, z, last) => p + q + (t + u) + (w + x + (y + z)) + (last * j), one);
    if r == 45.5 { if s == 17.0 { 1 } else { 3 } } else { 2 }
 }
 

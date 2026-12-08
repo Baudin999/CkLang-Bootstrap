@@ -38,10 +38,10 @@ fn main() effect World -> Int {
    let l16: i16 = m;
    let l64: Int = m;
    let lu: i16 = u;
-   let lets: Int = (neg16(l16) + neg64(l64)) + two16(lu);
-   let arguments: Int = (neg16(m) + neg64(m)) + two16(u);
+   let lets: Int = neg16(l16) + neg64(l64) + two16(lu);
+   let arguments: Int = neg16(m) + neg64(m) + two16(u);
    let r: Wide = Wide { a: m, b: m, c: u };
-   let fields: Int = (neg16(r.a) + neg64(r.b)) + two16(r.c);
+   let fields: Int = neg16(r.a) + neg64(r.b) + two16(r.c);
    let ma: i16 = match z {
       | 1 => m
       | _ => 0
@@ -54,7 +54,7 @@ fn main() effect World -> Int {
       | 1 => u
       | _ => 0
    };
-   let arms: Int = (neg16(ma) + neg64(mb)) + two16(mc);
+   let arms: Int = neg16(ma) + neg64(mb) + two16(mc);
    let mut xs: List<i16, 4> = [];
    mut xs { match xs.append([m, u]) { | Unit => {} | CollectionFull => {} } }
    let mut ys: List<Int, 2> = [];
@@ -75,7 +75,7 @@ fn main() effect World -> Int {
       mut i with i + 1;
    }
    let index: Int = if match big[u] { | Some(v) => v == 200 | None => false } { 1 } else { 0 };
-   ((lets + arguments) + (fields + arms)) + (appends + bodies + index)
+   lets + arguments + (fields + arms) + (appends + bodies + index)
 }
 
 test fn runs() -> Unit {

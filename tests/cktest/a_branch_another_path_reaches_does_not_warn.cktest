@@ -24,7 +24,7 @@ fn nested(x: Int) -> Int {
 fn main() -> Int {
    let a: Int = both(3) + both(-3);
    let b: Int = bare(3) + nested(3);
-   (a + b) + nested(-3)
+   a + b + nested(-3)
 }
 
 test fn runs() -> Unit {

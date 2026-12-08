@@ -15,7 +15,7 @@ fn main() effect World -> Int {
    let b: Int = World::hideU8(1)::<u16> << World::hideByte(5);
    let c: Int = World::hideI16(-96) >> World::hideI16(3);
    let d: Int = World::hideU16(256)::<u32> >> World::hideI16(4)::<i64>;
-   (a + b) + (c + d)
+   a + b + (c + d)
 }
 
 test fn runs() -> Unit {

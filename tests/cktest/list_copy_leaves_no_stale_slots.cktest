@@ -16,7 +16,7 @@ fn main() -> Int {
    for y in ys {
       mut filled with filled + y;
    }
-   (ys.pos() + filled) + match ys[3] { | Some(v) => v | None => 1 }
+   ys.pos() + filled + match ys[3] { | Some(v) => v | None => 1 }
 }
 
 test fn runs() -> Unit {
@@ -26,7 +26,7 @@ test fn runs() -> Unit {
 # warnings
 E0795: 10, 23
 E0795: 12, 4
-E0795: 12, 5
+E0795: 12, 4
 
 # expected:
 // A copy makes the destination equal to the source, its bits and every slot: `rows[0]` held four elements, and after

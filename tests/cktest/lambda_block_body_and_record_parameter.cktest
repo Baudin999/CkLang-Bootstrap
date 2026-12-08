@@ -41,7 +41,7 @@ fn main() -> Int {
    let w: Int = 0;
    let hi: Int = above(arcs, w + 2);
    let ones: List<Int, 4> = [for x in xs if count(a => a.dst == x, arcs) > 0 => x];
-   (sum + from1 * 10) + (hi + match ones[0] { | Some(v) => v | None => 0 }) * 100
+   sum + from1 * 10 + (hi + match ones[0] { | Some(v) => v | None => 0 }) * 100
 }
 
 test fn runs() -> Unit {
@@ -52,10 +52,10 @@ test fn runs() -> Unit {
 E0795: 8, 20
 E0795: 8, 20
 E0795: 37, 4
-E0795: 37, 5
-E0795: 37, 11
-E0795: 37, 25
-E0795: 37, 26
+E0795: 37, 4
+E0795: 37, 10
+E0795: 37, 23
+E0795: 37, 24
 
 # expected:
 // A lambda's body is one expression, or a block for a bigger body. A lambda is a function of its own, its parameters

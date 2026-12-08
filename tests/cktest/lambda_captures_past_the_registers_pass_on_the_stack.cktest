@@ -15,7 +15,7 @@ fn main() -> Int {
    let x: Int = 3;
    let y: Int = 4;
    let z: Int = 5;
-   apply((m, n) => ((((m * v) - (n * w)) + (x * 50)) + (y * 10)) + z, 7, 3)
+   apply((m, n) => (m * v) - (n * w) + (x * 50) + (y * 10) + z, 7, 3)
 }
 
 test fn runs() -> Unit {

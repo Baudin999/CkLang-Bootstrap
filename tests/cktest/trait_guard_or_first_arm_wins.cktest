@@ -29,7 +29,7 @@ fn describe<T>(t: T)
   }
 }
 
-fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r: 2 })) + describe(Line { n: 9 })
+fn main() -> Int = describe(Rect { width: 3, height: 4 }) + describe(Circle { r: 2 }) + describe(Line { n: 9 })
 
 test fn runs() -> Unit {
   let returned: Int = main();

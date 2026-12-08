@@ -62,7 +62,7 @@ fn main() -> Int {
   let g: Frame = Framed { shape: Square { side: 9 }, corner: Point { x: 5, y: 7 } };
   let o: Option<Option<Shape>> = Some(Some(Circle { r: 6 }));
   let p: Point = Point { x: 4, y: 1 };
-  if ((whole(s) == 3 && side_of(s) == 3) && (corner_of(f) == 7 && corner_of(g) == 2)) && (deep(o) == 6 && left(p) == 4) { 1 } else { 0 }
+  if (whole(s) == 3 && side_of(s) == 3) && (corner_of(f) == 7 && corner_of(g) == 2) && (deep(o) == 6 && left(p) == 4) { 1 } else { 0 }
 }
 
 test fn runs() -> Unit {

@@ -14,7 +14,7 @@ fn pick(o: Option<Int>) -> Int = match o { | Some(x) => apply(n => n + x, 3) | N
 fn main() -> Int {
    let o: Option<Int> = Some(3);
    let inner: Int = apply(n => match o { | Some(v) => apply(m => m + v, n) | None => 0 }, 2);
-   (pick(o) + pick(None)) + inner
+   pick(o) + pick(None) + inner
 }
 
 test fn runs() -> Unit {
@@ -25,7 +25,7 @@ test fn runs() -> Unit {
 E0795: 5, 57
 E0795: 9, 55
 E0795: 10, 4
-E0795: 10, 5
+E0795: 10, 4
 
 # expected:
 // A lambda written in an arm reads the arm's binding: pick's first lambda reads x, and main's second, written in an

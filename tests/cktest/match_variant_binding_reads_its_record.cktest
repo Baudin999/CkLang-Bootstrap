@@ -32,7 +32,7 @@ fn bump(k: Int) -> Int =
    | n: Int => n + 1
    }
 
-fn main() -> Int = (area(Square { side: 4 }) + radius(Square { side: 2 })) + bump(radius(Circle { r: 6 }))
+fn main() -> Int = area(Square { side: 4 }) + radius(Square { side: 2 }) + bump(radius(Circle { r: 6 }))
 
 test fn runs() -> Unit {
   let returned: Int = main();
@@ -43,8 +43,8 @@ E0795: 12, 22
 E0795: 12, 22
 E0795: 13, 20
 E0795: 28, 20
-E0795: 28, 21
-E0795: 28, 78
+E0795: 28, 20
+E0795: 28, 76
 
 # expected:
 check clean

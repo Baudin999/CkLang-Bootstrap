@@ -33,7 +33,7 @@ fn truth(n: Int) -> Int =
    | _ => 2
    }
 
-fn main() -> Int = ((missing(1 < 2) + twice(1 < 2)) + number(2 < 1)) + truth(3)
+fn main() -> Int = missing(1 < 2) + twice(1 < 2) + number(2 < 1) + truth(3)
 
 # expected:
 check this match on `Bool` does not cover false

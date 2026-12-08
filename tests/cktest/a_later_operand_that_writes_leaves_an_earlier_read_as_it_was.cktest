@@ -18,7 +18,7 @@ fn main() -> Int {
    if x == (if c == 1 { mut x with 9; 4 } else { 0 }) {
       mut same with 1;
    }
-   (sum + call) + (same * 27)
+   sum + call + (same * 27)
 }
 
 test fn runs() -> Unit {

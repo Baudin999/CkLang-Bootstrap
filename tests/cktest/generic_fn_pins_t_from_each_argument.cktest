@@ -15,7 +15,7 @@ fn main() -> Int {
    let small: u8 = (20)::<u8>;
    let p: Point = id(Point { x: 1, y: 21 });
    let wide: Int = id(small);
-   (wide + id(p).y) + p.x
+   wide + id(p).y + p.x
 }
 
 test fn runs() -> Unit {
@@ -24,7 +24,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 11, 4
-E0795: 11, 5
+E0795: 11, 4
 
 # expected:
 // One generic function, called at a record and at a u8. No call writes the type argument: each pins T from its

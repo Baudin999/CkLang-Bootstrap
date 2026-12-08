@@ -22,7 +22,7 @@ fn main() -> Int {
       mut visits with visits + 1;
       mut indexes with (indexes * 10) + i;
    }
-   ((doubled.pos() * 1000000) + (visits * 100000)) + indexes
+   (doubled.pos() * 1000000) + (visits * 100000) + indexes
 }
 
 test fn runs() -> Unit {

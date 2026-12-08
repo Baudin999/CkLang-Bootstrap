@@ -32,7 +32,7 @@ fn main() -> Int {
       mut ws[k] with 1;
       mut k with k + 1;
    }
-   ((seventy * 1000000) + (full * 1000)) + ((last * 100) + ws.pos())
+   (seventy * 1000000) + (full * 1000) + ((last * 100) + ws.pos())
 }
 
 test fn runs() -> Unit {

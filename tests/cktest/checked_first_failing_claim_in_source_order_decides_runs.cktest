@@ -15,7 +15,7 @@ fn first(a: i32, b: i32, z: i32) -> i32 or IntegerBound = i32::checked(a * b - b
 
 fn second(a: i32, b: i32, z: i32) -> i32 or IntegerBound = i32::checked(b / z - a * b)
 
-fn third(a: i32, b: i32, z: i32) -> i32 or IntegerBound = i32::checked(((1 << b) + a * b) - b / z)
+fn third(a: i32, b: i32, z: i32) -> i32 or IntegerBound = i32::checked((1 << b) + a * b - b / z)
 
 fn bound(e: IntegerBound) -> Int =
    match e {

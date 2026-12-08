@@ -39,7 +39,7 @@ fn main() -> Int {
    let w: Option<Int> = wrap(6);
    let p: Option<Int> = pick(1);
    let q: Option<Int> = pick(5);
-   (weigh(None, 30) + weigh(Some(1), 10)) + k.n
+   weigh(None, 30) + weigh(Some(1), 10) + k.n
 }
 
 test fn runs() -> Unit {

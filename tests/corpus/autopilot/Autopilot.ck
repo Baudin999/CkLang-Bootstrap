@@ -17,7 +17,7 @@ impl Flying<Craft> {
         let error: f64 = target - craft.height;
         let integral: f64 = craft.integral + error * interval;
         let slope: f64 = (error - craft.error) / interval;
-        let thrust: f64 = (gains.kp * error + gains.ki * integral) + gains.kd * slope;
+        let thrust: f64 = gains.kp * error + gains.ki * integral + gains.kd * slope;
         let velocity: f64 = craft.velocity + (thrust - drag * craft.velocity) * interval;
         Craft { height: craft.height + velocity * interval, velocity: velocity, integral: integral, error: error }
     }

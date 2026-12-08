@@ -17,7 +17,7 @@ fn main() -> Int {
    let e: Int = 1;
    let g: Int = 1;
    let h: Int = 1;
-   go(m => m + (((a + b) + (c + d)) + (e + g + h)), 3, 0)
+   go(m => m + (a + b + (c + d) + (e + g + h)), 3, 0)
 }
 
 test fn runs() -> Unit {

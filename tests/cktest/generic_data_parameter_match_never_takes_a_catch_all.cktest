@@ -35,7 +35,7 @@ fn main() -> Int {
   let a: Option<Int> = Some(4);
   let b: Option<Bool> = None;
   let c: Option<byte> = None;
-  (left(a) + bound(b)) + none(c)
+  left(a) + bound(b) + none(c)
 }
 
 # expected:

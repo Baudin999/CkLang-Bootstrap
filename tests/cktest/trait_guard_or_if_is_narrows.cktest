@@ -31,7 +31,7 @@ fn sides_or_zero<T>(t: T)
   if t is not Sides { 0 } else { t.sides() }
 }
 
-fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Line { n: 9 })) + sides_or_zero(Line { n: 9 })
+fn main() -> Int = area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Line { n: 9 }) + sides_or_zero(Line { n: 9 })
 
 test fn runs() -> Unit {
   let returned: Int = main();

@@ -12,8 +12,8 @@ fn main() -> Int {
    let b: Int = 10;
    let n: Int = 0 - 16;
    let c: u8 = (200)::<u8>;
-   let logic: Int = ((a & b) + (a | b)) + (a ^ b);
-   let shifts: Int = ((a << 2) + (n >> 2)) + (c >> (3)::<u8>)::<Int>;
+   let logic: Int = (a & b) + (a | b) + (a ^ b);
+   let shifts: Int = (a << 2) + (n >> 2) + (c >> (3)::<u8>)::<Int>;
    logic + shifts
 }
 
@@ -23,9 +23,9 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 8, 21
-E0795: 8, 22
+E0795: 8, 21
 E0795: 9, 22
-E0795: 9, 23
+E0795: 9, 22
 E0795: 10, 4
 
 # expected:

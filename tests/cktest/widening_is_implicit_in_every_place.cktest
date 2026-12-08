@@ -39,7 +39,7 @@ fn main() -> Int {
    let h: Held = Held::Some { n: a };
    let xs: List<Int, 2> = [a, l];
    let s: Int = short(a);
-   ((result(a) + signed(w)) + (take(a) + m)) + (((r.n + match xs[0] { | Some(v) => v | None => 0 }) + (apply(n => n, a) + pick(1 == 1, a, l))) + s)
+   result(a) + signed(w) + (take(a) + m) + ((r.n + match xs[0] { | Some(v) => v | None => 0 }) + (apply(n => n, a) + pick(1 == 1, a, l)) + s)
 }
 
 test fn runs() -> Unit {
@@ -48,9 +48,9 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 35, 4
-E0795: 35, 49
-E0795: 35, 50
-E0795: 35, 51
+E0795: 35, 45
+E0795: 35, 45
+E0795: 35, 46
 
 # expected:
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from

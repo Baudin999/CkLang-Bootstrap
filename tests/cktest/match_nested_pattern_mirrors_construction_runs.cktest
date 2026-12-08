@@ -23,7 +23,7 @@ fn main() -> Int {
   let c: Option<Shape> = Some(Circle { r: 2 });
   let s: Option<Shape> = Some(Square { side: 5 });
   let n: Option<Shape> = None;
-  ((area(c) * 100) + (area(s) * 10)) + area(n)
+  (area(c) * 100) + (area(s) * 10) + area(n)
 }
 
 test fn runs() -> Unit {
@@ -35,9 +35,9 @@ E0795: 9, 33
 E0795: 9, 33
 E0795: 10, 33
 E0795: 19, 3
+E0795: 19, 3
 E0795: 19, 4
-E0795: 19, 5
-E0795: 19, 23
+E0795: 19, 22
 
 # expected:
 // area(c) is 3 * 2 * 2 = 12, area(s) 5 * 5 = 25 and area(n) 0: 1200 + 250 + 0.

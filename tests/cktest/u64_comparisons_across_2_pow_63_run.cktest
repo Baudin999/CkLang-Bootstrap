@@ -18,9 +18,9 @@ fn hit(holds: Bool, value: Int) -> Int {
 fn main() effect World -> Int {
    let a: u64 = World::hide(0x8000_0000_0000_0000);
    let b: u64 = World::hide(0x7FFF_FFFF_FFFF_FFFF);
-   let values: Int = (((hit(a > b, 1) + hit(a >= b, 2)) + hit(b < a, 4)) + hit(b <= a, 8)) + hit(a != b, 16);
-   let wrong: Int = (((hit(a < b, 1) + hit(a <= b, 2)) + hit(b > a, 4)) + hit(b >= a, 8)) + hit(a == b, 16);
-   let branches: Int = ((if a > b { 32 } else { 0 }) + (if b > a { 0 } else { 64 })) + (if b < a { 128 } else { 0 });
+   let values: Int = hit(a > b, 1) + hit(a >= b, 2) + hit(b < a, 4) + hit(b <= a, 8) + hit(a != b, 16);
+   let wrong: Int = hit(a < b, 1) + hit(a <= b, 2) + hit(b > a, 4) + hit(b >= a, 8) + hit(a == b, 16);
+   let branches: Int = (if a > b { 32 } else { 0 }) + (if b > a { 0 } else { 64 }) + (if b < a { 128 } else { 0 });
    if wrong == 0 { values + branches } else { 0 - wrong }
 }
 

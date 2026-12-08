@@ -20,7 +20,7 @@ fn branches(a: f64, b: f64) -> Int {
    let ge: Int = if a >= b { 8 } else { 0 };
    let eq: Int = if a == b { 16 } else { 0 };
    let ne: Int = if a != b { 32 } else { 0 };
-   ((lt + le) + (gt + ge)) + (eq + ne)
+   lt + le + (gt + ge) + (eq + ne)
 }
 
 fn main() -> Int {

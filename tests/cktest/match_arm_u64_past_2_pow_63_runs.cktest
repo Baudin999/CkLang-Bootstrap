@@ -16,7 +16,7 @@ fn pick(n: u64) -> Int = match n {
 
 // 2^63 takes the first arm, 2^64 - 1 the second, and 2^63 - 1 none.
 // The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
-fn main() effect World -> Int = ((pick(World::hide(0x8000_0000_0000_0000)) * 10) + pick(World::hide(0xFFFF_FFFF_FFFF_FFFF))) + (pick(World::hide(0x7FFF_FFFF_FFFF_FFFF)) * 100)
+fn main() effect World -> Int = (pick(World::hide(0x8000_0000_0000_0000)) * 10) + pick(World::hide(0xFFFF_FFFF_FFFF_FFFF)) + (pick(World::hide(0x7FFF_FFFF_FFFF_FFFF)) * 100)
 
 test fn runs() -> Unit {
   let returned: Int = main();

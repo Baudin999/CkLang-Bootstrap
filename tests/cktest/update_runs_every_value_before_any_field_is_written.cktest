@@ -17,7 +17,7 @@ fn main() -> Int {
    mut p with { a: p.b, b: p.a };
    let mut x: Box = Box { left: Pair { a: 3, b: 0 }, right: Pair { a: 4, b: 0 } };
    mut x with { left: x.right, right: x.left };
-   (((p.a * 64) + (p.b * 16)) + (x.left.a * 4)) + x.right.a
+   (p.a * 64) + (p.b * 16) + (x.left.a * 4) + x.right.a
 }
 
 test fn runs() -> Unit {

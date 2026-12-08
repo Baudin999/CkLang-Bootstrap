@@ -19,7 +19,7 @@ fn main() -> Int {
    let k: Int = 2;
    mut rows[i][j] with cell(rows, i, j) + 5;
    mut rows[k][j] with 6;
-   ((cell(rows, i, j) * 20) + (cell(rows, k, j) * 2)) + rows.len()
+   (cell(rows, i, j) * 20) + (cell(rows, k, j) * 2) + rows.len()
 }
 
 test fn runs() -> Unit {
@@ -29,9 +29,9 @@ test fn runs() -> Unit {
 # warnings
 E0795: 13, 24
 E0795: 15, 4
+E0795: 15, 4
 E0795: 15, 5
-E0795: 15, 6
-E0795: 15, 32
+E0795: 15, 31
 
 # expected:
 // `rows[i][j]` is two word indexes, each a step of its own. A write at `rows[2][0]` fills slot 2 of `rows` and slot 0

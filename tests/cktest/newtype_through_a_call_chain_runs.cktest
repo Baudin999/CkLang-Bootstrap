@@ -16,7 +16,7 @@ newtype Place = Point
 // The seventh word passes on the stack. a to f are read as often as m and come first, so they take the six registers
 // and the Meters stays in memory where the callee reads it.
 fn far(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, m: Meters) -> Meters =
-   if ((a + b) + (c + d)) + (e + f) == 21 { m } else { 0::<Meters> }
+   if a + b + (c + d) + (e + f) == 21 { m } else { 0::<Meters> }
 
 fn relay(m: Meters) -> Meters = far(1, 2, 3, 4, 5, 6, m)
 

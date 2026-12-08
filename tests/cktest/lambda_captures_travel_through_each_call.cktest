@@ -19,7 +19,7 @@ fn main() -> Int {
    let k: Int = 3;
    let small: u8 = 2;
    let xs: List<Int, 2> = [10, 20];
-   twice(n => ((n + k) + widen(small)) + match xs[1] { | Some(x) => x | None => 0 }, 1)
+   twice(n => n + k + widen(small) + match xs[1] { | Some(x) => x | None => 0 }, 1)
 }
 
 test fn runs() -> Unit {
@@ -32,7 +32,7 @@ E0795: 7, 46
 E0795: 15, 15
 
 # expected:
-// The lambda's `n + k` and `(n + k) + widen(small)` read its parameter n, and widen's result is its own value over what
+// The lambda's `n + k` and `n + k + widen(small)` read its parameter n, and widen's result is its own value over what
 // the lambda passes, small, 2: the lambda requires both sums of its callers, and apply passes them on to its own.
 // twice's inner call passes a, and main's call passes 1, so it proves them, 4 and 6. twice's outer call passes what the
 // inner one answers, the lambda's whole value, whose match on xs[1] the proofs do not bound, so both claims warn at

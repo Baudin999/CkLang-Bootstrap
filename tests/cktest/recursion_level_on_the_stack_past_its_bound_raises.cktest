@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 fn rec<3> six(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Int =
-   if a == 0 { (b + c) + ((d + e) * f) } else { 1 + six(a - 1, b, c, d, e, f) }
+   if a == 0 { b + c + ((d + e) * f) } else { 1 + six(a - 1, b, c, d, e, f) }
 
 fn main() -> Int = six(3, 1, 2, 3, 4, 5)
 
@@ -18,11 +18,11 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 4, 16
-E0795: 4, 17
-E0795: 4, 27
-E0795: 4, 28
-E0795: 4, 49
-E0795: 4, 57
+E0795: 4, 16
+E0795: 4, 25
+E0795: 4, 26
+E0795: 4, 47
+E0795: 4, 55
 
 # expected:
 // six stacks its own frames, and the level each runs at is the seventh word of its call, which goes on the stack.

@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Parser;
 /// tighter. One glyph may be declared once infix and once prefix, as `-` is. The parser climbs by the precedence; the
 /// checker resolves an application through the declaration. The compiler holds no table of its own. There is no
 /// associativity property: two infix operators of one precedence in a row group left to right, as written, unless an
-/// operator's result is no operand of its own kind (<see cref="OperatorDecl.Chains"/>), as a comparison's.
+/// operator's result is never its own left operand (<see cref="OperatorDecl.Chains"/>), as a comparison's.
 /// </summary>
 public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph), (OperatorDecl Declaration, int Precedence)> declared)
 {
@@ -58,12 +58,14 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
     /// </summary>
     public void HoldChain(TokenCursor cursor, Token applied)
     {
-        if (Chains(applied) && Chains(cursor.Current))
+        var next = cursor.Current;
+        if (Chains(applied) && Chains(next))
         {
             return;
         }
 
-        throw cursor.Refuse(cursor.Current.Span, $"`{applied.Text}` and `{cursor.Current.Text}` compare, and a comparison does not chain",
+        var stuck = Chains(applied) ? next : applied;
+        throw cursor.Refuse(next.Span, $"`{applied.Text}` and `{next.Text}` cannot chain: the result of `{stuck.Text}` is never its own left operand",
             "Operators of one precedence chain left to right, as in `a + b - c`; compare each pair, as in `a < b && b < c`.",
             ErrorCodes.SamePrecedenceChain);
     }

@@ -14,4 +14,4 @@ fn main() -> Int = if 1 == 1 != 2 { 1 } else { 0 }
 E0146: 4, 30
 
 # expected:
-check `==` and `!=` compare, and a comparison does not chain
+check `==` and `!=` cannot chain: the result of `==` is never its own left operand

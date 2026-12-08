@@ -19,7 +19,7 @@ fn main() -> Int {
    let p: Point = keep(Point { x: 1, y: 21 });
    let wide: Int = keep(small);
    let again: Int = keep(wide);
-   ((again - wide) + (wide + p.y)) + p.x
+   again - wide + (wide + p.y) + p.x
 }
 
 test fn runs() -> Unit {
@@ -28,7 +28,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 15, 4
-E0795: 15, 23
+E0795: 15, 20
 
 # expected:
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from

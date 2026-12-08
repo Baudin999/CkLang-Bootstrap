@@ -37,7 +37,7 @@ fn count_window(low: Int, small: List<Bool, 1000>) -> Int {
    let mut p: Int = 2;
    while<998> p < 1000 {
       if !holds(small, p) {
-         let mut j: Int = ((low + (p - 1)) / p) * p;
+         let mut j: Int = (low + (p - 1)) / p * p;
          if j < p * p { mut j with p * p; }
          while<25000> j < low + 50000 {
             mut struck[j - low] with true;
@@ -66,7 +66,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 33, 27
-E0795: 33, 29
+E0795: 33, 28
 E0795: 36, 24
 E0795: 37, 24
 E0795: 44, 31

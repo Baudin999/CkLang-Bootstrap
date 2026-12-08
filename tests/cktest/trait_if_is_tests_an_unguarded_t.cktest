@@ -31,7 +31,7 @@ fn main() -> Int {
   let r: Option<Rect> = Some(Rect { width: 3, height: 4 });
   let n: Option<Int> = Some(5);
   let e: Option<Int> = None;
-  ((sum(r) + sum(n)) + sum(e)) + area_or_one(Rect { width: 2, height: 5 })
+  sum(r) + sum(n) + sum(e) + area_or_one(Rect { width: 2, height: 5 })
 }
 
 test fn runs() -> Unit {
@@ -42,8 +42,8 @@ test fn runs() -> Unit {
 E0795: 17, 34
 E0795: 17, 34
 E0795: 27, 3
-E0795: 27, 4
-E0795: 27, 5
+E0795: 27, 3
+E0795: 27, 3
 
 # expected:
 // `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers. The call

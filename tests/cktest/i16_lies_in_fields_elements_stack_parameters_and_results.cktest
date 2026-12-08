@@ -11,7 +11,7 @@ mod Main
 record Sample { mark: u8, value: i16, after: i64 }
 
 // Seven i16s fold into one by xor. The seventh passes on the stack, past the six argument registers.
-fn fold(a: i16, b: i16, c: i16, d: i16, e: i16, f: i16, g: i16) -> i16 = ((a ^ b) ^ (c ^ d)) ^ (e ^ f ^ g)
+fn fold(a: i16, b: i16, c: i16, d: i16, e: i16, f: i16, g: i16) -> i16 = a ^ b ^ (c ^ d) ^ (e ^ f ^ g)
 
 // The i16 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
 fn relay(low: i16) -> i16 = fold(1, 2, 4, 8, 16, 32, low)
@@ -19,7 +19,7 @@ fn relay(low: i16) -> i16 = fold(1, 2, 4, 8, 16, 32, low)
 // A slot read through its Option.
 fn at(xs: List<i16, 4>, i: Int) -> i16 = match xs[i] { | Some(v) => v | None => 0 }
 
-fn digits(a: Int, b: Int, c: Int, d: Int) -> Int = ((a * 1000000000) + (b * 1000000)) + ((c * 1000) + d)
+fn digits(a: Int, b: Int, c: Int, d: Int) -> Int = (a * 1000000000) + (b * 1000000) + ((c * 1000) + d)
 
 fn main() -> Int {
    let s: Sample = Sample { mark: 255, value: relay(-32705), after: -9223372036854775808 };

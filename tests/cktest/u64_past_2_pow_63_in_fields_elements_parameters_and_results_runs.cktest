@@ -26,8 +26,8 @@ fn at(xs: List<u64, 3>, i: Int) -> u64 = match xs[i] { | Some(v) => v | None => 
 fn main() effect World -> Int {
    let p: Pair = Pair { low: 0xFFFF_FFFF, high: World::hide(0xFFFF_FFFF_FFFF_FFFF) };
    let xs: List<u64, 3> = [World::hide(0x8000_0000_0000_0000), 1, World::hide(0xFFFF_FFFF_FFFF_FFFE)];
-   let fields: Int = (hit(top(p) == 0xFFFF_FFFF_FFFF_FFFF, 1) + hit(p.low == 0xFFFF_FFFF, 2)) + hit(half(p.high) == 0x7FFF_FFFF_FFFF_FFFF, 4);
-   let elements: Int = (hit(at(xs, 0) == 0x8000_0000_0000_0000, 8) + hit(at(xs, 2) > at(xs, 0), 16)) + hit(half(at(xs, 2)) == 0x7FFF_FFFF_FFFF_FFFF, 32);
+   let fields: Int = hit(top(p) == 0xFFFF_FFFF_FFFF_FFFF, 1) + hit(p.low == 0xFFFF_FFFF, 2) + hit(half(p.high) == 0x7FFF_FFFF_FFFF_FFFF, 4);
+   let elements: Int = hit(at(xs, 0) == 0x8000_0000_0000_0000, 8) + hit(at(xs, 2) > at(xs, 0), 16) + hit(half(at(xs, 2)) == 0x7FFF_FFFF_FFFF_FFFF, 32);
    fields + elements
 }
 

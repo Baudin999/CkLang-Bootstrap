@@ -16,7 +16,7 @@ fn radius(s: Shape) -> Int = if s is Circle { s.r } else { 0 }
 fn main() -> Int {
    let t: Shape = Shape::Square { side: 4 };
    let side: Int = if t is Square { t.side } else { 0 };
-   (radius(Shape::Circle { r: 3 }) + radius(Shape::Dot)) + (10 * side)
+   radius(Shape::Circle { r: 3 }) + radius(Shape::Dot) + (10 * side)
 }
 
 test fn runs() -> Unit {
@@ -25,8 +25,8 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 12, 4
-E0795: 12, 5
-E0795: 12, 61
+E0795: 12, 4
+E0795: 12, 59
 
 # expected:
 check clean

@@ -20,7 +20,7 @@ fn main() effect World -> Int {
    let e: Int = World::hideU16(256) >> World::hideI8(4)::<Int>;
    let f: Int = World::hideI8(-128) >> World::hideU8(2);
    let g: Int = (1)::<i8> << (6)::<u64>;
-   (((a + b) + (c + d)) + (e + f)) + g
+   a + b + (c + d) + (e + f) + g
 }
 
 test fn runs() -> Unit {
@@ -54,9 +54,9 @@ E0797: 12, 44
 E0797: 13, 40
 E0797: 14, 40
 E0795: 16, 4
-E0795: 16, 5
-E0795: 16, 6
-E0795: 16, 17
+E0795: 16, 4
+E0795: 16, 4
+E0795: 16, 13
 
 # expected:
 // 12 + 10 - 8 + 16 + 16 - 32 + 64 = 78.

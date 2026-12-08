@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn weigh(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) -> Int = (a - b) + ((c - d) + ((e - f) * g))
+fn weigh(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) -> Int = a - b + (c - d + ((e - f) * g))
 
 fn apply(h: Fn(Int, Int, Int, Int, Int, Int, Int) -> Int, x: Int) -> Int = h(x, 1, 9, 2, 8, 3, 7)
 

@@ -167,7 +167,7 @@ fn bits(z: bit) -> Int {
 
 fn main() effect World -> Int {
    let z: bit = World::hide(0);
-   ((eights(z) + sixteens(z)) + (thirtytwos(z) + sixtyfours(z))) + (((bytes(z) + raw(z)) + (shorts(z) + words(z))) + bits(z))
+   eights(z) + sixteens(z) + (thirtytwos(z) + sixtyfours(z)) + (bytes(z) + raw(z) + (shorts(z) + words(z)) + bits(z))
 }
 
 test fn runs() -> Unit {
@@ -189,13 +189,13 @@ fn hide(v: bit) -> bit = v
 
 # warnings
 E0795: 163, 4
-E0795: 163, 5
-E0795: 163, 6
-E0795: 163, 34
-E0795: 163, 69
-E0795: 163, 70
-E0795: 163, 71
-E0795: 163, 93
+E0795: 163, 4
+E0795: 163, 4
+E0795: 163, 31
+E0795: 163, 65
+E0795: 163, 65
+E0795: 163, 65
+E0795: 163, 86
 
 # expected:
 // `~` flips every bit of its type through Prelude's `BitNot`, the one-argument leaf `bnot`, total at every width; the

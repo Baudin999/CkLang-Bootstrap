@@ -30,7 +30,7 @@ fn twice<T>(x: T)
 fn main() -> Int {
   let r: Option<Rect> = Some(Rect { width: 3, height: 4 });
   let e: Option<Int> = None;
-  (kinds(r) * 10 + kinds(e)) + twice(e) * 100
+  kinds(r) * 10 + kinds(e) + twice(e) * 100
 }
 
 test fn runs() -> Unit {

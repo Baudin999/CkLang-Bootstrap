@@ -21,7 +21,7 @@ fn score(s: S, t: S) -> Int {
    }
 }
 
-fn main() -> Int = (score(S::P, S::Q) + score(S::P, S::Z)) + score(S::Q, S::Q)
+fn main() -> Int = score(S::P, S::Q) + score(S::P, S::Z) + score(S::Q, S::Q)
 
 test fn runs() -> Unit {
   let returned: Int = main();

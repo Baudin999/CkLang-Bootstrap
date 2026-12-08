@@ -51,7 +51,7 @@ fn main() -> Int {
    for shape in shapes {
       mut count with count + 1;
    }
-   (weigh(a) + weigh(b)) - (40 - count)
+   weigh(a) + weigh(b) - (40 - count)
 }
 
 test fn runs() -> Unit {
@@ -60,7 +60,7 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 47, 4
-E0795: 47, 5
+E0795: 47, 4
 
 # expected:
 // A data value is an aggregate: a let, a let mut written by `mut … with`, a list element, a loop variable, a record

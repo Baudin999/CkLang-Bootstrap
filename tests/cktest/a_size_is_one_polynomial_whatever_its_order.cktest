@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // Two sizes are one type's when they reduce to one polynomial: `m + n` is the `n + m` of `a ++ b`, `h * w` is the
-// `w * h` of g's cells, `n + m * n` is `n * m + n`, `(n + 2) - 2` is `n`, and so is `(n - 3) + 3`: kept's parameter
+// `w * h` of g's cells, `n + m * n` is `n * m + n`, `n + 2 - 2` is `n`, and so is `n - 3 + 3`: kept's parameter
 // is a `List<Int, n>`, whose subtraction is an obligation of kept held at each call, here at n = 3. j holds a's two
 // Ints and b's one from slot 2, so its first empty slot is 3; f has 2 * 3 slots, w 2 * 3 + 2, s 2 and k 3:
 // 3 * 10000 + 6 * 1000 + 8 * 100 + 2 * 10 + 3.
@@ -36,7 +36,7 @@ fn main() -> Int {
    let w: List<Int, 8> = widened(a, b);
    let s: List<Int, 2> = same(a);
    let k: List<Int, 3> = kept(b);
-   (j.pos() * 10000) + ((f.len() * 1000) + ((w.len() * 100) + ((s.len() * 10) + k.len())))
+   j.pos() * 10000 + f.len() * 1000 + w.len() * 100 + s.len() * 10 + k.len()
 }
 
 test fn runs() -> Unit {

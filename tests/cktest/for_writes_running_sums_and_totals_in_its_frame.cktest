@@ -24,7 +24,7 @@ fn running(xs: List<i32, 6>) -> Int {
    let count: Int = totals.count;
    let sum: Int = totals.sum;
    let largest: Int = totals.largest;
-   ((count * 10000) + (sum * 100)) + largest
+   (count * 10000) + (sum * 100) + largest
 }
 
 fn main() -> Int {

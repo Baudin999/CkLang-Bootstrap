@@ -31,7 +31,7 @@ fn compare(start: u32) -> Int {
    let le: Bool = c <= a;
    let gt: Bool = c > a;
    let ge: Bool = a >= c;
-   let values: Int = ((hit(lt, 1) + hit(le, 2)) + hit(gt, 4)) + hit(ge, 8);
+   let values: Int = hit(lt, 1) + hit(le, 2) + hit(gt, 4) + hit(ge, 8);
    let lt_true: Int = if a < c { 16 } else { 0 };
    let lt_false: Int = if c < a { 0 } else { 32 };
    let le_true: Int = if a <= c { 64 } else { 0 };

@@ -12,7 +12,7 @@ fn main() -> Int {
    let b: Int = 3;
    let small: u8 = (b)::<u8>;
    let wide: u8 = small * (5)::<u8>;
-   ((a * b) - (a - b)) + (wide)::<Int>
+   (a * b) - (a - b) + (wide)::<Int>
 }
 
 test fn runs() -> Unit {

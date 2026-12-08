@@ -21,7 +21,7 @@ fn main() -> Int {
    }
    let mut total: Int = 0;
    for q in people {
-      mut total with (total + q.age) + q.height;
+      mut total with total + q.age + q.height;
    }
    total
 }
@@ -33,7 +33,7 @@ test fn runs() -> Unit {
 # warnings
 E0795: 11, 15
 E0795: 17, 22
-E0795: 17, 23
+E0795: 17, 22
 
 # expected:
 check clean

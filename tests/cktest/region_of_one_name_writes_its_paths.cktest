@@ -21,7 +21,7 @@ fn main() -> Int {
          p.scores[2] = 1;
       }
    }
-   ((p.age + (p.address.street * 2)) + (p.scores.pos() * 10)) + match p.scores[2] { | Some(v) => v | None => 0 }
+   p.age + (p.address.street * 2) + (p.scores.pos() * 10) + match p.scores[2] { | Some(v) => v | None => 0 }
 }
 
 test fn runs() -> Unit {
@@ -30,9 +30,9 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 17, 4
-E0795: 17, 5
-E0795: 17, 6
-E0795: 17, 15
+E0795: 17, 4
+E0795: 17, 4
+E0795: 17, 13
 
 # expected:
 check clean

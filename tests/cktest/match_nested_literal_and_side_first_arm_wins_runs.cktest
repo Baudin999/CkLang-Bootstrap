@@ -53,7 +53,7 @@ fn main() -> Int {
   let far: Option<Int or NoPath> = Some(lost);
   let picked: Bool = (pick(zero) == 10 && pick(seven) == 7) && flag(no) == 2;
   let dots: Bool = dot(Circle { r: 0 }) == 100 && dot(Circle { r: 4 }) == 4;
-  if (picked && dots) && (route(near) == 9 && route(far) == 3) { 1 } else { 0 }
+  if picked && dots && (route(near) == 9 && route(far) == 3) { 1 } else { 0 }
 }
 
 test fn runs() -> Unit {

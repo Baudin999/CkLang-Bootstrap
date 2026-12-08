@@ -24,7 +24,7 @@ fn main() -> Int {
    let mut q: u8 = 0;
    mut q with 4 + 5;
    let truth: Int = if below() { 1 } else { 0 };
-   ((widen(three()) + widen(bump(10))) + ((nine())::<Int> + widen(q))) + truth
+   widen(three()) + widen(bump(10)) + ((nine())::<Int> + widen(q)) + truth
 }
 
 test fn runs() -> Unit {

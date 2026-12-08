@@ -42,28 +42,49 @@ public sealed class OperatorDecl(
 
     public Token? Precedence => Attributes.Find(Syntax.Precedence)?.Word;
 
+    /// <summary>The trait the `trait:` attribute names, with its type arguments, or null.</summary>
+    public NamedTypeRef? TraitType => Attributes.Find(Syntax.Trait)?.Type as NamedTypeRef;
+
     /// <summary>The trait the `trait:` attribute names, or null.</summary>
-    public Token? Trait => (Attributes.Find(Syntax.Trait)?.Type as NamedTypeRef)?.Name;
+    public Token? Trait => TraitType?.Name;
 
     /// <summary>
     /// Whether the result of an application can be the left operand of the next one, so that a chain of this operator
-    /// reads left to right. It can when the declared result is a type the operands or the trait name: `R` of
-    /// `Add&lt;A, B, R&gt;`, or `Bool` of `&amp;&amp;`, which takes Bool. A comparison yields `Bool` from two `T`, so its
-    /// result is no operand of its own kind, and `a &lt; b &lt; c` is no chain.
+    /// groups left to right. It can when the declared result is named like the left operand, as `Bool` is in `&amp;&amp;`,
+    /// or like a type argument of the trait, which each impl chooses, as `R` of `Add&lt;A, B, R&gt;`. A comparison
+    /// yields `Bool` from two `T`, so its result is never its left operand, and `a &lt; b &lt; c` is no chain. A result
+    /// that is not a plain named type, such as a grouped or a union type, does not chain: refusing is loud, and a
+    /// wrong grouping would be silent.
     /// </summary>
     public bool Chains
     {
         get
         {
-            if (Returns is not NamedTypeRef returned)
+            if (Returns is not NamedTypeRef returned || Parameters.Parameters.Count == 0)
+            {
+                return false;
+            }
+
+            var result = returned.Name.Text;
+            if (Parameters.Parameters[0].Type is NamedTypeRef left && left.Name.Text == result)
             {
                 return true;
             }
 
-            var operands = Parameters.Parameters.Select(parameter => parameter.Type).OfType<NamedTypeRef>().Select(type => type.Name.Text);
-            var traitArguments = (Attributes.Find(Syntax.Trait)?.Type as NamedTypeRef)?.Arguments?.Arguments
-                .Select(argument => argument.Type).OfType<NamedTypeRef>().Select(type => type.Name.Text) ?? [];
-            return operands.Concat(traitArguments).Contains(returned.Name.Text);
+            if (TraitType?.Arguments is not { } arguments)
+            {
+                return false;
+            }
+
+            foreach (var argument in arguments.Arguments)
+            {
+                if (argument.Type is NamedTypeRef named && named.Name.Text == result)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 

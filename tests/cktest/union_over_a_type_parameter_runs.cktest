@@ -92,7 +92,7 @@ fn main() -> Int {
    let tight: Int or Gone = narrowed(flat, other);
    let loose: Int or Gone = ruled_out(flat, other);
    let narrows: Bool = tight is Gone && loose is Gone;
-   if (answered && matched) && (tested && narrows) { 7 } else { 0 }
+   if answered && matched && (tested && narrows) { 7 } else { 0 }
 }
 
 test fn runs() -> Unit {

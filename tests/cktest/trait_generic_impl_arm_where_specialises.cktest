@@ -28,7 +28,7 @@ fn main() -> Int {
   let r: Option<Rect> = Some(Rect { width: 3, height: 4 });
   let n: Option<Int> = Some(5);
   let e: Option<Int> = None;
-  (r.describe() + n.describe()) + e.describe()
+  r.describe() + n.describe() + e.describe()
 }
 
 test fn runs() -> Unit {
@@ -38,7 +38,7 @@ test fn runs() -> Unit {
 # warnings
 E0795: 13, 36
 E0795: 24, 3
-E0795: 24, 4
+E0795: 24, 3
 
 # expected:
 // `area` reads the fields of the Rect it is passed, so it requires r.width * r.height of its callers. The method's call

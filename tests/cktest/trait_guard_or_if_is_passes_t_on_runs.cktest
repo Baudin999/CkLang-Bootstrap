@@ -29,7 +29,7 @@ fn area_or_zero<T>(t: T)
   if t is Area { total(t) } else { 0 }
 }
 
-fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Circle { r: 2 })) + area_or_zero(Line { n: 9 })
+fn main() -> Int = area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Circle { r: 2 }) + area_or_zero(Line { n: 9 })
 
 test fn runs() -> Unit {
   let returned: Int = main();

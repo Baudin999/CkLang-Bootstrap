@@ -34,7 +34,7 @@ fn main() -> Int {
    | Circle { r } => r
    | Rect { w, h } => area(Rect { w: w, h: h }) + area(Circle { r: 1 })
    };
-   (unwrap(a) + unwrap(b)) + total
+   unwrap(a) + unwrap(b) + total
 }
 
 test fn runs() -> Unit {
@@ -47,7 +47,7 @@ E0795: 18, 22
 E0795: 19, 23
 E0795: 28, 23
 E0795: 30, 4
-E0795: 30, 5
+E0795: 30, 4
 
 # expected:
 check clean

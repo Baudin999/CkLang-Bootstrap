@@ -13,7 +13,7 @@ fn main() -> Int {
    let mut rows: List<List<i32, 65535>, 2> = [ys];
    mut rows[1] with xs;
    let zs: List<i32, 65535> = match rows[1] { | Some(row) => row | None => xs };
-   (ys.pos() + (match ys[2] { | Some(v) => v | None => 0 })::<Int>) + (zs.pos() + (match zs[1] { | Some(v) => v | None => 0 })::<Int>)
+   ys.pos() + (match ys[2] { | Some(v) => v | None => 0 })::<Int> + (zs.pos() + (match zs[1] { | Some(v) => v | None => 0 })::<Int>)
 }
 
 test fn runs() -> Unit {

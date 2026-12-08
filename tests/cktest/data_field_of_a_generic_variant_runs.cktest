@@ -17,7 +17,7 @@ fn main() -> Int {
    let a: Int = above(Some(5)) + above(Some(2));
    let b: Int = above(None);
    let c: Int = either(Option<u8>::Some(4::<u8>), 1::<u8>);
-   ((a + b) + (10 * either(Option<Int>::None, 3))) + (50 * c)
+   a + b + (10 * either(Option<Int>::None, 3)) + (50 * c)
 }
 
 test fn runs() -> Unit {
@@ -27,9 +27,9 @@ test fn runs() -> Unit {
 # warnings
 E0795: 10, 17
 E0795: 13, 4
-E0795: 13, 5
-E0795: 13, 6
-E0795: 13, 16
+E0795: 13, 4
+E0795: 13, 4
+E0795: 13, 13
 
 # expected:
 check clean

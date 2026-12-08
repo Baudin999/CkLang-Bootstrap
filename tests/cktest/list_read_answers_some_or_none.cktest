@@ -21,7 +21,7 @@ fn main() -> Int {
    mut xs[3] with 9;
    mut xs[4] with 5;
    mut xs with xs.clear(3);
-   (((at(xs, 0) * 1000) + (at(xs, 1) * 100)) + (at(xs, 2) * 10)) + (at(xs, 3) + at(xs, 4))
+   (at(xs, 0) * 1000) + (at(xs, 1) * 100) + (at(xs, 2) * 10) + (at(xs, 3) + at(xs, 4))
 }
 
 test fn runs() -> Unit {
@@ -31,12 +31,12 @@ test fn runs() -> Unit {
 # warnings
 E0795: 7, 20
 E0795: 17, 4
+E0795: 17, 4
+E0795: 17, 4
 E0795: 17, 5
-E0795: 17, 6
-E0795: 17, 7
-E0795: 17, 28
-E0795: 17, 49
-E0795: 17, 69
+E0795: 17, 26
+E0795: 17, 46
+E0795: 17, 65
 
 # expected:
 // 17 * 1000 + 10 * 100 + 1 * 10 + 1 + 15.

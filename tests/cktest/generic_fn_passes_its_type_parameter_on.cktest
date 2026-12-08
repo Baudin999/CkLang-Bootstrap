@@ -20,7 +20,7 @@ fn main() -> Int {
    let small: u8 = (20)::<u8>;
    let wide: Int = pass(small);
    let other: Int = pass(wide);
-   (pick(wide, other, 1 == 2) + pick(1, 21, 1 == 1)) + 21
+   pick(wide, other, 1 == 2) + pick(1, 21, 1 == 1) + 21
 }
 
 test fn runs() -> Unit {

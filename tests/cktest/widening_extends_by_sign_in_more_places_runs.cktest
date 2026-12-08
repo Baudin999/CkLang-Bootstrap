@@ -50,24 +50,24 @@ fn main() effect World -> Int {
    let z: Int = World::hide(1);
    let m: i8 = World::hideI8(-1);
    let u: u8 = World::hideU8(200);
-   let results: Int = (neg16(signed16(m)) + neg64(signed64(m))) + two16(unsigned16(u));
-   let again: Int = (neg16(signed16(m)) + neg64(signed64(m))) + two16(unsigned16(u));
+   let results: Int = neg16(signed16(m)) + neg64(signed64(m)) + two16(unsigned16(u));
+   let again: Int = neg16(signed16(m)) + neg64(signed64(m)) + two16(unsigned16(u));
    let mut w16: i16 = 0;
    mut w16 with m;
    let mut w64: Int = 0;
    mut w64 with m;
    let mut wu: i16 = 0;
    mut wu with u;
-   let writes: Int = (neg16(w16) + neg64(w64)) + two16(wu);
+   let writes: Int = neg16(w16) + neg64(w64) + two16(wu);
    let b16: i16 = if z == 1 { m } else { 0 };
    let b64: Int = if z == 1 { m } else { 0 };
    let bu: i16 = if z == 1 { u } else { 0 };
-   let branches: Int = (neg16(b16) + neg64(b64)) + two16(bu);
+   let branches: Int = neg16(b16) + neg64(b64) + two16(bu);
    let xs: List<i16, 2> = [m, u];
    let ys: List<Int, 1> = [m];
    let lists: Int = (neg16(match xs[0] { | Some(v) => v | None => 0 }) + two16(match xs[1] { | Some(v) => v | None => 0 }))
       + neg64(match ys[0] { | Some(v) => v | None => 0 });
-   (results + again + writes) + (branches + lists)
+   results + again + writes + (branches + lists)
 }
 
 test fn runs() -> Unit {

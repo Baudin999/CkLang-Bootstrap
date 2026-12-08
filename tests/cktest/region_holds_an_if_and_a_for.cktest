@@ -31,7 +31,7 @@ fn main() -> Int {
          | _ => total = 0
       }
    }
-   ((total + (p.b * 2)) + (xs.pos() * 10)) + match xs[3] { | Some(v) => v | None => 0 }
+   total + (p.b * 2) + (xs.pos() * 10) + match xs[3] { | Some(v) => v | None => 0 }
 }
 
 test fn runs() -> Unit {
@@ -43,8 +43,8 @@ E0795: 14, 18
 E0795: 17, 18
 E0795: 23, 25
 E0795: 27, 4
-E0795: 27, 5
-E0795: 27, 6
+E0795: 27, 4
+E0795: 27, 4
 
 # expected:
 // p.b holds the 0 its literal put or the 7 the region puts, so p.b * 2 lies from 0 to 14 and warns no more.
