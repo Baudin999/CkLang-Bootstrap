@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
@@ -18,7 +19,7 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
 
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
-    private readonly Stack<CkType> _yields = new();
+    private readonly Stack<Yielding> _yields = new();
 
     /// <summary>A `let` binds its value at the type it writes; a `let mut` is noted, since a write must change it.</summary>
     public bool Let(HirLet let)
@@ -220,13 +221,21 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     /// <summary>A comprehension's body yields one element of the list it writes, of its element type.</summary>
     public bool Yield(HirYield yield)
     {
-        var element = _yields.Peek();
+        var yielding = _yields.Peek();
         if (yield.Value is not { } value)
         {
             throw Refuse.At(state.Sink, yield.Span, BodyWithoutValue, "End it with an expression, without a `;`.");
         }
 
-        checker.Expect(value, element);
+        if (yielding.Element is { } element)
+        {
+            checker.Expect(value, element);
+        }
+        else
+        {
+            yielding.Element = Refuse.Usable(value.Accept(checker));
+        }
+
         return true;
     }
 
@@ -279,20 +288,28 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     }
 
     /// <summary>
-    /// A comprehension into <paramref name="list"/>: its loop's body yields each element it writes, fitted to the
-    /// list's element type, under its filter's `if`, which is a Bool, a known false making the body's calls no call
-    /// sites, and an `is` test narrowing the body as it narrows an `if`. It answers the most elements it writes, at most
-    /// one per iteration: the capacity of the list it iterates, a number or a value parameter.
+    /// A comprehension: its loop's body yields each element it writes, under its filter's `if`, which is a Bool, a known
+    /// false making the body's calls no call sites, and an `is` test narrowing the body as it narrows an `if`. A slot
+    /// that gives <paramref name="element"/> has each yield fitted to it; with none, the element is the type the yield
+    /// has. It answers that element and the most elements the comprehension writes, at most one per iteration: the
+    /// capacity of the list it iterates, a number or a value parameter.
     /// </summary>
-    public CkType Comprehend(HirCollect comprehension, ListType list)
+    public (CkType Element, CkType Bound) Comprehend(HirCollect comprehension, CkType? element)
     {
         var over = (HirOver)comprehension.Loop.Head;
         var bound = Enter(over);
-        _yields.Push(list.Element);
+        var yielding = new Yielding { Element = element };
+        _yields.Push(yielding);
         choices.Open(comprehension.Loop.Body);
         state.Scopes.Pop();
         _yields.Pop();
         state.Scopes.Pop();
-        return bound;
+        return (yielding.Element ?? throw new UnreachableException("a comprehension's body yields no element"), bound);
+    }
+
+    /// <summary>The element type a comprehension's yields are held to, which the first yield sets when no slot gave it.</summary>
+    private sealed class Yielding
+    {
+        public CkType? Element { get; set; }
     }
 }

@@ -372,10 +372,15 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         throw new UnreachableException($"`{Spans.Text(literal.Span)}` is no string or list literal, and has no length of its own");
     }
 
-    public CkType VisitCollect(HirCollect collect) =>
-        throw Refuse.At(_sink, collect.Span, "a comprehension needs a declared list type",
-            "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.",
-            ErrorCodes.CannotInfer);
+    /// <summary>
+    /// A comprehension no place gives a bound is a list of the length of the list it iterates, of the type its body
+    /// yields. Where a place gives it a bound it takes that one, as <see cref="FitsList"/> says.
+    /// </summary>
+    public CkType VisitCollect(HirCollect collect)
+    {
+        var (element, bound) = _statements.Comprehend(collect, null);
+        return _state.Typed(collect, new ListType(element, bound));
+    }
 
     /// <summary>A lambda typed by itself, which no parameter of type `Fn` takes, is refused.</summary>
     public CkType VisitLambda(HirLambda lambda) => throw _lambdas.Unpassed(lambda);
@@ -988,7 +993,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (literal is HirCollect comprehension)
         {
-            Measure(comprehension, _statements.Comprehend(comprehension, list), list.Capacity);
+            Measure(comprehension, _statements.Comprehend(comprehension, list.Element).Bound, list.Capacity);
             _state.Typed(comprehension, list);
             return true;
         }

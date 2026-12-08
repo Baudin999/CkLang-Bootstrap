@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_comprehension_no_slot_bounds_is_its_source_length";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A comprehension no slot bounds takes the capacity of the list it iterates, and its element is what it yields, as a
+// literal no slot bounds is as long as it is written. Here the first is a `List<Int, 8>` and the second too, and under
+// `++` each is one operand like any other, keeping its own bound: 8 + 8 + 3 slots, which `wide` holds. The comprehension
+// whose `len` is read stands in no slot at all, and is a `List<Int, 8>`: its `len` is its capacity, 8, and `wide`'s
+// is 19. It writes 3 elements into each, so `wide` holds 3 + 3 + 3 of them, each operand at its own slots: 8 * 10 + 19 = 99.
+fn main() -> Int {
+   let xs: List<Int, 8> = [1, 2, 3];
+   let wide: List<Int, 19> = [for n in xs => n * 2] ++ [for n in xs => n + 1] ++ [9, 9, 9];
+   [for n in xs => n * 2].len() * 10 + wide.len()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 10, 46
+E0795: 10, 72
+E0795: 11, 20
+
+# expected:
+check clean
+returns: 99
+frame fn main at return: wide List<Int as i64, 19> @72 (160) = bits @0 1110000011100000111, i64 @8 2, i64 @16 4, i64 @24 6, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 2, i64 @80 3, i64 @88 4, i64 @96 0, i64 @104 0, i64 @112 0, i64 @120 0, i64 @128 0, i64 @136 9, i64 @144 9, i64 @152 9
