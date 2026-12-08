@@ -12,13 +12,13 @@ mod Main
 fn main() -> Int {
    let mut ys: List<Int, 4> = [1, 2];
    mut for m in ys {
-      ys = ys ++ [m];
+      match ys.append([m]) { | Unit => {} | CollectionFull => {} }
    }
    ys[0]
 }
 
 # refusals
-E0772: 8, 7
+E0772: 8, 13
 
 # expected:
 check `ys` is the list this `mut for` walks, which changes it only through `m`, so its body cannot write `ys`

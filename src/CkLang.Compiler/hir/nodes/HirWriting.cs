@@ -3,7 +3,7 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
-/// A statement that writes a place in place: a write, an update of fields or an append. Written `target = value`, it
+/// A statement that writes a place in place: a write or an update of fields. Written `target = value`, it
 /// keeps its `=`, which only an imperative region holds.
 /// </summary>
 public abstract class HirWriting(HirSpan span, Token? assigned, HirExpression target) : HirStatement(span)

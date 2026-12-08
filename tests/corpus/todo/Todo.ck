@@ -13,10 +13,16 @@ fn finished(task: Task, id: Int) -> Task {
 }
 
 impl Checklist<Tasks> {
-    fn add(tasks: Tasks, entry: Entry) -> Tasks {
+    fn add(tasks: Tasks, entry: Entry) -> Tasks or CollectionFull {
         let mut added: Slots = tasks::<Slots>;
-        mut added with added ++ [Task { id: entry.id, title: entry.title, done: false }];
-        added::<Tasks>
+        let mut answer: Tasks or CollectionFull = tasks;
+        mut {
+            match added.append([Task { id: entry.id, title: entry.title, done: false }]) {
+            | Unit => answer = added::<Tasks>
+            | full: CollectionFull => answer = full
+            }
+        }
+        answer
     }
 
     fn complete(tasks: Tasks, id: Int) -> Tasks {

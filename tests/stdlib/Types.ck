@@ -39,8 +39,7 @@ type String = String<64>                // bare `String` ≡ `String<64>` — LO
 
 // The homogeneous, bounded sequence. Its traits are its impls in Prelude.ck:
 // `Collection`, whose methods are the compiler's Floor leaves of every list,
-// `Equals` where its element has `Equals`, and `Show` for a list of bytes.
-// `mut xs with xs ++ [a];` appends.
+// `Equals` where its element has `Equals`, `Append`, and `Show` for a list of bytes.
 newtype List<T, size: Size>
 
 // The optional value, which a read of a list slot answers: `Some<T>` holds one value,
@@ -48,12 +47,23 @@ newtype List<T, size: Size>
 // type, and a variant is reached through it, as in `Option<Int>::None`.
 data Option<T> { | Some<T> | None }
 
+// An error is a type with an impl of `Error`, which asks for one thing: its hint, the text
+// a person reads about what went wrong. A function answers a functional error in a union,
+// `T or E`, which its caller matches.
+trait Error<E> {
+   fn hint(e: E) -> String
+}
+
 // What `T::checked(e)` answers when a claim of its arithmetic fails, the error side of
 // `T or IntegerBound`: an answer past its type, a shift's amount outside the width, or a
 // divisor of 0. Copied from tests/stdlib_parked/Bounds.ck, which writes `composes Error`
-// after it: this compiler delivers no `Error` trait, and a type gets a trait only
-// through an `impl`.
+// after it; it is an error through its `impl Error` in Prelude.ck.
 data IntegerBound { | Overflow | ShiftPastWidth | DivideByZero }
+
+// What `xs.append(ys)` answers when the filled items of ys do not all fit the free slots
+// of xs: the free slots xs has, and the items the append needed. It is an error through its
+// `impl Error` in Prelude.ck.
+record CollectionFull { free: Int, needed: Int }
 
 // CkLang's own fractional number: exact, a count of units of 10^-places in one i64,
 // so a `Decimal<2>` holds 12.34 as 1234. Each number of places is a type of its own.

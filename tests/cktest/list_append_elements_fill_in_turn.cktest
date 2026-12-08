@@ -9,7 +9,7 @@ mod Main
 
 fn main() -> Int {
    let mut xs: List<Int, 6> = [1, 2, 3];
-   mut xs with xs ++ [10, xs.pos()];
+   mut xs { match xs.append([10, xs.pos()]) { | Unit => {} | CollectionFull => {} } }
    let fourth: Int = match xs[3] {
       | Some(v) => v
       | None => 0

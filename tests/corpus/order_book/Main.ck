@@ -6,12 +6,20 @@ mod Main
 // returns: 23
 fn main() -> Int {
     let mut book: OrderBook::Book = OrderBook::empty();
-    mut book with book.submit(OrderBook::Side::Sell, Order { id: 1, price: 100, qty: 3 });
-    mut book with book.submit(OrderBook::Side::Sell, Order { id: 2, price: 101, qty: 5 });
-    mut book with book.submit(OrderBook::Side::Sell, Order { id: 3, price: 102, qty: 5 });
-    mut book with book.submit(OrderBook::Side::Buy, Order { id: 4, price: 99, qty: 4 });
-    mut book with book.submit(OrderBook::Side::Buy, Order { id: 5, price: 101, qty: 6 });
-    mut book with book.submit(OrderBook::Side::Sell, Order { id: 6, price: 98, qty: 10 });
-    mut book with book.submit(OrderBook::Side::Buy, Order { id: 7, price: 103, qty: 20 });
+    mut book with submitted(book, OrderBook::Side::Sell, Order { id: 1, price: 100, qty: 3 });
+    mut book with submitted(book, OrderBook::Side::Sell, Order { id: 2, price: 101, qty: 5 });
+    mut book with submitted(book, OrderBook::Side::Sell, Order { id: 3, price: 102, qty: 5 });
+    mut book with submitted(book, OrderBook::Side::Buy, Order { id: 4, price: 99, qty: 4 });
+    mut book with submitted(book, OrderBook::Side::Buy, Order { id: 5, price: 101, qty: 6 });
+    mut book with submitted(book, OrderBook::Side::Sell, Order { id: 6, price: 98, qty: 10 });
+    mut book with submitted(book, OrderBook::Side::Buy, Order { id: 7, price: 103, qty: 20 });
     book.filled
 }
+
+// The book once the order is submitted, or the book as it was when the order's side is full and it finds no slot to
+// rest in: the book refuses the order whole.
+fn submitted(book: OrderBook::Book, side: OrderBook::Side, order: Order) -> OrderBook::Book =
+    match book.submit(side, order) {
+    | next: OrderBook::Book => next
+    | CollectionFull => book
+    }

@@ -166,10 +166,9 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 - Takes in: the stdlib's `Units`, the project's headers and sources, the operator table, the config file and the sink.
   Hands on: a `HirProgram`.
 - Decides: how each sugar becomes a core form. Parentheses go. `for`, `while` and comprehensions become one `HirLoop`
-  and `HirCollect`. `mut xs with xs ++ [a]` becomes `HirAppend`. `target = value` becomes the write `mut target with
-  value` is. `a && b` and `a || b` become the `if` that `Operators.ck` writes for them. A function body written as `=
-  value` becomes a block. A node the source never wrote, such as a desugared loop, gets a synthetic span inside what it
-  came from.
+  and `HirCollect`. `target = value` becomes the write `mut target with value` is. `a && b` and `a || b` become the
+  `if` that `Operators.ck` writes for them. A function body written as `= value` becomes a block. A node the source
+  never wrote, such as a desugared loop, gets a synthetic span inside what it came from.
 - Never does: resolve a name. Every name stays as written.
 - Every HIR node carries a `HirSpan` and slots, one `Slot<T>` per fact a later pass settles. A slot names the pass that
   may write it, is written once, and is readable only after its phase is sealed. A pass cannot skip a node, because an

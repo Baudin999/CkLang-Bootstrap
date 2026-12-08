@@ -56,9 +56,9 @@ fn main() effect World -> Int {
    };
    let arms: Int = (neg16(ma) + neg64(mb)) + two16(mc);
    let mut xs: List<i16, 4> = [];
-   mut xs with xs ++ [m, u];
+   mut xs { match xs.append([m, u]) { | Unit => {} | CollectionFull => {} } }
    let mut ys: List<Int, 2> = [];
-   mut ys with ys ++ [m];
+   mut ys { match ys.append([m]) { | Unit => {} | CollectionFull => {} } }
    let appends: Int = (neg16(match xs[0] { | Some(v) => v | None => 0 }) + two16(match xs[1] { | Some(v) => v | None => 0 }))
       + neg64(match ys[0] { | Some(v) => v | None => 0 });
    let ms: List<i8, 1> = [m];
@@ -71,7 +71,7 @@ fn main() effect World -> Int {
    let mut big: List<Int, 256> = [];
    let mut i: Int = 0;
    while<256> i < 256 {
-      mut big with big ++ [i];
+      mut big { match big.append([i]) { | Unit => {} | CollectionFull => {} } }
       mut i with i + 1;
    }
    let index: Int = if match big[u] { | Some(v) => v == 200 | None => false } { 1 } else { 0 };

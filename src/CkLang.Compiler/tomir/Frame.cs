@@ -202,10 +202,26 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
         return new MirRead(local);
     }
 
-    /// <summary>Whether any of <paramref name="expressions"/> holds a statement that writes, a `mut … with`, an update or an append, in a block of its own.</summary>
-    public static bool MayWrite(IEnumerable<HirExpression> expressions) => expressions.Any(Writes);
+    /// <summary>
+    /// Whether any of <paramref name="expressions"/> holds a statement that writes, a `mut … with` or an update, in a block
+    /// of its own, or a call that writes its receiver where it lies, as `xs.append(ys)` does.
+    /// </summary>
+    public bool MayWrite(IEnumerable<HirExpression> expressions) => expressions.Any(Writes);
 
-    private static bool Writes(HirNode node) => node is HirWriting || node.Children.Any(Writes);
+    private bool Writes(HirNode node)
+    {
+        if (node is HirWriting)
+        {
+            return true;
+        }
+
+        if (node is HirCall call && State.Listed(call) is { WritesList: true })
+        {
+            return true;
+        }
+
+        return node.Children.Any(Writes);
+    }
 
     private MirLocal Remember(HirNode binding, MirLocal local)
     {

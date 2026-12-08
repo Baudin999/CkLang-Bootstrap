@@ -77,6 +77,11 @@ impl<T> Box<Option<T>> {
 // The stdlib's exact fractional number, which the Prelude's Decimal impls name.
 newtype Decimal<places: Size> = i64
 
+// The stdlib's errors, which the Prelude's impls of `Error` and its append name.
+trait Error<E> { fn hint(e: E) -> String }
+data IntegerBound { | Overflow | ShiftPastWidth | DivideByZero }
+record CollectionFull { free: Int, needed: Int }
+
 # refusals
 error: 7, 45
 

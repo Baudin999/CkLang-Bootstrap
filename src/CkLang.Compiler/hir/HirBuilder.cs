@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Hir;
 /// <item>`for` and `while` are each a <see cref="HirLoop"/>, and a comprehension is a <see cref="HirCollect"/> whose
 /// loop runs its filter as an `if` statement around a <see cref="HirYield"/> of its body's value, and without a filter
 /// no `if` at all;</item>
-/// <item>`mut xs with xs ++ [a]` is a <see cref="HirAppend"/>, and `mut p with { a: x }` a <see cref="HirUpdate"/>;</item>
+/// <item>`mut p with { a: x }` is a <see cref="HirUpdate"/>;</item>
 /// <item>`target = value` is the write `mut target with value` is;</item>
 /// <item>an `if` or a `match` at the end of a block that answers no value, a loop body or a branch or arm of an `if`
 /// or `match` statement, is a statement;</item>
@@ -28,9 +28,6 @@ namespace CkLang.Compiler.Hir;
 /// </summary>
 public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVisitor, IItemVisitor
 {
-    /// <summary>The stdlib trait of `++`, which marks the one spelling of an append.</summary>
-    private const string ConcatTrait = "Concat";
-
     private readonly OperatorTable _operators;
 
     private readonly ErrorSink _sink;
@@ -283,8 +280,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         Spans.Written(let.File, TextSpan.Cover(let.Name.Span, let.Value.Span)), let.Name, HirTypes.Type(let.Type), Expression(let.Value))));
 
     /// <summary>
-    /// A write, an update of fields when it writes a field list, or an append when it is written `mut xs with xs ++ [a, b]`
-    /// with the `++` of the stdlib's `Concat`. `target = value` is the same write, which keeps its `=` for the checker.
+    /// A write, or an update of fields when it writes a field list. `target = value` is the same write, which keeps its
+    /// `=` for the checker.
     /// </summary>
     public void VisitWrite(WriteStatement write)
     {
@@ -292,10 +289,6 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         if (write.Fields is { } update)
         {
             Add(new HirUpdate(Spans.Of(write), assigned, Expression(write.Target), [.. update.Fields.Select(Field)]));
-        }
-        else if (write.Value is BinaryExpression { Right: ListExpression added } concat && _operators.Declaration(concat).Trait?.Text == ConcatTrait)
-        {
-            Add(new HirAppend(Spans.Of(write), assigned, target: Expression(write.Target), extended: Expression(concat.Left), List(added)));
         }
         else
         {

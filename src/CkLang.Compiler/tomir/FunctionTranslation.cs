@@ -254,13 +254,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    /// <summary>An append extends the list where its place lies, found as a write's place is, so a slot on its path is filled.</summary>
-    public bool VisitAppend(HirAppend append)
-    {
-        _stored.Write(append.Target, append.Added.Elements, at => _stored.Lists.Append(append, at));
-        return true;
-    }
-
     public bool VisitLoop(HirLoop loop)
     {
         _loops.Translate(loop);
@@ -542,7 +535,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// local held where the source reads it.
     /// </summary>
     public MirOperand Before(IEnumerable<HirExpression> later, Func<bool, MirOperand> take) =>
-        Frame.MayWrite(later) ? _frame.Kept(take(true)) : take(false);
+        _frame.MayWrite(later) ? _frame.Kept(take(true)) : take(false);
 
     /// <summary>The operands of a leaf's or a compare's <paramref name="arguments"/> in source order, the first <paramref name="left"/> when the caller already holds it.</summary>
     private IReadOnlyList<MirOperand> Operands(IReadOnlyList<HirExpression> arguments, MirOperand? left) =>
@@ -715,6 +708,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (stored && value is HirCall concat && _state.Listed(concat) is { Method: ListMethod.Concat, List: var a, Items: { } b })
         {
             _stored.Lists.Concatenated(concat, a, b, at);
+        }
+        else if (stored && value is HirCall append && _state.Listed(append) is { Method: ListMethod.Append, Items: { } items } appended)
+        {
+            var root = _state.Written(appended);
+            _stored.Write(appended.List, [items], (place, fill) => _stored.Lists.Appended(append, root, place, at, fill));
         }
         else if (stored && value is HirCalling call && _state.Built(call) is null)
         {

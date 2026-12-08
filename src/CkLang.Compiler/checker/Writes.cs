@@ -226,18 +226,42 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>
+    /// Refuses <paramref name="call"/>, which writes its receiver where it lies, as `xs.append(ys)` does, outside a
+    /// region: the call answers a value, so it is no write of its own, and the region says that it writes.
+    /// <see cref="RequireLimited"/> holds the region to <paramref name="root"/>, the receiver's root.
+    /// </summary>
+    public void RequireRegion(HirCall call, HirName root)
+    {
+        if (state.Scopes.InRegion)
+        {
+            return;
+        }
+
+        var name = root.Name.Text;
+        throw Refuse.At(state.Sink, call, $"`{Spans.Text(call)}` writes `{name}` where it lies, so it stands in a region that writes it",
+            $"Write it inside `mut {name} {{ … }}`, and match what it answers, as in `mut {name} {{ match {Spans.Text(call)} {{ … }} }}`.",
+            ErrorCodes.WriteCallOutsideRegion);
+    }
+
+    /// <summary>
     /// Refuses a write of <paramref name="root"/> inside a region `mut p { … }` unless it writes p or a path of p, or a
     /// local declared inside the region, which the limit leaves free.
     /// </summary>
     public void RequireLimited(HirName root)
     {
-        var declared = Declared(root).Span;
-        if (state.Scopes.Limited.FirstOrDefault(region => !region.Body.Span.Holds(declared) && !Places.Same(state.Phase, region.Limit!, root))?.Limit is { } limit)
+        if (Excluding(root) is { } limit)
         {
             throw Refuse.At(state.Sink, root, $"this region `mut {limit.Name.Text} {{ … }}` writes only `{limit.Name.Text}` and its paths, so it cannot write `{root.Name.Text}`",
                 $"Write `{root.Name.Text}` outside the region, or in a `mut {{ … }}` block, which may write any `let mut` in scope.",
                 ErrorCodes.WriteOutsideLimit);
         }
+    }
+
+    /// <summary>The name the innermost region around that may not write <paramref name="root"/> limits its writes to, or null.</summary>
+    private HirName? Excluding(HirName root)
+    {
+        var declared = Declared(root).Span;
+        return state.Scopes.Limited.FirstOrDefault(region => !region.Body.Span.Holds(declared) && !Places.Same(state.Phase, region.Limit!, root))?.Limit;
     }
 
     /// <summary>
@@ -355,21 +379,6 @@ public sealed class Writes(CheckerState state)
                 $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
                 $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",
                 ErrorCodes.WriteToMatched);
-        }
-    }
-
-    /// <summary>
-    /// Refuses <paramref name="read"/>, the list a write written `mut xs with xs ++ [v];` reads, unless it is <paramref name="target"/>, the place the write writes: the same name, fields and slots, each
-    /// slot at an index the compiler knows to be the target's. <paramref name="what"/> says what the write does to the
-    /// list it writes, and <paramref name="spelled"/> spells the write of the target.
-    /// </summary>
-    public void RequireWritten(HirExpression read, HirExpression target, string what, string spelled, string code)
-    {
-        if (!Places.Same(state.Phase, read, target, (slot, twin) => Slots(slot, twin) == true))
-        {
-            throw Refuse.At(state.Sink, read,
-                $"{what} the list it writes, so `{Spans.Text(read)}` must be `{Spans.Text(target)}`, each index the same one the compiler knows",
-                $"Write it as `{spelled}`.", code);
         }
     }
 

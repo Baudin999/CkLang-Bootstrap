@@ -55,6 +55,9 @@ newtype List<T, size: Size>
 // point.
 newtype Decimal<places: Size> = i64
 
+// What an append answers when its items do not all fit, which Floor.ckh's `appended` names.
+record CollectionFull { free: Int, needed: Int }
+
 # page: /stdlib/Operators.ck
 mod Operators
 
@@ -73,6 +76,12 @@ mod Prelude
 
 trait Add<A, B, R> { fn add(a: A, b: B) -> R }
 trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
+
+// The append StdioConsole writes its lines with.
+trait Append<A, B> { fn append(a: A, b: B) -> Unit or CollectionFull }
+impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
+   fn append(c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
+}
 
 # page: /Main.ck
 mod Main

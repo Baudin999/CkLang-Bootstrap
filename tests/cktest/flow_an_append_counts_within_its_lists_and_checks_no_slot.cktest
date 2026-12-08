@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_an_append_counts_within_its_lists_and_checks_no_slot";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append counts the filled items it brings and the filled slots of its list, and writes only when the items fit
+// in the free slots, so each item it writes finds an empty slot and no write checks one. Each count adds one per
+// filled slot, so it lies in 1 to the slots it counts: 2 for the items, 4 for xs, and 2 again for the items it
+// writes. Every count fits an Int, and no check runs. `[1]` and `[2, 3]` fill three slots: the first empty one is 3.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1];
+   mut xs { match xs.append([2, 3]) { | Unit => {} | CollectionFull => {} } }
+   xs.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+flow main 9:19 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by the test xs.append([2, 3]) at 9:19
+flow main 9:19 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test xs.append([2, 3]) at 9:19
+flow main 9:19 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by the test xs.append([2, 3]) at 9:19
+returns: 3

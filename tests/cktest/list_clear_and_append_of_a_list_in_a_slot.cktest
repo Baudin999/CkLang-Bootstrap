@@ -15,10 +15,10 @@ record Person { name: String<8>, age: Int }
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1, 2], [3, 4]];
    mut rows[1] with rows[1].clear(0);
-   mut rows[1] with rows[1] ++ [5];
+   mut rows { match rows[1].append([5]) { | Unit => {} | CollectionFull => {} } }
    let mut people: List<Person, 2> = [Person { name: "ada", age: 36 }];
    mut people[0].name with people[0].name.clear();
-   mut people[0].name with people[0].name ++ [66];
+   mut people { match people[0].name.append([66]) { | Unit => {} | CollectionFull => {} } }
    let five: Int = match rows[1] {
       | Some(row) => match row[0] { | Some(v) => v | None => 0 }
       | None => 0

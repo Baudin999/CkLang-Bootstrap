@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_fills_the_first_empty_slots_first";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append writes each filled item into the first empty slot as the list stands, so the holes a clear leaves fill
+// before the slots past the last item. [1, 2, 3, 4] with slots 0 and 2 cleared has 3 free slots of 5, and [7, 8, 9]
+// needs 3: they fit, 7 into slot 0, 8 into slot 2 and 9 into slot 4. Every slot is then filled, so the first empty
+// slot is the capacity, 5.
+fn main() -> Int {
+   let mut xs: List<Int, 5> = [1, 2, 3, 4];
+   mut xs with xs.clear(0);
+   mut xs with xs.clear(2);
+   mut xs { match xs.append([7, 8, 9]) { | Unit => {} | CollectionFull => {} } }
+   xs.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+
+# expected:
+check clean
+returns: 5
+// The frame at main's return: every bit set, and the slots from @8 hold 7, 2, 8, 4 and 9.
+frame fn main at return: xs List<Int, 5> @0 (48) = bits @0 11111, i64 @8 7, i64 @16 2, i64 @24 8, i64 @32 4, i64 @40 9

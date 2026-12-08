@@ -52,6 +52,12 @@ operator infix ++ {
    trait: Concat<A, B, R>,
 } (a: A, b: B) -> R = trait.concat(a, b)
 
+# page: /stdlib/StdioConsole.ck
+mod StdioConsole provides Console
+
+// The provider of `Console`, which writes the text alone: these units declare no append.
+fn line(text: String) -> Unit = Floor::stdout<64>(text)
+
 # refusals
 E0318: 1, 5
 

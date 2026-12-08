@@ -9,8 +9,9 @@ namespace CkLang.Compiler.ToMir;
 /// A list stored in bytes: its occupancy bits, one per slot, and its slots. Every slot inside the capacity may be read
 /// or written, and a write fills it: its bit is set. A slot no one wrote holds zero, read as its type: a list literal
 /// and a comprehension zero the slots past their elements, and a copy copies every slot, so no list holds what its
-/// memory held before. An index reads one scalar element or writes one element, an append writes at the first empty
-/// slot, a concatenation keeps each item's slot, and a loop visits each filled slot. A slot is the index step to it.
+/// memory held before. An index reads one scalar element or writes one element, an append fills the first empty slots
+/// or writes nothing, a concatenation keeps each item's slot, and a loop visits each filled slot. A slot is the index
+/// step to it.
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
@@ -21,6 +22,12 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private readonly Stack<(StoredList List, MirLocal Count)> _collecting = new();
 
     private readonly Counting _counting = new(stored.Frame);
+
+    /// <summary>The field of the stdlib's `CollectionFull` that holds the free slots of the list an append writes.</summary>
+    private const string FreeField = "free";
+
+    /// <summary>The field of the stdlib's `CollectionFull` that holds the filled items an append needed slots for.</summary>
+    private const string NeededField = "needed";
 
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
@@ -156,44 +163,6 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public void FillSlot(StoredList list, MirOperand at) => Frame.Builder.Emit(new MirMark(list.At, at, Filled: true));
 
     /// <summary>
-    /// `mut xs with xs ++ [a, b];` for the list at <paramref name="at"/>: every element worked out first, left to right,
-    /// as the list stood before the append, then each written in turn into the first empty slot at that moment, which is
-    /// checked to lie inside the capacity, so an append past the last empty slot raises there, and filled. The append
-    /// holds its list, so no element changes its slots.
-    /// </summary>
-    public void Append(HirAppend append, MirPlace at)
-    {
-        var list = Stored(at, (ListType)State.TypeOf(append.Target));
-        var elements = append.Added.Elements;
-        var worked = elements.Select((element, index) => Worked(element, list.Type.Element, elements.Skip(index + 1))).ToList();
-        foreach (var (element, write) in elements.Zip(worked))
-        {
-            var first = Frame.Temporary(State.Int, Position(list));
-            var step = Step(list, first);
-            Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.WriteOutsideBounds, element.Span.Id) { Appends = true });
-            write(list.At.Index(step));
-            FillSlot(list, first);
-        }
-    }
-
-    /// <summary>
-    /// <paramref name="element"/> of an append, a value of <paramref name="type"/>, worked out before the append writes
-    /// a slot, and how it is written into one: a word into an operand that holds it, a value stored in bytes in a
-    /// temporary of its own, or where it lies when it is a name or a field none of <paramref name="later"/> may write.
-    /// </summary>
-    private Action<MirPlace> Worked(HirExpression element, CkType type, IEnumerable<HirExpression> later)
-    {
-        if (type.Scalar)
-        {
-            var value = Frame.Body.Before(later, _ => Frame.Body.Converted(element, type));
-            return slot => stored.Put(type, slot, value);
-        }
-
-        var from = stored.Kept(element, type, Frame.MayWrite(later));
-        return slot => stored.Copy(from, slot);
-    }
-
-    /// <summary>
     /// `xs.clear()` and `xs.clear(i)`, written at <paramref name="at"/>: the list as it lies, copied, then every slot of
     /// the copy emptied, or slot i, once i is checked to lie inside the capacity, as a write of slot i is. The slots keep
     /// their bytes.
@@ -238,6 +207,61 @@ public sealed class ListTranslation(IStoredTranslation stored)
             stored.Moved(second.Type.Element, Element(second, index), Element(list, slot));
             FillSlot(list, slot);
         });
+    }
+
+    /// <summary>
+    /// `xs.append(ys)`, the call <paramref name="append"/>, on xs where it lies at <paramref name="place"/>, which a write
+    /// of xs found, its indexes first; its answer, a value of `Unit or CollectionFull`, is written at
+    /// <paramref name="at"/>. ys is worked out next, in a copy of its own when it reads <paramref name="root"/>, the local
+    /// xs lies in, so the append reads it as it stood. Its filled items are counted, and the free slots of xs, its slots
+    /// less its filled ones. When the items fit, each, in slot order, is written into the first empty slot of xs at that
+    /// moment and fills it, <paramref name="fill"/> fills the slots on the path to xs, and the answer is Unit; no write
+    /// can pass the capacity, so none is checked. When they do not fit, nothing is written, and the answer is
+    /// `CollectionFull { free, needed }`.
+    /// </summary>
+    public void Appended(HirCall append, HirNode root, MirPlace place, MirPlace at, Action fill)
+    {
+        var call = State.Listed(append)!;
+        var items = call.Items!;
+        var list = Stored(place, (ListType)State.TypeOf(call.List));
+        var itemsType = (ListType)State.TypeOf(items);
+        var from = Stored(stored.Kept(items, itemsType, Aliases.Reads(State, items, root)), itemsType);
+        var needed = Filled(append.Span, from);
+        var filled = Filled(append.Span, list);
+        var free = Frame.Temporary(State.Int, new MirLeaf(FloorOperation.Subtract, State.Int.Format, [Slots(list), filled], null));
+        var answer = (UnionType)State.TypeOf(append);
+        var fits = Frame.Builder.NewBlock();
+        var full = Frame.Builder.NewBlock();
+        var join = Frame.Builder.NewBlock();
+        Frame.Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLessOrEqual, needed, free, null), fits, full));
+
+        Frame.Builder.Start(fits);
+        Visit(append.Span, from, index =>
+        {
+            var first = Frame.Temporary(State.Int, Position(list));
+            stored.Moved(list.Type.Element, Element(from, index), Element(list, first));
+            FillSlot(list, first);
+        });
+        fill();
+        stored.Data.Sided(at, answer, State.Unit);
+        Frame.Builder.Seal(new MirGoto(join));
+
+        Frame.Builder.Start(full);
+        var error = answer.Cases.OfType<RecordType>().Single();
+        var payload = stored.Data.Sided(at, answer, error);
+        stored.Put(State.Int, stored.Records.Field(payload, error, FreeField).At, free);
+        stored.Put(State.Int, stored.Records.Field(payload, error, NeededField).At, needed);
+        Frame.Builder.Seal(new MirGoto(join));
+
+        Frame.Builder.Start(join);
+    }
+
+    /// <summary>The count of the filled slots of <paramref name="list"/>, which a loop over its slots, written at <paramref name="at"/>, counts.</summary>
+    private MirOperand Filled(HirSpan at, StoredList list)
+    {
+        var count = _counting.Counter(State.Int);
+        Visit(at, list, _ => Frame.Assign(count, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(count), Frame.Constant(1, State.Int)], null)));
+        return new MirRead(count);
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>

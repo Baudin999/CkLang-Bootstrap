@@ -294,7 +294,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
     /// <summary>
     /// The body of a match arm: a block, or without braces one expression, or one write, as in
-    /// `| 0 =&gt; mut even with even ++ [n]`, which the next arm's `|` ends without a `;`.
+    /// `| 0 =&gt; mut evens with evens + 1`, which the next arm's `|` ends without a `;`.
     /// </summary>
     private Block ParseArm()
     {

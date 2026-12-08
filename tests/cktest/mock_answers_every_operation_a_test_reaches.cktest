@@ -42,7 +42,7 @@ mock {
 
   fn note(amount: Int) -> Int {
     mut count with count + 1;
-    mut amounts with amounts ++ [amount];
+    mut amounts { match amounts.append([amount]) { | Unit => {} | CollectionFull => {} } }
     count
   }
 }
@@ -71,11 +71,12 @@ check clean
 // an instance of main and of Till::ring of their own, marked `mocked`, which call the mock's `note`, labelled under
 // Book. Each of main's two instances names two Ints, and each of Till::ring's and Book's own `note` one parameter: a
 // function's first six words live in registers, so these frames hold no byte, and each slot is marked by its
-// instance. The mock's `note` holds its parameter in a register too.
+// instance. The mock's `note` holds its parameter in its frame: the words its append counts
+// with are named more often, and they take the registers.
 memory fn main   size 0  align 1   main_first Int in register, main_second Int in register
 memory fn Till::ring  size 0  align 1   Till::ring_amount Int in register
 memory fn Book::note  size 0  align 1   Book::note_amount Int in register
 memory fn main.mocked  size 0  align 1   main_first.mocked Int in register, main_second.mocked Int in register
 memory fn Till::ring.mocked  size 0  align 1   Till::ring_amount.mocked Int in register
-memory Book::mock.note_amount Int in register
+memory Book::mock.note_amount Int @0
 returns: 2

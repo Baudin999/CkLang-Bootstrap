@@ -9,8 +9,6 @@ public interface IHirStatementVisitor<out T>
 
     T VisitCallStatement(HirCallStatement statement);
 
-    T VisitAppend(HirAppend append);
-
     T VisitUpdate(HirUpdate update);
 
     T VisitRegion(HirRegion region);

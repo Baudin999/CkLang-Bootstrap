@@ -18,8 +18,9 @@ newtype Tasks = List<Task, capacity>
 
 // What a list of tasks can do: take a task, finish one and count the open ones.
 trait Checklist<T> {
-    // The list with one more open task after the last one. A ninth task raises: the list holds eight.
-    fn add(tasks: T, entry: Entry) -> T
+    // The list with one more open task in its first empty slot, or, when all eight slots hold a task, `CollectionFull`
+    // and no list: the caller keeps the list it has. A union over T is not delivered yet, so the answer names Tasks.
+    fn add(tasks: T, entry: Entry) -> Tasks or CollectionFull
 
     // The list with the task of that id done. An id no task has leaves the list as it was.
     fn complete(tasks: T, id: Int) -> T

@@ -127,14 +127,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return Block(region.Body);
     }
 
-    public bool VisitAppend(HirAppend append)
-    {
-        append.Target.Accept(this);
-        append.Extended.Accept(this);
-        append.Added.Accept(this);
-        return true;
-    }
-
     /// <summary>A loop: its head, then its body inside the scope the head opens for its variables.</summary>
     public bool VisitLoop(HirLoop loop) => Within(_scope, () => loop.Head.Accept(this) && Block(loop.Body));
 

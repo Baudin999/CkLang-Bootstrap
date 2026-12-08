@@ -40,7 +40,7 @@ What a phase teaches about a later phase goes into that later phase. A question 
 - **6. One owner of the tail-call rule**: `hir/TailPositions.cs` says what a tail position is, the checker marks the
   self-calls there in place, and `tomir` asks the same rule instead of walking `if` and `match` a second time.
 - **16. `++` is Concat**: `a ++ b` of a `List<T, n>` and a `List<T, m>` makes a new `List<T, n + m>` through the
-  stdlib's `Concat` impl, each slot where it was, and changes neither list; `append` is what phase 16 below keeps.
+  stdlib's `Concat` impl, each slot where it was, and changes neither list.
 - **2. Inlining is a MIR pass of its own**: `mir/Inlining.cs` runs after the proofs, on the proven program, and
   inlines a call of a callee called from one place or of a small leaf, never of an instance of a root, a recursion or
   an effect's operation, and nothing into a caller that recurses; each copy carries the call's id beside its own, and
@@ -50,12 +50,15 @@ What a phase teaches about a later phase goes into that later phase. A question 
   so a callee's branch on a constant its caller passes leaves the caller's copy; tomir keeps the checker's whole
   dead-branch rule, since a dead branch is no code in the language, and `FloorOperations.Fold` is the one fold of an
   operation, which the checker and the pass share.
+- **16. `append` fills free slots, or answers `CollectionFull`**: `xs.append(ys)` is a list leaf that writes xs in place
+  in a region, the first empty slot first, or writes nothing and answers `CollectionFull { free, needed }`, an error
+  through the stdlib's `trait Error`. `HirAppend` and the in-place `++` are gone.
 
 ## 4. Split `TypeChecker` along its jobs
 
 `checker/TypeChecker.cs` is 2330 lines and implements both `IHirExpressionVisitor<CkType>` and
-`IHirStatementVisitor<bool>`. It holds the statements, the calls, the appends (`VisitAppend`), the lambdas and the
-narrowing of unions in one class. Siblings such as `checker/MatchPatterns.cs` and `checker/Writes.cs` show the shape:
+`IHirStatementVisitor<bool>`. It holds the statements, the calls, the lambdas and the narrowing of unions in one
+class. Siblings such as `checker/MatchPatterns.cs` and `checker/Writes.cs` show the shape:
 a job of its own, reached from the checker.
 
 - [ ] Read the class by job and list the jobs in the commit message. Move one job at a time into a class of its own in
@@ -82,27 +85,6 @@ word, reverses a string, and more, so the string implementation is robust. It fo
 the language rules and not from a run. Today only `tests/corpus/greeting/Main.ck` uses a `String` at all.
 
 - [ ] Write the program and let each gap it shows in the string implementation become its own phase here.
-- [ ] `scripts/test.sh` green before committing.
-
-## 16. `append` fills free slots, or answers `CollectionFull`
-
-Graph nodes `list-concat-and-append`, `functional-error-in-union` and `error-trait`. `++` is Concat already, through
-the stdlib's impl. What is left: `mut xs with xs ++ [a]` is still `HirAppend` (`hir/HirBuilder.cs`), checked by
-`VisitAppend` in `checker/TypeChecker.cs` and lowered by `ListTranslation.Append`, which raises on a full list.
-
-- [ ] The stdlib gets `trait Error<E> { fn hint(e: E) -> String }`, `record CollectionFull { free: Int, needed: Int }`
-  with its `impl Error`, and an `impl Error<IntegerBound>`; fix the comment in `Types.ck` that says no Error trait
-  exists.
-- [ ] `xs.append(ys)` is a list leaf beside `cleared`: it writes the filled items of ys into the free slots of xs, the
-  first empty one first, and answers `Unit or CollectionFull`. When the items do not all fit it writes nothing and
-  answers the error. It is a call that writes its list, so it stands in a region of that list, `mut xs { match
-  xs.append(ys) { | Unit => … | CollectionFull => … } }`; a dropped result is refused as any call statement's is.
-- [ ] Delete `HirAppend`, `HirBuilder`'s special case for `++`, `VisitAppend` and `Writes.RequireWritten`, and rewrite
-  every corpus program, cktest and stdlib use of the in-place `++` to `append`. Todo, OrderBook, Sorting and the
-  stdlib's `Show` for `List<byte, n>` match `CollectionFull` and do what the program means; their crash tests become
-  tests that the error comes back and the list is unchanged.
-- [ ] Cktests: a full list answers `CollectionFull` with the right `free` and `needed` and is unchanged in memory; a
-  partial fit writes nothing; a dropped append result is refused.
 - [ ] `scripts/test.sh` green before committing.
 
 ## 19. A coerced record passed straight as an argument crashes `tomir`

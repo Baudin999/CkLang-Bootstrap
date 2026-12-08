@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_past_the_free_slots_answers_collection_full";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append writes the filled items of ys into the free slots of xs, or nothing at all. xs has 4 slots and 3 filled,
+// so 1 is free, and ys fills 2: they do not all fit, so the append writes nothing, not even the first item, and answers
+// `CollectionFull { free: 1, needed: 2 }`.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   let ys: List<Int, 2> = [7, 8];
+   let mut room: Int = 0;
+   let mut wanted: Int = 0;
+   mut {
+      match xs.append(ys) {
+      | Unit => {}
+      | CollectionFull { free, needed } => {
+         room = free;
+         wanted = needed;
+      }
+      }
+   }
+   ((room * 100) + (wanted * 10)) + xs.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 20, 4
+E0795: 20, 5
+E0795: 20, 6
+E0795: 20, 21
+
+# expected:
+// free 1, needed 2, and xs keeps its first empty slot, 3: 1 * 100 + 2 * 10 + 3.
+check clean
+returns: 123
+// The frame at main's return, read from the running binary. xs lies @0, its bits and then its four Int slots, as its
+// literal left it: slots 0 to 2 filled with 1, 2 and 3, and slot 3 empty and zeroed. ys lies after it @40.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 0
+frame fn main at return: ys List<Int, 2> @40 (24) = bits @0 11, i64 @8 7, i64 @16 8

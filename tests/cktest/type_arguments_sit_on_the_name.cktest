@@ -35,6 +35,12 @@ trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
 // written on the name they belong to, `Floor::iadd<i64>`.
 impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor::iadd::<i64>(a, b) }
 
+// The append StdioConsole writes its lines with.
+trait Append<A, B> { fn append(a: A, b: B) -> Unit or CollectionFull }
+impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
+   fn append(c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
+}
+
 # refusals
 error: 11, 59
 

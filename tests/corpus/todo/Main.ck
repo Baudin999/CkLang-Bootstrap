@@ -15,7 +15,10 @@ const finished: List<Int, 2> = [2, 4];
 fn main() -> Int {
     let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
     for entry in plan {
-        mut tasks with tasks.add(entry);
+        match tasks.add(entry) {
+        | added: Todo::Tasks => mut tasks with added
+        | CollectionFull => {}
+        }
     }
     for id in finished {
         mut tasks with tasks.complete(id);

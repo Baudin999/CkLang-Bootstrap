@@ -20,10 +20,16 @@ fn finished(task: Task, id: Int) -> Task {
 }
 
 impl Checklist<Tasks> {
-    fn add(tasks: Tasks, entry: Entry) -> Tasks {
+    fn add(tasks: Tasks, entry: Entry) -> Tasks or CollectionFull {
         let mut added: Slots = tasks::<Slots>;
-        mut added with added ++ [Task { id: entry.id, title: entry.title, done: false }];
-        added::<Tasks>
+        let mut answer: Tasks or CollectionFull = tasks;
+        mut {
+            match added.append([Task { id: entry.id, title: entry.title, done: false }]) {
+            | Unit => answer = added::<Tasks>
+            | full: CollectionFull => answer = full
+            }
+        }
+        answer
     }
 
     fn complete(tasks: Tasks, id: Int) -> Tasks {
@@ -63,8 +69,9 @@ newtype Tasks = List<Task, capacity>
 
 // What a list of tasks can do: take a task, finish one and count the open ones.
 trait Checklist<T> {
-    // The list with one more open task after the last one. A ninth task raises: the list holds eight.
-    fn add(tasks: T, entry: Entry) -> T
+    // The list with one more open task in its first empty slot, or, when all eight slots hold a task, `CollectionFull`
+    // and no list: the caller keeps the list it has. A union over T is not delivered yet, so the answer names Tasks.
+    fn add(tasks: T, entry: Entry) -> Tasks or CollectionFull
 
     // The list with the task of that id done. An id no task has leaves the list as it was.
     fn complete(tasks: T, id: Int) -> T
@@ -90,7 +97,10 @@ const finished: List<Int, 2> = [2, 4];
 fn main() -> Int {
     let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
     for entry in plan {
-        mut tasks with tasks.add(entry);
+        match tasks.add(entry) {
+        | added: Todo::Tasks => mut tasks with added
+        | CollectionFull => {}
+        }
     }
     for id in finished {
         mut tasks with tasks.complete(id);

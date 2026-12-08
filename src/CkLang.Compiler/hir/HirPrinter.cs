@@ -7,15 +7,14 @@ namespace CkLang.Compiler.Hir;
 /// The lines `ckc hir` prints: one per module header and one per item, each in a source-like spelling of the core
 /// language. Every statement ends with `;`, so an `if` statement reads apart from a tail `if`. An operator, applied
 /// through its trait or written out as an `if`, is wrapped in parentheses, which shows how the operands group now that
-/// the written ones are gone. A loop is `loop for …` or `loop while&lt;N&gt; …`, a comprehension `collect loop …` with its
-/// `yield`, and an append `append xs [a, b]`.
+/// the written ones are gone. A loop is `loop for …` or `loop while&lt;N&gt; …`, and a comprehension `collect loop …`
+/// with its `yield`.
 /// <para>
 /// With spans, each file adds a first line, `file &lt;path&gt;`, and every node is printed after its mark,
 /// `@line:column-line:column`, the end exclusive, where it was written: its own span, or for an expression written in
 /// parentheses the outermost pair, which `+grouped` marks. `+synthetic` marks a node no source writes as it stands,
 /// though the parentheses around it are written, and `+braceless` a block written without braces. The fields the plain print leaves out show too:
-/// the glyph of an operator's `if`, as `(&amp;&amp; if a { b } else { false })`, and the list an append extends, as
-/// `append xs [a] extends xs`.
+/// the glyph of an operator's `if`, as `(&amp;&amp; if a { b } else { false })`.
 /// </para>
 /// </summary>
 public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHirStatementVisitor<string>, IHirItemVisitor<string>,
@@ -112,9 +111,6 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         $"mut {Expression(update.Target)} with {FieldValues(update.Fields)}";
 
     public string VisitRegion(HirRegion region) => $"mut {(region.Limit is { } limit ? Expression(limit) + Space : string.Empty)}{Block(region.Body)}";
-
-    public string VisitAppend(HirAppend append) =>
-        $"append {Expression(append.Target)} {Expression(append.Added)}" + (spans ? $" extends {Expression(append.Extended)}" : string.Empty);
 
     public string VisitLoop(HirLoop loop) => $"loop {Mark(loop.Head, loop.Head.Accept(this))} {Block(loop.Body)}";
 

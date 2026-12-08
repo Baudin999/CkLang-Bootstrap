@@ -12,9 +12,9 @@ mod Main
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1];
    let mut c: Int = 1;
-   mut xs[2] with (if c == 1 { mut xs with xs ++ [5]; 7 } else { 0 });
+   mut xs[2] with (if c == 1 { mut xs { match xs.append([5]) { | Unit => {} | CollectionFull => {} } } 7 } else { 0 });
    xs[2]
 }
 
 # refusals
-E0780: 8, 36
+E0780: 8, 47

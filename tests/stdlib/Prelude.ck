@@ -589,8 +589,10 @@ trait Not<T> {
 impl Not<Bool> { fn not(a: Bool) -> Bool = Floor::ieq<Bool>(a, false) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Concatenation. `a ++ b` makes a new list of both sizes and changes neither.
-//  A string is a list of bytes, so it works on strings too.
+//  Concatenation and append. `a ++ b` makes a new list of both sizes and
+//  changes neither; `xs.append(ys)` writes the filled items of ys into the free
+//  slots of xs, which keeps its size. A string is a list of bytes, so both work
+//  on strings too.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // `++` is Concat, NOT `Add`. From `List<T, n>` and `List<T, m>` it makes a
@@ -603,6 +605,37 @@ trait Concat<A, B, R> {
 
 impl<T, n: Size, m: Size> Concat<List<T, n>, List<T, m>, List<T, n + m>> {
    fn concat(a: List<T, n>, b: List<T, m>) -> List<T, n + m> = Floor::concatenated<T, n, m>(a, b)
+}
+
+// `xs.append(ys)` writes the filled items of ys, in slot order, into the free
+// slots of xs, the first empty one first. xs keeps its type and is written where
+// it lies, so the call stands in a region of it, as in
+// `mut xs { match xs.append(ys) { | Unit => … | CollectionFull => … } }`. When
+// the items do not all fit, it writes nothing and answers `CollectionFull`.
+trait Append<A, B> {
+   fn append(a: A, b: B) -> Unit or CollectionFull
+}
+
+impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
+   fn append(c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Errors. Each error type of the stdlib is an error through its impl of
+//  `Error`, Types.ck's, whose hint says what went wrong.
+// ═══════════════════════════════════════════════════════════════════════════
+
+impl Error<IntegerBound> {
+   fn hint(e: IntegerBound) -> String =
+      match e {
+      | Overflow => "the answer lies past its integer type"
+      | ShiftPastWidth => "the shift's amount lies outside the width of its type"
+      | DivideByZero => "the divisor is 0"
+      }
+}
+
+impl Error<CollectionFull> {
+   fn hint(e: CollectionFull) -> String = "the items to append outnumber the list's free slots"
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -641,12 +674,18 @@ impl<T, n: Size> Equals<List<T, n>> where T is Equals {
    fn not_equals(a: List<T, n>, b: List<T, n>) -> Bool = !a.equals(b)
 }
 
-// A string shows as itself: its filled bytes in slot order, the holes skipped as a `for` skips them.
+// A string shows as itself: its filled bytes in slot order, the holes skipped as a `for` skips them. A `String` holds
+// 64 bytes, so a longer list shows its first 64 filled bytes, and each byte past them finds `shown` full.
 impl<n: Size> Show<List<byte, n>> {
    fn show(x: List<byte, n>) -> String {
       let mut shown: String = [];
-      for b in x {
-         mut shown with shown ++ [b];
+      mut shown {
+         for b in x {
+            match shown.append([b]) {
+            | Unit => {}
+            | CollectionFull => {}
+            }
+         }
       }
       shown
    }

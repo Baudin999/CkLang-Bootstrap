@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_whose_answer_is_dropped_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append answers Unit or CollectionFull, and a call written as a statement drops what it answers, so the append
+// must be matched: written bare, it is refused at its call.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1];
+   let ys: List<Int, 2> = [2, 3];
+   mut xs { xs.append(ys); }
+   xs.pos()
+}
+
+
+# refusals
+E0863: 8, 13

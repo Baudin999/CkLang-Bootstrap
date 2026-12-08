@@ -1,0 +1,122 @@
+# page: /project.ck
+mod Project
+
+const name: String = "todo_ninth_task_in_a_list_of_eight_is_refused_and_the_list_kept";
+const deps: List<String> = [];
+
+# page: /Todo.ck
+mod Todo
+
+// The slots of a list of tasks.
+type Slots = List<Task, capacity>
+
+// The task as it is once the task of id `id` is done: that one is done, any other is as it was.
+fn finished(task: Task, id: Int) -> Task {
+    if task.id == id {
+        Task { id: task.id, title: task.title, done: true }
+    } else {
+        task
+    }
+}
+
+impl Checklist<Tasks> {
+    fn add(tasks: Tasks, entry: Entry) -> Tasks or CollectionFull {
+        let mut added: Slots = tasks::<Slots>;
+        let mut answer: Tasks or CollectionFull = tasks;
+        mut {
+            match added.append([Task { id: entry.id, title: entry.title, done: false }]) {
+            | Unit => answer = added::<Tasks>
+            | full: CollectionFull => answer = full
+            }
+        }
+        answer
+    }
+
+    fn complete(tasks: Tasks, id: Int) -> Tasks {
+        let done: Slots = [for task in tasks::<Slots> => finished(task, id)];
+        done::<Tasks>
+    }
+
+    fn open_count(tasks: Tasks) -> Int {
+        let mut open: Int = 0;
+        for task in tasks::<Slots> {
+            if !task.done {
+                mut open with open + 1;
+            }
+        }
+        open
+    }
+}
+
+# page: /Todo.ckh
+mod Todo
+
+// The list holds at most eight tasks, and a title at most sixteen bytes.
+const capacity: Int = 8;
+const title_size: Int = 16;
+
+// What a task is called.
+type Title = String<title_size>
+
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
+// One thing to do. A task starts open and `complete` marks it done.
+record Task { id: Int, title: Title, done: Bool }
+
+// A list of up to capacity tasks.
+newtype Tasks = List<Task, capacity>
+
+// What a list of tasks can do: take a task, finish one and count the open ones.
+trait Checklist<T> {
+    // The list with one more open task in its first empty slot, or, when all eight slots hold a task, `CollectionFull`
+    // and no list: the caller keeps the list it has. A union over T is not delivered yet, so the answer names Tasks.
+    fn add(tasks: T, entry: Entry) -> Tasks or CollectionFull
+
+    // The list with the task of that id done. An id no task has leaves the list as it was.
+    fn complete(tasks: T, id: Int) -> T
+
+    // How many tasks are still open.
+    fn open_count(tasks: T) -> Int
+}
+
+# page: /Main.ck
+mod Main
+
+// Nine tasks go into a list of eight: the eight fit, and the ninth is refused, so main keeps the list of eight.
+const nine: List<Todo::Entry, 9> = [
+    Entry { id: 1, title: "one" },
+    Entry { id: 2, title: "two" },
+    Entry { id: 3, title: "three" },
+    Entry { id: 4, title: "four" },
+    Entry { id: 5, title: "five" },
+    Entry { id: 6, title: "six" },
+    Entry { id: 7, title: "seven" },
+    Entry { id: 8, title: "eight" },
+    Entry { id: 9, title: "nine" }
+];
+
+fn main() -> Int {
+    let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
+    let mut refused: Int = 0;
+    for entry in nine {
+        match tasks.add(entry) {
+        | added: Todo::Tasks => mut tasks with added
+        | full: CollectionFull => mut refused with if full.free == 0 && full.needed == 1 { entry.id } else { 99 }
+        }
+    }
+    if tasks.open_count() == 8 { refused } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A List<Task, 8> holds eight tasks. The first eight adds fill slots 0 to 7. The ninth add's append finds no free slot
+// for its one task, so it writes nothing and answers `CollectionFull { free: 0, needed: 1 }`, which add answers in
+// place of a list; main keeps the list it has and notes the refused task's id, 9. The eight tasks stay open: 9.
+check clean
+returns: 9
+// The frame at main's return: slots 0 to 7 hold tasks 1 to 8, open, each title in its first bytes, and no task 9.
+frame fn main at return: tasks Todo::Tasks @0 (264) = bits @0 11111111, i64 @8 1, bits @16 1110000000000000, bytes @18 "one", i64 @40 2, bits @48 1110000000000000, bytes @50 "two", i64 @72 3, bits @80 1111100000000000, bytes @82 "three", i64 @104 4, bits @112 1111000000000000, bytes @114 "four", i64 @136 5, bits @144 1111000000000000, bytes @146 "five", i64 @168 6, bits @176 1110000000000000, bytes @178 "six", i64 @200 7, bits @208 1111100000000000, bytes @210 "seven", i64 @232 8, bits @240 1111100000000000, bytes @242 "eight"

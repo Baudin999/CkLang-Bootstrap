@@ -1,12 +1,20 @@
 mod Greeting
 
-// "Hello, ", the name and "!", one line.
+// "Hello, ", the name and "!", one line. A String holds 64 bytes, so a name too long to fit with them leaves the line
+// "Hello!".
 fn greet(name: String) effect Console -> Unit {
     let mut text: String = "Hello, ";
-    for b in name {
-        mut text with text ++ [b];
+    mut text {
+        match text.append(name) {
+        | Unit => {
+            match text.append([33]) {
+            | Unit => {}
+            | CollectionFull => text = "Hello!"
+            }
+        }
+        | CollectionFull => text = "Hello!"
+        }
     }
-    mut text with text ++ [33];
     Console::line(text)
 }
 

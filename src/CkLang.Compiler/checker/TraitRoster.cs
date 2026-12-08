@@ -110,6 +110,9 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// </summary>
     public IReadOnlyList<int> Arities(string method) => [.. _byMethod.Keys.Where(key => key.Method == method).Select(key => key.Arity).Order()];
 
+    /// <summary>Every impl method named <paramref name="method"/> that takes <paramref name="arity"/> parameters, of any trait and any receiver.</summary>
+    public IReadOnlyList<HirFn> Methods(string method, int arity) => [.. _byMethod.GetValueOrDefault((method, arity))?.All ?? []];
+
     /// <summary>Each impl method named <paramref name="method"/> of <paramref name="arity"/> parameters, of <paramref name="trait"/> or of any trait when it is null, whose leading parameters take <paramref name="takes"/>.</summary>
     private List<(HirImpl Impl, HirFn Method)> Found(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes)
     {
@@ -316,6 +319,9 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         /// </summary>
         public bool Leaves(HirTrait? trait, IReadOnlyList<CkType> takes) =>
             _left.Any(left => (trait is null || left.Trait == trait) && Answer.Taking(left.Parameters, takes));
+
+        /// <summary>Every method of the name, whatever it takes.</summary>
+        public IEnumerable<HirFn> All => _all.Select(answer => answer.Method);
 
         public void Add(Answer answer)
         {

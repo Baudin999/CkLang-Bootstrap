@@ -31,8 +31,8 @@ fn main() -> Int {
    let mut odd: List<Int, 6> = [];
    for n in xs {
       match n % 2 {
-      | 0 => mut even with even ++ [n]
-      | _ => mut odd with odd ++ [n]
+      | 0 => { mut even { match even.append([n]) { | Unit => {} | CollectionFull => {} } } }
+      | _ => { mut odd { match odd.append([n]) { | Unit => {} | CollectionFull => {} } } }
       }
    }
 

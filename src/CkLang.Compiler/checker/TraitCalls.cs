@@ -84,6 +84,24 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     }
 
     /// <summary>
+    /// Whether a method call named <paramref name="method"/> with <paramref name="arity"/> parameters, the receiver among
+    /// them, writes its receiver where it lies: every impl method of that name and arity is a leaf of every list that
+    /// writes its list, as the Prelude's `append` is. The receiver is then the place the call writes, as a write's target
+    /// is, and a slot among it is read as the list it holds. Where a program's impl gives a method of that name too, the
+    /// call may call it, so it writes no receiver, and a slot among the receiver is read as an Option.
+    /// </summary>
+    public bool WritesReceiver(string method, int arity)
+    {
+        var methods = roster.Methods(method, arity);
+        if (methods.Count == 0)
+        {
+            return false;
+        }
+
+        return methods.All(function => ListCall.Writes(Leaf(function)));
+    }
+
+    /// <summary>
     /// The leaf of every list a call of <paramref name="function"/> is in place, or null when the call calls it: a
     /// method of a stdlib impl whose body is the leaf over its first parameter, as
     /// `fn len(c: List&lt;T, n&gt;) -> Int = Floor::slots&lt;T, n&gt;(c)`, whose body the checker read before any program's.

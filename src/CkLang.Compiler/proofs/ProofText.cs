@@ -118,15 +118,13 @@ public static class ProofText
     }
 
     /// <summary>
-    /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append 7 finds an empty slot inside 4`:
-    /// the first empty slot an append writes its element 7 into lies below the capacity; `a + b fits 0 to 255`: a
+    /// `xs[i] inside 5`: the index an access reads lies below the capacity; `a + b fits 0 to 255`: a
     /// value, or the answer an operation computes, lies in the bounds of its type; `n fits 0 to 63`: a shift's amount
     /// lies inside its width; `d is not 0`: a divisor is not 0; `the count of for i in 10 fits 0 to 255`: the count a
     /// loop, a comprehension or a recursion keeps lies in the bounds of its type.
     /// </summary>
     private static string Claim(MirStatement check, TypeTable types, ErrorSink sink) => check switch
     {
-        MirCheckBound { Appends: true } append => $"append {Text(append.Claim, sink)} finds an empty slot inside {Capacity(append, types)}",
         MirCheckBound bound => $"{Text(bound.Claim, sink)} inside {Capacity(bound, types)}",
         MirCheckFits value => Fits(value.Fits, sink),
         MirAssign { Value: MirLeaf { Fits: { } fits } } => Fits(fits, sink),
@@ -140,7 +138,6 @@ public static class ProofText
     private static string Fact(MirStatement check, KnownInteger known, ErrorSink sink) => check switch
     {
         MirCheckBound { Slot.Index: MirConstant constant } => $"the index is the constant {constant.Value}",
-        MirCheckBound { Appends: true } => Bounded("first empty slot", known, sink),
         MirCheckBound => Bounded("index", known, sink),
         MirCheckFits or MirAssign => Bounded("value", known, sink),
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),

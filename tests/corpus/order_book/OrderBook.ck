@@ -76,8 +76,16 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     Fill { resting: book, left: left, volume: volume }
 }
 
+// The book once an incoming order on `side` met the other side, which `met` left, and `resting` is its own side with
+// what rests of it.
+fn traded(side: Side, resting: Orders, met: Fill, filled: Int) -> Book =
+    match side {
+    | Buy => Book { bids: resting, asks: met.resting, filled: filled }
+    | Sell => Book { bids: met.resting, asks: resting, filled: filled }
+    }
+
 impl Trading<Book> {
-    fn submit(book: Book, side: Side, order: Order) -> Book {
+    fn submit(book: Book, side: Side, order: Order) -> Book or CollectionFull {
         let meets: Orders = match side {
         | Buy => book.asks
         | Sell => book.bids
@@ -87,13 +95,15 @@ impl Trading<Book> {
         | Buy => book.bids
         | Sell => book.asks
         };
-        if met.left > 0 {
-            mut resting with resting ++ [Order { id: order.id, price: order.price, qty: met.left }];
-        }
+        let rest: List<Order, 1> = if met.left > 0 { [Order { id: order.id, price: order.price, qty: met.left }] } else { [] };
         let filled: Int = book.filled + met.volume;
-        match side {
-        | Buy => Book { bids: resting, asks: met.resting, filled: filled }
-        | Sell => Book { bids: met.resting, asks: resting, filled: filled }
+        let mut answer: Book or CollectionFull = book;
+        mut {
+            match resting.append(rest) {
+            | Unit => answer = traded(side, resting, met, filled)
+            | full: CollectionFull => answer = full
+            }
         }
+        answer
     }
 }

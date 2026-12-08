@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "error_hint_of_collection_full_is_its_impls";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// CollectionFull has an `impl Error`, so its hint is reachable as a method of the error: the Prelude's string, 51
+// bytes long, so its first empty slot is 51.
+fn main() -> Int {
+   let full: CollectionFull = CollectionFull { free: 0, needed: 1 };
+   let hint: String = full.hint();
+   hint.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+
+# expected:
+check clean
+returns: 51

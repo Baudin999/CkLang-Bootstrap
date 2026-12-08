@@ -11,7 +11,7 @@ mod Main
 // `rows` fills that slot: slot 1 was never written, and the append makes it a list holding 5.
 fn main() -> Int {
    let mut rows: List<List<Int, 2>, 2> = [[1, 2]];
-   mut rows[1] with rows[1] ++ [5];
+   mut rows { match rows[1].append([5]) { | Unit => {} | CollectionFull => {} } }
    let second: Int = match rows[1] {
       | Some(row) => match row[0] { | Some(v) => v | None => 0 }
       | None => 9

@@ -24,7 +24,7 @@ public enum RaiseKind
     /// <summary>`xs[i]` read an element outside the capacity.</summary>
     ReadOutsideBounds,
 
-    /// <summary>`mut xs[i] with v` wrote an element outside the capacity, or an append wrote to a full list.</summary>
+    /// <summary>`mut xs[i] with v` wrote an element outside the capacity.</summary>
     WriteOutsideBounds,
 
     /// <summary>The value of a slot was read where the slot is empty, as `mut rows[0] with rows[0].clear()` reads rows[0].</summary>

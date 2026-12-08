@@ -335,6 +335,10 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The local <paramref name="write"/> writes, which the checker resolved.</summary>
     public HirNode Written(HirWriting write) => Binding(program.Read(write.Root));
 
+    /// <summary>The local <paramref name="call"/>, a leaf that writes its list, writes, which the checker resolved.</summary>
+    public HirNode Written(ListCall call) =>
+        Binding(call.Root ?? throw new InvalidOperationException("compiler bug: a leaf that writes its list names no root"));
+
     /// <summary>
     /// The record or variant <paramref name="declared"/>, which the checker named in the function, as it is here: a
     /// variant of `Option&lt;T&gt;` the variant of the instance of `Option` it is at; null for null.

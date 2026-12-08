@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_slot_read_in_a_region_is_an_option";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Only a place a write or an append writes is read as the list it holds. `rows[0].pos()` writes nothing, so inside a
+// region as outside one its receiver is a read of slot 0, an Option, which has no method `pos`.
+fn main() -> Int {
+   let mut rows: List<List<Int, 4>, 2> = [[1]];
+   let mut n: Int = 0;
+   mut { mut n with rows[0].pos(); }
+   n
+}
+
+# refusals
+E0846: 8, 29
+
+# expected:
+check Option<List<Int, 4>> has no method `pos`

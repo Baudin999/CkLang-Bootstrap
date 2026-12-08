@@ -7,17 +7,17 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The owner's partition: `for i in 12` appends each even i to one list and each odd i to the other, with the one
-// spelling of an append, `mut xs with xs ++ [i]`. The lists are not the one iterated, so the appends are lawful.
+// The owner's partition: `for i in 12` appends each even i to one list and each odd i to the other, as an append is
+// written, `mut xs { match xs.append([i]) { .. } }`. The lists are not the one iterated, so the appends are lawful.
 // The evens sum to 30, counted twice, and the odds to 36: 96. Lists filled the other way round would answer 102.
 fn main() -> Int {
    let mut even: List<Int, 12> = [];
    let mut odd: List<Int, 12> = [];
    for i in 12 {
       if i % 2 == 0 {
-         mut even with even ++ [i];
+         mut even { match even.append([i]) { | Unit => {} | CollectionFull => {} } }
       } else {
-         mut odd with odd ++ [i];
+         mut odd { match odd.append([i]) { | Unit => {} | CollectionFull => {} } }
       }
    }
    let mut sum: Int = 0;

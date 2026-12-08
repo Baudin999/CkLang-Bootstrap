@@ -24,7 +24,7 @@ fn main() -> Int {
          total = total + 10;
          p.b = 7;
       }
-      xs = xs ++ [4];
+      match xs.append([4]) { | Unit => {} | CollectionFull => {} }
       xs[3] = 5;
       match p.b {
          | 7 => total = total + 1

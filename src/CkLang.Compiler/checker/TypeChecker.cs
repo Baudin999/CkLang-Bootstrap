@@ -347,37 +347,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// `mut xs with xs ++ [a, b];` appends a and b to xs in place: the one spelling of an append. Each element is of the
-    /// list's element type, and an append past the capacity raises at run time. The append holds the list while its
-    /// elements run, so an element cannot change the list's shape. `++` is the operator whose trait is the
-    /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read. No loop appends
-    /// to the list it walks.
-    /// </summary>
-    public bool VisitAppend(HirAppend append)
-    {
-        var target = Place(append);
-        PlacedAs(append.Extended, append.Target);
-        append.Extended.Accept(this);
-        if (target is not ListType list)
-        {
-            throw Refuse.At(_sink, append.Added, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
-        }
-
-        _writes.RequireWritten(append.Extended, append.Target, "an append extends", $"mut {Spans.Text(append.Target)} with {Spans.Text(append.Target)} ++ [v];",
-            ErrorCodes.AppendOfAnotherList);
-
-        _scopes.Hold(append.Target);
-        foreach (var element in append.Added.Elements)
-        {
-            Expect(element, list.Element);
-        }
-
-        _scopes.Pop();
-        Typed(append.Added, list);
-        return true;
-    }
-
-    /// <summary>
     /// The type of the place <paramref name="write"/> writes, once a write spelled `target = value` lies in a region and
     /// the name it writes is a `let mut` of this scope that no construct around holds: the name's refusals fire before
     /// the place is typed, and the held place's after.
@@ -413,20 +382,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         foreach (var slot in Places.Chain(place).OfType<HirIndex>())
         {
             _places.Add(slot);
-        }
-    }
-
-    /// <summary>
-    /// Notes the slots of <paramref name="list"/>, the list an append extends in the write of
-    /// <paramref name="target"/>, as places when it has the target's path, the same names and fields and a slot where
-    /// the target has one: then it names the place the write writes, which <see cref="Writes.RequireWritten"/> holds to
-    /// the target's indexes. Any other list is read, and the write refuses it.
-    /// </summary>
-    private void PlacedAs(HirExpression list, HirExpression target)
-    {
-        if (Places.Same(Phase, list, target, (_, _) => true))
-        {
-            Placed(list);
         }
     }
 
@@ -912,7 +867,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var byType = _traits.ByType(call);
         var method = call.Callee as HirField;
-        var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
+        var receives = method is null ? null : Receiving(call, method);
         var resolved = byType ?? Resolve(call, receives);
         if (_traits.Leaf(resolved.Function) is { } inPlace)
         {
@@ -973,12 +928,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <paramref name="resolved"/>, whose arguments are the list first and then what the method declares after it, each
     /// fitted to its parameter as any call's is. `xs.len()` answers the list's slots, an Int known at compile time, and
     /// `xs.pos()` its first empty slot, an Int. `xs.clear()` and `xs.clear(i)` answer the list with every slot or slot i
-    /// emptied, i held to the bounds an index is held to.
+    /// emptied, i held to the bounds an index is held to. `xs.append(ys)` writes xs where it lies, as
+    /// <see cref="WritesInPlace"/> checks, and answers `Unit or CollectionFull`.
     /// </summary>
     private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
     {
-        var types = FitArguments(call, resolved);
         var listed = ListCall.Of(leaf, resolved.Arguments);
+        if (listed.WritesList)
+        {
+            listed = listed with { Root = Writing(listed.List) };
+        }
+
+        var types = listed.Root is { } root ? WritesInPlace(call, listed.List, root, resolved) : FitArguments(call, resolved);
         Write(call.OfList, listed);
         if (listed.Slot is { } slot && _state.Read(listed.List.Type) is ListType typed)
         {
@@ -986,6 +947,39 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, which writes <paramref name="receiver"/> where it lies, as `xs.append(ys)` and
+    /// `rows[1].append(ys)` do, checked as every write of the receiver is: <paramref name="root"/>, the name
+    /// <see cref="Writing"/> found it writes, in a region around that may write it, and no place a construct around holds. The call holds the
+    /// receiver while its other values run, so a value cannot change it, and they are fitted to their parameters as any
+    /// call's are. Answers the type each type parameter is pinned to.
+    /// </summary>
+    private IReadOnlyList<CkType> WritesInPlace(HirCall call, HirExpression receiver, HirName root, ResolvedCall resolved)
+    {
+        _writes.RequireRegion(call, root);
+        _writes.RequireUnheld(receiver, root);
+        _scopes.Hold(receiver);
+        var types = FitArguments(call, resolved);
+        _scopes.Pop();
+        return types;
+    }
+
+    /// <summary>
+    /// The type of the receiver of <paramref name="call"/>, a call of <paramref name="method"/>. A method that writes its
+    /// receiver where it lies, as `rows[1].append(ys)` writes slot 1 of rows, makes the receiver the place it writes, as
+    /// a write's target is: a slot among it answers its element, not the Option a read of a slot answers.
+    /// </summary>
+    private CkType Receiving(HirCall call, HirField method)
+    {
+        var receiver = method.Target;
+        if (_traits.WritesReceiver(method.Name.Text, call.Arguments.Count + 1))
+        {
+            Placed(receiver);
+        }
+
+        return Refuse.Usable(receiver.Accept(this));
     }
 
     /// <summary>
@@ -1684,8 +1678,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// parameter takes waits for the values that are not literals: it is fitted at the type they pin, on either side,
     /// and pins the parameter to Int only where no other value does. Every other value is then fitted at the pinned
     /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
-    /// type too. A callee that came with types pinned, an impl's method named by the impl's types, keeps them, and its
-    /// values are fitted at them. Answers the type each type parameter is pinned to.
+    /// type too. A list literal passed to a list whose capacity is a type parameter measures that capacity when no other
+    /// value pins it. A callee that came with types pinned, an impl's method named by the impl's types, keeps them, and
+    /// its values are fitted at them. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
@@ -1717,9 +1712,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var unpinning = new List<(HirExpression Argument, CkType Declared)>();
         var literals = new List<(HirExpression Argument, TypeParameter Reached)>();
+        var measured = new List<(HirList Literal, ListType Declared, TypeParameter Capacity)>();
         foreach (var (argument, type) in fitted)
         {
-            if (Substitution.Reached(type) is not { } reached)
+            if (argument is HirList literal && type is ListType { Capacity: TypeParameter capacity } list)
+            {
+                measured.Add((literal, list, capacity));
+            }
+            else if (Substitution.Reached(type) is not { } reached)
             {
                 unpinning.Add((argument, type));
             }
@@ -1745,6 +1745,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             }
         }
 
+        foreach (var (literal, list, capacity) in measured)
+        {
+            Measured(literal, list, capacity, function, pinned);
+        }
+
         foreach (var (argument, type) in unpinning)
         {
             Expect(argument, Substitution.Of(type, function, pinned));
@@ -1752,6 +1757,26 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
+    }
+
+    /// <summary>
+    /// <paramref name="literal"/>, a list literal passed to <paramref name="declared"/>, a list whose capacity is the type
+    /// parameter <paramref name="capacity"/>: unless another value pinned it, the capacity is the literal's count of
+    /// elements, as `xs.append([4, 5])` passes a `List&lt;Int, 2&gt;`. Its elements are fitted at the list's element,
+    /// which another value pins, as the receiver of an append does; a literal whose element no other value pins is typed
+    /// by itself, which refuses it.
+    /// </summary>
+    private void Measured(HirList literal, ListType declared, TypeParameter capacity, HirFn function, CkType?[] pinned)
+    {
+        pinned[capacity.Index] ??= new ValueArgument(literal.Elements.Count);
+        var type = Substitution.Of(declared, function, pinned);
+        if (Substitution.Holds(type))
+        {
+            Pin(literal, declared, capacity, function, pinned);
+            return;
+        }
+
+        Expect(literal, type);
     }
 
     /// <summary>

@@ -11,7 +11,7 @@ mod Main
 // no other list moves. The 9 sits in slot 1 and the list holds two values: 9 * 10 + 2.
 fn main() -> Int {
    let mut l: List<List<List<Int, 3>, 2>, 2> = [[[1], [2]], [[3], [4]]];
-   mut l[0][1] with l[0][1] ++ [9];
+   mut l { match l[0][1].append([9]) { | Unit => {} | CollectionFull => {} } }
    let inner: List<Int, 3> = match l[0] {
       | Some(row) => match row[1] { | Some(v) => v | None => [] }
       | None => []
