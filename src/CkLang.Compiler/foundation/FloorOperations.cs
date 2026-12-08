@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace CkLang.Compiler.Foundation;
 
 /// <summary>What every stage asks of a <see cref="FloorOperation"/>.</summary>
@@ -77,6 +79,105 @@ public static class FloorOperations
     /// fits: an arithmetic one that overflows, or a rounding.
     /// </summary>
     public static bool ChecksAnswer(FloorOperation operation) => Overflows(operation) || Rounds(operation);
+
+    /// <summary>
+    /// Whether the compiler folds the operation over known integers: every integer operation does, and no float's, no
+    /// rounding and no assert, since the compiler knows no float value and a failed assert crashes the program.
+    /// </summary>
+    public static bool Folds(FloorOperation operation)
+    {
+        if (Floats(operation) || Rounds(operation))
+        {
+            return false;
+        }
+
+        return operation != FloorOperation.Assert;
+    }
+
+    /// <summary>
+    /// The exact answer of <paramref name="operation"/>, one that <see cref="Folds"/>, over <paramref name="values"/>,
+    /// one for an operation over one value and two for an operation over two, at the format <paramref name="at"/> it
+    /// works at: the one owner of what an operation answers before the program runs, for the checker and for every MIR
+    /// pass. Arithmetic answers its exact value, which may lie past every format, and the format must then hold it, as
+    /// the machine raises when it does not. A division and a remainder truncate toward 0, the remainder taking the sign
+    /// of the dividend, as the machine's do. A comparison answers 1 or 0; a value is its mathematical value, so the
+    /// signed and unsigned orders fold alike. A bitwise operation answers a value of the format, `bnot` flipping every
+    /// bit it has, and a shift moves the bit pattern within the width, the bits shifted out gone. Null where the
+    /// operation raises whatever the format: on a divisor of 0, or a shift amount outside 0 up to the width less 1.
+    /// </summary>
+    public static BigInteger? Fold(FloorOperation operation, IntegerFormat at, IReadOnlyList<Int128> values)
+    {
+        if (!Folds(operation))
+        {
+            throw new InvalidOperationException($"compiler bug: `{operation}` is folded, and the compiler folds no float, rounding or assert");
+        }
+
+        var a = (BigInteger)values[0];
+        if (values.Count == 1)
+        {
+            return Unary(operation, at, a);
+        }
+
+        var b = (BigInteger)values[1];
+        if (Divides(operation) && b == 0)
+        {
+            return null;
+        }
+
+        if (Shifts(operation) && !Within(at, b))
+        {
+            return null;
+        }
+
+        return Binary(operation, at, a, b);
+    }
+
+    private static BigInteger Unary(FloorOperation operation, IntegerFormat at, BigInteger a) => operation switch
+    {
+        FloorOperation.Negate => -a,
+        FloorOperation.BitNot => Wrap(at, ~a),
+        _ => throw new InvalidOperationException($"compiler bug: `{operation}` is folded over one value, and it takes two"),
+    };
+
+    private static BigInteger Binary(FloorOperation operation, IntegerFormat at, BigInteger a, BigInteger b) => operation switch
+    {
+        FloorOperation.Add => a + b,
+        FloorOperation.Subtract => a - b,
+        FloorOperation.Multiply => a * b,
+        FloorOperation.SignedDivide or FloorOperation.UnsignedDivide => a / b,
+        FloorOperation.SignedRemainder or FloorOperation.UnsignedRemainder => a % b,
+        FloorOperation.Equal => Truth(a == b),
+        FloorOperation.NotEqual => Truth(a != b),
+        FloorOperation.SignedLess or FloorOperation.UnsignedLess => Truth(a < b),
+        FloorOperation.SignedLessOrEqual or FloorOperation.UnsignedLessOrEqual => Truth(a <= b),
+        FloorOperation.SignedGreater or FloorOperation.UnsignedGreater => Truth(a > b),
+        FloorOperation.SignedGreaterOrEqual or FloorOperation.UnsignedGreaterOrEqual => Truth(a >= b),
+        FloorOperation.And => a & b,
+        FloorOperation.Or => a | b,
+        FloorOperation.Xor => a ^ b,
+        FloorOperation.ShiftLeft => Wrap(at, a << (int)b),
+        FloorOperation.SignedShiftRight or FloorOperation.UnsignedShiftRight => a >> (int)b,
+        _ => throw new InvalidOperationException($"compiler bug: `{operation}` is folded over two values, and it takes one"),
+    };
+
+    private static BigInteger Truth(bool holds) => ConcreteBool.Truth(holds);
+
+    private static bool Within(IntegerFormat at, BigInteger amount) => amount >= 0 && amount < at.Bits;
+
+    /// <summary>
+    /// The low bits of <paramref name="value"/> that <paramref name="at"/> keeps, read as a value of it: the answer a
+    /// two's complement machine gives, which `T::wrap(e)` cuts an overflow back to.
+    /// </summary>
+    public static BigInteger Wrap(IntegerFormat at, BigInteger value)
+    {
+        var kept = value & ((BigInteger.One << at.Bits) - 1);
+        if (kept > at.Max)
+        {
+            return kept - (BigInteger.One << at.Bits);
+        }
+
+        return kept;
+    }
 
     /// <summary>
     /// The raise of an operation whose own check of its answer fails: a float that rounds to no integer of its format

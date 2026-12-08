@@ -44,10 +44,11 @@ flowchart TD
         M1 -->|"MirProgram"| M2["Closure conversion<br/>ClosureConversion"]
         M2 -->|"MirProgram, no function values"| M3["Proofs<br/>Proving: prove, warn, refuse,<br/>remove checks"]
         M3 -->|"Proven.Program: MirProgram"| M4["Inlining<br/>Inlining (forgotten)"]
+        M4 -->|"MirProgram, calls inlined"| M5["Folding<br/>Folding (forgotten)"]
     end
 
     LY["Layout<br/>Layouts, LayoutRules (forgotten)"]
-    M4 -->|"MirProgram, calls inlined"| T1
+    M5 -->|"MirProgram, constants folded"| T1
 
     subgraph back["Back end"]
         T1["Lowering to LIR, per function<br/>FunctionLowering, StatementLowering,<br/>TerminatorLowering"]
@@ -98,6 +99,7 @@ the front half.
 | Closure conversion | `mir/ClosureConversion.cs` | `MirProgram` | forgotten |
 | Proofs | `proofs/` | `Proven` | forgotten |
 | Inlining | `mir/Inlining.cs` | `MirProgram` | forgotten |
+| Folding | `mir/Folding.cs` | `MirProgram` | forgotten |
 | Lowering to LIR | `tolir/`, `ir/` | `IrProgram` | yes, LIR |
 | Layout, asked by the lowering | `layout/` | `TypeLayout`, and the `IrFrame` of a function | forgotten |
 | Register allocation, frame layout, jump threading, selection | `tolir/` | `IrFunction` | forgotten |
@@ -216,8 +218,12 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   12. the call graph, `Calls.Reach` (fatal): the instances every call reaches;
   13. each function's recursion bound, the sums of value parameters its instances take, its known values;
   14. that no type holds itself (`FiniteTypes`).
-- Rules it owns: effect rows (`EffectRows`), traits and coherence, the dead-branch rule (`KnownValues`), constant
-  folding over Floor leaves (`FloorLeaves`) and the call graph with its instances (`FunctionInstance`).
+- Rules it owns: effect rows (`EffectRows`), traits and coherence, the dead-branch rule (`KnownValues`), the table of
+  Floor leaves (`FloorLeaves`) and the call graph with its instances (`FunctionInstance`). A branch the dead-branch rule
+  leaves dead is no code in the language: its calls are no call sites, and it adds no effect, cycle, instance, stack or
+  refused raise. The checker knows values only to decide that and to refuse what raises whenever it runs; folding them
+  is the MIR's. What a Floor operation answers over known integers is `FloorOperations.Fold`, in `foundation/`, which
+  the checker and the MIR passes share.
 - Effects: an effect declares a contract. A provider module (`mod StdioConsole provides Console`) answers every
   operation with a function of the same name and types. `config.dev.ck` chooses the provider when there are several.
   Each call of an operation is then a static call, so an effect costs nothing at run time. A provider holds its own
@@ -269,7 +275,7 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 
 ### 2.9 MIR passes
 
-The driver runs five MIR steps, in this order. After each step that rewrites the MIR it holds the result to
+The driver runs six MIR steps, in this order. After each step that rewrites the MIR it holds the result to
 `SourceRule`: every node carries a source id its map knows. The proofs check the program as it is written, with its
 calls; an optimisation runs after them, on the proven program, so it never changes what the compiler tells the user.
 
@@ -288,6 +294,8 @@ flowchart LR
     P5 --> OUT["Proven: MirProgram, proofs,<br/>requirements, meetings"]
     OUT --> IN["Inlining.Run<br/>calls become copies of their callees"]
     IN --> S3["SourceRule.Held"]
+    S3 --> FO["Folding.Run<br/>constants fold, constant branches jump"]
+    FO --> S4["SourceRule.Held"]
 ```
 
 #### Closure conversion
@@ -332,6 +340,22 @@ flowchart LR
   compiler test that does not ask for the optimisations with `# optimised`.
 - Never does: change what the program computes, or what the proofs said of it: each check stays as the proofs left it.
 - Folder: `mir/Inlining.cs`, over the rewrite every pass that moves locals or blocks shares, `mir/MirRewriter.cs`.
+
+#### Folding
+
+- Responsibility: compute before the program runs what the MIR shows is constant.
+- Takes in: the inlined `MirProgram`. Hands on: a `MirProgram` with its constants folded.
+- Decides: an integer or Bool local that is no parameter, that one statement writes with a constant and that is
+  otherwise only read as a word is that constant at every read. A leaf over constants is its answer, by
+  `FloorOperations.Fold`, when the answer holds the leaf's claim; a check of a constant that holds its claim goes; a
+  branch whose test compares two constants is a jump. Rounds repeat until nothing folds, and after each the blocks no
+  jump reaches and the locals nothing names leave the function. It runs after inlining, so a callee's branch on a
+  parameter its caller passes as a constant folds in the caller's copy.
+- Never does: decide dead code. A branch the checker's dead-branch rule leaves dead, by a known value or by a test of a
+  type parameter in an instance, never reaches the MIR: `tomir` asks `KnownValues` and translates no dead branch. Nor
+  does it fold a leaf that raises or whose claim fails over its constants: that leaf raises when it runs.
+- Runs when: `CheckedProject.Optimises`, as inlining does.
+- Folder: `mir/Folding.cs`.
 
 ### 2.10 Lowering to LIR
 
@@ -823,7 +847,7 @@ Terms are in alphabetical order.
   parser. `OperatorTable`.
 - **outgoing area**: the words a function's calls pass on the stack, at the base of its frame.
 - **parser**: the step that turns tokens into the AST.
-- **pass**: a step over one representation. A MIR pass is `ClosureConversion`, the proofs or `Inlining`.
+- **pass**: a step over one representation. A MIR pass is `ClosureConversion`, the proofs, `Inlining` or `Folding`.
 - **phase**: one run of a pass over the HIR, whose slots are written and then sealed (`HirPhase`). The driver also
   measures a named phase of its own (`PhaseNames`).
 - **place**: where a value lies. In MIR, a local and the steps that reach into it (`MirPlace`). In LIR, an address mode
@@ -885,13 +909,11 @@ Terms are in alphabetical order.
 
 Each item says what `CLAUDE.md` or the graph says, and what the code does.
 
-1. Folding is not a MIR pass. The checker folds known values over Floor leaves (`KnownValues`, `FloorLeaves`) and
-   decides the dead-branch rule. The MIR builder reads it. `CLAUDE.md` says every optimisation is a MIR pass of its own.
-2. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
+1. Two optimisations sit outside MIR passes. The proofs pass removes unreachable blocks and turns one-way branches into
    jumps, inside its one pass. `JumpThreading` runs in `tolir/`, as a step of the lowering to LIR.
-3. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
+2. The proofs pass is an analysis, a transform and a judge in one. It removes checks, and it also reports warnings
    (E0795) and refuses narrowings (E0840), which stops the pipeline. A refusal after the checker sits in a MIR pass.
-4. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
+3. `tomir/` reads the `Lexer`'s `Token` through a member of a HIR type (`HirApply.Operator`), a layer that
    `check-layers.sh` does not list in tomir's narrower `ALLOWED` set (`Foundation Hir Checker Mir`). The script's own
    comment states this reach and does not close it. It breaks no order rule in `CLAUDE.md`, because the lexer is before
    `tomir/`.

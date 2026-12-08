@@ -12,9 +12,9 @@ namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// The whole pipeline: load, check, build the MIR from the HIR, convert its closures, prove what its checks claim,
-/// inline its calls, lower it to LIR, emit x86 assembly, assemble and link. Every step from the MIR to the LIR starts
-/// at every root of the project at once, so each function is proven and lowered once, whichever roots reach it; a
-/// binary then starts at one root. Each step after the check answers null when a phase refuses the program, its
+/// inline its calls and fold its constants, lower it to LIR, emit x86 assembly, assemble and link. Every step from the
+/// MIR to the LIR starts at every root of the project at once, so each function is proven and lowered once, whichever
+/// roots reach it; a binary then starts at one root. Each step after the check answers null when a phase refuses the program, its
 /// refusal reported into the project's sink.
 /// </summary>
 public static class Compilation
@@ -61,8 +61,15 @@ public static class Compilation
         return new Lowering(types, lir);
     }
 
-    /// <summary>The proven <paramref name="program"/> with its calls inlined, each node leading back to its source.</summary>
-    private static MirProgram Optimised(MirProgram program, ErrorSink sink) => SourceRule.Held(Inlining.Run(program), sink);
+    /// <summary>
+    /// The proven <paramref name="program"/> with its calls inlined, then what only the MIR knows folded, each node
+    /// leading back to its source: a branch that becomes constant once a call is inlined folds too.
+    /// </summary>
+    private static MirProgram Optimised(MirProgram program, ErrorSink sink)
+    {
+        var inlined = SourceRule.Held(Inlining.Run(program), sink);
+        return SourceRule.Held(Folding.Run(inlined), sink);
+    }
 
     private static IrProgram Lowered(MirProgram program, ErrorSink sink)
     {

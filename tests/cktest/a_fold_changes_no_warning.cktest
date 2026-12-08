@@ -1,0 +1,35 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_fold_changes_no_warning";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn pick(fast: Bool, a: Int, b: Int) -> Int {
+   if fast { a + b } else { a }
+}
+
+fn main() -> Int = pick(false, 9223372036854775807, 1) - 9223372036854775800
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 7, 20
+
+# expected:
+// fast is a parameter, so both branches of pick are code, and pick requires its callers to show `a + b` fits Int. The
+// one call passes 2^63 - 1 and 1, whose sum does not, so the proofs warn at the call: they judge the program as written.
+// After the proofs pick is inlined into main, fast is false there, and the fold removes the then branch, sum and all.
+// The warning stays, since an optimisation never changes what the compiler tells the user. main answers the a of the
+// else branch less 2^63 - 8: 7.
+check clean
+flow main 7:20 pick(false, 9223372036854775807, 1) for pick requires a + b fits i64  checked at run time
+// main names no word: every value it computes is a constant. On the stack it takes 0 + 8, and the chain is 8 + 16 + 8
+// + 23, 55, with the entry's 8, the test's 16 and a raise's 23.
+memory stack     55 B   entry 8, fn runs 16, fn main 8, crt 23
+returns: 7

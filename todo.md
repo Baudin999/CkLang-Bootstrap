@@ -45,31 +45,11 @@ What a phase teaches about a later phase goes into that later phase. A question 
   inlines a call of a callee called from one place or of a small leaf, never of an instance of a root, a recursion or
   an effect's operation, and nothing into a caller that recurses; each copy carries the call's id beside its own, and
   a compiler test runs without the optimisations unless it asks with `# optimised`.
-
-## 3. Folding is a MIR pass of its own
-
-Graph node `ckc-mir-passes`: folding is a separate MIR pass, none in HIR lowering. `checker/KnownValues.cs` decides what
-is known before the program runs and holds the one dead-branch rule. Its readers are in the checker: `CallGraph.cs`,
-`CheckedProgram.cs`, `CheckerState.cs`, `Checking.cs`, `Constants.cs`, `DecimalLiterals.cs`, `FloorLeaves.cs`,
-`ForLoops.cs`, `MatchPatterns.cs`, `Scopes.cs`, `TypeChecker.cs` and `Writes.cs`. In `tomir/`, `FunctionState.cs` reads
-it for `Built`, `Arms`, `Choose` (line 115), `Decides` and `Matched`, and the translation drops the dead branch while it
-builds the MIR.
-
-There is a constraint, written in `checker/CallGraph.cs` lines 82 to 85: a call in dead code is no site, and a call
-inside a test of a type parameter is a site only in the specialisations where the test holds. A dead branch under a test
-of a type parameter may hold calls that have no instance, so MIR cannot translate both branches there. So the
-translation keeps asking `KnownValues` for the branch of a test of a type parameter. What moves is the rest: folding of
-known integers and booleans, and a branch whose condition is a constant in the MIR, including one that only becomes
-constant after inlining.
-
-An optimisation runs after the proofs, on the proven program, in `Compilation.Lower` beside inlining: the proofs check
-the program as written, so an optimisation never changes what the compiler tells the user.
-
-- [ ] Add `mir/Folding.cs` as a MIR pass of its own that folds constants and removes a branch whose condition is a
-  constant. Keep `KnownValues` as the one owner of the rule for a test of a type parameter, and say so in the pass's
-  doc.
-- [ ] Delete from `tomir/` what the pass makes redundant, and show that with a cktest.
-- [ ] `scripts/test.sh` green before committing.
+- **3. Folding is a MIR pass of its own**: `mir/Folding.cs` runs after inlining, on the proven program, and folds
+  what only the MIR knows, a local written once with a constant, a leaf over constants and a branch on two constants,
+  so a callee's branch on a constant its caller passes leaves the caller's copy; tomir keeps the checker's whole
+  dead-branch rule, since a dead branch is no code in the language, and `FloorOperations.Fold` is the one fold of an
+  operation, which the checker and the pass share.
 
 ## 4. Split `TypeChecker` along its jobs
 

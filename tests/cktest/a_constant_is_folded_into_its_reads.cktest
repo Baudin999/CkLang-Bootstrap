@@ -1,0 +1,31 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_is_folded_into_its_reads";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let a: Int = 6;
+   let b: Int = a * 7;
+   b
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// a is written once, with 6, and only read, so after the proofs every read of a is 6, and `a * 7` over two constants
+// is its answer, 42, which fits Int. b is then written once with 42, so main returns 42, and neither a nor b is left
+// for main to name. The proofs judged the program as written: they proved the product fits, by its value.
+check clean
+flow main 5:17 a * 7 fits -9223372036854775808 to 9223372036854775807  proven: the value is 42
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves. main names no word, so it saves none: 0 + 8. Without the fold it would name a and b, 0 + 8 + 2 * 8. `runs`,
+// the test, names one word, the Int main answers: 0 + 8 + 8. With the entry's 8 and a raise's 23, 8 + 16 + 8 + 23 is 55.
+memory stack     55 B   entry 8, fn runs 16, fn main 8, crt 23
+returns: 42

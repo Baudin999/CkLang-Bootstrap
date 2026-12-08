@@ -162,8 +162,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// </summary>
     private Int128? Fold(HirApply application)
     {
-        if (application.Resolved.Read(phase) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments } resolved
-            || arguments.Count != leaf.Arity)
+        if (application.Resolved.Read(phase) is not { Leaf: { } leaf, Integer: { } type, Arguments: var arguments } resolved)
+        {
+            return null;
+        }
+
+        if (arguments.Count != leaf.Arity || !FloorOperations.Folds(leaf.Operation))
         {
             return null;
         }
@@ -179,7 +183,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             values.Add(value);
         }
 
-        var answer = fold(type, values);
+        var answer = FloorOperations.Fold(leaf.Operation, type.Format, values);
         if (answer is null)
         {
             var raises = FloorOperations.Divides(leaf.Operation) ? RaiseKind.DivideByZero : RaiseKind.ShiftPastWidth;

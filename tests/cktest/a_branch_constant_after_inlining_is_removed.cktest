@@ -1,0 +1,40 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_branch_constant_after_inlining_is_removed";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { low: Int, high: Int }
+
+fn pick(fast: Bool, a: Int) -> Int {
+   if fast {
+      a * 2
+   } else {
+      let pair: Pair = Pair { low: a, high: a + 1 };
+      pair.high
+   }
+}
+
+fn main() -> Int = pick(true, 20)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// fast is a parameter, so the checker knows neither branch is dead: both are code, and the proofs judge both, each
+// claim of pick proven at its one call. After the proofs pick, called from one place, is inlined into main, and its
+// parameters are main's locals, written once with true and 20. The fold then makes the test of fast a jump to the then
+// branch, and the else branch, its pair with it, leaves main: no frame holds a Pair. `a * 2` is 40, so main returns 40.
+check clean
+flow pick 7:7 a * 2 fits -9223372036854775808 to 9223372036854775807  proven at every call
+flow main 14:20 pick(true, 20) for pick requires a + 1 fits i64  proven: the value is 21
+// main names no word and holds nothing in its frame: 0 + 8 on the stack, the return address its call pushes. With the
+// entry's 8, the test's 16 and a raise's 23, 8 + 16 + 8 + 23 is 55, and no frame of pick is on the chain.
+memory fn main   size 0  align 1
+memory stack     55 B   entry 8, fn runs 16, fn main 8, crt 23
+returns: 40

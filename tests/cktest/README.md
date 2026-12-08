@@ -214,6 +214,12 @@ its locals are the caller's, labelled under the caller, as `main_pair`, and they
 as the caller's own locals do. A function whose every call is inlined, and that is no root, leaves the program: it has
 no `memory` line and no `frame` line, and the `stack` line does not name it.
 
+Folding is another, and it runs after inlining. A local written once with a constant and otherwise only read is that
+constant, a leaf over constants is its answer when it fits, and a branch whose test compares two constants jumps where
+it goes; blocks no jump reaches and locals nothing names any longer leave the function, so a callee's branch on a
+parameter its caller passes as a constant leaves the caller's copy. It decides no dead code: a branch the checker
+knows is dead is no code in any test, optimised or not, as its calls are no call sites.
+
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside main's module is labelled
 under its module, as the source writes the path to it: `fn Util::double`. An instance follows its declaration with what
