@@ -44,7 +44,19 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The known values of dead code: the same values, but a raise there is no refusal and has no value.</summary>
-    public KnownValues Dead => runs ? _dead ??= new(phase, roster, sink, runs: false) : this;
+    public KnownValues Dead
+    {
+        get
+        {
+            if (!runs)
+            {
+                return this;
+            }
+
+            _dead ??= new(phase, roster, sink, runs: false);
+            return _dead;
+        }
+    }
 
     /// <summary>
     /// <paramref name="value"/>, which the compiler knows at compile time, when <paramref name="type"/> holds it. One
@@ -53,8 +65,15 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, sink));
 
     /// <summary><paramref name="value"/>, exact however large, when <paramref name="integer"/> holds it; else refused at <paramref name="at"/>.</summary>
-    public static Int128 FitExact(BigInteger value, IntegerType integer, HirSpan at, ErrorSink sink) =>
-        value >= integer.Min && value <= integer.Max ? (Int128)value : throw DoesNotFit(value, integer, at, sink);
+    public static Int128 FitExact(BigInteger value, IntegerType integer, HirSpan at, ErrorSink sink)
+    {
+        if (value < integer.Min || value > integer.Max)
+        {
+            throw DoesNotFit(value, integer, at, sink);
+        }
+
+        return (Int128)value;
+    }
 
     /// <summary>
     /// When the value of <paramref name="expression"/> is known, <paramref name="target"/> must hold it, else it is
@@ -130,10 +149,16 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         }
     }
 
-    private ReportedRefusal Outside(HirExpression index, Int128 known, ListType list, string instance) =>
-        Refuse.At(sink, index, $"index {known} is outside the declared size bound {list.Capacity}{instance}",
-            list.Known is { } capacity ? $"An index of {list} lies from 0 to {capacity - 1}." : $"An index of {list} lies from 0 to {list.Capacity} - 1.",
-            ErrorCodes.IndexOutsideBound);
+    private ReportedRefusal Outside(HirExpression index, Int128 known, ListType list, string instance)
+    {
+        var help = $"An index of {list} lies from 0 to {list.Capacity} - 1.";
+        if (list.Known is { } capacity)
+        {
+            help = $"An index of {list} lies from 0 to {capacity - 1}.";
+        }
+
+        return Refuse.At(sink, index, $"index {known} is outside the declared size bound {list.Capacity}{instance}", help, ErrorCodes.IndexOutsideBound);
+    }
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's; a constant's, its value.</summary>
     public Int128? VisitName(HirName name) => Named.Held(name, phase)?.Accept(this);
@@ -208,7 +233,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return null;
         }
 
-        var named = arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type) ? written : type;
+        var named = type;
+        if (arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type))
+        {
+            named = written;
+        }
+
         throw DoesNotFit(answer.Value, named, application.Span, sink);
     }
 
@@ -248,14 +278,36 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// work: a name, or a field of one. Any other call is not known. The checker writes what a call of a list's method
     /// calls as it types the call, so while it runs a call it has not written that of calls none.
     /// </summary>
-    public Int128? VisitCall(HirCall call) =>
-        (phase.Sealed || call.OfList.Holds(phase)) && call.OfList.Read(phase) is { Method: ListMethod.Len, List: var list } && Quiet(list)
-        && list.Type.Read(phase) is ListType { Known: { } slots }
-            ? slots
-            : null;
+    public Int128? VisitCall(HirCall call)
+    {
+        if (!phase.Sealed && !call.OfList.Holds(phase))
+        {
+            return null;
+        }
+
+        if (call.OfList.Read(phase) is not { Method: ListMethod.Len, List: var list } || !Quiet(list))
+        {
+            return null;
+        }
+
+        if (list.Type.Read(phase) is ListType { Known: { } slots })
+        {
+            return slots;
+        }
+
+        return null;
+    }
 
     /// <summary>Whether reading <paramref name="place"/> does no work: a name, or a field of a place that does none.</summary>
-    private static bool Quiet(HirExpression place) => place is HirName || (place is HirField field && Quiet(field.Target));
+    private static bool Quiet(HirExpression place)
+    {
+        if (place is HirName)
+        {
+            return true;
+        }
+
+        return place is HirField field && Quiet(field.Target);
+    }
 
     /// <summary>
     /// A known number makes one branch code, whose value is known when that branch is one known expression. A known
@@ -297,12 +349,24 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     {
         if (choice.Condition is HirTypeTest test && Decides(test, null) is { } holds)
         {
-            return new(holds ? choice.Then : choice.Otherwise, test.Subject);
+            var decided = choice.Otherwise;
+            if (holds)
+            {
+                decided = choice.Then;
+            }
+
+            return new(decided, test.Subject);
         }
 
         if (choice.Condition.Accept(this) is { } value)
         {
-            return new(value != 0 ? choice.Then : choice.Otherwise, null);
+            var decided = choice.Otherwise;
+            if (value != 0)
+            {
+                decided = choice.Then;
+            }
+
+            return new(decided, null);
         }
 
         if (concrete is null)
@@ -311,8 +375,18 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         }
 
         var then = Runs(choice.Then, concrete);
-        return then && (choice.Otherwise is not { } otherwise || Runs(otherwise, concrete)) ? null
-            : new(then ? choice.Then : choice.Otherwise, choice.Condition);
+        var otherwiseRuns = choice.Otherwise is { } otherwise && Runs(otherwise, concrete);
+        if (then && (choice.Otherwise is null || otherwiseRuns))
+        {
+            return null;
+        }
+
+        if (then)
+        {
+            return new(choice.Then, choice.Condition);
+        }
+
+        return new(choice.Otherwise, choice.Condition);
     }
 
     /// <summary>The branch of an `if` that is code, null for a missing `else`, and the part of its condition that still runs.</summary>
@@ -330,9 +404,23 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public IReadOnlyList<HirMatchArm> Arms(HirMatch match, Func<CkType, CkType>? concrete = null)
     {
         var tested = TypeParameter.Testing(match.Subject.Type.Read(phase)!) is not null;
-        var holds = match.Arms.ToDictionary(arm => arm, arm => tested ? null : Holds(arm.Pattern, match.Subject, null));
-        var may = tested ? match.Arms : Holding(match, holds);
-        var known = tested ? concrete is not null : may.All(arm => holds[arm] is not null);
+        var holds = new Dictionary<HirMatchArm, bool?>();
+        foreach (var arm in match.Arms)
+        {
+            holds[arm] = null;
+            if (!tested)
+            {
+                holds[arm] = Holds(arm.Pattern, match.Subject, null);
+            }
+        }
+
+        IReadOnlyList<HirMatchArm> may = match.Arms;
+        var known = concrete is not null;
+        if (!tested)
+        {
+            may = Holding(match, holds);
+            known = may.All(arm => holds[arm] is not null);
+        }
         if (concrete is null)
         {
             return may;
@@ -512,7 +600,15 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// is a type the narrower guard of the test, a pattern or a `where`, admits. A test without one, `_`, holds of
     /// every type.
     /// </summary>
-    private bool Admits(HirNode test, CkType member) => Narrower(test) is not { } guard || guard.Admits(member, roster);
+    private bool Admits(HirNode test, CkType member)
+    {
+        if (Narrower(test) is not { } guard)
+        {
+            return true;
+        }
+
+        return guard.Admits(member, roster);
+    }
 
     /// <summary>The narrower guard <paramref name="test"/>, a pattern or an arm's `where`, names, or null when it names none.</summary>
     public TypeGuard? Narrower(HirNode test)
@@ -585,7 +681,15 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>A known value fits an integer type that holds it; a value of any other type is taken as it is.</summary>
     private sealed class Fitting(Int128 value, HirSpan at, ErrorSink sink) : ICkTypeVisitor<Int128>
     {
-        public Int128 VisitInteger(IntegerType integer) => integer.Holds(value) ? value : throw DoesNotFit(value, integer, at, sink);
+        public Int128 VisitInteger(IntegerType integer)
+        {
+            if (!integer.Holds(value))
+            {
+                throw DoesNotFit(value, integer, at, sink);
+            }
+
+            return value;
+        }
 
         public Int128 VisitBool(BoolType truth) => value;
 
