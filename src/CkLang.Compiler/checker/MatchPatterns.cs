@@ -192,7 +192,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             return pattern is HirDiscardPattern { Joined: [] } discard ? Whole(discard, type, top) : (Proves(pattern), []);
         }
 
-        Single(pattern, type);
+        RequireSingle(pattern, type);
         if (top && _guard is not null)
         {
             return Tested(pattern, _guard);
@@ -223,9 +223,14 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         var written = HirPathSegment.TypeIn(pattern.Path);
         var named = written is null ? null : resolver.Case(written.Symbol.Value, written.Arguments, written.Span, stored: true);
         var at = HirPathSegment.SpanOf(pattern.Path);
-        return named == record.Type ? record : throw Refuse.At(state.Sink, at,
-            $"this pattern names `{Spans.Text(at)}`, but the value it matches is `{type}`, a record",
-            $"Name the record, as in `{record.Name} {{ {record.Fields[0].Name} }}`.", ErrorCodes.Mismatch);
+        if (named != record.Type)
+        {
+            throw Refuse.At(state.Sink, at,
+                $"this pattern names `{Spans.Text(at)}`, but the value it matches is `{type}`, a record",
+                $"Name the record, as in `{record.Name} {{ {record.Fields[0].Name} }}`.", ErrorCodes.Mismatch);
+        }
+
+        return record;
     }
 
     /// <summary>The truth a literal pattern of a Bool names, as Bool's cases are written, or null for a number's.</summary>
@@ -327,14 +332,18 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         {
             Traits(pattern);
         }
-        else if (Single(pattern, subject) && _guard is not null)
-        {
-            Open(pattern, Member(pattern, _guard));
-        }
         else
         {
-            var variant = state.Write(pattern.Variant, Variant(pattern, subject, top: true));
-            Open(pattern, variant!.Name);
+            RequireSingle(pattern, subject);
+            if (_guard is not null)
+            {
+                Open(pattern, Member(pattern, _guard));
+            }
+            else
+            {
+                var variant = state.Write(pattern.Variant, Variant(pattern, subject, top: true));
+                Open(pattern, variant!.Name);
+            }
         }
 
         Settle(pattern);
@@ -398,16 +407,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             throw Closed(pattern, union, top);
         }
 
-        var (written, at) = pattern switch
-        {
-            HirBindingPattern { Type: { } type } => (type is HirNamedType each ? resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true)
-                : resolver.ResolveStored(type), type.Span),
-            HirCasePattern bare when Single(bare, union) => (resolver.Case(bare.Symbol.Value, null, bare.Span, stored: true), bare.Span),
-            HirVariantPattern variant when HirPathSegment.TypeIn(variant.Path) is { } only =>
-                (resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true), only.Span),
-            _ => throw Refuse.At(state.Sink, pattern.Span, $"this pattern is on `{union}`, a union, and names a side by its type",
-                $"Name one side, as in `| {union.Sides[0]} =>`.", ErrorCodes.Mismatch),
-        };
+        var (written, at) = Written(pattern, union);
 
         if (written == union)
         {
@@ -419,9 +419,41 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             return union;
         }
 
-        return union.Sides.Contains(written) ? state.Write(pattern.Side, written)! : throw Refuse.At(state.Sink, at,
-            $"`{written}` is no side of `{union}`, so {(match is null ? "this test is decided before it runs" : "this arm is never reached")}",
-            $"Name a side of the union, as in `| {union.Sides[0]} =>`.", ErrorCodes.NoSide);
+        if (!union.Sides.Contains(written))
+        {
+            throw Refuse.At(state.Sink, at, $"`{written}` is no side of `{union}`, so {Never}",
+                $"Name a side of the union, as in `| {union.Sides[0]} =>`.", ErrorCodes.NoSide);
+        }
+
+        return state.Write(pattern.Side, written)!;
+    }
+
+    /// <summary>The type <paramref name="pattern"/> writes for a side of <paramref name="union"/>, and where it writes it.</summary>
+    private (CkType Type, HirSpan At) Written(HirPattern pattern, UnionType union)
+    {
+        if (pattern is HirBindingPattern { Type: { } type })
+        {
+            if (type is HirNamedType each)
+            {
+                return (resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true), type.Span);
+            }
+
+            return (resolver.ResolveStored(type), type.Span);
+        }
+
+        if (pattern is HirCasePattern bare)
+        {
+            RequireSingle(bare, union);
+            return (resolver.Case(bare.Symbol.Value, null, bare.Span, stored: true), bare.Span);
+        }
+
+        if (pattern is HirVariantPattern variant && HirPathSegment.TypeIn(variant.Path) is { } only)
+        {
+            return (resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true), only.Span);
+        }
+
+        throw Refuse.At(state.Sink, pattern.Span, $"this pattern is on `{union}`, a union, and names a side by its type",
+            $"Name one side, as in `| {union.Sides[0]} =>`.", ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -505,8 +537,12 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         foreach (var (name, symbol) in bare.Joined.Select(joined => (joined.Name, joined.Symbol.Value)).Prepend((bare.Name, bare.Symbol.Value)))
         {
             var trait = Trait(pattern, name, symbol);
-            named.Add(!named.Contains(trait) ? trait : throw Refuse.At(state.Sink, pattern.Span, name,
-                $"this pattern names `{name.Text}` twice", "Name each trait once.", ErrorCodes.Mismatch));
+            if (named.Contains(trait))
+            {
+                throw Refuse.At(state.Sink, pattern.Span, name, $"this pattern names `{name.Text}` twice", "Name each trait once.", ErrorCodes.Mismatch);
+            }
+
+            named.Add(trait);
         }
 
         state.Write(pattern.Narrower, new GivingGuard(named));
@@ -531,9 +567,15 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             ?? throw Refuse.At(state.Sink, pattern.Span, name,
                 $"`{name.Text}` is no trait, and a test of `{subject}`, an unguarded type parameter, names traits",
                 "Name a trait the program or the stdlib declares.", ErrorCodes.UnknownType);
-        return trait.Head.Generics?.Parameters.Count == 1 ? trait : throw Refuse.At(state.Sink, pattern.Span, name,
-            $"`{name.Text}` takes {Plural.Of(trait.Head.Generics?.Parameters.Count ?? 0, "type parameter")}, and a test names a trait of one alone so far: not delivered yet",
-            "Test a trait of one type parameter, as `Area` in `trait Area<T>`.");
+        var parameters = trait.Head.Generics?.Parameters.Count ?? 0;
+        if (parameters != 1)
+        {
+            throw Refuse.At(state.Sink, pattern.Span, name,
+                $"`{name.Text}` takes {Plural.Of(parameters, "type parameter")}, and a test names a trait of one alone so far: not delivered yet",
+                "Test a trait of one type parameter, as `Area` in `trait Area<T>`.");
+        }
+
+        return trait;
     }
 
     /// <summary>What reads the pattern, as a refusal names it: a test or an arm.</summary>
@@ -541,11 +583,17 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
 
     /// <summary>
     /// Refuses <paramref name="pattern"/>, of a value of <paramref name="type"/>, when it joins names with `and` or `or`,
-    /// which only traits do; else true.
+    /// which only traits do.
     /// </summary>
-    private bool Single(HirPattern pattern, CkType type) => pattern is not HirBarePattern { Joined: [var first, ..] } ? true : throw Refuse.At(state.Sink, pattern.Span, first.Joiner,
-        $"`{first.Joiner.Text}` joins traits in a pattern on a type parameter guarded by traits joined by `or`, and this one is on {type}",
-        "Name one case.", ErrorCodes.Mismatch);
+    private void RequireSingle(HirPattern pattern, CkType type)
+    {
+        if (pattern is HirBarePattern { Joined: [var first, ..] })
+        {
+            throw Refuse.At(state.Sink, pattern.Span, first.Joiner,
+                $"`{first.Joiner.Text}` joins traits in a pattern on a type parameter guarded by traits joined by `or`, and this one is on {type}",
+                "Name one case.", ErrorCodes.Mismatch);
+        }
+    }
 
     /// <summary>How a case the subject is never is refused: an arm that names it is never reached, and a test of it is decided before it runs.</summary>
     private string Never => match is null ? "this test is decided before it runs" : "this arm is never reached";
@@ -585,12 +633,19 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     {
         var (name, symbol) = Naming(pattern);
         Refuse.Resolved(symbol);
-        var data = state.Program.Records.DataOf(type) ?? throw Refuse.At(state.Sink, pattern.Span, name,
-            top ? $"this match is on {type}, which is no data type, so it has no variant `{name.Text}`"
-            : $"this pattern matches a value of {type}, which is no data type, so it has no variant `{name.Text}`",
-            top ? $"Match a data type's variants, or bind the whole value with its type, as in `| n: {type} =>`."
-            : $"Match a data type's variants, or bind the whole value, as in `n: {type}`.",
-            ErrorCodes.NotData);
+        var data = state.Program.Records.DataOf(type);
+        if (data is null)
+        {
+            var what = top ? "this match is on" : "this pattern matches a value of";
+            var help = $"Match a data type's variants, or bind the whole value, as in `n: {type}`.";
+            if (top)
+            {
+                help = $"Match a data type's variants, or bind the whole value with its type, as in `| n: {type} =>`.";
+            }
+
+            throw Refuse.At(state.Sink, pattern.Span, name, $"{what} {type}, which is no data type, so it has no variant `{name.Text}`", help, ErrorCodes.NotData);
+        }
+
         var variant = data.Variant(name.Text) ?? throw Unknown(pattern, name, data, type);
         RequireThrough(pattern, data, type);
         return variant;
