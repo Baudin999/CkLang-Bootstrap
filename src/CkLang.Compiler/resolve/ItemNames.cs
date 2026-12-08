@@ -291,7 +291,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
         }
 
-        var body = Signature(declaration.Signature, scope, own: [], taken: [], owner: glyph, function);
+        var body = Signature(declaration.Signature, scope, own: [], taken: [], owner: glyph, function, bind: null);
         if (witness is not null)
         {
             var symbol = new WitnessSymbol(declaration, witness);
@@ -318,7 +318,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
 
         Declare(signature.Generics, fn.Name, scope);
-        var body = Signature(signature, scope, signature.Generics?.Parameters ?? [], taken, fn.Name.Text, function);
+        var bound = new List<HirTypeParameter>();
+        var body = Signature(signature, scope, signature.Generics?.Parameters ?? [], taken, fn.Name.Text, function,
+            (named, part) => Bind(named, part, scope, bound));
+        if (bound.Count > 0)
+        {
+            _state.Write(fn.Bound, bound);
+        }
+
         Row(signature.Row, fn.Name);
         if (fn.Body is { } block)
         {
@@ -333,22 +340,50 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// answers the scope of its body, which holds its parameters, each owned by <paramref name="function"/>. A second
     /// parameter of a name is refused: it declares
     /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>, and none
-    /// of its impl's, <paramref name="taken"/>.
+    /// of its impl's, <paramref name="taken"/>. Where <paramref name="bind"/> is given, its parameters' types read what
+    /// they are given, and bind a value parameter where they first name it, as <see cref="TypeNames.Pattern"/> says; all
+    /// of them are read before any parameter is bound, so a parameter never takes the name of a value parameter one binds.
     /// </summary>
     private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, IReadOnlyList<HirTypeParameter> taken,
-        string owner, OwnerSymbol function)
+        string owner, OwnerSymbol function, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
     {
         Guards(signature.Where, scope, own, owner, taken);
+        foreach (var parameter in signature.Parameters.Parameters)
+        {
+            if (bind is null)
+            {
+                _types.Value(parameter.Type, scope);
+            }
+            else
+            {
+                _types.Pattern(parameter.Type, scope, bind);
+            }
+        }
+
         var body = scope.Inner();
         _state.BindOnce(signature.Parameters.Parameters, body, parameter =>
         {
-            _types.Value(parameter.Type, scope);
             _state.Write(parameter.Owner, function);
             return _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
         }, parameter => _state.Refusals.Parameter(parameter, $"`{owner}`"));
 
         _types.Value(signature.Returns, scope);
         return body;
+    }
+
+    /// <summary>
+    /// The value parameter <paramref name="named"/> declares where a parameter's type first names it, as `n` of
+    /// `String&lt;size: n&gt;`, of the type of <paramref name="part"/>, the parameter of the type it gives, and bound in
+    /// <paramref name="scope"/>, the scope of its function's type parameters, so each later type that names it reads it.
+    /// It joins <paramref name="bound"/>, the value parameters its function binds.
+    /// </summary>
+    private Symbol Bind(HirNamedType named, HirTypeParameter part, Scope scope, List<HirTypeParameter> bound)
+    {
+        var parameter = new HirTypeParameter(named.Span, named.Name, part.Type);
+        var symbol = _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, named.Name));
+        _state.Bind(scope, named.Span, named.Name, symbol);
+        bound.Add(parameter);
+        return symbol;
     }
 
     /// <summary>
@@ -421,7 +456,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 _types.Value(type, scope);
             }
 
-            return _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, parameter.Name));
+            return _state.TypeParameter(parameter);
         }, parameter => _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice",
             "Give each type parameter its own name.", ErrorCodes.TypeParameterTwice));
     }

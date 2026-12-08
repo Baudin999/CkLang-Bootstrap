@@ -138,8 +138,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// Whether <paramref name="inner"/> lies within <paramref name="outer"/>: <paramref name="outer"/> is
     /// <paramref name="inner"/> with parts built around it or inside its parts, as `i64` lies within `Option&lt;i64&gt;`
     /// and `Pair&lt;i64, Bool&gt;` within `Pair&lt;List&lt;i64, 2&gt;, Option&lt;Bool&gt;&gt;`. A number lies within every
-    /// number of its sign as far from 0 or further. Of every endless sequence of types, some type lies within a later
-    /// one, so a sequence in which none does ends.
+    /// number of its sign as far from 0 or further, and a variant within itself alone. Of every endless sequence of types,
+    /// some type lies within a later one, so a sequence in which none does ends.
     /// </summary>
     public static bool Within(CkType inner, CkType outer)
     {
@@ -167,6 +167,11 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     {
         if (inner is ValueArgument near && outer is ValueArgument far)
         {
+            if (near.Variant is not null || far.Variant is not null)
+            {
+                return near == far;
+            }
+
             if (Int128.Sign(near.Value) != Int128.Sign(far.Value))
             {
                 return false;

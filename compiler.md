@@ -929,7 +929,9 @@ Terms are in alphabetical order.
 - **type table**: the one `TypeTable` of a program's concrete types, each with an id (`TypeId`). Built by tomir, owned
   by the MIR program, read by layout and tolir.
 - **union**: a type of one of several types, `A or B`. A union value stores its tag first, then its case. `UnionType`.
-- **value parameter**: a number a type takes, such as `n` in `List<T, n>`. Instances pin it.
+- **value parameter**: a value a type takes, known when compiling: a number, such as `n` in `List<T, n>`, or a variant
+  of a data type whose variants carry nothing. Written `part: value`, as `String<size: n>`, or by its position. A fresh
+  name in a parameter's type binds it, and instances pin it.
 - **warning**: a diagnostic of kind `Warning`: the program builds, and what it does there may fail at run time.
 - **word**: the one unit values are counted in, 8 bytes. The widest integer formats, a scalar local's slot, and what a
   `push` or `call` takes on the stack. `Word`.

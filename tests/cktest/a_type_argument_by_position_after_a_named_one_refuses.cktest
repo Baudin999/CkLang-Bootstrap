@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_argument_by_position_after_a_named_one_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+
+// A part says where its argument goes, and a position says so only before the first part is named: the 4 after
+// `head: 8` goes nowhere.
+fn first(b: Buffer<head: 8, 4>) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0870: 7, 29
+
+# expected:
+check a type argument given by its position follows one named by its part

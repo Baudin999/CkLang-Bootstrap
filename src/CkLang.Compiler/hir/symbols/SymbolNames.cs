@@ -56,7 +56,7 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitLeaf(LeafSymbol symbol) => new(symbol.Leaf, symbol.Leaf.Name);
 
-    public Declared? VisitDistinct(DistinctSymbol symbol) => new(symbol.Distinct, symbol.Distinct.Name);
+    public Declared? VisitDistinct(DistinctSymbol symbol) => new(symbol.Distinct, symbol.Distinct.Name, symbol.Distinct.Head);
 
     public Declared? VisitNewtype(NewtypeSymbol symbol) => new(symbol.Newtype.Head, symbol.Newtype.Head.Name, symbol.Newtype.Head);
 
@@ -83,6 +83,6 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
 /// <summary>
 /// The node that declares a symbol, the token of the name it declares, and the head it writes with its type parameters
-/// when it is a record, a data type, a newtype or a trait; null for any other, which declares none.
+/// when it is a record, a data type, an alias, a newtype or a trait; null for any other, which declares none.
 /// </summary>
 public readonly record struct Declared(HirNode Node, Token Name, HirTypeHead<HirTypeParameter>? Head = null);

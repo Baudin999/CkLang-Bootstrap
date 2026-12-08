@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// Reads types: a name, or a module and a name, `Todo::Task`, and its `&lt;…&gt;` arguments, each a type, an integer
-/// size or a size computed from sizes, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of
+/// size or a size computed from sizes, given by its position or named by its part, `size: n`, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of
 /// these joined by `or`, `Int or NoPath`; the parameters that are names with their types; and the guards of a `where`,
 /// which a function's signature and a match arm both write. The `::` that qualifies a type is read by the
 /// <see cref="PathReader"/>, the one reader of `::`. A guard joins its own types with `or`, so each type it names is one
@@ -63,7 +63,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     /// <summary>`(Int, Int) -&gt; Bool` after `Fn`: the type of each parameter, none or more, and the result's.</summary>
     private FnTypeSignature ParseFnType() =>
         new(cursor.File, cursor.Expect(OpenParen),
-            cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), cursor.TakeIf(Comma)), CloseParen),
+            cursor.Separated(() => new TypeArgument(cursor.File, null, null, ParseType(), cursor.TakeIf(Comma)), CloseParen),
             cursor.Expect(CloseParen), cursor.Expect(Arrow), ParseType());
 
     /// <summary>
@@ -99,14 +99,43 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         return new Guard(cursor.File, name, isWord, types, cursor.TakeIf(Comma));
     }
 
-    /// <summary>`&lt;A, 8, a + b&gt;`: type arguments, each a type, an integer size or a size computed from sizes.</summary>
-    public TypeArguments ParseArguments() =>
-        new(cursor.File, cursor.Expect(Less), cursor.Separated(() => new TypeArgument(cursor.File, ParseSize(0), cursor.TakeIf(Comma))),
-            cursor.ExpectClosing());
+    /// <summary>
+    /// `&lt;A, 8, a + b&gt;` or `&lt;head: h, tail: t + 8&gt;`: type arguments, each a type, an integer size or a size
+    /// computed from sizes, given by its position or named by its part. A part says where its argument goes, so every
+    /// argument given by its position comes before the first named one.
+    /// </summary>
+    public TypeArguments ParseArguments()
+    {
+        var open = cursor.Expect(Less);
+        var arguments = cursor.Separated(ParseArgument);
+        var named = arguments.FindIndex(argument => argument.Part is not null);
+        if (named >= 0 && arguments.Skip(named).FirstOrDefault(argument => argument.Part is null) is { } positional)
+        {
+            throw cursor.Refuse(positional.Value.Span, "a type argument given by its position follows one named by its part",
+                "Give the arguments by their position first, then name the rest by their parts, as in `Buffer<8, tail: t>`.",
+                ErrorCodes.PositionAfterPart);
+        }
+
+        return new TypeArguments(cursor.File, open, arguments, cursor.ExpectClosing());
+    }
+
+    /// <summary>One type argument, named by its part, `size: n`, when a name and a colon start it, and the comma after it.</summary>
+    private TypeArgument ParseArgument()
+    {
+        Token? part = null;
+        Token? colon = null;
+        if (TokenCursor.IsName(cursor.Current) && cursor.Peek(1).Is(Colon))
+        {
+            part = cursor.Take();
+            colon = cursor.Take();
+        }
+
+        return new TypeArgument(cursor.File, part, colon, ParseSize(0), cursor.TakeIf(Comma));
+    }
 
     /// <summary>`A, B&lt;C&gt;`: one type or more, each with the comma after it.</summary>
     public IReadOnlyList<TypeArgument> ParseTypeList() =>
-        cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), cursor.TakeIf(Comma)));
+        cursor.Separated(() => new TypeArgument(cursor.File, null, null, ParseType(), cursor.TakeIf(Comma)));
 
     /// <summary>
     /// One type argument whose operators bind at least as tightly as <paramref name="minimum"/>: a type, an integer

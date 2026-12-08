@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_part_given_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+
+// 2 gives the head by its position, and `head: 3` gives it again by its name.
+fn first(b: Buffer<2, head: 3>) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0872: 6, 23
+
+# expected:
+check `Buffer` is given its part `head` twice

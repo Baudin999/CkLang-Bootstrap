@@ -56,12 +56,12 @@ public sealed record ComputedSize : CkType
 
     /// <summary>
     /// <paramref name="number"/>, a number a type takes, as a polynomial: a number, a value parameter, or a size
-    /// expression; null for a type, which is no number.
+    /// expression of an integer type; null for a type and a variant, which are no number.
     /// </summary>
     public static Polynomial? Read(CkType number) => number switch
     {
-        ValueArgument argument => Polynomial.Number(argument.Value),
-        TypeParameter { Value: not null } parameter => Polynomial.Of(parameter),
+        ValueArgument { Variant: null } argument => Polynomial.Number(argument.Value),
+        TypeParameter { Value: IntegerType } parameter => Polynomial.Of(parameter),
         ComputedSize expression => expression.Value,
         _ => null,
     };

@@ -8,4 +8,6 @@ public interface IHirTypeArgumentVisitor<out T>
     T VisitSize(HirSize size);
 
     T VisitOperation(HirSizeOperation operation);
+
+    T VisitPart(HirPart part);
 }

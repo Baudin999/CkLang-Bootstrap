@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fresh_name_in_a_result_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Only a parameter's type reads what it is given; a result sets, so a name there must be known already.
+fn blank() -> String<size: n> = "ab"
+
+fn main() -> Int = 0
+
+# refusals
+E0301: 4, 28
+
+# expected:
+check `n` names no type and no constant

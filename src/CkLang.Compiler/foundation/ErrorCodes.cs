@@ -606,4 +606,22 @@ public static class ErrorCodes
     /// not written as the message type it names, as `receive&lt;Tick, 1&gt;(tock: Tock)`.
     /// </summary>
     public const string ReceiveParameter = "E0921";
+
+    /// <summary>
+    /// tests/cktest/a_type_argument_by_position_after_a_named_one_refuses.cktest: a type argument given by its position
+    /// after one named by its part, as `Buffer&lt;head: 8, 4&gt;`, which says no part it goes to.
+    /// </summary>
+    public const string PositionAfterPart = "E0870";
+
+    /// <summary>
+    /// tests/cktest/a_part_the_type_does_not_declare_refuses.cktest: a type argument named by a part its type does not
+    /// declare, as `String&lt;length: 3&gt;`.
+    /// </summary>
+    public const string UnknownPart = "E0871";
+
+    /// <summary>
+    /// tests/cktest/a_part_given_twice_refuses.cktest: a type argument named by a part another argument already gives,
+    /// by its name or by its position.
+    /// </summary>
+    public const string PartTwice = "E0872";
 }

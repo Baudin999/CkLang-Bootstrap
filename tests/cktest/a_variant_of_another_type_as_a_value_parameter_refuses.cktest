@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_variant_of_another_type_as_a_value_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Currency { | USD | EUR }
+
+data Length { | Metre | Foot }
+
+record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+
+// `Metre` is a Length, and `currency` takes a Currency.
+fn convert(m: Money<currency: Metre, places: 2>) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0792: 10, 31
+
+# expected:
+check `Money` takes a `Currency` for `currency`, and `Metre` is no `Currency`
+check --verbose A `Currency` is one of its variants: `USD`, `EUR`.

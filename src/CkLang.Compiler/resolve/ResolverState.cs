@@ -16,6 +16,20 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     public T Read<T>(Slot<T> slot) => slot.Written(phase);
 
     /// <summary>
+    /// The one symbol of <paramref name="parameter"/>, which its declaration holds: made and written by whichever comes
+    /// first, its declaration or a part a type argument names it by, which may be read before the item that declares it.
+    /// </summary>
+    public Symbol TypeParameter(HirTypeParameter parameter)
+    {
+        if (parameter.Symbol.Holds(phase))
+        {
+            return parameter.Symbol.Written(phase);
+        }
+
+        return Write(parameter.Symbol, new TypeParameterSymbol(parameter, parameter.Name));
+    }
+
+    /// <summary>
     /// Declares each of <paramref name="parameters"/> by <paramref name="declare"/>, which answers its symbol, and binds it
     /// in <paramref name="scope"/> by its name, the first of a name alone: a type parameter as a type, any other as a
     /// value. <paramref name="refuse"/> refuses each later one, which declares its own symbol, which no name reaches.

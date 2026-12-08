@@ -202,7 +202,7 @@ public sealed class TypeResolver
             return false;
         }
 
-        if (arguments.Any(argument => argument is HirSizeOperation))
+        if (arguments.Any(argument => argument.Given is HirSizeOperation))
         {
             return true;
         }
@@ -582,9 +582,10 @@ public sealed class TypeResolver
     /// <summary>
     /// The type parameters <paramref name="fn"/> takes, in the order of its <see cref="HirFn.Generics"/>: first its
     /// impl's, as `T` of `impl&lt;T&gt;`, or its trait's, as `T` of `trait Double&lt;T&gt;`, whose value parameters, as
-    /// `size: Size`, name no type, then its own, as `U` of `fn map&lt;U&gt;`.
+    /// `size: Size`, name no type, then its own, as `U` of `fn map&lt;U&gt;`, and last those its parameters' types bind,
+    /// as `n` of `fn greet(name: String&lt;size: n&gt;)`.
     /// </summary>
-    public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) => [.. Taken(fn), .. fn.Signature.Generics?.Parameters ?? []];
+    public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) => [.. Taken(fn), .. fn.Signature.Generics?.Parameters ?? [], .. fn.Bound.Value];
 
     /// <summary>The type parameters <paramref name="fn"/> takes from its impl or its trait.</summary>
     private static IReadOnlyList<HirTypeParameter> Taken(HirFn fn)
@@ -847,9 +848,10 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// The type of the number <paramref name="parameter"/>, which a function, an impl or a newtype named
-    /// <paramref name="owner"/> declares, stands for when it is marked a value parameter by its type, as `p: Size`, an integer type; null for a
-    /// bare one, a type parameter.
+    /// The type of the value <paramref name="parameter"/>, which a function, an impl or a newtype named
+    /// <paramref name="owner"/> declares, stands for when it is marked a value parameter by its type, as `p: Size`: a
+    /// type each of whose values is known when compiling, an integer type or an enumeration, as <see cref="Enumeration"/>
+    /// says; null for a bare one, a type parameter.
     /// </summary>
     private CkType? ValueOf(string owner, HirTypeParameter parameter)
     {
@@ -858,14 +860,36 @@ public sealed class TypeResolver
             return null;
         }
 
-        if (Resolve(written) is IntegerType integer)
+        var kind = Resolve(written);
+        if (kind is IntegerType || Enumeration(written) is not null)
         {
-            return integer;
+            return kind;
         }
 
         throw Refuse.At(_sink, written.Span,
-            $"`{owner}` declares `{parameter.Name.Text}` of `{Spans.Text(written.Span)}`, which holds no number",
-            $"Declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.", ErrorCodes.SizeOutsideItsType);
+            $"`{owner}` declares `{parameter.Name.Text}` of `{Spans.Text(written.Span)}`, whose values are not known when compiling",
+            $"Declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`, or of a data type whose variants carry nothing, as `data Currency {{ | USD | EUR }}`.",
+            ErrorCodes.SizeOutsideItsType);
+    }
+
+    /// <summary>
+    /// The data type <paramref name="written"/> names when it is an enumeration, of no type parameters and whose every
+    /// variant carries nothing, as `data Currency { | USD | EUR }`, so each of its values is known when compiling; else
+    /// null.
+    /// </summary>
+    private static DataSymbol? Enumeration(HirType written)
+    {
+        if (written is not HirNamedType named || Refuse.Resolved(named.Symbol.Value) is not DataSymbol { Data.Head.Generics: null } data)
+        {
+            return null;
+        }
+
+        if (data.Variants.Any(variant => variant.Fields.Count > 0))
+        {
+            return null;
+        }
+
+        return data;
     }
 
     /// <summary>This resolver with <paramref name="bound"/> naming the type each type parameter declaration in it takes.</summary>
@@ -910,20 +934,79 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// <paramref name="arguments"/>, written at <paramref name="written"/> for <paramref name="owner"/>, a generic record,
-    /// a generic data type or a trait: one per parameter of <paramref name="parameters"/>, each of its kind.
+    /// <paramref name="written"/>, written for <paramref name="owner"/>, a generic record, a generic data type, an alias, a
+    /// newtype, a trait or a function, at <paramref name="at"/>: one per parameter of <paramref name="parameters"/>, each
+    /// in its place, as <see cref="Placed"/> puts it, and of its kind.
     /// </summary>
-    public IReadOnlyList<HirTypeArgument> Applied(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan written)
+    public IReadOnlyList<HirTypeArgument> Applied(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written, HirSpan at)
     {
+        var arguments = Placed(owner, parameters, written);
         if (arguments.Count != parameters.Count)
         {
-            throw Refuse.At(_sink, written,
+            throw Refuse.At(_sink, at,
                 $"`{owner}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
                 $"Write one type argument per parameter, as in `{DataType.Applied(owner, parameters.Select(parameter => parameter.Name.Text))}`.",
                 ErrorCodes.TypeArity);
         }
 
         return [.. parameters.Zip(arguments).Select(pair => OfKind(owner, pair.First, pair.Second))];
+    }
+
+    /// <summary>
+    /// What each of <paramref name="written"/>, written for <paramref name="owner"/>, gives, in the place of the part it
+    /// gives among <paramref name="parameters"/>: one given by its position gives the part at it, and one named by its part
+    /// the part it names, so the two are one form from here on. A part given twice is refused, and so is a part left out
+    /// before one that is given; one left out after every given part leaves fewer arguments, which the arity refuses.
+    /// </summary>
+    private List<HirTypeArgument> Placed(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written)
+    {
+        var placed = new SortedDictionary<int, HirTypeArgument>();
+        for (var index = 0; index < written.Count; index++)
+        {
+            var argument = written[index];
+            var at = index;
+            if (argument is HirPart part)
+            {
+                at = Place(parameters, part);
+            }
+
+            if (!placed.TryAdd(at, argument.Given))
+            {
+                var name = parameters[at].Name.Text;
+                throw Refuse.At(_sink, argument.Span, $"`{owner}` is given its part `{name}` twice",
+                    $"Give each part once, by its position or by its name, `{name}: …`.", ErrorCodes.PartTwice);
+            }
+        }
+
+        var given = 0;
+        foreach (var at in placed.Keys)
+        {
+            if (at != given)
+            {
+                var missing = parameters[given].Name.Text;
+                throw Refuse.At(_sink, placed[at].Span, $"`{owner}` is given its part `{parameters[at].Name.Text}`, and no argument gives `{missing}` before it",
+                    $"Give `{missing}` too, by its position or as `{missing}: …`.", ErrorCodes.TypeArity);
+            }
+
+            given++;
+        }
+
+        return [.. placed.Values];
+    }
+
+    /// <summary>The place among <paramref name="parameters"/> of the one <paramref name="part"/> names, which the resolver settled.</summary>
+    private static int Place(IReadOnlyList<HirTypeParameter> parameters, HirPart part)
+    {
+        var named = ((TypeParameterSymbol)Refuse.Resolved(part.Symbol.Value)).Declaration;
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            if (parameters[index] == named)
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidOperationException($"compiler bug: the part `{part.Name.Text}` names a parameter its type does not declare, which the resolver refuses");
     }
 
     /// <summary>
@@ -972,12 +1055,13 @@ public sealed class TypeResolver
 
     /// <summary>
     /// Refuses <paramref name="written"/>, a name <paramref name="owner"/> takes for its value parameter
-    /// <paramref name="parameter"/>, unless it stands for a number: a value parameter, or a number the parameter's type
-    /// holds, which an instance or an alias pins it to or a constant holds.
+    /// <paramref name="parameter"/>, unless it stands for a value of the parameter's type: a value parameter, a number
+    /// the type holds, which an instance or an alias pins it to or a constant holds, or a variant of the enumeration it
+    /// is.
     /// </summary>
     private void RequireNumber(string owner, HirTypeParameter parameter, HirType written)
     {
-        var bound = Bound(written);
+        var bound = Bound(written, parameter);
         if (bound is TypeParameter { Value: null })
         {
             throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, and `{Spans.Text(written.Span)}` is a type parameter, which stands for a type",
@@ -985,23 +1069,29 @@ public sealed class TypeResolver
                 ErrorCodes.TypeArgumentKind);
         }
 
+        if (bound is null && written is HirNamedType { Symbol.Value: OpenVariantSymbol })
+        {
+            Held(owner, parameter, null, written.Span, $"`{Spans.Text(written.Span)}`");
+        }
+
         if (bound is not (TypeParameter or ValueArgument or ComputedSize))
         {
             throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
         }
 
-        if (bound is ValueArgument { Value: var value })
+        if (bound is ValueArgument { Variant: null, Value: var value })
         {
             Held(owner, parameter, value, written.Span, $"`{Spans.Text(written.Span)}`, {value},");
         }
     }
 
     /// <summary>
-    /// What <paramref name="written"/>, a bare name of a type parameter or a size that names a constant, stands for
-    /// here: the type parameter or the value parameter this resolver binds it to, the number an instance pins it to, or
-    /// the number the constant holds; null for any other type.
+    /// What <paramref name="written"/>, a bare name of a type parameter, a size that names a constant or a variant, stands
+    /// for here as <paramref name="parameter"/>: the type parameter or the value parameter this resolver binds it to, the
+    /// number an instance pins it to, the number the constant holds, or the variant of the enumeration the parameter is
+    /// of; null for any other type, and for a variant of another type.
     /// </summary>
-    private CkType? Bound(HirType written)
+    private CkType? Bound(HirType written, HirTypeParameter parameter)
     {
         if (written is not HirNamedType { Arguments: null } named)
         {
@@ -1013,9 +1103,40 @@ public sealed class TypeResolver
             return new ValueArgument(_constants.Size(constant, named.Span));
         }
 
-        if (Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol symbol)
+        var symbol = Refuse.Resolved(named.Symbol.Value);
+        if (symbol is OpenVariantSymbol open)
         {
-            return _bound.GetValueOrDefault(symbol.Declaration);
+            return Variant(open, parameter);
+        }
+
+        if (symbol is TypeParameterSymbol declared)
+        {
+            return _bound.GetValueOrDefault(declared.Declaration);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The variant among the candidates of <paramref name="open"/> that the enumeration <paramref name="parameter"/> is
+    /// of declares, as the value a type takes for it, as `USD` of `currency: Currency`; null when the parameter is of no
+    /// enumeration or its enumeration declares none of them.
+    /// </summary>
+    private ValueArgument? Variant(OpenVariantSymbol open, HirTypeParameter parameter)
+    {
+        if (Enumeration(parameter.Type!) is not { } enumeration)
+        {
+            return null;
+        }
+
+        var variants = enumeration.Data.Variants;
+        for (var index = 0; index < variants.Count; index++)
+        {
+            if (open.Candidates.Any(candidate => candidate.Variant == variants[index]))
+            {
+                var data = (DataType)Resolve(parameter.Type!);
+                return new ValueArgument(index) { Variant = RecordType.Of(data, variants[index].Name.Text) };
+            }
         }
 
         return null;
@@ -1050,11 +1171,24 @@ public sealed class TypeResolver
             return number;
         }
 
-        var help = type is IntegerType range
-            ? $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}."
-            : $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.";
+        throw Refuse.At(_sink, at, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and {spelled} is no `{type}`", Values(type, parameter),
+            ErrorCodes.SizeOutsideItsType);
+    }
 
-        throw Refuse.At(_sink, at, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and {spelled} is no `{type}`", help, ErrorCodes.SizeOutsideItsType);
+    /// <summary>The help that says which values <paramref name="type"/>, the type <paramref name="parameter"/> is of, holds.</summary>
+    private static string Values(CkType type, HirTypeParameter parameter)
+    {
+        if (type is IntegerType range)
+        {
+            return $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}.";
+        }
+
+        if (Enumeration(parameter.Type!) is { } enumeration)
+        {
+            return $"A `{type}` is one of its variants: {string.Join(", ", enumeration.Data.Variants.Select(variant => $"`{variant.Name.Text}`"))}.";
+        }
+
+        return $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.";
     }
 
     /// <summary>
@@ -1290,7 +1424,7 @@ public sealed class TypeResolver
     /// </summary>
     private CkType Number(string owner, HirTypeParameter parameter, CkType wanted, HirType written)
     {
-        var value = Bound(written)!;
+        var value = Bound(written, parameter)!;
         if (value is TypeParameter { Value: { } kind } && kind != wanted)
         {
             throw Refuse.At(_sink, written.Span,
@@ -1333,12 +1467,17 @@ public sealed class TypeResolver
         }
     }
 
-    private CkType ResolveList(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
-    {
-        [HirType element] => new ListType(Resolve(element), null),
-        [HirType element, var capacity] => new ListType(Resolve(element), Capacity(capacity)),
-        [..] => throw Unknown(type),
-    };
+    /// <summary>
+    /// The list <paramref name="written"/> names at <paramref name="type"/>, each argument in the place of its part:
+    /// `List&lt;T&gt;`, a bare list, or `List&lt;T, size&gt;`.
+    /// </summary>
+    private CkType ResolveList(HirSpan type, IReadOnlyList<HirTypeArgument> written) =>
+        Placed(ListType.ListName, _stdlib.Newtype(ListType.ListName)!.Head.Generics!.Parameters, written) switch
+        {
+            [HirType element] => new ListType(Resolve(element), null),
+            [HirType element, var capacity] => new ListType(Resolve(element), Capacity(capacity)),
+            [..] => throw Unknown(type),
+        };
 
     /// <summary>
     /// The capacity <paramref name="capacity"/> writes for a list, a number of the type of the list's own value

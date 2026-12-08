@@ -603,7 +603,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         var symbol = _state.Write(bare.Symbol, Cases(bare.Span, bare.Name, [
             .. bare.Arguments is null ? Declarations.Variants(bare.Name.Text) : [],
             .. _types.Of(bare.Name.Text, generic: bare.Arguments is not null, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
-        _types.Arguments(bare.Arguments, _scope);
+        _types.Arguments(bare.Arguments, symbol, _scope);
         return symbol;
     }
 

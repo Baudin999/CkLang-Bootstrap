@@ -72,5 +72,17 @@ public static class HirTypes
     };
 
     private static List<HirTypeArgument>? Arguments(TypeArguments? arguments) =>
-        arguments is null ? null : [.. arguments.Arguments.Select(argument => Argument(argument.Value))];
+        arguments is null ? null : [.. arguments.Arguments.Select(Argument)];
+
+    /// <summary>One type argument: what it writes, named by its part when it names one.</summary>
+    private static HirTypeArgument Argument(TypeArgument argument)
+    {
+        var value = Argument(argument.Value);
+        if (argument.Part is not { } part)
+        {
+            return value;
+        }
+
+        return new HirPart(Spans.Written(argument.File, TextSpan.Cover(part.Span, argument.Value.Span)), part, value);
+    }
 }

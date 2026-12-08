@@ -243,6 +243,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitOperation(HirSizeOperation operation) =>
         Mark(operation, $"{operation.Left.Accept(this)} {operation.Operator.Text} {operation.Right.Accept(this)}");
 
+    public string VisitPart(HirPart part) => Mark(part, $"{part.Name.Text}: {part.Value.Accept(this)}");
+
     /// <summary>
     /// <paramref name="text"/>, the print of <paramref name="node"/>, after its mark when spans show: where it starts and
     /// ends, and whether it is synthetic or grouped.

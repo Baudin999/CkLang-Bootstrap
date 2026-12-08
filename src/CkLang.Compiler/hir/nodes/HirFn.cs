@@ -31,8 +31,15 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
     public Slot<OwnerSymbol> Declares { get; } = new(HirPass.Resolve);
 
     /// <summary>
+    /// The value parameters its parameters' types bind where they first name them, as `n` of
+    /// `fn greet(name: String&lt;size: n&gt;)`, in the order they are written: each is declared there, of the type of the
+    /// part it gives, so its `&lt;…&gt;` need not declare it. The resolver writes them; none when it binds none.
+    /// </summary>
+    public Slot<IReadOnlyList<HirTypeParameter>> Bound { get; } = new(HirPass.Resolve, []);
+
+    /// <summary>
     /// The type parameters it takes: first its impl's, owned by the impl, or its trait's, owned by it, then its own, owned
-    /// by it, each at its place in this list. The checker writes it once, so its signature and its body name the same
+    /// by it, those its `&lt;…&gt;` declares and then those its parameters' types bind, each at its place in this list. The checker writes it once, so its signature and its body name the same
     /// type parameters; a tree it refused, or does not read, holds null: a Floor leaf, whose types are read where it is
     /// applied.
     /// </summary>
@@ -45,7 +52,7 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Generics, Levels];
+    protected override IEnumerable<IHirSlot> Slots() => [Declares, Bound, Generics, Levels];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }

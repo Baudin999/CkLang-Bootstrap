@@ -435,10 +435,16 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
     /// <summary>
     /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name, which a module may
-    /// qualify, with arguments of its own, or null when none starts there.
+    /// qualify, with arguments of its own, after the part it names when one is written, as `size: 3`, or null when none
+    /// starts there.
     /// </summary>
     private int? ArgumentEnd(int at)
     {
+        if (TokenCursor.IsName(cursor.PeekClosing(at)) && cursor.PeekClosing(at + 1).Is(Colon))
+        {
+            at += 2;
+        }
+
         var argument = cursor.PeekClosing(at);
         if (argument.Kind == TokenKind.Integer)
         {

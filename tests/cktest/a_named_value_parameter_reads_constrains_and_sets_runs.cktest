@@ -1,0 +1,57 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_named_value_parameter_reads_constrains_and_sets_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A value parameter of a type is written `part: value`. In a parameter's type a fresh name binds the value a call
+// passes, as `n` of greet, and a known one constrains: only16 takes a String<16> alone, and `same` takes two strings of
+// one size, the second named by the n the first binds. In a result or a `let` type the form sets.
+fn greet(name: String<size: n>) -> String<size: n + 6> = name ++ " hello"
+
+fn only16(name: String<size: 16>) -> Int = name.pos()
+
+fn same(a: String<size: n>, b: String<size: n>) -> Int = a.pos() + b.pos()
+
+fn blank() -> String<size: 4> = "ab"
+
+// A part binds wherever it stands in a parameter's type, inside a type given by its position too.
+fn listed(xs: List<String<size: n>, 2>) -> Int = xs.pos()
+
+fn main() -> Int {
+   let hi: String<size: 2> = "hi";
+   let yo: String<2> = "yo";
+   let greeting: String<8> = greet(hi);
+   let sixteen: String<size: 16> = "sixteen";
+   let empty: String<4> = blank();
+   greeting.pos() * 1000 + only16(sixteen) * 100 + same(hi, yo) * 10 + listed([hi, yo])
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 23, 4
+E0795: 23, 4
+E0795: 23, 4
+E0795: 23, 28
+E0795: 23, 52
+
+# expected:
+// greet binds n to 2 and answers "hi hello", 8 bytes, a String<8>. only16 reads 7 bytes of "sixteen", same 2 and 2,
+// and listed counts the two strings of its list: 8 * 1000 + 7 * 100 + 4 * 10 + 2 is 8742. blank sets a String<4> that
+// holds "ab".
+check clean
+returns: 8742
+// greet binds n where its parameter's type first names it, so each call pins it as a declared `<n: Size>` is pinned:
+// the instance at 2 answers a String<8>.
+memory fn greet<2>
+// A String<n> lays out as its List<byte, n>: n bits from @0, a byte for each 8 or fewer, then n bytes, aligned to 1.
+// The size is part of the type and takes no byte of the value. main's aggregates lie in source order from @0: hi (3),
+// yo (3), greeting (9), sixteen (2 + 16, from @15) and empty (5, from @33).
+frame fn main at return: greeting String<8> as List<byte, 8> @6 (9) = bits @0 11111111, bytes @1 "hi hello"
+frame fn main at return: empty String<4> as List<byte, 4> @33 (5) = bits @0 1100, bytes @1 "ab", u8 @3 0, u8 @4 0

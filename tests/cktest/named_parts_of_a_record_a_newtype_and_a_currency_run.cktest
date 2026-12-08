@@ -1,0 +1,65 @@
+# page: /project.ck
+mod Project
+
+const name: String = "named_parts_of_a_record_a_newtype_and_a_currency_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+
+newtype Name<n: Size> = String<n>
+
+type Label<n: Size> = String<n>
+
+data Currency { | USD | EUR }
+
+// A value parameter may be of any type whose values are known when compiling: a size, or a variant of a data type
+// whose variants carry nothing.
+record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+
+// Each part is named, so a change says which one moves: grow keeps the head and makes the tail two slots longer.
+fn grow(b: Buffer<head: h, tail: t>) -> Buffer<head: h, tail: t + 2> = Buffer { front: b.front, back: b.back::<List<byte, t + 2>> }
+
+// A part of a newtype and of an alias reads as a String's does.
+fn longer(a: Name<n: k>) -> Name<n: k + 1> = a::<Name<n: k + 1>>
+
+fn label(a: Label<n: k>) -> Int = a.pos()
+
+// convert takes Money in USD alone, binds p from it and r from the rate, and answers Money in EUR, whose places add.
+fn convert(m: Money<currency: USD, places: p>, rate: Decimal<places: r>) -> Money<currency: EUR, places: p + r> = Money { amount: m.amount * rate }
+
+fn main() -> Int {
+   let b: Buffer<head: 2, tail: 1> = Buffer { front: "ab", back: "c" };
+   let grown: Buffer<2, 3> = grow(b);
+   let name: Name<n: 3> = "abc"::<Name<3>>;
+   let long: Name<4> = longer(name);
+   let tag: Label<n: 5> = "tag";
+   let price: Money<currency: USD, places: 2> = Money { amount: 19.99 };
+   let euros: Money<EUR, 6> = convert(price, 0.9231);
+   let kept: Int = if euros.amount == 18.452769 { 1 } else { 0 };
+   grown.back.pos() + label(tag) + kept
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 35, 4
+E0795: 35, 4
+
+# expected:
+// grown keeps "c" in a back of three slots, so its first empty slot is 1; tag holds 3 bytes; and 19.99 * 0.9231 is
+// 18.452769, nothing lost: 1 + 3 + 1 is 5.
+check clean
+returns: 5
+// A value parameter is part of the type and takes no byte of the value. A Buffer<2, 3> is its two lists, each its
+// bits in a byte and its bytes, aligned to 1: front from @0 (3) and back from @3 (4). A Money<EUR, 6> is its amount, a
+// Decimal<6>, an i64 of millionths. main's aggregates lie in source order from @0: b (5), grown (7, from @5), name (4),
+// long (5), tag (6), then price and euros, 8 each, aligned to 8 from @32.
+memory main.grown: Buffer<2, 3>  size 7  align 1
+memory main.euros: Money<EUR, 6>  size 8  align 8
+frame fn main at return: grown Buffer<2, 3> @5 (7) = bits @0 11, bytes @1 "ab", bits @3 100, bytes @4 "c", u8 @5 0, u8 @6 0
+frame fn main at return: euros Money<EUR, 6> @40 (8) = i64 @0 18452769
