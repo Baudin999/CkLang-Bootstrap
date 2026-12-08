@@ -109,7 +109,6 @@ the right, is the one record patterns already bind in; `n: size` would read as a
 `n: Size`. The user weighed both and kept `part: value`.
 
 ## Edges
-- refines -> value-parameters
 - refines -> size-is-type
 - refines -> size-arithmetic-semiring
 - refines -> trait-type-parameters-only
