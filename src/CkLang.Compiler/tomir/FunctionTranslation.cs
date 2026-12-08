@@ -446,17 +446,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return new Translated.Assigned(_stored.Records.Read(field));
     }
 
-    /// <summary>The slot a write names, read in the value of that write, loads its scalar element where it lies.</summary>
-    public Translated VisitIndex(HirIndex index)
-    {
-        var type = _state.TypeOf(index);
-        if (!_state.Held(index) || !type.Scalar)
-        {
-            throw Stored(index);
-        }
-
-        return new Translated.Assigned(_stored.Loaded(type, _stored.Place(index)));
-    }
+    public Translated VisitIndex(HirIndex index) => throw Stored(index);
 
     /// <summary>A test's read of a scalar field of a mock's state loads it from the field's static object.</summary>
     public Translated VisitMockRead(HirMockRead read)

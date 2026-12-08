@@ -27,9 +27,6 @@ public enum RaiseKind
     /// <summary>`mut xs[i] with v` wrote an element outside the capacity.</summary>
     WriteOutsideBounds,
 
-    /// <summary>The value of a slot was read where the slot is empty, as `mut rows[0] with rows[0].clear()` reads rows[0].</summary>
-    ReadEmptySlot,
-
     /// <summary>
     /// `Assert::that(condition)` held a condition that failed. It logs and crashes the program on purpose, and nothing
     /// ever traps it: the programmer said the condition must hold, and it did not.

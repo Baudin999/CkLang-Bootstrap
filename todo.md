@@ -57,6 +57,8 @@ What a phase teaches about a later phase goes into that later phase. A question 
   a newtype coercion of a record literal is stored as the record it is, in an argument and in a match subject as in a
   local; a field, a list element and a call's coerced tail value already ran, and a cktest pins each.
   56153076
+- **A slot read in its own write is an Option**: `xs[i]` in the write of `xs[i]` answers `Option<T>` like every read of
+  a slot, so `mut xs[1] with xs[1] / 2` is refused and a program matches; `HirIndex.Held` and `ReadEmptySlot` are gone.
 
 ## 4. Split `TypeChecker` along its jobs
 

@@ -264,39 +264,6 @@ public sealed class Writes(CheckerState state)
         return state.Scopes.Limited.FirstOrDefault(region => !region.Body.Span.Holds(declared) && !Places.Same(state.Phase, region.Limit!, root))?.Limit;
     }
 
-    /// <summary>
-    /// Whether <paramref name="read"/>, which the checker has not typed yet, names <paramref name="target"/>, the place a
-    /// write writes: the same name, fields and slots, each slot at the same pure index, as <see cref="Pure"/> says.
-    /// </summary>
-    public bool Names(HirExpression read, HirExpression target) =>
-        Places.Same(state.Phase, read, target, (slot, twin) => Pure(slot.Index, twin.Index));
-
-    /// <summary>
-    /// Whether two index expressions are one value: the same pure expression, an integer literal of one value, or a name
-    /// of one constant, parameter or `let` that is no `let mut`, compared by what the name refers to and not by how it is
-    /// spelled. A `let mut` or a call is no pure expression, so it is never the same as another.
-    /// </summary>
-    private static bool Pure(HirExpression one, HirExpression other) => (one, other) switch
-    {
-        (HirInteger left, HirInteger right) => SameNumber(left, right),
-        (HirName left, HirName right) => left.Symbol.Value == right.Symbol.Value && Unchanging(left),
-        _ => false,
-    };
-
-    /// <summary>Whether two integer literals write one number, as `1` and `0x1` and `1_0` and `10` do. One past what an Int128 holds is no known value.</summary>
-    private static bool SameNumber(HirInteger one, HirInteger other)
-    {
-        if (!IntegerLiterals.TryRead(one.Literal, out var left) || !IntegerLiterals.TryRead(other.Literal, out var right))
-        {
-            return false;
-        }
-
-        return (one.Sign is null) == (other.Sign is null) && left == right;
-    }
-
-    /// <summary>Whether <paramref name="name"/> names a constant, a parameter or a `let` that no write changes.</summary>
-    private static bool Unchanging(HirName name) => Named.Constant(name) is not null || Named.Fixed(name.Symbol.Value) is not null;
-
     /// <summary>Whether a region around the scope read now, `mut p { … }`, limits its writes to <paramref name="place"/>, the name `p`.</summary>
     public bool LimitedTo(HirExpression place) => state.Scopes.Limited.Any(region => Places.Same(state.Phase, region.Limit!, place));
 

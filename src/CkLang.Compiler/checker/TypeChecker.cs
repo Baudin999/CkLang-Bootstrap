@@ -69,9 +69,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
     private readonly Stack<CkType> _yields = new();
 
-    /// <summary>Each slot that names the place its own write writes, read inside that write's value: the slot's value, not its Option.</summary>
-    private readonly HashSet<HirIndex> _held = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>Each slot a write names, which is a place and no read: it answers its element, never an Option.</summary>
     private readonly HashSet<HirIndex> _places = new(ReferenceEqualityComparer.Instance);
 
@@ -240,7 +237,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write);
-        Holding(write.Target, [write.Value], () => Expect(write.Value, target));
+        Holding(write.Target, () => Expect(write.Value, target));
         return true;
     }
 
@@ -248,7 +245,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitCallStatement(HirCallStatement statement)
     {
         var write = statement.Writes is { } candidate && _writes.LimitedTo(candidate.Target) ? candidate : null;
-        var answered = write is null ? statement.Call.Accept(this) : Holding(write.Target, [statement.Call], () => statement.Call.Accept(this));
+        var answered = write is null ? statement.Call.Accept(this) : Holding(write.Target, () => statement.Call.Accept(this));
         var type = Refuse.Usable(answered);
         if (type is UnitType)
         {
@@ -297,7 +294,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var record = _program.Records.RecordOf(target) ?? throw Refuse.At(_sink, update.Target,
             $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
             ErrorCodes.UpdateOfNoRecord);
-        Holding(update.Target, update.Fields.Select(field => field.Value), () =>
+        Holding(update.Target, () =>
         {
             foreach (var field in update.Fields)
             {
@@ -311,30 +308,20 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// Runs <paramref name="check"/>, the check of <paramref name="values"/>, what a write of <paramref name="place"/>
-    /// writes. A value that names the place itself reads what the place holds, as `mut rows[0] with rows[0].clear()` does,
-    /// the one rule of every write: a slot among its names answers its element, and raises when the slot is empty, where
-    /// a read of a slot elsewhere answers an Option. A write of one slot of a list holds the list while its values run,
-    /// so a value cannot change its shape.
+    /// Runs <paramref name="check"/>, the check of what a write of <paramref name="place"/> writes. A write of one slot
+    /// of a list holds the list while its values run, so a value cannot change its shape. A value reads the place as
+    /// any read does: a slot among it answers an Option.
     /// </summary>
-    private void Holding(HirExpression place, IEnumerable<HirExpression> values, Action check) =>
-        Holding(place, values, () =>
+    private void Holding(HirExpression place, Action check) =>
+        Holding(place, () =>
         {
             check();
             return true;
         });
 
-    /// <summary><see cref="Holding(HirExpression, IEnumerable{HirExpression}, Action)"/> for a check that answers a value, which it answers.</summary>
-    private T Holding<T>(HirExpression place, IEnumerable<HirExpression> values, Func<T> check)
+    /// <summary><see cref="Holding(HirExpression, Action)"/> for a check that answers a value, which it answers.</summary>
+    private T Holding<T>(HirExpression place, Func<T> check)
     {
-        foreach (var name in values.SelectMany(value => value.Nodes).OfType<HirExpression>().Where(each => _writes.Names(each, place)))
-        {
-            foreach (var slot in Places.Chain(name).OfType<HirIndex>())
-            {
-                _held.Add(slot);
-            }
-        }
-
         if (Places.ListOf(place) is not { } list)
         {
             return check();
@@ -1129,12 +1116,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _state.Known.Inside(index.Index, list, _scopes.Narrowing.Under, _scopes.Caller);
         if (_places.Contains(index))
         {
-            return Typed(index, list.Element);
-        }
-
-        if (_held.Contains(index))
-        {
-            Write(index.Held, true);
             return Typed(index, list.Element);
         }
 

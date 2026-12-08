@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_reads_a_scalar_slot_in_its_own_write_as_an_option_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `xs[1]` in the write of `xs[1]` reads the slot's Option, as every read of a slot does, so `xs[1] / 2` divides an
+// Option, which no impl of `Div` takes.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2];
+   mut xs[1] with xs[1] / 2;
+   xs.pos()
+}
+
+# refusals
+E0728: 7, 25
+
+# expected:
+check `/` goes through `Div`, and no impl of `Div` takes Option<Int> and Int

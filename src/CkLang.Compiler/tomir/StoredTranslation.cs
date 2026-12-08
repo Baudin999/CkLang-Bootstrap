@@ -102,10 +102,6 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             return Records.Place(field, Resolved(field.Target, State.TypeOf(field.Target), write));
         }
-        if (value is HirIndex held && State.Held(held))
-        {
-            return Lists.Held(held, Resolved(held.Target, State.TypeOf(held.Target), write));
-        }
         if (value is HirIndex index && !State.Reads(index))
         {
             var path = write ?? throw new InvalidOperationException("compiler bug: a slot is named as a place outside the write that names it");

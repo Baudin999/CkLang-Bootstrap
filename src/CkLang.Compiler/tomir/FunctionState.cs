@@ -148,9 +148,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether the call <paramref name="call"/> is one of `T::wrap(e)` or `T::clamp(e)`, whose value is e's.</summary>
     public bool Cuts(HirCall call) => program.Read(call.Cuts);
 
-    /// <summary>Whether <paramref name="index"/> names the place its own write writes, read in that write's value: the slot's value, checked to be filled.</summary>
-    public bool Held(HirIndex index) => program.Read(index.Held);
-
     /// <summary>Whether <paramref name="index"/> reads its slot and answers an Option, rather than naming the slot a write writes.</summary>
     public bool Reads(HirIndex index) => program.Read(index.Reads);
 

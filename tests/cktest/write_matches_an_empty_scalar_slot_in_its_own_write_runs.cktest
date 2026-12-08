@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_matches_an_empty_scalar_slot_in_its_own_write_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `xs[2]` in the write of `xs[2]` reads the slot's Option, and slot 2 is empty: the match takes `None`, nothing raises,
+// and the write fills slot 2 with 7.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2];
+   mut xs[2] with match xs[2] { | Some(n) => n / 2 | None => 7 };
+   xs.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Main's frame is xs, then the Option the read of the slot answers, a tag word and the Int, in a temporary. The write
+// fills slot 2, so slots 0 to 2 are filled and the first empty slot is 3.
+check clean
+returns: 3
+memory fn main   size 56  align 8   main_xs List<Int, 4> @0 (40), main_n i64 in register, temporaries @40 (16)
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 7
