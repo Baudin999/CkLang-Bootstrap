@@ -115,7 +115,7 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             return Frame.Stored(value);
         }
-        return Copied(value, type);
+        return Copied(written, type);
     }
 
     /// <summary>

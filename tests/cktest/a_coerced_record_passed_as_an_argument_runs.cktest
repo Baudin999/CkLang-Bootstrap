@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_coerced_record_passed_as_an_argument_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// A Place has a Point's representation and is no Point: it has no fields of its own, so it reads them as a Point.
+newtype Place = Point
+
+fn east(p: Place, by: Int) -> Place {
+   let q: Point = p::<Point>;
+   (Point { x: q.x + by, y: q.y })::<Place>
+}
+
+fn main() -> Int {
+   let there: Place = east((Point { x: 0, y: 0 })::<Place>, 1);
+   let p: Point = there::<Point>;
+   (p.x + p.y) + 41
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 10, 16
+E0795: 16, 4
+E0795: 16, 5
+
+# expected:
+// A record literal coerced into Place and passed straight to east is stored as the Point it is, as when it is bound
+// first. east moves it 1 to the east: 1 + 0 + 41 is 42.
+check clean
+returns: 42
+// The frames at each return. A Place lies in the bytes of a Point: x, an Int, @0 and y @8, 16 bytes. east's q is the
+// Place it was passed, read as a Point: the origin. main's two locals lie one after another, there as east wrote it
+// and p a copy of there.
+frame fn east at return: q Point @0 (16) = i64 @0 0, i64 @8 0
+frame fn main at return: there Place @0 (16) = i64 @0 1, i64 @8 0
+frame fn main at return: p Point @16 (16) = i64 @0 1, i64 @8 0

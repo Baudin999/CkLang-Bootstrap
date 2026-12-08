@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_coerced_record_in_a_field_an_element_and_a_scrutinee_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+newtype Place = Point
+
+record Holder { at: Place, n: Int }
+
+fn origin() -> Place {
+   (Point { x: 3, y: 4 })::<Place>
+}
+
+fn first(p: Place) -> Int {
+   let q: Point = p::<Point>;
+   q.x
+}
+
+fn main() -> Int {
+   let o: Place = origin();
+   let h: Holder = Holder { at: (Point { x: 5, y: 6 })::<Place>, n: 7 };
+   let ps: List<Place, 2> = [(Point { x: 8, y: 9 })::<Place>, h.at];
+   let s: Int = match (Point { x: 10, y: 11 })::<Place> { | p: Place => first(p) };
+   let a: Int = first(o);
+   let b: Int = first(h.at);
+   a + (b + s)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 25, 4
+E0795: 25, 9
+
+# expected:
+// A coerced record literal is stored as the record it is in a field, a list element and a match subject, and a
+// call returns one. o, h and ps lie one after another; each Place lies as a Point does, x @0 and y @8.
+check clean
+returns: 18
+frame fn main at return: o Place @0 (16) = i64 @0 3, i64 @8 4
+frame fn main at return: h Holder @16 (24) = i64 @0 5, i64 @8 6, i64 @16 7
+frame fn main at return: ps List<Place, 2> @40 (40) = bits @0 11, i64 @8 8, i64 @16 9, i64 @24 5, i64 @32 6
