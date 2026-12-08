@@ -1,0 +1,24 @@
+mod Strings
+
+// The words of the text, split on a space, each in its own entry, in the order they stand. Runs of spaces and spaces at
+// either end make no empty word. A text of 64 bytes holds at most 32 words, so the 32 entries always suffice.
+fn words(text: String) -> List<String, 32>
+
+// The filled bytes of the text in the opposite order.
+fn reverse(text: String) -> String
+
+// How many bytes of the text are equal to the target.
+fn count(text: String, target: byte) -> Int
+
+// Whether both texts fill the same slots with the same bytes.
+fn same(a: String, b: String) -> Bool
+
+// The first, a space and the second, as a new string that holds the slots of all three.
+fn sentence(first: String<8>, second: String<8>) -> String<17>
+
+// The text with the extra bytes appended into its free slots. When they do not all fit, nothing is written and the text
+// comes back as it was.
+fn extend(text: String<8>, extra: String<8>) -> String<8>
+
+// Whether the extra bytes all fit into the free slots of the text.
+fn fits(text: String<8>, extra: String<8>) -> Bool

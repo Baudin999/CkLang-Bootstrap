@@ -50,6 +50,8 @@ What a phase teaches about a later phase goes into that later phase. A question 
   so a callee's branch on a constant its caller passes leaves the caller's copy; tomir keeps the checker's whole
   dead-branch rule, since a dead branch is no code in the language, and `FloorOperations.Fold` is the one fold of an
   operation, which the checker and the pass share.
+- **15. The strings corpus entry**: `tests/corpus/strings` splits a text on spaces, reverses it, counts a byte, compares,
+  joins with `++` and appends into a string with room and one without, and it showed no gap to fix.
 - **16. `append` fills free slots, or answers `CollectionFull`**: `xs.append(ys)` is a list leaf that writes xs in place
   in a region, the first empty slot first, or writes nothing and answers `CollectionFull { free, needed }`, an error
   through the stdlib's `trait Error`. `HirAppend` and the in-place `++` are gone.
@@ -82,16 +84,6 @@ per file. One file, one commit, until none is left. `navarone` shows the signals
 - [ ] Start with the largest: `checker/TypeChecker.cs` after phase 4, then `checker/CallGraph.cs`,
   `checker/MatchPatterns.cs`, `checker/TypeResolver.cs`, `checker/KnownValues.cs`.
 - [ ] `scripts/test.sh` green before each commit.
-
-## 15. The strings corpus entry
-
-After the foundation above. A program in `tests/corpus/strings` that takes a string, splits it on space and prints each
-word, reverses a string, and more, so the string implementation is robust. It follows `tests/corpus/README.md`: a
-`Strings.ck` and `Strings.ckh`, a `Main.ck` with `// returns:` and one `// prints:` line per line written, derived from
-the language rules and not from a run. Today only `tests/corpus/greeting/Main.ck` uses a `String` at all.
-
-- [ ] Write the program and let each gap it shows in the string implementation become its own phase here.
-- [ ] `scripts/test.sh` green before committing.
 
 ## Branches waiting
 
