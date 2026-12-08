@@ -75,9 +75,9 @@ No tool finds it. Read the compiler file by file against `~/.claude/rules/NAVARO
 a nested ternary, a condition that does two things, a step hidden in an argument, a signature that lies about null. Fix
 per file. One file, one commit, until none is left. `navarone` shows the signals of each file you touch.
 
-- [ ] Start with the classes phase 4 split out of `TypeChecker`, densest first: `checker/Calls.cs`, whose
-  `FitArguments` pins and fits in one method, `checker/Choices.cs`, whose `Arms` narrows each arm inline,
-  `checker/Statements.cs`, `checker/NarrowingRule.cs` and `checker/Lambdas.cs`, then `checker/TypeChecker.cs` itself.
+- [x] The classes phase 4 split out of `TypeChecker`: `checker/Calls.cs`, `checker/Choices.cs`, `checker/Statements.cs`,
+  `checker/NarrowingRule.cs` and `checker/Lambdas.cs`.
+- [ ] Then `checker/TypeChecker.cs` itself.
   Then `checker/CallGraph.cs`, `checker/MatchPatterns.cs`, `checker/TypeResolver.cs`, `checker/KnownValues.cs`.
 - [ ] `scripts/test.sh` green before each commit.
 
