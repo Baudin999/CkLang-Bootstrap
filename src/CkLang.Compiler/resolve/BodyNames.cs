@@ -459,7 +459,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                 "Call a method an impl gives the value's type, or read a field without `()`.");
         }
 
-        if (method.Arguments is not null && !TypeNames.Agrees(methods))
+        if (method.Arguments is not null && !_types.Agrees(methods))
         {
             var traits = string.Join(", ", methods.Select(each => $"`{each.Trait.Head.Name.Text}`"));
             var first = methods[0].Trait.Head.Name.Text;

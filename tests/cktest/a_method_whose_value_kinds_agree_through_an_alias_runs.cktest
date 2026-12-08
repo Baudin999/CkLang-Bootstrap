@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_method_whose_value_kinds_agree_through_an_alias_runs";
+const deps: List<String> = [];
+
+# page: /stdlib/Picks.ck
+// Two traits declare a method `pick` whose own value parameter is of one kind: `Size`, and the `u16` it is an alias
+// of. A trait method declares type parameters of its own only in the stdlib.
+mod Picks
+
+trait Left<T> {
+   fn pick<k: Size>(t: T) -> Int
+}
+
+trait Right<T> {
+   fn pick<k: u16>(t: T) -> Int
+}
+
+record Peg { x: Int }
+
+impl Left<Peg> {
+   fn pick<k: Size>(t: Peg) -> Int = t.x + k::<Int>
+}
+
+# page: /Main.ck
+mod Main
+
+// An alias is its target, so the two `pick`s agree on `k` and `p.pick<2>()` names it whichever trait answers.
+fn main() -> Int {
+   let p: Peg = Peg { x: 40 };
+   p.pick<2>()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Left's pick at Peg answers its x and k: 40 + 2.
+check clean
+returns: 42

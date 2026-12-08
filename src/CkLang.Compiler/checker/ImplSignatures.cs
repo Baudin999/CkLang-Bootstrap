@@ -199,6 +199,22 @@ public static class ImplSignatures
         return [.. Enumerable.Range(first, own)];
     }
 
+    /// <summary>
+    /// The places <see cref="OwnPlaces"/> gives of <paramref name="answer"/>, a method that answers
+    /// <paramref name="declared"/> in a call, whose impl held to its trait: another count of type parameters of its own
+    /// refused that impl, so reaching one here is a compiler bug.
+    /// </summary>
+    public static IReadOnlyList<int> AnsweringPlaces(HirFn declared, HirFn answer)
+    {
+        if (OwnPlaces(declared, answer) is not { } places)
+        {
+            throw new InvalidOperationException(
+                $"compiler bug: `{answer.Name.Text}` answers `{declared.Name.Text}` with another count of type parameters of its own, which its impl is refused for");
+        }
+
+        return places;
+    }
+
     /// <summary>The type arguments <paramref name="impl"/> gives the type parameters of <paramref name="trait"/>, its sizes left out.</summary>
     private static IReadOnlyList<CkType> Bound(HirImpl impl, HirTrait trait, HirPhase phase) =>
         [.. (trait.Head.Generics?.Parameters ?? []).Zip(impl.Arguments.Read(phase)!).Where(pair => pair.First.Type is null).Select(pair => pair.Second)];

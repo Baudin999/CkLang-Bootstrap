@@ -281,7 +281,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// method a call on a value may reach or of a case a pattern may be agrees on, as <see cref="Agreed"/> says; null
     /// for any other symbol, which declares none.
     /// </summary>
-    private static IReadOnlyList<HirTypeParameter>? Parameters(Symbol owner)
+    private IReadOnlyList<HirTypeParameter>? Parameters(Symbol owner)
     {
         if (owner is FunctionSymbol function)
         {
@@ -312,18 +312,18 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// or of the type a pattern's case may be, as `size` of `| String&lt;size: 8&gt;`, one at most, since a case written
     /// with type arguments is never a variant. Null when none declares any.
     /// </summary>
-    private static IReadOnlyList<HirTypeParameter>? Agreed(IEnumerable<Symbol> candidates)
+    private IReadOnlyList<HirTypeParameter>? Agreed(IEnumerable<Symbol> candidates)
     {
-        var declared = candidates.Select(Parameters).OfType<IReadOnlyList<HirTypeParameter>>().ToList();
+        var declared = Declared(candidates);
         if (declared.Count == 0)
         {
             return null;
         }
 
-        if (!Agrees(declared))
+        if (!Agrees(candidates))
         {
             throw new InvalidOperationException(
-                $"compiler bug: the candidates that declare `{declared[0][0].Name.Text}` declare other parameters, which the call refuses before its arguments are read");
+                "compiler bug: candidates that declare other parameters reach a call's arguments, which the call refuses before they are read");
         }
 
         return declared[0];
@@ -333,10 +333,9 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// Whether every one of <paramref name="candidates"/> that declares parameters declares the same: of one name, one
     /// kind and one place each, so a part or an argument by position means one parameter whichever candidate answers.
     /// </summary>
-    public static bool Agrees(IEnumerable<Symbol> candidates) => Agrees([.. candidates.Select(Parameters).OfType<IReadOnlyList<HirTypeParameter>>()]);
-
-    private static bool Agrees(IReadOnlyList<IReadOnlyList<HirTypeParameter>> declared)
+    public bool Agrees(IEnumerable<Symbol> candidates)
     {
+        var declared = Declared(candidates);
         foreach (var parameters in declared.Skip(1))
         {
             if (parameters.Count != declared[0].Count)
@@ -356,8 +355,27 @@ public sealed class TypeNames(ResolverState state, HirFile file)
         return true;
     }
 
-    /// <summary>Whether <paramref name="one"/> and <paramref name="other"/> are of one name and one kind: a type, or a value of one type.</summary>
-    private static bool Same(HirTypeParameter one, HirTypeParameter other)
+    /// <summary>The parameters of each of <paramref name="candidates"/> that declares any, in their order.</summary>
+    private List<IReadOnlyList<HirTypeParameter>> Declared(IEnumerable<Symbol> candidates)
+    {
+        var declared = new List<IReadOnlyList<HirTypeParameter>>();
+        foreach (var candidate in candidates)
+        {
+            if (Parameters(candidate) is { } parameters)
+            {
+                declared.Add(parameters);
+            }
+        }
+
+        return declared;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="one"/> and <paramref name="other"/> are of one name and one kind: a type, or a value of
+    /// one type, which each names through every alias on the way, as <see cref="Root"/> follows it, so `n: Size` and
+    /// `n: u16` are one kind.
+    /// </summary>
+    private bool Same(HirTypeParameter one, HirTypeParameter other)
     {
         if (one.Name.Text != other.Name.Text)
         {
@@ -369,7 +387,13 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return one.Type is null && other.Type is null;
         }
 
-        return one.Type is HirNamedType kind && other.Type is HirNamedType otherKind && Equals(kind.Symbol.Value, otherKind.Symbol.Value);
+        if (one.Type is not HirNamedType kind || other.Type is not HirNamedType otherKind)
+        {
+            return false;
+        }
+
+        var root = Root(_state.Read(kind.Symbol));
+        return root is not null && Equals(root, Root(_state.Read(otherKind.Symbol)));
     }
 
     /// <summary>

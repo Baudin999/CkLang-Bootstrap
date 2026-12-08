@@ -318,8 +318,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var function = callee.Function;
         var declared = callee.Declared?.Method ?? function;
         var own = declared.Signature.Generics?.Parameters ?? [];
-        var places = ImplSignatures.OwnPlaces(declared, function) ?? throw new InvalidOperationException(
-            $"compiler bug: `{function.Name.Text}` answers `{declared.Name.Text}` with another count of type parameters of its own, which its impl is refused for");
+        var places = ImplSignatures.AnsweringPlaces(declared, function);
         foreach (var (place, (type, argument)) in checker.Written.CallArguments(function.Name.Text, own, written, call.Span))
         {
             var parameter = generics[places[place]];

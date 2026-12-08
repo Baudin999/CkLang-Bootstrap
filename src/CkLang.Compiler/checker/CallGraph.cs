@@ -385,9 +385,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         }
 
         var declared = given.Function;
-        var own = ImplSignatures.OwnPlaces(declared, declared)!;
-        var places = ImplSignatures.OwnPlaces(declared, method) ?? throw new InvalidOperationException(
-            $"compiler bug: `{method.Name.Text}` answers `{declared.Name.Text}` with another count of type parameters of its own, which its impl is refused for");
+        var own = ImplSignatures.AnsweringPlaces(declared, declared);
+        var places = ImplSignatures.AnsweringPlaces(declared, method);
         for (var index = 0; index < own.Count; index++)
         {
             types[places[index]] ??= Substitution.Of(given.Types[own[index]], caller, pinned);
