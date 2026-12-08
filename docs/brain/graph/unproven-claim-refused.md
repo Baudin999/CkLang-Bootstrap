@@ -9,5 +9,4 @@ session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
 - refines -> integrity-check
-- refines -> unknown-value-refuses-fit
 - part-of -> formal-proofs
