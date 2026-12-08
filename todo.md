@@ -68,18 +68,9 @@ What a phase teaches about a later phase goes into that later phase. A question 
 - **20. `::<T>` coercions leave TypeChecker**: `Coerce`, `Joins`, `Rebound`, `RequirePackage`, `Coerces` and `LossyHelp`
   joined `Coercions`, reached from `TypeChecker.VisitCoercion`, with the help texts `Represented` and `Converted` that
   the mismatch refusals of `RequireExpected` share.
-
-## 12. Dense code against NAVARONE.md
-
-No tool finds it. Read the compiler file by file against `~/.claude/rules/NAVARONE.md`, which lives outside the repo:
-a nested ternary, a condition that does two things, a step hidden in an argument, a signature that lies about null. Fix
-per file. One file, one commit, until none is left. `navarone` shows the signals of each file you touch.
-
-- [x] The classes phase 4 split out of `TypeChecker`: `checker/Calls.cs`, `checker/Choices.cs`, `checker/Statements.cs`,
-  `checker/NarrowingRule.cs` and `checker/Lambdas.cs`.
-- [ ] Then `checker/TypeChecker.cs` itself.
-  Then `checker/CallGraph.cs`, `checker/MatchPatterns.cs`, `checker/TypeResolver.cs`, `checker/KnownValues.cs`.
-- [ ] `scripts/test.sh` green before each commit.
+- **12. Dense code against NAVARONE.md**: `Calls`, `Choices`, `Statements`, `NarrowingRule`, `Lambdas`, `TypeChecker`,
+  `CallGraph`, `MatchPatterns`, `TypeResolver` and `KnownValues` hold no nested ternary, no step hidden in a throw or an
+  argument and no bool that returns true only to sit in an `&&`. 78460dcd..23350982
 
 ## Branches waiting
 
