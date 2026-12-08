@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
@@ -363,7 +364,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return StringLiterals.Bytes(quoted.Literal).Length;
         }
 
-        return ((HirList)literal).Elements.Count;
+        if (literal is HirList elements)
+        {
+            return elements.Elements.Count;
+        }
+
+        throw new UnreachableException($"`{Spans.Text(literal.Span)}` is no string or list literal, and has no length of its own");
     }
 
     public CkType VisitCollect(HirCollect collect) =>

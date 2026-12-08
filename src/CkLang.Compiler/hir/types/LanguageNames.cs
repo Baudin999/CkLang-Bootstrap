@@ -2,8 +2,9 @@ namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
 /// The names the stdlib gives the types the language itself needs: `Int`, the type an integer literal takes, `Bool`,
-/// the type of a condition, `Char`, the type of a char literal, `byte`, the element of a string and of a string literal, and `Unit`, the type of one value. They are the only
-/// place those names are written. The checker's `LanguageItems` finds the types they name.
+/// the type of a condition, `Char`, the type of a char literal, `byte`, the element of a string and of a string
+/// literal, and `Unit`, the type of one value. They are the only place those names are written. The checker's
+/// `LanguageItems` finds the types they name.
 /// </summary>
 public static class LanguageNames
 {
