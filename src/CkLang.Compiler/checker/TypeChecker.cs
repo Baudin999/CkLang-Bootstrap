@@ -762,33 +762,23 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         Write(index.Reads, true);
-        return _state.Typed(index, Option(list.Element, index));
+        return _state.Typed(index, Option(list.Element));
     }
 
     /// <summary>
     /// `Option&lt;element&gt;`, the stdlib's Option at <paramref name="element"/>, which a read of a list slot answers:
-    /// `Some` holds the element of a filled slot, and `None` stands for an empty one. The resolver refused a stdlib that
-    /// declares no Option of one type parameter; one whose variants are not `{ | Some&lt;T&gt; | None }` is refused at
-    /// <paramref name="read"/>.
+    /// `Some` holds the element of a filled slot, and `None` stands for an empty one. The resolver refused a stdlib whose
+    /// Option is missing or of another shape.
     /// </summary>
-    private CkType Option(CkType element, HirIndex read)
+    private CkType Option(CkType element)
     {
-        if (_resolver.Stdlib.Data(OptionName) is not { Head.Generics.Parameters: [_] } generic)
+        if (_resolver.Stdlib.Data(OptionName) is not { } option)
         {
-            throw NoOption(read);
+            throw new InvalidOperationException("compiler bug: the resolver lets no stdlib through that declares no Option");
         }
 
-        var option = _resolver.Instance(generic, [element]);
-        if (_program.Records.Find((DataType)option) is not { Variants: [{ HoldsOneValue: true }, { Fields: [] }] })
-        {
-            throw NoOption(read);
-        }
-
-        return option;
+        return _resolver.Instance(option, [element]);
     }
-
-    private ReportedRefusal NoOption(HirIndex read) => Refuse.At(_sink, read, $"`{Spans.Text(read)}` reads a slot, which answers an `{OptionName}`, and no stdlib unit declares `data {OptionName}<T> {{ | Some<T> | None }}`",
-        $"Declare it in Types.ck, as `data {OptionName}<T> {{ | Some<T> | None }}`.", ErrorCodes.UnknownType);
 
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an

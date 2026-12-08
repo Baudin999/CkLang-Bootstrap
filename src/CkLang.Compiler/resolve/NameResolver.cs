@@ -18,10 +18,10 @@ public static class NameResolver
     /// Resolves every name of <paramref name="program"/>, and reports each refusal into <paramref name="sink"/> as it
     /// meets it. The stdlib's units come first, and a program is read only over a stdlib that holds. The types of
     /// <see cref="LanguageNames.All"/> and the Option the language answers with come before any name a unit writes: a
-    /// stdlib that declares one nowhere, or of another kind, is refused once, at <paramref name="types"/>, the unit that
-    /// declares them, and no unit that names it is read over it, so no refusal follows from that one. When a refusal is
-    /// placed in a unit, a declaration's, a language type's or a name's, no file of the program is resolved, and this
-    /// answers false. The phase is not sealed then: nothing reads a program over a refused stdlib.
+    /// stdlib that declares one nowhere, or of another kind, is refused once, at <paramref name="types"/>, the unit
+    /// that declares them, and no unit that names it is read over it, so no refusal follows from that one. When a
+    /// refusal is placed in a unit, a declaration's, a language type's or a name's, no file of the program is resolved,
+    /// and this answers false. The phase is not sealed then: nothing reads a program over a refused stdlib.
     /// </summary>
     public static bool Resolve(HirProgram program, HirFile types, ErrorSink sink)
     {
@@ -98,11 +98,12 @@ public static class NameResolver
 
     /// <summary>
     /// Refuses at <paramref name="types"/> a stdlib whose <paramref name="declared"/>, the type it names `Option`, is
-    /// missing, or no data type of one type parameter: a read of a slot and an await answer it.
+    /// missing, or no `data Option&lt;T&gt; { | Some&lt;T&gt; | None }`: a data type of one type parameter whose first
+    /// variant holds one value and whose second holds none. A read of a slot and an await answer it.
     /// </summary>
     private static void RequireOption(Refusals refusals, HirFile types, Symbol? declared)
     {
-        if (declared is DataSymbol { Data.Head.Generics.Parameters: [_] })
+        if (declared is DataSymbol { Data.Head.Generics.Parameters: [_], Variants: [var some, var none] } && HoldsOne(some) && HoldsNone(none))
         {
             return;
         }
@@ -115,6 +116,13 @@ public static class NameResolver
             return;
         }
 
-        refusals.Refuse(types.Module.Span, types.Module.Name, $"the stdlib's `{option}` is no data type of one type parameter", help, ErrorCodes.LanguageItemOfAnotherKind);
+        refusals.Refuse(types.Module.Span, types.Module.Name, $"the stdlib's `{option}` is not `data {option}<T> {{ | Some<T> | None }}`", help,
+            ErrorCodes.LanguageItemOfAnotherKind);
     }
+
+    /// <summary>Whether <paramref name="variant"/> holds one value, as `Some&lt;T&gt;`.</summary>
+    private static bool HoldsOne(VariantSymbol variant) => variant.Variant is { Fields: null, Head.Generics.Parameters: [_] };
+
+    /// <summary>Whether <paramref name="variant"/> holds no value, as `None`.</summary>
+    private static bool HoldsNone(VariantSymbol variant) => variant.Variant.Head.Generics is null && variant.Fields.Count == 0;
 }

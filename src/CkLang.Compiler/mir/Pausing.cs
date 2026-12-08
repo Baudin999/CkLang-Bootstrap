@@ -5,16 +5,16 @@ namespace CkLang.Compiler.Mir;
 /// <summary>
 /// The pass that makes every stop at an await what it is in memory. It runs after the proofs and the cut, which see a
 /// stop as the jump it is to the code after it, every local kept, and before the optimisations, which see the stores
-/// and the return a stop is, so no copy of a function inlined into another stops. A function that stops keeps its
-/// frame in its home: a data value whose tag is the await point a call stopped at, and whose case for each point holds
-/// the locals that point keeps, those live where the call goes on, a parameter apart, since each call passes its own.
-/// The cases share their bytes, so the frame takes what its largest point keeps. The source declares each case without
+/// and the return a stop is, so no copy of a function inlined into another stops. A function that stops keeps its frame
+/// in its home: a data value whose tag is the await point a call stopped at, and whose case for each point holds the
+/// locals that point keeps, those live where the call goes on, a parameter apart, since each call passes its own. The
+/// cases share their bytes, so the frame takes what its largest point keeps. The source declares each case without
 /// fields; the pass gives each its fields, named as the locals are. An address a point would keep is no byte it keeps:
 /// it points into the call's own frame, which the next call need not lie where this one did, so the point keeps what
 /// the address points into and the call takes the address again where it goes on. At the stop of point k, the call
 /// copies each local it keeps into case k, writes k into the tag and returns; a stop that never goes on writes the last
-/// case's tag and returns. The function's entry reads the tag first: 0 starts the body, and k writes 0 back, copies each
-/// local the point kept out of case k, takes each address again and goes on where the stop goes on. A call that
+/// case's tag and returns. The function's entry reads the tag first: 0 starts the body, and k writes 0 back, copies
+/// each local the point kept out of case k, takes each address again and goes on where the stop goes on. A call that
 /// returns, its body ended or stopped, answers what its caller ignores when it stopped: 0, or nothing stored when its
 /// answer is stored in bytes. Each <see cref="MirFresh"/> stays where it is: the lowering emits nothing for one.
 /// </summary>
@@ -35,9 +35,9 @@ public sealed class Pausing
     }
 
     /// <summary>
-    /// <paramref name="program"/> with every stop lowered and the frame of each function that stops laid out, the record
-    /// of each of its points handed to <paramref name="define"/> as it is defined, so the table that types the program
-    /// holds it too.
+    /// <paramref name="program"/> with every stop lowered and the frame of each function that stops laid out, the
+    /// record of each of its points handed to <paramref name="define"/> as it is defined, so the table that types the
+    /// program holds it too.
     /// </summary>
     public static MirProgram Run(MirProgram program, Action<TypeId, ConcreteRecord> define)
     {
@@ -70,7 +70,6 @@ public sealed class Pausing
         var table = new TypeTable([.. Enumerable.Range(0, types.Count).Select(index => defined.GetValueOrDefault(new TypeId(index)) ?? types[new TypeId(index)])]);
         return program with { Functions = functions, Types = table };
     }
-
 
     /// <summary>
     /// The function with every stop lowered and its entry reading the frame's tag first, and the record of each of its
@@ -176,8 +175,8 @@ public sealed class Pausing
 
     /// <summary>
     /// The place whose address <paramref name="address"/> holds where the call stops at the end of
-    /// <paramref name="stop"/>: the one place the function takes the address of into it, whose locals no path from there
-    /// to the stop writes, so the call takes the same address again where it goes on.
+    /// <paramref name="stop"/>: the one place the function takes the address of into it, whose locals no path from
+    /// there to the stop writes, so the call takes the same address again where it goes on.
     /// </summary>
     private MirPlace TakenOnce(MirLocal address, MirBlockId stop)
     {
@@ -209,7 +208,8 @@ public sealed class Pausing
 
     /// <summary>
     /// Whether some path from statement <paramref name="statement"/> of <paramref name="from"/>, where an address is
-    /// taken, to the end of <paramref name="stop"/>, that takes it nowhere again, writes one of <paramref name="locals"/>.
+    /// taken, to the end of <paramref name="stop"/>, that takes it nowhere again, writes one of
+    /// <paramref name="locals"/>.
     /// </summary>
     private bool WrittenOnTheWay(MirBlockId from, int statement, MirBlockId stop, IReadOnlyCollection<MirLocal> locals)
     {
@@ -290,9 +290,9 @@ public sealed class Pausing
     }
 
     /// <summary>
-    /// The entry the function starts at, block 0, in the place of the jump to the body the pass opened with: it reads the
-    /// frame's tag and starts the body at 0, or goes on at the stop of each point of <paramref name="resumes"/>, once it
-    /// wrote 0 back, copied each local the point kept out of its case and took each address again.
+    /// The entry the function starts at, block 0, in the place of the jump to the body the pass opened with: it reads
+    /// the frame's tag and starts the body at 0, or goes on at the stop of each point of <paramref name="resumes"/>,
+    /// once it wrote 0 back, copied each local the point kept out of its case and took each address again.
     /// </summary>
     private MirBlock Entry(IReadOnlyList<(MirPause Pause, Point Point)> resumes)
     {

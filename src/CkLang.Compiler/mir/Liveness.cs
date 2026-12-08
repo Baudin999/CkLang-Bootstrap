@@ -1,12 +1,12 @@
 namespace CkLang.Compiler.Mir;
 
 /// <summary>
-/// The locals live where each block of a function starts: those some path from there reads before it writes them
-/// whole, or before they start a new value. A word is written whole by the assignment or the call that writes it, and a
-/// value stored in bytes by a copy or a put of a whole value into it; a value stored in bytes that is filled part by
-/// part, a field at a time or by a call that writes its result through its address, starts a new value at its
-/// <see cref="MirFresh"/>, before which nothing it holds is read. Any other node that names a local reads it, a write of
-/// a part among them, which keeps the rest. A stop goes on at the block it resumes at, so what is live there is live
+/// The locals live where each block of a function starts: those some path from there reads before it writes them whole,
+/// or before they start a new value. A word is written whole by the assignment or the call that writes it, and a value
+/// stored in bytes by a copy or a put of a whole value into it; a value stored in bytes that is filled part by part, a
+/// field at a time or by a call that writes its result through its address, starts a new value at its
+/// <see cref="MirFresh"/>, before which nothing it holds is read. Any other node that names a local reads it, a write
+/// of a part among them, which keeps the rest. A stop goes on at the block it resumes at, so what is live there is live
 /// where it stops.
 /// </summary>
 public sealed class Liveness
