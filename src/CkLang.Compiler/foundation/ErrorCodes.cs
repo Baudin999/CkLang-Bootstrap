@@ -331,8 +331,8 @@ public static class ErrorCodes
     public const string MayRoundPastType = "E0790";
 
     /// <summary>
-    /// tests/cktest/a_branch_the_proofs_show_never_runs_warns.cktest: a written branch of an `if` that every value
-    /// reaching the `if` passes by, as the proofs show, so it never runs.
+    /// tests/cktest/a_branch_the_proofs_show_never_runs_warns.cktest: a written branch of an `if` or arm of a `match`
+    /// that no value reaching it takes, as the proofs show, so it never runs.
     /// </summary>
     public const string NeverRuns = "E0802";
 

@@ -6,22 +6,20 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// The proofs of one function. Facts flow forward over its blocks from the entry to where each block starts, as
 /// <see cref="Starts"/> finds them. Then each check is held to the facts before it, a proven one is removed, and one
-/// that is not stays: a proven check statement goes whole, and a leaf whose check is proven stays without it. A block no
-/// edge reaches is held to what holds everywhere, what each local's type holds. A claim answered as a value that the
-/// facts show fails whenever it is reached ends its block with a jump to its answer. A branch whose one edge the facts
-/// show is never taken is marked with what its test answers, and the proofs read past it as the jump
-/// <see cref="Deciding"/> makes of it. A block no path reaches then proves nothing, and is warned of when a decided
-/// branch passes it by and it starts a written arm of an `if`. The proofs cut no block: <see cref="Deciding"/> cuts
-/// each that no path reaches. The function is first held to
-/// <see cref="Addressing"/>, and every write and argument to the types of the locals it reaches, the rules every fact
-/// rests on. Each claim that is not proven and whose value the function computes from its parameters alone, reading at
-/// least one, is a requirement its callers may prove, and each call is read with what is known of its arguments, for
-/// <see cref="Requirements"/> to judge. A claim whose value reads no parameter is no requirement: no argument bounds
-/// it, so it is judged where it is. A call's result takes its callee's result term over what the call passes, so a
-/// claim on it is a requirement too. A function that answers a Bool proves of its parameters what holds of them at
-/// every return that may answer each truth, its guard, an <see cref="Implication{T}"/> of its parameters, which its
-/// callers' facts carry; a function whose every return has a term gives its result one, a choice between them when
-/// there are more.
+/// that is not stays: a proven check statement goes whole, and a leaf whose check is proven stays without it. A block
+/// no edge reaches is held to what holds everywhere, what each local's type holds. A claim answered as a value that the
+/// facts show fails whenever it is reached is marked to fail, and a branch whose one edge the facts show is never taken
+/// is marked with what its test answers; the proofs read past each as the jump <see cref="Deciding"/> makes of it, and
+/// cut and jump nowhere themselves. A block no path then reaches proves nothing, and the first written arm such blocks
+/// lead to never runs. The function is first held to <see cref="Addressing"/>, and every write and argument to the
+/// types of the locals it reaches, the rules every fact rests on. Each claim that is not proven and whose value the
+/// function computes from its parameters alone, reading at least one, is a requirement its callers may prove, and each
+/// call is read with what is known of its arguments, for <see cref="Requirements"/> to judge. A claim whose value reads
+/// no parameter is no requirement: no argument bounds it, so it is judged where it is. A call's result takes its
+/// callee's result term over what the call passes, so a claim on it is a requirement too. A function that answers a
+/// Bool proves of its parameters what holds of them at every return that may answer each truth, its guard, an
+/// <see cref="Implication{T}"/> of its parameters, which its callers' facts carry; a function whose every return has a
+/// term gives its result one, a choice between them when there are more.
 /// </summary>
 public static class FunctionProofs
 {
@@ -72,17 +70,64 @@ public static class FunctionProofs
 
         var proofsInOrder = proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start).ToList();
         var dead = Dead(kept, reached).OrderBy(arm => sink.Resolve(arm).Span.Start).ToList();
-        return new(kept, proofsInOrder, returns, sites, requirements, guard, Result(terms, returning), dead);
+        return new(kept, proofsInOrder, returns, sites, requirements, guard, Result(terms, returning), dead, Live(kept, reached));
     }
 
     /// <summary>
-    /// Each written arm of an `if` in <paramref name="function"/> that a branch the facts decided never goes on to, and
-    /// that no path reaches by <paramref name="reached"/>: the branch itself is reached, so an arm inside an arm that
-    /// never runs is not named again, and an arm another path still reaches runs.
+    /// Each written arm in <paramref name="function"/> that never runs: the first an exit of a block a path reaches,
+    /// by <paramref name="reached"/>, leads to along blocks no path reaches. An arm inside an arm that never runs is not
+    /// named again, and an arm a path reaches runs.
     /// </summary>
     private static HashSet<SourceId> Dead(MirFunction function, bool[] reached)
     {
+        var pending = new Stack<int>();
+        for (var index = 0; index < function.Blocks.Count; index++)
+        {
+            if (reached[index])
+            {
+                Unreached(function.Blocks[index], reached, pending);
+            }
+        }
+
         var dead = new HashSet<SourceId>();
+        var seen = new bool[function.Blocks.Count];
+        while (pending.TryPop(out var index))
+        {
+            if (seen[index])
+            {
+                continue;
+            }
+
+            seen[index] = true;
+            var block = function.Blocks[index];
+            if (block.Arm is { } arm)
+            {
+                dead.Add(arm);
+                continue;
+            }
+
+            Unreached(block, reached, pending);
+        }
+
+        return dead;
+    }
+
+    /// <summary>Pushes onto <paramref name="pending"/> each exit of <paramref name="block"/> no path reaches, by <paramref name="reached"/>.</summary>
+    private static void Unreached(MirBlock block, bool[] reached, Stack<int> pending)
+    {
+        foreach (var exit in MirExits.Of(block))
+        {
+            if (!reached[exit.Index])
+            {
+                pending.Push(exit.Index);
+            }
+        }
+    }
+
+    /// <summary>Each written arm in <paramref name="function"/> that a path reaches, by <paramref name="reached"/>.</summary>
+    private static HashSet<SourceId> Live(MirFunction function, bool[] reached)
+    {
+        var live = new HashSet<SourceId>();
         for (var index = 0; index < function.Blocks.Count; index++)
         {
             if (!reached[index])
@@ -90,29 +135,13 @@ public static class FunctionProofs
                 continue;
             }
 
-            if (function.Blocks[index].Terminator is not MirBranch { Holds: { } holds } branch)
+            if (function.Blocks[index].Arm is { } arm)
             {
-                continue;
-            }
-
-            var never = branch.Then;
-            if (holds)
-            {
-                never = branch.Else;
-            }
-
-            if (reached[never.Index])
-            {
-                continue;
-            }
-
-            if (function.Blocks[never.Index].Arm is { } arm)
-            {
-                dead.Add(arm);
+                live.Add(arm);
             }
         }
 
-        return dead;
+        return live;
     }
 
     /// <summary>
@@ -236,8 +265,9 @@ public static class FunctionProofs
     /// when no edge reaches it, the constant data it reads known by <paramref name="constants"/>: its checks, a proven
     /// one removed, and the proof of each, and each claim left open with the facts before it; the call it ends with,
     /// passing what <paramref name="terms"/> say, and the word it returns, with its facts. A claim answered as a value
-    /// that fails whenever it is reached ends the block there, with a jump to the block that answers it: the rest of the
-    /// block is dead, and no check runs.
+    /// that fails whenever it is reached is marked to fail, and the proofs stop there: the rest of the block never
+    /// runs, so it proves nothing, makes no call and returns nothing, and <see cref="Deciding"/> ends the block at the
+    /// claim with a jump to the block that answers it.
     /// </summary>
     private static ProvenBlock Block(MirFunction function, int index, Facts? start, IReadOnlyList<MirFunction> functions, TypeTable types,
         Terms terms, Constants constants)
@@ -268,10 +298,13 @@ public static class FunctionProofs
                 open.Add(new(statement, proof, before, new(index, at)));
             }
 
-            if (proof is { Fails: true } && start is not null && MirExits.Answers(statement) is { } answers)
+            if (proof is { Fails: true } && start is not null)
             {
-                var jump = new MirGoto(answers) { Source = statement.Source };
-                return new(block with { Statements = kept, Terminator = jump }, proofs, open, [], null);
+                var failing = MirExits.WithClaim(statement, fits => fits with { Fails = true })
+                    ?? throw new InvalidOperationException("compiler bug: a claim that fails leaves its check with no claim");
+                kept.Add(failing);
+                kept.AddRange(block.Statements.Skip(at + 1));
+                return new(block with { Statements = kept }, proofs, open, [], null);
             }
 
             if (proof?.Fact is null)

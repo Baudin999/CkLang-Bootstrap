@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Proofs;
 /// prove whose value reads a parameter is judged at each call, as <see cref="Requirements"/> says, and its check is
 /// removed when every call proves it; any other check stays and runs. It never claims more than it proves: when in
 /// doubt, the check stays. Every claim of arithmetic that stays is a warning, as <see cref="Warnings"/> says, and so is
-/// every written arm of an `if` the facts show never runs; every narrowing that stays is a refusal, as
+/// every written arm of an `if` or a `match` the facts show never runs; every narrowing that stays is a refusal, as
 /// <see cref="Narrowings"/> says.
 /// </summary>
 public static class Proving
@@ -60,7 +60,7 @@ public static class Proving
 
         var unmet = judged.Meetings.Where(meeting => meeting.Meets == Meets.Unmet).ToList();
         Warnings.Report(proofs, unmet, sink);
-        Warnings.Dead(proven.SelectMany(each => each.Dead).Distinct(), sink);
+        Warnings.Dead(proven, sink);
         Narrowings.Refuse(proofs, unmet, sink);
         var bare = proven.Select(each => Unchecked(each.Function, judged.Met)).ToList();
         return new Proven(program with { Functions = bare }, proofs, judged.Requirements, judged.Meetings);

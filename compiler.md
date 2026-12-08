@@ -323,22 +323,25 @@ flowchart LR
   from its parameters alone becomes a `Requirement` on its callers. Each call is read with what is known of its
   arguments and meets the requirement (`Meetings`): proven, passed on to the caller's own callers, or left to a check at
   run time. A claim every call proves leaves its function. A loop's pass count is bounded by `Passes`. A branch the
-  facts show one-way is marked with what its test answers, `MirBranch.Holds`, and the proofs read past it as a jump;
-  they cut no block.
-- Reports: every arithmetic claim that stays is a warning (E0795). A written arm of an `if` that a decided branch
-  passes by and no path reaches never runs, and is a warning (E0802). A narrowing (`::<T>`) it cannot prove is a refusal
+  facts show one-way is marked with what its test answers, `MirBranch.Holds`, and a claim answered as a value that
+  always fails is marked to fail, `MirFits.Fails`; the proofs read past each as the jump `Deciding` makes of it, and
+  cut no block and write no jump.
+- Reports: every arithmetic claim that stays is a warning (E0795). The first written arm of an `if` or a `match` that
+  the blocks no path reaches lead to never runs, and is a warning (E0802), unless it runs in another instance of its
+  function. A narrowing (`::<T>`) it cannot prove is a refusal
   (E0840), which stops the pipeline. When in doubt the check stays.
 - Never does: claim more than it proves, or add a check.
 - Folder: `proofs/`.
 
 #### Deciding
 
-- Responsibility: cut the code the proofs show never runs.
-- Takes in: `Proven.Program`. Hands on: a `MirProgram` where each branch the proofs marked with `Holds` is a jump along
-  the edge it takes, and the blocks no path reaches any longer are gone, through `ReachedBlocks`.
+- Responsibility: cut the code decided never to run.
+- Takes in: `Proven.Program`. Hands on: a `MirProgram` where each branch marked with `Holds` is a jump along the edge
+  it takes, each block ends at its first claim marked to fail with a jump to the block that answers it, and the blocks
+  no path reaches any longer are gone, through `ReachedBlocks`, with the locals only they named, through `KeptLocals`.
 - Runs when: every compile, as the proofs' removal of a check they prove does, so a function's frame is laid out over
-  code that runs.
-- Never does: decide anything itself. The proofs record each decision; this pass acts on it.
+  code that runs. Folding cuts through it too, once it marks a branch on two constants.
+- Never does: decide anything itself. The proofs and folding mark each decision; this pass acts on it.
 - Folder: `mir/Deciding.cs`.
 
 #### Inlining

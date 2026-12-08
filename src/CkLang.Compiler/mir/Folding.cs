@@ -6,15 +6,15 @@ namespace CkLang.Compiler.Mir;
 /// The MIR pass that folds what only the MIR knows: an integer or Bool local that one statement writes with a constant
 /// and that is only ever read as a word is that constant at every read, a leaf over constants is its answer, a check of
 /// a constant that holds its claim is gone, and a branch whose test compares two constants is a jump to the block it
-/// takes. Blocks no jump reaches any longer and locals nothing names any longer leave the function. It is an
-/// optimisation, so it runs on the proven program, after inlining, which makes constants of a callee's parameters: a
-/// callee's `if` on a parameter its caller passes as a constant folds in the caller's copy. A leaf whose claim fails
-/// over its constants, or that raises on them whatever its type, stays, and raises when it runs.
+/// takes, as <see cref="Deciding.Cut"/> makes it and cuts the blocks no jump reaches any longer and the locals nothing
+/// names any longer. It is an optimisation, so it runs on the proven program, after inlining, which makes constants of
+/// a callee's parameters: a callee's `if` on a parameter its caller passes as a constant folds in the caller's copy. A
+/// leaf whose claim fails over its constants, or that raises on them whatever its type, stays, and raises when it runs.
 ///
 /// It decides no dead code. A branch the checker knows is dead, by a known value or by a test of a type parameter in an
 /// instance, is no code in the language: its calls are no call sites, and it adds no effect, cycle, instance, stack or
-/// refused raise. <c>KnownValues</c> owns that rule, and the lowering into MIR asks it and translates no dead branch, so
-/// the MIR this pass reads holds none. The checker knows values only to decide which code is dead and to refuse what
+/// refused raise. <c>KnownValues</c> owns that rule, and the lowering into MIR asks it and translates no dead branch,
+/// so the MIR this pass reads holds none. The checker knows values only to decide which code is dead and to refuse what
 /// raises whenever it runs; folding them is this pass's. A call in a branch the fold removes may leave its callee
 /// reached by no root, and <see cref="ReachedFunctions"/> cuts it once the last optimisation ran.
 /// </summary>
@@ -40,7 +40,7 @@ public static class Folding
                 return current;
             }
 
-            current = KeptLocals.Named(ReachedBlocks.Of(current with { Blocks = blocks }));
+            current = Deciding.Cut(current with { Blocks = blocks });
         }
     }
 
@@ -151,7 +151,10 @@ public static class Folding
             return new MirConstant(value, function.Locals[read.Local.Index].Type);
         }
 
-        /// <summary>A branch whose test compares two constants, as a jump to the block the test takes.</summary>
+        /// <summary>
+        /// A branch whose test compares two constants, marked with what the test answers, which
+        /// <see cref="Deciding.Cut"/> makes the jump to the block it takes.
+        /// </summary>
         public override MirTerminator VisitBranch(MirBranch branch)
         {
             var rewritten = (MirBranch)base.VisitBranch(branch);
@@ -161,13 +164,7 @@ public static class Folding
             }
 
             Changed = true;
-            var target = rewritten.Else;
-            if (holds)
-            {
-                target = rewritten.Then;
-            }
-
-            return new MirGoto(target) { Source = branch.Source, Inlined = branch.Inlined };
+            return rewritten with { Holds = holds };
         }
 
         /// <summary>

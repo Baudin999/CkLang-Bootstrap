@@ -25,12 +25,13 @@ test fn runs() -> Unit {
 
 # warnings
 E0802: 10, 65
+E0802: 11, 73
 E0802: 12, 46
 E0802: 12, 59
 
 # expected:
-// The proofs show zero() answers 0, first is 1 and second 2, so each test always holds and the `else` blocks at 10:65,
-// 12:46 and 12:59 never run: E0802 warns there, and the run is as before.
+// The proofs show zero() answers 0, first is 1 and second 2, so each test always holds: the `else` blocks at 10:65,
+// 12:46 and 12:59 and the `| _` arm at 11:73 never run, E0802 warns at each, and the run is as before.
 check clean
 returns: 27
 // Both effects ran: x is 7, then 27. pick takes only its Int, in a register, and main holds no memory.

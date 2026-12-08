@@ -28,9 +28,10 @@ public sealed class MatchTranslation(StoredTranslation stored)
     {
         var subject = Subject(match.Subject);
         var arms = State.Arms(match);
+        var tested = arms.Count > 1;
         Frame.Builder.Chain(arms.SkipLast(1), (arm, holds, fails) => Test(arm.Pattern, subject, holds, fails),
-            arm => Arm(arm, subject, each),
-            () => Arm(arms[^1], subject, each));
+            arm => Arm(arm, subject, tested, each),
+            () => Arm(arms[^1], subject, tested, each));
     }
 
     /// <summary>The subject's value: a word, or where a value stored in bytes lies.</summary>
@@ -42,9 +43,18 @@ public sealed class MatchTranslation(StoredTranslation stored)
             : new(type, null, stored.Place(subject));
     }
 
-    /// <summary>The arm's bindings, then its body.</summary>
-    private void Arm(HirMatchArm arm, MatchSubject subject, Action<HirBlock> each)
+    /// <summary>
+    /// The arm's bindings, then its body, in a block that starts the arm when the arm is one of the
+    /// <paramref name="tested"/> arms the subject chooses between, marked as an arm the source writes. The one arm that
+    /// lowers of a match the checker decides is no choice, and runs in the open block.
+    /// </summary>
+    private void Arm(HirMatchArm arm, MatchSubject subject, bool tested, Action<HirBlock> each)
     {
+        if (tested)
+        {
+            Frame.Builder.Arm(arm.Id);
+        }
+
         // The bindings alias the subject's place, which the subject read once before every test. The checker's
         // Writes.RequireNotMatched refuses an arm that writes a name that place reads, so it still names what was tested.
         arm.Pattern.Accept(new PatternBindings(this, stored, subject));

@@ -14,8 +14,9 @@ namespace CkLang.Compiler.Proofs;
 /// reports nothing, and so does a claim in a branch the checker knows is dead, since such a branch lowers to nothing,
 /// and a claim the facts show no path reaches, since it never runs. The help names only what applies: a wider type
 /// where one exists, and always the test before. The warning is a migration state: once trapping arithmetic errors is
-/// built, it becomes an error. It also warns at each written arm of an `if` the facts show never runs, since a branch
-/// no value takes is code that does nothing; a branch the checker knows is dead is no code, and is not warned of.
+/// built, it becomes an error. It also warns at each written arm of an `if` or a `match` the facts show never runs,
+/// since a branch no value takes is code that does nothing; a branch the checker knows is dead is no code, and is not
+/// warned of.
 /// </summary>
 public static class Warnings
 {
@@ -62,15 +63,30 @@ public static class Warnings
     }
 
     /// <summary>
-    /// One warning into <paramref name="sink"/> at each of <paramref name="arms"/>, a written arm of an `if` that the
-    /// facts show never runs: every value that reaches the `if` takes its other branch.
+    /// One warning into <paramref name="sink"/> at each written arm of an `if` or a `match` that never runs in any of
+    /// <paramref name="proven"/>: one some function names as dead and none reaches. An arm of a generic function that
+    /// runs in one of its instances runs, so it warns only when it is dead in every instance that holds it. Each warns
+    /// once, in the order of the functions and, within each, of the source.
     /// </summary>
-    public static void Dead(IEnumerable<SourceId> arms, ErrorSink sink)
+    public static void Dead(IReadOnlyList<ProvenFunction> proven, ErrorSink sink)
     {
-        foreach (var arm in arms)
+        var live = proven.SelectMany(each => each.Live).ToHashSet();
+        var warned = new HashSet<SourceId>();
+        foreach (var arm in proven.SelectMany(each => each.Dead))
         {
-            sink.Warn(arm, "this branch never runs: every value that reaches its `if` takes the other branch",
-                "Its condition answers the same wherever the program reaches it, so the branch is code that does nothing. Remove it with the test, or check that the values before the `if` are the ones you meant.",
+            if (live.Contains(arm))
+            {
+                continue;
+            }
+
+            if (warned.Contains(arm))
+            {
+                continue;
+            }
+
+            warned.Add(arm);
+            sink.Warn(arm, "this branch never runs: no value that reaches its `if` or `match` takes it",
+                "The proofs show the test before it answers the same wherever the program reaches it, so the branch is code that does nothing. Remove it with the test that picks it, or check that the values before it are the ones you meant.",
                 ErrorCodes.NeverRuns);
         }
     }

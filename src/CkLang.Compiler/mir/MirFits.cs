@@ -31,4 +31,10 @@ public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Clai
     /// until the block that answers writes it.
     /// </summary>
     public MirBlockId? Answers { get; init; }
+
+    /// <summary>
+    /// Whether the proofs show a claim that <see cref="Answers"/> fails wherever a path reaches it, so its block goes
+    /// on at the answer there and the rest of the block never runs. <see cref="Deciding"/> makes it that jump.
+    /// </summary>
+    public bool Fails { get; init; }
 }

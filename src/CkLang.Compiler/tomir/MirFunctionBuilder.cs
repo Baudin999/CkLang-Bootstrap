@@ -80,8 +80,8 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     }
 
     /// <summary>
-    /// Marks the open block as the start of <paramref name="arm"/>, the `then` or the `else` block of a written `if`.
-    /// Only a block that holds nothing yet starts one.
+    /// Marks the open block as the start of <paramref name="arm"/>, the `then` or the `else` block of a written `if` or
+    /// an arm of a `match`. Only a block that holds nothing yet starts one.
     /// </summary>
     public void Arm(SourceId arm)
     {

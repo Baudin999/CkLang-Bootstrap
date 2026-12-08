@@ -75,9 +75,11 @@ the next header. Text before the first header is ignored.
   requirement, since no call's values bound it: it warns at the claim, in its own function. A claim inside `T::checked`,
   `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the proofs cannot
   show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. `E0802` is a
-  written branch of an `if`, its `then` or its `else` block, that never runs: the facts at its `if` show every value
-  that reaches it takes the other branch, and no other path reaches it. It lands where the block starts, at its `{`.
-  A branch the checker knows is dead is no code and never warns, and nor does a branch inside one that warns. A count the
+  written branch that never runs, the `then` or the `else` block of an `if` or an arm of a `match`: the facts before it
+  show no value that reaches its test takes it, and no other path reaches it. It lands where the branch starts, at the
+  `{` of an `if`'s block and at the `|` of a match arm. A branch inside one that warns does not warn again. A branch of
+  a generic function warns only when it never runs in every instance that holds it. A branch the checker knows is dead
+  is no code and never warns. A count the
   compiler keeps itself, of a loop's rounds, a comprehension's elements or a recursion's levels, never warns: the
   compiler bounds it. Its author derives each line from the program, never from what the compiler prints: an operation
   warns unless the types of its operands, what its callees return over the values passed, the constants it reads, the
