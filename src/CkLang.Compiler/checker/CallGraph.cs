@@ -123,6 +123,35 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         }
     }
 
+    /// <summary>
+    /// The calls <paramref name="coercion"/> makes where <paramref name="scopes"/> stand, one of each of
+    /// <paramref name="widens"/>, the instances of a type's `widen` it converts its value or its parts by; a constant
+    /// and a field of a mock's state refuse one, as they refuse any call.
+    /// </summary>
+    public void Widen(HirCoercion coercion, IReadOnlyList<Widener> widens, Scopes scopes)
+    {
+        foreach (var widener in widens)
+        {
+            var calling = scopes.Caller ?? throw Refuse.At(sink, coercion,
+                $"a constant or a mock's field cannot call `{widener.Method.Name.Text}`, which this conversion calls; only a function body calls yet",
+                "Write the value in the type it is wanted in: it is built when the program is built.", ErrorCodes.ConstantCall);
+            if (scopes.Live)
+            {
+                var site = new CallSite(calling, coercion, widener.Method, new Provided(null, widener.Impl.Written), [], scopes.Narrowing.Under)
+                {
+                    Types = widener.Types,
+                };
+                Add(site);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The instance of a type's `widen` that <paramref name="widener"/> names, which a conversion in
+    /// <paramref name="caller"/> calls, as <see cref="Widen"/> read it.
+    /// </summary>
+    public FunctionInstance Widened(Widener widener, FunctionInstance caller) => InRun(new(widener.Method, widener.Types, []), caller.Mocked);
+
     /// <summary>The deferred call <paramref name="call"/> where <paramref name="scopes"/> stand, which <see cref="Reach"/> resolves.</summary>
     public void Defer(HirCall call, HirLocalParameter? applied, ResolvedCall? given, Scopes scopes)
     {
@@ -767,7 +796,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             return false;
         }
 
-        var calls = lambda.Nodes.OfType<HirCalling>().ToHashSet(ReferenceEqualityComparer.Instance);
+        var calls = lambda.Nodes.OfType<HirExpression>().ToHashSet(ReferenceEqualityComparer.Instance);
         return _graph[bare].Any(call => calls.Contains(call.Site.Call) && cycle.Contains(call.Callee));
     }
 
@@ -831,7 +860,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>Whether the call graph marked <paramref name="call"/> in place.</summary>
-    private bool Replaced(HirCalling call)
+    private bool Replaced(HirExpression call)
     {
         if (call is not HirCall replaced)
         {

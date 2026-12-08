@@ -405,16 +405,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, the float equal to the integer or the
     /// narrower float when T is another float type, which the checker let through only where T holds every value of it
-    /// exactly, or the units of a `Decimal` of more places, alone or as a newtype's representation, as
-    /// <see cref="StoredTranslation.Rescaled"/> says.
+    /// exactly, or what the type's `widen` answers for it where it is another instance of its type in a number no part
+    /// holds, alone or as a newtype's representation.
     /// </summary>
     public Translated VisitCoercion(HirCoercion coercion)
     {
         var from = _state.TypeOf(coercion.Value);
         var into = _state.TypeOf(coercion);
-        if (_state.Widening.Rescaling(from, into) is { } rescaling)
+        if (_state.Widening.Encoded(from, into) is { } widener)
         {
-            return _stored.Rescaled(Translate(coercion.Value), rescaling.From, rescaling.Into, coercion.Span);
+            return _calls.Widened(widener, Translate(coercion.Value), into, coercion.Span);
         }
 
         if (into is FloatType && from is IntegerType or FloatType && from != into)
@@ -717,6 +717,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// union a coercion converts, is written with its tag there, and null or a name of type Unit, Unit's value, is its
     /// side's tag alone.
     /// </summary>
+    public void Widened(Widener widener, CkType from, CkType into, MirPlace source, MirPlace target, HirSpan at) =>
+        _calls.Widened(widener, from, into, source, target, at);
+
     public void Store(HirExpression? written, CkType declared, MirPlace at)
     {
         var value = written is null ? null : _state.Bare(written);

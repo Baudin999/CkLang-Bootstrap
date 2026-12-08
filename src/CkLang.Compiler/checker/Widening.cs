@@ -12,6 +12,14 @@ namespace CkLang.Compiler.Checker;
 public sealed record Refusal(string Message, string? Help, string Code);
 
 /// <summary>
+/// The instance of a type's `widen` that a conversion calls: <see cref="Method"/> of <see cref="Impl"/>, the impl of
+/// `Widen` at the type the value is of, at <see cref="Types"/>, one per type parameter of the method, the impl's then its
+/// own, as `widen` of `impl&lt;p: Size&gt; Widen&lt;Decimal&lt;p&gt;&gt;` at 1 and 3 turns a `Decimal&lt;1&gt;` into a
+/// `Decimal&lt;3&gt;`.
+/// </summary>
+public sealed record Widener(HirImpl Impl, HirFn Method, IReadOnlyList<CkType> Types);
+
+/// <summary>
 /// The one rule by which a value of one type converts into another and loses nothing, which the checker holds `::&lt;T&gt;`
 /// to and the lowering follows part by part. A number converts into an integer or a float type that holds every value
 /// of it exactly: i16 into i64, i16 and f32 into f32 and f64. Any other pair of number types loses information one way,
@@ -22,18 +30,25 @@ public sealed record Refusal(string Message, string? Help, string Code);
 /// union converts into a union as the one side it is. A list, a string among them, takes a bound at least its own, and
 /// its elements follow this rule. A record converts field by field, a data type variant by variant and field by field,
 /// and a newtype by its representation, into another instance of its type. Two instances whose every part is the same
-/// type differ in a number no part holds, which says what the value means, so they do not convert. The places of a
-/// `Decimal` are the one such number the language defines: its units are counted exactly in those places, so a
-/// `Decimal&lt;p&gt;` converts into a `Decimal&lt;q&gt;` where q is at least p, its units rescaled by 10^(q - p).
+/// type differ in a number no part holds, whose encoding only the type knows: they convert where the type says how
+/// through the stdlib's trait `Widen`, whose `widen` the conversion calls, as a `Decimal&lt;1&gt;` converts into a
+/// `Decimal&lt;3&gt;` with its units, 15 for 1.5, turned into 1500. A type that does not implement it does not convert in
+/// such a number. The compiler knows the trait by its name, and no type by its name.
 /// </summary>
-public sealed class Widening(RecordSet records, StdlibDecimal decimals)
+public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? widen, HirPhase phase)
 {
+    /// <summary>The name of the stdlib's trait by which a type says how its value widens in a number no part of it holds.</summary>
+    public const string TraitName = "Widen";
+
+    /// <summary>The name of the one method of `Widen`, which a conversion calls.</summary>
+    private const string MethodName = "widen";
+
     /// <summary>The help of a coercion that would lose information.</summary>
     public const string LossyHelp =
         "`::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.";
 
     /// <summary>Whether a value of <paramref name="from"/> converts into <paramref name="into"/> and loses nothing.</summary>
-    public bool Fits(CkType from, CkType into) => Unfit(from, into, null, string.Empty) is null;
+    public bool Fits(CkType from, CkType into) => Unfit(from, into, null, string.Empty, null) is null;
 
     /// <summary>
     /// The side of <paramref name="union"/> that <paramref name="side"/>, a side of the union it converts from, goes to.
@@ -52,65 +67,91 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
             return [side];
         }
 
-        return [.. union.Sides.Where(target => Unfit(side, target, field, converted) is null)];
+        return [.. union.Sides.Where(target => Unfit(side, target, field, converted, null) is null)];
     }
 
     /// <summary>
-    /// Whether <paramref name="from"/> and <paramref name="into"/> are two `Decimal`s of other places, which convert by
-    /// rescaling their units: a count of units of 10^-places, exact in the places it has.
+    /// The `widen` a value of <paramref name="from"/> calls as it converts into <paramref name="into"/>, two instances
+    /// of one type whose every part is the same, so they differ in a number no part holds: the one of the impl of
+    /// `Widen` at <paramref name="from"/>, at the instance whose answer is <paramref name="into"/>. Null where they are
+    /// no such pair, the stdlib declares no `Widen`, the type has no impl of it, or its `widen` answers no
+    /// <paramref name="into"/>.
     /// </summary>
-    public bool Rescales(CkType from, CkType into)
+    public Widener? Encoding(CkType from, CkType into)
     {
-        if (from == into)
+        if (from == into || !Instances(from, into) || widen is null)
         {
-            return false;
+            return null;
         }
 
-        return decimals.Is(from) && decimals.Is(into);
+        if (Parts(from, into).Any(part => part.From != part.Into))
+        {
+            return null;
+        }
+
+        return Answering(widen, from, into);
     }
 
     /// <summary>
-    /// The two `Decimal`s whose units a value of <paramref name="from"/> rescales from and into as it converts into
-    /// <paramref name="into"/>, a value that is one word: the two themselves, or the representations of two instances of
-    /// one newtype, which converts by its representation, as `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; =
-    /// Decimal&lt;p&gt;` does into `Price&lt;3&gt;`. Null where the conversion rescales nothing.
+    /// The `widen` a value of <paramref name="from"/>, a word, calls as it converts into <paramref name="into"/>: its own,
+    /// or the one of its representation where both are instances of one newtype, which converts by its representation,
+    /// as `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;p&gt;` does into `Price&lt;3&gt;`. Null where the
+    /// conversion calls none.
     /// </summary>
-    public (DistinctType From, DistinctType Into)? Rescaling(CkType from, CkType into)
+    public Widener? Encoded(CkType from, CkType into)
     {
-        if (Rescales(from, into))
+        if (Encoding(from, into) is { } widener)
         {
-            return ((DistinctType)from, (DistinctType)into);
+            return widener;
         }
 
         if (from is DistinctType newtype && into is DistinctType wider && Instances(newtype, wider))
         {
-            return Rescaling(newtype.Representation, wider.Representation);
+            return Encoded(newtype.Representation, wider.Representation);
         }
 
         return null;
     }
 
     /// <summary>
-    /// The factor 10^(q - p) by which the units of <paramref name="from"/>, a `Decimal&lt;p&gt;`, become those of
-    /// <paramref name="into"/>, a `Decimal&lt;q&gt;`, q at least p, or one more than its units hold where the factor
-    /// passes them; null where a place count is a parameter, which only an instance of the function knows.
+    /// The instance of the `widen` of the impl of <paramref name="trait"/>, the stdlib's `Widen`, at
+    /// <paramref name="from"/> whose answer is <paramref name="into"/>: its type parameters pinned by the value it takes,
+    /// <paramref name="from"/>, and the type it answers, <paramref name="into"/>. Null where no impl holds at
+    /// <paramref name="from"/> or none of its instances answers <paramref name="into"/>.
     /// </summary>
-    public static Int128? Rescale(DistinctType from, DistinctType into)
+    private Widener? Answering(HirTrait trait, CkType from, CkType into)
     {
-        if (from.Representation is not IntegerType units)
+        if (roster.Impl(trait, from) is not { } impl)
         {
             return null;
         }
 
-        return StdlibDecimal.Factor(from, into, units.Max);
+        var method = impl.Methods.Single(each => each.Name.Text == MethodName);
+        var taken = Refuse.Usable(method.Signature.Parameters.Parameters[0].Stored.Read(phase));
+        var answered = Refuse.Usable(method.Signature.Result.Read(phase));
+        var pinned = new CkType?[method.Generics.Read(phase)!.Count];
+        Substitution.Pin([(taken, from), (answered, into)], pinned);
+        if (pinned.Any(type => type is null))
+        {
+            return null;
+        }
+
+        IReadOnlyList<CkType> types = [.. pinned.Select(type => Substitution.Spelled(type!))];
+        if (Substitution.Of(answered, method, types) != into)
+        {
+            return null;
+        }
+
+        return new Widener(impl, method, types);
     }
 
     /// <summary>
     /// Why <paramref name="from"/> does not convert into <paramref name="into"/>, null where it does. <paramref name="field"/>
     /// names the part <paramref name="from"/> is, null for the value itself; a refusal names it. <paramref name="converted"/>
-    /// is the value as written, which a help names.
+    /// is the value as written, which a help names. Each instance of a type's `widen` the conversion calls, its value's
+    /// own or its parts', is added to <paramref name="calls"/> where it is given.
     /// </summary>
-    public Refusal? Unfit(CkType from, CkType into, string? field, string converted)
+    public Refusal? Unfit(CkType from, CkType into, string? field, string converted, List<Widener>? calls)
     {
         if (from == into)
         {
@@ -119,7 +160,7 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
 
         if (from is ListType list && into is ListType wider)
         {
-            return Rebound(list, wider, field, converted);
+            return Rebound(list, wider, field, converted, calls);
         }
 
         if (from is IntegerType or FloatType && into is IntegerType or FloatType)
@@ -129,12 +170,7 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
 
         if (into is UnionType union)
         {
-            return Joined(from, union, field, converted);
-        }
-
-        if (Rescales(from, into))
-        {
-            return Rescaled((DistinctType)from, (DistinctType)into, field);
+            return Joined(from, union, field, converted, calls);
         }
 
         if (!Instances(from, into))
@@ -145,14 +181,12 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
         var parts = Parts(from, into);
         if (parts.All(part => part.From == part.Into))
         {
-            return new Refusal($"{Named(field)} {from}, which does not convert into {into}: no part of it holds the number they differ in",
-                "A number no field and no list holds says what the value means, so `::<T>` keeps it; a named conversion says how the value changes.",
-                ErrorCodes.Mismatch);
+            return Encoded(from, into, field, calls);
         }
 
         foreach (var part in parts)
         {
-            if (Unfit(part.From, part.Into, Path(field, part.Name), converted) is { } refusal)
+            if (Unfit(part.From, part.Into, Path(field, part.Name), converted, calls) is { } refusal)
             {
                 return refusal;
             }
@@ -208,26 +242,38 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
     }
 
     /// <summary>
-    /// A `Decimal&lt;p&gt;` converts into a `Decimal&lt;q&gt;` when q is at least p: every value it holds is a value the
-    /// larger places hold, 1.5 as 1.500, so its units, 15, become 1500. Its places are in the type, so a rescale whose
-    /// factor passes what its units' own type holds is refused: only 0 would keep its place. A `Decimal` of fewer places
-    /// rounds, which a named conversion says.
+    /// A value of <paramref name="from"/>, the part <paramref name="field"/> names, converts into
+    /// <paramref name="into"/>, another instance of its type in a number no part of it holds, where the type says how its
+    /// value is kept there: its `widen` answers <paramref name="into"/>, and the conversion calls it, added to
+    /// <paramref name="calls"/>. Else that number says what the value means, and the conversion is refused.
     /// </summary>
-    private static Refusal? Rescaled(DistinctType from, DistinctType into, string? field)
+    private Refusal? Encoded(CkType from, CkType into, string? field, List<Widener>? calls)
     {
-        if (!ValueArgument.Holds(into.Arguments[0], from.Arguments[0]))
+        if (Encoding(from, into) is { } widener)
         {
-            return new Refusal($"{Named(field)} {from}, which does not convert into {into}: {into} has fewer places than {from}", LossyHelp,
-                ErrorCodes.LossyCoercion);
+            calls?.Add(widener);
+            return null;
         }
 
-        if (Rescale(from, into) is { } factor && from.Representation is IntegerType units && factor > units.Max)
+        return new Refusal($"{Named(field)} {from}, which does not convert into {into}: no part of it holds the number they differ in, and {Unwidened(from, into)}",
+            $"A number no field and no list holds is encoded as the type says: implement `{TraitName}` for it to say how its value is kept there, or convert it by a named function.",
+            ErrorCodes.Mismatch);
+    }
+
+    /// <summary>Why no `widen` converts a value of <paramref name="from"/> into <paramref name="into"/>.</summary>
+    private string Unwidened(CkType from, CkType into)
+    {
+        if (widen is null)
         {
-            return new Refusal($"{Named(field)} {from}, which does not convert into {into}: the units of {from} would be multiplied by more than {from.Representation} holds",
-                "Only 0 would keep its place; take a `Decimal` of fewer places, or hold the units in a wider type.", ErrorCodes.RescalePastItsType);
+            return $"the stdlib declares no `{TraitName}`";
         }
 
-        return null;
+        if (roster.Impl(widen, from) is null)
+        {
+            return $"{from} has no impl of `{TraitName}`";
+        }
+
+        return $"the `{MethodName}` of {from} answers no {into}";
     }
 
     /// <summary>
@@ -236,7 +282,7 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
     /// side of <paramref name="union"/>: the same side where the union has it, else the one side it converts into. A
     /// side that converts into two is refused as ambiguous, and a side that converts into none would be lost.
     /// </summary>
-    private Refusal? Joined(CkType from, UnionType union, string? field, string converted)
+    private Refusal? Joined(CkType from, UnionType union, string? field, string converted, List<Widener>? calls)
     {
         var sides = from is UnionType smaller ? smaller.Sides : [from];
         var lost = new List<CkType>();
@@ -251,7 +297,10 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
             if (targets.Count == 0)
             {
                 lost.Add(side);
+                continue;
             }
+
+            calls?.AddRange(Calls(side, targets[0]));
         }
 
         if (lost.Count == 0)
@@ -266,6 +315,17 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
 
         return new Refusal($"{Named(field)} `{from}`, and `{union}` has no side {string.Join(", ", lost)}, which `::<T>` would lose",
             "A coercion loses nothing; match the union and answer each side as the larger union holds it.", ErrorCodes.Mismatch);
+    }
+
+    /// <summary>
+    /// Each instance of a type's `widen` that a value of <paramref name="from"/> calls as it converts into
+    /// <paramref name="into"/>, which it does.
+    /// </summary>
+    private List<Widener> Calls(CkType from, CkType into)
+    {
+        var calls = new List<Widener>();
+        Unfit(from, into, null, string.Empty, calls);
+        return calls;
     }
 
     /// <summary>The refusal of <paramref name="side"/>, a side of <paramref name="from"/>, which converts into each of <paramref name="targets"/> of <paramref name="union"/> and so has no one place there.</summary>
@@ -358,11 +418,11 @@ public sealed class Widening(RecordSet records, StdlibDecimal decimals)
     /// elements, each the part `[i]` of it, follow the rule. A smaller bound would drop slots, which only a named
     /// conversion does.
     /// </summary>
-    private Refusal? Rebound(ListType from, ListType into, string? field, string converted)
+    private Refusal? Rebound(ListType from, ListType into, string? field, string converted, List<Widener>? calls)
     {
         if (ValueArgument.Holds(into.Capacity!, from.Capacity!))
         {
-            return Unfit(from.Element, into.Element, $"{field}[i]", converted);
+            return Unfit(from.Element, into.Element, $"{field}[i]", converted, calls);
         }
 
         var holder = field is null ? $"this {from}" : $"the part `{field}`, a {from},";

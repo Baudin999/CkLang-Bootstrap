@@ -76,6 +76,8 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitOpenField(OpenFieldSymbol symbol) => null;
 
+    public Declared? VisitOpenPart(OpenPartSymbol symbol) => null;
+
     public Declared? VisitOpenMethod(OpenMethodSymbol symbol) => null;
 
     public Declared? VisitArithmetic(ArithmeticSymbol symbol) => null;

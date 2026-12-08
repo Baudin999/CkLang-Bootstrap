@@ -1,3 +1,4 @@
+using CkLang.Compiler.Checker;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
@@ -30,6 +31,13 @@ public interface IBodyTranslation
     /// <paramref name="holds"/> when it holds, else to <paramref name="fails"/>.
     /// </summary>
     void Branch(HirExpression condition, MirBlockId holds, MirBlockId fails);
+
+    /// <summary>
+    /// The value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
+    /// of <paramref name="into"/> by the `widen` <paramref name="widener"/> names, which the conversion at
+    /// <paramref name="at"/> calls.
+    /// </summary>
+    void Widened(Widener widener, CkType from, CkType into, MirPlace source, MirPlace target, HirSpan at);
 
     /// <summary><paramref name="expression"/> as a value of <paramref name="type"/>, checked to fit it when it narrows.</summary>
     MirOperand Converted(HirExpression expression, CkType type);

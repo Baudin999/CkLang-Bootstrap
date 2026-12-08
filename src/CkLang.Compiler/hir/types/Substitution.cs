@@ -538,10 +538,10 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public CkType VisitError(ErrorType error) => error;
 
     /// <summary>
-    /// A type parameter with a field set is the type its impl names once the base is replaced by a type, as
+    /// A type parameter with a part set is the type its part names once the base is replaced by a type, as
     /// `C&lt;size: n&gt;` is `List&lt;Int, 2&gt;` where C is `List&lt;Int, 8&gt;` and n is 2.
     /// </summary>
-    public CkType VisitSet(FieldSetType set) => set.At(set.Base.Accept(this), set.Value.Accept(this));
+    public CkType VisitSet(PartSetType set) => set.At(set.Base.Accept(this), set.Value.Accept(this));
 
     /// <summary>
     /// What a type is made of: the type parameter it is, or its kind and its parts, each of which may hold a type
@@ -605,9 +605,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         public Shape VisitError(ErrorType error) => new(null, error, []);
 
         /// <summary>
-        /// A type parameter with a field set is its base and its value, which may each hold a type parameter. What it is
-        /// depends on the impl its base takes, so a call pins nothing through it.
+        /// A type parameter with a part set is its base and its value, which may each hold a type parameter. What it is
+        /// depends on the type its base takes, so a call pins nothing through it.
         /// </summary>
-        public Shape VisitSet(FieldSetType set) => new(null, (nameof(FieldSetType), set.Trait, set.Field), [set.Base, set.Value], Typed: false);
+        public Shape VisitSet(PartSetType set) => new(null, (nameof(PartSetType), set.Part), [set.Base, set.Value], Typed: false);
     }
 }

@@ -87,7 +87,8 @@ public sealed class Checking
         yield return new Step(null, () =>
         {
             var items = LanguageItems.Of(resolver, _types, _sink);
-            _program = new CheckedProgram(_hir, _phase, set, roster, new Widening(set, items.Decimal), items, _sink);
+            var widen = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirTrait>().FirstOrDefault(trait => trait.Head.Name.Text == Widening.TraitName);
+            _program = new CheckedProgram(_hir, _phase, set, roster, new Widening(set, roster, widen, _phase), items, _sink);
         }, Fatal: true);
         if (_stopped)
         {

@@ -311,6 +311,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The instance <paramref name="site"/> reaches from this instance, which the checker answers.</summary>
     public FunctionInstance Callee(CallSite site) => program.Calls.Callee(site, instance);
 
+    /// <summary>The instance of a type's `widen` that <paramref name="widener"/> names, which a conversion in this instance calls.</summary>
+    public FunctionInstance Widened(Widener widener) => program.Calls.Widened(widener, instance);
+
     /// <summary>What <paramref name="argument"/> passes to a parameter of type `Fn`, which the checker resolved, or null for any other value.</summary>
     public Passing? Passes(HirExpression argument) => program.Read(argument.Passes);
 

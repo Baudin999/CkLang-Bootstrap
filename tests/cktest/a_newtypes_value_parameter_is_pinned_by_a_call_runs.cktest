@@ -50,12 +50,12 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0802: 37, 48
+E0795: 764, 25
 
 # expected:
 // joined makes "abcde", whose five slots are full, so its first empty slot is 5, and matched answers 1. finer widens
-// 2.5 into a Price<2> as its Decimal widens, 250 hundredths, which is 2.50, so kept is 10: 16. The proofs know back is
-// 2.50, so the `else` that answers 0 never runs.
+// 2.5 into a Price<2> as its Decimal widens, by the `widen` of Decimal at p and p + 1, 250 hundredths, which is 2.50,
+// so kept is 10: 16. That `widen` multiplies the units, which may overflow, and the proofs warn there, in Prelude.ck.
 check clean
 returns: 16
 // The frame at main's return, read from the running binary. A Name<n> and a Tag<n> lay out as their String<n>: n bits

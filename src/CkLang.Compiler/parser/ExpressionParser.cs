@@ -447,9 +447,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     private int? ArgumentsEnd(int open) => TokenCursor.SeparatedEnd(cursor.PeekClosing, open + 1, at => ArgumentEnd(at), Greater);
 
     /// <summary>
-    /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name, which a module may
-    /// qualify, with arguments of its own, after the part it names when one is written, as `size: 3`, bare or through
-    /// its trait, as `Foo::x: 3`, or null when none starts there.
+    /// One past the type argument <paramref name="at"/> tokens ahead, after the part it names when one is written, as
+    /// `size: 3`, bare or through its trait, as `Foo::x: 3`: one operand, or operands joined by `+`, `-` or `*`, as
+    /// `q - p`, the sizes a type computes; or null when none starts there.
     /// </summary>
     private int? ArgumentEnd(int at)
     {
@@ -459,6 +459,28 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             at += 2;
         }
 
+        var end = OperandEnd(at);
+        while (end is { } past && JoinsSizes(past))
+        {
+            end = OperandEnd(past + 1);
+        }
+
+        return end;
+    }
+
+    /// <summary>Whether the token <paramref name="at"/> tokens ahead joins two sizes: `+`, `-` or `*`.</summary>
+    private bool JoinsSizes(int at)
+    {
+        var joining = cursor.PeekClosing(at);
+        return joining.Is(Plus) || joining.Is(Minus) || joining.Is(Times);
+    }
+
+    /// <summary>
+    /// One past the operand of a type argument <paramref name="at"/> tokens ahead, an integer size or a name, which a
+    /// module may qualify, with arguments of its own, or null when none starts there.
+    /// </summary>
+    private int? OperandEnd(int at)
+    {
         var argument = cursor.PeekClosing(at);
         if (argument.Kind == TokenKind.Integer)
         {

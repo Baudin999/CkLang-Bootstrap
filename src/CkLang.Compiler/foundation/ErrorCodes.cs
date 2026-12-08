@@ -547,12 +547,6 @@ public static class ErrorCodes
     /// </summary>
     public const string UnionSideAmbiguous = "E0858";
 
-    /// <summary>
-    /// tests/cktest/decimal_into_fewer_places_or_past_its_units_refuses.cktest: a `::&lt;T&gt;` between two `Decimal`s whose places differ by
-    /// more than their units hold, so no value but 0 would keep its place.
-    /// </summary>
-    public const string RescalePastItsType = "E0859";
-
     /// <summary>tests/cktest/actor_the_config_does_not_list_refuses.cktest: an actor the config file's `actors: [ … ]` does not name, which the Supervisor would never start.</summary>
     public const string ActorNotListed = "E0911";
 

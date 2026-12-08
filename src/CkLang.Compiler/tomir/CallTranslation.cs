@@ -1,3 +1,4 @@
+using CkLang.Compiler.Checker;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -46,6 +47,48 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         {
             frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id);
         }
+    }
+
+    /// <summary>
+    /// The value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
+    /// of <paramref name="into"/> by the `widen` <paramref name="widener"/> names, which the conversion at
+    /// <paramref name="at"/> calls: a word passed and answered as a word, and a value stored in bytes passed as the
+    /// address where it lies, answered at the address of <paramref name="target"/>, which the callee takes first.
+    /// </summary>
+    public void Widened(Widener widener, CkType from, CkType into, MirPlace source, MirPlace target, HirSpan at)
+    {
+        if (!into.Scalar)
+        {
+            var instance = State.Widened(widener);
+            if (recursion.Exceeds(instance))
+            {
+                recursion.Raise();
+                return;
+            }
+
+            frame.Call(callee(instance), [frame.Address(target), frame.Address(source), .. recursion.Counts(instance, at)], false, null, at.Id);
+            return;
+        }
+
+        var value = frame.Temporary(from, stored.Loaded(from, source));
+        stored.Put(into, target, Widened(widener, value, into, at).Operand(frame, () => frame.NewLocal(null, into)));
+    }
+
+    /// <summary>
+    /// The call of the `widen` <paramref name="widener"/> names, which the conversion at <paramref name="at"/> makes, on
+    /// <paramref name="value"/>, a word, answering a word of <paramref name="into"/>. A call whose callee lies past its
+    /// bound raises, and answers a word no path reaches.
+    /// </summary>
+    public Translated Widened(Widener widener, MirOperand value, CkType into, HirSpan at)
+    {
+        var instance = State.Widened(widener);
+        if (recursion.Exceeds(instance))
+        {
+            recursion.Raise();
+            return new Translated.Held(frame.Unreached(into));
+        }
+
+        return new Translated.Called(callee(instance), [value, .. recursion.Counts(instance, at)], false, at.Id);
     }
 
     /// <summary>

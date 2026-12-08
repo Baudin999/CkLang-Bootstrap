@@ -10,8 +10,9 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Checks what a written `::<T>` converts, and words the help of a mismatch that a conversion would mend. A value
 /// converts within a class and loses nothing, by <see cref="Widening"/>: integers the proofs show fit, numbers into
-/// types that hold them exactly, a union into a larger union side by side, lists into larger bounds, a `Decimal` into
-/// more places, an instance of a type into another whose every part converts. A newtype converts to and from its
+/// types that hold them exactly, a union into a larger union side by side, lists into larger bounds, an instance of a
+/// type into another whose every part converts, or that differs in a number no part holds where the type's `widen` says
+/// how, as a `Decimal` into more places. A newtype converts to and from its
 /// representation inside the package that declares it. Any conversion that rounds is a named function, never a `::<T>`.
 /// </summary>
 public sealed class Coercions(CheckerState state, TypeChecker checker)
@@ -27,15 +28,16 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     }
 
     /// <summary>
-    /// A value meets a written `::<T>`. An integer narrows there, where the proofs show it fits, and a Char converts into
+    /// A value meets the written `::<T>` of <paramref name="coercion"/>. An integer narrows there, where the proofs show it fits, and a Char converts into
     /// an integer type as its leaf, an unsigned 32-bit integer, does, and into nothing else. A newtype converts from its
     /// representation and into it, so its every value has an exact value on the other side. An integer literal converts
     /// into a float type as the one value it writes. Every other value converts by <see cref="Fit"/>, the one rule its
     /// parts follow too. An expected literal takes the target type, or the representation of a newtype target, when it
     /// fits, as in <see cref="TypeChecker.Expect"/>.
     /// </summary>
-    public void Coerce(HirExpression expression, CkType target)
+    public void Coerce(HirCoercion coercion, CkType target)
     {
+        var expression = coercion.Value;
         var expected = target is DistinctType distinct ? distinct.Representation : target;
         var actual = checker.Fitted(expression, expected) ?? Refuse.Usable(expression.Accept(checker));
         if (actual == target)
@@ -80,17 +82,21 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
                 Widening.LossyHelp, ErrorCodes.LossyCoercion);
         }
 
-        Fit(expression, actual, target);
+        Fit(coercion, actual, target);
     }
 
     /// <summary>
-    /// Refuses <paramref name="expression"/> where a value of <paramref name="from"/> does not convert into
-    /// <paramref name="into"/> by <see cref="Widening"/>, the one rule the value and each of its parts follow.
+    /// Refuses <paramref name="coercion"/> where a value of <paramref name="from"/> does not convert into
+    /// <paramref name="into"/> by <see cref="Widening"/>, the one rule the value and each of its parts follow; where it
+    /// does, it calls each `widen` the rule names.
     /// </summary>
-    private void Fit(HirExpression expression, CkType from, CkType into)
+    private void Fit(HirCoercion coercion, CkType from, CkType into)
     {
-        if (state.Program.Widening.Unfit(from, into, null, Converted(expression)) is not { } refusal)
+        var expression = coercion.Value;
+        var calls = new List<Widener>();
+        if (state.Program.Widening.Unfit(from, into, null, Converted(expression), calls) is not { } refusal)
         {
+            state.Program.Calls.Widen(coercion, calls, state.Scopes);
             return;
         }
 

@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimal_widened_past_its_i64_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn grow(d: Decimal<0>) -> Decimal<2> = d::<Decimal<2>>
+
+fn main() -> Int {
+   let most: Decimal<0> = 92233720368547759.;
+   if grow(most) > 0.00 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 764, 25
+
+# expected:
+// The `widen` of Decimal multiplies its units by 10 for each place it adds, in CkLang over the i64, so a widening past
+// what an i64 holds raises `Overflow` as the multiplication runs, as a sum of Decimals does. 92233720368547759 whole
+// units, as 100 hundredths each, is 9223372036854775900 units, past the 9223372036854775807 an i64 holds. The proofs
+// warn at that multiplication, once, in Prelude.ck. So a Decimal<0> into a Decimal<20>, 10^20 times its units, is no
+// longer refused when the program is checked: the type says its rule in its own body, which runs only when the
+// program does, and the one bound a type states, a Size that falls below zero, bounds places, not units.
+check clean
+crashes: 101

@@ -31,7 +31,7 @@ public interface ICkTypeVisitor<out T>
 
     T VisitSize(ComputedSize size);
 
-    T VisitSet(FieldSetType set);
+    T VisitSet(PartSetType set);
 
     T VisitError(ErrorType error);
 }

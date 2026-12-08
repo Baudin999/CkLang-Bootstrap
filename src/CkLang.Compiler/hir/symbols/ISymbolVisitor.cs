@@ -33,6 +33,7 @@ public interface ISymbolVisitor<out T>
     T VisitOpenCase(OpenCaseSymbol symbol);
     T VisitOpenField(OpenFieldSymbol symbol);
     T VisitOpenMethod(OpenMethodSymbol symbol);
+    T VisitOpenPart(OpenPartSymbol symbol);
     T VisitArithmetic(ArithmeticSymbol symbol);
     T VisitUnresolved(UnresolvedSymbol symbol);
 }

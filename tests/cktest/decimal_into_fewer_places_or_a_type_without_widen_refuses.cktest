@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimal_into_fewer_places_or_a_type_without_widen_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Money<currency: Size> { amount: Decimal<2> }
+
+fn fewer(d: Decimal<3>) -> Decimal<2> = d::<Decimal<2>>
+
+fn exchanged(m: Money<2>) -> Money<3> = m::<Money<3>>
+
+fn main() -> Int = 0
+
+# refusals
+E0865: 5, 41
+E0702: 7, 41
+
+# expected:
+// A Decimal of fewer places would round, so it is a named conversion. The type says so itself: the `widen` of its
+// impl of Widen answers a `Decimal<p + (q - p)>`, and `q - p` is a Size, so the instance this coercion makes, from 3
+// places into 2, falls below zero and is refused where it is made.
+check this makes `widen` at `3, 2`, where `q - p` is 2 - 3, which falls below zero
+// A Money differs in its currency, a number no part holds, though a Decimal lies in it. Money has no impl of Widen, so
+// it does not say how its value is kept in another currency: a change of currency is a conversion with a rule, never a
+// coercion.
+check this is Money<2>, which does not convert into Money<3>: no part of it holds the number they differ in, and Money<2> has no impl of `Widen`

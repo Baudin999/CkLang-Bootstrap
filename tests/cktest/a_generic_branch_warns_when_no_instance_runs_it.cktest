@@ -7,20 +7,20 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-trait Widen<T> { fn widen(t: T) -> Int }
+trait Scale<T> { fn scale(t: T) -> Int }
 
-impl Widen<i8> { fn widen(t: i8) -> Int = t::<Int> }
+impl Scale<i8> { fn scale(t: i8) -> Int = t::<Int> }
 
-impl Widen<u8> { fn widen(t: u8) -> Int = t::<Int> }
+impl Scale<u8> { fn scale(t: u8) -> Int = t::<Int> }
 
-impl Widen<i32> { fn widen(t: i32) -> Int = t::<Int> }
+impl Scale<i32> { fn scale(t: i32) -> Int = t::<Int> }
 
-fn wide<T>(x: T) where T is Widen -> Int {
-   if x.widen() > 200 { 1 } else { 0 }
+fn wide<T>(x: T) where T is Scale -> Int {
+   if x.scale() > 200 { 1 } else { 0 }
 }
 
-fn narrow<T>(x: T) where T is Widen -> Int {
-   if x.widen() > 300 { 2 } else { 0 }
+fn narrow<T>(x: T) where T is Scale -> Int {
+   if x.scale() > 300 { 2 } else { 0 }
 }
 
 fn main() -> Int {
@@ -37,10 +37,10 @@ test fn runs() -> Unit {
 E0802: 16, 23
 
 # expected:
-// Each instance of a generic function is proven alone, knowing x only by its type, and each widen answers its value
-// as an Int. An i8 lies from -128 to 127, so `x.widen() > 200` never holds in wide's i8 instance and its `then` never
+// Each instance of a generic function is proven alone, knowing x only by its type, and each scale answers its value
+// as an Int. An i8 lies from -128 to 127, so `x.scale() > 200` never holds in wide's i8 instance and its `then` never
 // runs there; an i32 may pass 200, so it runs in wide's i32 instance. A branch that runs in any instance of its source
-// runs, so wide warns nothing. An i8 lies below 128 and a u8 below 256, so `x.widen() > 300` holds in neither of
+// runs, so wide warns nothing. An i8 lies below 128 and a u8 below 256, so `x.scale() > 300` holds in neither of
 // narrow's instances: its `then` never runs anywhere, and it warns once, at its `{`. wide(5) is 0 and wide(500) is 1,
 // and narrow answers 0 for both: main returns 1 + 0, 1.
 check clean

@@ -30,6 +30,12 @@ operator infix + {
    trait: Add<A, B, R>,
 } (a: A, b: B) -> R = trait.add(a, b)
 
+// The Prelude's `widen` of Decimal writes a size `q - p`, so this unit declares `-` as Operators.ck does.
+operator infix - {
+   precedence: 9,
+   trait: Sub<A, B, R>,
+} (a: A, b: B) -> R = trait.sub(a, b)
+
 # page: /Main.ck
 mod Main
 

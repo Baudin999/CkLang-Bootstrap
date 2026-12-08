@@ -614,7 +614,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public CkType VisitCoercion(HirCoercion coercion)
     {
         var target = Written.ResolveStored(coercion.Target);
-        _coercions.Coerce(coercion.Value, target);
+        _coercions.Coerce(coercion, target);
         return _state.Typed(coercion, target);
     }
 

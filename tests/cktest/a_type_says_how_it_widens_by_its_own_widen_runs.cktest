@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_says_how_it_widens_by_its_own_widen_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let coarse: Reading<1> = Reading { units: 15, sensor: 7 };
+   let fine: Reading<3> = coarse::<Reading<3>>;
+   let row: Row<1> = Row { reading: coarse, count: 2 };
+   let wide: Row<3> = row::<Row<3>>;
+   let units: Int = if fine.units == 1500 { 1 } else { 0 };
+   let counted: Int = if wide.reading.units == 1500 { 2 } else { 0 };
+   units + counted
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /stdlib/Readings.ck
+mod Readings
+
+record Reading<places: u8> { units: i32, sensor: u8 }
+
+record Row<places: u8> { reading: Reading<places>, count: Int }
+
+impl<p: u8> Widen<Reading<p>> {
+   fn widen<q: u8>(x: Reading<p>) -> Reading<q> {
+      let mut units: i32 = x.units;
+      let mut scale: u8 = p;
+      while<255> scale < q {
+         mut units with units * 10;
+         mut scale with scale + 1;
+      }
+      Reading { units: units, sensor: x.sensor }
+   }
+}
+
+# warnings
+E0795: 12, 25
+
+# expected:
+// A Reading counts its units in 10^-places, a number no field holds, so only the type knows how its value is kept in
+// more places: its impl of Widen says it, and `::<Reading<3>>` calls its `widen` at 3. Its places are a u8, not a Size:
+// `q` takes the kind `places` has in the type. 15 tenths are 1500 thousandths, and the sensor stays 7. A Row holds a
+// Reading, so it widens part by part, its reading by the same `widen`, and its count stays 2. The units may pass an
+// i32, which the proofs warn at in the type's own body.
+check clean
+returns: 3
+// The frame at main's return, read from the running binary. A Reading is an i32 and a u8, aligned to 4: 8 bytes. A Row
+// is a Reading and an Int, aligned to 8: 16 bytes. main's values lie in source order, each at its alignment: coarse @0,
+// fine @8, row @16, wide @32.
+frame fn main at return: coarse Reading<1> @0 (8) = i32 @0 15, u8 @4 7
+frame fn main at return: fine Reading<3> @8 (8) = i32 @0 1500, u8 @4 7
+frame fn main at return: row Row<1> @16 (16) = i32 @0 15, u8 @4 7, i64 @8 2
+frame fn main at return: wide Row<3> @32 (16) = i32 @0 1500, u8 @4 7, i64 @8 2

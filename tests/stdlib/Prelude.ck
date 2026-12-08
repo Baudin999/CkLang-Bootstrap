@@ -726,6 +726,18 @@ impl<E, m: Size> Cut<List<E, m>> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  Widen — how a type keeps its value in another instance of itself that differs
+//  in a number no part of it holds, whose encoding the type alone knows. `x::<T>`
+//  of such a value calls the `widen` of its type's impl, at the q of the type it
+//  converts into: `T<places: q>` is T with its value parameter `places` set to q,
+//  of the kind `places` has in T. A type with no impl does not convert so.
+// ═══════════════════════════════════════════════════════════════════════════
+
+trait Widen<T> {
+   fn widen<q>(x: T) -> T<places: q>
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  Decimal — CkLang's exact fractional number, `Decimal<p>` of Types.ck, over
 //  the i64 inside: each body reads its decimals as their i64 units, which changes
 //  no byte, and an answer of units as the Decimal it is. `+` and `-` keep the
@@ -738,6 +750,23 @@ impl<p: Size> Add<Decimal<p>, Decimal<p>, Decimal<p>> { fn add(a: Decimal<p>, b:
 impl<p: Size> Sub<Decimal<p>, Decimal<p>, Decimal<p>> { fn sub(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::isub<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
 impl<p: Size> Mul<Decimal<p>, i64, Decimal<p>> { fn mul(a: Decimal<p>, n: i64) -> Decimal<p> = Floor::imul<i64>(a::<i64>, n)::<Decimal<p>> }
 impl<a: Size, b: Size> Mul<Decimal<a>, Decimal<b>, Decimal<a + b>> { fn mul(x: Decimal<a>, y: Decimal<b>) -> Decimal<a + b> = Floor::imul<i64>(x::<i64>, y::<i64>)::<Decimal<a + b>> }
+
+// Widen: `x::<Decimal<3>>` of a `Decimal<1>` calls `widen<3>` of this impl, and the
+// value stays the same: its units count 10^-q now, each 10^-p unit 10^(q - p) of them,
+// so 1.5 is 15 tenths and 1500 thousandths. Fewer places would lose a digit: `q - p`
+// is a Size, so an instance at q below p falls below zero and is refused where it
+// is made. Units past the i64 raise `Overflow` as the multiplication runs.
+impl<p: Size> Widen<Decimal<p>> {
+   fn widen<q: Size>(x: Decimal<p>) -> Decimal<p + (q - p)> {
+      let mut units: i64 = x::<i64>;
+      let mut places: Size = p;
+      while<65535> places < q {
+         mut units with Floor::imul<i64>(units, 10);
+         mut places with places + 1;
+      }
+      units::<Decimal<p + (q - p)>>
+   }
+}
 
 impl<p: Size> Equals<Decimal<p>> {
    fn equals(a: Decimal<p>, b: Decimal<p>)     -> Bool = Floor::ieq<i64>(a::<i64>, b::<i64>)

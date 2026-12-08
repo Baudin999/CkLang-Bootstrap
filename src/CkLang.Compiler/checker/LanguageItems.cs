@@ -36,7 +36,7 @@ public sealed class LanguageItems
     /// <summary>The type of the one value a block that ends without a value answers.</summary>
     public UnitType Unit { get; }
 
-    /// <summary>The stdlib's `Decimal`, whose places a fractional literal and a coercion count.</summary>
+    /// <summary>The stdlib's `Decimal`, whose places a fractional literal counts.</summary>
     public StdlibDecimal Decimal { get; }
 
     /// <summary>

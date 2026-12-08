@@ -359,7 +359,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// names after the function's name, as `make&lt;Int&gt;(42)`, `grid&lt;3, 4&gt;(cells)`, `xs.cut&lt;n: 2&gt;()` or
     /// `Supervisor::SendMessage&lt;Counter&gt;(tick)`: by its position among them or by its name, as the declaration
     /// that the call names declares them, the trait's for a method an impl answers, whose own type parameters the impl's
-    /// method declares in the same places. Its values pin the rest. A type is held to its parameter's guard.
+    /// method declares in the same places, of the kind the impl gives one the trait leaves open, as `q` of
+    /// `fn widen&lt;q&gt;`. Its values pin the rest. A type is held to its parameter's guard.
     /// </summary>
     private void PinWritten(HirCalling call, ResolvedCall callee, IReadOnlyList<TypeParameter> generics, CkType?[] pinned)
     {
@@ -370,8 +371,15 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
         var function = callee.Function;
         var declared = callee.Declared?.Method ?? function;
-        var own = declared.Signature.Generics?.Parameters ?? [];
         var places = ImplSignatures.AnsweringPlaces(declared, function);
+        var declaredOwn = declared.Signature.Generics?.Parameters ?? [];
+        var answering = function.Signature.Generics?.Parameters ?? [];
+        var own = new List<HirTypeParameter>();
+        for (var place = 0; place < declaredOwn.Count; place++)
+        {
+            own.Add(Kinded(declaredOwn[place], answering[place]));
+        }
+
         foreach (var (place, (type, argument)) in checker.Written.CallArguments(function.Name.Text, own, written, call.Span))
         {
             var parameter = generics[places[place]];
@@ -382,6 +390,21 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
             pinned[places[place]] = Substitution.Spelled(type);
         }
+    }
+
+    /// <summary>
+    /// The parameter a call's type argument is held to: <paramref name="declared"/>, a trait method's own, where it has a
+    /// kind of its own, else <paramref name="answering"/>, the one the impl's method declares in its place, whose kind
+    /// the impl gives it.
+    /// </summary>
+    private static HirTypeParameter Kinded(HirTypeParameter declared, HirTypeParameter answering)
+    {
+        if (declared.Type is not null)
+        {
+            return declared;
+        }
+
+        return answering;
     }
 
     /// <summary>

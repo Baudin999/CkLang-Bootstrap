@@ -37,8 +37,8 @@ public sealed class SizedTypes : ICkTypeVisitor<bool>
     /// <summary>A type parameter stands for the type of a value its call passes, which is stored.</summary>
     public bool VisitParameter(TypeParameter parameter) => true;
 
-    /// <summary>A type parameter with a field set stands for the type of a value its instance makes, which is stored.</summary>
-    public bool VisitSet(FieldSetType set) => true;
+    /// <summary>A type parameter with a part set stands for the type of a value its instance makes, which is stored.</summary>
+    public bool VisitSet(PartSetType set) => true;
 
     /// <summary>A number a type takes stands among its arguments alone, and holds no list.</summary>
     public bool VisitValue(ValueArgument value) => true;
