@@ -179,7 +179,8 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
             var testsType = false;
             if (arm.Where is { } where)
             {
-                testsType = Tested(where);
+                Test(where);
+                testsType = true;
             }
 
             binds.Add(patterns.Binds(arm.Pattern, testsType));
@@ -187,6 +188,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
 
         patterns.Complete();
         var code = state.Known.Arms(match);
+        var tested = TypeParameter.Testing(subject);
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
@@ -210,7 +212,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
                 before.Add(named);
             }
 
-            AssumeArm(match, arm, patterns, TypeParameter.Testing(subject));
+            AssumeArm(match, arm, patterns, tested);
             foreach (var (binding, type) in names)
             {
                 // The pattern checked the type its own binding writes, which may name a variant rather than a type.
@@ -311,9 +313,9 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
 
     /// <summary>
     /// The test the `where` of an arm writes, `where T is Area`: one guard of a type parameter here, guarded or not, read
-    /// as a function's guard is, whose narrower guard decides it in each specialisation. Answers true.
+    /// as a function's guard is, whose narrower guard decides it in each specialisation.
     /// </summary>
-    private bool Tested(HirWhere where)
+    private void Test(HirWhere where)
     {
         if (where.Guards is not [var guard])
         {
@@ -324,7 +326,6 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         var (parameter, narrower) = checker.Written.Test(guard);
         state.Write(where.Narrower, narrower);
         state.Write(where.Test, new TypeTest(where, parameter, true));
-        return true;
     }
 
     /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>
