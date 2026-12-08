@@ -410,7 +410,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             var type = typed[at];
             if (type is null)
             {
-                type = Placed(operands[at], other);
+                type = FittedToOther(operands[at], other);
             }
 
             all.Add(type);
@@ -420,7 +420,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>An operand no one typed yet: the type <paramref name="other"/> gives it when it fits, else its own.</summary>
-    private CkType Placed(HirExpression operand, CkType? other)
+    private CkType FittedToOther(HirExpression operand, CkType? other)
     {
         if (other is not null && Fitted(operand, other) is { } fitted)
         {
