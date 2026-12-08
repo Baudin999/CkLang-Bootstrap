@@ -9,16 +9,23 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Types a call of a named arithmetic function, `T::checked(e)`, `T::wrap(e)` or `T::clamp(e)`: e is a value of the
-/// integer type T, held to T by <paramref name="expectAnswered"/>, as any value is held to the type its place expects,
+/// integer type T, held to T by <paramref name="expect"/>, as any value is held to the type its place expects,
 /// with every claim of its arithmetic the function answers answered as a value, so one the compiler knows fails is no
-/// refusal; a lambda in it is a function of its own, whose claims raise. `wrap` and `clamp` answer T. `checked` answers
+/// refusal; a lambda in it is a function of its own, whose claims raise. It holds which named arithmetic function the
+/// checker reads in now, so an operator and a Floor call answer their claims as it says. `wrap` and `clamp` answer T. `checked` answers
 /// `T or IntegerBound`, and this is the one place the compiler knows the stdlib's `IntegerBound` by name, and which of
 /// its variants answers each error a claim of arithmetic raises outside `checked`. Types.ck declares the data type;
 /// how a failed claim builds its answer is the lowering's.
 /// </summary>
 public sealed class ArithmeticCalls(CheckedProgram program, Func<HirPathSegment, CkType> owner,
-    Action<HirExpression, CkType, ArithmeticSpelling> expectAnswered, ErrorSink sink)
+    Action<HirExpression, CkType> expect, ErrorSink sink)
 {
+    /// <summary>
+    /// The named arithmetic function whose e the checker reads now, as `T::wrap(e)`, which answers the failures of the
+    /// claims it answers as values; null where every claim raises.
+    /// </summary>
+    private ArithmeticSpelling? _answering;
+
     /// <summary>The name of the stdlib's data type of the errors of integer arithmetic.</summary>
     private const string BoundName = "IntegerBound";
 
@@ -59,7 +66,7 @@ public sealed class ArithmeticCalls(CheckedProgram program, Func<HirPathSegment,
                 $"Give it the arithmetic it answers for, as in `{form}(a + b)`.", ErrorCodes.Arity);
         }
 
-        expectAnswered(value, type, spelling);
+        Answering(spelling, () => expect(value, type));
         return type;
     }
 
@@ -90,4 +97,37 @@ public sealed class ArithmeticCalls(CheckedProgram program, Func<HirPathSegment,
         bound.Variant(name) is { Fields.Count: 0 } variant ? variant : throw Refuse.At(sink, at,
             $"`{Spans.Text(at)}` answers `{BoundName}::{name}` when that claim fails, and the stdlib's `{BoundName}` declares no such variant without fields",
             DeclareHelp, ErrorCodes.UnknownType);
+
+    /// <summary>
+    /// <paramref name="leaf"/>, the leaf an operator application or a Floor call reaches, its claims answered as the named
+    /// arithmetic function the checker reads now says; null when it reaches none.
+    /// </summary>
+    public ResolvedOperator? Answered(ResolvedOperator? leaf)
+    {
+        if (leaf is null || _answering is not { } spelling)
+        {
+            return leaf;
+        }
+
+        return leaf with { Spelling = spelling };
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/>, its arithmetic answering its failures as <paramref name="answering"/> says, as inside
+    /// `T::wrap(e)`, and raising when it is null, as in a lambda's body, a function of its own; then the checker reads as
+    /// it did before.
+    /// </summary>
+    public void Answering(ArithmeticSpelling? answering, Action check)
+    {
+        var outer = _answering;
+        _answering = answering;
+        try
+        {
+            check();
+        }
+        finally
+        {
+            _answering = outer;
+        }
+    }
 }

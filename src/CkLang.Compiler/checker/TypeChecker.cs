@@ -19,11 +19,8 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVisitor<bool>
 {
-    private const string LambdaParameter = "parameter";
 
-    private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
-    private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
 
     /// <summary>The stdlib's data type a read of a list slot answers.</summary>
     private const string OptionName = "Option";
@@ -47,15 +44,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly NarrowingRule _narrowing;
     private readonly Choices _choices;
     private readonly Calls _calls;
+    private readonly Lambdas _lambdas;
     private readonly Bounds _bounds;
     private readonly Statements _statements;
     private readonly IReadOnlyList<HirTrait> _allTraits;
-
-    /// <summary>
-    /// The named arithmetic function whose e the checker reads now, as `T::wrap(e)`, which answers the failures of the
-    /// claims it answers as values; null where every claim raises.
-    /// </summary>
-    private ArithmeticSpelling? _answering;
 
     /// <summary>
     /// The resolver of a type written in the function being read, made once per function: a generic function's body
@@ -80,10 +72,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _traits = new TraitCalls(program.Roster, _state.Given, program.Phase, sink);
         _decimals = new DecimalLiterals(resolver, sink);
         _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
-        _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
+        _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), (value, type) => Expect(value, type), sink);
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, traits);
         _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes);
+        _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
         _bounds = new Bounds(_state, this);
         _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
         _allTraits = traits;
@@ -338,19 +331,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         throw Refuse.At(_sink, collect.Span, "a comprehension needs a declared list type",
             "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.");
 
-    /// <summary>
-    /// A lambda typed by itself, which no parameter of type `Fn` takes: stored, or written where a value is expected.
-    /// One with a parameter that leaves out its type has nothing to give it one.
-    /// </summary>
-    public CkType VisitLambda(HirLambda lambda) =>
-        throw (lambda.Parameters.FirstOrDefault(parameter => parameter.Type is null) is { } untyped
-            ? Refuse.At(_sink, untyped.Span, untyped.Name,
-                $"nothing gives the type of the lambda's parameter `{untyped.Name.Text}` here",
-                "A lambda takes its parameter types from the parameter of type `Fn(…) -> …` it is passed to; pass it to one.",
-                ErrorCodes.CannotInfer)
-            : Refuse.At(_sink, lambda.Span,
-                "a lambda is passed straight into a call, to a parameter of type `Fn(…) -> …`, and is no value to store",
-                "Pass it to such a parameter, as in `count(n => n > 2, xs)`."));
+    /// <summary>A lambda typed by itself, which no parameter of type `Fn` takes, is refused.</summary>
+    public CkType VisitLambda(HirLambda lambda) => throw _lambdas.Unpassed(lambda);
 
     /// <summary>`true` and `false` are each a Bool.</summary>
     public CkType VisitBool(HirBool literal) => _state.Typed(literal, _program.Items.Bool);
@@ -383,7 +365,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Applied(HirApply application, List<CkType> operands)
     {
         var (impl, method) = _operators.Answer(application, operands);
-        var leaf = Answered(_operators.Leaf(application, impl, method, operands));
+        var leaf = _arithmetic.Answered(_operators.Leaf(application, impl, method, operands));
         if (Write(application.Resolved, leaf) is not { } resolved)
         {
             return _calls.Called(application, _traits.Operator(impl, method, application, ExpectedLiterals.Operands(application)));
@@ -495,7 +477,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 return _state.Typed(call, result);
             }
 
-            var floor = Answered(_floors.Check(call, leaf));
+            var floor = _arithmetic.Answered(_floors.Check(call, leaf));
             return _state.Typed(call, Write(call.Floor, floor)!.Result);
         }
 
@@ -938,14 +920,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (expected is FnType fn && literal is HirLambda lambda)
         {
-            Lambda(lambda, fn);
+            _lambdas.Lambda(lambda, fn);
             literal.Passes.Write(Phase, new Passing.Lambda(lambda));
             return true;
         }
 
         if (expected is FnType contract && literal is HirName name && Named.Function(Named.Of(name, Phase)) is { } function)
         {
-            Pass(name, function, contract);
+            _lambdas.Pass(name, function, contract);
             literal.Passes.Write(Phase, new Passing.Function(function));
             return true;
         }
@@ -1056,110 +1038,5 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private static bool Holds(CkType bound, CkType measure) =>
         measure == bound
         || (measure is ValueArgument { Value: var count } && (count == 0 || (bound is ValueArgument { Value: var most } && count <= most)));
-
-    /// <summary>
-    /// A lambda passed to a parameter of type <paramref name="fn"/>: one parameter per parameter of fn, each of its
-    /// type, written or taken from fn, and a body that answers fn's result. Its scope is fenced: the lambda reads the
-    /// scopes around it and never writes them.
-    /// </summary>
-    private void Lambda(HirLambda lambda, FnType fn)
-    {
-        if (lambda.Parameters.Count != fn.Parameters.Count)
-        {
-            throw Refuse.At(_sink, lambda.Span, $"this lambda takes {Plural.Of(lambda.Parameters.Count, LambdaParameter)}, but it is passed as `{fn}`",
-                $"Write one parameter per parameter of `{fn}`.", ErrorCodes.Arity);
-        }
-
-        _scopes.Fence(lambda);
-        foreach (var (parameter, type) in lambda.Parameters.Zip(fn.Parameters))
-        {
-            Bind(parameter.Stored, parameter.Type, type, $"`{fn}`", LambdaTypeHelp);
-        }
-
-        Answering(null, () =>
-        {
-            _choices.Open(lambda.Body);
-            Expect(_choices.Tail(lambda.Body, LambdaWithoutValue), fn.Result);
-        });
-        _scopes.Pop();
-        _scopes.Pop();
-        _state.Typed(lambda, fn);
-    }
-
-    /// <summary>
-    /// Holds <paramref name="expression"/> to <paramref name="expected"/> as <see cref="Expect"/> does, every claim of its
-    /// arithmetic that <paramref name="spelling"/> answers answered as a value, as the claims of e are in `T::wrap(e)`.
-    /// </summary>
-    private void ExpectAnswered(HirExpression expression, CkType expected, ArithmeticSpelling spelling) =>
-        Answering(spelling, () => Expect(expression, expected));
-
-    /// <summary>
-    /// <paramref name="leaf"/>, the leaf an operator application or a Floor call reaches, its claims answered as the named
-    /// arithmetic function the checker reads now says; null when it reaches none.
-    /// </summary>
-    private ResolvedOperator? Answered(ResolvedOperator? leaf)
-    {
-        if (leaf is null || _answering is not { } spelling)
-        {
-            return leaf;
-        }
-
-        return leaf with { Spelling = spelling };
-    }
-
-    /// <summary>
-    /// Runs <paramref name="check"/>, its arithmetic answering its failures as <paramref name="answering"/> says, as inside
-    /// `T::wrap(e)`, and raising when it is null, as in a lambda's body, a function of its own; then the checker reads as
-    /// it did before.
-    /// </summary>
-    private void Answering(ArithmeticSpelling? answering, Action check)
-    {
-        var outer = _answering;
-        _answering = answering;
-        try
-        {
-            check();
-        }
-        finally
-        {
-            _answering = outer;
-        }
-    }
-
-    /// <summary>
-    /// A function passed by its <paramref name="name"/> to a parameter of type <paramref name="fn"/>: each of its
-    /// parameter types and its result are exactly fn's, since a size is part of a type. No pointer exists: a call to
-    /// the parameter calls the function, which the call graph writes once every function is read.
-    /// </summary>
-    private void Pass(HirName name, HirFn function, FnType fn)
-    {
-        _calls.RequireNoTest(name, function);
-        var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => Refuse.Usable(_program.Read(parameter.Stored)))],
-            Refuse.Usable(_program.Read(function.Signature.Result)));
-        if (signature != fn)
-        {
-            throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is `{signature}`, but it is passed as `{fn}`",
-                "Pass a function whose parameter and result types are exactly those of the `Fn`, or a lambda that converts.",
-                ErrorCodes.Mismatch);
-        }
-
-        _state.Typed(name, fn);
-    }
-
-    /// <summary>
-    /// Binds a parameter of a lambda, whose type is <paramref name="written"/> where it writes one, to
-    /// <paramref name="type"/>, which <paramref name="source"/> passes it, into <paramref name="stored"/>, as it writes it. A type it
-    /// writes must be that type, or it is refused with <paramref name="help"/>; it is a parameter's, so it may be `Fn`.
-    /// </summary>
-    private void Bind(Slot<CkType> stored, HirType? written, CkType type, string source, string help)
-    {
-        var declared = written is not null ? Written.ResolveParameter(written) : type;
-        if (declared != type)
-        {
-            throw Refuse.At(_sink, written!.Span, $"this parameter is {declared}, but {source} passes {type}", help, ErrorCodes.Mismatch);
-        }
-
-        Write(stored, declared);
-    }
 
 }
