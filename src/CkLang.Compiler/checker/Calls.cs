@@ -1,0 +1,411 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
+
+namespace CkLang.Compiler.Checker;
+
+/// <summary>
+/// Checks a call of a function, and the function it reaches: by its name, by its path, an impl's method by its trait's
+/// path or on a value, or a parameter of type `Fn`. Its values are fitted to the function's parameters, a generic
+/// function's type parameters pinned by them first, and the call answers the function's result at the types it pins.
+/// A call is a site of the call graph, a call a guard dispatches is deferred to each specialisation, and a call of a
+/// leaf of every list or of a stdlib function whose body is one Floor leaf reaches that leaf in place. An operator
+/// application that reaches an impl's method with a body of its own is a call of it too.
+/// </summary>
+public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls traits, Paths paths, FloorBodies bodies, Writes writes)
+{
+    private const string Argument = "argument";
+
+    /// <summary>
+    /// Each effect the function read now uses through a call that reaches its stdlib provider's Floor leaf in place,
+    /// with that call: such a call is no site of the call graph, and its effect is used all the same.
+    /// </summary>
+    private readonly List<(string Effect, HirExpression At)> _inPlace = [];
+
+    /// <summary>Each effect the function read now uses through a call that reaches a Floor leaf in place, with that call.</summary>
+    public IReadOnlyList<(string Effect, HirExpression At)> InPlaceEffects => _inPlace;
+
+    /// <summary>Opens the body of a function, whose calls in place are noted as the checker reads them.</summary>
+    public void Enter() => _inPlace.Clear();
+
+    /// <summary>
+    /// A call of a function: of a parameter of type `Fn`, of an impl's method named by its type, of a method on a value,
+    /// or of a function by its path or its name. A call of a method a guard gives is dispatched in each specialisation,
+    /// a call of a leaf of every list or of a stdlib function whose body is one Floor leaf reaches it in place, and every
+    /// other call is a site of the call graph.
+    /// </summary>
+    public CkType Check(HirCall call)
+    {
+        Callee(call);
+        if (call.Callee is HirName callee && Named.Parameter(Named.Of(callee, state.Phase)) is { } parameter
+            && state.Program.StoredOf(parameter) is FnType fn)
+        {
+            return Apply(call, callee, parameter, fn);
+        }
+
+        var byType = traits.ByType(call);
+        var method = call.Callee as HirField;
+        var receives = method is null ? null : Receiving(call, method);
+        var resolved = byType ?? Resolve(call, receives);
+        if (traits.Leaf(resolved.Function) is { } inPlace)
+        {
+            return Listed(call, inPlace, resolved);
+        }
+
+        if (resolved.Given is not null)
+        {
+            return Dispatched(call, resolved);
+        }
+
+        if (InPlace(call, resolved) is { } reached)
+        {
+            return reached;
+        }
+
+        return Called(call, resolved);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/> of a stdlib function whose body is one Floor leaf over its parameters, which the call
+    /// reaches in place, as `Assert::that(c)` reaches `Floor::assert` through the stdlib's provider: its values are
+    /// fitted to the function's parameters as any call's are, and a call of an effect's operation uses the effect as a
+    /// call of a program's provider does. Null for any other call, which calls its function.
+    /// </summary>
+    private CkType? InPlace(HirCall call, ResolvedCall resolved)
+    {
+        var function = resolved.Function;
+        if (state.Program.Roster.InProgram(function))
+        {
+            return null;
+        }
+
+        if (resolved.Through is { Mock: not null })
+        {
+            return null;
+        }
+
+        var result = Refuse.Usable(state.Program.Read(function.Signature.Result));
+        var leaf = bodies.Leaf(function, call.Arguments, result);
+        if (leaf is null)
+        {
+            return null;
+        }
+
+        FitArguments(call, resolved);
+        state.Write(call.Floor, leaf);
+        if (resolved.Through is { Effect: { } effect })
+        {
+            _inPlace.Add((effect, call));
+        }
+
+        return state.Typed(call, result);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/> of <paramref name="leaf"/>, the leaf of every list it reaches in place through
+    /// <paramref name="resolved"/>, whose arguments are the list first and then what the method declares after it, each
+    /// fitted to its parameter as any call's is. `xs.len()` answers the list's slots, an Int known at compile time, and
+    /// `xs.pos()` its first empty slot, an Int. `xs.clear()` and `xs.clear(i)` answer the list with every slot or slot i
+    /// emptied, i held to the bounds an index is held to. `xs.append(ys)` writes xs where it lies, as
+    /// <see cref="WritesInPlace"/> checks, and answers `Unit or CollectionFull`.
+    /// </summary>
+    private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
+    {
+        var listed = ListCall.Of(leaf, resolved.Arguments);
+        if (listed.WritesList)
+        {
+            listed = listed with { Root = writes.Writing(listed.List) };
+        }
+
+        var types = listed.Root is { } root ? WritesInPlace(call, listed.List, root, resolved) : FitArguments(call, resolved);
+        state.Write(call.OfList, listed);
+        if (listed.Slot is { } slot && state.Read(listed.List.Type) is ListType typed)
+        {
+            state.Known.Inside(slot, typed, state.Scopes.Narrowing.Under, state.Scopes.Caller);
+        }
+
+        return state.Typed(call, Substitution.Of(Refuse.Usable(state.Program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, which writes <paramref name="receiver"/> where it lies, as `xs.append(ys)` and
+    /// `rows[1].append(ys)` do, checked as every write of the receiver is: <paramref name="root"/>, the name
+    /// <see cref="Writes.Writing"/> found it writes, in a region around that may write it, and no place a construct around holds. The call holds the
+    /// receiver while its other values run, so a value cannot change it, and they are fitted to their parameters as any
+    /// call's are. Answers the type each type parameter is pinned to.
+    /// </summary>
+    private IReadOnlyList<CkType> WritesInPlace(HirCall call, HirExpression receiver, HirName root, ResolvedCall resolved)
+    {
+        writes.RequireRegion(call, root);
+        writes.RequireUnheld(receiver, root);
+        state.Scopes.Hold(receiver);
+        var types = FitArguments(call, resolved);
+        state.Scopes.Pop();
+        return types;
+    }
+
+    /// <summary>
+    /// The type of the receiver of <paramref name="call"/>, a call of <paramref name="method"/>. A method that writes its
+    /// receiver where it lies, as `rows[1].append(ys)` writes slot 1 of rows, makes the receiver the place it writes, as
+    /// a write's target is: a slot among it answers its element, not the Option a read of a slot answers.
+    /// </summary>
+    private CkType Receiving(HirCall call, HirField method)
+    {
+        var receiver = method.Target;
+        if (traits.WritesReceiver(method.Name.Text, call.Arguments.Count + 1))
+        {
+            writes.Placed(receiver);
+        }
+
+        return Refuse.Usable(receiver.Accept(checker));
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, a call or an operator application, of the function <paramref name="resolved"/> reaches:
+    /// each argument fitted to its parameter, the site added to the call graph, and the call answers the function's
+    /// result at the types it pins.
+    /// </summary>
+    public CkType Called(HirCalling call, ResolvedCall resolved)
+    {
+        RequireNoTest(call, resolved.Function);
+        var types = FitArguments(call, resolved);
+        state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
+        return state.Typed(call, Substitution.Of(Refuse.Usable(state.Program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="at"/>, a call of <paramref name="function"/> or a name that passes it, when it is a
+    /// test: a test is a root entry, the start of a run of its own, and no call reaches it.
+    /// </summary>
+    public void RequireNoTest(HirExpression at, HirFn function)
+    {
+        if (function.Test)
+        {
+            throw Refuse.At(state.Sink, at, $"`{function.Name.Text}` is a test, which no call reaches",
+                "A test is the root of a run of its own, which `ckc test` starts; move what it does into a function both call.",
+                ErrorCodes.TestCalled);
+        }
+    }
+
+    /// <summary>
+    /// Writes that the callee of <paramref name="call"/>, a name, a path or a method, names what the call reaches and is
+    /// no value: after the variant a call builds is written, or before any other call reads its callee.
+    /// </summary>
+    public void Callee(HirCall call)
+    {
+        if (call.Callee is HirName or HirPath or HirField)
+        {
+            state.Write(call.Callee.Type, null);
+            state.BuildsNone(call.Callee);
+        }
+    }
+
+    /// <summary>
+    /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the signature of the
+    /// trait's method, its arguments fitted as any generic call's are: the receiver pins the trait's type parameter, and
+    /// the other arguments pin the method's own. Each specialisation reaches its impl's method later.
+    /// </summary>
+    private CkType Dispatched(HirCall call, ResolvedCall given)
+    {
+        var types = FitArguments(call, given);
+        state.Program.Calls.Defer(call, null, given, state.Scopes);
+        return state.Typed(call, Substitution.Of(Refuse.Usable(state.Program.Read(given.Function.Signature.Result)), given.Function, types));
+    }
+
+    /// <summary>
+    /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
+    /// provider by its path, or an impl's method by its trait's path or on a value. A method on a value finds its impl
+    /// by <paramref name="receives"/>, the type of its receiver, typed already. A trait's path that names its impl by
+    /// type, `Trait&lt;T&gt;::method(a)`, is no call here: <see cref="TraitCalls.ByType"/> resolved it before any
+    /// argument was read.
+    /// </summary>
+    private ResolvedCall Resolve(HirCall call, CkType? receives)
+    {
+        var arguments = call.Arguments;
+        var path = call.Callee as HirPath;
+        if (path is not null && TraitCalls.Reaches(path) is { } trait)
+        {
+            var receiver = traits.Receiver(path, call);
+            return traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(checker)), arguments);
+        }
+
+        if (call.Callee is HirField method)
+        {
+            return traits.Resolve(method, receives!, arguments);
+        }
+
+        if (path is not null && path.Segments.All(segment => segment.Arguments is null))
+        {
+            return paths.Resolve(path, arguments);
+        }
+
+        if (call.Callee is not HirName callee)
+        {
+            throw Refuse.At(state.Sink, call.Callee, $"a call is not delivered in programs yet through `{Spans.Text(call.Callee)}`",
+                "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
+        }
+
+        var symbol = Refuse.Resolved(callee.Symbol.Value);
+        if (symbol is OpenVariantSymbol open)
+        {
+            symbol = open.Scoped ?? throw Refuse.At(state.Sink, callee, $"`{callee.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
+        }
+
+        var function = Named.Function(symbol)
+            ?? throw Refuse.At(state.Sink, callee, $"`{callee.Name.Text}` is not a function", "Call a function this module declares.");
+        return new ResolvedCall(function, null, arguments, 0);
+    }
+
+    /// <summary>
+    /// One value per parameter, each fitted to its parameter's type the way a `let` fits its value, except a receiver,
+    /// whose type found the callee. A generic callee's type parameters are pinned first, each by the type of the value
+    /// its parameter takes, typed by itself and exactly the type its parameter is there: a value a bare type parameter
+    /// takes is exactly the type the first one pinned, never widened into it. An untyped integer literal a bare type
+    /// parameter takes waits for the values that are not literals: it is fitted at the type they pin, on either side,
+    /// and pins the parameter to Int only where no other value does. Every other value is then fitted at the pinned
+    /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
+    /// type too. A list literal passed to a list whose capacity is a type parameter measures that capacity when no other
+    /// value pins it. A callee that came with types pinned, an impl's method named by the impl's types, keeps them, and
+    /// its values are fitted at them. Answers the type each type parameter is pinned to.
+    /// </summary>
+    private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
+    {
+        var function = callee.Function;
+        var parameters = function.Signature.Parameters.Parameters;
+        RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
+        IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Refuse.Usable(state.Program.Read(parameter.Stored)))];
+        var fitted = callee.Arguments.Zip(declared).Skip(callee.Typed);
+        var pinned = new CkType?[(state.Program.Read(function.Generics) ?? throw new ReportedRefusal()).Count];
+        for (var index = 0; index < callee.Types.Count; index++)
+        {
+            pinned[index] = callee.Types[index];
+        }
+
+        if (pinned.Length == 0)
+        {
+            foreach (var ((argument, type), index) in fitted.Select((pair, index) => (pair, index + callee.Typed)))
+            {
+                checker.Expect(argument, type, callee.Pins(index));
+            }
+
+            return [];
+        }
+
+        foreach (var (argument, type) in callee.Arguments.Zip(declared).Take(callee.Typed))
+        {
+            Substitution.Pin(type, state.Program.TypeOf(argument), pinned);
+        }
+
+        var unpinning = new List<(HirExpression Argument, CkType Declared)>();
+        var literals = new List<(HirExpression Argument, TypeParameter Reached)>();
+        var measured = new List<(HirList Literal, ListType Declared, TypeParameter Capacity)>();
+        foreach (var (argument, type) in fitted)
+        {
+            if (argument is HirList literal && type is ListType { Capacity: TypeParameter capacity } list)
+            {
+                measured.Add((literal, list, capacity));
+            }
+            else if (Substitution.Reached(type) is not { } reached)
+            {
+                unpinning.Add((argument, type));
+            }
+            else if (type == reached && ExpectedLiterals.LiteralsAlone(argument))
+            {
+                literals.Add((argument, reached));
+            }
+            else
+            {
+                Pin(argument, type, reached, function, pinned);
+            }
+        }
+
+        foreach (var (argument, reached) in literals)
+        {
+            if (pinned[reached.Index] is { } type)
+            {
+                checker.Expect(argument, type, pins: true);
+            }
+            else
+            {
+                Pin(argument, reached, reached, function, pinned);
+            }
+        }
+
+        foreach (var (literal, list, capacity) in measured)
+        {
+            Measured(literal, list, capacity, function, pinned);
+        }
+
+        foreach (var (argument, type) in unpinning)
+        {
+            checker.Expect(argument, Substitution.Of(type, function, pinned));
+        }
+
+        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
+            $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
+    }
+
+    /// <summary>
+    /// <paramref name="literal"/>, a list literal passed to <paramref name="declared"/>, a list whose capacity is the type
+    /// parameter <paramref name="capacity"/>: unless another value pinned it, the capacity is the literal's count of
+    /// elements, as `xs.append([4, 5])` passes a `List&lt;Int, 2&gt;`. Its elements are fitted at the list's element,
+    /// which another value pins, as the receiver of an append does; a literal whose element no other value pins is typed
+    /// by itself, which refuses it.
+    /// </summary>
+    private void Measured(HirList literal, ListType declared, TypeParameter capacity, HirFn function, CkType?[] pinned)
+    {
+        pinned[capacity.Index] ??= new ValueArgument(literal.Elements.Count);
+        var type = Substitution.Of(declared, function, pinned);
+        if (Substitution.Holds(type))
+        {
+            Pin(literal, declared, capacity, function, pinned);
+            return;
+        }
+
+        checker.Expect(literal, type);
+    }
+
+    /// <summary>
+    /// <paramref name="argument"/>, typed by itself, pins the type parameter <paramref name="reached"/> that
+    /// <paramref name="declared"/> reaches, and is exactly the type its parameter is once pinned.
+    /// </summary>
+    private void Pin(HirExpression argument, CkType declared, TypeParameter reached, HirFn function, CkType?[] pinned)
+    {
+        var actual = Refuse.Usable(argument.Accept(checker));
+        Substitution.Pin(declared, actual, pinned);
+        checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Substitution.Of(declared, function, pinned)), pins: declared == reached);
+        if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, state.Program.Roster, state.Given, state.Sink) is { } refusal)
+        {
+            throw refusal;
+        }
+    }
+
+    private void RequireArity(HirCalling call, string callee, int declared, int found)
+    {
+        if (found != declared)
+        {
+            throw Refuse.At(state.Sink, call.Span, $"expected {Plural.Of(declared, Argument)}, found {found}",
+                $"`{callee}` declares {Plural.Of(declared, Argument)}; pass one per parameter.", ErrorCodes.Arity);
+        }
+    }
+
+    /// <summary>
+    /// `keep(n)`, a call to <paramref name="parameter"/> of type <paramref name="fn"/>, of a function or of a lambda:
+    /// one value per parameter of fn, each fitted the way a function's argument is, and the call answers fn's result.
+    /// Lowering lowers the body of the lambda bound to the parameter there.
+    /// </summary>
+    private CkType Apply(HirCall call, HirName callee, HirLocalParameter parameter, FnType fn)
+    {
+        RequireArity(call, callee.Name.Text, fn.Parameters.Count, call.Arguments.Count);
+        foreach (var (argument, type) in call.Arguments.Zip(fn.Parameters))
+        {
+            checker.Expect(argument, type);
+        }
+
+        state.Program.Calls.Defer(call, parameter, null, state.Scopes);
+        return state.Typed(call, fn.Result);
+    }
+}
