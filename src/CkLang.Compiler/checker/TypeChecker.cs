@@ -22,7 +22,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string Argument = "argument";
     private const string LambdaParameter = "parameter";
 
-    private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
     private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
     private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
@@ -41,7 +40,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly ErrorSink _sink;
     private readonly OperatorResolver _operators;
     private readonly RecordLiterals _records;
-    private readonly ForLoops _loops;
     private readonly Writes _writes;
     private readonly Paths _paths;
     private readonly TraitCalls _traits;
@@ -51,6 +49,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly ArithmeticCalls _arithmetic;
     private readonly NarrowingRule _narrowing;
     private readonly Choices _choices;
+    private readonly Bounds _bounds;
+    private readonly Statements _statements;
     private readonly IReadOnlyList<HirTrait> _allTraits;
 
     /// <summary>
@@ -64,9 +64,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// with that call: such a call is no site of the call graph, and its effect is used all the same.
     /// </summary>
     private readonly List<(string Effect, HirExpression At)> _inPlace = [];
-
-    /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
-    private readonly Stack<CkType> _yields = new();
 
     /// <summary>
     /// The resolver of a type written in the function being read, made once per function: a generic function's body
@@ -87,7 +84,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _written = resolver;
         _operators = new OperatorResolver(program.Roster, resolver, program.Phase, sink);
         _records = new RecordLiterals(_state, resolver);
-        _loops = new ForLoops(_state);
         _writes = new Writes(_state);
         _paths = new Paths(effects);
         _traits = new TraitCalls(program.Roster, _state.Given, program.Phase, sink);
@@ -97,6 +93,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), ExpectAnswered, sink);
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, traits);
+        _bounds = new Bounds(_state, this);
+        _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
         _allTraits = traits;
     }
 
@@ -188,7 +186,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (fn.Rec is { } rec)
         {
-            Write(fn.Levels, Most(rec, "recursion", $"levels `{fn.Name.Text}` recurses"));
+            Write(fn.Levels, _bounds.Most(rec, "recursion", $"levels `{fn.Name.Text}` recurses"));
         }
     }
 
@@ -200,251 +198,23 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
     }
 
-    public bool VisitLet(HirLet let)
-    {
-        _writes.Declared(let);
-        var binding = let.Binding;
-        var type = Written.ResolveStored(binding.Type);
-        Expect(binding.Value, type);
-        Write(binding.Stored, type);
-        return true;
-    }
+    public bool VisitLet(HirLet let) => _statements.Let(let);
 
-    public bool VisitWrite(HirWrite write)
-    {
-        var target = Place(write);
-        Holding(write.Target, () => Expect(write.Value, target));
-        return true;
-    }
+    public bool VisitWrite(HirWrite write) => _statements.Write(write);
 
-    /// <summary>A call written as a statement answers Unit: its result is no value to drop, so any other type is refused.</summary>
-    public bool VisitCallStatement(HirCallStatement statement)
-    {
-        var write = statement.Writes is { } candidate && _writes.LimitedTo(candidate.Target) ? candidate : null;
-        var answered = write is null ? statement.Call.Accept(this) : Holding(write.Target, () => statement.Call.Accept(this));
-        var type = Refuse.Usable(answered);
-        if (type is UnitType)
-        {
-            statement.Unwrite(Phase);
-            return true;
-        }
+    public bool VisitCallStatement(HirCallStatement statement) => _statements.CallStatement(statement);
 
-        if (write is not null && Meets(type, _scopes.Narrowed(Place(write)), pins: false))
-        {
-            Write(statement.Rewrites, true);
-            return true;
-        }
+    public bool VisitUpdate(HirUpdate update) => _statements.Update(update);
 
-        var text = Spans.Text(statement.Call);
-        throw Refuse.At(_sink, statement.Call, $"`{text};` answers {type}, and a call stands as a statement only where it answers Unit",
-            DroppedHelp(statement.Call, type, text), ErrorCodes.CallStatementDropsValue);
-    }
+    public bool VisitRegion(HirRegion region) => _statements.Region(region);
 
-    /// <summary>
-    /// How to keep the <paramref name="type"/> that <paramref name="call"/>, written <paramref name="text"/>, answers where
-    /// a statement would drop it: bind it, and when it is the type of the `let mut` name the call is a method of, write it
-    /// into that name, as `mut xs with xs.m(..);` does, whichever the method.
-    /// </summary>
-    private string DroppedHelp(HirCall call, CkType type, string text)
-    {
-        var bound = $"Bind the value with `let result: {type} = {text};`, or use it.";
-        if (call.Callee is not HirField { Target: HirName receiver } || !Named.Mutable(Named.Of(receiver, Phase)))
-        {
-            return bound;
-        }
+    public bool VisitLoop(HirLoop loop) => _statements.Loop(loop);
 
-        if (_program.Read(receiver.Type) != type)
-        {
-            return bound;
-        }
+    public bool VisitYield(HirYield yield) => _statements.Yield(yield);
 
-        return $"{bound} The method answers a new `{receiver.Name.Text}`, so to change `{receiver.Name.Text}` write `mut {receiver.Name.Text} with {text};`.";
-    }
+    public bool VisitIfStatement(HirIfStatement statement) => _statements.IfStatement(statement);
 
-    /// <summary>
-    /// `mut p with { a: x, b: y };` writes those fields of the record p in place, each value of its field's type.
-    /// </summary>
-    public bool VisitUpdate(HirUpdate update)
-    {
-        var target = Place(update);
-        var record = _program.Records.RecordOf(target) ?? throw Refuse.At(_sink, update.Target,
-            $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
-            ErrorCodes.UpdateOfNoRecord);
-        Holding(update.Target, () =>
-        {
-            foreach (var field in update.Fields)
-            {
-                Refuse.Resolved(field.Symbol.Value);
-                var found = record.Field(field.Name.Text) ?? throw Refuse.At(_sink, field.Span, field.Name,
-                    $"{target} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
-                Expect(field.Value, found.Type);
-            }
-        });
-        return true;
-    }
-
-    /// <summary>
-    /// Runs <paramref name="check"/>, the check of what a write of <paramref name="place"/> writes. A write of one slot
-    /// of a list holds the list while its values run, so a value cannot change its shape. A read of a slot in the value
-    /// answers an Option, as every read of a slot does.
-    /// </summary>
-    private void Holding(HirExpression place, Action check) =>
-        Holding(place, () =>
-        {
-            check();
-            return true;
-        });
-
-    /// <summary><see cref="Holding(HirExpression, Action)"/> for a check that answers a value, which it answers.</summary>
-    private T Holding<T>(HirExpression place, Func<T> check)
-    {
-        if (Places.ListOf(place) is not { } list)
-        {
-            return check();
-        }
-
-        _scopes.Hold(list);
-        var answered = check();
-        _scopes.Pop();
-        return answered;
-    }
-
-    /// <summary>
-    /// The type of the place <paramref name="write"/> writes, once a write spelled `target = value` lies in a region and
-    /// the name it writes is a `let mut` of this scope that no construct around holds: the name's refusals fire before
-    /// the place is typed, and the held place's after.
-    /// </summary>
-    private CkType Place(HirWriting write)
-    {
-        _writes.RequireRegion(write);
-        var place = write.Target;
-        var root = _writes.Writing(place);
-        Write(write.Root, root);
-        var target = Refuse.Usable(place.Accept(this));
-        _writes.RequireUnheld(place, root);
-        return target;
-    }
-
-    /// <summary>
-    /// An imperative region: its body, whose every write is checked as `mut … with` is, answers no value. The one name
-    /// `mut p { … }` limits it to is a `let mut` of this scope, and every write in the body writes it or a path of it.
-    /// A region whose body writes nothing is refused, as a `let mut` that never changes is.
-    /// </summary>
-    public bool VisitRegion(HirRegion region)
-    {
-        if (region.Limit is { } limit)
-        {
-            _writes.Writable(limit);
-            limit.Accept(this);
-        }
-
-        _scopes.Region(region);
-        _choices.Valueless(region.Body);
-        _scopes.Pop();
-        _writes.RequireChanged(region);
-        return true;
-    }
-
-    public bool VisitLoop(HirLoop loop)
-    {
-        if (loop.Head is HirWhile head)
-        {
-            Write(head.Most, Most(head.Bound, "iteration", "iterations this loop may take"));
-            _choices.RequireTruth(head.Condition);
-            _choices.Valueless(loop.Body);
-            return true;
-        }
-
-        var over = (HirOver)loop.Head;
-        Enter(over);
-        _choices.Valueless(loop.Body);
-        _scopes.Pop();
-        if (over.Mut is not null)
-        {
-            _writes.RequireChanged(over);
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// The most passes of a `while` or levels of a `rec`, its <paramref name="bound"/>: an integer literal, an `Int`, or
-    /// a read of a constant of an integer type, whose value is known when the program is built. It is a positive `Int`,
-    /// since a loop takes one pass and a function runs one level at least. <paramref name="kind"/> names the bound in a
-    /// refusal, as `iteration`, and <paramref name="most"/> what it counts, as `iterations this loop may take`.
-    /// </summary>
-    private Int128 Most(HirExpression bound, string kind, string most)
-    {
-        var help = $"Write the most {most}, a number from 1 up, or a constant of an integer type that holds it, as `steps` of `const steps: Int = 16;`.";
-        if (bound is HirInteger)
-        {
-            Expect(bound, _program.Items.Int);
-        }
-        else
-        {
-            RequireIntegerConstant(bound, kind, help);
-        }
-
-        if (bound.Accept(_program.Known) is not { } value)
-        {
-            throw Refuse.At(_sink, bound, $"the {kind} bound `{Spans.Text(bound)}` is not known when the program is built",
-                help, ErrorCodes.SizeNotConstant);
-        }
-
-        if (value <= 0 || !_program.Items.Int.Holds(value))
-        {
-            throw Refuse.At(_sink, bound, $"the {kind} bound `{Spans.Text(bound)}`, {value}, is not a positive Int",
-                help, ErrorCodes.BoundNotPositive);
-        }
-
-        return value;
-    }
-
-    /// <summary>
-    /// Refuses <paramref name="bound"/>, a bound that is no literal, unless it reads a constant of an integer type. A name
-    /// the resolver refused is reported once already.
-    /// </summary>
-    private void RequireIntegerConstant(HirExpression bound, string kind, string help)
-    {
-        if (Named.Unresolved(bound))
-        {
-            throw new ReportedRefusal();
-        }
-
-        if (Named.Constant(bound) is not { } constant)
-        {
-            throw Refuse.At(_sink, bound, $"the {kind} bound `{Spans.Text(bound)}` is no number and no constant", help,
-                ErrorCodes.SizeNotConstant);
-        }
-
-        var type = bound.Accept(this);
-        if (type is not IntegerType)
-        {
-            throw Refuse.At(_sink, bound,
-                $"the {kind} bound `{Spans.Text(bound)}` names the constant `{constant.Name.Text}`, a `{type}`, and a bound is an integer",
-                help, ErrorCodes.SizeNotConstant);
-        }
-    }
-
-    /// <summary>A comprehension's body yields one element of the list it writes, of its element type.</summary>
-    public bool VisitYield(HirYield yield)
-    {
-        var element = _yields.Peek();
-        Expect(yield.Value ?? throw Refuse.At(_sink, yield.Span, BodyWithoutValue, "End it with an expression, without a `;`."), element);
-        return true;
-    }
-
-    public bool VisitIfStatement(HirIfStatement statement)
-    {
-        _choices.Valueless(statement.If);
-        return true;
-    }
-
-    public bool VisitMatchStatement(HirMatchStatement statement)
-    {
-        _choices.Valueless(statement.Match);
-        return true;
-    }
+    public bool VisitMatchStatement(HirMatchStatement statement) => _statements.MatchStatement(statement);
 
     /// <summary>
     /// A name reads the local it refers to; a function is a value only when it is called or passed to a parameter of
@@ -1115,7 +885,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// it <paramref name="pins"/> a type parameter, or is a side of the union it is: a value of a side is a value of
     /// the union.
     /// </summary>
-    private static bool Meets(CkType actual, CkType expected, bool pins) =>
+    internal static bool Meets(CkType actual, CkType expected, bool pins) =>
         actual == expected || !pins && actual is IntegerType from && expected is IntegerType into && from.WidensInto(into)
         || expected is UnionType union && union.Sides.Contains(actual);
 
@@ -1398,7 +1168,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (literal is HirCollect comprehension)
         {
-            Measure(comprehension, Comprehend(comprehension, list), list.Capacity);
+            Measure(comprehension, _statements.Comprehend(comprehension, list), list.Capacity);
             _state.Typed(comprehension, list);
             return true;
         }
@@ -1766,52 +1536,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         Write(stored, declared);
-    }
-
-    /// <summary>
-    /// Opens the scope of a `for`, its iterable typed first, and answers the most iterations it takes, a number or a
-    /// value parameter.
-    /// </summary>
-    private CkType Enter(HirOver over)
-    {
-        var iterable = Refuse.Usable(over.Iterable.Accept(this));
-        return _loops.Enter(over, iterable, over.Mut is not null ? Walked(over) : null);
-    }
-
-    /// <summary>
-    /// The name a write of the element of the `mut for` <paramref name="over"/> writes, once the list it walks is a place
-    /// a write may write, a `let mut` list or a path of one, since its element names a slot of it where it lies.
-    /// </summary>
-    private HirName Walked(HirOver over)
-    {
-        if (Places.Chain(over.Iterable).Last() is not HirName)
-        {
-            throw Refuse.At(_sink, over.Iterable,
-                $"a `mut for` writes each element where it lies, and `{Spans.Text(over.Iterable)}` is no place a write may write",
-                "Walk a `let mut` list or a path of one, as in `mut for n in xs { … }`, or drop the `mut`.", ErrorCodes.MutForWalksNoPlace);
-        }
-
-        var root = _writes.WrittenName(over.Iterable);
-        _writes.Writable(root);
-        return root;
-    }
-
-    /// <summary>
-    /// A comprehension into <paramref name="list"/>: its loop's body yields each element it writes, fitted to the
-    /// list's element type, under its filter's `if`, which is a Bool, a known false making the body's calls no call
-    /// sites, and an `is` test narrowing the body as it narrows an `if`. It answers the most elements it writes, at most
-    /// one per iteration: the capacity of the list it iterates, a number or a value parameter.
-    /// </summary>
-    private CkType Comprehend(HirCollect comprehension, ListType list)
-    {
-        var over = (HirOver)comprehension.Loop.Head;
-        var bound = Enter(over);
-        _yields.Push(list.Element);
-        _choices.Open(comprehension.Loop.Body);
-        _scopes.Pop();
-        _yields.Pop();
-        _scopes.Pop();
-        return bound;
     }
 
 }
