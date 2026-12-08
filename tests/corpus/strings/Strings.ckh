@@ -16,7 +16,3 @@ fn sentence(first: String<8>, second: String<8>) -> String<17>
 // The text with the extra bytes appended into its free slots. When they do not all fit, nothing is written and the text
 // comes back as it was.
 fn extend(text: String<8>, extra: String<8>) -> String<8>
-
-// Whether the filled bytes of extra all fit into the free slots of the text, holes in either counted as the list
-// model counts them: the append answers it.
-fn fits(text: String<8>, extra: String<8>) -> Bool

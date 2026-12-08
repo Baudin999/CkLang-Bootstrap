@@ -88,18 +88,6 @@ fn extend(text: String<8>, extra: String<8>) -> String<8> {
     grown
 }
 
-fn fits(text: String<8>, extra: String<8>) -> Bool {
-    let mut grown: String<8> = text;
-    let mut room: Bool = false;
-    mut {
-        match grown.append(extra) {
-        | Unit => room = true
-        | CollectionFull => {}
-        }
-    }
-    room
-}
-
 test fn count_counts_each_equal_byte() -> Unit {
     Assert::that(count("banana split", 97) == 3);
     Assert::that(count("banana split", 122) == 0);
@@ -153,21 +141,22 @@ test fn sentence_joins_slot_by_slot_into_the_sum_of_the_sizes() -> Unit {
 test fn extend_fills_the_free_slots_or_writes_nothing() -> Unit {
     let both: String<8> = "abcdefgh";
     let kept: String<8> = "abcdef";
-    Assert::that(fits("abcdef", "gh"));
-    Assert::that(!fits("abcdef", "ghi"));
     Assert::that(extend("abcdef", "gh") == both);
     Assert::that(extend("abcdef", "ghi") == kept)
 }
 
 // "abcdef" with slot 0 cleared has three free slots: 0, 6 and 7, and its first empty slot is 0. "gh" fills two of them,
-// "ghij" needs four. "ghi" with slot 1 cleared holds two items, which fit the two free slots of "abcdef".
-test fn fits_counts_free_slots_and_filled_items_not_the_first_empty_slot() -> Unit {
+// slot 0 first, so the text shows as "gbcdefh". "ghij" needs four, so nothing is written and the text is as it was.
+// "ghi" with slot 1 cleared holds two items, which fit the two free slots of "abcdef".
+test fn extend_counts_free_slots_and_filled_items_not_the_first_empty_slot() -> Unit {
     let mut holed: String<8> = "abcdef";
     mut holed with holed.clear(0);
     let mut sparse: String<8> = "ghi";
     mut sparse with sparse.clear(1);
+    let filled: String = "gbcdefh";
+    let joined: String<8> = "abcdefgi";
     Assert::that(holed.pos() == 0);
-    Assert::that(fits(holed, "gh"));
-    Assert::that(!fits(holed, "ghij"));
-    Assert::that(fits("abcdef", sparse))
+    Assert::that(extend(holed, "gh").show() == filled);
+    Assert::that(extend(holed, "ghij") == holed);
+    Assert::that(extend("abcdef", sparse) == joined)
 }
