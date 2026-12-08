@@ -109,9 +109,29 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         if (IsPlace(value))
         {
-            return Frame.Stored(value);
+            return Lies(value);
         }
         return Copied(written, type);
+    }
+
+    /// <summary>
+    /// Where the value <paramref name="place"/> names lies, as the frame finds it: a name a test narrows to a side of its
+    /// union reads that side, as <see cref="DataTranslation.Narrowed"/> finds it, and a constant is no binding.
+    /// </summary>
+    private MirPlace Lies(HirExpression place)
+    {
+        var at = Frame.Stored(place);
+        if (place is not HirName name)
+        {
+            return at;
+        }
+
+        if (Checker.Named.Constant(name) is not null)
+        {
+            return at;
+        }
+
+        return Data.Narrowed(name, at);
     }
 
     /// <summary>

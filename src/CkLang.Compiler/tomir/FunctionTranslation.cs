@@ -320,7 +320,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         return _frame.Placed(name) is { } at
-            ? new Translated.Assigned(_stored.Loaded(type, at))
+            ? new Translated.Assigned(_stored.Loaded(type, _stored.Data.Narrowed(name, at)))
             : new Translated.Held(new MirRead(_frame.Local(name)));
     }
 

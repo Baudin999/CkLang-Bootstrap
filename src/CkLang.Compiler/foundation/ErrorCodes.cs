@@ -152,7 +152,11 @@ public static class ErrorCodes
     /// </summary>
     public const string NoOperatorImpl = "E0728";
 
-    /// <summary>tests/cktest/data_generic_none_needs_its_type_refuses.cktest: a generic data type's variant whose type arguments nothing gives.</summary>
+    /// <summary>
+    /// tests/cktest/data_generic_none_needs_its_type_refuses.cktest and
+    /// tests/cktest/generic_fn_pins_no_type_through_a_union_side_refuses.cktest: a type argument nothing gives, as of a
+    /// generic data type's variant, or of a function whose type parameter stands in its parameters nowhere a call pins it.
+    /// </summary>
     public const string CannotInfer = "E0706";
 
     /// <summary>tests/cktest_parked/no_implicit_widening.cktest: a value of one type where a conversion into another is refused.</summary>

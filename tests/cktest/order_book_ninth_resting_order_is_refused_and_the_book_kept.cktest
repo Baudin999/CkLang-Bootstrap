@@ -145,9 +145,8 @@ trait Trading<T> {
     // A buyer meets the lowest asks at or under its price and a seller the highest bids at or over its price, the
     // earliest of equal prices first, each trade at the resting order's price. What it does not trade rests on its own
     // side, a buyer's as a bid and a seller's as an ask. When its own side has no free slot, what it does not trade
-    // finds none to rest in: it answers `CollectionFull` and no book, and the caller keeps the book it has. A union over
-    // T is not delivered yet, so the answer names Book.
-    fn submit(book: T, side: Side, order: Order) -> Book or CollectionFull
+    // finds none to rest in: it answers `CollectionFull` and no book, and the caller keeps the book it has.
+    fn submit(book: T, side: Side, order: Order) -> T or CollectionFull
 }
 
 # page: /Main.ck

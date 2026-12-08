@@ -77,12 +77,13 @@ public static class ImplSignatures
     }
 
     /// <summary>
-    /// Resolves the signature of each method of <paramref name="trait"/> again with <paramref name="resolver"/> at the
-    /// types <paramref name="impl"/> gives it, the instance of the trait the impl makes, so a union in it that names one
-    /// type on two sides there is refused at the impl's head.
+    /// Resolves the signature of each method of the trait <paramref name="impl"/> implements again with
+    /// <paramref name="resolver"/> at the types the impl gives it, the instance of the trait the impl makes, so a union in
+    /// it that names one type on two sides there refuses the impl's head, as a head refused otherwise is.
     /// </summary>
-    public static void Instantiate(HirImpl impl, HirTrait trait, TypeResolver resolver, HirPhase phase)
+    public static void Instantiate(HirImpl impl, TypeResolver resolver, HirPhase phase)
     {
+        var trait = TraitRoster.TraitOf(impl);
         var bound = Bound(impl, trait, phase);
         foreach (var declared in trait.Methods)
         {
@@ -138,8 +139,21 @@ public static class ImplSignatures
     private static IReadOnlyList<CkType?> At(HirFn declared, HirFn? answer, IReadOnlyList<CkType> arguments, HirPhase phase)
     {
         var own = answer?.Generics.Read(phase)!.Where(parameter => parameter.Owner == answer).ToList() ?? [];
-        return [.. declared.Generics.Read(phase)!.Select((_, index) =>
-            index < arguments.Count ? arguments[index] : (CkType?)own.ElementAtOrDefault(index - arguments.Count))];
+        var count = declared.Generics.Read(phase)!.Count;
+        var at = new List<CkType?>();
+        for (var index = 0; index < count; index++)
+        {
+            if (index < arguments.Count)
+            {
+                at.Add(arguments[index]);
+                continue;
+            }
+
+            var ownIndex = index - arguments.Count;
+            at.Add(own.ElementAtOrDefault(ownIndex));
+        }
+
+        return at;
     }
 
     /// <summary>The type arguments <paramref name="impl"/> gives the type parameters of <paramref name="trait"/>, its sizes left out.</summary>

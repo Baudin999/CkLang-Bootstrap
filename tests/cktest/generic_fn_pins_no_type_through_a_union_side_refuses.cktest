@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_pins_no_type_through_a_union_side_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+fn take<T>(x: T or NoPath) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0706: 5, 9
+
+# expected:
+// A union is a set of sides, so a value of it pins no type parameter through its sides: another parameter must pin T,
+// as `fallback: T` does in union_over_a_type_parameter_runs.
+check Main.ck:5:9: error[E0706]: `T` stands in the parameters of `take` only inside a union or a function type, and a call pins no type parameter through either

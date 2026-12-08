@@ -33,6 +33,16 @@ fn or_else<T>(r: T or NoPath, fallback: T) -> T {
 // Whether the union holds a value of T, whichever sides T has in this instance.
 fn present<T>(r: T or NoPath, like: T) -> Bool = r is T
 
+// A test narrows r to the side T, whichever sides T has in this instance, and the narrowed r is a value of T.
+fn narrowed<T>(r: T or NoPath, fallback: T) -> T {
+   if r is T { r } else { fallback }
+}
+
+// A test that rules NoPath out leaves r the side T.
+fn ruled_out<T>(r: T or NoPath, fallback: T) -> T {
+   if r is NoPath { fallback } else { r }
+}
+
 // A union has any number of sides, any of them a type parameter, and each instance flattens it: where T is Bool and U
 // is `Int or Gone`, this is `NoPath or Bool or Late or Int or Gone`, five sides.
 fn four<T, U>(t: T, u: U, pick: Int) -> NoPath or T or Late or U {
@@ -79,7 +89,10 @@ fn main() -> Int {
    let answered: Bool = (or_else(near, 0) == 5 && or_else(wrap(8, true), 1) == 1) && or_else(slot.held, 0) == 6;
    let matched: Bool = (held == 4 && seen == 7) && (back == 4 && third == 3);
    let tested: Bool = present(flat, other) && !present(wrap(other, true), other);
-   if (answered && matched) && tested { 7 } else { 0 }
+   let tight: Int or Gone = narrowed(flat, other);
+   let loose: Int or Gone = ruled_out(flat, other);
+   let narrows: Bool = tight is Gone && loose is Gone;
+   if (answered && matched) && (tested && narrows) { 7 } else { 0 }
 }
 
 test fn runs() -> Unit {
@@ -89,8 +102,8 @@ test fn runs() -> Unit {
 # expected:
 check clean
 // near is 5, wrap(8, true) is NoPath so or_else answers 1, slot.held is 6, flat holds Gone at 4, pair holds 7, kept is
-// flat's Gone at 4, many holds other's Int 3, and flat holds a value of `Int or Gone` where `wrap(other, true)` holds
-// NoPath: every check holds, so main answers 7.
+// flat's Gone at 4, many holds other's Int 3, flat holds a value of `Int or Gone` where `wrap(other, true)` holds
+// NoPath, and flat narrowed to `Int or Gone` either way is its Gone at 4: every check holds, so main answers 7.
 returns: 7
 // A union's sides take their tags by how each spells its identity: `Int or NoPath` tags NoPath 0 and i64 1, 24 bytes
 // with the payload @8. `Bool or NoPath` tags Bool 0 and NoPath 1, 24 bytes with the payload @8. `Int or Gone` tags Gone 0
@@ -106,3 +119,5 @@ frame fn main at return: pair Int or Bool @112 (16) = u8 @0 1, i64 @8 7
 frame fn main at return: other Int or Gone @144 (16) = u8 @0 1, i64 @8 3
 frame fn main at return: kept Int or Gone @160 (16) = u8 @0 0, i64 @8 4
 frame fn main at return: many NoPath or Bool or Late or Int or Gone @184 (24) = u8 @0 4, i64 @8 3
+frame fn main at return: tight Int or Gone @224 (16) = u8 @0 0, i64 @8 4
+frame fn main at return: loose Int or Gone @240 (16) = u8 @0 0, i64 @8 4

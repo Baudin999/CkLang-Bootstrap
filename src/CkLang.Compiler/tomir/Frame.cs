@@ -70,9 +70,9 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     private static InvalidOperationException Unbound() => new("compiler bug: a name reads a binding that took no local");
 
     /// <summary>
-    /// Where the value <paramref name="name"/> names lies when its binding names it where it lies, or null for a word: a
-    /// name of a union that a test narrows to one side names that side, in the payload. A field of a mock's state lies
-    /// in its static object, a scalar among them.
+    /// Where the binding <paramref name="name"/> reads lies when it names its value where it lies, or null for a word. A
+    /// field of a mock's state lies in its static object, a scalar among them. A name a test narrows to a side of its
+    /// union reads that side of what lies here, as <see cref="DataTranslation.Narrowed"/> finds it.
     /// </summary>
     public MirPlace? Placed(HirName name)
     {
@@ -82,17 +82,8 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
             return MockState(field);
         }
 
-        return Placed(binding) is { } at ? Narrowed(name, at) : null;
+        return Placed(binding);
     }
-
-    /// <summary>
-    /// <paramref name="at"/>, where the binding of <paramref name="name"/> lies, or the side of it the name reads: where
-    /// the binding holds a union and the tests around leave the name one side, the checker typed the read as that side.
-    /// </summary>
-    private MirPlace Narrowed(HirName name, MirPlace at) =>
-        state.StoredOf(state.Binding(name)) is UnionType union && state.TypeOf(name) is var side && side != union
-            ? at.Variant(union.Tag(side), Id(side))
-            : at;
 
     /// <summary>Where the value <paramref name="binding"/> names lies when it names it where it lies, or null for a word.</summary>
     public MirPlace? Placed(HirNode binding) => _stored.TryGetValue(binding, out var at) ? at : null;
@@ -144,8 +135,8 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     }
 
     /// <summary>
-    /// Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared: the
-    /// side of a union a test narrows the name to, as <see cref="Placed(HirName)"/> finds it.
+    /// Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared, as
+    /// <see cref="Placed(HirName)"/> finds it.
     /// </summary>
     public MirPlace Stored(HirExpression place)
     {

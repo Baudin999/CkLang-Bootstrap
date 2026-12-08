@@ -21,7 +21,7 @@ public static class FunctionDeclarations
         var result = within.ResolveStored(fn.Signature.Returns);
         var parameters = fn.Signature.Parameters.Parameters.Select(parameter => (parameter, Type: within.ResolveParameter(parameter.Type))).ToList();
         RequireComputed(fn, parameters, sink);
-        RequirePinned(fn, parameters.Select(parameter => parameter.Type), sink);
+        RequirePinned(fn, [.. parameters.Select(parameter => parameter.Type)], sink);
         fn.Signature.Result.Write(phase, result);
         foreach (var (parameter, type) in parameters)
         {
@@ -55,19 +55,30 @@ public static class FunctionDeclarations
     }
 
     /// <summary>
-    /// Each type parameter of <paramref name="fn"/> is reached by one of the types of its parameters, <paramref name="types"/>,
-    /// never written at a call: a call pins it from the argument there.
+    /// Each type parameter of <paramref name="fn"/> is pinned through one of the types of its parameters,
+    /// <paramref name="types"/>, never written at a call: a call pins it from the argument there. A side of a union and a
+    /// function type pin nothing, so one that stands only there is refused too.
     /// </summary>
-    private static void RequirePinned(HirFn fn, IEnumerable<CkType> types, ErrorSink sink)
+    private static void RequirePinned(HirFn fn, IReadOnlyList<CkType> types, ErrorSink sink)
     {
         var pinned = types.SelectMany(Substitution.Pinning).Select(parameter => parameter.Index).ToHashSet();
-        var loose = TypeResolver.PinnedByCall(fn).Where(pair => !pinned.Contains(pair.Index)).Select(pair => pair.Parameter).FirstOrDefault();
-        if (loose is not null)
+        var loose = TypeResolver.PinnedByCall(fn).Where(pair => !pinned.Contains(pair.Index)).FirstOrDefault();
+        if (loose.Parameter is not { } parameter)
         {
-            throw Refuse.At(sink, loose.Span, loose.Name,
-                $"`{loose.Name.Text}` is the type of no parameter of `{fn.Name.Text}`, so no call can pin it",
-                $"A call never writes a type argument; it pins `{loose.Name.Text}` from what it passes. Give a parameter that type, as in `fn {fn.Name.Text}<{loose.Name.Text}>(value: {loose.Name.Text})`.",
-                ErrorCodes.CannotInfer);
+            return;
         }
+
+        var name = parameter.Name.Text;
+        var help = $"A call never writes a type argument; it pins `{name}` from what it passes. Give a parameter that type, as in `fn {fn.Name.Text}<{name}>(value: {name})`.";
+        var reached = types.SelectMany(Substitution.Reaching).Any(each => each.Index == loose.Index);
+        if (reached)
+        {
+            throw Refuse.At(sink, parameter.Span, parameter.Name,
+                $"`{name}` stands in the parameters of `{fn.Name.Text}` only inside a union or a function type, and a call pins no type parameter through either",
+                help, ErrorCodes.CannotInfer);
+        }
+
+        throw Refuse.At(sink, parameter.Span, parameter.Name, $"`{name}` is the type of no parameter of `{fn.Name.Text}`, so no call can pin it", help,
+            ErrorCodes.CannotInfer);
     }
 }

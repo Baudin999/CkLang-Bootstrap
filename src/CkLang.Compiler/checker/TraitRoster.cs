@@ -140,23 +140,13 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         var key = impl.Arguments.Read(phase)!;
         var impls = _byTrait.TryGetValue(trait, out var held) ? held : _byTrait[trait] = new Impls();
         var generic = Impls.Generic(key);
-        var made = false;
-        try
-        {
-            ImplSignatures.Instantiate(impl, trait, resolver, phase);
-            made = true;
-        }
-        finally
-        {
-            if (!made)
-            {
-                LeaveAll(impl, trait);
-            }
-        }
-
         if ((ImplSignatures.Refusal(impl, trait, phase, sink) ?? Clash(impl, trait, key, impls, generic)) is { } refused)
         {
-            LeaveAll(impl, trait);
+            foreach (var declared in trait.Methods)
+            {
+                Leave(impl, trait, declared);
+            }
+
             throw refused;
         }
 
@@ -206,15 +196,6 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     }
 
     /// <summary>Leaves out the method of <paramref name="impl"/> that answers <paramref name="declared"/>, at the types its trait declares it takes there.</summary>
-    /// <summary>Leaves out every method of <paramref name="trait"/> that <paramref name="impl"/>, refused, would answer.</summary>
-    private void LeaveAll(HirImpl impl, HirTrait trait)
-    {
-        foreach (var declared in trait.Methods)
-        {
-            Leave(impl, trait, declared);
-        }
-    }
-
     private void Leave(HirImpl impl, HirTrait trait, HirFn declared) =>
         Named(declared.Name.Text, declared.Signature.Parameters.Parameters.Count).Leave(trait, ImplSignatures.Takes(declared, impl, trait, phase));
 

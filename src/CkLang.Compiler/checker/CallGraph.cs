@@ -468,16 +468,23 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// Makes <paramref name="instance"/>, which the last of <paramref name="sites"/> calls, once: <paramref name="resolver"/>
     /// resolves each union and each instance of a generic record or data type its function writes again at its types, so
     /// a union that names one type on two sides there is refused at the last call of the chain that wrote its types, the
-    /// call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath` through `wrap(u)` in `f`.
+    /// call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath` through `wrap(u)` in `f`. A
+    /// root takes no type parameter, so the first call of every chain is one.
     /// </summary>
     private void Instantiate(FunctionInstance instance, List<CallSite> sites, TypeResolver resolver)
     {
-        if (instance.Types.Count == 0 || !_instantiated.Add(instance))
+        if (instance.Types.Count == 0)
         {
             return;
         }
 
-        var made = sites.LastOrDefault(site => !site.Types.Any(Substitution.Holds)) ?? sites[^1];
+        var first = _instantiated.Add(instance);
+        if (!first)
+        {
+            return;
+        }
+
+        var made = sites.Last(site => !site.Types.Any(Substitution.Holds));
         var name = $"`{instance.Function.Name.Text}` at `{string.Join(", ", instance.Types)}`";
         resolver.Instantiate(instance.Function, Substitution.At(instance.Function, instance.Types), [instance.Function], made.Call.Span, name);
     }

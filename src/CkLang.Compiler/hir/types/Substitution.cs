@@ -353,9 +353,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     /// <summary>
     /// `T or NoPath` is the union of its sides, each replaced, a union a side becomes flattened into its own, as
-    /// `Int or Bool or NoPath` where T is `Int or Bool`. Where two sides become one type the instance is refused where
-    /// it is resolved, <see cref="UnionType.Of"/> the one rule, so the union is <see cref="ErrorType"/> here: it is
-    /// never collapsed into fewer sides.
+    /// `Int or Bool or NoPath` where T is `Int or Bool`. An instance whose sides become one type is refused where the
+    /// checker makes it, before any substitution reaches it, so meeting one here is a compiler bug: a union is never
+    /// collapsed into fewer sides.
     /// </summary>
     public CkType VisitUnion(UnionType union)
     {
@@ -365,9 +365,10 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         }
 
         var sides = union.Sides.Select(side => side.Accept(this));
-        if (UnionType.Of(sides, out _) is not { } replaced)
+        if (UnionType.Of(sides, out var twice) is not { } replaced)
         {
-            return ErrorType.Instance;
+            throw new InvalidOperationException(
+                $"compiler bug: `{union}` names `{twice}` twice at an instance, and no refusal caught the instance before it was substituted");
         }
 
         return replaced;

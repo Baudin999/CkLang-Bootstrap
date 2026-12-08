@@ -160,6 +160,27 @@ public sealed class DataTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
+    /// What <paramref name="name"/> reads of the value its binding holds at <paramref name="at"/>: where the binding holds
+    /// a union and the tests around leave the name a side of it, the checker typed the read as that side, which lies as
+    /// <see cref="Side"/> says; else the whole value.
+    /// </summary>
+    public MirPlace Narrowed(HirName name, MirPlace at)
+    {
+        if (State.StoredOf(State.Binding(name)) is not UnionType union)
+        {
+            return at;
+        }
+
+        var side = State.TypeOf(name);
+        if (side == union)
+        {
+            return at;
+        }
+
+        return Side(at, union, side);
+    }
+
+    /// <summary>
     /// The tag of <paramref name="side"/> written into the value of <paramref name="union"/> at <paramref name="at"/>,
     /// and where the side's value lies, its payload.
     /// </summary>

@@ -281,6 +281,11 @@ public sealed class Checking
 
         foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
         {
+            yield return new Step(impl.Trait, () => ImplSignatures.Instantiate(impl, resolver, _phase));
+        }
+
+        foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
+        {
             yield return new Step(impl.Trait, () => roster.Add(impl));
         }
     }
