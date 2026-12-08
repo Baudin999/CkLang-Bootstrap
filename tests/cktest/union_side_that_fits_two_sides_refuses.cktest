@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_side_that_fits_two_sides_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn both(u: String<3> or Int) -> String<5> or String<8> or Int = u::<String<5> or String<8> or Int>
+
+fn three(u: String<3> or Bool) -> String<5> or String<8> or Bool = u::<String<5> or String<8> or Bool>
+
+fn main() -> Int = 0
+
+# refusals
+E0858: 3, 65
+E0858: 5, 68
+
+# expected:
+// A String<3> fits both a String<5> and a String<8>, so it has no one place in the larger union, and the refusal names
+// both sides. It holds for a union of any number of sides: the Int or the Bool beside it changes nothing.
+check this is `String<3> or Int`, whose side `String<3>` converts into `String<5>` and `String<8>`, both sides of `String<5> or String<8> or Int`
+check this is `String<3> or Bool`, whose side `String<3>` converts into `String<5>` and `String<8>`, both sides of `String<5> or String<8> or Bool`

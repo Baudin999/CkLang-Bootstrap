@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_stdlib_newtype_widens_into_a_larger_instance_in_a_program_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Tags -> Int {
+   let short: Name<3> = Tags::ada();
+   let long: Name<8> = short::<Name<8>>;
+   Tags::first(long)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /stdlib/Tagging.ck
+mod Tagging
+
+newtype Name<n: Size> = String<n>
+
+effect Tags {
+   fn ada() -> Name<3>
+   fn first(name: Name<8>) -> Int
+}
+
+# page: /stdlib/Namer.ck
+mod Namer provides Tags
+
+fn ada() -> Name<3> {
+   let text: String<3> = "ada";
+   text::<Name<3>>
+}
+
+fn first(name: Name<8>) -> Int {
+   let text: String<8> = name::<String<8>>;
+   match text[0] { | Some(c) => c::<Int> | None => 0 }
+}
+
+# expected:
+// The stdlib declares Name, so only the stdlib converts it to and from its String. A program widens an instance of it
+// into a larger one all the same: widening keeps every value and shows nothing of the String inside, so it exposes
+// no representation. The Name<8> keeps the 3 bytes of "ada", and the stdlib reads 'a', 97, out of it.
+check clean
+returns: 97

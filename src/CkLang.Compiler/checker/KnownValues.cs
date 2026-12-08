@@ -29,7 +29,7 @@ namespace CkLang.Compiler.Checker;
 /// The checker writes each integer literal's value once, when it reads the literal, and this reads it with
 /// <paramref name="phase"/>. <paramref name="runs"/> is false for the known values of dead code.
 /// </summary>
-public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink sink, bool runs = true) : IHirExpressionVisitor<Int128?>
+public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening widening, ErrorSink sink, bool runs = true) : IHirExpressionVisitor<Int128?>
 {
     private const string OperandSeparator = " and ";
 
@@ -53,7 +53,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
                 return this;
             }
 
-            _dead ??= new(phase, roster, sink, runs: false);
+            _dead ??= new(phase, roster, widening, sink, runs: false);
             return _dead;
         }
     }
@@ -264,8 +264,27 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>An `is` test's value is known only to <see cref="Decides"/>, since its subject still does its work.</summary>
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
-    /// <summary>A coercion keeps the integer it converts; a coercion into a float makes no integer, so its value is not known.</summary>
-    public Int128? VisitCoercion(HirCoercion coercion) => coercion.Type.Read(phase) is FloatType ? null : coercion.Value.Accept(this);
+    /// <summary>
+    /// A coercion keeps the integer it converts, but for a `Decimal` of more places, whose units it rescales; a
+    /// coercion into a float makes no integer, so its value is not known.
+    /// </summary>
+    public Int128? VisitCoercion(HirCoercion coercion)
+    {
+        var from = coercion.Value.Type.Read(phase);
+        var into = coercion.Type.Read(phase);
+        if (into is FloatType)
+        {
+            return null;
+        }
+
+        var units = coercion.Value.Accept(this);
+        if (units is null || !widening.Rescales(from!, into!))
+        {
+            return units;
+        }
+
+        return units * Widening.Rescale((DistinctType)from!, (DistinctType)into!);
+    }
 
     public Int128? VisitPath(HirPath path) => Named.Held(path, phase)?.Accept(this);
 
@@ -621,7 +640,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
         if (subject is HirCoercion coercion)
         {
-            return SideValue(coercion.Value);
+            return Kept(SideValue(coercion.Value), (UnionType)subject.Type.Read(phase)!);
         }
 
         if (Named.Held(subject, phase) is { } held)
@@ -631,6 +650,14 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
         return null;
     }
+
+    /// <summary>
+    /// <paramref name="side"/>, the value a coercion into <paramref name="union"/> converts, where the union has its type
+    /// as a side. A side that widens is a value of another type there, a `String&lt;3&gt;` a `String&lt;8&gt;`, which only the
+    /// running program holds, so it is null.
+    /// </summary>
+    private HirExpression? Kept(HirExpression? side, UnionType union) =>
+        side is not null && union.Sides.Contains(side.Type.Read(phase)!) ? side : null;
 
     /// <summary>
     /// The literal that builds the value of <paramref name="subject"/>: a variant or a record built there, by the `let`

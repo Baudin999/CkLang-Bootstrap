@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_of_three_sides_widens_each_side_to_the_side_it_fits_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+
+fn main() -> Int {
+   let small: i16 = 300;
+   let narrow: i16 or Pair or Bool = small;
+   let wide: Int or Pair or Bool = narrow::<Int or Pair or Bool>;
+   match wide {
+   | Bool => 0
+   | Pair => 0
+   | n: Int => n
+   }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Each of the three sides goes to the one side it fits: the i16 into the Int, which holds every i16, and the Pair and
+// the Bool to themselves. The 300 is kept.
+check clean
+returns: 300

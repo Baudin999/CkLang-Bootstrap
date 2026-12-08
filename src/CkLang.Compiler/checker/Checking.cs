@@ -90,7 +90,7 @@ public sealed class Checking
         yield return new Step(null, () =>
         {
             var items = LanguageItems.Of(resolver, _types, _sink);
-            _program = new CheckedProgram(_hir, _phase, set, roster, items, _sink);
+            _program = new CheckedProgram(_hir, _phase, set, roster, new Widening(set, items.Decimal), items, _sink);
         }, Fatal: true);
         if (_stopped)
         {

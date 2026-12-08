@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Checker;
 public sealed class DecimalLiterals(TypeResolver resolver, ErrorSink sink)
 {
     /// <summary>The name of the stdlib's exact fractional number.</summary>
-    private const string DecimalName = "Decimal";
+    public const string DecimalName = "Decimal";
 
     /// <summary>The places <paramref name="type"/> counts when it is the stdlib's `Decimal` at a number of places; else null.</summary>
     public int? Places(CkType? type) =>

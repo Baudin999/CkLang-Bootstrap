@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_side_widens_into_a_larger_union_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let ada: String<3> = "ada";
+   let word: String<3> or Int = ada;
+   let number: String<3> or Int = 7;
+   let wide_word: String<8> or Int = word::<String<8> or Int>;
+   let wide_number: String<8> or Int = number::<String<8> or Int>;
+   let letters: Int = match wide_word {
+   | Int => 0
+   | text: String<8> => match text[2] { | Some(c) => c::<Int> | None => 0 }
+   };
+   let seven: Int = match wide_number {
+   | Int => 7
+   | String<8> => 0
+   };
+   letters + seven
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 104
+// Sides tag by how each spells its identity, ordinal: a String sorts before i64, so String tags 0 and Int 1 in the three
+// unions. Their payload lies @8, past the tag, since an Int aligns to 8, and each takes the room of its largest side.
+frame fn main at return: wide_word String<8> or Int @40 (24) = u8 @0 0, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: wide_number String<8> or Int @64 (24) = u8 @0 1, i64 @8 7

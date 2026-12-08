@@ -24,6 +24,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The stdlib's Int, which a loop's counter, a list's slots and its first empty slot are.</summary>
     public IntegerType Int => program.Items.Int;
 
+    /// <summary>The one rule by which a coercion widens a value, which the checker held it to.</summary>
+    public Widening Widening => program.Widening;
+
     /// <summary>The stdlib's Unit, which a block that ends without a value answers.</summary>
     public UnitType Unit => program.Items.Unit;
 

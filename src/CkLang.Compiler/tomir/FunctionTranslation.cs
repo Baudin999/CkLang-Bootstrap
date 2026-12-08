@@ -376,14 +376,26 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                 $"compiler bug: `{word}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which the checker passed as no integer or float leaf of its arity");
 
     /// <summary>
-    /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, or the float equal to the integer
-    /// or the narrower float when T is another float type, which the checker let through only where T holds every
-    /// value of it exactly.
+    /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, the float equal to the integer or the
+    /// narrower float when T is another float type, which the checker let through only where T holds every value of it
+    /// exactly, or the units of a `Decimal` of more places, as <see cref="StoredTranslation.Rescaled"/> says.
     /// </summary>
-    public Translated VisitCoercion(HirCoercion coercion) =>
-        _state.TypeOf(coercion) is FloatType into && _state.TypeOf(coercion.Value) is IntegerType or FloatType && _state.TypeOf(coercion.Value) != into
-            ? new Translated.Assigned(new MirToFloat(Translate(coercion.Value)))
-            : Fitted(Visit(coercion.Value), coercion.Value, _state.TypeOf(coercion));
+    public Translated VisitCoercion(HirCoercion coercion)
+    {
+        var from = _state.TypeOf(coercion.Value);
+        var into = _state.TypeOf(coercion);
+        if (_state.Widening.Rescales(from, into))
+        {
+            return _stored.Rescaled(Translate(coercion.Value), (DistinctType)from, (DistinctType)into, coercion.Span);
+        }
+
+        if (into is FloatType && from is IntegerType or FloatType && from != into)
+        {
+            return new Translated.Assigned(new MirToFloat(Translate(coercion.Value)));
+        }
+
+        return Fitted(Visit(coercion.Value), coercion.Value, into);
+    }
 
     public Translated VisitIf(HirIf conditional) => Chosen(conditional);
 
@@ -720,15 +732,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// Writes <paramref name="value"/> at <paramref name="at"/> as a value of <paramref name="union"/> when it is no value
-    /// of it yet, and answers whether it did: a value of a side takes the side's tag, and a coercion into the union writes
-    /// the side it converts, or the value of the smaller union it converts retagged. A coercion into a side, as
-    /// `xs::<Tasks>` where `Tasks or E` is expected, is a value of that side. A value of the union itself, a place, a call
-    /// or a choice, is written as any value stored in bytes.
+    /// of it yet, and answers whether it did: a value of a side takes the side's tag, and a value of a smaller union is
+    /// retagged. A coercion into a side, as `xs::<Tasks>` where `Tasks or E` is expected, is a value of that side. A
+    /// value of the union itself, a place, a call, a choice or a coercion into it, is written as any value stored in
+    /// bytes, a coercion widened as <see cref="StoredTranslation.Widened"/> says.
     /// </summary>
     private bool Joined(HirExpression value, UnionType union, MirPlace at)
     {
-        var converted = value is HirCoercion coercion && _state.TypeOf(coercion) == union ? coercion.Value : value;
-        var own = _state.TypeOf(converted);
+        var own = _state.TypeOf(value);
         if (own == union)
         {
             return false;
@@ -736,11 +747,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         if (own is UnionType smaller)
         {
-            _stored.Data.Retag(_stored.Place(converted), smaller, union, at);
+            _stored.Data.Retag(_stored.Place(value), smaller, union, at);
         }
         else
         {
-            _stored.Data.Inject(converted, own, union, at);
+            _stored.Data.Inject(value, own, union, at);
         }
 
         return true;

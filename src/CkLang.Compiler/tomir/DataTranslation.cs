@@ -193,14 +193,29 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// <summary>
     /// The value of <paramref name="source"/> at <paramref name="from"/> written at <paramref name="to"/> as a value of
     /// <paramref name="union"/>: the side its tag names, tested in the order of its tags, the last untested, takes its
-    /// tag in the other union and is moved into its payload there. Into a larger union, as a coercion writes it, every
-    /// side moves; into a smaller one, the sides of a side that is a union in this instance, only those it holds, which
-    /// a test before proved the tag names.
+    /// tag in the other union and is moved into its payload there: only the sides both unions hold, which an `is` test or
+    /// a smaller union a value is written as proved the tag names. A coercion into a larger union widens each side as
+    /// <see cref="Widened(UnionType, UnionType, MirPlace, MirPlace, HirSpan)"/> says.
     /// </summary>
     public void Retag(MirPlace from, UnionType source, UnionType union, MirPlace to)
     {
         var moved = source.Cases.Where(union.Sides.Contains).ToList();
         ByTag(from, moved, source.Tag, side => stored.Moved(side, Side(from, source, side), Sided(to, union, side)));
+    }
+
+    /// <summary>
+    /// The union value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a
+    /// value of <paramref name="into"/>, as the coercion at <paramref name="coercion"/> converts it: the side its tag
+    /// names, tested in the order of the tags, the last untested, goes to the side of <paramref name="into"/> that
+    /// <see cref="Widening.SideOf"/> finds, takes that side's tag there, and its payload is widened into that side's.
+    /// </summary>
+    public void Widened(UnionType from, UnionType into, MirPlace source, MirPlace target, HirSpan coercion)
+    {
+        ByTag(source, from.Cases, from.Tag, side =>
+        {
+            var wider = State.Widening.SideOf(into, side);
+            stored.Widened(side, wider, Side(source, from, side), Sided(target, into, wider), coercion);
+        });
     }
 
     /// <summary>

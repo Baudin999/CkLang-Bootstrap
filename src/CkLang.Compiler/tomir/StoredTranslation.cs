@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -250,14 +251,18 @@ public sealed class StoredTranslation : IStoredTranslation
     /// The value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
     /// of <paramref name="into"/>, which the checker let the `::&lt;T&gt;` at <paramref name="coercion"/> convert it into
     /// by one rule, part by part: a record field by field, a data value by the variant its tag names, a newtype as its
-    /// representation, a list slot by slot or rebound, a union retagged, a value of a side tagged with it, and a number
-    /// loaded and put as the number type it converts into.
+    /// representation, a `Decimal` with its units rescaled, a list slot by slot or rebound, a union by the side each of its
+    /// sides goes to, a value of a side tagged with it, and a number loaded and put as the number type it converts into.
     /// </summary>
     public void Widened(CkType from, CkType into, MirPlace source, MirPlace target, HirSpan coercion)
     {
         if (from == into)
         {
             Moved(from, source, target);
+        }
+        else if (State.Widening.Rescales(from, into))
+        {
+            Rescaled((DistinctType)from, (DistinctType)into, source, target, coercion);
         }
         else if (from is DistinctType newtype && into is DistinctType wider)
         {
@@ -277,16 +282,43 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else if (from is UnionType smaller && into is UnionType union)
         {
-            Data.Retag(source, smaller, union, target);
+            Data.Widened(smaller, union, source, target, coercion);
         }
         else if (into is UnionType joined)
         {
-            Moved(from, source, Data.Sided(target, joined, from));
+            var side = State.Widening.SideOf(joined, from);
+            Widened(from, side, source, Data.Sided(target, joined, side), coercion);
         }
         else
         {
             Converted(from, into, source, target);
         }
+    }
+
+    /// <summary>
+    /// The `Decimal` of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a
+    /// `Decimal` of more places, <paramref name="into"/>, as <see cref="Rescaled(MirOperand, DistinctType, DistinctType, HirSpan)"/> says.
+    /// </summary>
+    private void Rescaled(DistinctType from, DistinctType into, MirPlace source, MirPlace target, HirSpan coercion)
+    {
+        var units = (IntegerType)from.Representation;
+        var held = Frame.Temporary(units, Loaded(units, source));
+        Put(into, target, Rescaled(held, from, into, coercion).Operand(Frame, () => Frame.NewLocal(null, into)));
+    }
+
+    /// <summary>
+    /// The units <paramref name="units"/> of a `Decimal`, <paramref name="from"/>, as the units of a `Decimal` of more
+    /// places, <paramref name="into"/>. A `Decimal` counts units of 10^-places exactly, so the same number in more places
+    /// is its units times 10^(q - p): 1.5 is 15 tenths and 1500 thousandths. This product is the one multiplication a
+    /// coercion makes. It carries its claim that the units fit as every multiplication does, which the proofs prove or
+    /// warn at, since only the running program knows a count that fits fewer places fits more.
+    /// </summary>
+    public Translated Rescaled(MirOperand units, DistinctType from, DistinctType into, HirSpan coercion)
+    {
+        var integer = (IntegerType)from.Representation;
+        var factor = Widening.Rescale(from, into) ?? throw new InvalidOperationException($"compiler bug: an instance converts `{from}` into `{into}`, whose places it does not know");
+        var scaled = new MirLeaf(FloorOperation.Multiply, integer.Format, [units, Frame.Constant(factor, integer)], null);
+        return new Translated.Assigned(scaled, new Translated.Fit(integer, integer, coercion));
     }
 
     /// <summary>

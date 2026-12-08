@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_side_that_converts_into_no_side_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn shorter(u: String<8> or Int) -> String<3> or Int = u::<String<3> or Int>
+
+fn other(u: String<3> or Int) -> String<8> or Bool = u::<String<8> or Bool>
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 3, 55
+E0702: 5, 54
+
+# expected:
+// A String<8> does not fit a String<3>, and an Int fits no Bool or String: a side with no side to go to would be lost.
+check this is `String<8> or Int`, and `String<3> or Int` has no side String<8>, which `::<T>` would lose
+check this is `String<3> or Int`, and `String<8> or Bool` has no side Int, which `::<T>` would lose

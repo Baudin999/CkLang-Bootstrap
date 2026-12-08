@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimal_widens_into_more_places_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Priced<p: Size> { amount: Decimal<p>, count: Int }
+
+fn main() -> Int {
+   let tenths: Decimal<1> = 1.5;
+   let thousandths: Decimal<3> = tenths::<Decimal<3>>;
+   let owed: Decimal<1> = -2.5;
+   let owed_exactly: Decimal<2> = owed::<Decimal<2>>;
+   let whole: Decimal<0> = 7.;
+   let whole_cents: Decimal<2> = whole::<Decimal<2>>;
+   let row: Priced<1> = Priced { amount: 0.5, count: 4 };
+   let wide_row: Priced<3> = row::<Priced<3>>;
+   let list: List<Decimal<1>, 2> = [0.1, 0.2];
+   let wide_list: List<Decimal<2>, 3> = list::<List<Decimal<2>, 3>>;
+   let units: Int = if thousandths == 1.500 { 1 } else { 0 };
+   let owing: Int = if owed_exactly == -2.50 { 2 } else { 0 };
+   let seven: Int = if whole_cents == 7.00 { 4 } else { 0 };
+   let priced: Int = if wide_row.amount == 0.500 { 8 } else { 0 };
+   let slots: Int = match wide_list[1] { | Some(d) => if d == 0.20 { 16 } else { 0 } | None => 0 };
+   let first: Int = units + owing;
+   let second: Int = seven + priced;
+   let rest: Int = second + slots;
+   first + rest
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 15, 41
+E0802: 19, 61
+
+# expected:
+// A Decimal counts units of 10^-places exactly, so the same number in more places is its units times 10^(q - p), and
+// the number is the same: 1.5 is 15 tenths and 1500 thousandths, -2.5 is -25 tenths and -250 hundredths, 7 is 7 and
+// 700. The rescale goes through the one rule a part follows too: a record's field and a list's slots rescale as a
+// Decimal does, 0.5 into 500 and 0.1 and 0.2 into 10 and 20 hundredths. A count that fits fewer places may not fit
+// more, so the proofs warn at the list's slots, where no known value bounds them, and nowhere else.
+check clean
+returns: 31
+frame fn main at return: thousandths Decimal<3> @0 (8) = i64 @0 1500
+frame fn main at return: owed_exactly Decimal<2> @8 (8) = i64 @0 -250
+frame fn main at return: whole_cents Decimal<2> @16 (8) = i64 @0 700
+frame fn main at return: wide_row Priced<3> @40 (16) = i64 @0 500, i64 @8 4
+frame fn main at return: wide_list List<Decimal<2>, 3> @80 (32) = bits @0 11000000, i64 @8 10, i64 @16 20, i64 @24 0
