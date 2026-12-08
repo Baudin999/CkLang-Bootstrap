@@ -16,6 +16,5 @@ fn main() -> Int {
 // every run starts the mock's state afresh, whichever test runs first.
 test fn main_greets_then_says_goodbye() -> Unit {
     let returned: Int = main();
-    let written: List<String, 16> = ["Hello, world!", "Goodbye."];
-    Assert::that(StdioConsole::mock.lines == written)
+    Assert::that(StdioConsole::mock.lines == ["Hello, world!", "Goodbye."])
 }

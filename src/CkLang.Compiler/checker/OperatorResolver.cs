@@ -63,7 +63,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
             : null;
 
     /// <summary>Whether <paramref name="application"/> goes through a trait of one type parameter, as `Equals&lt;T&gt;` and `Ord&lt;T&gt;` are: both operands are of that type.</summary>
-    public bool OverOneType(HirApply application) =>
+    public static bool OverOneType(HirApply application) =>
         Trait(Declaration(application)) is { Head.Generics: { Parameters.Count: 1 } };
 
     /// <summary>The method of the body `trait.method(…)` of <paramref name="declaration"/>, or null when the body is written out.</summary>

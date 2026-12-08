@@ -96,13 +96,10 @@ test fn count_counts_each_equal_byte() -> Unit {
 
 test fn two_strings_are_equal_when_they_fill_the_same_slots_with_the_same_bytes() -> Unit {
     let abc: String = "abc";
-    let abd: String = "abd";
-    let longer: String = "abcd";
-    let spaced: String = "abc ";
     Assert::that(abc == abc);
-    Assert::that(abc != abd);
-    Assert::that(abc != longer);
-    Assert::that(abc != spaced)
+    Assert::that(abc != "abd");
+    Assert::that(abc != "abcd");
+    Assert::that(abc != "abc ")
 }
 
 test fn words_splits_on_each_run_of_spaces() -> Unit {

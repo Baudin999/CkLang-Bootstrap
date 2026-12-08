@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_literal_past_the_capacity_of_its_sibling_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<u8, 2> = [1, 2];
+   if xs == [1, 2, 3] { 1 } else { 0 }
+}
+
+# refusals
+E0715: 5, 13
+
+# expected:
+// A list literal beside a List<u8, 2> takes its type, so its three items are refused as `let ys: List<u8, 2> = [1, 2, 3]` is.
+check the value measures 3 but its declared size bound is 2

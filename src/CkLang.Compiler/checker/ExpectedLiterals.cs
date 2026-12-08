@@ -10,7 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// is expected or beside an operand of one, a list literal, a comprehension,
 /// a string literal, which is a list literal of bytes, a variant named bare, `Red`, `Circle { r: 3 }` or `Some(5)`,
 /// where its data type is expected, and a generic record named bare, `Pair { first: 1, second: true }`, where an
-/// instance of it is expected. A number literal, or an operator over number literals alone, takes the one number
+/// instance of it is expected. Beside a list, under an operator over one type such as `==`, a string literal and a list
+/// literal take that list's type. A number literal, or an operator over number literals alone, takes the one number
 /// side of a union where that union is expected. An `if` hands the expected type down to its branches. <see cref="TypeChecker"/>
 /// fits them and writes the type each one takes, and the variant a bare name builds; lowering writes each one in place
 /// by those slots.
@@ -30,8 +31,20 @@ public static class ExpectedLiterals
     /// </summary>
     public static bool Number(CkType? type) => type is IntegerType or FloatType;
 
-    /// <summary>Whether <paramref name="expression"/> is a string literal or a list literal, which takes the list type written beside it.</summary>
-    public static bool ListLiteral(HirExpression expression) => expression is HirString or HirList;
+    /// <summary>
+    /// Whether <paramref name="operand"/> takes the type of the operand beside it: a number literal, or an operator
+    /// over number literals alone, under any operator, and a string literal or a list literal where the operator is
+    /// <paramref name="overOneType"/>, as `==` and `&lt;` are and `++`, whose operands keep their own bounds, is not.
+    /// </summary>
+    public static bool TakesSibling(HirExpression operand, bool overOneType)
+    {
+        if (LiteralsAlone(operand))
+        {
+            return true;
+        }
+
+        return overOneType && operand is (HirString or HirList);
+    }
 
     /// <summary>The operator over number literals alone <paramref name="expression"/> is, or null.</summary>
     public static HirApply? Operator(HirExpression expression) =>

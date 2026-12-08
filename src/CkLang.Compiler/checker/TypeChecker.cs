@@ -399,11 +399,21 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private List<CkType> Operands(HirApply application, CkType? placed = null)
     {
         var operands = ExpectedLiterals.Operands(application);
-        var sibling = _operators.OverOneType(application);
-        var typed = operands.Select(operand => ExpectedLiterals.LiteralsAlone(operand) || (sibling && ExpectedLiterals.ListLiteral(operand))
-            ? null
-            : Refuse.Usable(operand.Accept(this))).ToList();
-        var other = typed.FirstOrDefault(Number) ?? typed.OfType<ListType>().FirstOrDefault() ?? placed;
+        var overOneType = OperatorResolver.OverOneType(application);
+        var typed = new List<CkType?>();
+        foreach (var operand in operands)
+        {
+            if (ExpectedLiterals.TakesSibling(operand, overOneType))
+            {
+                typed.Add(null);
+            }
+            else
+            {
+                typed.Add(Refuse.Usable(operand.Accept(this)));
+            }
+        }
+
+        var other = SiblingType(typed, placed);
         if (other is FloatType real && operands.OfType<HirInteger>().FirstOrDefault() is { } integer)
         {
             throw NoFloat(integer, real);
@@ -422,6 +432,27 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         return all;
+    }
+
+    /// <summary>
+    /// The type the operands waiting for their sibling take: the first number type among the <paramref name="typed"/>
+    /// ones, else the first list type, else <paramref name="placed"/>.
+    /// </summary>
+    private CkType? SiblingType(List<CkType?> typed, CkType? placed)
+    {
+        var number = typed.FirstOrDefault(Number);
+        if (number is not null)
+        {
+            return number;
+        }
+
+        var list = typed.OfType<ListType>().FirstOrDefault();
+        if (list is not null)
+        {
+            return list;
+        }
+
+        return placed;
     }
 
     /// <summary>An operand no one typed yet: the type <paramref name="other"/> gives it when it fits, else its own.</summary>

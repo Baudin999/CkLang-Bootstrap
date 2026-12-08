@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 fn main() -> Int {
-   let xs: List<Int, 4> = [1, 2];
+   let xs: List<u8, 4> = [1, 2];
    let mut score: Int = 0;
    if xs == [1, 2] { mut score with score + 1; }
    if [1, 2] == xs { mut score with score + 2; }
@@ -22,6 +22,6 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// A list literal beside a List<Int, 4> is a List<Int, 4>, on either side of `==` and `!=`. The score is 1 + 2 + 4.
+// A list literal beside a List<u8, 4> is a List<u8, 4>, its elements u8 where a literal alone is Int, on either side of `==` and `!=`. The score is 1 + 2 + 4.
 check clean
 returns: 7
