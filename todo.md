@@ -20,19 +20,18 @@ What a phase teaches about a later phase goes into that later phase. A question 
   divisor and an unsigned quotient lies among its operands' quotients, so `operator_division_runs` loses its three
   false warnings. 636effae
 - **11. Delete the unused parameter of `Invariants.Hold`**: `Hold` and its rules take the project alone; no rule read
-  the stdlib.
+  the stdlib. 4a4bcf79
 - **13. Small doc lies**: the doc of `Symbols` says its refusals are the program's, the doc of
   `IrMachine.Source` says a raise stub has no source place, and `CLAUDE.md` says master holds the C# compiler and work
-  lands on master.
+  lands on master. 0629fe22
 - **7. One owner of finding the entry point**: `checker/EntryPoint.cs` finds `main` and checks its result
-  type, and `Project`, `CheckedProject` and `Checking` ask it.
+  type, and `Project`, `CheckedProject` and `Checking` ask it. 7e0e4e1f
 - **8. Stdlib units are loaded from the folder**: `Stdlib.Load` reads every file of the folder and finds Operators and
-  Types by the module each declares, with Operators parsed first.
+  Types by the module each declares, with Operators parsed first. 40df9f98
 - **18. A stdlib path in a refusal**: a stdlib unit goes by `stdlib/Crash.ck` in a refusal, whatever directory it was
-  read from; a program's files keep their names.
+  read from; a program's files keep their names. 40df9f98
 - **5. One owner of the language items**: `LanguageItems` finds the stdlib's `Int`, `Bool`, `Char` and `Unit` once and the
-  checked program hands them out, `LanguageNames` holds the only spelling of their names, and the resolver requires all four.
-  false warnings.
+  checked program hands them out, `LanguageNames` holds the only spelling of their names, and the resolver requires all four. 36d9c7f9
 - **10. `StoredOf` is not a ternary chain**: `CheckedProgram.StoredOf` is guards that return, one `if` per local kind,
   and the throw last.
 - **9. `Passing.Word` moves into `tomir`**: `tomir/ParameterPassing.cs` owns how a parameter of a type passes, whether it
@@ -83,58 +82,6 @@ a job of its own, reached from the checker.
   `checker/`, keeping `TypeChecker` as the visitor that dispatches. This is one commit only if the gate stays green at
   the end. If the moves cannot all land together, the first commit moves the statements and the rest become phases
   here.
-- [ ] `scripts/test.sh` green before committing.
-
-## 6. One owner of the tail-call rule
-
-`checker/CallGraph.cs:727` (`Replace`) marks the self-calls in tail position, and `tomir/RecursionTranslation.cs` with
-`mir/MirRecursion.cs` reads the mark.
-
-- [ ] One owner decides what a tail position is, and the other places ask it.
-- [ ] `scripts/test.sh` green before committing.
-
-## 9. `Passing.Word` moves into `tomir`
-
-`hir/checked/Passing.cs` holds the cases `Lambda`, `Function` and `On`, and the rule `Word`. The cases stay in
-`hir/checked/`: the checker writes them (`checker/TypeChecker.cs` lines 1216, 1545 and 1552) and
-`checker/CallGraph.cs` reads them. Only `Passing.Word`, which says whether a parameter takes a word of its call,
-moves to `tomir/`, where its callers are: `tomir/CallTranslation.cs` lines 94 and 95,
-`tomir/FunctionTranslation.cs:121` and `tomir/RecursionTranslation.cs:184`.
-
-- [ ] Move `Word` to `tomir/`. Done when no `Passing.Word` is left in `hir/`.
-- [ ] `scripts/test.sh` green before committing.
-
-## 10. `StoredOf` is not a ternary chain
-
-`checker/CheckedProgram.cs:49`: `StoredOf` is a chain of ternaries, five `is` tests and a throw,
-against NAVARONE rule 5. (No failure stands behind giving it an interface, so this phase does not add one.)
-
-- [ ] Write it as guards that return, one `if` per local kind, and the throw last.
-## 7. One owner of finding the entry point
-
-`driver/Project.cs:125` checks that `main` exists, `driver/CheckedProject.cs:50` finds it again, and
-`checker/Checking.cs:369` checks its result type.
-
-- [ ] One owner finds the entry point and checks it, and the three places ask it.
-- [ ] `scripts/test.sh` green before committing.
-
-## 8. Stdlib units are loaded from the folder
-
-`driver/Stdlib.cs` names eight files in constants, fixes their order in `Units`, and reads `OperatorsUnit = 3` and
-`TypesUnit = units[1]` by position.
-
-- [ ] Read the stdlib folder, find each unit by what it declares, and keep the one parse order that `Operators.ck`
-  needs.
-- [ ] `scripts/test.sh` green before committing.
-
-## 11. Delete the unused parameter of `Invariants.Hold`
-
-`driver/Invariants.cs:33`: `Hold(Project project, Stdlib stdlib)`. Every rule in `Rules` is `(project, _)`, so `stdlib`
-is read by nothing. The `Rules` tuple type carries a `Stdlib` too.
-
-- [ ] Remove the parameter from `Hold`, from the `Rules` delegate, and from the callers in `src/CkLang.CLI/Verbs.cs:193`
-  and `src/CkLang.CLI/TestRun.cs:136`. Check whether `Over()!` in `TestRun.cs:136` becomes dead and delete it if so.
-  `loaded` in `Verbs.cs:193` stays.
 - [ ] `scripts/test.sh` green before committing.
 
 ## 12. Dense code against NAVARONE.md
