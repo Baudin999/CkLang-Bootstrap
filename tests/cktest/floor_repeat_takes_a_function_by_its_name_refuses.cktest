@@ -1,0 +1,52 @@
+# page: /project.ck
+mod Project
+
+const name: String = "floor_repeat_takes_a_function_by_its_name_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+# page: /stdlib/RoundRobin.ck
+mod RoundRobin provides Supervisor
+
+fn start() -> Unit {
+   Roster<Listed>::start();
+   Floor::repeat<Bool>(() => Roster<Listed>::serve())
+}
+
+fn stop<A>() where A is Actor -> Unit = Actor<A>::halt()
+
+fn SendMessage<A, M>(message: M) where A is Actor -> Unit {
+   let mailbox_had_room: Bool = Mailbox<A, M>::post(message);
+   Floor::assert<Bool>(mailbox_had_room)
+}
+
+# refusals
+E0917: 5, 24
+
+# expected:
+// repeat calls its round again and again from the loop it is, which passes no closure, so the round is a function
+// named by its name.
+check RoundRobin.ck:5:24: error[E0917]: `() => Roster<Listed>::serve()` is no function named by its name, which `Floor::repeat` calls round after round
