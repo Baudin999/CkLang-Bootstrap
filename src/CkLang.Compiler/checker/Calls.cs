@@ -303,7 +303,11 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             pinned[index] = callee.Types[index];
         }
 
-        PinTyped(callee, declared, pinned);
+        for (var index = 0; index < callee.Typed; index++)
+        {
+            Substitution.Pin(declared[index], state.Program.TypeOf(callee.Arguments[index]), pinned);
+        }
+
         FitGeneric(callee, declared, pinned);
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
@@ -315,15 +319,6 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         for (var index = callee.Typed; index < callee.Arguments.Count; index++)
         {
             checker.Expect(callee.Arguments[index], declared[index], callee.Pins(index));
-        }
-    }
-
-    /// <summary>The values whose type found the callee, a receiver, pin its type parameters first, by the types they have.</summary>
-    private void PinTyped(ResolvedCall callee, IReadOnlyList<CkType> declared, CkType?[] pinned)
-    {
-        for (var index = 0; index < callee.Typed; index++)
-        {
-            Substitution.Pin(declared[index], state.Program.TypeOf(callee.Arguments[index]), pinned);
         }
     }
 
