@@ -50,8 +50,8 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitValue(ValueArgument value) => value;
 
-    /// <summary>An instance pins every term of a sum, which is then the number it adds up to, so no sum is left.</summary>
-    public CkType VisitSum(ValueSum sum) => throw Unspelled(sum);
+    /// <summary>An instance pins every value parameter of a size expression, which is then the number it reduces to, so none is left.</summary>
+    public CkType VisitSize(ComputedSize size) => throw Unspelled(size);
 
     public CkType VisitError(ErrorType error) => throw Unspelled(error);
 

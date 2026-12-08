@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_is_matched_against_a_known_one";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The checker matches a size against a known one: the one value parameter left in it, added or subtracted, is what
+// undoes the rest against the number at its place. `n + 3` against 8 makes n 5, and `64 - n` against 60 makes n 4.
+// split's a is what part pins, 1, whichever parameter comes first, so `a + b` against whole's 3 places makes b 2.
+fn front<n: Size>(xs: List<Int, n + 3>) -> List<Int, n> = []
+
+fn room<n: Size>(xs: List<Int, 64 - n>) -> List<Int, n> = []
+
+fn split<a: Size, b: Size>(whole: Decimal<a + b>, part: Decimal<a>) -> List<Int, b> = []
+
+fn main() -> Int {
+   let xs: List<Int, 8> = [1];
+   let ys: List<Int, 60> = [];
+   let f: List<Int, 5> = front(xs);
+   let r: List<Int, 4> = room(ys);
+   let s: List<Int, 2> = split(0.125, 0.5);
+   (f.len() * 100) + ((r.len() * 10) + s.len())
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 542
+// Each instance is labelled by the numbers it pins.
+memory fn front<5>
+memory fn room<4>
+memory fn split<1, 2>

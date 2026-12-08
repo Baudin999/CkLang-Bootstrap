@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_that_would_have_to_be_solved_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Narrow<A, R> {
+   fn narrow(a: A) -> R
+}
+
+// A product is never undone: a call of twice would have to halve its argument's size to find n, and sizes never divide.
+fn twice<n: Size>(xs: List<byte, 2 * n>) -> Int = 1
+
+// Nor is an equation of two unknowns solved: w * h against 12 has many answers.
+fn grid<w: Size, h: Size>(cells: List<Int, w * h>) -> Int = 1
+
+// A sum of two value parameters no other parameter of the method pins leaves two unknowns, a and b.
+impl<a: Size, b: Size> Narrow<Decimal<a + b>, Decimal<a>> { fn narrow(x: Decimal<a + b>) -> Decimal<a> = x }
+
+fn main() -> Int = 0
+
+# refusals
+E0825: 8, 34
+E0825: 11, 44
+E0825: 14, 82
+
+# expected:
+check the parameter type of `twice` writes `2 * n`, which a call would have to solve for `n` from its argument
+check the parameter type of `grid` writes `w * h`, which a call would have to solve for `w` from its argument
+check the parameter type of `narrow` writes `a + b`, which a call would have to solve for `a` from its argument

@@ -29,11 +29,11 @@ public sealed record CheckerState(CheckedProgram Program, Scopes Scopes, ErrorSi
     /// <summary>
     /// Writes <paramref name="type"/> as the type of <paramref name="expression"/>, once it is checked, and answers it.
     /// An expression that may build a variant and built none builds null: every reader after its check reads the same.
-    /// A sum its type takes that adds up past its type is refused.
+    /// A size expression its type takes that no instance holds is refused.
     /// </summary>
     public CkType Typed(HirExpression expression, CkType type)
     {
-        ValueSums.Require(type, expression, Sink);
+        ComputedSizes.Require(type, expression, Sink);
         Write(expression.Type, type);
         BuildsNone(expression);
         return type;

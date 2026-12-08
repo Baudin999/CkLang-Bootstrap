@@ -29,7 +29,7 @@ public interface ICkTypeVisitor<out T>
 
     T VisitValue(ValueArgument value);
 
-    T VisitSum(ValueSum sum);
+    T VisitSize(ComputedSize size);
 
     T VisitError(ErrorType error);
 }

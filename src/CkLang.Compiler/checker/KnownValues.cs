@@ -725,7 +725,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
         public Int128 VisitValue(ValueArgument argument) => value;
 
-        public Int128 VisitSum(ValueSum sum) => value;
+        public Int128 VisitSize(ComputedSize size) => value;
 
         public Int128 VisitError(ErrorType error) => value;
     }

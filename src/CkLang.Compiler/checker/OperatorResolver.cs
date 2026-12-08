@@ -140,10 +140,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     private CkType Answers(HirFn method, IReadOnlyList<CkType> operands)
     {
         var pinned = new CkType?[method.Generics.Read(phase)?.Count ?? 0];
-        foreach (var (parameter, operand) in method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)).Zip(operands))
-        {
-            Substitution.Pin(parameter, operand, pinned);
-        }
+        Substitution.Pin([.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)).Zip(operands)], pinned);
 
         return Substitution.Of(Refuse.Usable(method.Signature.Result.Read(phase)), method, pinned);
     }

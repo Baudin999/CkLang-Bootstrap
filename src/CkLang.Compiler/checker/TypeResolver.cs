@@ -901,49 +901,46 @@ public sealed class TypeResolver
 
     /// <summary>
     /// <paramref name="argument"/>, which <paramref name="owner"/> takes for <paramref name="parameter"/>, of its kind: a
-    /// type for a type parameter, and for a value parameter, as `size: Size`, a size its type holds.
+    /// type for a type parameter, and for a value parameter, as `size: Size`, a number its type holds: a size or a name of
+    /// one, or an operation on them by `+`, `-` or `*`.
     /// </summary>
     private HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument)
     {
-        if (parameter.Type is null && argument is HirSize or HirSum)
+        if (parameter.Type is null)
         {
-            var kind = argument is HirSum ? "sum" : "size";
-            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a {kind}",
-                $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
+            if (argument is not HirType)
+            {
+                throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a size",
+                    $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
+            }
+
+            return argument;
         }
 
-        foreach (var written in Numbers(parameter, argument))
+        foreach (var number in Numbers(argument))
         {
-            RequireNumber(owner, parameter, written);
-        }
-
-        if (argument is HirSize size)
-        {
-            Value(owner, parameter, size);
+            if (number is HirSize size)
+            {
+                Value(owner, parameter, size);
+            }
+            else
+            {
+                RequireNumber(owner, parameter, (HirType)number);
+            }
         }
 
         return argument;
     }
 
-    /// <summary>The types <paramref name="argument"/> writes for <paramref name="parameter"/> when it is a value parameter: a sum's terms, or the one type.</summary>
-    private static IEnumerable<HirType> Numbers(HirTypeParameter parameter, HirTypeArgument argument)
+    /// <summary>The sizes and the names <paramref name="argument"/> computes from, in the order it writes them; itself when it is one.</summary>
+    private static IEnumerable<HirTypeArgument> Numbers(HirTypeArgument argument)
     {
-        if (parameter.Type is null)
+        if (argument is HirSizeOperation operation)
         {
-            return [];
+            return [.. Numbers(operation.Left), .. Numbers(operation.Right)];
         }
 
-        if (argument is HirSum sum)
-        {
-            return sum.Terms;
-        }
-
-        if (argument is HirType type)
-        {
-            return [type];
-        }
-
-        return [];
+        return [argument];
     }
 
     /// <summary>
@@ -961,7 +958,7 @@ public sealed class TypeResolver
                 ErrorCodes.TypeArgumentKind);
         }
 
-        if (bound is not (TypeParameter or ValueArgument))
+        if (bound is not (TypeParameter or ValueArgument or ComputedSize))
         {
             throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
         }
@@ -1065,21 +1062,14 @@ public sealed class TypeResolver
     /// <summary>
     /// The type <paramref name="alias"/>, which declares the value parameters <paramref name="parameters"/>, names at
     /// <paramref name="arguments"/>, written at <paramref name="at"/>: its target with each parameter its number, under
-    /// its name and those numbers, as `String&lt;5&gt;`. Each is a number or a value parameter, as `n` of
-    /// `fn name&lt;n: Size&gt;(s: String&lt;n&gt;)`, which each instance pins; a sum of value parameters is not delivered
-    /// yet.
+    /// its name and those numbers, as `String&lt;5&gt;`. Each is a number, a value parameter, as `n` of
+    /// `fn name&lt;n: Size&gt;(s: String&lt;n&gt;)`, which each instance pins, or a size expression, as `n + m` of
+    /// `String&lt;n + m&gt;`, which each instance computes.
     /// </summary>
     private CkType Expand(HirAlias alias, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan at)
     {
         Parameters(alias, parameters);
         var values = Values(alias.Name.Text, parameters, arguments, at);
-        if (values.Zip(arguments, parameters).FirstOrDefault(each => each.First is ValueSum) is ({ } _, { } open, { } parameter))
-        {
-            throw Refuse.At(_sink, open.Span,
-                $"`{alias.Name.Text}` takes its `{parameter.Name.Text}` from the sum of value parameters `{Spans.Text(open.Span)}`, which is not delivered yet",
-                "Write the number, as in `8`, or one value parameter, as `n` of `fn name<n: Size>(s: String<n>)`.", ErrorCodes.ValueParameter);
-        }
-
         var named = $"{alias.Name.Text}<{string.Join(", ", values)}>";
         return Binding(parameters.Zip(values).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second)).Expanded(alias, named);
     }
@@ -1146,8 +1136,8 @@ public sealed class TypeResolver
     /// What <paramref name="argument"/>, which <see cref="OfKind"/> held to its kind, stands for as
     /// <paramref name="owner"/>'s <paramref name="parameter"/>: a type for a type parameter; for a value parameter the
     /// number a size writes, the value parameter a name stands for, which must be of the parameter's type, the number
-    /// an instance pins it to, or the number the constant a name reads holds, or the sum of the terms of a sum, each one
-    /// of those.
+    /// an instance pins it to, or the number the constant a name reads holds, or the size an operation on those
+    /// computes, which is refused where no instance holds it: at the instance that makes it, or where it is written.
     /// </summary>
     private CkType Argument(string owner, HirTypeParameter parameter, HirTypeArgument argument)
     {
@@ -1156,21 +1146,74 @@ public sealed class TypeResolver
             return Resolve((HirType)argument);
         }
 
+        var wanted = Resolve(parameter.Type);
+        if (argument is not HirSizeOperation operation)
+        {
+            return Computed(owner, parameter, wanted, argument);
+        }
+
+        if (wanted is not IntegerType)
+        {
+            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a `{wanted}` for `{parameter.Name.Text}`, and `{Spans.Text(argument.Span)}` computes a number",
+                $"Write a `{wanted}`, or a value parameter of it.", ErrorCodes.TypeArgumentKind);
+        }
+
+        var computed = Computed(owner, parameter, wanted, operation);
+        if (computed is ComputedSize { Outside: true } refused)
+        {
+            throw Outside(argument, refused);
+        }
+
+        return computed;
+    }
+
+    /// <summary>
+    /// The number <paramref name="argument"/> stands for as <paramref name="owner"/>'s <paramref name="parameter"/>,
+    /// which takes a <paramref name="wanted"/>: a size, a name of one, or an operation on two of those by `+`, `*` or
+    /// `-`.
+    /// </summary>
+    private CkType Computed(string owner, HirTypeParameter parameter, CkType wanted, HirTypeArgument argument)
+    {
         if (argument is HirSize size)
         {
             return new ValueArgument(Value(owner, parameter, size));
         }
 
-        var wanted = Resolve(parameter.Type);
-        if (argument is not HirSum sum)
+        if (argument is not HirSizeOperation operation)
         {
             return Number(owner, parameter, wanted, (HirType)argument);
         }
 
-        // Each term is a value parameter of the wanted type, which `ValueOf` held to an integer type, or its number.
-        IReadOnlyList<CkType> terms = [.. sum.Terms.Select(term => Number(owner, parameter, wanted, term))];
-        return ValueSum.Of(terms, wanted as IntegerType
-            ?? throw new InvalidOperationException($"compiler bug: `{Spans.Text(sum.Span)}` adds value parameters of `{wanted}`, which holds no number"));
+        var kind = (IntegerType)wanted;
+        var left = Computed(owner, parameter, wanted, operation.Left);
+        var right = Computed(owner, parameter, wanted, operation.Right);
+        if (operation.Operator.Is(Syntax.Plus))
+        {
+            return ComputedSize.Sum(left, right, kind);
+        }
+
+        if (operation.Operator.Is(Syntax.Times))
+        {
+            return ComputedSize.Product(left, right, kind);
+        }
+
+        return ComputedSize.Difference(left, right, kind);
+    }
+
+    /// <summary>
+    /// The refusal of <paramref name="written"/>, which computes <paramref name="refused"/>: at the instance that makes
+    /// it, naming the instance, or where it is written.
+    /// </summary>
+    private ReportedRefusal Outside(HirTypeArgument written, ComputedSize refused)
+    {
+        var (help, code) = ComputedSizes.Rule(refused);
+        var computes = $"`{Spans.Text(written.Span)}` is {ComputedSizes.Taken(refused)}";
+        if (_instantiation is { } instance)
+        {
+            return Refuse.At(_sink, instance.At, $"this makes {instance.Name}, where {computes}", help, code);
+        }
+
+        return Refuse.At(_sink, written.Span, computes, help, code);
     }
 
     /// <summary>
@@ -1234,7 +1277,7 @@ public sealed class TypeResolver
     /// The capacity <paramref name="capacity"/> writes for a list, a number of the type of the list's own value
     /// parameter, `Size`, as `Decimal&lt;places&gt;` takes one: a size, a value parameter of `Size`, which each instance
     /// pins, the number an alias's value parameter is bound to, the number a module constant holds, which `Size` must
-    /// hold, or a sum of value parameters, as `n + m` of `List&lt;T, n + m&gt;`, which each instance computes.
+    /// hold, or a size computed from those, as `n + m` of `List&lt;T, n + m&gt;`, which each instance computes.
     /// </summary>
     private CkType Capacity(HirTypeArgument capacity)
     {
@@ -1281,7 +1324,7 @@ public sealed class TypeResolver
 
         public CkType VisitValue(ValueArgument value) => value;
 
-        public CkType VisitSum(ValueSum sum) => sum;
+        public CkType VisitSize(ComputedSize size) => size;
 
         public CkType VisitError(ErrorType error) => error;
     }

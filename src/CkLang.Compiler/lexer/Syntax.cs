@@ -110,14 +110,25 @@ public static class Syntax
     public const string Bar = "|";
     public const string EqualsSign = "=";
 
-    /// <summary>The sign of a negative integer literal, `-128`, the glyph Operators.ck also declares as prefix and infix minus.</summary>
+    /// <summary>
+    /// The sign of a negative integer literal, `-128`, and the subtraction of a size a type takes, `64 - n` of
+    /// `List&lt;T, 64 - n&gt;`: the grammar's own glyph, whether or not Operators.ck also declares it as prefix and infix
+    /// minus.
+    /// </summary>
     public const string Minus = "-";
 
     /// <summary>
-    /// `+` joins the terms of a sum a type takes, `a + b` of `Decimal&lt;a + b&gt;`: the grammar's own glyph, whether or
-    /// not Operators.ck also declares it as infix plus.
+    /// `+`, `*` and `/` join the numbers of a size a type takes, `n + m` of `List&lt;T, n + m&gt;` and `w * h` of
+    /// `List&lt;T, w * h&gt;`: the grammar's own glyphs, whether or not Operators.ck also declares them as infix
+    /// operators. The grammar reads `/` only to refuse it: sizes have no division.
     /// </summary>
     public const string Plus = "+";
+
+    /// <inheritdoc cref="Plus"/>
+    public const string Times = "*";
+
+    /// <inheritdoc cref="Plus"/>
+    public const string Divide = "/";
 
     public const string LineComment = "//";
     public const char Quote = '"';
@@ -136,6 +147,6 @@ public static class Syntax
     public static IReadOnlyList<string> Punctuation { get; } =
     [
         Arrow, Yields, Answers, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
-        Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, EqualsSign, Plus,
+        Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, EqualsSign, Plus, Minus, Times, Divide,
     ];
 }

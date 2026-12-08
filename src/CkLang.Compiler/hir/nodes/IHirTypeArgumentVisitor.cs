@@ -7,5 +7,5 @@ public interface IHirTypeArgumentVisitor<out T>
 
     T VisitSize(HirSize size);
 
-    T VisitSum(HirSum sum);
+    T VisitOperation(HirSizeOperation operation);
 }

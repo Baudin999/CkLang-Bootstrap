@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_is_one_polynomial_whatever_its_order";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Two sizes are one type's when they reduce to one polynomial: `m + n` is the `n + m` of `a ++ b`, `h * w` is the
+// `w * h` of g's cells, `n + m * n` is `n * m + n`, and `n + 2 - 2` is `n`, since the subtraction takes away no more
+// than the 2 it added. j holds a's two Ints and b's one from slot 2, so its first empty slot is 3; f has 2 * 3 slots,
+// w 2 * 3 + 2, and s 2: 3 * 1000 + 6 * 100 + 8 * 10 + 2.
+record Grid<w: Size, h: Size> { cells: List<Int, w * h> }
+
+fn joined<n: Size, m: Size>(a: List<Int, n>, b: List<Int, m>) -> List<Int, m + n> = a ++ b
+
+fn flat<w: Size, h: Size>(g: Grid<w, h>) -> List<Int, h * w> = g.cells
+
+fn widened<n: Size, m: Size>(a: List<Int, n>, b: List<Int, m>) -> List<Int, n + m * n> {
+   let wide: List<Int, n * m + n> = [];
+   wide
+}
+
+fn same<n: Size>(a: List<Int, n>) -> List<Int, n + 2 - 2> = a
+
+fn main() -> Int {
+   let a: List<Int, 2> = [1, 2];
+   let b: List<Int, 3> = [3];
+   let j: List<Int, 5> = joined(a, b);
+   let g: Grid<2, 3> = Grid { cells: [4, 5, 6, 7, 8, 9] };
+   let f: List<Int, 6> = flat(g);
+   let w: List<Int, 8> = widened(a, b);
+   let s: List<Int, 2> = same(a);
+   (j.pos() * 1000) + ((f.len() * 100) + ((w.len() * 10) + s.len()))
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 3682

@@ -95,7 +95,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths)
         return new Guard(cursor.File, name, isWord, types, cursor.TakeIf(Comma));
     }
 
-    /// <summary>`&lt;A, 8, a + b&gt;`: type arguments, each a type, an integer size or a sum.</summary>
+    /// <summary>`&lt;A, 8, a + b&gt;`: type arguments, each a type, an integer size or a size computed from numbers.</summary>
     public TypeArguments ParseArguments() =>
         new(cursor.File, cursor.Expect(Less), cursor.Separated(() => ParseArgument()), cursor.ExpectClosing());
 
@@ -103,21 +103,38 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths)
     public IReadOnlyList<TypeArgument> ParseTypeList() =>
         cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma)));
 
-    /// <summary>One type argument: an integer size, a type, or a sum of terms joined by `+`, as `a + b`.</summary>
+    /// <summary>
+    /// One type argument: an integer size, a type, or numbers joined by `+`, `-` or `*`, as `64 - n` or `w * h`, each
+    /// an integer or a name, read as written; the HIR gives them their precedence. Sizes have no division, so `/` is
+    /// refused.
+    /// </summary>
     private TypeArgument ParseArgument()
+    {
+        var first = ParseOperand();
+        var applied = new List<(Token Operator, TypeArgument Operand)>();
+        while (cursor.Current.Is(Plus) || cursor.Current.Is(Minus) || cursor.Current.Is(Times))
+        {
+            applied.Add((cursor.Take(), ParseOperand()));
+        }
+
+        if (cursor.Current.Is(Divide))
+        {
+            throw cursor.Refuse(cursor.Current.Span, "`/` divides a size, and sizes have no division",
+                "A size is a natural number, and a quotient would round: write the size the type takes, or multiply, as `w * h`.",
+                ErrorCodes.SizeDivision);
+        }
+
+        return new TypeArgument(cursor.File, first.Type, first.Size, cursor.TakeIf(Comma), applied);
+    }
+
+    /// <summary>One number of a type argument, or the type it is: an integer size, or a type.</summary>
+    private TypeArgument ParseOperand()
     {
         if (cursor.Current.Kind == TokenKind.Integer)
         {
-            return new TypeArgument(cursor.File, null, cursor.Take(), cursor.TakeIf(Comma));
+            return new TypeArgument(cursor.File, null, cursor.Take(), null);
         }
 
-        var first = ParseType();
-        var added = new List<(Token Plus, TypeRef Term)>();
-        while (cursor.Current.Is(Plus))
-        {
-            added.Add((cursor.Take(), ParseType()));
-        }
-
-        return new TypeArgument(cursor.File, first, null, cursor.TakeIf(Comma), added);
+        return new TypeArgument(cursor.File, ParseType(), null, null);
     }
 }

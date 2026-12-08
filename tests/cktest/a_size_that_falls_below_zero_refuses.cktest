@@ -1,0 +1,55 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_that_falls_below_zero_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Sizes are natural numbers: `64 - n` stands only where n is at most 64, and each instance is held to it, at each place
+// whose type takes it: the empty list rest answers at 70, as each call of rest at 70 does.
+record Ring<n: Size> { head: List<byte, n>, rest: List<byte, 64 - n> }
+
+fn rest<n: Size>(xs: List<byte, n>) -> List<byte, 64 - n> = []
+
+fn wrapped<k: Size>(xs: List<byte, k>) -> Int {
+   let tail: List<byte, 64 - k> = rest(xs);
+   1
+}
+
+// A Ring<70> would hold 64 - 70 bytes: it is refused where the type is made.
+fn ring(r: Ring<70>) -> Int = 0
+
+// A size written with numbers alone falls below zero where it is written.
+fn written() -> List<byte, 3 - 5> = []
+
+// A call at 70 answers a List<byte, 64 - 70>.
+fn direct() -> Int {
+   let big: List<byte, 70> = [];
+   let tail: List<byte, 0> = rest(big);
+   0
+}
+
+// wrapped's instance at 70 holds the same call in its body.
+fn deep() -> Int {
+   let big: List<byte, 70> = [];
+   wrapped(big)
+}
+
+fn main() -> Int = direct() + deep()
+
+# refusals
+E0865: 7, 61
+E0865: 10, 35
+E0865: 15, 12
+E0865: 18, 28
+E0865: 23, 30
+
+# expected:
+check this makes `Ring<70>`, where `64 - n` is 64 - 70, which falls below zero
+check `3 - 5` is 3 - 5, which falls below zero
+check `rest(big)` is a `List<byte, -6>`, and it takes 64 - 70, which falls below zero
+check `[]` is a `List<byte, -6>` in the instance of `rest` at n = 70, and it takes 64 - 70, which falls below zero
+check `rest(xs)` is a `List<byte, -6>` in the instance of `wrapped` at k = 70, and it takes 64 - 70, which falls below zero
+check --verbose A size is a natural number: a subtraction stands only where what it takes away is at most what it takes it from.

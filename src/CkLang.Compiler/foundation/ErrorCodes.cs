@@ -350,13 +350,6 @@ public static class ErrorCodes
     public const string LossyCoercion = "E0801";
 
     /// <summary>
-    /// tests/cktest/generic_record_value_parameter_refuses.cktest and tests/cktest/a_string_size_from_a_sum_refuses.cktest:
-    /// a value parameter, as `N: Size`, that a record or a data type declares, or a sum of value parameters that gives
-    /// an alias its number, which is not delivered yet.
-    /// </summary>
-    public const string ValueParameter = "E0803";
-
-    /// <summary>
     /// tests/cktest/union_value_of_no_side_refuses.cktest and
     /// tests/cktest/union_match_names_every_side_and_no_catch_all_refuses.cktest: a type that is no side of a union where
     /// one is wanted: a value where the union is expected, or the type an arm or an `is` test names of a union.
@@ -432,16 +425,17 @@ public static class ErrorCodes
     public const string NewtypeOutsideItsPackage = "E0824";
 
     /// <summary>
-    /// tests/cktest/a_sum_that_would_have_to_be_solved_refuses.cktest: a sum of value parameters, as `a + b`, written in
-    /// a parameter's type, where a call would have to solve it from its argument. A sum is computed, never matched.
+    /// tests/cktest/a_size_that_would_have_to_be_solved_refuses.cktest: a size expression written in a parameter's type
+    /// that a call would have to solve from its argument, as `a * b` or `a + b` where no other parameter pins `a`. A
+    /// size is matched only where one value parameter is left, added or subtracted.
     /// </summary>
-    public const string SumSolved = "E0825";
+    public const string SizeSolved = "E0825";
 
     /// <summary>
-    /// tests/cktest/a_sum_past_its_type_refuses.cktest: a sum of value parameters whose instance adds up to a number past
-    /// what the value parameter's type holds, as places past what `Size` holds.
+    /// tests/cktest/a_sum_past_its_type_refuses.cktest: a size expression whose instance reduces to a number past what
+    /// the value parameter's type holds, as places past what `Size` holds.
     /// </summary>
-    public const string SumPastItsType = "E0826";
+    public const string SizePastItsType = "E0826";
 
     /// <summary>
     /// tests/cktest/match_on_a_data_type_names_its_variants_never_a_catch_all.cktest: an arm on a closed type, a data
@@ -467,6 +461,15 @@ public static class ErrorCodes
     /// `xs.append(ys)`, outside every region: a region `mut xs { … }` of the receiver's root, or a free `mut { … }`.
     /// </summary>
     public const string WriteCallOutsideRegion = "E0864";
+
+    /// <summary>
+    /// tests/cktest/a_size_that_falls_below_zero_refuses.cktest: a subtraction a size takes, as `64 - n`, where what it
+    /// takes away is more than what it takes it from, at the instance that makes it or where it is written.
+    /// </summary>
+    public const string SizeBelowZero = "E0865";
+
+    /// <summary>tests/cktest/a_size_that_divides_refuses.cktest: a size a type takes written with `/`: sizes have no division.</summary>
+    public const string SizeDivision = "E0866";
 
     /// <summary>
     /// tests/cktest/list_clear_given_by_an_impl_reads_the_slot.cktest: a method no impl gives the receiver's type, as

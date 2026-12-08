@@ -20,4 +20,4 @@ E0778: 6, 68
 
 # expected:
 check `Decimal` takes a size here, not a type
-check `Option` takes a type here, not a sum
+check `Option` takes a type here, not a size

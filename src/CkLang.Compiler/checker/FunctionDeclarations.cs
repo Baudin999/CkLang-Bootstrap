@@ -20,8 +20,10 @@ public static class FunctionDeclarations
         var within = resolver.Within(fn);
         var result = within.ResolveStored(fn.Signature.Returns);
         var parameters = fn.Signature.Parameters.Parameters.Select(parameter => (parameter, Type: within.ResolveParameter(parameter.Type))).ToList();
-        RequireComputed(fn, parameters, sink);
-        RequirePinned(fn, [.. parameters.Select(parameter => parameter.Type)], sink);
+        IReadOnlyList<CkType> types = [.. parameters.Select(parameter => parameter.Type)];
+        var pinned = Substitution.Pinned(types);
+        RequireMatched(fn, parameters, pinned, sink);
+        RequirePinned(fn, types, pinned, sink);
         fn.Signature.Result.Write(phase, result);
         foreach (var (parameter, type) in parameters)
         {
@@ -30,39 +32,49 @@ public static class FunctionDeclarations
     }
 
     /// <summary>
-    /// Each sum of value parameters a parameter of <paramref name="fn"/> writes in its type names only value parameters
-    /// the other <paramref name="parameters"/> pin, so a call computes it, as `z: Decimal&lt;a + b&gt;` beside
-    /// `x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;`. A sum naming one no parameter pins is refused: a call would have to
-    /// solve it from its argument, and a sum is computed, never solved. A call pins nothing through a sum, so the pins
-    /// of the parameters are the pins of the others.
+    /// Each size expression a parameter of <paramref name="fn"/> writes in its type names only value parameters a call
+    /// pins, <paramref name="pinned"/>: through another parameter, as `z: Decimal&lt;a + b&gt;` beside
+    /// `x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;`, or by matching it, as `n` of `xs: List&lt;T, n + 3&gt;`. One left
+    /// naming a value parameter no call pins is refused: a call would have to solve it from its argument, and the
+    /// checker matches a size but never solves an equation, as `a * b` against 12.
     /// </summary>
-    private static void RequireComputed(HirFn fn, IReadOnlyList<(HirValueParameter Parameter, CkType Type)> parameters, ErrorSink sink)
+    private static void RequireMatched(HirFn fn, IReadOnlyList<(HirValueParameter Parameter, CkType Type)> parameters, HashSet<TypeParameter> pinned,
+        ErrorSink sink)
     {
-        var pinned = parameters.SelectMany(parameter => Substitution.Pinning(parameter.Type)).ToHashSet();
         foreach (var (parameter, type) in parameters)
         {
-            foreach (var (sum, computed) in parameter.Type.Nodes.OfType<HirSum>().Zip(Substitution.Sums(type)))
+            var loose = Substitution.Computed(type).SelectMany(expression => expression.Parameters).FirstOrDefault(each => !pinned.Contains(each));
+            if (loose is null)
             {
-                if (computed.Terms.FirstOrDefault(term => !pinned.Contains(term)) is { } loose)
-                {
-                    throw Refuse.At(sink, sum.Span,
-                        $"the parameter type of `{fn.Name.Text}` writes the sum `{Spans.Text(sum.Span)}`, which a call would have to solve from its argument: no other parameter pins `{loose.Name}`; a sum is computed, never solved",
-                        $"Pin `{loose.Name}` by another parameter, as `y: Decimal<{loose.Name}>`, or write the sum where it is computed, as the result `-> Decimal<{Spans.Text(sum.Span)}>`.",
-                        ErrorCodes.SumSolved);
-                }
+                continue;
             }
+
+            var written = Writing(parameter.Type, loose);
+            throw Refuse.At(sink, written.Span,
+                $"the parameter type of `{fn.Name.Text}` writes `{Spans.Text(written.Span)}`, which a call would have to solve for `{loose.Name}` from its argument",
+                $"A size is matched only where one value parameter is left, added or subtracted, as `n + 3` against 8; pin `{loose.Name}` by another parameter, as `y: List<T, {loose.Name}>`, or write the size where it is computed, as the result.",
+                ErrorCodes.SizeSolved);
         }
+    }
+
+    /// <summary>The outermost operation on sizes <paramref name="type"/> writes that names <paramref name="loose"/>.</summary>
+    private static HirSizeOperation Writing(HirType type, TypeParameter loose)
+    {
+        var operations = type.Nodes.OfType<HirSizeOperation>().ToList();
+        var inner = operations.SelectMany(operation => new[] { operation.Left, operation.Right }).ToHashSet();
+        return operations.Where(operation => !inner.Contains(operation))
+            .First(operation => operation.Nodes.OfType<HirNamedType>().Any(named => named.Name.Text == loose.Name));
     }
 
     /// <summary>
     /// Each type parameter of <paramref name="fn"/> is pinned through one of the types of its parameters,
-    /// <paramref name="types"/>, never written at a call: a call pins it from the argument there. A side of a union and a
-    /// function type pin nothing, so one that stands only there is refused too.
+    /// <paramref name="types"/>, never written at a call: a call pins it from the argument there, <paramref name="pinned"/>.
+    /// A side of a union and a function type pin nothing, so one that stands only there is refused too.
     /// </summary>
-    private static void RequirePinned(HirFn fn, IReadOnlyList<CkType> types, ErrorSink sink)
+    private static void RequirePinned(HirFn fn, IReadOnlyList<CkType> types, HashSet<TypeParameter> pinned, ErrorSink sink)
     {
-        var pinned = types.SelectMany(Substitution.Pinning).Select(parameter => parameter.Index).ToHashSet();
-        var loose = TypeResolver.PinnedByCall(fn).Where(pair => !pinned.Contains(pair.Index)).FirstOrDefault();
+        var indexes = pinned.Select(parameter => parameter.Index).ToHashSet();
+        var loose = TypeResolver.PinnedByCall(fn).Where(pair => !indexes.Contains(pair.Index)).FirstOrDefault();
         if (loose.Parameter is not { } parameter)
         {
             return;

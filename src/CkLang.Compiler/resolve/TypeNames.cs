@@ -125,7 +125,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
         $"the type `{named.Span.File.Slice(named.Span.Span)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
-    /// A type argument or a term of a sum: a type, or, when it is a name without type arguments that names no type, the
+    /// A type argument or a number of a size it computes: a type, or, when it is a name without type arguments that names no type, the
     /// module constant it names as a size, `cells`, which the scope binds, or `Life::cells`, which its module declares;
     /// refused when it is neither.
     /// </summary>
@@ -201,14 +201,11 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
         public bool VisitSize(HirSize size) => true;
 
-        /// <summary>Each term of a sum names what a type argument would, a value parameter or a constant where it holds.</summary>
-        public bool VisitSum(HirSum sum)
+        /// <summary>Each number of an operation names what a type argument would, a value parameter or a constant where it holds.</summary>
+        public bool VisitOperation(HirSizeOperation operation)
         {
-            foreach (var term in sum.Terms)
-            {
-                names.TypeOrSize(term, scope);
-            }
-
+            operation.Left.Accept(this);
+            operation.Right.Accept(this);
             return true;
         }
     }

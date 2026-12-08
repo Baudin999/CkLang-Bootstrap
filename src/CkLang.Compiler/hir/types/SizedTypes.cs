@@ -40,8 +40,8 @@ public sealed class SizedTypes : ICkTypeVisitor<bool>
     /// <summary>A number a type takes stands among its arguments alone, and holds no list.</summary>
     public bool VisitValue(ValueArgument value) => true;
 
-    /// <summary>A sum a type takes is a number, which holds no list.</summary>
-    public bool VisitSum(ValueSum sum) => true;
+    /// <summary>A size expression a type takes is a number, which holds no list.</summary>
+    public bool VisitSize(ComputedSize size) => true;
 
     /// <summary>A refused type is refused already, so no second refusal names its capacity.</summary>
     public bool VisitError(ErrorType error) => true;

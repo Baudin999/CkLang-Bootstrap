@@ -53,10 +53,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     {
         var named = ImplSignatures.Key(TraitOf(impl), arguments, at, resolver);
         var pinned = new CkType?[method.Generics.Read(phase)!.Count];
-        foreach (var (declared, written) in impl.Arguments.Read(phase)!.Zip(named))
-        {
-            Substitution.Pin(declared, written, pinned);
-        }
+        Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip(named)], pinned);
 
         var types = new List<CkType>();
         foreach (var type in pinned)

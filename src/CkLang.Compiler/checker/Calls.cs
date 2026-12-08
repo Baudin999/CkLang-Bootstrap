@@ -281,7 +281,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// and pins the parameter to Int only where no other value does. Every other value is then fitted at the pinned
     /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
     /// type too. A list literal passed to a list whose capacity is a type parameter measures that capacity when no other
-    /// value pins it. A callee that came with types pinned, an impl's method named by the impl's types, keeps them, and
+    /// value pins it. A value passed to a size a value parameter is matched through, as `xs` to `List&lt;T, n + 3&gt;`,
+    /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method named by the impl's types, keeps them, and
     /// its values are fitted at them. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
@@ -303,11 +304,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             pinned[index] = callee.Types[index];
         }
 
-        for (var index = 0; index < callee.Typed; index++)
-        {
-            Substitution.Pin(declared[index], state.Program.TypeOf(callee.Arguments[index]), pinned);
-        }
-
+        Substitution.Pin([.. declared.Take(callee.Typed).Zip(callee.Arguments.Take(callee.Typed).Select(state.Program.TypeOf))], pinned);
         FitGeneric(call, callee, declared, pinned);
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
@@ -332,6 +329,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var unpinning = new List<(HirExpression Argument, CkType Declared)>();
         var literals = new List<(HirExpression Argument, TypeParameter Reached)>();
         var measured = new List<(HirList Literal, ListType Declared, TypeParameter Capacity)>();
+        var matching = new List<(HirExpression Argument, CkType Declared)>();
+        var direct = declared.SelectMany(Substitution.Pinning).ToHashSet();
         for (var index = callee.Typed; index < callee.Arguments.Count; index++)
         {
             var argument = callee.Arguments[index];
@@ -343,7 +342,13 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             }
 
             var reached = Substitution.Reached(type);
-            if (reached is null)
+            var matches = Substitution.Computed(type).SelectMany(expression => expression.Parameters)
+                .Any(parameter => !direct.Contains(parameter) && pinned[parameter.Index] is null);
+            if (matches)
+            {
+                matching.Add((argument, type));
+            }
+            else if (reached is null)
             {
                 unpinning.Add((argument, type));
             }
@@ -370,6 +375,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             }
         }
 
+        Match(call, matching, function, pinned);
         foreach (var (literal, list, capacity) in measured)
         {
             Measured(call, literal, list, capacity, function, pinned);
@@ -378,6 +384,31 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         foreach (var (argument, type) in unpinning)
         {
             checker.Expect(argument, Instance(call, type, function, pinned));
+        }
+    }
+
+    /// <summary>
+    /// The values of <paramref name="matching"/>, each passed to a type whose size expression pins a value parameter no
+    /// other value pins, as `xs` to `List&lt;T, n + 3&gt;`: each typed by itself, then each size matched against the
+    /// number at its place once the others are pinned, as `n + 3` against 8 pins n to 5, and each value is then exactly
+    /// the type its parameter is.
+    /// </summary>
+    private void Match(HirCalling call, List<(HirExpression Argument, CkType Declared)> matching, HirFn function, CkType?[] pinned)
+    {
+        var typed = matching.Select(each => (each.Argument, each.Declared, Actual: Refuse.Usable(each.Argument.Accept(checker)))).ToList();
+        Substitution.Pin([.. typed.Select(each => (each.Declared, each.Actual))], pinned);
+        foreach (var (argument, declared, actual) in typed)
+        {
+            checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, function, pinned)));
+            if (Substitution.Reached(declared) is not { } reached)
+            {
+                continue;
+            }
+
+            if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, state.Program.Roster, state.Given, state.Sink) is { } refusal)
+            {
+                throw refusal;
+            }
         }
     }
 

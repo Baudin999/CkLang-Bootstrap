@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_that_divides_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Sizes are natural numbers, and their arithmetic has a sum, a product and a subtraction but no division: a quotient
+// would round. The grammar refuses `/` wherever a size is written, at the `/`.
+fn halve<n: Size>(xs: List<byte, n>) -> List<byte, n / 2> = []
+
+fn main() -> Int = 0
+
+# refusals
+E0866: 5, 54
+
+# expected:
+check `/` divides a size, and sizes have no division
+check --verbose A size is a natural number, and a quotient would round

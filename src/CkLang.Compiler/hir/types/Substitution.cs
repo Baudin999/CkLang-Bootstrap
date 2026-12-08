@@ -76,8 +76,63 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         return shape.Parameter is { } parameter ? [parameter] : shape.Parts.SelectMany(Reaching);
     }
 
-    /// <summary>Each sum <paramref name="type"/> takes anywhere, as `a + b` of `List&lt;Decimal&lt;a + b&gt;, 3&gt;`.</summary>
-    public static IEnumerable<ValueSum> Sums(CkType type) => type is ValueSum sum ? [sum] : type.Accept(Shapes.Instance).Parts.SelectMany(Sums);
+    /// <summary>Each size expression <paramref name="type"/> takes anywhere, as `a + b` of `List&lt;Decimal&lt;a + b&gt;, 3&gt;`.</summary>
+    public static IEnumerable<ComputedSize> Computed(CkType type)
+    {
+        if (type is ComputedSize expression)
+        {
+            return [expression];
+        }
+
+        return type.Accept(Shapes.Instance).Parts.SelectMany(Computed);
+    }
+
+    /// <summary>
+    /// The type parameters a call pins through <paramref name="declared"/>, the types of a function's parameters: each
+    /// of <see cref="Pinning"/>, and each value parameter a size expression matches once the others it names are
+    /// pinned, again until no more is, so `y: Decimal&lt;a + b&gt;, x: Decimal&lt;a&gt;` pins both. A size expression
+    /// left with a value parameter outside them is one a call would have to solve.
+    /// </summary>
+    public static HashSet<TypeParameter> Pinned(IReadOnlyList<CkType> declared)
+    {
+        var pinned = declared.SelectMany(Pinning).ToHashSet();
+        var expressions = declared.SelectMany(Computed).ToList();
+        var growing = true;
+        while (growing)
+        {
+            growing = false;
+            foreach (var expression in expressions)
+            {
+                if (Matched(expression, pinned.Contains) is { } matched)
+                {
+                    growing |= pinned.Add(matched);
+                }
+            }
+        }
+
+        return pinned;
+    }
+
+    /// <summary>
+    /// The one value parameter <paramref name="expression"/> pins once each other it names is <paramref name="pinned"/>:
+    /// one that stands alone in it, added or subtracted, as `n` of `n + 3` or of `64 - n`, which a known number undoes.
+    /// Null when none or more than one is left, or the one left stands in a product, which only division would undo.
+    /// </summary>
+    private static TypeParameter? Matched(ComputedSize expression, Func<TypeParameter, bool> pinned)
+    {
+        var free = expression.Parameters.Where(parameter => !pinned(parameter)).ToList();
+        if (free is not [var only])
+        {
+            return null;
+        }
+
+        if (expression.Value.Alone(only) is null)
+        {
+            return null;
+        }
+
+        return only;
+    }
 
     /// <summary>
     /// Whether <paramref name="inner"/> lies within <paramref name="outer"/>: <paramref name="outer"/> is
@@ -167,14 +222,21 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// <summary>
     /// Pins each type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
     /// <paramref name="actual"/> at its place: `T` to the whole, and each part of a type, as the element and the
-    /// capacity of `List&lt;T, n&gt;`, to the part of a type of the same kind. A sum is computed from what the rest
-    /// pins, never matched, so it pins nothing. A type that holds no type parameter is pinned by what it is, `i64` for
-    /// `Int`, so everything that takes its type from the pin, an instance's slot and a lambda's parameter, spells it so.
+    /// capacity of `List&lt;T, n&gt;`, to the part of a type of the same kind. A size expression is matched against the
+    /// number at its place, as <see cref="Match"/> says. A type that holds no type parameter is pinned by what it is,
+    /// `i64` for `Int`, so everything that takes its type from the pin, an instance's slot and a lambda's parameter,
+    /// spells it so.
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
     {
-        if (declared is ValueSum or UnionType)
+        if (declared is UnionType)
         {
+            return;
+        }
+
+        if (declared is ComputedSize expression)
+        {
+            Match(expression, actual, pinned);
             return;
         }
 
@@ -196,18 +258,74 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     }
 
     /// <summary>
+    /// Pins each type parameter the declared type of each of <paramref name="pairs"/> reaches, as
+    /// <see cref="Pin(CkType, CkType, CkType?[])"/> does, again until no more is pinned, so a size expression whose other
+    /// value parameters a later pair pins is matched too.
+    /// </summary>
+    public static void Pin(IReadOnlyList<(CkType Declared, CkType Actual)> pairs, CkType?[] pinned)
+    {
+        var count = -1;
+        while (count != pinned.Count(type => type is not null))
+        {
+            count = pinned.Count(type => type is not null);
+            foreach (var (declared, actual) in pairs)
+            {
+                Pin(declared, actual, pinned);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Pins the one value parameter <paramref name="expression"/> leaves free once <paramref name="pinned"/> stands for
+    /// the others, when it stands alone, added or subtracted, to what undoes the rest against <paramref name="actual"/>:
+    /// `n + 3` against 8 pins n to 5, and `64 - n` against 60 pins n to 4. The checker matches a size against a known
+    /// one but never solves an equation, so a value parameter in a product is never pinned through it: only division
+    /// would undo the product. Nor is one whose number would fall below zero or past its type, or would be a subtraction
+    /// the proofs cannot show holds, as `m - 3` where `n + 3` meets an `m`: then the size does not match.
+    /// </summary>
+    private static void Match(ComputedSize expression, CkType actual, CkType?[] pinned)
+    {
+        if (actual is not (ValueArgument or TypeParameter { Value: not null } or ComputedSize))
+        {
+            return;
+        }
+
+        if (Matched(expression, parameter => pinned[parameter.Index] is not null) is not { } free)
+        {
+            return;
+        }
+
+        var known = expression.Over(parameter => pinned[parameter.Index] ?? parameter);
+        var (value, _) = ComputedSize.Read(known);
+        var (sign, rest) = value.Alone(free)!.Value;
+        var others = ComputedSize.Of(rest, [], expression.Kind);
+        var number = ComputedSize.Difference(actual, others, expression.Kind);
+        if (sign < 0)
+        {
+            number = ComputedSize.Difference(others, actual, expression.Kind);
+        }
+
+        if (number is ComputedSize { Subtractions.Count: > 0 } or ComputedSize { Outside: true })
+        {
+            return;
+        }
+
+        pinned[free.Index] = number;
+    }
+
+    /// <summary>
     /// The type each first type of <paramref name="pairs"/> becomes under the one substitution of the type parameters
     /// both sides reach that makes each pair one type, or null when none does: `Pair&lt;T, i64&gt;` and
     /// `Pair&lt;i64, U&gt;` are both `Pair&lt;i64, i64&gt;`. A type parameter reached anywhere in the pairs is one type. A
-    /// sum binds nothing and never makes two types differ: once the rest is bound, a sum and its pair are one when
-    /// both settle to one number or one sum, and a sum with a term still free may be any number, so it is one with
+    /// size expression binds nothing and never makes two types differ: once the rest is bound, it and its pair are one
+    /// when both settle to one polynomial, and one with a value parameter still free may be any number, so it is one with
     /// its pair: `Decimal&lt;a + b&gt;` is `Decimal&lt;9&gt;` where a is 7 and b is 2. A union is a set, whose sides
-    /// pair with no place, so it binds nothing either and settles as a sum does.
+    /// pair with no place, so it binds nothing either and settles as a size expression does.
     /// </summary>
     public static IReadOnlyList<CkType>? Unified(IReadOnlyList<(CkType First, CkType Second)> pairs)
     {
         var bound = new Dictionary<TypeParameter, CkType>();
-        var computed = new List<(CkType Sum, CkType Pair)>();
+        var computed = new List<(CkType Size, CkType Pair)>();
         if (!pairs.All(pair => Unify(pair.First, pair.Second, bound, computed)))
         {
             return null;
@@ -219,18 +337,18 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             substitution = With(substitution, parameter, type);
         }
 
-        var settled = computed.Select(pair => (Sum: Settled(pair.Sum, substitution), Pair: Settled(pair.Pair, substitution)));
-        return settled.All(pair => pair.Sum == pair.Pair || Holds(pair.Sum) || Holds(pair.Pair))
+        var settled = computed.Select(pair => (Size: Settled(pair.Size, substitution), Pair: Settled(pair.Pair, substitution)));
+        return settled.All(pair => pair.Size == pair.Pair || Holds(pair.Size) || Holds(pair.Pair))
             ? [.. pairs.Select(pair => Settled(pair.First, substitution))]
             : null;
     }
 
     /// <summary>
     /// Whether one substitution, extending <paramref name="bound"/>, makes <paramref name="first"/> and
-    /// <paramref name="second"/> one type, each pair whose side is a sum or a union left in <paramref name="computed"/>
+    /// <paramref name="second"/> one type, each pair whose side is a size expression or a union left in <paramref name="computed"/>
     /// to settle once every other pair is bound.
     /// </summary>
-    private static bool Unify(CkType first, CkType second, Dictionary<TypeParameter, CkType> bound, List<(CkType Sum, CkType Pair)> computed)
+    private static bool Unify(CkType first, CkType second, Dictionary<TypeParameter, CkType> bound, List<(CkType Size, CkType Pair)> computed)
     {
         var (one, other) = (Bound(first, bound), Bound(second, bound));
         var (shape, given) = (one.Accept(Shapes.Instance), other.Accept(Shapes.Instance));
@@ -244,7 +362,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             return Bind(at, one, bound);
         }
 
-        if (one is ValueSum or UnionType || other is ValueSum or UnionType)
+        if (one is ComputedSize or UnionType || other is ComputedSize or UnionType)
         {
             computed.Add((one, other));
             return true;
@@ -297,11 +415,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         }
 
         var pinned = new CkType?[reached.Max(parameter => parameter.Arity)];
-        foreach (var (general, type) in pairs)
-        {
-            Pin(general, type, pinned);
-        }
-
+        Pin(pairs, pinned);
         var substitution = new Substitution(reached.Select(parameter => parameter.Owner).Distinct()
             .ToDictionary(owner => owner, IReadOnlyList<CkType?> (_) => pinned));
         return pairs.All(pair => pair.General.Accept(substitution) == pair.Type)
@@ -382,9 +496,11 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     public CkType VisitValue(ValueArgument value) => value;
 
-    /// <summary>A sum adds what each of its terms is replaced by, so a sum whose every term is pinned is the number it adds up to.</summary>
-    public CkType VisitSum(ValueSum sum) =>
-        ValueSum.Of([.. sum.Terms.Select(VisitParameter), new ValueArgument(sum.Constant)], sum.Kind);
+    /// <summary>
+    /// A size expression computes over what each value parameter is replaced by, so one whose every value parameter is
+    /// pinned is the number it reduces to.
+    /// </summary>
+    public CkType VisitSize(ComputedSize size) => size.Over(VisitParameter);
 
     public CkType VisitError(ErrorType error) => error;
 
@@ -439,10 +555,10 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         public Shape VisitValue(ValueArgument value) => new(null, value, []);
 
         /// <summary>
-        /// A sum reaches its terms and is computed from them, so a call pins none of them through it; what it is one
-        /// with, <see cref="Unified"/> settles once the rest is bound.
+        /// A size expression reaches its value parameters and is computed from them, so a call pins none of them through it
+        /// directly, only by matching; what it is one with, <see cref="Unified"/> settles once the rest is bound.
         /// </summary>
-        public Shape VisitSum(ValueSum sum) => new(null, (nameof(ValueSum), sum.Constant, sum.Kind), sum.Terms, Typed: false);
+        public Shape VisitSize(ComputedSize size) => new(null, (nameof(ComputedSize), size.Value, size.Kind), size.Parameters, Typed: false);
 
         public Shape VisitError(ErrorType error) => new(null, error, []);
     }

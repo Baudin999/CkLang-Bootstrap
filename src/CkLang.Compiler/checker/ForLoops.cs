@@ -80,9 +80,9 @@ public sealed class ForLoops(CheckerState state)
         public (CkType Element, CkType Bound) VisitValue(ValueArgument value) =>
             throw new InvalidOperationException($"compiler bug: the number {value}, which a type takes, is the type of the value a `for` iterates");
 
-        /// <summary>A sum a type takes is a number, no value's type, so nothing iterates it.</summary>
-        public (CkType Element, CkType Bound) VisitSum(ValueSum sum) =>
-            throw new InvalidOperationException($"compiler bug: the sum {sum}, which a type takes, is the type of the value a `for` iterates");
+        /// <summary>A size expression a type takes is a number, no value's type, so nothing iterates it.</summary>
+        public (CkType Element, CkType Bound) VisitSize(ComputedSize size) =>
+            throw new InvalidOperationException($"compiler bug: the size {size}, which a type takes, is the type of the value a `for` iterates");
 
         public (CkType Element, CkType Bound) VisitError(ErrorType error) => throw new ReportedRefusal();
 

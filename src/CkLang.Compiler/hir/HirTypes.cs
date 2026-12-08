@@ -58,11 +58,64 @@ public static class HirTypes
         [.. guard.Types.Skip(1).Select(joined => new HirJoinedType(
             Spans.Written(guard.File, TextSpan.Cover(joined.Joiner!.Span, joined.Type.Span)), joined.Joiner, Type(joined.Type)))]);
 
-    /// <summary>A type, a size, or a sum, `a + b`, of its first term and each it adds.</summary>
-    private static HirTypeArgument Argument(TypeArgument argument) =>
-        argument.Type is not { } type ? new HirSize(Spans.Of(argument), argument.Size!)
-        : argument.Added.Count == 0 ? Type(type)
-        : new HirSum(Spans.Of(argument), [Type(type), .. argument.Added.Select(term => Type(term.Term))]);
+    /// <summary>
+    /// A type, a size, or an operation on numbers, `a + b * c`, its operators applied by their precedence: `*`
+    /// before `+` and `-`, each from the left.
+    /// </summary>
+    private static HirTypeArgument Argument(TypeArgument argument)
+    {
+        var operands = new Stack<HirTypeArgument>();
+        var operators = new Stack<Token>();
+        operands.Push(Operand(argument));
+        foreach (var (applied, operand) in argument.Applied)
+        {
+            while (operators.Count > 0 && Binding(operators.Peek()) >= Binding(applied))
+            {
+                Apply(argument.File, operands, operators.Pop());
+            }
+
+            operators.Push(applied);
+            operands.Push(Operand(operand));
+        }
+
+        while (operators.Count > 0)
+        {
+            Apply(argument.File, operands, operators.Pop());
+        }
+
+        return operands.Pop();
+    }
+
+    /// <summary>One number of a type argument, or the type it is: a size or a type.</summary>
+    private static HirTypeArgument Operand(TypeArgument operand)
+    {
+        if (operand.Type is { } type)
+        {
+            return Type(type);
+        }
+
+        return new HirSize(Spans.Written(operand.File, operand.Size!.Span), operand.Size);
+    }
+
+    /// <summary>How tightly <paramref name="applied"/> binds: `*` tighter than `+` and `-`.</summary>
+    private static int Binding(Token applied)
+    {
+        if (applied.Is(Syntax.Times))
+        {
+            return 2;
+        }
+
+        return 1;
+    }
+
+    /// <summary>Joins the last two of <paramref name="operands"/> by <paramref name="applied"/>, into one operation spanning both.</summary>
+    private static void Apply(SourceText file, Stack<HirTypeArgument> operands, Token applied)
+    {
+        var right = operands.Pop();
+        var left = operands.Pop();
+        var span = Spans.Written(file, TextSpan.Cover(left.Span.Span, right.Span.Span));
+        operands.Push(new HirSizeOperation(span, left, applied, right));
+    }
 
     private static List<HirTypeArgument>? Arguments(TypeArguments? arguments) =>
         arguments is null ? null : [.. arguments.Arguments.Select(Argument)];

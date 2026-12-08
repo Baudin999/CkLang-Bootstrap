@@ -226,7 +226,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitSize(HirSize size) => Mark(size, size.Literal.Text);
 
-    public string VisitSum(HirSum sum) => Mark(sum, string.Join($" {Syntax.Plus} ", sum.Terms.Select(Type)));
+    public string VisitOperation(HirSizeOperation operation) =>
+        Mark(operation, $"{operation.Left.Accept(this)} {operation.Operator.Text} {operation.Right.Accept(this)}");
 
     /// <summary>
     /// <paramref name="text"/>, the print of <paramref name="node"/>, after its mark when spans show: where it starts and
