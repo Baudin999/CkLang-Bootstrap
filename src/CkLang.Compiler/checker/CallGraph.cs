@@ -56,8 +56,15 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// checker read none: a method a guard gives a type parameter, `t.area()`, is the site of the impl at the receiver's
     /// concrete type there.
     /// </summary>
-    public CallSite? Site(HirCalling call, IReadOnlyList<CkType> pinned) =>
-        call is HirCall deferred && Deferred(deferred) is { Given: not null } deferral ? Site(deferred, Receiver(deferral, pinned)) : call.Site.Read(phase);
+    public CallSite? Site(HirCalling call, IReadOnlyList<CkType> pinned)
+    {
+        if (call is HirCall deferred && Deferred(deferred) is { Given: not null } deferral)
+        {
+            return Site(deferred, Receiver(deferral, pinned));
+        }
+
+        return call.Site.Read(phase);
+    }
 
     /// <summary>The concrete types the callee of <paramref name="site"/> is pinned to in the instance of its caller at <paramref name="pinned"/>.</summary>
     public IReadOnlyList<CkType> Pinned(CallSite site, IReadOnlyList<CkType> pinned) =>
@@ -72,11 +79,26 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// The deferred call <paramref name="call"/> is, whose callee only <see cref="Reach"/> knows, or null; while the
     /// checker runs, a call it deferred nothing for is none.
     /// </summary>
-    public Deferral? Deferred(HirCall call) => phase.Sealed || call.Deferred.Holds(phase) ? call.Deferred.Read(phase) : null;
+    public Deferral? Deferred(HirCall call)
+    {
+        if (phase.Sealed || call.Deferred.Holds(phase))
+        {
+            return call.Deferred.Read(phase);
+        }
+
+        return null;
+    }
 
     /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order, whichever callee a deferred call reaches.</summary>
-    public IReadOnlyList<HirExpression> Arguments(HirCall call) =>
-        Deferred(call) is not { } deferral ? Site(call).Arguments : deferral.Given?.Arguments ?? call.Arguments;
+    public IReadOnlyList<HirExpression> Arguments(HirCall call)
+    {
+        if (Deferred(call) is not { } deferral)
+        {
+            return Site(call).Arguments;
+        }
+
+        return deferral.Given?.Arguments ?? call.Arguments;
+    }
 
     /// <summary>
     /// The call <paramref name="call"/> where <paramref name="scopes"/> stand, in the body of a function; a constant
@@ -342,9 +364,22 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <paramref name="receives"/>: a method of a generic impl takes its impl's type parameters from it, as
     /// `Option&lt;T&gt;` from `Option&lt;Rect&gt;`; a method of a concrete impl takes none.
     /// </summary>
-    private static IReadOnlyList<CkType> Pins(HirFn method, CkType receives, CheckedProgram program) =>
-        [.. Substitution.Pinned(program.Read(method.Generics)!.Count, program.Read(method.Signature.Parameters.Parameters[0].Stored), receives).Select(type => type
-            ?? throw new InvalidOperationException($"the receiver {receives} pins no type of `{method.Name.Text}`, though its impl's key reaches each"))];
+    private static IReadOnlyList<CkType> Pins(HirFn method, CkType receives, CheckedProgram program)
+    {
+        var receiver = program.Read(method.Signature.Parameters.Parameters[0].Stored);
+        var pins = new List<CkType>();
+        foreach (var type in Substitution.Pinned(program.Read(method.Generics)!.Count, receiver, receives))
+        {
+            if (type is null)
+            {
+                throw new InvalidOperationException($"the receiver {receives} pins no type of `{method.Name.Text}`, though its impl's key reaches each");
+            }
+
+            pins.Add(type);
+        }
+
+        return pins;
+    }
 
     /// <summary>
     /// Whether a call under the tests <paramref name="under"/> runs in the specialisation of <paramref name="caller"/> at
@@ -531,7 +566,12 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             foreach (var (parameter, argument) in Bindings(taken))
             {
                 var passed = Passes(Passes(argument), taken);
-                var callables = taken.TryGetValue(parameter, out var known) ? known : taken[parameter] = [];
+                if (!taken.TryGetValue(parameter, out var callables))
+                {
+                    callables = [];
+                    taken[parameter] = callables;
+                }
+
                 var before = callables.Count;
                 callables.UnionWith(passed);
                 grew |= callables.Count > before;
@@ -573,8 +613,15 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// What <paramref name="argument"/> passes to a parameter of type `Fn`, which the checker wrote into it, or null for
     /// any other value; while the checker runs, an argument it wrote nothing into passes nothing.
     /// </summary>
-    private Passing? Passes(HirExpression argument) =>
-        phase.Sealed || argument.Passes.Holds(phase) ? argument.Passes.Read(phase) : null;
+    private Passing? Passes(HirExpression argument)
+    {
+        if (phase.Sealed || argument.Passes.Holds(phase))
+        {
+            return argument.Passes.Read(phase);
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The functions and lambdas an argument that writes <paramref name="passing"/> passes: the function it names, the
@@ -595,8 +642,16 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         Of(_to, site.Callee).Add(site);
     }
 
-    private static List<CallSite> Of(Dictionary<HirFn, List<CallSite>> table, HirFn function) =>
-        table.TryGetValue(function, out var sites) ? sites : table[function] = [];
+    private static List<CallSite> Of(Dictionary<HirFn, List<CallSite>> table, HirFn function)
+    {
+        if (!table.TryGetValue(function, out var sites))
+        {
+            sites = [];
+            table[function] = sites;
+        }
+
+        return sites;
+    }
 
     /// <summary>The functions with a call site, in source order.</summary>
     private List<HirFn> Callers() =>
@@ -702,7 +757,20 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>Whether the call graph marked <paramref name="call"/> in place.</summary>
-    private bool Replaced(HirCalling call) => call is HirCall replaced && (phase.Sealed || replaced.InPlace.Holds(phase)) && replaced.InPlace.Read(phase);
+    private bool Replaced(HirCalling call)
+    {
+        if (call is not HirCall replaced)
+        {
+            return false;
+        }
+
+        if (!phase.Sealed && !replaced.InPlace.Holds(phase))
+        {
+            return false;
+        }
+
+        return replaced.InPlace.Read(phase);
+    }
 
     /// <summary>
     /// Refuses `rec&lt;N&gt;` on <paramref name="function"/> when no instance of it lies on a cycle of instances: a
