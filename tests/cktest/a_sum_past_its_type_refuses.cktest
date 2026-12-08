@@ -10,7 +10,7 @@ mod Main
 // The places of a Decimal are a Size, 0 to 65535, and 65535 + 1 places are none.
 fn wide(a: Decimal<65535>, b: Decimal<1>) -> Bool = a * b == a * b
 
-// Each instance knows its sum: square at 40000 places would answer 80000.
+// Each instance knows its sum: square at 40000 places would answer 80000, and the call that makes it is refused.
 fn square<p: Size>(x: Decimal<p>) -> Bool = x * x == x * x
 
 fn huge(d: Decimal<40000>) -> Bool = square(d)
@@ -20,14 +20,19 @@ record Wide<a: Size, b: Size> { d: Decimal<a + b> }
 
 fn widest(w: Wide<65535, 1>) -> Int = 0
 
+// Size arithmetic never overflows: a product past every integer the compiler holds is still a number past a Size.
+fn huger(xs: List<byte, ((65535 * 65535) * (65535 * 65535)) * ((65535 * 65535) * (65535 * 65535))>) -> Int = 0
+
 fn main() -> Int = if huge(0.0) { 1 } else { 0 }
 
 # refusals
 E0826: 4, 53
-E0826: 7, 45
+E0826: 9, 38
 E0826: 14, 14
+E0826: 17, 25
 
 # expected:
-check `a * b` is a `Decimal<65536>`, and it takes 65536, past what a `Size` holds, 0 to 65535
-check `x * x` is a `Decimal<80000>` in the instance of `square` at p = 40000, and it takes 80000, past what a `Size` holds, 0 to 65535
+check this makes `mul` at `65535, 1`, where `a + b` is 65536, past what a `Size` holds, 0 to 65535
+check this makes `square` at `40000`, where `x * x` is 80000, past what a `Size` holds, 0 to 65535
 check this makes `Wide<65535, 1>`, where `a + b` is 65536, past what a `Size` holds, 0 to 65535
+check is 340240830764391036687105719527812890625, past what a `Size` holds, 0 to 65535

@@ -16,8 +16,10 @@ public sealed record ValueArgument(Int128 Value) : CkType
 
     /// <summary>
     /// Whether a size <paramref name="bound"/>, a list's capacity or a type's places, holds <paramref name="measure"/> in
-    /// every instance: the measure is the bound, nothing, or a number no greater than the number the bound is. A value
-    /// parameter may stand for any number its type holds, so it holds only itself and is held only by itself.
+    /// every instance: the measure is at most the bound whatever numbers their value parameters stand for, the one
+    /// comparison of sizes, which a subtraction a type takes is held to as well. So 3 fits 5, `n` fits `n + m`, and `n`
+    /// fits no `m` but itself. A bound is a size that stands, never below zero, so a measure of at most 0 fits every
+    /// bound, `64 - n` too.
     /// </summary>
     public static bool Holds(CkType bound, CkType measure)
     {
@@ -26,21 +28,21 @@ public sealed record ValueArgument(Int128 Value) : CkType
             return true;
         }
 
-        if (measure is not ValueArgument { Value: var count })
+        if (ComputedSize.Read(measure) is not { } counted)
         {
             return false;
         }
 
-        if (count == 0)
+        if (counted.AtMost(Polynomial.Number(0)))
         {
             return true;
         }
 
-        if (bound is not ValueArgument { Value: var most })
+        if (ComputedSize.Read(bound) is not { } most)
         {
             return false;
         }
 
-        return count <= most;
+        return counted.AtMost(most);
     }
 }

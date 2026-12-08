@@ -111,16 +111,15 @@ public static class Syntax
     public const string EqualsSign = "=";
 
     /// <summary>
-    /// The sign of a negative integer literal, `-128`, and the subtraction of a size a type takes, `64 - n` of
-    /// `List&lt;T, 64 - n&gt;`: the grammar's own glyph, whether or not Operators.ck also declares it as prefix and infix
-    /// minus.
+    /// The sign of a negative integer literal, `-128`, the grammar's own glyph, whether or not Operators.ck also declares
+    /// it as prefix and infix minus; and the subtraction of a size a type takes, `64 - n` of `List&lt;T, 64 - n&gt;`.
     /// </summary>
     public const string Minus = "-";
 
     /// <summary>
-    /// `+`, `*` and `/` join the numbers of a size a type takes, `n + m` of `List&lt;T, n + m&gt;` and `w * h` of
-    /// `List&lt;T, w * h&gt;`: the grammar's own glyphs, whether or not Operators.ck also declares them as infix
-    /// operators. The grammar reads `/` only to refuse it: sizes have no division.
+    /// `+`, `-` and `*` join the numbers of a size a type takes, `n + m` of `List&lt;T, n + m&gt;` and `w * h` of
+    /// `List&lt;T, w * h&gt;`, at the precedence Operators.ck declares for each as an infix operator. The grammar reads
+    /// `/` only to refuse it: sizes have no division.
     /// </summary>
     public const string Plus = "+";
 

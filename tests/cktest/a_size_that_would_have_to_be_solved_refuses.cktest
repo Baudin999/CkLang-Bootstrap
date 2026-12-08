@@ -20,14 +20,21 @@ fn grid<w: Size, h: Size>(cells: List<Int, w * h>) -> Int = 1
 // A sum of two value parameters no other parameter of the method pins leaves two unknowns, a and b.
 impl<a: Size, b: Size> Narrow<Decimal<a + b>, Decimal<a>> { fn narrow(x: Decimal<a + b>) -> Decimal<a> = x }
 
+// An alias is the type it names, so a parameter of `Twice<n>` takes the product `2 * n` too.
+type Twice<n: Size> = List<Int, n * 2>
+
+fn doubled<n: Size>(x: Twice<n>) -> Int = 1
+
 fn main() -> Int = 0
 
 # refusals
-E0825: 8, 34
-E0825: 11, 44
-E0825: 14, 82
+E0825: 8, 23
+E0825: 11, 34
+E0825: 14, 74
+E0825: 19, 24
 
 # expected:
-check the parameter type of `twice` writes `2 * n`, which a call would have to solve for `n` from its argument
-check the parameter type of `grid` writes `w * h`, which a call would have to solve for `w` from its argument
-check the parameter type of `narrow` writes `a + b`, which a call would have to solve for `a` from its argument
+check the parameter type `List<byte, 2 * n>` of `twice` takes the size `2 * n`, which a call would have to solve for `n` from its argument
+check the parameter type `List<Int, w * h>` of `grid` takes the size `w * h`, which a call would have to solve for `w` from its argument
+check the parameter type `Decimal<a + b>` of `narrow` takes the size `a + b`, which a call would have to solve for `a` from its argument
+check the parameter type `Twice<n>` of `doubled` takes the size `2 * n`, which a call would have to solve for `n` from its argument

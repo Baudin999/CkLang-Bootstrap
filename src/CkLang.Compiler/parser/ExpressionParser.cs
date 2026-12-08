@@ -61,9 +61,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             var right = ParseBinary(precedence + 1, stop);
             if (Infix(stop, out var next) && next == precedence)
             {
-                throw cursor.Refuse(cursor.Current.Span,
-                    $"`{op.Text}` and `{cursor.Current.Text}` share a precedence, and operators do not associate",
-                    "Group the chain with parentheses, as in `(a + b) + c`.", code: ErrorCodes.SamePrecedenceChain);
+                throw OperatorTable.Chained(cursor, op);
             }
 
             left = new BinaryExpression(File, left, op, right);

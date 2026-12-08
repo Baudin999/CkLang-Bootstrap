@@ -50,6 +50,14 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
             ? entry.Declaration
             : throw new InvalidOperationException($"the parser let through the undeclared operator `{application.Operator.Text}`");
 
+    /// <summary>
+    /// The refusal of a chain such as `a + b - c`: <paramref name="applied"/> and the infix operator at
+    /// <paramref name="cursor"/> after its right operand share a precedence, and operators do not associate.
+    /// </summary>
+    public static ReportedRefusal Chained(TokenCursor cursor, Token applied) =>
+        cursor.Refuse(cursor.Current.Span, $"`{applied.Text}` and `{cursor.Current.Text}` share a precedence, and operators do not associate",
+            "Group the chain with parentheses, as in `(a + b) + c`.", ErrorCodes.SamePrecedenceChain);
+
     private bool TryFind(bool infix, Token token, out int precedence)
     {
         var found = declared.TryGetValue((infix, token.Text), out var entry) && token.Kind == TokenKind.Punctuation;

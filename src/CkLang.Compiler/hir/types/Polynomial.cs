@@ -1,11 +1,13 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// A polynomial over value parameters with integer coefficients, in its one normal form: each product of factors once,
+/// A polynomial over value parameters with integer coefficients of any size, so no arithmetic on sizes overflows, in
+/// its one normal form: each product of factors once,
 /// its factors in one order, no term whose coefficient is 0, and the terms of the highest degree first, the number last.
 /// Two polynomials are equal when their normal forms are, so `m * n + 2 - 2` is `n * m`, and equality, matching and
 /// printing all read the normal form.
@@ -21,13 +23,13 @@ public sealed class Polynomial : IEquatable<Polynomial>
     public IReadOnlyList<Monomial> Terms { get; }
 
     /// <summary>The polynomial that is <paramref name="value"/> alone.</summary>
-    public static Polynomial Number(Int128 value) => Normal([new Monomial(value, [])]);
+    public static Polynomial Number(BigInteger value) => Normal([new Monomial(value, [])]);
 
     /// <summary>The polynomial that is the value parameter <paramref name="parameter"/> alone.</summary>
     public static Polynomial Of(TypeParameter parameter) => Normal([new Monomial(1, [parameter])]);
 
     /// <summary>The number this polynomial is when it names no value parameter; else null.</summary>
-    public Int128? Constant => Terms switch
+    public BigInteger? Constant => Terms switch
     {
         [] => 0,
         [{ Factors: [] } only] => only.Coefficient,
@@ -63,7 +65,32 @@ public sealed class Polynomial : IEquatable<Polynomial>
     /// Whether this polynomial is at least 0 whatever numbers its value parameters stand for: no coefficient is negative,
     /// and each value parameter is of a type that holds no negative number.
     /// </summary>
-    public bool Natural => Terms.All(term => term.Coefficient >= 0 && term.Factors.All(factor => factor.Value is IntegerType { Signed: false }));
+    public bool Natural
+    {
+        get
+        {
+            foreach (var term in Terms)
+            {
+                if (term.Coefficient < 0)
+                {
+                    return false;
+                }
+
+                if (!term.Factors.All(factor => factor.Value is IntegerType { Signed: false }))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Whether this polynomial is at most <paramref name="bound"/> whatever numbers its value parameters stand for: what
+    /// is left when it is taken from the bound is natural, so `n` is at most `n + m`, and 0 at most any size.
+    /// </summary>
+    public bool AtMost(Polynomial bound) => bound.Minus(this).Natural;
 
     public Polynomial Plus(Polynomial other) => Normal([.. Terms, .. other.Terms]);
 
@@ -106,7 +133,7 @@ public sealed class Polynomial : IEquatable<Polynomial>
     /// subtracted, and in no other term: the form a known number undoes by adding and subtracting, never by dividing.
     /// Null when <paramref name="parameter"/> stands in a product or more than once.
     /// </summary>
-    public (Int128 Sign, Polynomial Others)? Alone(TypeParameter parameter)
+    public (BigInteger Sign, Polynomial Others)? Alone(TypeParameter parameter)
     {
         var holding = Terms.Where(term => term.Factors.Contains(parameter)).ToList();
         if (holding is not [{ Factors: [_] } only])
@@ -114,7 +141,7 @@ public sealed class Polynomial : IEquatable<Polynomial>
             return null;
         }
 
-        if (Int128.Abs(only.Coefficient) != 1)
+        if (BigInteger.Abs(only.Coefficient) != 1)
         {
             return null;
         }
@@ -122,7 +149,7 @@ public sealed class Polynomial : IEquatable<Polynomial>
         return (only.Coefficient, Normal([.. Terms.Where(term => term != only)]));
     }
 
-    private Polynomial Scaled(Int128 by) => Normal([.. Terms.Select(term => term with { Coefficient = term.Coefficient * by })]);
+    private Polynomial Scaled(BigInteger by) => Normal([.. Terms.Select(term => term with { Coefficient = term.Coefficient * by })]);
 
     /// <summary>The normal form of the sum of <paramref name="terms"/>.</summary>
     private static Polynomial Normal(IEnumerable<Monomial> terms)
@@ -183,9 +210,12 @@ public sealed class Polynomial : IEquatable<Polynomial>
 }
 
 /// <summary>One term of a <see cref="Polynomial"/>: a coefficient times each of its factors, each a value parameter.</summary>
-public sealed record Monomial(Int128 Coefficient, IReadOnlyList<TypeParameter> Factors)
+public sealed record Monomial(BigInteger Coefficient, IReadOnlyList<TypeParameter> Factors)
 {
-    /// <summary>The order of two value parameters: by their place among their owner's, then by name.</summary>
+    /// <summary>
+    /// The order of two value parameters, total over every function's and record's: by their place among their owner's,
+    /// then by name, then by where their owner is declared, so two of one name and place but of two owners stay two.
+    /// </summary>
     public static int Compare(TypeParameter one, TypeParameter other)
     {
         if (one.Index != other.Index)
@@ -193,7 +223,20 @@ public sealed record Monomial(Int128 Coefficient, IReadOnlyList<TypeParameter> F
             return one.Index.CompareTo(other.Index);
         }
 
-        return string.CompareOrdinal(one.Name, other.Name);
+        var named = string.CompareOrdinal(one.Name, other.Name);
+        if (named != 0)
+        {
+            return named;
+        }
+
+        var mine = one.Owner.Span;
+        var theirs = other.Owner.Span;
+        if (mine.File.Order != theirs.File.Order)
+        {
+            return mine.File.Order.CompareTo(theirs.File.Order);
+        }
+
+        return mine.Span.Start.CompareTo(theirs.Span.Start);
     }
 
     /// <summary>The order of two terms by their factors alone: the higher degree first, then factor by factor.</summary>

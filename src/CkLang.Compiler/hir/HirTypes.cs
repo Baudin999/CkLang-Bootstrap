@@ -59,64 +59,18 @@ public static class HirTypes
             Spans.Written(guard.File, TextSpan.Cover(joined.Joiner!.Span, joined.Type.Span)), joined.Joiner, Type(joined.Type)))]);
 
     /// <summary>
-    /// A type, a size, or an operation on numbers, `a + b * c`, its operators applied by their precedence: `*`
-    /// before `+` and `-`, each from the left.
+    /// What a type argument writes: a type, a size, or an operation on two sizes, as the parser grouped it.
+    /// Parentheses only group: the size they hold is the size.
     /// </summary>
-    private static HirTypeArgument Argument(TypeArgument argument)
+    private static HirTypeArgument Argument(ArgumentRef argument) => argument switch
     {
-        var operands = new Stack<HirTypeArgument>();
-        var operators = new Stack<Token>();
-        operands.Push(Operand(argument));
-        foreach (var (applied, operand) in argument.Applied)
-        {
-            while (operators.Count > 0 && Binding(operators.Peek()) >= Binding(applied))
-            {
-                Apply(argument.File, operands, operators.Pop());
-            }
-
-            operators.Push(applied);
-            operands.Push(Operand(operand));
-        }
-
-        while (operators.Count > 0)
-        {
-            Apply(argument.File, operands, operators.Pop());
-        }
-
-        return operands.Pop();
-    }
-
-    /// <summary>One number of a type argument, or the type it is: a size or a type.</summary>
-    private static HirTypeArgument Operand(TypeArgument operand)
-    {
-        if (operand.Type is { } type)
-        {
-            return Type(type);
-        }
-
-        return new HirSize(Spans.Written(operand.File, operand.Size!.Span), operand.Size);
-    }
-
-    /// <summary>How tightly <paramref name="applied"/> binds: `*` tighter than `+` and `-`.</summary>
-    private static int Binding(Token applied)
-    {
-        if (applied.Is(Syntax.Times))
-        {
-            return 2;
-        }
-
-        return 1;
-    }
-
-    /// <summary>Joins the last two of <paramref name="operands"/> by <paramref name="applied"/>, into one operation spanning both.</summary>
-    private static void Apply(SourceText file, Stack<HirTypeArgument> operands, Token applied)
-    {
-        var right = operands.Pop();
-        var left = operands.Pop();
-        var span = Spans.Written(file, TextSpan.Cover(left.Span.Span, right.Span.Span));
-        operands.Push(new HirSizeOperation(span, left, applied, right));
-    }
+        TypeRef type => Type(type),
+        SizeRef size => new HirSize(Spans.Of(size), size.Integer),
+        SizeOperationRef operation => new HirSizeOperation(Spans.Of(operation), Argument(operation.Left), operation.Operator, Argument(operation.Right)),
+        GroupedSizeRef grouped => Argument(grouped.Inner),
+        _ => throw new InvalidOperationException($"compiler bug: `{argument}` is a type argument of no kind the HIR knows"),
+    };
 
     private static List<HirTypeArgument>? Arguments(TypeArguments? arguments) =>
-        arguments is null ? null : [.. arguments.Arguments.Select(Argument)];
+        arguments is null ? null : [.. arguments.Arguments.Select(argument => Argument(argument.Value))];
 }

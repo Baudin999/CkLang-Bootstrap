@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "value_parameters_of_two_functions_stay_apart_in_one_size";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// f and g each declare an `a` and a `b`, at the same places. Inside g, f's a is pinned to g's b, and f's `a + b` is
+// matched against g's `b + 1`: the polynomial keeps f's b and g's b apart, so f's b is 1. main pins g's a to 2 and its b
+// to 3, so f runs at a = 3, b = 1, and r has 1 slot.
+fn f<a: Size, b: Size>(x: List<Int, a>, y: List<Int, a + b>) -> List<Int, b> = []
+
+fn g<a: Size, b: Size>(w: List<Int, a>, xs: List<Int, b>, ys: List<Int, b + 1>) -> Int {
+   let r: List<Int, 1> = f(xs, ys);
+   r.len()
+}
+
+fn main() -> Int {
+   let w: List<Int, 2> = [];
+   let xs: List<Int, 3> = [];
+   let ys: List<Int, 4> = [];
+   g(w, xs, ys)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 1
+// Each instance is labelled by the numbers it pins its value parameters to.
+memory fn g<2, 3>
+memory fn f<3, 1>

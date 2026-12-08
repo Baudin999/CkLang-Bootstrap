@@ -43,27 +43,19 @@ public static class FunctionDeclarations
     {
         foreach (var (parameter, type) in parameters)
         {
-            var loose = Substitution.Computed(type).SelectMany(expression => expression.Parameters).FirstOrDefault(each => !pinned.Contains(each));
-            if (loose is null)
+            foreach (var size in Substitution.Computed(type))
             {
-                continue;
+                if (size.Parameters.FirstOrDefault(each => !pinned.Contains(each)) is not { } loose)
+                {
+                    continue;
+                }
+
+                throw Refuse.At(sink, parameter.Type.Span,
+                    $"the parameter type `{Spans.Text(parameter.Type.Span)}` of `{fn.Name.Text}` takes the size `{size}`, which a call would have to solve for `{loose.Name}` from its argument",
+                    $"A size is matched only where one value parameter is left, added or subtracted, as `n + 3` against 8; pin `{loose.Name}` by another parameter, as `y: List<T, {loose.Name}>`, or write the size where it is computed, as the result.",
+                    ErrorCodes.SizeSolved);
             }
-
-            var written = Writing(parameter.Type, loose);
-            throw Refuse.At(sink, written.Span,
-                $"the parameter type of `{fn.Name.Text}` writes `{Spans.Text(written.Span)}`, which a call would have to solve for `{loose.Name}` from its argument",
-                $"A size is matched only where one value parameter is left, added or subtracted, as `n + 3` against 8; pin `{loose.Name}` by another parameter, as `y: List<T, {loose.Name}>`, or write the size where it is computed, as the result.",
-                ErrorCodes.SizeSolved);
         }
-    }
-
-    /// <summary>The outermost operation on sizes <paramref name="type"/> writes that names <paramref name="loose"/>.</summary>
-    private static HirSizeOperation Writing(HirType type, TypeParameter loose)
-    {
-        var operations = type.Nodes.OfType<HirSizeOperation>().ToList();
-        var inner = operations.SelectMany(operation => new[] { operation.Left, operation.Right }).ToHashSet();
-        return operations.Where(operation => !inner.Contains(operation))
-            .First(operation => operation.Nodes.OfType<HirNamedType>().Any(named => named.Name.Text == loose.Name));
     }
 
     /// <summary>

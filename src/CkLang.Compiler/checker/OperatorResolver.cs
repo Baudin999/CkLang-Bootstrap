@@ -72,9 +72,25 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
 
     /// <summary>
     /// The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that
-    /// method, found through the one roster of the stdlib's impls and the program's. Refused when none takes them.
+    /// method, found through the one roster of the stdlib's impls and the program's. Refused when none takes them, and
+    /// when the instance of the method the application makes is, as `Decimal&lt;65535&gt; * Decimal&lt;1&gt;` would take
+    /// 65536 places.
     /// </summary>
     public (HirImpl Impl, HirFn Method) Answer(HirApply application, IReadOnlyList<CkType> operands)
+    {
+        var answer = Found(application, operands);
+        var pinned = Pinned(answer.Method, operands);
+        if (pinned.Length > 0)
+        {
+            var name = $"`{answer.Method.Name.Text}` at `{string.Join(", ", pinned.OfType<CkType>())}`";
+            resolver.Instantiate(answer.Method, Substitution.At(answer.Method, pinned), [answer.Method.Signature], application.Span, name);
+        }
+
+        return answer;
+    }
+
+    /// <summary>The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that method; refused when none does.</summary>
+    private (HirImpl Impl, HirFn Method) Found(HirApply application, IReadOnlyList<CkType> operands)
     {
         var glyph = application.Operator.Text;
         var declaration = Declaration(application);
@@ -137,12 +153,15 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// type and value parameter of a generic impl the part of its operand at its place, as `p` of `Decimal&lt;p&gt;` is 2
     /// over a `Decimal&lt;2&gt;`.
     /// </summary>
-    private CkType Answers(HirFn method, IReadOnlyList<CkType> operands)
+    private CkType Answers(HirFn method, IReadOnlyList<CkType> operands) =>
+        Substitution.Of(Refuse.Usable(method.Signature.Result.Read(phase)), method, Pinned(method, operands));
+
+    /// <summary>What each type and value parameter of <paramref name="method"/>, an impl's method, is pinned to by <paramref name="operands"/>.</summary>
+    private CkType?[] Pinned(HirFn method, IReadOnlyList<CkType> operands)
     {
         var pinned = new CkType?[method.Generics.Read(phase)?.Count ?? 0];
         Substitution.Pin([.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)).Zip(operands)], pinned);
-
-        return Substitution.Of(Refuse.Usable(method.Signature.Result.Read(phase)), method, pinned);
+        return pinned;
     }
 
     /// <summary>

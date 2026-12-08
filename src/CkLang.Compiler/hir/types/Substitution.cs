@@ -280,12 +280,12 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// the others, when it stands alone, added or subtracted, to what undoes the rest against <paramref name="actual"/>:
     /// `n + 3` against 8 pins n to 5, and `64 - n` against 60 pins n to 4. The checker matches a size against a known
     /// one but never solves an equation, so a value parameter in a product is never pinned through it: only division
-    /// would undo the product. Nor is one whose number would fall below zero or past its type, or would be a subtraction
-    /// the proofs cannot show holds, as `m - 3` where `n + 3` meets an `m`: then the size does not match.
+    /// would undo the product. Nor is one whose number the proofs cannot show is natural, as `m - 3` where `n + 3` meets
+    /// an `m`, or one its type does not hold: then the size does not match.
     /// </summary>
     private static void Match(ComputedSize expression, CkType actual, CkType?[] pinned)
     {
-        if (actual is not (ValueArgument or TypeParameter { Value: not null } or ComputedSize))
+        if (ComputedSize.Read(actual) is not { } given)
         {
             return;
         }
@@ -295,17 +295,23 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             return;
         }
 
-        var known = expression.Over(parameter => pinned[parameter.Index] ?? parameter);
-        var (value, _) = ComputedSize.Read(known);
-        var (sign, rest) = value.Alone(free)!.Value;
-        var others = ComputedSize.Of(rest, [], expression.Kind);
-        var number = ComputedSize.Difference(actual, others, expression.Kind);
+        var known = ComputedSize.Required(expression.Over(parameter => pinned[parameter.Index] ?? parameter));
+        var (sign, others) = known.Alone(free)!.Value;
+        var from = given;
+        var taken = others;
         if (sign < 0)
         {
-            number = ComputedSize.Difference(others, actual, expression.Kind);
+            from = others;
+            taken = given;
         }
 
-        if (number is ComputedSize { Subtractions.Count: > 0 } or ComputedSize { Outside: true })
+        if (!taken.AtMost(from))
+        {
+            return;
+        }
+
+        var number = ComputedSize.Of(from.Minus(taken), expression.Kind);
+        if (number is ComputedSize { Outside: true })
         {
             return;
         }

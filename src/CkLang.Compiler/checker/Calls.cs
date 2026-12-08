@@ -282,8 +282,9 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
     /// type too. A list literal passed to a list whose capacity is a type parameter measures that capacity when no other
     /// value pins it. A value passed to a size a value parameter is matched through, as `xs` to `List&lt;T, n + 3&gt;`,
-    /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method named by the impl's types, keeps them, and
-    /// its values are fitted at them. Answers the type each type parameter is pinned to.
+    /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method
+    /// named by the impl's types, keeps them, and its values are fitted at them. Answers the type each type parameter is
+    /// pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
@@ -454,7 +455,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <summary>
     /// <paramref name="declared"/>, written in the signature of <paramref name="function"/>, at the types
     /// <paramref name="pinned"/> holds so far, of the instance <paramref name="call"/> makes. The signature is resolved
-    /// again at them first, so a union in it that names one type on two sides there is refused at the call.
+    /// again at them first, so a union in it that names one type on two sides there, and a size it computes whose
+    /// subtraction falls below zero or whose number its type does not hold there, are refused at the call.
     /// </summary>
     private CkType Instance(HirCalling call, CkType declared, HirFn function, IReadOnlyList<CkType?> pinned)
     {

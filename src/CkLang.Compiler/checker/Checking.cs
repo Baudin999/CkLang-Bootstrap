@@ -13,10 +13,9 @@ namespace CkLang.Compiler.Checker;
 /// the stdlib and then those of the program, as <see cref="Types"/> says, each provider's answers and its mock's, each
 /// constant, unless a size checked it first, each field of a mock's state, each body, the recursion bound of each
 /// signature a header declares and that signature against the body it declares, the call graph once every body is read,
-/// the words each instance's call takes, each function's recursion bound and the sizes its instances compute from value
-/// parameters, and that no type holds itself, once every instance of a generic record or data type is made. A step that
-/// refuses reports the refusal into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass abandons the
-/// tree the step reads, whose later steps never run, and goes on with the next step, so it reports every refusal. A step
+/// the words each instance's call takes, each function's recursion bound, and that no type holds itself, once every
+/// instance of a generic record or data type is made. A step that refuses reports the refusal into the sink and stops
+/// there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose later steps never run, and goes on with the next step, so it reports every refusal. A step
 /// whose refusal leaves nothing to read after it ends the pass.
 /// The stdlib's bodies are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them
 /// unread, but a provider's functions and its mock's, which a call reaches as it reaches a program's.
@@ -189,7 +188,6 @@ public sealed class Checking
             yield return new Step(fn, () => _program!.Calls.RequireRecursion(fn));
             if (Read(fn))
             {
-                yield return new Step(fn, () => ComputedSizes.RequireInstances(fn, _program!, _sink));
                 yield return new Step(fn, () => _program!.Known.RequireInstances(fn, _program!));
             }
         }

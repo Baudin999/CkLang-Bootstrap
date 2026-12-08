@@ -150,10 +150,11 @@ public sealed class TypeResolver
         written.Nodes.OfType<HirNamedType>().Any(named => Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol);
 
     /// <summary>
-    /// Resolves again each union and each instance of a generic record or data type that <paramref name="written"/>,
-    /// nodes of <paramref name="fn"/>, hold, at <paramref name="instance"/>, the types of one instance of it, which the
-    /// program makes at <paramref name="at"/> and a refusal names <paramref name="name"/>: a union that names one type
-    /// twice there is refused at <paramref name="at"/>.
+    /// Resolves again each type that <paramref name="written"/>, nodes of <paramref name="fn"/>, hold and an instance
+    /// makes again, at <paramref name="instance"/>, the types of one instance of it, which the program makes at
+    /// <paramref name="at"/> and a refusal names <paramref name="name"/>: a union that names one type twice there, and a
+    /// size whose subtraction falls below zero or whose number its type does not hold there, are refused at
+    /// <paramref name="at"/>.
     /// </summary>
     public void Instantiate(HirFn fn, Substitution instance, IEnumerable<HirNode> written, HirSpan at, string name)
     {
@@ -167,7 +168,28 @@ public sealed class TypeResolver
         }
     }
 
-    /// <summary>Whether <paramref name="written"/> is a union or an instance of a generic record or data type, which an instance makes again.</summary>
+    /// <summary>
+    /// Holds the type of each of <paramref name="typed"/>, expressions of one function with the types the checker gave
+    /// them, at <paramref name="instance"/>, the types of one instance of it, which the program makes at
+    /// <paramref name="at"/> and a refusal names <paramref name="name"/>: one whose size there is a number its type does
+    /// not hold, as `x * x` of a `Decimal&lt;40000&gt;` takes 80000 places, is refused at <paramref name="at"/>.
+    /// </summary>
+    public void RequireSizes(IEnumerable<(HirNode Expression, CkType Type)> typed, Substitution instance, HirSpan at, string name)
+    {
+        var resolver = Binding(_bound, new(at, name));
+        foreach (var (expression, type) in typed)
+        {
+            if (Substitution.Computed(type.Accept(instance)).FirstOrDefault(size => size.Outside) is { } refused)
+            {
+                throw resolver.Outside(expression, refused);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether an instance makes <paramref name="written"/> again: a union, a type that computes a size, or an instance of
+    /// a generic record or data type or of an alias, each of which may hold either.
+    /// </summary>
     private static bool MadeAgain(HirType written)
     {
         if (written is HirUnionType)
@@ -175,7 +197,18 @@ public sealed class TypeResolver
             return true;
         }
 
-        return written is HirNamedType { Arguments: not null } named && ValueType(Refuse.Resolved(named.Symbol.Value)) is not null;
+        if (written is not HirNamedType { Arguments: { } arguments } named)
+        {
+            return false;
+        }
+
+        if (arguments.Any(argument => argument is HirSizeOperation))
+        {
+            return true;
+        }
+
+        var symbol = Refuse.Resolved(named.Symbol.Value);
+        return symbol is AliasSymbol || ValueType(symbol) is not null;
     }
 
     /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
@@ -1147,33 +1180,6 @@ public sealed class TypeResolver
         }
 
         var wanted = Resolve(parameter.Type);
-        if (argument is not HirSizeOperation operation)
-        {
-            return Computed(owner, parameter, wanted, argument);
-        }
-
-        if (wanted is not IntegerType)
-        {
-            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a `{wanted}` for `{parameter.Name.Text}`, and `{Spans.Text(argument.Span)}` computes a number",
-                $"Write a `{wanted}`, or a value parameter of it.", ErrorCodes.TypeArgumentKind);
-        }
-
-        var computed = Computed(owner, parameter, wanted, operation);
-        if (computed is ComputedSize { Outside: true } refused)
-        {
-            throw Outside(argument, refused);
-        }
-
-        return computed;
-    }
-
-    /// <summary>
-    /// The number <paramref name="argument"/> stands for as <paramref name="owner"/>'s <paramref name="parameter"/>,
-    /// which takes a <paramref name="wanted"/>: a size, a name of one, or an operation on two of those by `+`, `*` or
-    /// `-`.
-    /// </summary>
-    private CkType Computed(string owner, HirTypeParameter parameter, CkType wanted, HirTypeArgument argument)
-    {
         if (argument is HirSize size)
         {
             return new ValueArgument(Value(owner, parameter, size));
@@ -1184,30 +1190,96 @@ public sealed class TypeResolver
             return Number(owner, parameter, wanted, (HirType)argument);
         }
 
-        var kind = (IntegerType)wanted;
-        var left = Computed(owner, parameter, wanted, operation.Left);
-        var right = Computed(owner, parameter, wanted, operation.Right);
+        if (wanted is not IntegerType kind)
+        {
+            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a `{wanted}` for `{parameter.Name.Text}`, and `{Spans.Text(argument.Span)}` computes a number",
+                $"Write a `{wanted}`, or a value parameter of it.", ErrorCodes.TypeArgumentKind);
+        }
+
+        var computed = ComputedSize.Of(Computed(owner, parameter, kind, operation), kind);
+        if (computed is ComputedSize { Outside: true } refused)
+        {
+            throw Outside(argument, refused);
+        }
+
+        return computed;
+    }
+
+    /// <summary>
+    /// The polynomial <paramref name="argument"/> computes as <paramref name="owner"/>'s <paramref name="parameter"/>,
+    /// which takes a <paramref name="kind"/>: a size, a name of one, or an operation on two of those by `+`, `*` or `-`.
+    /// A subtraction is the obligation that what it takes away is at most what it takes it from, held each time the
+    /// type is resolved, where it is declared and at each instance: one known to fall below zero there is refused.
+    /// </summary>
+    private Polynomial Computed(string owner, HirTypeParameter parameter, IntegerType kind, HirTypeArgument argument)
+    {
+        if (argument is HirSize size)
+        {
+            return Polynomial.Number(Value(owner, parameter, size));
+        }
+
+        if (argument is not HirSizeOperation operation)
+        {
+            return ComputedSize.Required(Number(owner, parameter, kind, (HirType)argument));
+        }
+
+        var left = Computed(owner, parameter, kind, operation.Left);
+        var right = Computed(owner, parameter, kind, operation.Right);
         if (operation.Operator.Is(Syntax.Plus))
         {
-            return ComputedSize.Sum(left, right, kind);
+            return left.Plus(right);
         }
 
         if (operation.Operator.Is(Syntax.Times))
         {
-            return ComputedSize.Product(left, right, kind);
+            return left.Times(right);
         }
 
-        return ComputedSize.Difference(left, right, kind);
+        var past = left.Plus(Polynomial.Number(1));
+        if (past.AtMost(right))
+        {
+            throw Below(operation, left, right);
+        }
+
+        return left.Minus(right);
+    }
+
+    /// <summary>The help of a size refused below zero.</summary>
+    private const string NaturalHelp =
+        "A size is a natural number: a subtraction stands only where what it takes away is at most what it takes it from.";
+
+    /// <summary>The refusal of <paramref name="written"/>, which takes <paramref name="right"/> from <paramref name="left"/> and falls below zero.</summary>
+    private ReportedRefusal Below(HirSizeOperation written, Polynomial left, Polynomial right)
+    {
+        var taken = right.ToString();
+        if (right.Terms.Count > 1)
+        {
+            taken = $"({taken})";
+        }
+
+        return Refused(written, $"{left} - {taken}, which falls below zero", NaturalHelp, ErrorCodes.SizeBelowZero);
+    }
+
+    /// <summary>The refusal of <paramref name="written"/>, which computes <paramref name="refused"/>, a number its kind does not hold.</summary>
+    private ReportedRefusal Outside(HirNode written, ComputedSize refused)
+    {
+        if (refused.Below)
+        {
+            return Refused(written, $"{refused.Value}, which falls below zero", NaturalHelp, ErrorCodes.SizeBelowZero);
+        }
+
+        var kind = refused.Kind;
+        return Refused(written, $"{refused.Value}, past what a `{kind}` holds, {kind.Min} to {kind.Max}",
+            "A size is a number of its value parameter's type: pass values whose numbers it holds.", ErrorCodes.SizePastItsType);
     }
 
     /// <summary>
-    /// The refusal of <paramref name="written"/>, which computes <paramref name="refused"/>: at the instance that makes
-    /// it, naming the instance, or where it is written.
+    /// The refusal of <paramref name="written"/>, which is <paramref name="computed"/>: at the instance that makes it,
+    /// naming the instance, or where it is written.
     /// </summary>
-    private ReportedRefusal Outside(HirTypeArgument written, ComputedSize refused)
+    private ReportedRefusal Refused(HirNode written, string computed, string help, string code)
     {
-        var (help, code) = ComputedSizes.Rule(refused);
-        var computes = $"`{Spans.Text(written.Span)}` is {ComputedSizes.Taken(refused)}";
+        var computes = $"`{Spans.Text(written.Span)}` is {computed}";
         if (_instantiation is { } instance)
         {
             return Refuse.At(_sink, instance.At, $"this makes {instance.Name}, where {computes}", help, code);

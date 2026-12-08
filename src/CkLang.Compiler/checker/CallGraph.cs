@@ -456,7 +456,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             }
 
             sites.Add(site);
-            Instantiate(callee, sites, resolver);
+            Instantiate(callee, sites, program, resolver);
             Visit(callee, chain, sites, graph, program, resolver);
             sites.RemoveAt(sites.Count - 1);
         }
@@ -466,12 +466,13 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// Makes <paramref name="instance"/>, which the last of <paramref name="sites"/> calls, once: <paramref name="resolver"/>
-    /// resolves each union and each instance of a generic record or data type its function writes again at its types, so
-    /// a union that names one type on two sides there is refused at the last call of the chain that wrote its types, the
-    /// call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath` through `wrap(u)` in `f`. A
-    /// root takes no type parameter, so the first call of every chain is one.
+    /// resolves each type its function writes that an instance makes again at its types, and holds the type of each
+    /// expression of its body there, so a union that names one type on two sides, a subtraction that falls below zero
+    /// and a size its type does not hold, as `x * x` of a `Decimal&lt;40000&gt;`, are refused at the last call of the chain
+    /// that wrote its types, the call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath`
+    /// through `wrap(u)` in `f`. A root takes no type parameter, so the first call of every chain is one.
     /// </summary>
-    private void Instantiate(FunctionInstance instance, List<CallSite> sites, TypeResolver resolver)
+    private void Instantiate(FunctionInstance instance, List<CallSite> sites, CheckedProgram program, TypeResolver resolver)
     {
         if (instance.Types.Count == 0)
         {
@@ -486,7 +487,26 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
         var made = sites.Last(site => !site.Types.Any(Substitution.Holds));
         var name = $"`{instance.Function.Name.Text}` at `{string.Join(", ", instance.Types)}`";
-        resolver.Instantiate(instance.Function, Substitution.At(instance.Function, instance.Types), [instance.Function], made.Call.Span, name);
+        var at = Substitution.At(instance.Function, instance.Types);
+        resolver.Instantiate(instance.Function, at, [instance.Function], made.Call.Span, name);
+        resolver.RequireSizes(Typed(instance.Function, program), at, made.Call.Span, name);
+    }
+
+    /// <summary>Each expression of the body of <paramref name="function"/> the checker typed, with its type.</summary>
+    private static IEnumerable<(HirNode Expression, CkType Type)> Typed(HirFn function, CheckedProgram program)
+    {
+        if (function.Body is not { } body)
+        {
+            yield break;
+        }
+
+        foreach (var expression in body.Nodes.OfType<HirExpression>())
+        {
+            if (expression.Type.Holds(program.Phase) && program.Read(expression.Type) is { } type)
+            {
+                yield return (expression, type);
+            }
+        }
     }
 
     /// <summary>

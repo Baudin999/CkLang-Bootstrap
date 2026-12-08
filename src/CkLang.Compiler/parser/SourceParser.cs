@@ -19,7 +19,7 @@ public sealed class SourceParser
     {
         _cursor = cursor;
         var paths = new PathReader(cursor);
-        var types = new TypeParser(cursor, paths);
+        var types = new TypeParser(cursor, paths, operators);
         _declarations = new DeclarationParser(cursor, types, new ExpressionParser(cursor, types, paths, operators));
     }
 

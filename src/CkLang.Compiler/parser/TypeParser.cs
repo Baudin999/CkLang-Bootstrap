@@ -6,18 +6,22 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// Reads types: a name, or a module and a name, `Todo::Task`, and its `&lt;…&gt;` arguments, each a type or an integer
-/// size, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of these joined by `or`,
-/// `Int or NoPath`; the parameters that are names with their types; and the guards of a `where`, which a function's
-/// signature and a match arm both write. The `::` that qualifies a type is read by the <see cref="PathReader"/>, the one
-/// reader of `::`. A guard joins its own types with `or`, so each type it names is one side, never a union.
+/// Reads types: a name, or a module and a name, `Todo::Task`, and its `&lt;…&gt;` arguments, each a type, an integer
+/// size or a size computed from sizes, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of
+/// these joined by `or`, `Int or NoPath`; the parameters that are names with their types; and the guards of a `where`,
+/// which a function's signature and a match arm both write. The `::` that qualifies a type is read by the
+/// <see cref="PathReader"/>, the one reader of `::`. A guard joins its own types with `or`, so each type it names is one
+/// side, never a union. A computed size climbs the precedence the operator table declares, the one table an
+/// expression climbs too.
 /// </summary>
-public sealed class TypeParser(TokenCursor cursor, PathReader paths)
+public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTable operators)
 {
     /// <summary>A type wherever one is written: one side, or a union of sides joined by `or`.</summary>
-    public TypeRef ParseType()
+    public TypeRef ParseType() => Union(ParseSide());
+
+    /// <summary><paramref name="first"/>, the first side of a type, and each later side `or` joins to it, a union when one does.</summary>
+    private TypeRef Union(TypeRef first)
     {
-        var first = ParseSide();
         if (!cursor.Current.Is(Or))
         {
             return first;
@@ -59,7 +63,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths)
     /// <summary>`(Int, Int) -&gt; Bool` after `Fn`: the type of each parameter, none or more, and the result's.</summary>
     private FnTypeSignature ParseFnType() =>
         new(cursor.File, cursor.Expect(OpenParen),
-            cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma)), CloseParen),
+            cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), cursor.TakeIf(Comma)), CloseParen),
             cursor.Expect(CloseParen), cursor.Expect(Arrow), ParseType());
 
     /// <summary>
@@ -95,26 +99,69 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths)
         return new Guard(cursor.File, name, isWord, types, cursor.TakeIf(Comma));
     }
 
-    /// <summary>`&lt;A, 8, a + b&gt;`: type arguments, each a type, an integer size or a size computed from numbers.</summary>
+    /// <summary>`&lt;A, 8, a + b&gt;`: type arguments, each a type, an integer size or a size computed from sizes.</summary>
     public TypeArguments ParseArguments() =>
-        new(cursor.File, cursor.Expect(Less), cursor.Separated(() => ParseArgument()), cursor.ExpectClosing());
+        new(cursor.File, cursor.Expect(Less), cursor.Separated(() => new TypeArgument(cursor.File, ParseSize(0), cursor.TakeIf(Comma))),
+            cursor.ExpectClosing());
 
     /// <summary>`A, B&lt;C&gt;`: one type or more, each with the comma after it.</summary>
     public IReadOnlyList<TypeArgument> ParseTypeList() =>
-        cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma)));
+        cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), cursor.TakeIf(Comma)));
 
     /// <summary>
-    /// One type argument: an integer size, a type, or numbers joined by `+`, `-` or `*`, as `64 - n` or `w * h`, each
-    /// an integer or a name, read as written; the HIR gives them their precedence. Sizes have no division, so `/` is
-    /// refused.
+    /// One type argument whose operators bind at least as tightly as <paramref name="minimum"/>: a type, an integer
+    /// size, or sizes joined by `+`, `-` or `*`, as `64 - n` or `w * h + 1`. It climbs the precedence the operator table
+    /// declares, as an expression does, so two operators of one precedence in a row do not parse and parentheses group.
     /// </summary>
-    private TypeArgument ParseArgument()
+    private ArgumentRef ParseSize(int minimum)
     {
-        var first = ParseOperand();
-        var applied = new List<(Token Operator, TypeArgument Operand)>();
-        while (cursor.Current.Is(Plus) || cursor.Current.Is(Minus) || cursor.Current.Is(Times))
+        var left = ParseOperand();
+        while (Joins(out var precedence) && precedence >= minimum)
         {
-            applied.Add((cursor.Take(), ParseOperand()));
+            var applied = cursor.Take();
+            var right = ParseSize(precedence + 1);
+            if (Joins(out var next) && next == precedence)
+            {
+                throw OperatorTable.Chained(cursor, applied);
+            }
+
+            left = new SizeOperationRef(cursor.File, left, applied, right);
+        }
+
+        return left;
+    }
+
+    /// <summary>Whether the current token joins two sizes, `+`, `-` or `*`, at the <paramref name="precedence"/> the operator table declares.</summary>
+    private bool Joins(out int precedence)
+    {
+        precedence = 0;
+        var joining = cursor.Current.Is(Plus) || cursor.Current.Is(Minus) || cursor.Current.Is(Times);
+        if (!joining)
+        {
+            return false;
+        }
+
+        return operators.TryInfix(cursor.Current, out precedence);
+    }
+
+    /// <summary>
+    /// One size of a type argument, or the type it is: an integer, a size or a type in parentheses, or a type. Sizes have
+    /// no division, so a `/` after it is refused.
+    /// </summary>
+    private ArgumentRef ParseOperand()
+    {
+        ArgumentRef operand;
+        if (cursor.Current.Kind == TokenKind.Integer)
+        {
+            operand = new SizeRef(cursor.File, cursor.Take());
+        }
+        else if (cursor.Current.Is(OpenParen))
+        {
+            operand = ParseGroup();
+        }
+        else
+        {
+            operand = ParseType();
         }
 
         if (cursor.Current.Is(Divide))
@@ -124,17 +171,20 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths)
                 ErrorCodes.SizeDivision);
         }
 
-        return new TypeArgument(cursor.File, first.Type, first.Size, cursor.TakeIf(Comma), applied);
+        return operand;
     }
 
-    /// <summary>One number of a type argument, or the type it is: an integer size, or a type.</summary>
-    private TypeArgument ParseOperand()
+    /// <summary>`(n + 1)`, a size in parentheses, or `(A or B)`, a type in parentheses, which a later `or` may join.</summary>
+    private ArgumentRef ParseGroup()
     {
-        if (cursor.Current.Kind == TokenKind.Integer)
+        var open = cursor.Take();
+        var inner = ParseSize(0);
+        var close = cursor.Expect(CloseParen);
+        if (inner is TypeRef type)
         {
-            return new TypeArgument(cursor.File, null, cursor.Take(), null);
+            return Union(new GroupedTypeRef(cursor.File, open, type, close));
         }
 
-        return new TypeArgument(cursor.File, ParseType(), null, null);
+        return new GroupedSizeRef(cursor.File, open, inner, close);
     }
 }

@@ -6,4 +6,4 @@ namespace CkLang.Compiler.Parser.Ast;
 /// A type written in source: a type by its name, <see cref="NamedTypeRef"/>, a union of types joined by `or`,
 /// <see cref="UnionTypeRef"/>, or a type in parentheses, <see cref="GroupedTypeRef"/>.
 /// </summary>
-public abstract class TypeRef(SourceText file) : Node(file);
+public abstract class TypeRef(SourceText file) : ArgumentRef(file);
