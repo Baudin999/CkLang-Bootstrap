@@ -25,11 +25,14 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
     public CkType Conditional(HirIf conditional, Func<HirExpression, CkType> value, CkType? unit = null)
     {
         RequireTruth(conditional.Condition);
-        return conditional.Otherwise is null
-            ? throw Refuse.At(state.Sink, conditional.Span, conditional.Word,
+        if (conditional.Otherwise is null)
+        {
+            throw Refuse.At(state.Sink, conditional.Span, conditional.Word,
                 "this `if` has no `else`, so it has no value when its condition is false",
-                "Write an `else` branch, or use the `if` where its value is unused.", ErrorCodes.NotExhaustive)
-            : Branches(conditional, value, unit);
+                "Write an `else` branch, or use the `if` where its value is unused.", ErrorCodes.NotExhaustive);
+        }
+
+        return Branches(conditional, value, unit);
     }
 
     /// <summary>
@@ -43,9 +46,14 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         var dead = Dead(choice);
         var type = Valued(choice.Then, choice.Then != dead, value, choice: choice, unit: unit);
         var other = Valued(otherwise, otherwise != dead, value, choice: choice, unit: unit);
-        return other == type ? type : throw Refuse.At(state.Sink, Answer(otherwise),
-            $"this branch answers {other}, but the first branch answers {type}",
-            "Make every branch of the `if` answer a value of one type.", ErrorCodes.Mismatch);
+        if (other != type)
+        {
+            throw Refuse.At(state.Sink, Answer(otherwise),
+                $"this branch answers {other}, but the first branch answers {type}",
+                "Make every branch of the `if` answer a value of one type.", ErrorCodes.Mismatch);
+        }
+
+        return type;
     }
 
     /// <summary>Where <paramref name="block"/> answers its value: its tail, or the block itself where it ends without one and answers Unit.</summary>
@@ -55,8 +63,21 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
     /// <paramref name="expected"/> when a block that ends without a value answers it: Unit, or a union with a Unit side,
     /// as `Unit or DiskFull`; else null.
     /// </summary>
-    public CkType? Unit(CkType expected) =>
-        expected == state.Program.Items.Unit || (expected is UnionType union && union.Sides.Contains(state.Program.Items.Unit)) ? expected : null;
+    public CkType? Unit(CkType expected)
+    {
+        var unit = state.Program.Items.Unit;
+        if (expected == unit)
+        {
+            return expected;
+        }
+
+        if (expected is UnionType union && union.Sides.Contains(unit))
+        {
+            return expected;
+        }
+
+        return null;
+    }
 
     /// <summary>An `if` whose value is unused needs no `else`, and none of its branches answers a value.</summary>
     public void Valueless(HirIf conditional)
@@ -104,7 +125,16 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         CkType? unit = null)
     {
         Open(block, live, choice);
-        var type = block.Tail is null && unit is not null ? unit : Refuse.Usable(value(Tail(block, missing)));
+        CkType type;
+        if (block.Tail is null && unit is not null)
+        {
+            type = unit;
+        }
+        else
+        {
+            type = Refuse.Usable(value(Tail(block, missing)));
+        }
+
         state.Scopes.Pop();
         return type;
     }
@@ -118,9 +148,14 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         var types = new List<CkType>();
         Arms(match, (body, live) => types.Add(Valued(body, live, value, ArmWithoutValue, unit: unit)));
         var (other, at) = types.Zip(match.Arms).FirstOrDefault(arm => arm.First != types[0]);
-        return other is null ? types[0] : throw Refuse.At(state.Sink, Answer(at.Body),
-            $"this arm answers {other}, but the first arm answers {types[0]}",
-            "Make every arm of the `match` answer a value of one type.", ErrorCodes.Mismatch);
+        if (other is not null)
+        {
+            throw Refuse.At(state.Sink, Answer(at.Body),
+                $"this arm answers {other}, but the first arm answers {types[0]}",
+                "Make every arm of the `match` answer a value of one type.", ErrorCodes.Mismatch);
+        }
+
+        return types[0];
     }
 
     /// <summary>
@@ -138,10 +173,20 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         var subject = Refuse.Usable(match.Subject.Accept(checker));
         var narrowed = rule.Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, state, checker.Written, rule.RuledOut(narrowed), traits, Literal);
-        var binds = match.Arms.Select(arm => patterns.Binds(arm.Pattern, arm.Where is { } where && Tested(where))).ToList();
+        var binds = new List<IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>>();
+        foreach (var arm in match.Arms)
+        {
+            var testsType = false;
+            if (arm.Where is { } where)
+            {
+                testsType = Tested(where);
+            }
+
+            binds.Add(patterns.Binds(arm.Pattern, testsType));
+        }
+
         patterns.Complete();
         var code = state.Known.Arms(match);
-        var tested = TypeParameter.Testing(subject);
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
@@ -165,29 +210,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
                 before.Add(named);
             }
 
-            if (tested is not null)
-            {
-                foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => earlier.Where is null))
-                {
-                    state.Scopes.Assume(new TypeTest(earlier.Pattern, tested, false));
-                }
-
-                state.Scopes.Assume(new TypeTest(arm.Pattern, tested, true));
-            }
-
-            foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => patterns.Covers(earlier.Pattern, arm.Pattern)))
-            {
-                if (earlier.Where is { } failed)
-                {
-                    state.Scopes.Assume(state.Program.Read(failed.Test)! with { Holds = false });
-                }
-            }
-
-            if (arm.Where is { } where)
-            {
-                state.Scopes.Assume(state.Program.Read(where.Test)!);
-            }
-
+            AssumeArm(match, arm, patterns, TypeParameter.Testing(subject));
             foreach (var (binding, type) in names)
             {
                 // The pattern checked the type its own binding writes, which may name a variant rather than a type.
@@ -200,12 +223,45 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
     }
 
     /// <summary>
+    /// What the scope of <paramref name="arm"/> assumes: when the subject is a type parameter <paramref name="tested"/>, that
+    /// it is not the pattern of each earlier arm without a `where` and is the arm's own; that each earlier arm with a
+    /// `where` that covers this arm's pattern failed; and the arm's own `where`.
+    /// </summary>
+    private void AssumeArm(HirMatch match, HirMatchArm arm, MatchPatterns patterns, TypeParameter? tested)
+    {
+        var earlier = match.Arms.TakeWhile(other => other != arm).ToList();
+        if (tested is not null)
+        {
+            foreach (var before in earlier.Where(other => other.Where is null))
+            {
+                state.Scopes.Assume(new TypeTest(before.Pattern, tested, false));
+            }
+
+            state.Scopes.Assume(new TypeTest(arm.Pattern, tested, true));
+        }
+
+        foreach (var before in earlier.Where(other => patterns.Covers(other.Pattern, arm.Pattern)))
+        {
+            if (before.Where is { } failed)
+            {
+                state.Scopes.Assume(state.Program.Read(failed.Test)! with { Holds = false });
+            }
+        }
+
+        if (arm.Where is { } where)
+        {
+            state.Scopes.Assume(state.Program.Read(where.Test)!);
+        }
+    }
+
+    /// <summary>
     /// The literal pattern <paramref name="literal"/>, an integer, a char or a truth, which matches a value of
     /// <paramref name="type"/> of its own kind and fits it as a `let`'s value fits its type: the subject's when it is
     /// <paramref name="top"/>, or a part's inside it.
     /// </summary>
     public void Literal(HirLiteralPattern literal, CkType type, bool top)
     {
+        var matched = top ? "this match is on" : "the value it matches is";
         var (pattern, matches) = literal.Literal switch
         {
             HirBool => ("a truth", "a Bool"),
@@ -220,7 +276,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         };
         if (!fits)
         {
-            throw Refuse.At(state.Sink, literal.Literal, $"{pattern} pattern matches {matches}, and {(top ? "this match is on" : "the value it matches is")} {type}",
+            throw Refuse.At(state.Sink, literal.Literal, $"{pattern} pattern matches {matches}, and {matched} {type}",
                 LiteralHelp(type), ErrorCodes.Mismatch);
         }
 
@@ -272,9 +328,20 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
     }
 
     /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>
-    public HirExpression Tail(HirBlock block, string missing) => block.Tail ?? throw (block.Close is { } close
-        ? Refuse.At(state.Sink, block.Span, close, missing, "End it with an expression, without a `;`.")
-        : Refuse.At(state.Sink, block.Span, missing, "End it with an expression, without a `;`."));
+    public HirExpression Tail(HirBlock block, string missing)
+    {
+        if (block.Tail is { } tail)
+        {
+            return tail;
+        }
+
+        if (block.Close is { } close)
+        {
+            throw Refuse.At(state.Sink, block.Span, close, missing, "End it with an expression, without a `;`.");
+        }
+
+        throw Refuse.At(state.Sink, block.Span, missing, "End it with an expression, without a `;`.");
+    }
 
     /// <summary>
     /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
@@ -298,8 +365,21 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
     }
 
     /// <summary>The branch of <paramref name="choice"/> that is dead by <see cref="KnownValues.Choose"/>, or null.</summary>
-    private HirBlock? Dead(HirIf choice) =>
-        state.Known.Choose(choice) is not { } known ? null : known.Code == choice.Then ? choice.Otherwise : choice.Then;
+    private HirBlock? Dead(HirIf choice)
+    {
+        var known = state.Known.Choose(choice);
+        if (known is null)
+        {
+            return null;
+        }
+
+        if (known.Code == choice.Then)
+        {
+            return choice.Otherwise;
+        }
+
+        return choice.Then;
+    }
 
     /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     public void RequireTruth(HirExpression condition)
