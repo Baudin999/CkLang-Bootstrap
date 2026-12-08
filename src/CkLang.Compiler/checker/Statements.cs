@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
@@ -41,8 +42,22 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     /// <summary>A call written as a statement answers Unit: its result is no value to drop, so any other type is refused.</summary>
     public bool CallStatement(HirCallStatement statement)
     {
-        var write = statement.Writes is { } candidate && writes.LimitedTo(candidate.Target) ? candidate : null;
-        var answered = write is null ? statement.Call.Accept(checker) : Holding(write.Target, () => statement.Call.Accept(checker));
+        HirWrite? write = null;
+        if (statement.Writes is { } candidate && writes.LimitedTo(candidate.Target))
+        {
+            write = candidate;
+        }
+
+        CkType? answered;
+        if (write is null)
+        {
+            answered = statement.Call.Accept(checker);
+        }
+        else
+        {
+            answered = Holding(write.Target, () => statement.Call.Accept(checker));
+        }
+
         var type = Refuse.Usable(answered);
         if (type is UnitType)
         {
@@ -88,20 +103,33 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     public bool Update(HirUpdate update)
     {
         var target = Place(update);
-        var record = state.Program.Records.RecordOf(target) ?? throw Refuse.At(state.Sink, update.Target,
-            $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
-            ErrorCodes.UpdateOfNoRecord);
-        Holding(update.Target, () =>
+        var record = state.Program.Records.RecordOf(target);
+        if (record is null)
         {
-            foreach (var field in update.Fields)
-            {
-                Refuse.Resolved(field.Symbol.Value);
-                var found = record.Field(field.Name.Text) ?? throw Refuse.At(state.Sink, field.Span, field.Name,
-                    $"{target} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
-                checker.Expect(field.Value, found.Type);
-            }
-        });
+            throw Refuse.At(state.Sink, update.Target,
+                $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
+                ErrorCodes.UpdateOfNoRecord);
+        }
+
+        Holding(update.Target, () => ExpectFields(update, target, record));
         return true;
+    }
+
+    /// <summary>Each field <paramref name="update"/> writes is one <paramref name="record"/> declares, and its value fits the field's type.</summary>
+    private void ExpectFields(HirUpdate update, CkType target, CheckedRecord record)
+    {
+        foreach (var field in update.Fields)
+        {
+            Refuse.Resolved(field.Symbol.Value);
+            var found = record.Field(field.Name.Text);
+            if (found is null)
+            {
+                throw Refuse.At(state.Sink, field.Span, field.Name,
+                    $"{target} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
+            }
+
+            checker.Expect(field.Value, found.Type);
+        }
     }
 
     /// <summary>
@@ -193,7 +221,12 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     public bool Yield(HirYield yield)
     {
         var element = _yields.Peek();
-        checker.Expect(yield.Value ?? throw Refuse.At(state.Sink, yield.Span, BodyWithoutValue, "End it with an expression, without a `;`."), element);
+        if (yield.Value is not { } value)
+        {
+            throw Refuse.At(state.Sink, yield.Span, BodyWithoutValue, "End it with an expression, without a `;`.");
+        }
+
+        checker.Expect(value, element);
         return true;
     }
 
@@ -218,7 +251,13 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     private CkType Enter(HirOver over)
     {
         var iterable = Refuse.Usable(over.Iterable.Accept(checker));
-        return loops.Enter(over, iterable, over.Mut is not null ? Walked(over) : null);
+        HirName? walked = null;
+        if (over.Mut is not null)
+        {
+            walked = Walked(over);
+        }
+
+        return loops.Enter(over, iterable, walked);
     }
 
     /// <summary>
