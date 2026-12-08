@@ -287,7 +287,7 @@ public sealed class Checking
 
         foreach (var fn in units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))))
         {
-            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink, written: !program));
+            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
         }
 
         foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))

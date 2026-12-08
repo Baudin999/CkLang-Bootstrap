@@ -34,8 +34,8 @@ actor Counter {
 
 
 # refusals
-E0917: 7, 5
+E0702: 7, 22
 
 # expected:
 // The Supervisor stops only actors it started, and `Tick` is a record.
-check Counting.ck:7:5: error[E0917]: `Tick` is no actor, so the Supervisor has none to stop
+check Counting.ck:7:22: error[E0702]: `Tick`, written after the name, pins `A` to Tick, which has no impl `Actor<Tick>`, and `stop` takes `A` as Actor

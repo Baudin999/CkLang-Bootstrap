@@ -7,14 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn make<T>(n: Int) -> T = n
+fn make<T>(n: Int) -> Int = n
 
 fn main() -> Int = make(42)
 
 # refusals
-E0706: 3, 9
+E0706: 5, 20
 
 # expected:
-// A call never writes a type argument, and `::<T>` is a coercion, so a T that
-// no parameter has can never be pinned: it is refused at the declaration.
-check Main.ck:3:9: error[E0706]: `T` is the type of no parameter of `make`, so no call can pin it
+// No parameter of `make` holds T, so only a call that writes it after the name pins it, as `make<Int>(42)`; this
+// call writes none, so it is refused where it is written.
+check Main.ck:5:20: error[E0706]: no value this call passes pins `T` of `make`, so the call writes it after the name

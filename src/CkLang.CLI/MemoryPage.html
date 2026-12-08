@@ -349,18 +349,19 @@ function actors() {
     name.setAttribute("pointer-events", "none");
     name.textContent = each.message;
     svg.append(hub, name);
-    return el("div", { class: "ring mono" }, svg, el("div", {}, `ring ${each.message}: ${each.slots} x ${each.stride} B`), el("div", { class: "n" }, `${each.size} B, align ${each.alignment}`));
+    return el("div", { class: "ring mono" }, svg, el("div", {}, `ring ${each.message}: ${each.slots} x ${each.stride} B`), el("div", { class: "n" }, `@${each.offset}, ${each.size} B`));
   };
   const field = each => el("div", { class: `mono${typeOf(each.holds) ? " zoom" : ""}`, onclick: () => typeOf(each.holds) && open(typeOf(each.holds)) },
-    el("span", {}, `${each.name}: ${each.type}`), el("span", {}, `${each.size} B`));
+    el("span", {}, `${each.name}: ${each.type}`), el("span", {}, `@${each.offset}, ${each.size} B`));
   holder.replaceChildren(el("h2", { class: "title" }, "The actors"),
     el("p", { class: "total" }, "Registered: ", el("b", { class: "mono" }, MAP.registered + " B"), " beside the stack's ", MAP.stack.bytes + " B; the whole memory is ",
       el("b", { class: "mono" }, MAP.whole + " B"), "."),
     el("div", { class: "actors" }, MAP.actors.map(actor => el("div", { class: "actor" },
-      el("div", {}, el("h3", { class: "mono" }, `${actor.label}, ${actor.bytes} B`), el("div", { class: "fields" }, actor.fields.map(field))),
+      el("div", {}, el("h3", { class: "mono" }, `${actor.label}, ${actor.size} B, align ${actor.alignment}`), el("div", { class: "fields" }, actor.fields.map(field)),
+        actor.fill ? el("p", { class: "note" }, `${actor.fill} B fill its last cache line.`) : ""),
       el("div", { class: "rings" }, actor.rings.map(ring))))),
-    el("p", { class: "note" }, "A send copies its message into the first empty slot of the ring its receive owns; each field and each ring is a static object of its own, ",
-      "which the Supervisor registers when the program starts."));
+    el("p", { class: "note" }, "A send copies its message into the first empty slot of the ring its receive owns. Each actor is one object, its fields and rings ",
+      "at their offsets, on cache lines no other actor shares, which the Supervisor registers when the program starts."));
 }
 
 document.getElementById("name").textContent = "ckc memory: " + MAP.name;

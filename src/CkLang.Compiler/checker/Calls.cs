@@ -4,6 +4,7 @@ using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Checker;
 
@@ -106,6 +107,23 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         return state.Typed(call, result);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, `Floor::repeat&lt;Bool&gt;(round)`, calls the function its argument names again and again, so it is
+    /// a site of the call graph from its caller to that function, which takes nothing. A lambda would need its closure,
+    /// which no loop of the leaf passes, so the argument names a function.
+    /// </summary>
+    public void Rounds(HirCall call)
+    {
+        var argument = call.Arguments[0];
+        if (state.Program.Read(argument.Passes) is not Passing.Function round)
+        {
+            throw Refuse.At(state.Sink, argument, $"`{Spans.Text(argument)}` is no function named by its name, which `Floor::repeat` calls round after round",
+                "Declare the round as a function of no parameters that answers Bool, and pass it by its name, as `Floor::repeat<Bool>(round)`.", ErrorCodes.RepeatRound);
+        }
+
+        state.Program.Calls.Add(call, new ResolvedCall(round.Named, null, [], 0), state.Scopes);
     }
 
     /// <summary>
@@ -261,27 +279,37 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return Pinning(paths.Resolve(path, arguments), written, path);
         }
 
+        if (path is { Segments: [{ Arguments: { } named } only] })
+        {
+            return Pinning(new ResolvedCall(Function(only.Symbol.Value, only.Name, only.Span), null, arguments, 0), named, path);
+        }
+
         if (call.Callee is not HirName callee)
         {
             throw Refuse.At(state.Sink, call.Callee, $"a call is not delivered in programs yet through `{Spans.Text(call.Callee)}`",
                 "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
         }
 
-        var symbol = Refuse.Resolved(callee.Symbol.Value);
+        return new ResolvedCall(Function(callee.Symbol.Value, callee.Name, callee.Span), null, arguments, 0);
+    }
+
+    /// <summary>The function <paramref name="name"/>, written at <paramref name="at"/>, names, settled as <paramref name="settled"/>.</summary>
+    private HirFn Function(Symbol settled, Token name, HirSpan at)
+    {
+        var symbol = Refuse.Resolved(settled);
         if (symbol is OpenVariantSymbol open)
         {
-            symbol = open.Scoped ?? throw Refuse.At(state.Sink, callee, $"`{callee.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
+            symbol = open.Scoped ?? throw Refuse.At(state.Sink, at, $"`{name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
         }
 
-        var function = Named.Function(symbol)
-            ?? throw Refuse.At(state.Sink, callee, $"`{callee.Name.Text}` is not a function", "Call a function this module declares.");
-        return new ResolvedCall(function, null, arguments, 0);
+        return Named.Function(symbol) ?? throw Refuse.At(state.Sink, at, $"`{name.Text}` is not a function", "Call a function this module declares.");
     }
 
     /// <summary>
-    /// <paramref name="resolved"/>, a function or an operation its path names with the types <paramref name="written"/>
-    /// after its name, as `Supervisor::SendMessage&lt;Counter&gt;(tick)`: they pin its first type parameters, in order,
-    /// and its values pin the rest. A path that writes more types than its function takes, or a size, is refused.
+    /// <paramref name="resolved"/>, a function or an operation its name or its path names with the types
+    /// <paramref name="written"/> after it, as `make&lt;Int&gt;(42)` or `Supervisor::SendMessage&lt;Counter&gt;(tick)`:
+    /// they pin its first type parameters, in order, and its values pin the rest. A call that writes more types than its
+    /// function takes, or a size, is refused.
     /// </summary>
     private ResolvedCall Pinning(ResolvedCall resolved, IReadOnlyList<HirTypeArgument> written, HirPath path)
     {
@@ -301,7 +329,13 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
                     "Write a type.", ErrorCodes.TypeArgumentKind);
             }
 
-            types.Add(Refuse.Usable(checker.Written.Resolve(type)));
+            var pinned = Refuse.Usable(checker.Written.Resolve(type));
+            if (TypeParameters.Refuses(generics[types.Count], type, pinned, state.Program.Roster, state.Given, state.Sink) is { } refusal)
+            {
+                throw refusal;
+            }
+
+            types.Add(pinned);
         }
 
         return resolved with { Types = types };
@@ -342,13 +376,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
         Substitution.Pin([.. declared.Take(callee.Typed).Zip(callee.Arguments.Take(callee.Typed).Select(state.Program.TypeOf))], pinned);
         FitGeneric(call, callee, declared, pinned);
-        if (pinned.Any(type => type is null))
-        {
-            throw Refuse.At(state.Sink, call, $"`{function.Name.Text}` takes its first types written after its name, and this call writes too few",
-                $"Write them in order, as in `{function.Name.Text}<Counter>(…)`.", ErrorCodes.CannotInfer);
-        }
-
-        return [.. pinned.OfType<CkType>()];
+        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
+            $"a call to `{function.Name.Text}` left a type parameter unpinned, which its fitting was checked to forbid"))];
     }
 
     /// <summary>Each value of a callee with no type parameter, fitted to its parameter's type, except the typed ones.</summary>
@@ -422,10 +451,31 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             Measured(call, literal, list, capacity, function, pinned);
         }
 
+        RequirePinned(call, function, pinned);
         foreach (var (argument, type) in unpinning)
         {
             checker.Expect(argument, Instance(call, type, function, pinned));
         }
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="call"/> when a type parameter of <paramref name="function"/> is left unpinned once every
+    /// value that pins one has: neither a value nor a type the call writes after the name pins it. A side of a union and
+    /// a function type pin none, so the values passed there are fitted only after this.
+    /// </summary>
+    private void RequirePinned(HirCalling call, HirFn function, CkType?[] pinned)
+    {
+        var loose = Array.IndexOf(pinned, null);
+        if (loose < 0)
+        {
+            return;
+        }
+
+        var generics = state.Program.Read(function.Generics) ?? throw new ReportedRefusal();
+        var name = generics[loose].Name;
+        throw Refuse.At(state.Sink, call, $"no value this call passes pins `{name}` of `{function.Name.Text}`, so the call writes it after the name",
+            $"Write the types up to `{name}` in order after the name, as in `{function.Name.Text}<Int>(…)`; a union's side and a function type pin none.",
+            ErrorCodes.CannotInfer);
     }
 
     /// <summary>

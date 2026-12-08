@@ -609,8 +609,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 return _state.Typed(call, result);
             }
 
-            var floor = _arithmetic.Answered(_floors.Check(call, leaf));
-            return _state.Typed(call, Write(call.Floor, floor)!.Result);
+            var floor = Write(call.Floor, _arithmetic.Answered(_floors.Check(call, leaf)))!;
+            if (floor.Leaf.Operation == FloorOperation.Repeat)
+            {
+                _calls.Rounds(call);
+            }
+
+            return _state.Typed(call, floor.Result);
         }
 
         if (ArithmeticCalls.Reaches(call) is ({ } type, var spelling))

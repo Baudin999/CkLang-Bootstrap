@@ -1,6 +1,5 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Ir;
@@ -38,6 +37,7 @@ public sealed class LayoutReport
     private const string Tag = "tag";
     private const string FunctionLabel = "fn ";
     private const string ActorLabel = "actor ";
+    private const string StoppedLabel = "stopped";
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
     private const string Incoming = "incoming";
@@ -176,39 +176,51 @@ public sealed class LayoutReport
     }
 
     /// <summary>
-    /// The actor whose state is <paramref name="state"/>, as the Supervisor registers it: each field the source writes
-    /// and the one that marks it stopped, each a static object as its type lays it out, then the ring of each receive,
-    /// its slots and the plex one holds. Every type it names is one a reader steps into.
+    /// The actor whose state is <paramref name="state"/>, as the Supervisor registers it: the one object of the record
+    /// the actor is, on cache lines of its own, as the layout layer lays it apart; each field at its offset, the ones the
+    /// source writes and the one that marks it stopped, then the ring of each receive, its slots and the plex one holds.
+    /// Every type it names is one a reader steps into.
     /// </summary>
     private MemoryActor Actor(HirState state)
     {
+        var type = new RecordType(state.Record.Name.Text);
+        var layout = (RecordLayout)Of(type);
+        var (size, alignment) = _layouts.Apart(_ids.Of(type));
         var fields = new List<MemoryField>();
         var rings = new List<MemoryRing>();
-        var bytes = 0;
-        foreach (var field in state.Fields)
+        foreach (var (field, placed) in state.Fields.Zip(layout.Fields))
         {
-            var type = field.Stored.Value;
-            var layout = Of(type);
-            bytes += layout.Size;
-            if (ActorDesugaring.IsRing(field))
+            var held = field.Stored.Value;
+            if (field.Role == StateFieldRole.Ring)
             {
-                rings.Add(Ring((ListType)Stored(type), (BoundedLayout)layout, Held(type)));
+                rings.Add(Ring((ListType)Stored(held), placed.Offset, (BoundedLayout)Of(held), Held(held)));
                 continue;
             }
 
-            fields.Add(new MemoryField(ActorDesugaring.Shown(field), type.ToString(), layout.Size, layout.Alignment, Held(type)));
+            fields.Add(new MemoryField(Shown(field), held.ToString(), placed.Offset, Of(held).Size, Held(held)));
         }
 
-        return new MemoryActor($"{ActorLabel}{state.Name.Text}", fields, rings, bytes);
+        return new MemoryActor($"{ActorLabel}{state.Name.Text}", size, alignment, fields, rings, size - layout.Size);
     }
 
-    /// <summary>The ring <paramref name="type"/>, laid out as <paramref name="layout"/>: its slots, each one plex of its message.</summary>
-    private MemoryRing Ring(ListType type, BoundedLayout layout, TypeId? list)
+    /// <summary>The name a reader knows <paramref name="field"/> by: the one its source writes, or `stopped` for the Supervisor's mark.</summary>
+    private static string Shown(HirStateField field)
+    {
+        if (field.Role == StateFieldRole.Stopped)
+        {
+            return StoppedLabel;
+        }
+
+        return field.Name.Text;
+    }
+
+    /// <summary>The ring <paramref name="type"/>, laid out as <paramref name="layout"/> at <paramref name="offset"/> in its actor's object.</summary>
+    private MemoryRing Ring(ListType type, int offset, BoundedLayout layout, TypeId? list)
     {
         var (bitsOffset, bitsBytes) = layout.Bits;
-        var elements = Enumerable.Range(0, layout.Capacity).Select(layout.ElementOffset).ToList();
-        return new MemoryRing(type.Element.ToString(), layout.Capacity, layout.Stride, bitsOffset, bitsBytes, layout.ItemsOffset, elements, layout.Size,
-            layout.Alignment, Held(type.Element), list);
+        var elements = Enumerable.Range(0, layout.Capacity).Select(index => offset + layout.ElementOffset(index)).ToList();
+        return new MemoryRing(type.Element.ToString(), offset, layout.Size, layout.Capacity, layout.Stride, offset + bitsOffset, bitsBytes, elements,
+            Held(type.Element), list);
     }
 
     /// <summary>The entry of <paramref name="type"/>, which the source writes at <paramref name="at"/>, where a type past the reach is refused.</summary>

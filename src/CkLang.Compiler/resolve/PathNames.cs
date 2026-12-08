@@ -203,13 +203,18 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     }
 
     /// <summary>
-    /// What a call's path names: a variant through its data type, a method a trait declares, whose impl the receiver's
-    /// type chooses, or an effect's operation or a module's function.
+    /// What a call's path names: a function by its name alone with its types written after it, a variant through its
+    /// data type, a method a trait declares, whose impl the receiver's type chooses, or an effect's operation or a
+    /// module's function.
     /// </summary>
     public void Callee(HirPath path, HirSpan call, Scope scope)
     {
         var segments = path.Segments;
-        if (NamesVariant(segments))
+        if (segments is [var only])
+        {
+            Write(only, Named(only, scope), scope);
+        }
+        else if (NamesVariant(segments))
         {
             Variant(segments, call, scope, Undeclared);
         }
@@ -226,6 +231,20 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         {
             Function(path, scope);
         }
+    }
+
+    /// <summary>
+    /// What the name of a call that writes its types after it, `make&lt;Int&gt;(42)`, names: what the scope binds it to,
+    /// as this file reaches it; refused when the scope binds nothing.
+    /// </summary>
+    private Symbol Named(HirPathSegment only, Scope scope)
+    {
+        if (scope.Value(only.Name.Text) is not { } scoped)
+        {
+            return state.Refusals.Refuse(only.Span, only.Name, $"`{only.Name.Text}` is not bound here", "Declare the function it calls.", ErrorCodes.UnboundName);
+        }
+
+        return state.Reach(file, only.Span, only.Name, scoped);
     }
 
     /// <summary>

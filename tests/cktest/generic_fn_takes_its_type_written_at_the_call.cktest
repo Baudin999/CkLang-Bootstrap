@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_takes_its_type_written_at_the_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// No parameter of `first` holds T, so the call writes it after the name, as a path's last segment writes it in
+// `Supervisor::stop<Counter>()`: the two are one rule.
+fn first<T>(value: Int) -> Int = value
+
+fn main() -> Int = first<Point>(42)
+
+test fn runs() -> Unit {
+  Assert::that(main() == 42);
+}
+
+# expected:
+check clean
+returns: 42

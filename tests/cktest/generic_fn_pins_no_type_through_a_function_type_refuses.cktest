@@ -14,10 +14,9 @@ fn inc(n: Int) -> Int = n + 1
 fn main() -> Int = apply(inc)
 
 # refusals
-E0706: 3, 10
+E0706: 7, 20
 
 # expected:
-// A function value is typed by the parameter it is passed to, never by itself,
-// so `Fn(T) -> T` pins no T: another parameter must, as in
-// generic_fn_pins_through_a_list_element.
-check Main.ck:3:10: error[E0706]: `T` stands in the parameters of `apply` only inside a union or a function type, and a call pins no type parameter through either
+// A function value is typed by the parameter it is passed to, never by itself, so `Fn(T) -> T` pins no T: another
+// parameter must, as in generic_fn_pins_through_a_list_element, or the call writes it, as `apply<Int>(inc)`.
+check Main.ck:7:20: error[E0706]: no value this call passes pins `T` of `apply`, so the call writes it after the name

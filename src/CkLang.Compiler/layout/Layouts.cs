@@ -55,6 +55,12 @@ public sealed class Layouts
         LayoutRules.Frame(slots, locals, passed, registers, outgoing, reach);
 
     /// <summary>
+    /// The bytes and the alignment of an object of <paramref name="type"/> that lies on cache lines of its own, as an
+    /// actor's state does: its layout rounded up to whole lines, so no other object shares a line with it.
+    /// </summary>
+    public (int Size, int Alignment) Apart(TypeId type) => LayoutRules.Apart(Of(type));
+
+    /// <summary>
     /// The layout of <paramref name="type"/>, whose value the program holds at <paramref name="at"/>; a type past the
     /// reach is refused there.
     /// </summary>

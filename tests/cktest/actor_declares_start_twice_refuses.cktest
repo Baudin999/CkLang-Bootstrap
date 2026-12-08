@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_declares_start_twice_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+record Tock { n: Int }
+
+actor Counter {
+  fn start() -> Unit {
+  }
+
+  fn start() -> Unit {
+  }
+
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+# refusals
+E0920: 10, 3
+
+# expected:
+// The Supervisor starts an actor once, through its one start; a second would be dropped without a word.
+check Counting.ck:10:3: error[E0920]: `Counter` declares its `start` twice, and the Supervisor starts an actor once

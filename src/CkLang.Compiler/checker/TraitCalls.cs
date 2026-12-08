@@ -55,7 +55,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         }
 
         var impl = roster.Impl(trait, types, owner.Span) ?? throw Refuse.At(sink, owner.Span,
-            $"`{Spans.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
+            $"`{HirPrinter.Written(owner)}` has no impl", "Call the trait at a type it is implemented for.", ErrorCodes.NoTraitImpl);
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
             ?? throw ArityOf(member, call.Arguments.Count);
         var checkedMethod = Checked(impl, method, member.Span, member.Name);
@@ -172,7 +172,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var trait = given.Given!;
         var name = given.Function.Name.Text;
         var impl = roster.Impl(trait, key.Types) ?? throw Refuse.At(sink, given.At!, $"`{trait.Head.Name.Text}<{key}>` has no impl",
-            "Call the trait at types it is implemented for.");
+            "Call the trait at types it is implemented for.", ErrorCodes.NoTraitImpl);
         var method = impl.Methods.First(candidate => candidate.Name.Text == name && candidate.Signature.Parameters.Parameters.Count == given.Arguments.Count);
         return new ResolvedCall(method, null, given.Arguments, 0) { Types = roster.Pinned(impl, method, key.Types) };
     }

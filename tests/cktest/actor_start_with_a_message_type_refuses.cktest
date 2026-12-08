@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_start_with_a_message_type_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+record Tock { n: Int }
+
+actor Counter {
+  fn start<Tick>() -> Unit {
+  }
+
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+# refusals
+E0919: 7, 3
+
+# expected:
+// A start runs once, when the Supervisor starts the actor; it takes no message, so it names no message type.
+check Counting.ck:7:3: error[E0919]: an actor's `start` takes no message, so it writes no `<…>`

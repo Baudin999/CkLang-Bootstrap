@@ -144,5 +144,16 @@ public static class LayoutRules
         return offset;
     }
 
+    /// <summary>
+    /// <paramref name="layout"/>, laid out on cache lines of its own, as an actor's state lies: it starts on a line and
+    /// fills its last one, so no other object shares a line with it.
+    /// </summary>
+    public static (int Size, int Alignment) Apart(TypeLayout layout)
+    {
+        var alignment = Math.Max(layout.Alignment, IrTarget.CacheLineBytes);
+        var size = (int)AlignUp(layout.Size, alignment);
+        return (size, alignment);
+    }
+
     private static long AlignUp(long offset, int alignment) => (offset + alignment - 1) / alignment * alignment;
 }

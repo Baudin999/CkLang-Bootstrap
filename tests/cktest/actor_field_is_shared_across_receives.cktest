@@ -63,7 +63,8 @@ E0795: 22, 20
 check clean
 returns: 0
 
-// Each ring holds the plex of its own message: List<Tick, 2> is one byte of bits, then two 8-byte slots at 8, 24 bytes;
-// List<Tock, 1> one byte of bits, then one slot at 8, 16. 8 + 1 + 24 + 16 = 49.
-memory actor Counter   49 B   count Int 8, stopped Bool 1, ring Tick 24 (2 slots x 8 @8, bits @0 (1)), ring Tock 16 (1 slot x 8 @8, bits @0 (1))
-memory registered  49 B   actor Counter 49
+// Each ring holds the plex of its own message: List<Tick, 2> at 16 is one byte of bits, then two 8-byte slots from 24,
+// 24 bytes; List<Tock, 1> at 40 one byte of bits, then one slot at 48, 16 bytes. The record ends at 56, and 8 bytes
+// fill the actor's cache line.
+memory actor Counter  size 64  align 64   count Int as i64 @0, stopped Bool @8, ring Tick @16 (24: 2 slots x 8 @24, bits @16 (1)), ring Tock @40 (16: 1 slot x 8 @48, bits @40 (1)), 8 B to fill its last line
+memory registered  64 B   actor Counter 64

@@ -38,4 +38,4 @@ E0706: 7, 5
 
 # expected:
 // The Supervisor stops an actor by its type, and this call names none.
-check Counting.ck:7:5: error[E0706]: `stop` takes its first types written after its name, and this call writes too few
+check Counting.ck:7:5: error[E0706]: no value this call passes pins `A` of `stop`, so the call writes it after the name

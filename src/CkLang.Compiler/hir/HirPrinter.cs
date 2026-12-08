@@ -78,6 +78,9 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     /// <summary>A type as the source would write it, without marks: `Area&lt;Rect&gt;`.</summary>
     public static string Written(HirType type) => Plain.Type(type);
 
+    /// <summary>A segment of a path as it is written, its type arguments printed from its nodes, as `Receive&lt;Counter, Tick&gt;`.</summary>
+    public static string Written(HirPathSegment segment) => Plain.Path([segment]);
+
     /// <summary>A mock: each field of its state, as a `let` is, then each of its functions.</summary>
     public string VisitMock(HirMock mock)
     {

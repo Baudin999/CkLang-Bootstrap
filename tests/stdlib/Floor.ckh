@@ -125,11 +125,10 @@ fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
 // nothing. ──
 fn assert<B>(condition: B) where B is Bool -> Unit
 
-// ── Repeat — the round the argument runs, run again and again while it answers
-// true, and no more once it answers false: the one loop without a bound, which
-// the Supervisor repeats its rounds with. The argument is run once per round,
-// never before the leaf. ──
-fn repeat<B>(round: B) where B is Bool -> Unit
+// ── Repeat — calls the function `round` names, and calls it again while it
+// answers true, and no more once it answers false: the one loop without a
+// bound, which the Supervisor repeats its rounds with. ──
+fn repeat<B>(round: Fn() -> B) where B is Bool -> Unit
 
 // ── `Unit` — the leaf of no bits, which the old stdlib named and never declared.
 // Its one value is what a block that ends without a value answers, as the body

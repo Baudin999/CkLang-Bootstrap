@@ -159,10 +159,61 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     }
 
     /// <summary>
-    /// Where <paramref name="field"/>, a field of a mock's state or of an actor's, lies: in the one writable static object every function
-    /// of the run that reads or writes it addresses, which holds the field's value when the run starts.
+    /// Where <paramref name="field"/>, a field of a mock's state or of an actor's, lies: a mock's in the one writable
+    /// static object every function of the run that reads or writes it addresses, which holds the field's value when the
+    /// run starts, and an actor's at its field of the one object its state is, as <see cref="Plex"/> lays it out.
     /// </summary>
-    private MirPlace Held(HirStateField field) => Static(field, field.Value, state.StoredOf(field), mutable: true);
+    private MirPlace Held(HirStateField field)
+    {
+        if (field.Declares.Value.Owner is HirState actor)
+        {
+            return Plex(actor, field);
+        }
+
+        return Static(field, field.Value, state.StoredOf(field), mutable: true);
+    }
+
+    /// <summary>
+    /// Where <paramref name="field"/> of <paramref name="actor"/>'s state lies: at its field of the one writable static
+    /// object of the record the actor is, which holds every field's value when the run starts, and which lies on cache
+    /// lines of its own, so no other object shares a line with it.
+    /// </summary>
+    private MirPlace Plex(HirState actor, HirStateField field)
+    {
+        var type = new RecordType(actor.Record.Name.Text);
+        var id = statics.Of(actor, () => new MirStatic(Initial(actor, type), Mutable: true, Apart: true));
+        var at = Pointed(null, type);
+        Assign(at.Local, new MirStaticAddress(id));
+        var fields = state.RecordOf(type).Fields;
+        var index = IndexOf(actor.Fields, field);
+        return at.Field(index, Id(fields[index].Type));
+    }
+
+    /// <summary>What <paramref name="actor"/>'s state, of <paramref name="type"/>, holds when the run starts: each field's value, in order.</summary>
+    private MirStaticRecord Initial(HirState actor, RecordType type)
+    {
+        var values = new StaticValues(state, this);
+        var fields = new List<MirStaticValue>();
+        foreach (var field in actor.Fields)
+        {
+            fields.Add(values.Of(field.Value, state.StoredOf(field)));
+        }
+
+        return new MirStaticRecord(fields, Id(type));
+    }
+
+    private static int IndexOf(IReadOnlyList<HirStateField> fields, HirStateField field)
+    {
+        for (var index = 0; index < fields.Count; index++)
+        {
+            if (fields[index] == field)
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidOperationException($"compiler bug: `{field.Name.Text}` is no field of the state that declares it");
+    }
 
     /// <summary>
     /// Where <paramref name="declared"/>, a constant or a field of a mock's state, a value of <paramref name="type"/>, lies:
@@ -172,7 +223,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// </summary>
     private MirPlace Static(HirNode declared, HirExpression value, CkType type, bool mutable)
     {
-        var id = statics.Of(declared, () => new MirStatic(new StaticValues(state, this).Of(value, type), mutable));
+        var id = statics.Of(declared, () => new MirStatic(new StaticValues(state, this).Of(value, type), mutable, Apart: false));
         var at = Pointed(null, type);
         Assign(at.Local, new MirStaticAddress(id));
         return at;

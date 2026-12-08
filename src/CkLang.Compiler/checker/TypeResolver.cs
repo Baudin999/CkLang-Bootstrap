@@ -602,21 +602,6 @@ public sealed class TypeResolver
         return [];
     }
 
-    /// <summary>
-    /// The type parameters of <paramref name="fn"/> a call pins, each with its place: all but a trait's method's trait's,
-    /// which each impl's type arguments pin.
-    /// </summary>
-    public static IEnumerable<(HirTypeParameter Parameter, int Index)> PinnedByCall(HirFn fn)
-    {
-        var taken = 0;
-        if (fn.Declares.Value is TraitMethodSymbol)
-        {
-            taken = Taken(fn).Count;
-        }
-
-        return TypeParameters(fn).Select((parameter, index) => (parameter, index)).Skip(taken);
-    }
-
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
     public TypeResolver Narrowed(Substitution narrowing) =>
         Binding(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing)));

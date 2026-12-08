@@ -28,6 +28,9 @@ public static class IrTarget
     /// </summary>
     public const int StackAlignment = 16;
 
+    /// <summary>The bytes of a cache line, which the machine moves between its cores as one.</summary>
+    public const int CacheLineBytes = 64;
+
     /// <summary>The function the crt's `_start` calls once the run's stack is mapped, the entry of the run's root.</summary>
     public const string EntrySymbol = "ck_entry";
 

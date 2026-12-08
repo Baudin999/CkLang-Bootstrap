@@ -13,10 +13,10 @@ public static class FunctionDeclarations
 {
     /// <summary>
     /// Writes the signature of <paramref name="fn"/> once all of it is read and holds, so a signature refused leaves none,
-    /// and a call to it stops with the refusal reported once. A stdlib unit's function, when <paramref name="written"/>,
-    /// may take its first type parameters from the types a call writes, as `Supervisor::stop&lt;Counter&gt;()` does.
+    /// and a call to it stops with the refusal reported once. A type parameter no parameter holds is no refusal here: a
+    /// call writes it after the function's name, as `make&lt;Int&gt;(42)`.
     /// </summary>
-    public static void Signature(HirFn fn, TypeResolver resolver, HirPhase phase, ErrorSink sink, bool written)
+    public static void Signature(HirFn fn, TypeResolver resolver, HirPhase phase, ErrorSink sink)
     {
         var within = resolver.Within(fn);
         var result = within.ResolveStored(fn.Signature.Returns);
@@ -24,7 +24,6 @@ public static class FunctionDeclarations
         IReadOnlyList<CkType> types = [.. parameters.Select(parameter => parameter.Type)];
         var pinned = Substitution.Pinned(types);
         RequireMatched(fn, parameters, pinned, sink);
-        RequirePinned(fn, types, pinned, written, sink);
         fn.Signature.Result.Write(phase, result);
         foreach (var (parameter, type) in parameters)
         {
@@ -57,37 +56,5 @@ public static class FunctionDeclarations
                     ErrorCodes.SizeSolved);
             }
         }
-    }
-
-    /// <summary>
-    /// Each type parameter of <paramref name="fn"/> is pinned through one of the types of its parameters,
-    /// <paramref name="types"/>: a call pins it from the argument there, <paramref name="pinned"/>. A side of a union and
-    /// a function type pin nothing, so one that stands only there is refused too. Only a stdlib unit's function, when
-    /// <paramref name="written"/>, takes the type parameters before the first its parameters pin from the types a call
-    /// writes, as the Supervisor's operations take the actor they name.
-    /// </summary>
-    private static void RequirePinned(HirFn fn, IReadOnlyList<CkType> types, HashSet<TypeParameter> pinned, bool written, ErrorSink sink)
-    {
-        var indexes = pinned.Select(parameter => parameter.Index).ToHashSet();
-        var byCall = TypeResolver.PinnedByCall(fn).ToList();
-        var leading = written ? byCall.TakeWhile(pair => !indexes.Contains(pair.Index)).Count() : 0;
-        var loose = byCall.Skip(leading).Where(pair => !indexes.Contains(pair.Index)).FirstOrDefault();
-        if (loose.Parameter is not { } parameter)
-        {
-            return;
-        }
-
-        var name = parameter.Name.Text;
-        var help = $"A call never writes a type argument; it pins `{name}` from what it passes. Give a parameter that type, as in `fn {fn.Name.Text}<{name}>(value: {name})`.";
-        var reached = types.SelectMany(Substitution.Reaching).Any(each => each.Index == loose.Index);
-        if (reached)
-        {
-            throw Refuse.At(sink, parameter.Span, parameter.Name,
-                $"`{name}` stands in the parameters of `{fn.Name.Text}` only inside a union or a function type, and a call pins no type parameter through either",
-                help, ErrorCodes.CannotInfer);
-        }
-
-        throw Refuse.At(sink, parameter.Span, parameter.Name, $"`{name}` is the type of no parameter of `{fn.Name.Text}`, so no call can pin it", help,
-            ErrorCodes.CannotInfer);
     }
 }

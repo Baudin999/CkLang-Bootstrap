@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_receives_one_message_type_twice_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+record Tock { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+
+  fn receive<Tick, 2>(tick: Tick) -> Unit {
+  }
+}
+
+# refusals
+E0920: 11, 3
+
+# expected:
+// A send of a Tick is copied into the ring of the receive of Tick, and two receives would give it two rings.
+check Counting.ck:11:3: error[E0920]: `Counter` declares two receives of `Tick`, and each message type has one receive and one ring

@@ -14,15 +14,15 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
     IReadOnlyList<MemoryActor> Actors)
 {
     /// <summary>The bytes the Supervisor registers for the actors, every one's state and rings.</summary>
-    public long Registered => Actors.Sum(actor => (long)actor.Bytes);
+    public long Registered => Actors.Sum(actor => (long)actor.Size);
 
     /// <summary>The program's whole memory: its stack and the memory registered for its actors.</summary>
     public long Whole => Stack.Bytes + Registered;
 
     /// <summary>
     /// The lines `ckc memory` prints after the stack's when the program has actors: what the Supervisor registers, actor
-    /// by actor, then the whole memory, as `registered  57 B   actor Counter 57` and `memory    312 B   stack 255,
-    /// registered 57`.
+    /// by actor, then the whole memory, as `registered  64 B   actor Counter 64` and `memory    319 B   stack 255,
+    /// registered 64`.
     /// </summary>
     public IReadOnlyList<string> Totals
     {
@@ -33,7 +33,7 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
                 return [];
             }
 
-            var actors = string.Join(", ", Actors.Select(actor => string.Create(CultureInfo.InvariantCulture, $"{actor.Label} {actor.Bytes}")));
+            var actors = string.Join(", ", Actors.Select(actor => string.Create(CultureInfo.InvariantCulture, $"{actor.Label} {actor.Size}")));
             return [string.Create(CultureInfo.InvariantCulture, $"registered  {Registered} B   {actors}"),
                 string.Create(CultureInfo.InvariantCulture, $"memory    {Whole} B   stack {Stack.Bytes}, registered {Registered}")];
         }

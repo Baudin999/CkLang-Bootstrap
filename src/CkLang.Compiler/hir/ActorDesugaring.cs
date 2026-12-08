@@ -15,9 +15,9 @@ namespace CkLang.Compiler.Hir;
 ///   fn receive&lt;Tick, 8&gt;(tick: Tick) effect Supervisor -> Unit { … }
 /// }
 /// </code>
-/// is the type `newtype Counter = Unit`, which holds nothing; its state, `seen` and, apart from any name a program writes,
-/// `actor.stopped` and one ring `actor.mail0: List&lt;Tick, 8&gt;` for each receive, its N slots each holding one
-/// message; and these impls, each of whose methods reads and writes that state by its bare names:
+/// is the record `Counter` of its state: `seen` and, apart from any name a program writes, `actor.stopped` and one ring
+/// `actor.mail0: List&lt;Tick, 8&gt;` for each receive, its N slots each holding one message, which the program holds
+/// once, as one object; and these impls, each of whose methods reads and writes that state by its bare names:
 /// <code>
 /// impl Actor&lt;Counter&gt; {
 ///   fn start() … { … }                                         // the actor's own, or one that does nothing
@@ -52,7 +52,6 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     public const string ActorsModule = "Actors";
     public const string SupervisorEffect = "Supervisor";
     public const string SendOperation = "SendMessage";
-    public const string StopOperation = "stop";
 
     public const string Start = "start";
     public const string Stop = "stop";
@@ -61,10 +60,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     public const string Receive = "receive";
     public const string Post = "post";
 
-    /// <summary>The name the memory report gives the field the Supervisor marks an actor stopped in.</summary>
-    public const string StoppedShown = "stopped";
-
     private const string Stopped = "actor.stopped";
+    private const string Mut = "mut";
+    private const string Open = "{";
     private const string Mail = "actor.mail";
     private const string Taken = "actor.taken";
     private const string Served = "actor.served";
@@ -91,13 +89,13 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
         FnDecl? start = null;
         foreach (var fn in actor.Functions)
         {
-            if (fn.Name.Is(Start) && fn.Signature.Takes is null)
+            if (fn.Name.Is(Start))
             {
-                start = fn;
+                start = Started(actor, fn, start);
             }
             else if (fn.Name.Is(Receive))
             {
-                Received(fn, receives);
+                Received(actor, fn, receives);
             }
             else
             {
@@ -106,21 +104,26 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
         }
 
         var fields = new List<HirStateField>();
+        var declared = new List<HirFieldDecl>();
         foreach (var field in actor.Fields)
         {
             fields.Add(new HirStateField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), expression(field.Value)));
+            declared.Add(new HirFieldDecl(Spans.Of(field), make.Word(field.Name.Text), HirTypes.Type(field.Type)));
         }
 
-        fields.Add(new HirStateField(make.Span, make.Word("mut"), make.Word(Stopped), make.Type(Bool), make.Bool(false)));
+        fields.Add(new HirStateField(make.Span, make.Word(Mut), make.Word(Stopped), make.Type(Bool), make.Bool(false), StateFieldRole.Stopped));
+        declared.Add(new HirFieldDecl(make.Span, make.Word(Stopped), make.Type(Bool)));
         foreach (var receive in receives)
         {
-            fields.Add(new HirStateField(make.Span, make.Word("mut"), make.Word(Mail + receive.Index), Ring(make, receive), new HirList(make.Span, [])));
+            var mail = Mail + receive.Index;
+            fields.Add(new HirStateField(make.Span, make.Word(Mut), make.Word(mail), Ring(make, receive), new HirList(make.Span, []), StateFieldRole.Ring));
+            declared.Add(new HirFieldDecl(make.Span, make.Word(mail), Ring(make, receive)));
         }
 
-        var state = new HirState(make.Span, actor.Name, fields);
-        var newtype = new HirDistinct(make.Span, new HirTypeHead<HirTypeParameter>(Spans.Written(actor.File, actor.Name.Span), actor.Name, generics: null),
-            make.Type(Unit));
-        List<HirItem> items = [newtype, state, Lifecycle(make, name, start, receives, state)];
+        var head = new HirTypeHead<HirTypeParameter>(Spans.Written(actor.File, actor.Name.Span), actor.Name, generics: null);
+        var record = new HirRecordDecl(make.Span, head, new HirParameterList<HirFieldDecl>(make.Span, make.Word(Open), declared));
+        var state = new HirState(make.Span, actor.Name, fields, record);
+        List<HirItem> items = [record, state, Lifecycle(make, name, start, receives, state)];
         foreach (var receive in receives)
         {
             items.Add(make.Impl(make.Type(ReceiveTrait, [make.Type(name), HirTypes.Type(receive.Message), HirTypes.Type(receive.Function.Signature.Returns),
@@ -162,7 +165,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     {
         var started = start is null ? make.Fn(Start, [], effect: null, make.Type(Unit), make.Block([])) : function(start);
         var stop = make.Fn(Stop, [], SupervisorEffect, make.Type(Unit),
-            make.Block([], make.Call(make.Segment(SupervisorEffect), make.Segment(StopOperation, [make.Type(name)]), [])));
+            make.Block([], make.Call(make.Segment(SupervisorEffect), make.Segment(Stop, [make.Type(name)]), [])));
 
         var halts = new List<HirStatement> { make.Write(make.Name(Stopped), make.Bool(true)) };
         var serves = new List<HirStatement>();
@@ -199,23 +202,6 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
         return make.Let(Answer, HirTypes.Type(receive.Function.Signature.Returns), call);
     }
 
-    /// <summary>Whether <paramref name="field"/>, a field of an actor's state, is one of its rings, one per receive.</summary>
-    public static bool IsRing(HirStateField field) => field.Name.Text.StartsWith(Mail, StringComparison.Ordinal);
-
-    /// <summary>
-    /// The name a reader knows <paramref name="field"/>, a field of an actor's state that is no ring, by: the one the
-    /// source writes, or `stopped` for the one the desugaring adds.
-    /// </summary>
-    public static string Shown(HirStateField field)
-    {
-        if (field.Name.Text == Stopped)
-        {
-            return StoppedShown;
-        }
-
-        return field.Name.Text;
-    }
-
     /// <summary>`Mailbox&lt;A, M&gt;::post`: the copy of a message into the first empty slot of its ring, true unless the ring is full.</summary>
     private static HirFn PostTo(Synthesis make, Receiving receive)
     {
@@ -231,40 +217,80 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     private static HirNamedType Ring(Synthesis make, Receiving receive) => make.Type(List, [HirTypes.Type(receive.Message), make.Size(receive.Slots)]);
 
     /// <summary>
-    /// Adds the receive <paramref name="fn"/> declares to <paramref name="receives"/>, its actor's, when it writes its
-    /// message's type and, when it writes them, its slots, `receive&lt;Tick, 8&gt;`; one slot when it writes none.
-    /// Refused into the sink and left out when it writes anything else.
+    /// The start of <paramref name="actor"/> once <paramref name="fn"/>, a `start`, is read after <paramref name="start"/>,
+    /// the one read before it or null: <paramref name="fn"/>, unless it writes `&lt;…&gt;`, which a start takes no message
+    /// for, or a start came before it; each refused into the sink and left out.
     /// </summary>
-    private void Received(FnDecl fn, List<Receiving> receives)
+    private FnDecl? Started(ActorDecl actor, FnDecl fn, FnDecl? start)
     {
-        var takes = fn.Signature.Takes?.Arguments ?? [];
-        if (takes is [{ Type: { } message }])
-        {
-            receives.Add(new Receiving(fn, message, new Token(TokenKind.Integer, string.Empty, fn.Name.Span.Start, OneSlot, fn.Name.Span), receives.Count));
-            return;
-        }
-
-        if (takes is [{ Type: { } typed }, { Value: SizeRef slots }])
-        {
-            receives.Add(new Receiving(fn, typed, slots.Integer, receives.Count));
-            return;
-        }
-
-        sink.Report(fn.Id, "a receive writes the type of the message it takes and its slots, as `receive<Tick, 8>`",
-            "Write the message's type and how many messages its ring holds at once; without slots it holds one.", ErrorCodes.ReceiveTakes);
-    }
-
-    /// <summary>Refuses <paramref name="fn"/>, a function of <paramref name="actor"/> that is no `start` and no `receive`.</summary>
-    private void Refuse(ActorDecl actor, FnDecl fn)
-    {
-        if (fn.Name.Is(Start))
+        if (fn.Signature.Takes is not null)
         {
             sink.Report(fn.Id, "an actor's `start` takes no message, so it writes no `<…>`",
-                "Write `fn start() -> Unit`; a `receive<M, N>` takes a message.", ErrorCodes.ReceiveTakes);
+                "Write `fn start() -> Unit`; a `receive<M, N>` takes a message.", ErrorCodes.StartTakes);
+            return start;
+        }
+
+        if (start is not null)
+        {
+            sink.Report(fn.Id, $"`{actor.Name.Text}` declares its `start` twice, and the Supervisor starts an actor once",
+                "Keep one `start`, and write all it does there.", ErrorCodes.ActorDeclaresTwice);
+            return start;
+        }
+
+        return fn;
+    }
+
+    /// <summary>
+    /// Adds the receive <paramref name="fn"/> of <paramref name="actor"/> declares to <paramref name="receives"/> when it
+    /// writes its message's type and, when it writes them, its slots, `receive&lt;Tick, 8&gt;`, one slot when it writes
+    /// none, and takes one parameter written with that type. Refused into the sink and left out when it writes anything
+    /// else, or when a receive before it names the message type as it is written.
+    /// </summary>
+    private void Received(ActorDecl actor, FnDecl fn, List<Receiving> receives)
+    {
+        var takes = fn.Signature.Takes?.Arguments ?? [];
+        TypeRef message;
+        Token slots;
+        if (takes is [{ Type: { } bare }])
+        {
+            message = bare;
+            slots = new Token(TokenKind.Integer, string.Empty, fn.Name.Span.Start, OneSlot, fn.Name.Span);
+        }
+        else if (takes is [{ Type: { } typed }, { Value: SizeRef sized }])
+        {
+            message = typed;
+            slots = sized.Integer;
+        }
+        else
+        {
+            sink.Report(fn.Id, "a receive writes the type of the message it takes and its slots, as `receive<Tick, 8>`",
+                "Write the message's type and how many messages its ring holds at once; without slots it holds one.", ErrorCodes.ReceiveTakes);
             return;
         }
 
+        var written = Written(message);
+        if (fn.Signature.Parameters.Parameters is not [{ Type: { } parameter }] || Written(parameter) != written)
+        {
+            sink.Report(fn.Id, $"this receive takes `{written}`, so its one parameter is a `{written}`",
+                $"Write `fn receive<{written}, N>(message: {written})`, or name the type its parameter takes.", ErrorCodes.ReceiveParameter);
+            return;
+        }
+
+        if (receives.Any(earlier => Written(earlier.Message) == written))
+        {
+            sink.Report(fn.Id, $"`{actor.Name.Text}` declares two receives of `{written}`, and each message type has one receive and one ring",
+                "Keep one receive of it, and write all it does there.", ErrorCodes.ActorDeclaresTwice);
+            return;
+        }
+
+        receives.Add(new Receiving(fn, message, slots, receives.Count));
+    }
+
+    /// <summary>A type as it is written, its spacing set aside, so two writings of one type compare alike.</summary>
+    private static string Written(TypeRef type) => HirPrinter.Written(HirTypes.Type(type));
+
+    /// <summary>Refuses <paramref name="fn"/>, a function of <paramref name="actor"/> that is no `start` and no `receive`.</summary>
+    private void Refuse(ActorDecl actor, FnDecl fn) =>
         sink.Report(fn.Id, $"`{actor.Name.Text}` declares `{fn.Name.Text}`, but an actor's functions are its `start` and its `receive`s",
             "Write the work in `start` or in a `receive<M, N>`, or in a function of the module, which they call.", ErrorCodes.ActorFunction);
-    }
 }

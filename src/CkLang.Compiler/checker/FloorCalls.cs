@@ -87,7 +87,7 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
 
         foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
         {
-            expect(argument, Substitution.Of(within.Resolve(parameter.Type!), declared, pinned));
+            expect(argument, Substitution.Of(within.ResolveParameter(parameter.Type!), declared, pinned));
         }
 
         return (types, Substitution.Of(within.Resolve(declared.Signature.Returns), declared, pinned));

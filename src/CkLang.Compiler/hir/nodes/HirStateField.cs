@@ -9,8 +9,12 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// static data, which every run starts with its value, built of literals and constants as a constant's is. Only the
 /// functions of its owner read and write it, by its bare name.
 /// </summary>
-public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType type, HirExpression value) : HirNode(span)
+public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType type, HirExpression value, StateFieldRole role = StateFieldRole.Written)
+    : HirNode(span)
 {
+    /// <summary>What it holds: a value its source writes, or, of an actor, the Supervisor's stopped mark or a ring.</summary>
+    public StateFieldRole Role { get; } = role;
+
     /// <summary>The `mut`, or null for a field no function of its owner writes.</summary>
     public Token? Mut { get; } = mut;
 

@@ -786,7 +786,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
         else if (value is HirCall repeated && _state.Floor(repeated) is { Leaf.Operation: FloorOperation.Repeat } leaf)
         {
-            Repeat(leaf.Arguments[0]);
+            Repeat(repeated);
         }
         else if (value is HirCall output && _state.Listed(output) is { Method: ListMethod.Stdout, List: var bytes })
         {
@@ -839,16 +839,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// `Floor::repeat(round)`: a loop that runs the round, and runs it again while it answers true; once it answers
-    /// false, the code after it. It is the one loop without a bound, the Supervisor's.
+    /// `Floor::repeat(round)`: a loop that calls round, the function the call's site reaches, and calls it again while it
+    /// answers true; once it answers false, the code after it. It is the one loop without a bound, the Supervisor's.
     /// </summary>
-    private void Repeat(HirExpression round)
+    private void Repeat(HirCall repeated)
     {
         var top = _frame.Builder.NewBlock();
         var after = _frame.Builder.NewBlock();
         _frame.Builder.Seal(new MirGoto(top));
         _frame.Builder.Start(top);
-        Branch(round, top, after);
+        var answer = _calls.Translate(repeated).Operand(_frame, () => _frame.NewLocal(null, _state.Bool));
+        var answered = new MirCompare(FloorOperation.NotEqual, answer, _frame.Constant(ConcreteBool.False, _state.Bool), repeated.Span.Id);
+        _frame.Builder.Seal(new MirBranch(answered, top, after));
         _frame.Builder.Start(after);
     }
 

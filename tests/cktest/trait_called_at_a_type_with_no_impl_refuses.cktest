@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_called_at_a_type_with_no_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int }
+record Square { side: Int }
+
+trait Area<T> {
+  fn area(shape: T) -> Int
+}
+
+impl Area<Square> {
+  fn area(shape: Square) -> Int = shape.side
+}
+
+fn main() -> Int = Area<Point>::area(Point { x: 1 })
+
+# refusals
+E0918: 14, 20
+
+# expected:
+// Area is implemented at Square alone, so the path that names it at Point reaches no impl.
+check Main.ck:14:20: error[E0918]: `Area<Point>` has no impl

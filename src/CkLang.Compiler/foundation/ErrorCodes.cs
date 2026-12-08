@@ -156,8 +156,7 @@ public static class ErrorCodes
     /// tests/cktest/data_generic_none_needs_its_type_refuses.cktest and
     /// tests/cktest/generic_fn_pins_no_type_through_a_union_side_refuses.cktest and
     /// tests/cktest/actor_stop_without_its_actor_refuses.cktest: a type argument nothing gives, as of a generic data
-    /// type's variant, of a function whose type parameter stands in its parameters nowhere a call pins it, or of a stdlib
-    /// operation, as `Supervisor::stop`, whose call does not write the types it takes after its name.
+    /// type's variant, or of a function at a call whose values pin it nowhere and that does not write it after the name.
     /// </summary>
     public const string CannotInfer = "E0706";
 
@@ -572,13 +571,39 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/actor_receive_without_its_message_type_refuses.cktest: a `receive` that does not write its message's
-    /// type and its slots as `receive&lt;M, N&gt;`, or a `start` that writes any.
+    /// type and its slots as `receive&lt;M, N&gt;`.
     /// </summary>
     public const string ReceiveTakes = "E0916";
 
     /// <summary>
-    /// tests/cktest/actor_stops_a_type_that_is_no_actor_refuses.cktest: `Supervisor::stop&lt;T&gt;()` or
-    /// `Supervisor::SendMessage&lt;T&gt;(m)` where T is no actor.
+    /// tests/cktest/floor_repeat_takes_a_function_by_its_name_refuses.cktest: `Floor::repeat` passed a lambda, where it
+    /// calls a function named by its name round after round.
     /// </summary>
-    public const string NoActor = "E0917";
+    public const string RepeatRound = "E0917";
+
+    /// <summary>
+    /// tests/cktest/trait_called_at_a_type_with_no_impl_refuses.cktest and
+    /// tests/cktest/trait_called_through_a_type_parameter_with_no_impl_refuses.cktest: a trait called by the types its
+    /// path names, `Area&lt;Point&gt;::area(p)`, at types it has no impl at, written or pinned by a specialisation.
+    /// </summary>
+    public const string NoTraitImpl = "E0918";
+
+    /// <summary>
+    /// tests/cktest/actor_start_with_a_message_type_refuses.cktest: an actor's `start` that writes `&lt;…&gt;`, which
+    /// takes no message.
+    /// </summary>
+    public const string StartTakes = "E0919";
+
+    /// <summary>
+    /// tests/cktest/actor_declares_start_twice_refuses.cktest and
+    /// tests/cktest/actor_receives_one_message_type_twice_refuses.cktest: an actor that declares its `start` twice, or
+    /// two receives of one message type, so a message would have two receives and two rings.
+    /// </summary>
+    public const string ActorDeclaresTwice = "E0920";
+
+    /// <summary>
+    /// tests/cktest/actor_receive_takes_another_type_than_its_message_refuses.cktest: a receive whose one parameter is
+    /// not written as the message type it names, as `receive&lt;Tick, 1&gt;(tock: Tock)`.
+    /// </summary>
+    public const string ReceiveParameter = "E0921";
 }

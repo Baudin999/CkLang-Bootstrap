@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_called_through_a_type_parameter_with_no_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int }
+record Square { side: Int }
+
+trait Area<T> {
+  fn area(shape: T) -> Int
+}
+
+impl Area<Square> {
+  fn area(shape: Square) -> Int = shape.side
+}
+
+fn measure<T>(shape: T) -> Int = Area<T>::area(shape)
+
+fn main() -> Int = measure(Point { x: 1 })
+
+# refusals
+E0918: 14, 34
+
+# expected:
+// measure names Area at its own T, so each specialisation finds the impl at the type it pins: at Point there is none.
+check Main.ck:14:34: error[E0918]: `Area<Point>` has no impl

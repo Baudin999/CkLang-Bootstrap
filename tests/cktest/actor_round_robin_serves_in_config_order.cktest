@@ -57,5 +57,8 @@ actor Pong {
 // whatever order the source declares them in.
 check clean
 returns: 0
-memory actor Ping   17 B   stopped Bool 1, ring Ball 16 (1 slot x 8 @8, bits @0 (1))
-memory registered  34 B   actor Ping 17, actor Pong 17
+
+// Each actor is a record of 24 bytes, its stopped mark at 0 and its ring of one Ball at 8, on a cache line of its own:
+// the two never share a line, and each takes all 64 bytes of its own.
+memory actor Ping  size 64  align 64   stopped Bool @0, ring Ball @8 (16: 1 slot x 8 @16, bits @8 (1)), 40 B to fill its last line
+memory registered  128 B   actor Ping 64, actor Pong 64

@@ -22,6 +22,19 @@ public static class TypeParameters
     /// answers. An unguarded type parameter admits every type.
     /// </summary>
     public static ReportedRefusal? Refuses(TypeParameter parameter, HirExpression argument, CkType pinned, ITraitImpls roster,
+        Func<TypeParameter, IReadOnlyList<HirTrait>> given, ErrorSink sink) =>
+        Refuses(parameter, argument.Span, Spans.Text(argument), "this argument", pinned, roster, given, sink);
+
+    /// <summary>
+    /// The refusal of a call that writes <paramref name="pinned"/> after its function's name, at <paramref name="at"/>, for
+    /// <paramref name="parameter"/>, as `Supervisor::stop&lt;Tick&gt;()` writes Tick, or null when its guard admits it,
+    /// as <see cref="Refuses(TypeParameter, HirExpression, CkType, ITraitImpls, Func{TypeParameter, IReadOnlyList{HirTrait}}, ErrorSink)"/> holds a value's type.
+    /// </summary>
+    public static ReportedRefusal? Refuses(TypeParameter parameter, HirType written, CkType pinned, ITraitImpls roster,
+        Func<TypeParameter, IReadOnlyList<HirTrait>> given, ErrorSink sink) =>
+        Refuses(parameter, written.Span, Spans.Text(written.Span), $"`{Spans.Text(written.Span)}`, written after the name,", pinned, roster, given, sink);
+
+    private static ReportedRefusal? Refuses(TypeParameter parameter, HirSpan at, string slice, string pinner, CkType pinned, ITraitImpls roster,
         Func<TypeParameter, IReadOnlyList<HirTrait>> given, ErrorSink sink)
     {
         var guard = parameter.Guard;
@@ -33,11 +46,11 @@ public static class TypeParameters
 
         IReadOnlyList<HirTrait> lacking = passed is not null ? [] : guard.Lacking(pinned, roster);
         var named = string.Join(" or ", lacking.Select(trait => $"`{trait.Head.Name.Text}<{pinned}>`"));
-        return Refuse.At(sink, argument,
+        return Refuse.At(sink, at,
             lacking.Count == 0
-                ? $"this argument pins `{parameter}` to {pinned}, but `{parameter.OwnerName}` takes `{parameter}` as {guard.Written}"
-                : $"this argument pins `{parameter}` to {pinned}, which has no impl {named}, and `{parameter.OwnerName}` takes `{parameter}` as {guard.Written}",
-            guard.Accept(new Pass(parameter, argument, pinned, lacking)), ErrorCodes.Mismatch);
+                ? $"{pinner} pins `{parameter}` to {pinned}, but `{parameter.OwnerName}` takes `{parameter}` as {guard.Written}"
+                : $"{pinner} pins `{parameter}` to {pinned}, which has no impl {named}, and `{parameter.OwnerName}` takes `{parameter}` as {guard.Written}",
+            guard.Accept(new Pass(parameter, slice, pinned, lacking)), ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -75,7 +88,7 @@ public static class TypeParameters
     /// The help of a refusal of a call that pins <paramref name="parameter"/> through <paramref name="argument"/> to
     /// <paramref name="pinned"/>, which lacks <paramref name="lacking"/>, by the guard of <paramref name="parameter"/>.
     /// </summary>
-    private sealed class Pass(TypeParameter parameter, HirExpression argument, CkType pinned, IReadOnlyList<HirTrait> lacking) : ITypeGuardVisitor<string>
+    private sealed class Pass(TypeParameter parameter, string slice, CkType pinned, IReadOnlyList<HirTrait> lacking) : ITypeGuardVisitor<string>
     {
         public string VisitNone(NoGuard none) => throw new UnreachableException($"`{parameter}` is unguarded, which admits every type");
 
@@ -89,7 +102,6 @@ public static class TypeParameters
         private string Traits(TypeGuard guard, string arm)
         {
             var owner = parameter.OwnerName;
-            var slice = Spans.Text(argument);
             return TypeParameter.Choosing(pinned) is not null
                 ? $"Pass it where an arm or a test proves {guard.Written}, as in `match {slice} {{ | {arm} => {owner}({slice}) … }}`."
                 : lacking.Count == 0 ? $"Guard `{pinned}` with {guard.Written} too, as `{owner}` does."
