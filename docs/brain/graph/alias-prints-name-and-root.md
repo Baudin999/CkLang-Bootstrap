@@ -19,6 +19,12 @@ Int                     // Int as i64
 String                  // String as List<byte, 64>
 ```
 
+A root that is a union is written in parentheses, so it cannot be read as a union of the alias and a side:
+
+```
+type Either = Steps or Mark   // Either as (i64 or Mark)
+```
+
 This holds for an alias of every kind of type: integers, lists, records, data, unions and newtypes.
 
 ## Why

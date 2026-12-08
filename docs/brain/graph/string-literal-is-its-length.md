@@ -16,6 +16,12 @@ fn greet(name: String<n>) -> String<n + 6> {
 }
 ```
 
+A comprehension that no slot bounds is the same: it takes its source's length, and its element is what it yields:
+
+```
+let doubled = [for n in xs => n * 2]   // xs: List<Int, 8>, so doubled is a List<Int, 8>
+```
+
 Sizes do not round up to powers of two; that idea waits.
 
 ## Why
