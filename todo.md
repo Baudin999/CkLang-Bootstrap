@@ -65,16 +65,9 @@ What a phase teaches about a later phase goes into that later phase. A question 
   of their own in `checker/`: `Statements`, `Choices` for `if` and `match`, `Calls`, `Lambdas`, `NarrowingRule` and
   `Bounds`; the write-place checks joined `Writes`, the answered claims `ArithmeticCalls`, and every job writes a type
   through `CheckerState`. ac297739..8f06247e
-
-## 20. `::<T>` coercions leave TypeChecker
-
-`checker/TypeChecker.cs` still holds what a written `::<T>` converts: `Coerce`, `Joins`, `Rebound`, `RequirePackage`,
-`Coerces` and `LossyHelp`, about 190 lines with one reason to change, the coercion rules. The mismatch refusals of
-`RequireExpected` share `Represented` and `Converted` with them, so those help texts move with the coercions and the
-expectation asks for them.
-
-- [ ] Move them into `checker/Coercions.cs`, reached from `TypeChecker.VisitCoercion` as the other jobs are.
-- [ ] `scripts/test.sh` green before committing.
+- **20. `::<T>` coercions leave TypeChecker**: `Coerce`, `Joins`, `Rebound`, `RequirePackage`, `Coerces` and `LossyHelp`
+  joined `Coercions`, reached from `TypeChecker.VisitCoercion`, with the help texts `Represented` and `Converted` that
+  the mismatch refusals of `RequireExpected` share.
 
 ## 12. Dense code against NAVARONE.md
 
