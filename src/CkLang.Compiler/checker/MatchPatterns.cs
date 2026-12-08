@@ -717,10 +717,18 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
 
     /// <summary>
     /// Whether <paramref name="owner"/>, the data type a variant's path names, is <paramref name="data"/> of
-    /// <paramref name="type"/>.
+    /// <paramref name="type"/>: by what it names, so through an alias of it too, and at the type's arguments where it
+    /// writes them.
     /// </summary>
-    private bool NamesData(HirPathSegment owner, CheckedData data, CkType type) =>
-        owner.Arguments is null ? owner.Name.Text == data.Declaration.Head.Name.Text : resolver.Resolve(owner) == type;
+    private bool NamesData(HirPathSegment owner, CheckedData data, CkType type)
+    {
+        if (owner.Arguments is not null)
+        {
+            return resolver.Resolve(owner) == type;
+        }
+
+        return owner.Symbol.Value is DataSymbol named && named.Data == data.Declaration;
+    }
 
     /// <summary>
     /// The refusal of <paramref name="pattern"/> on a closed type, <paramref name="type"/>, that names none of its

@@ -312,7 +312,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     {
         if (named.Module is { } owner)
         {
-            return Variant(owner, named, scope);
+            return Qualified(owner, named, scope);
         }
 
         var variants = _state.Reachable(file, _state.Declarations.Variants(named.Name.Text));
@@ -326,31 +326,97 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     /// <summary>
     /// The variant <paramref name="named"/> names through <paramref name="owner"/>, the data type written before it, as
-    /// `USD` of `Currency::USD`, as this file reaches that type; refused when the type declares no variant of its name,
-    /// and null when <paramref name="owner"/> names no data type.
+    /// `USD` of `Currency::USD` or of `Cur::USD`, as this file reaches that type; refused as <see cref="Data"/> and
+    /// <see cref="Variant"/> refuse, and null when <paramref name="owner"/> names no data type.
     /// </summary>
-    private Symbol? Variant(Token owner, HirNamedType named, Scope scope)
+    private Symbol? Qualified(Token owner, HirNamedType named, Scope scope)
     {
-        if (Of(owner.Text, generic: false, scope) is not DataSymbol data)
+        if (Of(owner.Text, generic: false, scope) is not { } type)
         {
             return null;
         }
 
-        var reached = _state.Reach(file, named.Span, owner, data);
-        if (reached is not DataSymbol)
+        var reached = _state.Reach(file, named.Span, owner, type);
+        var data = Data(reached, named.Span, owner);
+        if (data is not DataSymbol union)
+        {
+            return data;
+        }
+
+        return Variant(union, owner.Text, named.Span, named.Name);
+    }
+
+    /// <summary>
+    /// The data type <paramref name="type"/>, which <paramref name="name"/> written at <paramref name="at"/> names
+    /// before a variant, is: itself, or, for an alias, the data type its target is, through every alias on the way, as
+    /// `Currency` of `type Cur = Currency`, since an alias is its target. A refusal stays itself. Refused for an alias
+    /// whose target is a data type at type arguments, which a variant's path cannot carry; null for any other type, and
+    /// for aliases that name each other, which their declarations refuse.
+    /// </summary>
+    public Symbol? Data(Symbol type, HirSpan at, Token name)
+    {
+        var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        var reached = type;
+        while (reached is AliasSymbol alias && seen.Add(alias))
+        {
+            reached = Target(alias, at, name);
+        }
+
+        if (reached is UnresolvedSymbol or DataSymbol)
         {
             return reached;
         }
 
+        return null;
+    }
+
+    /// <summary>
+    /// The type the target of <paramref name="alias"/> names, read where the alias is declared, as <see cref="Data"/>
+    /// follows it; refused when it is a data type at type arguments, as `type Opt = Option&lt;Int&gt;` before `::None`;
+    /// null when the target is no named type.
+    /// </summary>
+    private Symbol? Target(AliasSymbol alias, HirSpan at, Token name)
+    {
+        if (alias.Alias.Target is not HirNamedType target)
+        {
+            return null;
+        }
+
+        var generic = target.Arguments is not null;
+        var named = Chosen(_state.Declarations.Types(target.Name.Text), generic);
+        if (target.Module is { } module)
+        {
+            var side = _state.Declarations.OwnerOf(alias)?.Side ?? file.Side;
+            named = Chosen(_state.Declarations.Modules(side).Types(module.Text, target.Name.Text), generic);
+        }
+
+        if (generic && named is DataSymbol)
+        {
+            var written = target.Span.File.Slice(target.Span.Span);
+            return _state.Refusals.Refuse(at, name, $"`{name.Text}` is `{written}`, a data type at type arguments, so no variant is named through it",
+                $"Name the variant through its data type, as `{written}::…`: a variant's path carries the type arguments it is made at.",
+                ErrorCodes.VariantThroughAppliedAlias);
+        }
+
+        return named;
+    }
+
+    /// <summary>
+    /// The variant <paramref name="member"/>, written at <paramref name="at"/>, names of <paramref name="data"/>, which
+    /// <paramref name="owner"/> writes before it, as `USD` of `Currency::USD`; refused when the data type declares none
+    /// of its name.
+    /// </summary>
+    public Symbol Variant(DataSymbol data, string owner, HirSpan at, Token member)
+    {
         foreach (var variant in data.Variants)
         {
-            if (variant.Variant.Head.Name.Text == named.Name.Text)
+            if (variant.Variant.Head.Name.Text == member.Text)
             {
                 return variant;
             }
         }
 
-        return _state.Refusals.Refuse(named.Span, named.Name, $"the data type `{owner.Text}` has no variant `{named.Name.Text}`",
+        return _state.Refusals.Refuse(at, member, $"the data type `{owner}` has no variant `{member.Text}`",
             "Name a variant the data type declares.", ErrorCodes.UnknownType);
     }
 

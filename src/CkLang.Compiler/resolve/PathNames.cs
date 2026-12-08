@@ -407,20 +407,24 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return refused;
         }
 
-        var data = state.Reach(file, owner.Span, owner.Name, Owner(owner, member, scope, undeclared));
+        var data = Owner(owner, member, scope, undeclared);
         Write(owner, data, scope);
-        return Write(member, data is DataSymbol union ? VariantOf(union, owner.Span, member) : data, scope);
+        return Write(member, Variant(data, owner.Span, member), scope);
     }
 
     /// <summary>
-    /// The variant <paramref name="member"/> names of <paramref name="union"/>, which <paramref name="owner"/>, as
-    /// written, names; a variant it lacks is refused.
+    /// The variant <paramref name="member"/> names of <paramref name="data"/>, the data type <paramref name="owner"/>,
+    /// as written, names, as <see cref="TypeNames.Variant"/> finds it; a refusal of the data type stays itself.
     /// </summary>
-    private Symbol VariantOf(DataSymbol union, HirSpan owner, HirPathSegment member) =>
-        union.Variants.FirstOrDefault(variant => variant.Variant.Head.Name.Text == member.Name.Text) is { } variant
-            ? variant
-            : state.Refusals.Refuse(member.Span, member.Name, $"the data type `{Text(owner)}` has no variant `{member.Name.Text}`",
-                "Name a variant the data type declares.", ErrorCodes.UnknownType);
+    private Symbol Variant(Symbol data, HirSpan owner, HirPathSegment member)
+    {
+        if (data is not DataSymbol union)
+        {
+            return data;
+        }
+
+        return types.Variant(union, Text(owner), member.Span, member.Name);
+    }
 
     /// <summary>
     /// `Box::Mark::On`: the variant of the data type the module declares, the way `Mark::On` names it bare.
@@ -429,48 +433,63 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         HirPathSegment variantName, Scope scope)
     {
         Write(path[0], module, scope);
-        var data = _modules.Types(module.Name, typed.Name.Text).OfType<DataSymbol>().FirstOrDefault();
-        if (data is null)
+        var declared = _modules.Types(module.Name, typed.Name.Text);
+        if (declared.Count == 0)
         {
             var refused = NoTypeIn(module, typed);
             Write(typed, refused, scope);
             return Write(variantName, refused, scope);
         }
 
-        if (state.Reach(file, typed.Span, typed.Name, data) is UnresolvedSymbol hidden)
-        {
-            Write(typed, hidden, scope);
-            return Write(variantName, hidden, scope);
-        }
-
+        var data = Data(Preferred(declared), typed, variantName);
         Write(typed, data, scope);
-        return Write(variantName, VariantOf(data, HirPathSegment.SpanOf(path.Take(2).ToList()), variantName), scope);
+        return Write(variantName, Variant(data, HirPathSegment.SpanOf(path.Take(2).ToList()), variantName), scope);
     }
 
     /// <summary>
-    /// The data type a variant's path names first: by its name and type arguments, `Option&lt;Int&gt;`, or by its name
-    /// alone. A type that is no data type has no variant.
+    /// The data type a variant's path names first, as this file reaches it: by its name and type arguments,
+    /// `Option&lt;Int&gt;`, or by its name alone, through an alias as <see cref="TypeNames.Data"/> follows it. A type that
+    /// is no data type has no variant.
     /// </summary>
     private Symbol Owner(HirPathSegment owner, HirPathSegment member, Scope scope, Func<HirPathSegment, UnresolvedSymbol> undeclared)
     {
-        var name = owner.Name.Text;
         if (owner.Arguments is not null)
         {
-            return types.Of(name, generic: true, scope) switch
+            if (types.Of(owner.Name.Text, generic: true, scope) is not { } generic)
             {
-                DataSymbol data => data,
-                null => state.Refusals.Refuse(owner.Span, $"the type `{Text(owner.Span)}` is not known here",
-                    "Name a data type the program or the stdlib declares.", ErrorCodes.UnknownType),
-                { } other => state.Refusals.Refuse(owner.Span, $"`{Text(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
-                    "Only a data type has variants; reach one through its data type, as in `Option<Int>::None`.", ErrorCodes.NotData),
-            };
+                return state.Refusals.Refuse(owner.Span, $"the type `{Text(owner.Span)}` is not known here",
+                    "Name a data type the program or the stdlib declares.", ErrorCodes.UnknownType);
+            }
+
+            return Data(generic, owner, member);
         }
 
-        var named = Declarations.Types(name);
-        return (Symbol?)named.OfType<DataSymbol>().FirstOrDefault() ?? (named.Count > 0
-            ? state.Refusals.Refuse(owner.Span, owner.Name, $"`{name}` is not a data type, so it has no variant `{member.Name.Text}`",
-                "Only a data type has variants; reach one through its data type, as in `Color::Red`.", ErrorCodes.NotData)
-            : undeclared(owner));
+        var named = Declarations.Types(owner.Name.Text);
+        if (named.Count == 0)
+        {
+            return undeclared(owner);
+        }
+
+        return Data(Preferred(named), owner, member);
+    }
+
+    /// <summary>The data type among <paramref name="named"/>, the types of one name, else the first of them.</summary>
+    private static Symbol Preferred(IReadOnlyList<Symbol> named) => named.OfType<DataSymbol>().FirstOrDefault() ?? named[0];
+
+    /// <summary>
+    /// The data type <paramref name="type"/>, which <paramref name="owner"/> names before <paramref name="member"/>, is,
+    /// as this file reaches it, through an alias too; refused when the file does not reach it or it is no data type.
+    /// </summary>
+    private Symbol Data(Symbol type, HirPathSegment owner, HirPathSegment member)
+    {
+        var reached = state.Reach(file, owner.Span, owner.Name, type);
+        if (types.Data(reached, owner.Span, owner.Name) is { } data)
+        {
+            return data;
+        }
+
+        return state.Refusals.Refuse(owner.Span, owner.Name, $"`{Text(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
+            "Only a data type has variants; reach one through its data type, as in `Color::Red` or `Option<Int>::None`.", ErrorCodes.NotData);
     }
 
     private UnresolvedSymbol Undeclared(HirPathSegment owner) => state.Refusals.Refuse(owner.Span, owner.Name,

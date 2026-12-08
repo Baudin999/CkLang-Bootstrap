@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_variant_through_an_alias_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Currency { | USD | EUR }
+
+// An alias is its target, so a variant is named through it as through its data type: in a value, in a pattern and
+// in a type's value parameter.
+type Cur = Currency
+
+record Till<currency: Currency> { count: Int }
+
+fn code(c: Cur) -> Int = match c {
+   | Cur::USD => 1
+   | Cur::EUR => 2
+}
+
+fn main() -> Int {
+   let euro: Cur = Cur::EUR;
+   let till: Till<currency: Cur::USD> = Till { count: 4 };
+   let same: Till<Currency::USD> = till;
+   code(euro) + same.count
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// euro is EUR, whose code is 2, and the till counts 4: 2 + 4 is 6.
+check clean
+returns: 6
+// Till<Cur::USD> is Till<Currency::USD>, one type, so till is given to same as it is. Its currency is part of its type
+// and takes no byte: a Till<USD> is its count alone, an i64.
+memory main.same: Till<USD>  size 8  align 8

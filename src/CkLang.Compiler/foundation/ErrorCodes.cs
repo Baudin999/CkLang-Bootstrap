@@ -624,4 +624,10 @@ public static class ErrorCodes
     /// by its name or by its position.
     /// </summary>
     public const string PartTwice = "E0872";
+
+    /// <summary>
+    /// tests/cktest/a_variant_through_an_alias_at_type_arguments_refuses.cktest: a variant named through an alias whose
+    /// target is a data type at type arguments, as `Opt::None` of `type Opt = Option&lt;Int&gt;`.
+    /// </summary>
+    public const string VariantThroughAppliedAlias = "E0873";
 }

@@ -220,7 +220,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             throw new ReportedRefusal();
         }
 
-        var data = Instance(owner, member, inferred) ?? state.Program.Records.NamedData(owner.Name.Text) ?? throw new ReportedRefusal();
+        var data = Instance(owner, member, inferred) ?? state.Program.Records.NamedData(named.Data.Head.Name.Text) ?? throw new ReportedRefusal();
         var variant = data.Variant(named.Variant.Name.Text) ?? throw new ReportedRefusal();
         return (data, variant);
     }
