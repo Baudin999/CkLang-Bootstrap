@@ -11,7 +11,7 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class LanguageItems
 {
-    private LanguageItems(IntegerType @int, CkType @bool, CkType @char, UnitType unit, HirDistinct? @decimal)
+    private LanguageItems(IntegerType @int, CkType @bool, CkType @char, UnitType unit, StdlibDecimal @decimal)
     {
         Decimal = @decimal;
         Int = @int;
@@ -32,8 +32,8 @@ public sealed class LanguageItems
     /// <summary>The type of the one value a block that ends without a value answers.</summary>
     public UnitType Unit { get; }
 
-    /// <summary>The declaration of the stdlib's `Decimal`, whose places a fractional literal and a coercion count; null where the stdlib has none.</summary>
-    public HirDistinct? Decimal { get; }
+    /// <summary>The stdlib's `Decimal`, whose places a fractional literal and a coercion count.</summary>
+    public StdlibDecimal Decimal { get; }
 
     /// <summary>
     /// The items <paramref name="resolver"/> finds in the stdlib. An `Int` that is no integer type, or a `Unit` that is
@@ -55,6 +55,6 @@ public sealed class LanguageItems
 
         var truth = resolver.Required(LanguageNames.Bool);
         var character = resolver.Required(LanguageNames.Char);
-        return new LanguageItems(integer, truth, character, unit, resolver.Stdlib.Distinct(DecimalLiterals.DecimalName));
+        return new LanguageItems(integer, truth, character, unit, StdlibDecimal.Of(resolver.Stdlib));
     }
 }

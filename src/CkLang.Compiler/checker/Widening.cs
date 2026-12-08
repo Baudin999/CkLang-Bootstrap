@@ -26,7 +26,7 @@ public sealed record Refusal(string Message, string? Help, string Code);
 /// `Decimal` are the one such number the language defines: its units are counted exactly in those places, so a
 /// `Decimal&lt;p&gt;` converts into a `Decimal&lt;q&gt;` where q is at least p, its units rescaled by 10^(q - p).
 /// </summary>
-public sealed class Widening(RecordSet records, HirDistinct? decimals)
+public sealed class Widening(RecordSet records, StdlibDecimal decimals)
 {
     /// <summary>The help of a coercion that would lose information.</summary>
     public const string LossyHelp =
@@ -36,40 +36,52 @@ public sealed class Widening(RecordSet records, HirDistinct? decimals)
     public bool Fits(CkType from, CkType into) => Unfit(from, into, null, string.Empty) is null;
 
     /// <summary>
-    /// The side of <paramref name="union"/> that <paramref name="side"/>, a side of the union it converts from, goes to:
-    /// the same side where the union has it, else the one side it converts into. The checker let the coercion through,
-    /// so there is one.
+    /// The side of <paramref name="union"/> that <paramref name="side"/>, a side of the union it converts from, goes to.
+    /// The checker let the coercion through, so there is one.
     /// </summary>
-    public CkType SideOf(UnionType union, CkType side) =>
-        union.Sides.Contains(side) ? side : union.Sides.Single(target => Fits(side, target));
+    public CkType SideOf(UnionType union, CkType side) => Targets(union, side, null, string.Empty).Single();
+
+    /// <summary>
+    /// The sides of <paramref name="union"/> that <paramref name="side"/> converts into: the same side alone where the
+    /// union has it, else every side it fits. One is its place; none would lose it, and two leave it no one place.
+    /// </summary>
+    private List<CkType> Targets(UnionType union, CkType side, string? field, string converted)
+    {
+        if (union.Sides.Contains(side))
+        {
+            return [side];
+        }
+
+        return [.. union.Sides.Where(target => Unfit(side, target, field, converted) is null)];
+    }
 
     /// <summary>
     /// Whether <paramref name="from"/> and <paramref name="into"/> are two `Decimal`s of other places, which convert by
     /// rescaling their units: a count of units of 10^-places, exact in the places it has.
     /// </summary>
-    public bool Rescales(CkType from, CkType into) =>
-        from != into && decimals is not null && from is DistinctType { Arguments: [_] } narrow && into is DistinctType { Arguments: [_] } wide
-        && narrow.Declaration == decimals && wide.Declaration == decimals;
+    public bool Rescales(CkType from, CkType into)
+    {
+        if (from == into)
+        {
+            return false;
+        }
+
+        return decimals.Is(from) && decimals.Is(into);
+    }
 
     /// <summary>
     /// The factor 10^(q - p) by which the units of <paramref name="from"/>, a `Decimal&lt;p&gt;`, become those of
-    /// <paramref name="into"/>, a `Decimal&lt;q&gt;`, q at least p; null where a place count is a parameter, which only
-    /// an instance of the function knows.
+    /// <paramref name="into"/>, a `Decimal&lt;q&gt;`, q at least p, or one more than its units hold where the factor
+    /// passes them; null where a place count is a parameter, which only an instance of the function knows.
     /// </summary>
     public static Int128? Rescale(DistinctType from, DistinctType into)
     {
-        if (from.Arguments[0] is not ValueArgument { Value: var places } || into.Arguments[0] is not ValueArgument { Value: var more })
+        if (from.Representation is not IntegerType units)
         {
             return null;
         }
 
-        var factor = Int128.One;
-        for (var step = places; step < more; step++)
-        {
-            factor *= 10;
-        }
-
-        return factor;
+        return StdlibDecimal.Factor(from, into, units.Max);
     }
 
     /// <summary>
@@ -176,13 +188,13 @@ public sealed class Widening(RecordSet records, HirDistinct? decimals)
 
     /// <summary>
     /// A `Decimal&lt;p&gt;` converts into a `Decimal&lt;q&gt;` when q is at least p: every value it holds is a value the
-    /// larger places hold, 1.5 as 1.500, so its units, 15, become 1500. Its places are in the type, so a rescale that
-    /// would need more than the 128-bit integer holds, or than its units' own type, is refused. A `Decimal` of fewer
-    /// places rounds, which a named conversion says.
+    /// larger places hold, 1.5 as 1.500, so its units, 15, become 1500. Its places are in the type, so a rescale whose
+    /// factor passes what its units' own type holds is refused: only 0 would keep its place. A `Decimal` of fewer places
+    /// rounds, which a named conversion says.
     /// </summary>
     private static Refusal? Rescaled(DistinctType from, DistinctType into, string? field)
     {
-        if (!ListType.Holds(into.Arguments[0], from.Arguments[0]))
+        if (!ValueArgument.Holds(into.Arguments[0], from.Arguments[0]))
         {
             return new Refusal($"{Named(field)} {from}, which does not convert into {into}: {into} has fewer places than {from}", LossyHelp,
                 ErrorCodes.LossyCoercion);
@@ -209,18 +221,10 @@ public sealed class Widening(RecordSet records, HirDistinct? decimals)
         var lost = new List<CkType>();
         foreach (var side in sides)
         {
-            if (union.Sides.Contains(side))
-            {
-                continue;
-            }
-
-            var targets = union.Sides.Where(target => Unfit(side, target, field, converted) is null).ToList();
+            var targets = Targets(union, side, field, converted);
             if (targets.Count > 1)
             {
-                var both = string.Join(" and ", targets.Select(target => $"`{target}`"));
-                return new Refusal($"{Named(field)} `{from}`, whose side `{side}` converts into {both}, both sides of `{union}`",
-                    "A side takes one place in the larger union; write the conversion of that side by hand, or name the union without one of them.",
-                    ErrorCodes.UnionSideAmbiguous);
+                return Ambiguous(from, side, targets, union, field);
             }
 
             if (targets.Count == 0)
@@ -241,6 +245,19 @@ public sealed class Widening(RecordSet records, HirDistinct? decimals)
 
         return new Refusal($"{Named(field)} `{from}`, and `{union}` has no side {string.Join(", ", lost)}, which `::<T>` would lose",
             "A coercion loses nothing; match the union and answer each side as the larger union holds it.", ErrorCodes.Mismatch);
+    }
+
+    /// <summary>The refusal of <paramref name="side"/>, a side of <paramref name="from"/>, which converts into each of <paramref name="targets"/> of <paramref name="union"/> and so has no one place there.</summary>
+    private static Refusal Ambiguous(CkType from, CkType side, List<CkType> targets, UnionType union, string? field)
+    {
+        var both = string.Join(" and ", targets.Select(target => $"`{target}`"));
+        var help = "A side takes one place in the larger union; write the conversion of that side by hand, or name the union without one of them.";
+        if (from is UnionType)
+        {
+            return new Refusal($"{Named(field)} `{from}`, whose side `{side}` converts into {both}, both sides of `{union}`", help, ErrorCodes.UnionSideAmbiguous);
+        }
+
+        return new Refusal($"{Named(field)} `{from}`, which converts into {both}, both sides of `{union}`", help, ErrorCodes.UnionSideAmbiguous);
     }
 
     /// <summary>
@@ -322,7 +339,7 @@ public sealed class Widening(RecordSet records, HirDistinct? decimals)
     /// </summary>
     private Refusal? Rebound(ListType from, ListType into, string? field, string converted)
     {
-        if (ListType.Holds(into.Capacity!, from.Capacity!))
+        if (ValueArgument.Holds(into.Capacity!, from.Capacity!))
         {
             return Unfit(from.Element, into.Element, $"{field}[i]", converted);
         }

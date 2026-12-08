@@ -206,17 +206,11 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// <summary>
     /// The union value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a
     /// value of <paramref name="into"/>, as the coercion at <paramref name="coercion"/> converts it: the side its tag
-    /// names, tested in the order of the tags, the last untested, goes to the side of <paramref name="into"/> that
-    /// <see cref="Widening.SideOf"/> finds, takes that side's tag there, and its payload is widened into that side's.
+    /// names, tested in the order of the tags, the last untested, is a value of that side alone, widened into
+    /// <paramref name="into"/> as any value of a side is.
     /// </summary>
-    public void Widened(UnionType from, UnionType into, MirPlace source, MirPlace target, HirSpan coercion)
-    {
-        ByTag(source, from.Cases, from.Tag, side =>
-        {
-            var wider = State.Widening.SideOf(into, side);
-            stored.Widened(side, wider, Side(source, from, side), Sided(target, into, wider), coercion);
-        });
-    }
+    public void Widened(UnionType from, UnionType into, MirPlace source, MirPlace target, HirSpan coercion) =>
+        ByTag(source, from.Cases, from.Tag, side => stored.Widened(side, into, Side(source, from, side), target, coercion));
 
     /// <summary>
     /// The data value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a

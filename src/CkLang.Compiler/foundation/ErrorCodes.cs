@@ -534,13 +534,13 @@ public static class ErrorCodes
     public const string BoundNotPositive = "E0904";
 
     /// <summary>
-    /// tests/cktest/union_side_that_converts_into_two_sides_refuses.cktest: a `::&lt;T&gt;` of a union whose side converts into
+    /// tests/cktest/union_side_that_fits_two_sides_refuses.cktest: a `::&lt;T&gt;` of a union whose side converts into
     /// two sides of the larger union, which has no one place to put it.
     /// </summary>
     public const string UnionSideAmbiguous = "E0858";
 
     /// <summary>
-    /// tests/cktest/decimal_rescaled_past_its_units_refuses.cktest: a `::&lt;T&gt;` between two `Decimal`s whose places differ by
+    /// tests/cktest/decimal_into_fewer_places_or_past_its_units_refuses.cktest: a `::&lt;T&gt;` between two `Decimal`s whose places differ by
     /// more than their units hold, so no value but 0 would keep its place.
     /// </summary>
     public const string RescalePastItsType = "E0859";

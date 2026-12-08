@@ -65,7 +65,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _records = new RecordLiterals(_state, resolver);
         _writes = new Writes(_state);
         _traits = new TraitCalls(program.Roster, _state.Given, program.Phase, sink);
-        _decimals = new DecimalLiterals(resolver, sink);
+        _decimals = new DecimalLiterals(program.Items.Decimal, resolver, sink);
         _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), (value, type) => Expect(value, type), sink);
         _narrowing = new NarrowingRule(_state);
@@ -978,7 +978,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Measure(HirExpression literal, CkType measure, CkType? bound)
     {
-        if (bound is null || ListType.Holds(bound, measure))
+        if (bound is null || ValueArgument.Holds(bound, measure))
         {
             return;
         }

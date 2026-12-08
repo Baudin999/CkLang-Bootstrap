@@ -13,4 +13,13 @@ public sealed record ValueArgument(Int128 Value) : CkType
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitValue(this);
 
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Whether a size <paramref name="bound"/>, a list's capacity or a type's places, holds <paramref name="measure"/> in
+    /// every instance: the measure is the bound, nothing, or a number no greater than the number the bound is. A value
+    /// parameter may stand for any number its type holds, so it holds only itself and is held only by itself.
+    /// </summary>
+    public static bool Holds(CkType bound, CkType measure) =>
+        measure == bound
+        || (measure is ValueArgument { Value: var count } && (count == 0 || (bound is ValueArgument { Value: var most } && count <= most)));
 }
