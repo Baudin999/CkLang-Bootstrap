@@ -1,0 +1,81 @@
+---
+kind: information
+subjects: [types-and-generics, syntax]
+named-by: user
+born: 2026-12-08
+session: 6c53acd8-b21a-42aa-a924-adbe49a42435
+---
+# A field declared in a trait is a value parameter of every type that implements it, read and set as <part: value>
+
+A value parameter is part of a type, fixed when compiling: a list's size `n` in `List<T, n>` is one, and so is a field
+declared in a trait. A trait has no run-time values, so a field in a trait needs no keyword to tell it from a record
+field: each impl fixes its value, and it belongs to the type. A field in a record is part of the value and varies at run
+time.
+
+Every value parameter is written `part: value` inside the type's angle brackets. A fresh name binds it, a read; a known
+value sets it, a write. A name bound where it first appears needs no declaration in the function's `<…>`; `<n: Size>`
+stays for a value parameter nothing pins, as in `cut`.
+
+A trait's field, read:
+
+```
+trait Foo {
+    bar: Int
+}
+
+impl Foo<Point> { bar: 3 }
+
+fn getBar(f: Foo<bar: b>) -> Int { b }        // 3 for a Point, known when compiling
+```
+
+A trait with two fields, both read, one set in the answer:
+
+```
+trait Sensor {
+    rate: Int
+    channels: Int
+}
+
+fn samplesPerSecond(s: Sensor<rate: r, channels: c>) -> Int { r * c }
+fn mono(s: Sensor<rate: r, channels: c>) -> Sensor<rate: r, channels: 1> { ... }
+```
+
+A list's size, read and used in the answer:
+
+```
+fn pairUp(xs: List<T, size: n>) -> List<(T, T), size: n> { ... }
+fn concat(a: String<size: n>, b: String<size: m>) -> String<size: n + m> { a ++ b }
+```
+
+A size, set:
+
+```
+fn cut<n: Size>(c: C) -> C<size: n>                       // n is known: it sets size
+fn blank() -> String<size: 16> { [] }
+```
+
+A type with two value parameters, each named, so a change says which one moves:
+
+```
+record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+
+fn grow(b: Buffer<head: h, tail: t>) -> Buffer<head: h + 8, tail: t> { ... }
+```
+
+A currency and places, read and set at once:
+
+```
+fn convert(m: Money<USD, places: p>, rate: Decimal<places: r>) -> Money<EUR, places: p + r>
+```
+
+## Why
+In the user's words: "All fields declared in a trait can be 'gotten' or 'set' as part of the type ... this generalizes
+beautifully", and "when it's part of the trait, it's part of the type ... when it's in a record, it's a value." The
+information is already in the argument's type; "we just have to extract it". One form for every named part of a type,
+read or written, keeps one rule where there would be three, and costs nothing at run time.
+
+## Edges
+- refines -> value-parameters
+- refines -> size-is-type
+- refines -> size-arithmetic-semiring
+- refines -> trait-type-parameters-only
