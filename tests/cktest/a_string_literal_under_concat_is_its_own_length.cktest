@@ -28,8 +28,8 @@ test fn runs() -> Unit {
 check clean
 returns: 559
 // s @0 (3), t @3 (6), u @9 (6), name @15 (4), g @19 (11): a String<9> is 2 bytes of bits and 9 of bytes.
-frame fn main at return: s String<2> @0 (3) = bits @0 11, bytes @1 "ab"
-frame fn main at return: t String<5> @3 (6) = bits @0 11111, bytes @1 "abcde"
-frame fn main at return: u String<5> @9 (6) = bits @0 11111, bytes @1 "abcde"
-frame fn main at return: name String<3> @15 (4) = bits @0 111, bytes @1 "ann"
-frame fn main at return: g String<9> @19 (11) = bits @0 111111111, bytes @2 "ann hello"
+frame fn main at return: s String<2> as List<byte, 2> @0 (3) = bits @0 11, bytes @1 "ab"
+frame fn main at return: t String<5> as List<byte, 5> @3 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: u String<5> as List<byte, 5> @9 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: name String<3> as List<byte, 3> @15 (4) = bits @0 111, bytes @1 "ann"
+frame fn main at return: g String<9> as List<byte, 9> @19 (11) = bits @0 111111111, bytes @2 "ann hello"

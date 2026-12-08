@@ -25,4 +25,4 @@ check clean
 returns: 53
 // xs @0 (4), ys @4 (6): one byte of bits, then 5 u8. zs is aligned to 8 after it, @16: 8 bytes of bits, 3 i64.
 frame fn main at return: ys List<u8, 5> @4 (6) = bits @0 11111, u8 @1 1, u8 @2 2, u8 @3 3, u8 @4 4, u8 @5 5
-frame fn main at return: zs List<Int, 3> @16 (32) = bits @0 111, i64 @8 6, i64 @16 7, i64 @24 8
+frame fn main at return: zs List<Int as i64, 3> @16 (32) = bits @0 111, i64 @8 6, i64 @16 7, i64 @24 8
