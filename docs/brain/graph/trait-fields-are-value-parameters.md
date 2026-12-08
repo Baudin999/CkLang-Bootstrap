@@ -16,6 +16,17 @@ Every value parameter is written `part: value` inside the type's angle brackets.
 value sets it, a write. A name bound where it first appears needs no declaration in the function's `<…>`; `<n: Size>`
 stays for a value parameter nothing pins, as in `cut`.
 
+The place decides what the form does, as it does for a record, where `Moved { accounts: after }` reads in a match arm
+and builds in an expression. A parameter's type is a pattern: it reads, or, where the value is known, it constrains. A
+result or a `let` type is a construction: it sets. Since no name is ever shadowed, a name is either fresh and binds, or
+known and constrains:
+
+```
+fn greet(name: String<size: n>)     // n is new: any size, read into n
+fn greet(name: String<size: 16>)    // a known value: only a String<16> is accepted
+fn blank() -> String<size: 16>      // in a result: sets the size
+```
+
 A trait's field, read:
 
 ```
@@ -75,7 +86,9 @@ fn convert(m: Money<currency: USD, places: p>, rate: Decimal<places: r>) -> Mone
 In the user's words: "All fields declared in a trait can be 'gotten' or 'set' as part of the type ... this generalizes
 beautifully", and "when it's part of the trait, it's part of the type ... when it's in a record, it's a value." The
 information is already in the argument's type; "we just have to extract it". One form for every named part of a type,
-read or written, keeps one rule where there would be three, and costs nothing at run time.
+read or written, keeps one rule where there would be three, and costs nothing at run time. The direction, part on the left and value on
+the right, is the one record patterns already bind in; `n: size` would read as a declaration one capital letter from
+`n: Size`. The user weighed both and kept `part: value`.
 
 ## Edges
 - refines -> value-parameters
