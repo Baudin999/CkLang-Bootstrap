@@ -47,8 +47,12 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         var byType = traits.ByType(call);
-        var method = call.Callee as HirField;
-        var receives = method is null ? null : Receiving(call, method);
+        CkType? receives = null;
+        if (call.Callee is HirField method)
+        {
+            receives = Receiving(call, method);
+        }
+
         var resolved = byType ?? Resolve(call, receives);
         if (traits.Leaf(resolved.Function) is { } inPlace)
         {
@@ -120,7 +124,16 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             listed = listed with { Root = writes.Writing(listed.List) };
         }
 
-        var types = listed.Root is { } root ? WritesInPlace(call, listed.List, root, resolved) : FitArguments(call, resolved);
+        IReadOnlyList<CkType> types;
+        if (listed.Root is { } root)
+        {
+            types = WritesInPlace(call, listed.List, root, resolved);
+        }
+        else
+        {
+            types = FitArguments(call, resolved);
+        }
+
         state.Write(call.OfList, listed);
         if (listed.Slot is { } slot && state.Read(listed.List.Type) is ListType typed)
         {
@@ -277,38 +290,65 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
         IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Refuse.Usable(state.Program.Read(parameter.Stored)))];
-        var fitted = callee.Arguments.Zip(declared).Skip(callee.Typed);
-        var pinned = new CkType?[(state.Program.Read(function.Generics) ?? throw new ReportedRefusal()).Count];
+        var generics = state.Program.Read(function.Generics) ?? throw new ReportedRefusal();
+        if (generics.Count == 0)
+        {
+            FitPlain(callee, declared);
+            return [];
+        }
+
+        var pinned = new CkType?[generics.Count];
         for (var index = 0; index < callee.Types.Count; index++)
         {
             pinned[index] = callee.Types[index];
         }
 
-        if (pinned.Length == 0)
+        PinTyped(callee, declared, pinned);
+        FitGeneric(callee, declared, pinned);
+        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
+            $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
+    }
+
+    /// <summary>Each value of a callee with no type parameter, fitted to its parameter's type, except the typed ones.</summary>
+    private void FitPlain(ResolvedCall callee, IReadOnlyList<CkType> declared)
+    {
+        for (var index = callee.Typed; index < callee.Arguments.Count; index++)
         {
-            foreach (var ((argument, type), index) in fitted.Select((pair, index) => (pair, index + callee.Typed)))
-            {
-                checker.Expect(argument, type, callee.Pins(index));
-            }
-
-            return [];
+            checker.Expect(callee.Arguments[index], declared[index], callee.Pins(index));
         }
+    }
 
-        foreach (var (argument, type) in callee.Arguments.Zip(declared).Take(callee.Typed))
+    /// <summary>The values whose type found the callee, a receiver, pin its type parameters first, by the types they have.</summary>
+    private void PinTyped(ResolvedCall callee, IReadOnlyList<CkType> declared, CkType?[] pinned)
+    {
+        for (var index = 0; index < callee.Typed; index++)
         {
-            Substitution.Pin(type, state.Program.TypeOf(argument), pinned);
+            Substitution.Pin(declared[index], state.Program.TypeOf(callee.Arguments[index]), pinned);
         }
+    }
 
+    /// <summary>
+    /// The values of a generic callee that are not typed already: those that pin a type parameter pin it, in the order
+    /// the rules of <see cref="FitArguments"/> give, and the others are fitted at the types pinned.
+    /// </summary>
+    private void FitGeneric(ResolvedCall callee, IReadOnlyList<CkType> declared, CkType?[] pinned)
+    {
+        var function = callee.Function;
         var unpinning = new List<(HirExpression Argument, CkType Declared)>();
         var literals = new List<(HirExpression Argument, TypeParameter Reached)>();
         var measured = new List<(HirList Literal, ListType Declared, TypeParameter Capacity)>();
-        foreach (var (argument, type) in fitted)
+        for (var index = callee.Typed; index < callee.Arguments.Count; index++)
         {
+            var argument = callee.Arguments[index];
+            var type = declared[index];
             if (argument is HirList literal && type is ListType { Capacity: TypeParameter capacity } list)
             {
                 measured.Add((literal, list, capacity));
+                continue;
             }
-            else if (Substitution.Reached(type) is not { } reached)
+
+            var reached = Substitution.Reached(type);
+            if (reached is null)
             {
                 unpinning.Add((argument, type));
             }
@@ -324,13 +364,14 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
         foreach (var (argument, reached) in literals)
         {
-            if (pinned[reached.Index] is { } type)
+            var type = pinned[reached.Index];
+            if (type is null)
             {
-                checker.Expect(argument, type, pins: true);
+                Pin(argument, reached, reached, function, pinned);
             }
             else
             {
-                Pin(argument, reached, reached, function, pinned);
+                checker.Expect(argument, type, pins: true);
             }
         }
 
@@ -343,9 +384,6 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         {
             checker.Expect(argument, Substitution.Of(type, function, pinned));
         }
-
-        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
-            $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
     }
 
     /// <summary>
