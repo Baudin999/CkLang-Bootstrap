@@ -26,6 +26,15 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// <summary>The field of the stdlib's `CollectionFull` that holds the free slots of the list an append writes.</summary>
     private const string FreeField = "free";
 
+    /// <summary>The slot a comprehension writes its next element into.</summary>
+    private const string CollectAt = "collect.at";
+
+    /// <summary>The count of the filled slots of a list.</summary>
+    private const string FilledCount = "filled.count";
+
+    /// <summary>The slot a walk of a list's slots is at.</summary>
+    private const string SlotAt = "slot.at";
+
     /// <summary>The field of the stdlib's `CollectionFull` that holds the filled items an append needed slots for.</summary>
     private const string NeededField = "needed";
 
@@ -44,7 +53,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             var built = Stored(at, type);
             Start(built, 0);
-            _collecting.Push((built, _counting.Counter(State.Int)));
+            _collecting.Push((built, _counting.Counter(CollectAt, collect.Span, State.Int)));
             Frame.Body.Statements([collect.Loop]);
             _collecting.Pop();
             return;
@@ -157,18 +166,6 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return holder.At.Index(step);
     }
 
-    /// <summary>
-    /// The first slot of the list of <paramref name="type"/> at <paramref name="at"/>: whether it is filled, and where its
-    /// element lies, which a capacity of one or more always holds.
-    /// </summary>
-    public (MirOperand Filled, MirPlace Element) First(MirPlace at, ListType type)
-    {
-        var list = Stored(at, type);
-        var first = Frame.Constant(0, State.Int);
-        var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, first));
-        return (filled, list.At.Index(Step(list, first)));
-    }
-
     /// <summary>The slot <paramref name="at"/> of <paramref name="list"/> filled, which a write wrote.</summary>
     public void FillSlot(StoredList list, MirOperand at) => Frame.Builder.Emit(new MirMark(list.At, at, Filled: true));
 
@@ -269,7 +266,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// <summary>The count of the filled slots of <paramref name="list"/>, which a loop over its slots, written at <paramref name="at"/>, counts.</summary>
     private MirOperand Filled(HirSpan at, StoredList list)
     {
-        var count = _counting.Counter(State.Int);
+        var count = _counting.Counter(FilledCount, at, State.Int);
         Visit(at, list, _ => Frame.Assign(count, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(count), Frame.Constant(1, State.Int)], null)));
         return new MirRead(count);
     }
@@ -304,7 +301,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// the list held when the loop started.
     /// </summary>
     public void Visit(HirSpan at, StoredList list, Action<MirOperand> each) =>
-        _counting.Run(at, State.Int, Slots(list), index =>
+        _counting.Run(SlotAt, at, State.Int, Slots(list), index =>
         {
             var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
             var visit = Frame.Builder.NewBlock();

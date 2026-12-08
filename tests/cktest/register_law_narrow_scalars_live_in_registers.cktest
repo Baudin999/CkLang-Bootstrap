@@ -43,14 +43,14 @@ E0795: 22, 32
 // registers beside the words `i` and `odds`. The proofs run before the lowering and prove every check of the first
 // loop (`ckc flow`), so `low - (5)::<i8>` fits i8 without a check: it writes `low` itself and takes no temporary. The
 // checks of `sum + v`, `sum - odds` and `(sum - odds) - 94` stay. Of the words left, `sum`, written and read by
-// `sum + v` and read by `sum - odds`, and the index of `for v in seen`, which the loop tests, reads, steps and indexes
-// by, are named most and take the last two of the six registers. `v`, written once and read once, lives in the frame.
-// The list `seen`, whose element is a place with an index, lives in the frame at 0, 1 byte of bits and 8 words of
-// items from 8, 72 bytes; `v` follows at 72. The temporaries follow at 80, six words: the count of the `while<20>`
-// passes, `i * i`, the occupancy bit `for` reads, `0 - 40`, `sum - odds`, and the answer of the `if`, 48 bytes, so
-// the frame takes 128. A narrow register is written whole and read through its low byte, extended: `low` goes down by
+// `sum + v` and read by `sum - odds`, and `slot.at`, the index of `for v in seen`, which the loop tests, reads, steps
+// and indexes by, are named most and take the last two of the six registers. `while.count`, the count of the
+// `while<20>` passes, and `v`, written once and read once, live in the frame. The list `seen`, whose element is a place
+// with an index, lives in the frame at 0, 1 byte of bits and 8 words of items from 8, 72 bytes; the count follows at
+// 72 and `v` at 80. The temporaries follow at 88, five words: `i * i`, the occupancy bit `for` reads, `0 - 40`,
+// `sum - odds`, and the answer of the `if`, 40 bytes, so the frame takes 128. A narrow register is written whole and read through its low byte, extended: `low` goes down by
 // 5 eight times to -40, which only a sign-extending read gives back. The squares of 0 to 7 sum to 140, and four of
 // the eight rounds are odd.
 check clean
-memory fn main   size 128  align 8   main_seen List<Int as i64, 8> @0 (72), main_odd Bool in register, main_odds Int as i64 in register, main_low i8 in register, main_i Int as i64 in register, main_sum Int as i64 in register, main_v Int as i64 @72, temporaries @80 (48)
+memory fn main   size 128  align 8   main_seen List<Int as i64, 8> @0 (72), main_odd Bool in register, main_odds Int as i64 in register, main_low i8 in register, main_i Int as i64 in register, main_while.count Int as i64 @72, main_sum Int as i64 in register, main_v Int as i64 @80, main_slot.at Int as i64 in register, temporaries @88 (40)
 returns: 42

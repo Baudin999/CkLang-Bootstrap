@@ -72,19 +72,21 @@ actor Asker {
 check clean
 returns: 0
 
-// The Store never awaits, so its frame keeps nothing. A slot of its ring is the plex of one call: the Get, 8 bytes at
-// 0; whether it is awaited at 8; whether it ended at 9; its answer, an Int, at 16; its await point at 24; its empty
-// frame at 32: 32 bytes. Its object holds the table, a List<Int, 4> of one byte of bits and four Ints from 8, 40
-// bytes; `stopped` at 40; the ring at 48, its bits at 48 and its slot at 56, to 88: two cache lines, 128 bytes.
-memory MailSlot<Get, i64, Store.frame0>  size 32  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer i64 @16, point Int as i64 @24, frame Store.frame0 @32 (0)
-memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
+// The Store never awaits, so its slot holds no frame and no ticket, and its receive answers an Int, so the slot is the
+// plex of one call that answers: the Get, 8 bytes at 0; whether a call awaits its answer at 8; whether it ended at 9;
+// its answer at 16: 24 bytes. Its object holds the table, a List<Int, 4> of one byte of bits and four Ints from 8, 40
+// bytes; `stopped` at 40; the ring at 48, its bits at 48 and its slot at 56, to 80: two cache lines, 128 bytes.
+memory Store.slot0  size 24  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer Int as i64 @16
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
 
-// The Asker's receive keeps, at its first await, the ticket of its send; at its second, the ticket of that send and
-// `first`, which it reads after: three Ints, in the order the receive declares them, `first` before the ticket its
-// value waits on. Its slot holds the Go, 8 bytes at 0, the two Bools at 8 and 9, its Unit answer at 10, the await
-// point at 16 and the 24-byte frame at 24: 48 bytes. Its object is `stopped` at 0 and the ring at 8, bits at 8 and the
-// slot at 16, to 64: one cache line.
-memory Asker.frame0  size 24  align 8   first Int as i64 @0, await.slot0 Int as i64 @8, await.slot1 Int as i64 @16
-memory MailSlot<Go, Unit, Asker.frame0>  size 48  align 8   message Go @0 (8), awaited Bool @8, ended Bool @9, answer Unit @10 (0), point Int as i64 @16, frame Asker.frame0 @24 (24)
-memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (56: 1 slot x 48 @16, bits @8 (1))
+// The Asker answers Unit, so its slot keeps no answer, and it awaits, so the slot holds the ticket of the send it
+// waits on and its frame. The frame is a data type of a case per await point: none yet, `await.0`; stopped at the
+// first, `await.1`, which keeps nothing, since the ticket lies in the slot; stopped at the second, `await.2`, which
+// keeps `first`, read after it; and flushed. Its tag is a byte at 0 and every case lies at 8, the largest 8 bytes: 16.
+// The slot holds the Go, 8 bytes at 0, the ticket, two Ints at 8, and the frame at 24: 40 bytes. Its object is
+// `stopped` at 0 and the ring at 8, bits at 8 and the slot at 16, to 56: one cache line.
+memory Asker.frame0::await.2  size 8  align 8   first Int as i64 @0
+memory Asker.frame0  size 16  align 8   tag u8 @0, Asker.frame0::await.0 @8 (0), Asker.frame0::await.1 @8 (0), Asker.frame0::await.2 @8 (8), Asker.frame0::await.flushed @8 (0)
+memory Asker.slot0  size 40  align 8   message Go @0 (8), ticket MailTicket @8 (16), frame Asker.frame0 @24 (16)
+memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (48: 1 slot x 40 @16, bits @8 (1)), 8 B to fill its last line
 memory registered  192 B   actor Store 128, actor Asker 64

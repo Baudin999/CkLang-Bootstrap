@@ -14,15 +14,15 @@ namespace CkLang.Compiler.Checker;
 public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, ErrorSink sink)
 {
     private readonly HirTrait? _mailbox = traits.FirstOrDefault(trait => trait.Head.Name.Is(ActorDesugaring.MailboxTrait));
-    private readonly HirTrait? _answers = traits.FirstOrDefault(trait => trait.Head.Name.Is(ActorDesugaring.AnsweredTrait));
+    private readonly HirTrait? _receive = traits.FirstOrDefault(trait => trait.Head.Name.Is(ActorDesugaring.ReceiveTrait));
 
     /// <summary>
     /// The type of the answer <paramref name="actor"/> gives a message of type <paramref name="message"/>, which a send
-    /// already holds it has a receive for: the result of that receive, the third type of its `Answered`.
+    /// already holds it has a receive for: the result of that receive, the third type of its `Receive`.
     /// </summary>
     public CkType Answer(CkType actor, CkType message)
     {
-        foreach (var key in roster.Keys(_answers!))
+        foreach (var key in roster.Keys(_receive!))
         {
             if (key[0].Equals(actor) && key[1].Equals(message))
             {
@@ -30,7 +30,7 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
             }
         }
 
-        throw new InvalidOperationException($"compiler bug: `{actor}` has a mailbox for `{message}` and no answers for it");
+        throw new InvalidOperationException($"compiler bug: `{actor}` has a mailbox for `{message}` and no receive of it");
     }
 
     /// <summary>
@@ -55,22 +55,28 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
             ErrorCodes.NoReceiveForMessage);
     }
 
-    /// <summary>
-    /// Whether <paramref name="resolved"/> is the Supervisor's `SendMessage` or its `Ask`, which the stdlib's Actors unit
-    /// declares with its `Mailbox`.
-    /// </summary>
+    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage`, which the stdlib's Actors unit declares with its `Mailbox`.</summary>
+    public bool IsSend(ResolvedCall resolved) => Supervised(resolved) && resolved.Function.Name.Is(ActorDesugaring.SendOperation);
+
+    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage` or its `Ask`, the two that copy a message into a ring.</summary>
     private bool Sending(ResolvedCall resolved)
+    {
+        if (!Supervised(resolved))
+        {
+            return false;
+        }
+
+        return resolved.Function.Name.Is(ActorDesugaring.SendOperation) || resolved.Function.Name.Is(ActorDesugaring.AskOperation);
+    }
+
+    /// <summary>Whether <paramref name="resolved"/> is an operation of the Supervisor of the stdlib's Actors unit, which declares it with its `Mailbox`.</summary>
+    private bool Supervised(ResolvedCall resolved)
     {
         if (_mailbox is null)
         {
             return false;
         }
 
-        if (resolved.Through is not { Effect: ActorDesugaring.SupervisorEffect })
-        {
-            return false;
-        }
-
-        return resolved.Function.Name.Is(ActorDesugaring.SendOperation) || resolved.Function.Name.Is(ActorDesugaring.AskOperation);
+        return resolved.Through is { Effect: ActorDesugaring.SupervisorEffect };
     }
 }

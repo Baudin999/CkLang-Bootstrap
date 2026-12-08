@@ -513,7 +513,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     public Symbol? VisitAwait(HirAwait awaited)
     {
         awaited.Ticket.Accept(this);
-        awaited.Waits.Accept(this);
         awaited.Answer.Accept(this);
         return null;
     }

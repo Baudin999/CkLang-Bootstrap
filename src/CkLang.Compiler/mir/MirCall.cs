@@ -13,11 +13,5 @@ namespace CkLang.Compiler.Mir;
 public sealed record MirCall(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, MirLocal? Destination, MirBlockId Return, bool Operation)
     : MirTerminator
 {
-    /// <summary>
-    /// Whether the first argument is the address of the caller's destination, which the callee writes its result at,
-    /// whole: a result stored in bytes.
-    /// </summary>
-    public bool Into { get; init; }
-
     public override T Accept<T>(IMirTerminatorVisitor<T> visitor) => visitor.VisitCall(this);
 }

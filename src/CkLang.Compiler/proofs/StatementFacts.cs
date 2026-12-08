@@ -93,4 +93,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
         facts.Wrote(occupy.List);
         return null;
     }
+
+    /// <summary>A local starting a new value writes no byte, so every fact about its bytes holds on.</summary>
+    public Proof? VisitFresh(MirFresh fresh) => null;
 }

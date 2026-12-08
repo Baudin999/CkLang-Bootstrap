@@ -18,4 +18,6 @@ public interface IMirStatementVisitor<out T>
     T VisitMark(MirMark mark);
 
     T VisitOccupy(MirOccupy occupy);
+
+    T VisitFresh(MirFresh fresh);
 }

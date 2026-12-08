@@ -27,7 +27,19 @@ public static class InPlaceWrites
             return function;
         }
 
-        return KeptLocals.Of(function with { Blocks = blocks }, local => !dropped.Contains(local));
+        var kept = blocks.Select(block => block with { Statements = [.. block.Statements.Where(statement => !Starts(statement, dropped))] }).ToList();
+        return KeptLocals.Of(function with { Blocks = kept }, local => !dropped.Contains(local));
+    }
+
+    /// <summary>Whether <paramref name="statement"/> starts a new value in one of <paramref name="dropped"/>, a temporary that is gone.</summary>
+    private static bool Starts(MirStatement statement, HashSet<MirLocal> dropped)
+    {
+        if (statement is not MirFresh fresh)
+        {
+            return false;
+        }
+
+        return dropped.Contains(fresh.Local);
     }
 
     /// <summary><paramref name="statements"/> with each copy-in, leaf and copy-back of a temporary written in place instead.</summary>
@@ -116,7 +128,7 @@ public static class InPlaceWrites
     private static bool Touches(MirStatement statement, MirPlace place) => statement switch
     {
         MirAssign assign => LocalUses.Names(place, assign.Target),
-        MirCheckFits or MirCheckBound => false,
+        MirCheckFits or MirCheckBound or MirFresh => false,
         _ => true,
     };
 

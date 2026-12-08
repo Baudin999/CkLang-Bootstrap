@@ -202,6 +202,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     public CkType Called(HirCalling call, ResolvedCall resolved)
     {
         RequireNoTest(call, resolved.Function);
+        Homed(call, resolved);
         var types = FitArguments(call, resolved);
         sends.Require(call, resolved, types);
         state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
@@ -209,8 +210,54 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     }
 
     /// <summary>
-    /// `Supervisor::Waits(ticket)` or `Supervisor::TakeAnswer(ticket)`, an await's polls: the operation its path names,
-    /// pinned to <paramref name="types"/>, which the await's send pins and no value the poll takes does.
+    /// A call of a function that stops at an await writes the home it passes, the slot where the call's frame waits, as
+    /// a write of that place does.
+    /// </summary>
+    private void Homed(HirCalling call, ResolvedCall resolved)
+    {
+        if (resolved.Function.Home is not { } home || call is not HirCall { Arguments: var arguments })
+        {
+            return;
+        }
+
+        var at = resolved.Function.Signature.Parameters.Parameters.ToList().IndexOf(home.Slot);
+        writes.Writing(arguments[at]);
+    }
+
+    /// <summary>
+    /// The operand of an `await`, which must be a send, a call of the Supervisor's `SendMessage`, as its resolved name
+    /// says: it is sent as the `Ask` of that effect, whose answer is the ticket of the slot the call waits on. Anything
+    /// else is refused.
+    /// </summary>
+    public CkType Asked(HirExpression operand)
+    {
+        if (operand is not HirCall { Callee: HirPath path } call)
+        {
+            throw NoSend(operand);
+        }
+
+        Callee(call);
+        if (!sends.IsSend(paths.Resolve(path, call.Arguments)))
+        {
+            throw NoSend(operand);
+        }
+
+        var asked = paths.Instead(path, call.Arguments, ActorDesugaring.AskOperation);
+        if (path is { Segments: [{ Arguments: null }, { Arguments: { } written }] })
+        {
+            asked = Pinning(asked, written, path);
+        }
+
+        return Called(call, asked);
+    }
+
+    private ReportedRefusal NoSend(HirExpression operand) => Refuse.At(state.Sink, operand,
+        $"`await` waits for the answer of a send to an actor, and `{Spans.Text(operand)}` is no send",
+        "Await a send, as in `await Supervisor::SendMessage<Store>(message)`; call anything else without `await`.", ErrorCodes.AwaitTakesSend);
+
+    /// <summary>
+    /// `Supervisor::TakeAnswer(ticket)`, the answer an await takes: the operation its path names, pinned to
+    /// <paramref name="types"/>, which the await's send pins and no value it takes does.
     /// </summary>
     public CkType Pinned(HirCall call, IReadOnlyList<CkType> types)
     {

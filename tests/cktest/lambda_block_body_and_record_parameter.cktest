@@ -64,7 +64,7 @@ E0795: 37, 24
 // temporary `acc + twice`, all four in registers. A record parameter binds by place, as a function's does:
 // `count<main.lambda2>`'s loop holds each Arc in `a`, an aggregate in its frame, and passes its address, so the lambda
 // `a.src == 1` takes a as an address, its one temporary the Bool it answers. `count<main.lambda2>`'s temporaries are
-// its loop's counter, the bit it reads of each slot, the address of a and the Bool `keep` answers; with arcs and n they
+// `slot.at`, its loop's counter, the bit it reads of each slot, the address of a and the Bool `keep` answers; with arcs and n they
 // are six words, which the six registers hold. The lambda in `above` reads above's `v`, which arrives in
 // `count<above.lambda1>` as a word of its own and passes on to the lambda: `count<above.lambda1>` holds one temporary
 // more, the seventh word, which lives in its frame, and the lambda's temporaries are v and its Bool. A lambda in a call
@@ -83,7 +83,7 @@ check clean
 memory fn main.lambda1  size 0  align 1   main.lambda1_acc Int as i64 in register, main.lambda1_v Int as i64 in register, main.lambda1_twice Int as i64 in register
 memory fn count<main.lambda2>  size 16  align 8   count<main.lambda2>_arcs address in register, count<main.lambda2>_n Int as i64 in register, count<main.lambda2>_a Arc @0 (16)
 memory fn main.lambda2  size 0  align 1   main.lambda2_a address in register
-memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs address in register, count<above.lambda1>_n Int as i64 in register, count<above.lambda1>_a Arc @0 (16), temporaries @16 (8)
+memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs address in register, count<above.lambda1>_n Int as i64 in register, count<above.lambda1>_a Arc @0 (16), count<above.lambda1>_slot.at Int as i64 in register, temporaries @16 (8)
 memory fn above.lambda1  size 0  align 1   above.lambda1_a address in register
 memory fn main.lambda3  size 0  align 1   main.lambda3_a address in register
 memory stack     559 B   entry 8, fn runs 16, fn main 360, fn above 40, fn count<above.lambda1> 80, fn above.lambda1 32, crt 23

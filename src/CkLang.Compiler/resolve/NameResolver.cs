@@ -16,10 +16,11 @@ public static class NameResolver
 {
     /// <summary>
     /// Resolves every name of <paramref name="program"/>, and reports each refusal into <paramref name="sink"/> as it
-    /// meets it. The stdlib's units come first, and a program is read only over a stdlib that holds: when a refusal is
-    /// placed in a unit, a declaration's or a name's, or the stdlib declares a type of <see cref="LanguageNames.All"/> as no alias
-    /// and no leaf, refused at <paramref name="types"/>, the unit that declares them, no file of the program is
-    /// resolved, and this answers false. The phase is not sealed then: nothing reads a program over a refused stdlib.
+    /// meets it. The stdlib's units come first, and a program is read only over a stdlib that holds. The types of
+    /// <see cref="LanguageNames.All"/> come before any name a unit writes: a stdlib that declares one nowhere, or as no
+    /// alias and no leaf, is refused once, at <paramref name="types"/>, the unit that declares them, and no unit that
+    /// names it is read over it, so no refusal follows from that one. When a refusal is placed in a unit, a
+    /// declaration's, a language type's or a name's, no file of the program is resolved, and this answers false. The phase is not sealed then: nothing reads a program over a refused stdlib.
     /// </summary>
     public static bool Resolve(HirProgram program, HirFile types, ErrorSink sink)
     {
@@ -27,13 +28,17 @@ public static class NameResolver
         var refusals = new Refusals(sink);
         var declarations = Declarations.Of(program, phase, refusals);
         var state = new ResolverState(phase, declarations, refusals);
-        Files(state, program.Stdlib, sink);
-
         foreach (var name in LanguageNames.All)
         {
             Require(refusals, types, name, declarations.Named(name, HirSide.Stdlib));
         }
 
+        if (refusals.AnyIn(program.Stdlib))
+        {
+            return false;
+        }
+
+        Files(state, program.Stdlib, sink);
         if (refusals.AnyIn(program.Stdlib))
         {
             return false;

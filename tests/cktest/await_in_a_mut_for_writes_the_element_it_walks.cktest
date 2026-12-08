@@ -1,0 +1,78 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_in_a_mut_for_writes_the_element_it_walks";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Store {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get", "get", "get", "answers in place"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { first: Int }
+record Get { key: Int }
+
+actor Store {
+  let table: List<Int, 4> = [10, 20, 30, 40];
+
+  fn start() -> Unit {
+  }
+
+  fn receive<Get, 1>(get: Get) effect Console -> Int {
+    Console::line("get");
+    match table[get.key] {
+      | Some(value) => value
+      | None => 0
+    }
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { first: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let mut keys: List<Int, 3> = [go.first, 2, 3];
+    mut for (key, at) in keys {
+      mut key with await Supervisor::SendMessage<Store>(Get { key: key });
+    }
+    if keys == [20, 30, 40] {
+      Console::line("answers in place");
+    } else {
+    }
+    Supervisor::stop<Store>();
+    Supervisor::stop<Asker>();
+  }
+}
+
+# expected:
+// Each pass sends the key its slot holds and waits; when the answer comes the pass writes it into the slot it walks,
+// so `keys` ends as the three answers where the three keys were.
+check clean
+returns: 0
+
+// While a pass waits, the frame keeps `keys`, one byte of bits and three Ints from 8, 32 bytes, and `slot.at`, the slot
+// the walk is at, at 32. It keeps no address of the element: an address into the frame would point at the stack the
+// call left, so the call works it out again from `keys` and `slot.at` when it goes on. The case that stops at the
+// await is 40 bytes, at 8 after the tag: 48. The slot holds the Go at 0, the ticket at 8 and the frame at 24: 72 bytes.
+memory Asker.frame0::await.1  size 40  align 8   keys.bits @0 (1), keys.items @8 (3 x 8), slot.at Int as i64 @32
+memory Asker.frame0  size 48  align 8   tag u8 @0, Asker.frame0::await.0 @8 (0), Asker.frame0::await.1 @8 (40), Asker.frame0::await.flushed @8 (0)
+memory Asker.slot0  size 72  align 8   message Go @0 (8), ticket MailTicket @8 (16), frame Asker.frame0 @24 (48)
+memory actor Asker  size 128  align 64   stopped Bool @0, ring Go @8 (80: 1 slot x 72 @16, bits @8 (1)), 40 B to fill its last line

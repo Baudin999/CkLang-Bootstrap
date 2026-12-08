@@ -82,16 +82,22 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     /// <summary>
     /// The reason a loop moves <paramref name="local"/> by a value of <paramref name="each"/> on each pass, over at most
-    /// <paramref name="most"/> passes: a named local by its name, a temporary that counts by the source whose count it
-    /// keeps, and any other temporary by the source it holds a value of.
+    /// <paramref name="most"/> passes: a loop's counter by the source whose count it keeps, as `the count of while&lt;3&gt;
+    /// …`, though the compiler names it for a frame, any other named local by its name, and any other temporary by the
+    /// source it holds a value of.
     /// </summary>
     public Reason.Moved Moved(MirLocal local, Interval each, Int128? most)
     {
         var declaration = _function.Locals[local.Index];
-        var counts = declaration.Name is not null ? null : _function.Blocks.SelectMany(block => block.Statements).OfType<MirAssign>()
+        var counts = _function.Blocks.SelectMany(block => block.Statements).OfType<MirAssign>()
             .Where(assign => assign.Target == local).Select(assign => assign.Value is MirLeaf { Fits: { Count: true } fits } ? fits.Claim : (SourceId?)null)
             .FirstOrDefault(claim => claim is not null);
-        return new(declaration.Name, counts ?? declaration.Source, counts is not null, each, most);
+        if (counts is { } count)
+        {
+            return new(null, count, true, each, most);
+        }
+
+        return new(declaration.Name, declaration.Source, false, each, most);
     }
 
     /// <summary>

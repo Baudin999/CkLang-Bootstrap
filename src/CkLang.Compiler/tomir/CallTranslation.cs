@@ -35,7 +35,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, []) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id, into: true);
+            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id);
         }
     }
 
@@ -44,7 +44,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, [frame.Address(at)]) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id, into: true);
+            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id);
         }
     }
 

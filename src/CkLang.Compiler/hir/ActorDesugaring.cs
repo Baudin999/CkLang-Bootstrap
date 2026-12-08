@@ -9,65 +9,81 @@ namespace CkLang.Compiler.Hir;
 /// <summary>
 /// What an `actor` is in the core language, as Actors.ck declares its traits:
 /// <code>
-/// actor Counter {
+/// actor Asker {
 ///   let mut seen: Int = 0;
-///   fn start() effect Supervisor -> Unit { … }
-///   fn receive&lt;Tick, 8&gt;(tick: Tick) effect Supervisor -> Unit { … }
+///   fn receive&lt;Go, 8&gt;(go: Go) effect Supervisor -> Int { … await Supervisor::SendMessage&lt;Store&gt;(…) … }
 /// }
 /// </code>
-/// is the record `Counter` of its state: `seen` and, apart from any name a program writes, `actor.stopped` and one ring
-/// `actor.mail0: List&lt;Counter.slot0, 8&gt;` for each receive, its N slots each holding one call of it, a
-/// `MailSlot&lt;Tick, Unit, Counter.frame0&gt;`: the message, whether a call awaits its answer, whether it ended, its answer, its await point and its frame,
-/// the record `Counter.frame0` the source declares without fields, whose fields are the locals the receive keeps across
-/// an await, which the compiler lays out once it knows them. The program holds the state once, as one object; and these
-/// impls, each of whose methods reads and writes that state by its bare names:
+/// is the record `Asker` of its state: `seen` and, apart from any name a program writes, `actor.stopped` and one ring
+/// `actor.mail0: List&lt;Asker.slot0, 8&gt;` for each receive, its N slots each holding one call of it. A slot is the
+/// plex of what its receive needs, and nothing else: the message; for a receive that answers, whether a call awaits the
+/// answer, whether the call ended and its answer; for a receive that awaits, the ticket of the slot its call waits on
+/// and its frame, `Asker.frame0`, a data value whose tag is the await point the call stopped at:
 /// <code>
-/// impl Actor&lt;Counter&gt; {
+/// record Asker.slot0 { message: Go, awaited: Bool, ended: Bool, answer: Int, ticket: MailTicket, frame: Asker.frame0 }
+/// data Asker.frame0 { | Asker.frame0.at0 | Asker.frame0.at1 { } | Asker.frame0.flushed }
+/// </code>
+/// Its first variant stands for no await: a call that is still to start, runs or ended; the variant of each await
+/// point holds the locals the call keeps across it, which the source declares without fields and the compiler lays out
+/// once it knows them, so the frame takes what its largest await point keeps; its last stands for a call that never
+/// goes on. The program holds the state once, as one object; and these impls, each of whose methods reads and writes
+/// that state by its bare names:
+/// <code>
+/// impl Actor&lt;Asker&gt; {
 ///   fn start() … { … }                                         // the actor's own, or one that does nothing
-///   fn stop() effect Supervisor -> Unit = Supervisor::stop&lt;Counter&gt;()
+///   fn stop() effect Supervisor -> Unit = Supervisor::stop&lt;Asker&gt;()
 ///   fn halt() -> Unit { mut actor.stopped with true; mut actor.mail0 with []; }
 ///   fn serve() -> Bool {
 ///     let mut actor.freed0: List&lt;Int, 8&gt; = [];
 ///     mut for (actor.slot, actor.at) in actor.mail0 {
 ///       if actor.stopped { } else { if actor.slot.ended { } else {
-///         let actor.answer: Unit = Receive&lt;Counter, Tick, Unit, Counter.slot0, 8&gt;::receive(actor.slot.message, actor.slot);
-///         if actor.stopped { } else { if actor.slot.point &gt; 0 { } else {
-///           mut actor.slot.ended with true;
-///           if actor.slot.awaited { mut actor.slot.answer with actor.answer; } else { mut actor.freed0[actor.freed0.pos()] with actor.at; }
-///         } }
+///         match actor.slot.frame {
+///           | Asker.frame0.at0 => { runs }
+///           | Asker.frame0.at1 => if Supervisor::Waits&lt;Store&gt;(actor.slot.ticket) { } else { runs }
+///           | Asker.frame0.flushed => { }
+///         }
 ///       } }
 ///     }
 ///     for actor.at in actor.freed0 { mut actor.mail0 with actor.mail0.clear(actor.at); }
 ///     if actor.stopped { false } else { true }
 ///   }
-/// }
-/// impl Receive&lt;Counter, Tick, Unit, Counter.slot0, 8&gt; { fn receive(tick: Tick, actor.slot: Counter.slot0) … { … } }
-/// impl Mailbox&lt;Counter, Tick&gt; {
-///   fn room() -> Bool = if actor.stopped { true } else { actor.mail0.pos() &lt; 8 }
-///   fn post(actor.message: Tick, actor.awaited: Bool) -> Int {
-///     if actor.stopped { -1 } else {
-///       let actor.at: Int = actor.mail0.pos();
-///       mut actor.mail0[actor.at].message with actor.message; … awaited, ended with false, point with 0 …
-///       actor.at
-///     }
+///   fn waits(actor.ticket: MailTicket) -> Bool = if actor.stopped { false } else {
+///     if actor.ticket.ring == 0 { match actor.mail0[actor.ticket.slot] { | Some(actor.call) => if actor.call.ended { false } else { true } | None => false } } else { false }
 ///   }
-///   fn waits(actor.at: Int) -> Bool =
-///     if actor.stopped { false } else { match actor.mail0[actor.at] { | Some(actor.call) => if actor.call.ended { false } else { true } | None => false } }
-/// }
-/// impl Answered&lt;Counter, Tick, Unit&gt; {
-///   fn take(actor.at: Int) -> List&lt;Unit, 1&gt; =
-///     if actor.stopped { [] } else { match actor.mail0[actor.at] {
-///       | Some(actor.call) => { mut actor.mail0 with actor.mail0.clear(actor.at); if actor.call.point == 0 { [actor.call.answer] } else { [] } }
-///       | None => [] } }
 /// }
 /// </code>
-/// A send is the copy of the message into the first free slot of its ring, and a turn of `serve` runs the call of each
-/// slot filled when it starts, in slot order, until the actor stops: a call that stops at an await keeps its slot, its
-/// frame waiting there, and runs on from its await point on a later turn; a call that ended frees its slot, unless a call
-/// awaits its answer, which takes it and frees the slot. A halted actor's rings are flushed, and a message sent to it
-/// is dropped. The receive's slot is its home, where its frame waits: nothing after the HIR knows an actor.
+/// where `runs` is the call of the receive on the slot, and once it returns, unless the actor stopped or the call
+/// stopped at an await, the call's end: `mut actor.slot.ended with true;` and its answer written when a call awaits
+/// it, or its slot freed once the turn is done. A receive that does not answer has no `ended` to read, and frees the
+/// slot of a call that ended; one that does not await runs each call it holds. Then:
+/// <code>
+/// impl Receive&lt;Asker, Go, Int, Asker.slot0, 8&gt; { fn receive(go: Go, actor.slot: Asker.slot0) … { … } }
+/// impl Mailbox&lt;Asker, Go&gt; {
+///   fn room() -> Bool = if actor.stopped { true } else { actor.mail0.pos() &lt; 8 }
+///   fn post(actor.message: Go, actor.awaited: Bool) -> MailTicket {
+///     if actor.stopped { MailTicket { ring: 0, slot: -1 } } else {
+///       let actor.at: Int = actor.mail0.pos();
+///       mut actor.mail0[actor.at].message with actor.message; … awaited, ended with false, frame with Asker.frame0.at0 …
+///       MailTicket { ring: 0, slot: actor.at }
+///     }
+///   }
+/// }
+/// impl Answered&lt;Asker, Go, Int&gt; {
+///   fn take(actor.at: Int) -> Option&lt;Int&gt; = if actor.stopped { None } else { match actor.mail0[actor.at] {
+///     | Some(actor.call) => { mut actor.mail0 with actor.mail0.clear(actor.at); match actor.call.frame { | … flushed => None | … => Some(actor.call.answer) } }
+///     | None => None } }
+/// }
+/// </code>
+/// the `Answered` of a receive that answers alone. A send is the copy of the message into the first free slot of its
+/// ring, and a turn of `serve` walks the ring in slot order while the actor runs, a slot filled during the turn
+/// ahead of the walk among them: each call that is still to start runs, and each call stopped at an await runs on
+/// from its await point once the Supervisor sees the slot it waits on filled, and not before. A call that ended frees
+/// its slot, unless a call awaits its answer, which takes it and frees the slot. A halted actor's rings are flushed, and
+/// a message sent to it is dropped. The receive's slot is its home, where its frame waits: nothing after the HIR knows
+/// an actor.
 /// </summary>
-public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function, Func<LetStatement, HirStateField> written)
+public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IReadOnlyList<TypeRef?> Awaited)> function,
+    Func<LetStatement, HirStateField> written)
 {
     public const string ActorTrait = "Actor";
     public const string ReceiveTrait = "Receive";
@@ -82,6 +98,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     public const string WaitsOperation = "Waits";
     public const string TakeAnswerOperation = "TakeAnswer";
 
+    /// <summary>The record of a ticket, as Actors.ck declares it: the ring of an actor and the slot of it a call awaits.</summary>
+    public const string TicketRecord = "MailTicket";
+
     public const string Start = "start";
     public const string Stop = "stop";
     public const string Halt = "halt";
@@ -92,14 +111,19 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     public const string Waits = "waits";
     public const string Take = "take";
 
-    /// <summary>The record of a slot, as Actors.ck declares it, and its fields.</summary>
-    private const string SlotRecord = "MailSlot";
+    /// <summary>The field of a slot that holds the ticket of the send its call waits on, in a receive that awaits.</summary>
+    public const string TicketField = "ticket";
+
+    /// <summary>The field of a slot that holds its call's frame, in a receive that awaits.</summary>
+    public const string FrameField = "frame";
+
+    /// <summary>The other fields of a slot, each where its receive needs it, and those of a ticket.</summary>
     private const string MessageField = "message";
     private const string AwaitedField = "awaited";
     private const string EndedField = "ended";
     private const string AnswerField = "answer";
-    public const string PointField = "point";
-    public const string FrameField = "frame";
+    private const string RingField = "ring";
+    private const string SlotField = "slot";
 
     private const string Stopped = "actor.stopped";
     private const string Mut = "mut";
@@ -112,32 +136,45 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     private const string Message = "actor.message";
     private const string Awaited = "actor.awaited";
     private const string Answer = "actor.answer";
+    private const string Ticket = "actor.ticket";
     private const string Frame = ".frame";
     private const string SlotName = ".slot";
+    private const string Point = "await.";
+    private const string Flushed = "await.flushed";
     private const string Some = "Some";
     private const string None = "None";
     private const string Bool = LanguageNames.Bool;
     private const string Int = LanguageNames.Int;
     private const string Unit = LanguageNames.Unit;
     private const string List = ListType.ListName;
+    private const string Option = LanguageNames.Option;
     private const string Pos = "pos";
     private const string Clear = "clear";
     private const string Less = "<";
-    private const string Greater = ">";
-    private const string Zero = "0";
     private const string One = "1";
     private const string OneSlot = "1";
+    private const string Open = "{";
 
-    /// <summary>A receive of an actor as the desugaring reads it: its function, its message's type and its slots, as `receive&lt;Tick, 8&gt;` writes them.</summary>
-    private sealed record Receiving(FnDecl Function, TypeRef Message, Token Slots, int Index)
+    /// <summary>
+    /// A receive of an actor as the desugaring reads it: its function as written, its message's type and its slots, as
+    /// `receive&lt;Tick, 8&gt;` writes them, its function built, and the actor each of its awaits sends to, in the order of
+    /// their await points.
+    /// </summary>
+    private sealed record Receiving(FnDecl Function, TypeRef Message, Token Slots, int Index, HirFn Built, IReadOnlyList<TypeRef?> Awaited)
     {
         /// <summary>The type it answers, as its signature writes it.</summary>
         public TypeRef Returns => Function.Signature.Returns;
+
+        /// <summary>Whether it answers a value: a receive that answers Unit is fire and forget, and no call awaits it.</summary>
+        public bool Answers => Written(Returns) != Unit;
+
+        /// <summary>Whether a call of it may stop at an await, so its slot keeps the call's ticket and frame.</summary>
+        public bool Awaits => Awaited.Count > 0;
     }
 
     /// <summary>
-    /// The items <paramref name="actor"/> is: its type, its state, the frame record of each receive and its impls. A
-    /// function other than `start` and `receive`, and a receive that does not write its message's type, are refused
+    /// The items <paramref name="actor"/> is: its type, its state, the slot and the frame of each receive and its impls.
+    /// A function other than `start` and `receive`, and a receive that does not write its message's type, are refused
     /// into the sink and left out.
     /// </summary>
     public IReadOnlyList<HirItem> Items(ActorDecl actor)
@@ -174,14 +211,21 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
         List<HirItem> items = [state.Record, state, Lifecycle(make, name, start, receives, state)];
         foreach (var receive in receives)
         {
-            items.Add(make.Record(FrameOf(name, receive), []));
-            items.Add(Slotted(make, name, receive));
+            if (receive.Awaits)
+            {
+                items.Add(FrameData(make, name, receive));
+            }
+
+            items.Add(SlotRecord(make, name, receive));
             items.Add(make.Impl(make.Type(ReceiveTrait, [make.Type(name), HirTypes.Type(receive.Message), HirTypes.Type(receive.Returns),
                 SlotOf(make, name, receive), make.Size(receive.Slots)]), [Homed(actor, name, receive)], state));
             items.Add(make.Impl(make.Type(MailboxTrait, [make.Type(name), HirTypes.Type(receive.Message)]),
-                [RoomOf(make, receive), PostTo(make, receive), WaitsOn(make, receive)], state));
-            items.Add(make.Impl(make.Type(AnsweredTrait, [make.Type(name), HirTypes.Type(receive.Message), HirTypes.Type(receive.Returns)]),
-                [TakeFrom(make, receive)], state));
+                [RoomOf(make, receive), PostTo(make, name, receive)], state));
+            if (receive.Answers)
+            {
+                items.Add(make.Impl(make.Type(AnsweredTrait, [make.Type(name), HirTypes.Type(receive.Message), HirTypes.Type(receive.Returns)]),
+                    [TakeFrom(make, name, receive)], state));
+            }
         }
 
         return items;
@@ -213,10 +257,10 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
         return make.Impl(make.Type(RosterTrait, [make.Type(ListedType)]), [start, serve], state: null);
     }
 
-    /// <summary>`impl Actor&lt;A&gt;`: the actor's start, or one that does nothing, its stop, its halt and its turn.</summary>
+    /// <summary>`impl Actor&lt;A&gt;`: the actor's start, or one that does nothing, its stop, its halt, its turn and its waits.</summary>
     private HirImpl Lifecycle(Synthesis make, string name, FnDecl? start, IReadOnlyList<Receiving> receives, HirState state)
     {
-        var started = start is null ? make.Fn(Start, [], effect: null, make.Type(Unit), make.Block([])) : function(start);
+        var started = start is null ? make.Fn(Start, [], effect: null, make.Type(Unit), make.Block([])) : function(start).Fn;
         var stop = make.Fn(Stop, [], SupervisorEffect, make.Type(Unit),
             make.Block([], make.Call(make.Segment(SupervisorEffect), make.Segment(Stop, [make.Type(name)]), [])));
 
@@ -230,57 +274,182 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
 
         var halt = make.Fn(Halt, [], effect: null, make.Type(Unit), make.Block(halts));
         var runs = make.If(make.Name(Stopped), make.Block([], make.Bool(false)), make.Block([], make.Bool(true)));
-        var serve = make.Fn(Serve, [], effect: null, make.Type(Bool), make.Block(serves, runs));
-        return make.Impl(make.Type(ActorTrait, [make.Type(name)]), [started, stop, halt, serve], state);
+        string? waits = null;
+        if (receives.Any(receive => receive.Awaited.Any(actor => actor is not null)))
+        {
+            waits = SupervisorEffect;
+        }
+
+        var serve = make.Fn(Serve, [], waits, make.Type(Bool), make.Block(serves, runs));
+        return make.Impl(make.Type(ActorTrait, [make.Type(name)]), [started, stop, halt, serve, WaitsOn(make, receives)], state);
     }
 
     /// <summary>
-    /// One turn of the ring of <paramref name="receive"/>: the call of each slot filled when the turn starts that has
-    /// not ended runs, or runs on from where it stopped, while the actor runs; a call that ended keeps its slot for the
-    /// call that awaits its answer, or frees it once the turn is done.
+    /// One turn of the ring of <paramref name="receive"/>: the walk of its slots in slot order, which runs the call of
+    /// each that is due while the actor runs, and frees the slot of each call that ended once the turn is done, unless a
+    /// call awaits its answer. The walk writes the slots it walks only for a receive that answers or awaits; the slot of
+    /// any other is the message alone, which a call reads.
     /// </summary>
     private static IReadOnlyList<HirStatement> Turn(Synthesis make, string name, Receiving receive)
     {
         var mail = Mail + receive.Index;
         var freed = Freed + receive.Index;
-        var slot = make.Name(Slot);
-        var call = make.Call(make.Segment(ReceiveTrait, [make.Type(name), HirTypes.Type(receive.Message), HirTypes.Type(receive.Returns),
-            SlotOf(make, name, receive), make.Size(receive.Slots)]), make.Segment(Receive), [make.Field(slot, MessageField), make.Name(Slot)]);
-        var free = make.Write(make.Index(make.Name(freed), make.Method(make.Name(freed), Pos)), make.Name(At));
-        var answered = make.Write(make.Field(make.Name(Slot), AnswerField), make.Name(Answer));
-        var ended = make.Block([
-            make.Write(make.Field(make.Name(Slot), EndedField), make.Bool(true)),
-            make.When(make.Field(make.Name(Slot), AwaitedField), make.Block([answered]), make.Block([free])),
-        ]);
-        var paused = make.Apply(Greater, make.Field(make.Name(Slot), PointField), make.Integer(Zero));
-        var after = make.When(make.Name(Stopped), make.Block([]), make.Block([make.When(paused, make.Block([]), ended)]));
-        var runs = make.Block([make.Let(Answer, HirTypes.Type(receive.Returns), call), after]);
-        var due = make.When(make.Field(make.Name(Slot), EndedField), make.Block([]), runs);
-        var body = make.Block([make.When(make.Name(Stopped), make.Block([]), make.Block([due]))]);
-        var clear = make.Write(make.Name(mail), Cleared(make, mail));
+        var due = Due(make, name, receive);
+        if (receive.Answers)
+        {
+            due = [make.When(make.Field(make.Name(Slot), EndedField), make.Block([]), make.Block(due))];
+        }
+
+        var body = make.Block([make.When(make.Name(Stopped), make.Block([]), make.Block(due))]);
+        var clear = make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)));
+        var walk = make.For(Slot, At, make.Name(mail), body);
+        if (receive.Answers || receive.Awaits)
+        {
+            walk = make.MutFor(Slot, At, make.Name(mail), body);
+        }
+
         return [
             make.MutLet(freed, make.Type(List, [make.Type(Int), make.Size(receive.Slots)]), new HirList(make.Span, [])),
-            make.MutFor(Slot, At, make.Name(mail), body),
+            walk,
             make.For(At, make.Name(freed), make.Block([clear])),
         ];
     }
 
-    /// <summary>`actor.mailN.clear(actor.at)`, the ring with the slot `actor.at` names freed.</summary>
-    private static HirCall Cleared(Synthesis make, string mail) => new(make.Span, make.Field(make.Name(mail), Clear), [make.Name(At)]);
+    /// <summary>
+    /// The call of the slot the turn is at when it is due: always, for a receive that never awaits; else a call still
+    /// to start, and a call stopped at an await point once the Supervisor sees that the slot it waits on is no longer
+    /// waited on, filled or flushed, and not before.
+    /// </summary>
+    private static IReadOnlyList<HirStatement> Due(Synthesis make, string name, Receiving receive)
+    {
+        if (!receive.Awaits)
+        {
+            return Runs(make, name, receive);
+        }
+
+        var arms = new List<HirMatchArm> { make.VariantArm(FrameOf(name, receive), PointOf(0), make.Block(Runs(make, name, receive))) };
+        for (var point = 1; point <= receive.Awaited.Count; point++)
+        {
+            arms.Add(make.VariantArm(FrameOf(name, receive), PointOf(point), make.Block(Resumed(make, name, receive, receive.Awaited[point - 1]))));
+        }
+
+        arms.Add(make.VariantArm(FrameOf(name, receive), Flushed, make.Block([])));
+        return [new HirMatchStatement(make.Match(make.Field(make.Name(Slot), FrameField), arms), ends: false)];
+    }
+
+    /// <summary>
+    /// The call stopped at an await of a send to <paramref name="actor"/>, run on once the Supervisor sees the slot it
+    /// waits on no longer waited on; none for an await whose operand names no actor, which the checker refuses.
+    /// </summary>
+    private static IReadOnlyList<HirStatement> Resumed(Synthesis make, string name, Receiving receive, TypeRef? actor)
+    {
+        if (actor is null)
+        {
+            return [];
+        }
+
+        var waits = make.Call(make.Segment(SupervisorEffect), make.Segment(WaitsOperation, [HirTypes.Type(actor)]),
+            [make.Field(make.Name(Slot), TicketField)]);
+        return [make.When(waits, make.Block([]), make.Block(Runs(make, name, receive)))];
+    }
+
+    /// <summary>
+    /// The call of the receive on the slot the turn is at, and once it returns, unless the actor stopped or the call
+    /// stopped at an await, its end.
+    /// </summary>
+    private static IReadOnlyList<HirStatement> Runs(Synthesis make, string name, Receiving receive)
+    {
+        var call = make.Call(make.Segment(ReceiveTrait, [make.Type(name), HirTypes.Type(receive.Message), HirTypes.Type(receive.Returns),
+            SlotOf(make, name, receive), make.Size(receive.Slots)]), make.Segment(Receive), [make.Field(make.Name(Slot), MessageField), make.Name(Slot)]);
+        HirStatement ran = make.Statement(call);
+        if (receive.Answers)
+        {
+            ran = make.Let(Answer, HirTypes.Type(receive.Returns), call);
+        }
+
+        return [ran, make.When(make.Name(Stopped), make.Block([]), make.Block(After(make, name, receive)))];
+    }
+
+    /// <summary>The end of a call that returned: its end, unless it stopped at an await point, where its frame waits.</summary>
+    private static IReadOnlyList<HirStatement> After(Synthesis make, string name, Receiving receive)
+    {
+        if (!receive.Awaits)
+        {
+            return Ended(make, receive);
+        }
+
+        var arms = new List<HirMatchArm> { make.VariantArm(FrameOf(name, receive), PointOf(0), make.Block(Ended(make, receive))) };
+        for (var point = 1; point <= receive.Awaited.Count; point++)
+        {
+            arms.Add(make.VariantArm(FrameOf(name, receive), PointOf(point), make.Block([])));
+        }
+
+        arms.Add(make.VariantArm(FrameOf(name, receive), Flushed, make.Block(Ended(make, receive))));
+        return [new HirMatchStatement(make.Match(make.Field(make.Name(Slot), FrameField), arms), ends: false)];
+    }
+
+    /// <summary>
+    /// The end of a call: for a receive that answers, the call marked ended and its answer written when a call awaits
+    /// it; the slot freed once the turn is done when none does.
+    /// </summary>
+    private static IReadOnlyList<HirStatement> Ended(Synthesis make, Receiving receive)
+    {
+        var freed = Freed + receive.Index;
+        var free = make.Write(make.Index(make.Name(freed), make.Method(make.Name(freed), Pos)), make.Name(At));
+        if (!receive.Answers)
+        {
+            return [free];
+        }
+
+        var answered = make.Write(make.Field(make.Name(Slot), AnswerField), make.Name(Answer));
+        return [
+            make.Write(make.Field(make.Name(Slot), EndedField), make.Bool(true)),
+            make.When(make.Field(make.Name(Slot), AwaitedField), make.Block([answered]), make.Block([free])),
+        ];
+    }
+
+    /// <summary>`actor.mailN.clear(slot)`, the ring with the slot <paramref name="slot"/> names freed.</summary>
+    private static HirCall Cleared(Synthesis make, string mail, HirExpression slot) => new(make.Span, make.Field(make.Name(mail), Clear), [slot]);
+
+    /// <summary>
+    /// `Actor&lt;A&gt;::waits`: whether the call in the slot a ticket names is still to end, which only a receive that
+    /// answers holds a call for; none is once the actor stopped, which flushed it, nor once its slot is empty.
+    /// </summary>
+    private static HirFn WaitsOn(Synthesis make, IReadOnlyList<Receiving> receives)
+    {
+        HirExpression waits = make.Bool(false);
+        foreach (var receive in receives.Where(receive => receive.Answers).Reverse())
+        {
+            var running = make.If(make.Field(make.Name(Call), EndedField), make.Block([], make.Bool(false)), make.Block([], make.Bool(true)));
+            var slot = make.Match(make.Index(make.Name(Mail + receive.Index), make.Field(make.Name(Ticket), SlotField)),
+                [make.Arm(Some, Call, make.Block([], running)), make.Arm(None, null, make.Block([], make.Bool(false)))]);
+            var ring = make.Equal(make.Field(make.Name(Ticket), RingField), Number(make, receive.Index));
+            waits = make.If(ring, make.Block([], slot), make.Block([], waits));
+        }
+
+        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], make.Bool(false)), make.Block([], waits)));
+        return make.Fn(Waits, [make.Parameter(Ticket, make.Type(TicketRecord))], effect: null, make.Type(Bool), body);
+    }
 
     /// <summary>
     /// The receive of <paramref name="receive"/>, taking its slot after its message: the slot is its home, where its
-    /// frame waits when a call of it stops at an await.
+    /// frame waits when a call of it stops at an await, when it awaits.
     /// </summary>
-    private HirFn Homed(ActorDecl actor, string name, Receiving receive)
+    private static HirFn Homed(ActorDecl actor, string name, Receiving receive)
     {
-        var built = function(receive.Function);
+        var built = receive.Built;
         var signature = built.Signature;
         var make = new Synthesis(actor.File, signature.Span.Span);
         var home = make.Parameter(Slot, SlotOf(make, name, receive));
         var parameters = new HirParameterList<HirValueParameter>(make.Span, signature.Parameters.Open, [.. signature.Parameters.Parameters, home]);
         var homed = new HirSignature(signature.Span, signature.Generics, parameters, signature.Where, signature.Row, signature.Returns);
-        return new HirFn(built.Span, built.Test, built.Name, built.Rec, homed, built.Body) { Home = new HirHome(home, PointField, FrameField) };
+        HirHome? waits = null;
+        if (receive.Awaits)
+        {
+            waits = new HirHome(home, TicketField, FrameField);
+        }
+
+        return new HirFn(built.Span, built.Test, built.Name, built.Rec, homed, built.Body) { Home = waits };
     }
 
     /// <summary>`Mailbox&lt;A, M&gt;::room`: whether a send finds a free slot, as it always does once the actor stopped, which flushes it.</summary>
@@ -293,9 +462,10 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
 
     /// <summary>
     /// `Mailbox&lt;A, M&gt;::post`: the copy of a message into the first free slot of its ring, as a call to start, which a
-    /// call awaits or not; it answers the slot, or -1 once the actor stopped, which flushes the message.
+    /// call awaits or not; it answers the ticket of the slot, whose slot is -1 once the actor stopped, which flushes the
+    /// message.
     /// </summary>
-    private static HirFn PostTo(Synthesis make, Receiving receive)
+    private static HirFn PostTo(Synthesis make, string name, Receiving receive)
     {
         var mail = Mail + receive.Index;
         HirStatement Write(string field, HirExpression value) => make.Write(make.Field(make.Index(make.Name(mail), make.Name(At)), field), value);
@@ -303,57 +473,129 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
         {
             make.Let(At, make.Type(Int), make.Method(make.Name(mail), Pos)),
             Write(MessageField, make.Name(Message)),
-            Write(AwaitedField, make.Name(Awaited)),
-            Write(EndedField, make.Bool(false)),
-            Write(PointField, make.Integer(Zero)),
         };
-        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], make.Integer(One, negative: true)), make.Block(writes, make.Name(At))));
+        if (receive.Answers)
+        {
+            writes.Add(Write(AwaitedField, make.Name(Awaited)));
+            writes.Add(Write(EndedField, make.Bool(false)));
+        }
+
+        if (receive.Awaits)
+        {
+            writes.Add(Write(FrameField, make.Variant(FrameOf(name, receive), PointOf(0))));
+        }
+
+        var flushed = TicketOf(make, receive, make.Integer(One, negative: true));
+        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], flushed), make.Block(writes, TicketOf(make, receive, make.Name(At)))));
         return make.Fn(Post, [make.Parameter(Message, HirTypes.Type(receive.Message)), make.Parameter(Awaited, make.Type(Bool))], effect: null,
-            make.Type(Int), body);
+            make.Type(TicketRecord), body);
     }
 
-    /// <summary>`Mailbox&lt;A, M&gt;::waits`: whether the call in a slot is still to end, as none is once the actor stopped.</summary>
-    private static HirFn WaitsOn(Synthesis make, Receiving receive)
+    /// <summary>`MailTicket { ring: I, slot: slot }`, the ticket of a slot of the ring of <paramref name="receive"/>.</summary>
+    private static HirRecord TicketOf(Synthesis make, Receiving receive, HirExpression slot)
     {
-        var running = make.If(make.Field(make.Name(Call), EndedField), make.Block([], make.Bool(false)), make.Block([], make.Bool(true)));
-        var slot = make.Match(make.Index(make.Name(Mail + receive.Index), make.Name(At)),
-            [make.Arm(Some, Call, make.Block([], running)), make.Arm(None, null, make.Block([], make.Bool(false)))]);
-        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], make.Bool(false)), make.Block([], slot)));
-        return make.Fn(Waits, [make.Parameter(At, make.Type(Int))], effect: null, make.Type(Bool), body);
+        var ring = Number(make, receive.Index);
+        return new HirRecord(make.Span, [make.Segment(TicketRecord)],
+            [new HirFieldValue(make.Span, make.Word(RingField), ring), new HirFieldValue(make.Span, make.Word(SlotField), slot)]);
     }
 
     /// <summary>
-    /// `Answered&lt;A, M, R&gt;::take`: the answer of the call in a slot, a list of one, which frees the slot, or an empty
-    /// list when the call was flushed, as every call is once the actor stopped.
+    /// `Answered&lt;A, M, R&gt;::take`: the answer of the call in a slot, `Some` answer, which frees the slot, or `None`
+    /// when the call was flushed, as every call is once the actor stopped.
     /// </summary>
-    private static HirFn TakeFrom(Synthesis make, Receiving receive)
+    private static HirFn TakeFrom(Synthesis make, string name, Receiving receive)
     {
         var mail = Mail + receive.Index;
-        var answer = make.If(make.Equal(make.Field(make.Name(Call), PointField), make.Integer(Zero)),
-            make.Block([], new HirList(make.Span, [make.Field(make.Name(Call), AnswerField)])), make.Block([], new HirList(make.Span, [])));
-        var taken = make.Block([make.Write(make.Name(mail), Cleared(make, mail))], answer);
+        var answer = Answered(make, name, receive);
+        var taken = make.Block([make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)))], answer);
         var slot = make.Match(make.Index(make.Name(mail), make.Name(At)),
-            [make.Arm(Some, Call, taken), make.Arm(None, null, make.Block([], new HirList(make.Span, [])))]);
-        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], new HirList(make.Span, [])), make.Block([], slot)));
-        var answers = make.Type(List, [HirTypes.Type(receive.Returns), make.Size(OneSlot)]);
+            [make.Arm(Some, Call, taken), make.Arm(None, null, make.Block([], make.Name(None)))]);
+        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], make.Name(None)), make.Block([], slot)));
+        var answers = make.Type(Option, [HirTypes.Type(receive.Returns)]);
         return make.Fn(Take, [make.Parameter(At, make.Type(Int))], effect: null, answers, body);
     }
 
-    /// <summary>The ring of <paramref name="receive"/>, `List&lt;MailSlot&lt;M, R, A.frameI&gt;, N&gt;`, a slot for each call of it at once.</summary>
-    private static HirNamedType Ring(Synthesis make, string name, Receiving receive) => make.Type(List, [SlotOf(make, name, receive), make.Size(receive.Slots)]);
-
-    /// <summary>The slot of a call of <paramref name="receive"/>, `A.slotI`, which <see cref="Slotted"/> declares.</summary>
-    private static HirNamedType SlotOf(Synthesis make, string name, Receiving receive) => make.Type(name + SlotName + receive.Index);
-
-    /// <summary>`type A.slotI = MailSlot&lt;M, R, A.frameI&gt;`, the slot of a call of <paramref name="receive"/>.</summary>
-    private static HirAlias Slotted(Synthesis make, string name, Receiving receive)
+    /// <summary>The answer of the ended call `actor.call`: `Some` of it, or `None` when the call was flushed, which only a call that awaits is.</summary>
+    private static HirExpression Answered(Synthesis make, string name, Receiving receive)
     {
-        var slot = make.Type(SlotRecord, [HirTypes.Type(receive.Message), HirTypes.Type(receive.Returns), make.Type(FrameOf(name, receive))]);
-        return new HirAlias(make.Span, new HirTypeHead<HirTypeParameter>(make.Span, make.Word(name + SlotName + receive.Index), generics: null), slot);
+        if (!receive.Awaits)
+        {
+            return SomeAnswer(make);
+        }
+
+        var arms = new List<HirMatchArm>();
+        for (var point = 0; point <= receive.Awaited.Count; point++)
+        {
+            arms.Add(make.VariantArm(FrameOf(name, receive), PointOf(point), make.Block([], SomeAnswer(make))));
+        }
+
+        arms.Add(make.VariantArm(FrameOf(name, receive), Flushed, make.Block([], make.Name(None))));
+        return make.Match(make.Field(make.Name(Call), FrameField), arms);
     }
 
-    /// <summary>The name of the record the frame of <paramref name="receive"/> is: `Counter.frame0`.</summary>
+    /// <summary>`Some(actor.call.answer)`, the answer of the ended call `actor.call`.</summary>
+    private static HirCall SomeAnswer(Synthesis make) => make.Call(Some, [make.Field(make.Name(Call), AnswerField)]);
+
+    /// <summary>The ring of <paramref name="receive"/>, `List&lt;A.slotI, N&gt;`, a slot for each call of it at once.</summary>
+    private static HirNamedType Ring(Synthesis make, string name, Receiving receive) => make.Type(List, [SlotOf(make, name, receive), make.Size(receive.Slots)]);
+
+    /// <summary>The slot of a call of <paramref name="receive"/>, `A.slotI`, which <see cref="SlotRecord"/> declares.</summary>
+    private static HirNamedType SlotOf(Synthesis make, string name, Receiving receive) => make.Type(name + SlotName + receive.Index);
+
+    /// <summary>
+    /// `record A.slotI { … }`, the plex of a call of <paramref name="receive"/>: its message; whether a call awaits it,
+    /// whether it ended and its answer, when the receive answers; the ticket of the slot it waits on and its frame, when
+    /// the receive awaits.
+    /// </summary>
+    private static HirRecordDecl SlotRecord(Synthesis make, string name, Receiving receive)
+    {
+        var fields = new List<HirFieldDecl> { new(make.Span, make.Word(MessageField), HirTypes.Type(receive.Message)) };
+        if (receive.Answers)
+        {
+            fields.Add(new HirFieldDecl(make.Span, make.Word(AwaitedField), make.Type(Bool)));
+            fields.Add(new HirFieldDecl(make.Span, make.Word(EndedField), make.Type(Bool)));
+            fields.Add(new HirFieldDecl(make.Span, make.Word(AnswerField), HirTypes.Type(receive.Returns)));
+        }
+
+        if (receive.Awaits)
+        {
+            fields.Add(new HirFieldDecl(make.Span, make.Word(TicketField), make.Type(TicketRecord)));
+            fields.Add(new HirFieldDecl(make.Span, make.Word(FrameField), make.Type(FrameOf(name, receive))));
+        }
+
+        return make.Record(name + SlotName + receive.Index, fields);
+    }
+
+    /// <summary>
+    /// `data A.frameI { | A.frameI.at0 | A.frameI.at1 { } … | A.frameI.flushed }`, the frame of a call of
+    /// <paramref name="receive"/>: no await, then a variant for each await point, which the source declares without
+    /// fields, then a call that never goes on.
+    /// </summary>
+    private static HirData FrameData(Synthesis make, string name, Receiving receive)
+    {
+        var variants = new List<HirVariant> { Variant(make, PointOf(0), fields: null) };
+        for (var point = 1; point <= receive.Awaited.Count; point++)
+        {
+            variants.Add(Variant(make, PointOf(point), new HirParameterList<HirFieldDecl>(make.Span, make.Word(Open), [])));
+        }
+
+        variants.Add(Variant(make, Flushed, fields: null));
+        return new HirData(make.Span, new HirTypeHead<HirTypeParameter>(make.Span, make.Word(FrameOf(name, receive)), generics: null), variants);
+    }
+
+    private static HirVariant Variant(Synthesis make, string name, HirParameterList<HirFieldDecl>? fields) =>
+        new(make.Span, new HirTypeHead<HirVariantParameter>(make.Span, make.Word(name), generics: null), fields);
+
+    /// <summary>The name of the data type the frame of <paramref name="receive"/> is: `Counter.frame0`.</summary>
     private static string FrameOf(string name, Receiving receive) => name + Frame + receive.Index;
+
+    /// <summary>The variant of a frame for await point <paramref name="point"/>, 0 for none: `await.1`.</summary>
+    private static string PointOf(int point) => Point + Digits(point);
+
+    /// <summary>The integer literal <paramref name="number"/>, a ring's index.</summary>
+    private static HirInteger Number(Synthesis make, int number) => make.Integer(Digits(number));
+
+    private static string Digits(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The start of <paramref name="actor"/> once <paramref name="fn"/>, a `start`, is read after <paramref name="start"/>,
@@ -380,10 +622,10 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
     }
 
     /// <summary>
-    /// Adds the receive <paramref name="fn"/> of <paramref name="actor"/> declares to <paramref name="receives"/> when it
-    /// writes its message's type and, when it writes them, its slots, `receive&lt;Tick, 8&gt;`, one slot when it writes
-    /// none, and takes one parameter written with that type. Refused into the sink and left out when it writes anything
-    /// else, or when a receive before it names the message type as it is written.
+    /// Adds the receive <paramref name="fn"/> of <paramref name="actor"/> declares to <paramref name="receives"/>, its
+    /// function built, when it writes its message's type and, when it writes them, its slots, `receive&lt;Tick, 8&gt;`,
+    /// one slot when it writes none, and takes one parameter written with that type. Refused into the sink and left out
+    /// when it writes anything else, or when a receive before it names the message type as it is written.
     /// </summary>
     private void Received(ActorDecl actor, FnDecl fn, List<Receiving> receives)
     {
@@ -422,7 +664,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
             return;
         }
 
-        receives.Add(new Receiving(fn, message, slots, receives.Count));
+        var (built, awaited) = function(fn);
+        receives.Add(new Receiving(fn, message, slots, receives.Count, built, awaited));
     }
 
     /// <summary>A type as it is written, its spacing set aside, so two writings of one type compare alike.</summary>

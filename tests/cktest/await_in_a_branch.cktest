@@ -68,12 +68,15 @@ actor Asker {
 check clean
 returns: 0
 
-memory MailSlot<Get, i64, Store.frame0>  size 32  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer i64 @16, point Int as i64 @24, frame Store.frame0 @32 (0)
-memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
+// The Store never awaits and answers an Int, so its slot is the plex of a call that answers: the Get, 8 bytes at 0;
+// whether a call awaits its answer at 8; whether it ended at 9; its answer at 16: 24 bytes.
+memory Store.slot0  size 24  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer Int as i64 @16
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
 
-// Only the ticket of the send is read once the call goes on: the branch's answer is written after it, and nothing
-// before the `if` is read after it. The slot holds the Go, one Bool at 0, the two Bools at 1 and 2, the Unit answer at
-// 3, the await point at 8 and the 8-byte frame at 16: 24 bytes.
-memory Asker.frame0  size 8  align 8   await.slot0 Int as i64 @0
-memory MailSlot<Go, Unit, Asker.frame0>  size 24  align 8   message Go @0 (1), awaited Bool @1, ended Bool @2, answer Unit @3 (0), point Int as i64 @8, frame Asker.frame0 @16 (8)
-memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (32: 1 slot x 24 @16, bits @8 (1)), 24 B to fill its last line
+// Nothing but the ticket of the send, which lies in the slot, is read once the call goes on: the branch's answer is
+// written after it, and nothing before the `if` is read after it. So every case of the frame is empty, and the frame
+// is its tag, one byte. The slot holds the Go, one Bool at 0, the ticket at 8 and the frame at 24: 25 bytes, 32 to
+// keep the ticket of the next slot at 8.
+memory Asker.frame0  size 1  align 1   tag u8 @0, Asker.frame0::await.0 @1 (0), Asker.frame0::await.1 @1 (0), Asker.frame0::await.flushed @1 (0)
+memory Asker.slot0  size 32  align 8   message Go @0 (1), ticket MailTicket @8 (16), frame Asker.frame0 @24 (1), 7 B tail padding
+memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), 16 B to fill its last line

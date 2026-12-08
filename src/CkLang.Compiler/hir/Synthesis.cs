@@ -83,6 +83,13 @@ public sealed class Synthesis(SourceText file, TextSpan span)
         return new(Span, new HirVariantPattern(Span, [Segment(variant)], values), where: null, body);
     }
 
+    /// <summary>`| Owner::Variant =&gt; body`, an arm that names a variant of no value by its data type's path.</summary>
+    public HirMatchArm VariantArm(string owner, string variant, HirBlock body) =>
+        new(Span, new HirVariantPattern(Span, [Segment(owner), Segment(variant)], values: null), where: null, body);
+
+    /// <summary>`Owner::Variant`, the value of a variant of no value, named by its data type's path.</summary>
+    public HirPath Variant(string owner, string variant) => new(Span, [Segment(owner), Segment(variant)]);
+
     /// <summary>`name(arguments)`, a call through a bare name, as `Some(answer)` builds its variant.</summary>
     public HirCall Call(string name, IReadOnlyList<HirExpression> arguments) => new(Span, Name(name), arguments);
 
@@ -123,6 +130,10 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     /// <summary>`for variable in iterable { body }`.</summary>
     public HirLoop For(string variable, HirExpression iterable, HirBlock body) =>
         new(Span, new HirOver(Span, mut: null, new HirLoopVariable(Span, Word(variable)), index: null, iterable), body);
+
+    /// <summary>`for (variable, index) in iterable { body }`.</summary>
+    public HirLoop For(string variable, string index, HirExpression iterable, HirBlock body) =>
+        new(Span, new HirOver(Span, mut: null, new HirLoopVariable(Span, Word(variable)), new HirLoopVariable(Span, Word(index)), iterable), body);
 
     /// <summary>`mut for (variable, index) in iterable { body }`, whose element the body writes where it lies.</summary>
     public HirLoop MutFor(string variable, string index, HirExpression iterable, HirBlock body) =>

@@ -32,6 +32,16 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
         return true;
     }
 
+    /// <summary>
+    /// A `let` whose value the checker already read, an await's ticket, which its send answers: bound at the type it
+    /// writes, which that answer is.
+    /// </summary>
+    public void Bind(HirLet let)
+    {
+        writes.Declared(let);
+        state.Write(let.Binding.Stored, checker.Written.ResolveStored(let.Binding.Type));
+    }
+
     /// <summary>`mut target with value;` and `target = value;` write a value of the place's type into a place a write may write.</summary>
     public bool Write(HirWrite write)
     {

@@ -703,8 +703,14 @@ public static class ErrorCodes
     public const string AwaitOutsideReceive = "E0922";
 
     /// <summary>
-    /// tests/cktest/await_of_no_send_refuses.cktest: an `await` of anything but a send to an actor,
-    /// `Supervisor::SendMessage&lt;A&gt;(m)`, whose answer alone fills the slot it waits on.
+    /// tests/cktest/await_of_no_send_refuses.cktest: an `await` of anything but a send to an actor, a call that resolves
+    /// to the Supervisor's `SendMessage&lt;A&gt;(m)`, whose answer alone fills the slot it waits on.
     /// </summary>
     public const string AwaitTakesSend = "E0923";
+
+    /// <summary>
+    /// tests/cktest/await_of_a_receive_that_answers_unit_refuses.cktest: an `await` of a send whose receive answers Unit,
+    /// which is fire and forget, so no call awaits it.
+    /// </summary>
+    public const string AwaitOfFireAndForget = "E0924";
 }

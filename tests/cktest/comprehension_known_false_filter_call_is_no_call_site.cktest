@@ -42,11 +42,11 @@ check clean
 // the most used first, up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past
 // them. `runs`, the test, names one word, the Int `main` answers: 0 + 8 + 1 * 8. `main` holds `xs` and `ys` in its
 // frame, each a word of occupancy bits and 3 slots, 32 bytes, and names five words: the comprehension's `n`, its loop's
-// counter, the bit it reads of each slot of `xs`, the count `ys` keeps, and the Int `bump` answers: 64 + 8 + 5 * 8.
+// counter, `slot.at`, the bit it reads of each slot of `xs`, the count `ys` keeps, and the Int `bump` answers: 64 + 8 + 5 * 8.
 // `bump` names a and b, so it saves 2 registers: 0 + 8 + 2 * 8. The chain is the test, main and `bump`:
 // 8 + 16 + 112 + 24 + 23 is 183. The run takes that chain and raises nothing, and `bump`'s last saved register is the
 // lowest word it writes, so it touches the chain down to its last byte and none of the raise's: 183 - 23 is 160.
-memory fn main   size 64  align 8   main_xs List<Int as i64, 3> @0 (32), main_ys List<Int as i64, 3> @32 (32), main_n Int as i64 in register
+memory fn main   size 64  align 8   main_xs List<Int as i64, 3> @0 (32), main_ys List<Int as i64, 3> @32 (32), main_collect.at Int as i64 in register, main_n Int as i64 in register, main_slot.at Int as i64 in register
 memory fn bump   size 0  align 1   bump_a Int as i64 in register, bump_b Int as i64 in register
 memory stack     183 B   entry 8, fn runs 16, fn main 112, fn bump 24, crt 23
 returns: 5

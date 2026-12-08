@@ -261,7 +261,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
 
     /// <summary>The place of this frame <paramref name="parameter"/>, a value of <paramref name="type"/> stored in bytes, points at once an in-place round overwrote it.</summary>
     private MirPlace Home(HirParameter parameter, CkType type) =>
-        _homes.TryGetValue(parameter, out var home) ? home : _homes[parameter] = frame.StoredLocal(null, type);
+        _homes.TryGetValue(parameter, out var home) ? home : _homes[parameter] = frame.HeldLocal(type);
 
     /// <summary>
     /// <paramref name="count"/> one more, once the guard found it below <paramref name="levels"/>, the N of its

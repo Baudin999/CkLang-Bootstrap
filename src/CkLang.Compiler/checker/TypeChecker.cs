@@ -22,7 +22,7 @@ namespace CkLang.Compiler.Checker;
 public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVisitor<bool>
 {
     /// <summary>The stdlib's data type a read of a list slot answers.</summary>
-    private const string OptionName = "Option";
+    private const string OptionName = LanguageNames.Option;
 
     private readonly CheckerState _state;
     private readonly CheckedProgram _program;
@@ -275,10 +275,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// An await stands in the body of an actor's receive alone, outside any lambda: only a receive's slot holds a frame
-    /// that waits. Its ticket is checked as any `let` is, its send pins the actor and the message, the receive the
-    /// message reaches gives the answer's type, and its polls are pinned at those types, which no value they take pins.
-    /// It is the answer.
+    /// `await Supervisor::SendMessage&lt;A&gt;(m)`, in the body of a receive alone, whose slot keeps the frame while the
+    /// call waits: its send sent as an `Ask`, whose ticket it binds, and its answer, which the receive of A that takes m
+    /// gives. A receive that answers Unit is fire and forget, and no call awaits it.
     /// </summary>
     public CkType VisitAwait(HirAwait awaited)
     {
@@ -289,11 +288,19 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 ErrorCodes.AwaitOutsideReceive);
         }
 
-        _statements.Let(awaited.Ticket);
-        var asked = _program.Calls.Site((HirCall)awaited.Ticket.Binding.Value);
+        var sent = awaited.Ticket.Binding.Value;
+        _calls.Asked(sent);
+        _statements.Bind(awaited.Ticket);
+        var asked = _program.Calls.Site((HirCall)sent);
         var (actor, message) = (asked.Types[0], asked.Types[1]);
         var answer = _sends.Answer(actor, message);
-        _calls.Pinned(awaited.Waits, [actor, message]);
+        if (answer is UnitType)
+        {
+            throw Refuse.At(_sink, awaited, $"`{Spans.Text(awaited)}` awaits the answer of `{actor}` to a `{message}`, whose receive answers Unit",
+                $"A receive that answers Unit is fire and forget: send with `Supervisor::SendMessage<{actor}>(…)` alone, or let the receive answer a value.",
+                ErrorCodes.AwaitOfFireAndForget);
+        }
+
         _calls.Pinned(awaited.Answer, [actor, message, answer]);
         return _state.Typed(awaited, answer);
     }

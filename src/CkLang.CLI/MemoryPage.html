@@ -311,8 +311,8 @@ function stack() {
 }
 
 // The actors the config lists, as the Supervisor registers them beside the stack: each one's fields, and each receive's
-// ring drawn as a ring of its slots, each slot the plex of one call, its message, its answer, its await point and its
-// frame, at the offsets the compiler laid out. The slots of a receive that awaits are drawn apart: each can hold a call
+// ring drawn as a ring of its slots, each slot the plex of one call: its message; its answer, when the receive answers;
+// the ticket it waits on, its await point and its frame, when it awaits; at the offsets the compiler laid out. The slots of a receive that awaits are drawn apart: each can hold a call
 // that waits on an answer, its locals in its frame. Every number comes from the map; the page only places what it is
 // given around a circle.
 function actors() {
@@ -333,7 +333,7 @@ function actors() {
       path.setAttribute("d", each.slots === 1
         ? `M ${middle} ${middle - outer} A ${outer} ${outer} 0 1 1 ${middle - 0.01} ${middle - outer} L ${middle - 0.01} ${middle - inner} A ${inner} ${inner} 0 1 0 ${middle} ${middle - inner} Z`
         : `M ${a} A ${outer} ${outer} 0 ${large} 1 ${b} L ${c} A ${inner} ${inner} 0 ${large} 0 ${d} Z`);
-      const waits = each.wait ? [`waits on an answer: point @${offset + each.wait.point}, frame @${offset + each.wait.frame}, ${each.wait.frameBytes} B`] : [];
+      const waits = each.wait ? [`waits on an answer: ticket @${offset + each.wait.ticket}, point @${offset + each.wait.point}, frame @${offset + each.wait.frame}, ${each.wait.frameBytes} B`] : [];
       if (each.wait) path.setAttribute("class", "waits");
       path.addEventListener("mousemove", event => showTip(event, [`slot ${index}`, `${each.message}, @${offset}, ${each.stride} B`, ...waits]));
       path.addEventListener("mouseleave", hideTip);
@@ -367,7 +367,7 @@ function actors() {
         actor.fill ? el("p", { class: "note" }, `${actor.fill} B fill its last cache line.`) : ""),
       el("div", { class: "rings" }, actor.rings.map(ring))))),
     el("p", { class: "note" }, "A send copies its message into the first empty slot of the ring its receive owns. A call that awaits stops in its slot, ",
-      "its locals copied into the slot's frame and its await point written beside them, and goes on from there once its answer is filled. Each actor is one object, its fields and rings ",
+      "the ticket of the send it waits on beside its message, its locals copied into the slot's frame under the tag of its await point, and goes on from there once its answer is filled. Each actor is one object, its fields and rings ",
       "at their offsets, on cache lines no other actor shares, which the Supervisor registers when the program starts."));
 }
 

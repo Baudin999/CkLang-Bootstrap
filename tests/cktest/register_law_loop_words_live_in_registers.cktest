@@ -46,10 +46,11 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// The register law: each word the loops name lives in a register, the words named most first. Thirteen named words
-// and the loop temporaries outnumber the six registers, so i and a to e take them and the rest live in the frame, and
-// an instruction mixes the two. Only the words in memory take bytes of the frame, as `ckc memory` shows: f to n and j,
-// 56 bytes, and the temporaries past the registers, 112. The sums agree with the arithmetic.
+// The register law: each word the loops name lives in a register, the words named most first. Thirteen named words,
+// the two `while.count`s that count the passes of the loops, and the loop temporaries outnumber the six registers, so
+// i and a to e take them and the rest live in the frame, and an instruction mixes the two. Only the words in memory
+// take bytes of the frame, as `ckc memory` shows: f to n, j and the two counts, 72 bytes, and the temporaries past the
+// registers, 96. The sums agree with the arithmetic.
 check clean
-memory fn main   size 168  align 8   main_a Int as i64 in register, main_b Int as i64 in register, main_c Int as i64 in register, main_d Int as i64 in register, main_e Int as i64 in register, main_f Int as i64 @0, main_g Int as i64 @8, main_h Int as i64 @16, main_k Int as i64 @24, main_m Int as i64 @32, main_n Int as i64 @40, main_i Int as i64 in register, main_j Int as i64 @48, temporaries @56 (112)
+memory fn main   size 168  align 8   main_a Int as i64 in register, main_b Int as i64 in register, main_c Int as i64 in register, main_d Int as i64 in register, main_e Int as i64 in register, main_f Int as i64 @0, main_g Int as i64 @8, main_h Int as i64 @16, main_k Int as i64 @24, main_m Int as i64 @32, main_n Int as i64 @40, main_i Int as i64 in register, main_while.count Int as i64 @48, main_j Int as i64 @56, main_while.count Int as i64 @64, temporaries @72 (96)
 returns: 42

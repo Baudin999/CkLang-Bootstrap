@@ -59,23 +59,11 @@ mod StdioConsole provides Console
 fn line(text: String) -> Unit = Floor::stdout<64>(text)
 
 # refusals
-E0301: 14, 86
-E0301: 29, 42
-E0301: 30, 19
-E0301: 34, 18
-E0301: 48, 49
-E0301: 49, 25
-E0301: 50, 33
-E0301: 24, 14
-E0301: 27, 46
-E0301: 33, 22
-E0301: 35, 30
 E0301: 1, 5
 
 # expected:
 // The stdlib must declare `Int`, the type an integer literal takes, and these units declare it nowhere. The missing
 // type is reported once, at Types.ck, the unit the help names, and not at whichever unit the stdlib loads last. No
-// program is read over a refused stdlib, so Main's `-> Int` is not refused again. Actors.ck and RoundRobin.ck, which
-// this stdlib takes as they are, write `Int` for a slot of a ring, and each of those is refused where it stands.
+// program is read over a refused stdlib, so Main's `-> Int` is not refused again.
 check Types.ck:1:5: error[E0301]: no stdlib unit declares the type `Int`
 check --verbose Declare `Int` in Floor.ckh or Types.ck, as an alias or a leaf.

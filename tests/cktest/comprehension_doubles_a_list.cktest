@@ -45,13 +45,14 @@ E0795: 21, 22
 # expected:
 check clean
 // Each comprehension's destination is its `let`, or main's `returned`, whose address `doubled` takes first and writes
-// through, so no temporary list is made. main's temporaries are 16 words: for each of its two comprehensions the count
-// of what it yielded, the counter of its loop and the bit it reads of each slot of `xs`, and the word of `n * 2`, 8;
-// the addresses of `returned` and of `xs` that the call passes, 2; and the counter and the bit of each slot of each of
-// its three loops, 6. With its five `n` and `total` main names 22 words; six live in the registers, `total` among them,
-// so its frame holds the five `n`, 40 bytes, and 11 temporaries, 88. `doubled`'s temporaries are 5 words: the
-// destination's address and the four words of its comprehension. With `xs` and `n` it names 7 words, one past the six
-// registers, so its frame holds 8 bytes.
-memory fn main   size 320  align 8   main_xs List<Int as i64, 4> @0 (40), main_once List<Int as i64, 4> @40 (40), main_n Int as i64 @80, main_wide List<Int as i64, 8> @88 (72), main_n Int as i64 @160, main_returned List<Int as i64, 4> @168 (40), main_total Int as i64 in register, main_n Int as i64 @208, main_n Int as i64 @216, main_n Int as i64 @224, temporaries @232 (88)
-memory fn doubled  size 8  align 8   doubled_xs address in register, doubled_n Int as i64 in register, temporaries @0 (8)
+// through, so no temporary list is made. Each comprehension names `collect.at`, the slot it writes next, and every
+// loop over a list `slot.at`, the slot it is at: main names two of the one and five of the other. Its temporaries are
+// 9 words: for each of its two comprehensions the bit it reads of each slot of `xs` and the word of `n * 2`, 4; the
+// addresses of `returned` and of `xs` that the call passes, 2; and the bit of each slot of each of its three loops, 3.
+// With the counters, its five `n` and `total` main names 13 words, 22 in all; six live in the registers, the five
+// `slot.at` and `total`, so its frame holds the two `collect.at` and the five `n`, 56 bytes, and the 9 temporaries,
+// 72. `doubled`'s temporaries are 3 words: the destination's address, the bit it reads and the word of `n * 2`. With
+// `xs`, `n` and its two counters it works with 7 words, one past the six registers, so its frame holds 8 bytes.
+memory fn main   size 320  align 8   main_xs List<Int as i64, 4> @0 (40), main_once List<Int as i64, 4> @40 (40), main_collect.at Int as i64 @80, main_n Int as i64 @88, main_slot.at Int as i64 in register, main_wide List<Int as i64, 8> @96 (72), main_collect.at Int as i64 @168, main_n Int as i64 @176, main_slot.at Int as i64 in register, main_returned List<Int as i64, 4> @184 (40), main_total Int as i64 in register, main_n Int as i64 @224, main_slot.at Int as i64 in register, main_n Int as i64 @232, main_slot.at Int as i64 in register, main_n Int as i64 @240, main_slot.at Int as i64 in register, temporaries @248 (72)
+memory fn doubled  size 8  align 8   doubled_xs address in register, doubled_collect.at Int as i64 in register, doubled_n Int as i64 in register, doubled_slot.at Int as i64 in register, temporaries @0 (8)
 returns: 36

@@ -50,10 +50,11 @@ E0795: 28, 16
 // bytes. When `kept` returns, all three slots are filled and hold 7, 7 and 9.
 // `kept<i64, 3>` takes xs by address and holds ys, a List<i64, 3> of 32 bytes, in its frame, the one local in memory,
 // and the Option<i64> its read of xs[1] answers among its temporaries.
-// `ones<byte, 2>` takes xs by address and holds x, a byte, in a register, and builds its result where its caller holds
-// it, so its frame takes no byte.
+// `ones<byte, 2>` takes xs by address and holds x, a byte, in a register, and so `collect.at`, the slot its
+// comprehension writes next, and `slot.at`, the slot of xs it reads; it builds its result where its caller holds it,
+// so its frame takes no byte.
 check clean
 memory fn kept<i64, 3>  size 48  align 8   kept<i64, 3>_xs address in register, kept<i64, 3>_ys List<i64, 3> @0 (32), kept<i64, 3>_v i64 in register, temporaries @32 (16)
-memory fn ones<byte, 2>  size 0  align 1   ones<byte, 2>_xs address in register, ones<byte, 2>_x byte in register
+memory fn ones<byte, 2>  size 0  align 1   ones<byte, 2>_xs address in register, ones<byte, 2>_collect.at Int as i64 in register, ones<byte, 2>_x byte in register, ones<byte, 2>_slot.at Int as i64 in register
 frame fn kept<i64, 3> at return: ys List<i64, 3> @0 (32) = bits @0 111, i64 @8 7, i64 @16 7, i64 @24 9
 returns: 25

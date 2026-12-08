@@ -46,6 +46,9 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitOccupy(MirOccupy occupy) => Place(occupy.List);
 
+    /// <summary>A local starting a new value takes no address and reads none.</summary>
+    public IEnumerable<Use> VisitFresh(MirFresh fresh) => [];
+
     public IEnumerable<Use> VisitUse(MirUse use) => use.Operand.Accept(this);
 
     public IEnumerable<Use> VisitLeaf(MirLeaf leaf) => leaf.Arguments.SelectMany(argument => argument.Accept(this));

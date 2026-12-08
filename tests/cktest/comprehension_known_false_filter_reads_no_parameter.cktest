@@ -35,16 +35,16 @@ check clean
 // On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
 // saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before them,
 // and a raise at most 23 past them. `kept` writes its List into the one its caller passes the address of. It names
-// seven words: the address it answers into, `xs`, `b`, the count it keeps, its loop's counter, the bit it reads of each
+// seven words: the address it answers into, `xs`, `b`, the count it keeps, `slot.at`, its loop's counter, the bit it reads of each
 // slot of `xs` and the comprehension's `n`. `n` is written once a pass and read nowhere, since the body that reads it
 // is dead, so it is the word used least: the seventh, past the six registers, it lives at @0 of the frame:
 // 8 + 8 + 6 * 8. `runs`, the test, names one word, the Int `main` answers: 0 + 8 + 1 * 8. `main` holds `xs` and `ys`,
-// 32 bytes each, in its frame, and names seven words: `total`, its loop's counter, `k`, the address of `xs` and of `ys`
+// 32 bytes each, in its frame, and names seven words: `total`, `slot.at`, its loop's counter, `k`, the address of `xs` and of `ys`
 // it passes, its loop's `n` and the bit its loop reads of each slot of `ys`, the seventh, at @64: 72 + 8 + 6 * 8. The
 // chain is the test, main and `kept`: 8 + 16 + 128 + 64 + 23 is 239. The run takes it and raises nothing, and `kept`
 // writes `n` at the base of its frame on each pass, the lowest word it writes: 239 - 23 is 216.
-memory fn main   size 72  align 8   main_xs List<Int as i64, 3> @0 (32), main_k Int as i64 in register, main_ys List<Int as i64, 3> @32 (32), main_total Int as i64 in register, main_n Int as i64 in register, temporaries @64 (8)
-memory fn kept   size 8  align 8   kept_xs address in register, kept_b Int as i64 in register, kept_n Int as i64 @0
+memory fn main   size 72  align 8   main_xs List<Int as i64, 3> @0 (32), main_k Int as i64 in register, main_ys List<Int as i64, 3> @32 (32), main_total Int as i64 in register, main_n Int as i64 in register, main_slot.at Int as i64 in register, temporaries @64 (8)
+memory fn kept   size 8  align 8   kept_xs address in register, kept_b Int as i64 in register, kept_collect.at Int as i64 in register, kept_n Int as i64 @0, kept_slot.at Int as i64 in register
 memory stack     239 B   entry 8, fn runs 16, fn main 128, fn kept 64, crt 23
 returns: 0
 touches: 216 B

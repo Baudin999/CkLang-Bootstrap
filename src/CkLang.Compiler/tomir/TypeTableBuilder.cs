@@ -13,6 +13,7 @@ namespace CkLang.Compiler.ToMir;
 public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<ConcreteType>
 {
     private readonly Dictionary<CkType, TypeId> _ids = [];
+    private readonly Dictionary<TypeId, CkType> _written = [];
     private readonly List<ConcreteType> _types = [];
     private readonly List<(IReadOnlyList<TypeId> Captures, TypeId Id)> _closures = [];
     private TypeId? _address;
@@ -46,10 +47,13 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     }
 
     /// <summary>
-    /// Gives the frame record <paramref name="id"/> names, which its source declares without fields, the fields
-    /// <paramref name="frame"/> lays out: the locals a function keeps across a stop, which only the MIR knows.
+    /// Gives the case of a frame <paramref name="id"/> names, a record its source declares without fields, the fields
+    /// <paramref name="point"/> lays out: the locals a function keeps across an await point, which only the MIR knows.
     /// </summary>
-    public void Define(TypeId id, ConcreteRecord frame) => _types[id.Index] = frame;
+    public void Define(TypeId id, ConcreteRecord point) => _types[id.Index] = point;
+
+    /// <summary>The type of the checker <paramref name="id"/> was given out for, the first that took it; null for the address type and a closure.</summary>
+    public CkType? Written(TypeId id) => _written.GetValueOrDefault(id);
 
     /// <summary>The type <paramref name="id"/> names, which this gave out.</summary>
     public ConcreteType this[TypeId id] => _types[id.Index];
@@ -67,6 +71,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
 
         id = Added(type.Accept(this));
         _ids[type] = id;
+        _written[id] = type;
         return id;
     }
 
@@ -86,8 +91,11 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
 
     public ConcreteType VisitList(ListType list) => new ConcreteList(list.ToString(), Of(list.Element), list.StoredCapacity);
 
-    public ConcreteType VisitRecord(RecordType record) =>
-        new ConcreteRecord(record.ToString(), [.. records.Find(record).Fields.Select(field => Of(field.Type))]);
+    public ConcreteType VisitRecord(RecordType record)
+    {
+        var fields = records.Find(record).Fields;
+        return new ConcreteRecord(record.ToString(), [.. fields.Select(field => Of(field.Type))], [.. fields.Select(field => field.Name)]);
+    }
 
     public ConcreteType VisitData(DataType data) =>
         new ConcreteData(data.ToString(), [.. records.Find(data).Variants.Select(variant => Of(variant.Type))]);
@@ -96,7 +104,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     public ConcreteType VisitUnion(UnionType union) => new ConcreteData(union.ToString(), [.. union.Cases.Select(Of)]);
 
     /// <summary>Unit takes no byte: a record of no fields.</summary>
-    public ConcreteType VisitUnit(UnitType unit) => new ConcreteRecord(unit.ToString(), []);
+    public ConcreteType VisitUnit(UnitType unit) => new ConcreteRecord(unit.ToString(), [], []);
 
     /// <summary>
     /// A distinct type is its representation under its own name: the same layout and values, and an id of its own, so

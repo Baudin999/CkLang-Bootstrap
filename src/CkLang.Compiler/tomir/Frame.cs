@@ -45,8 +45,22 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// </summary>
     public MirPlace BindAt(HirNode binding, MirPlace at) => Remember(binding, at);
 
-    /// <summary>A local of <paramref name="type"/>, a value stored in bytes, named <paramref name="name"/> or a temporary when null.</summary>
-    public MirPlace StoredLocal(LocalName? name, CkType type) => MirPlace.Of(Builder.NewLocal(name, type), Id(type));
+    /// <summary>
+    /// A local of <paramref name="type"/>, a value stored in bytes, named <paramref name="name"/> or a temporary when
+    /// null, which starts a new value here: what follows writes it before it reads it.
+    /// </summary>
+    public MirPlace StoredLocal(LocalName? name, CkType type)
+    {
+        var local = Builder.NewLocal(name, type);
+        Builder.Emit(new MirFresh(local));
+        return MirPlace.Of(local, Id(type));
+    }
+
+    /// <summary>
+    /// A local of <paramref name="type"/>, a value stored in bytes, that holds its value across the places that write
+    /// and read it, as a parameter's home in a self-call replaced in place does: no place starts a new value in it.
+    /// </summary>
+    public MirPlace HeldLocal(CkType type) => MirPlace.Of(Builder.NewLocal(null, type), Id(type));
 
     /// <summary>
     /// The value of <paramref name="type"/> stored in bytes at the address a local of the address type holds, the local
@@ -318,10 +332,10 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// <paramref name="destination"/> when it returns one, and goes on in the block the call returns to. The call is of
     /// the source at <paramref name="at"/>, the call the program writes, an <paramref name="operation"/> of an effect or not.
     /// </summary>
-    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, MirLocal? destination, SourceId at, bool into = false)
+    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, MirLocal? destination, SourceId at)
     {
         var returned = Builder.NewBlock();
-        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned, operation) { Into = into }));
+        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned, operation)));
         Builder.Start(returned);
     }
 

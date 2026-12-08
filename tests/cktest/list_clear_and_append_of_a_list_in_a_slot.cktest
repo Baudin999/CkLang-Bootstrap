@@ -43,6 +43,7 @@ E0795: 23, 5
 check clean
 returns: 511
 // The frame at main's return, read from the running binary: slot 1 of `rows` holds both its slots filled again, 5 in
-// slot 0, and the name of `people[0]` holds one filled slot, the byte 66, `B`.
+// slot 0, and the name of `people[0]` holds one filled slot, the byte 66, `B`. `people` lies at 96, past `filled.count`
+// at 88, a count of filled slots that a list operation keeps in the frame.
 frame fn main at return: rows List<List<Int as i64, 4>, 2> @0 (88) = bits @0 11, bits @8 1100, i64 @16 1, i64 @24 2, bits @48 1100, i64 @56 5, i64 @64 4
-frame fn main at return: people List<Person, 2> @88 (56) = bits @0 10, bits @8 10000000, bytes @9 "B", i64 @24 36
+frame fn main at return: people List<Person, 2> @96 (56) = bits @0 10, bits @8 10000000, bytes @9 "B", i64 @24 36

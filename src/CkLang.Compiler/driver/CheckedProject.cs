@@ -66,7 +66,8 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// <summary>
     /// Runs every step of <paramref name="checking"/>, each marked as worked on at the tree it reads. A step that stops
     /// on a refusal is abandoned, and the pass goes on with the next. A step that stops on a refusal reported already,
-    /// while the sink holds none, is a defect of the checker. Answers what the pass settled, or null when a fatal step refused.
+    /// while the sink holds none and keeps none back, is a defect of the checker. Once every step ran, the refusals the
+    /// sink keeps back are reported when nothing else was. Answers what the pass settled, or null when a fatal step refused.
     /// </summary>
     private static CheckedProgram? Check(Checking checking, ErrorSink sink)
     {
@@ -80,7 +81,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
             catch (ReportedRefusal stopped)
             {
                 sink.Restore(outer);
-                if (!sink.Failed)
+                if (!sink.Failed && !sink.Holding)
                 {
                     throw new InvalidOperationException("a step stopped on a refusal reported already, and none is reported", stopped);
                 }
@@ -89,6 +90,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
             }
         }
 
+        sink.ReportHeld();
         return checking.End();
     }
 

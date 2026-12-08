@@ -58,6 +58,8 @@ public abstract class MirRewriter
 
     public virtual MirStatement VisitOccupy(MirOccupy occupy) => occupy with { List = Place(occupy.List) };
 
+    public virtual MirStatement VisitFresh(MirFresh fresh) => fresh with { Local = Local(fresh.Local) };
+
     public virtual MirRvalue VisitUse(MirUse use) => use with { Operand = use.Operand.Accept(this) };
 
     public virtual MirRvalue VisitLeaf(MirLeaf leaf)

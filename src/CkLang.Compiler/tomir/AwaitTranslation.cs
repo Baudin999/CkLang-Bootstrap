@@ -5,10 +5,11 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// An await, as control flow over the Supervisor's operations: the call sends its message and keeps the ticket, then
-/// polls. While the send waits, the call stops, and goes on at the poll the next time the Supervisor runs it, every
-/// local as it was. Once it is answered, the answer is taken, a list of one: its slot holds the answer the await is,
-/// and an empty slot says the call it awaited was flushed, so this one stops for good, flushed too.
+/// An await, as control flow over the Supervisor's operations: the call sends its message and binds the ticket of the
+/// slot it waits on, copies the ticket into its home, where the Supervisor reads it, and stops at its await point. It
+/// goes on there once the Supervisor sees that slot filled, every local as it was, and takes the answer from the ticket
+/// its home kept: `Some` answer is the value of the await, and `None` says the call it awaited was flushed, so this one
+/// stops for good, flushed too.
 /// </summary>
 public sealed class AwaitTranslation(StoredTranslation stored, CallTranslation calls)
 {
@@ -20,27 +21,37 @@ public sealed class AwaitTranslation(StoredTranslation stored, CallTranslation c
     public (MirPlace At, CkType Type) Answer(HirAwait awaited)
     {
         Frame.Body.Statements([awaited.Ticket]);
+        var ticket = Frame.Placed(awaited.Ticket.Binding)
+            ?? throw new InvalidOperationException("compiler bug: an await's ticket is a value stored in bytes, and it was bound to none");
+        var kept = Kept();
+        stored.Copy(ticket, kept);
+
         var builder = Frame.Builder;
-        var poll = builder.NewBlock();
-        builder.Seal(new MirGoto(poll));
-        builder.Start(poll);
+        var resume = builder.NewBlock();
+        builder.Seal(new MirPause(resume, awaited.Point));
+        builder.Start(resume);
+        stored.Copy(kept, ticket);
 
-        var (waits, answered) = (builder.NewBlock(), builder.NewBlock());
-        Frame.Body.Branch(awaited.Waits, waits, answered);
-        builder.Start(waits);
-        builder.Seal(new MirPause(poll));
-
-        builder.Start(answered);
-        var type = (ListType)State.TypeOf(awaited.Answer);
+        var type = (DataType)State.TypeOf(awaited.Answer);
         var answers = Frame.StoredLocal(null, type);
         calls.Into(awaited.Answer, answers);
-        var (filled, first) = stored.Lists.First(answers, type);
+        var some = State.DataOf(type).Variants.Single(variant => variant.HoldsOneValue);
         var (taken, flushed) = (builder.NewBlock(), builder.NewBlock());
-        builder.Seal(new MirBranch(Frame.Compared(filled, 0, negated: true), taken, flushed));
+        builder.Seal(new MirBranch(stored.Data.Is(answers, some.Type, negated: false), taken, flushed));
         builder.Start(flushed);
-        builder.Seal(new MirPause(null));
+        builder.Seal(new MirPause(null, MirPause.Never));
 
         builder.Start(taken);
-        return (first, type.Element);
+        return stored.Data.One(stored.Data.Variant(answers, some.Type), some);
+    }
+
+    /// <summary>The field of the function's home that keeps the ticket of the slot a call waits on, which the Supervisor reads.</summary>
+    private MirPlace Kept()
+    {
+        var home = State.Instance.Function.Home
+            ?? throw new InvalidOperationException("compiler bug: the checker let an await through in a function without a home");
+        var slot = Frame.Placed(home.Slot)
+            ?? throw new InvalidOperationException($"compiler bug: the slot `{home.Slot.Name.Text}` arrived in a word");
+        return Frame.Field(slot, (RecordType)State.StoredOf(home.Slot), home.Ticket).At;
     }
 }

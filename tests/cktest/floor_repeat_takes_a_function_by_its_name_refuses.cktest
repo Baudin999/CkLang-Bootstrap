@@ -41,18 +41,18 @@ fn stop<A>() where A is Actor -> Unit = Actor<A>::halt()
 fn SendMessage<A, M>(message: M) where A is Actor -> Unit {
    let mailbox_had_room: Bool = Mailbox<A, M>::room();
    Floor::assert<Bool>(mailbox_had_room);
-   let slot: Int = Mailbox<A, M>::post(message, false);
+   let ticket: MailTicket = Mailbox<A, M>::post(message, false);
 }
 
-fn Ask<A, M>(message: M) where A is Actor -> Int {
+fn Ask<A, M>(message: M) where A is Actor -> MailTicket {
    let mailbox_had_room: Bool = Mailbox<A, M>::room();
    Floor::assert<Bool>(mailbox_had_room);
    Mailbox<A, M>::post(message, true)
 }
 
-fn Waits<A, M>(slot: Int) where A is Actor -> Bool = Mailbox<A, M>::waits(slot)
+fn Waits<A>(ticket: MailTicket) where A is Actor -> Bool = Actor<A>::waits(ticket)
 
-fn TakeAnswer<A, M, R>(slot: Int) where A is Actor -> List<R, 1> = Answered<A, M, R>::take(slot)
+fn TakeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> = Answered<A, M, R>::take(ticket.slot)
 
 # refusals
 E0917: 5, 24

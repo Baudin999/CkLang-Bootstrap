@@ -8,6 +8,12 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>A `while&lt;N&gt;`, or a `for` over a number or over a list, as its blocks.</summary>
 public sealed class LoopTranslation(Frame frame, ListTranslation lists)
 {
+    /// <summary>The counter of a `while`'s iterations, which its bound guards.</summary>
+    private const string WhileCount = "while.count";
+
+    /// <summary>The counter of a `for` over a number, the value it walks.</summary>
+    private const string ForCount = "for.count";
+
     private readonly Counting _counting = new(frame);
 
     private FunctionState State => frame.State;
@@ -32,7 +38,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     /// </summary>
     private void While(HirWhile head, HirBlock body)
     {
-        var counter = _counting.Counter(State.Int);
+        var counter = _counting.Counter(WhileCount, head.Span, State.Int);
         var top = Builder.NewBlock();
         var guard = Builder.NewBlock();
         var start = Builder.NewBlock();
@@ -82,7 +88,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         if (most is { } n)
         {
             var counted = (IntegerType)State.TypeOf(head.Iterable);
-            _counting.Run(head.Span, counted, frame.Constant(n, counted), Iteration);
+            _counting.Run(ForCount, head.Span, counted, frame.Constant(n, counted), Iteration);
         }
         else
         {

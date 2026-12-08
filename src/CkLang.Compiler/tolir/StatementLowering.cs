@@ -95,6 +95,9 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
         return bytes == 0 || Emitted(new IrZero(at with { Offset = at.Offset + emptied }, bytes));
     }
 
+    /// <summary>A local starting a new value is no instruction: it tells the liveness alone what the bytes hold.</summary>
+    public bool VisitFresh(MirFresh fresh) => true;
+
     private bool Emitted(IrInstruction instruction)
     {
         lowering.Emit(instruction);

@@ -30,6 +30,17 @@ public sealed class Refusals(ErrorSink sink)
 
     public UnresolvedSymbol Refuse(HirSpan at, string message, string help, string? code = null) => Refuse(at.Id, message, help, code);
 
+    /// <summary>
+    /// Holds a refusal at <paramref name="at"/>, which the sink reports only if nothing else is refused, and answers the
+    /// symbol of the name it refuses.
+    /// </summary>
+    public UnresolvedSymbol Hold(HirSpan at, string message, string help, string? code = null)
+    {
+        var diagnostic = Diagnostic.Refusal(at.Id, message, help, code);
+        sink.Hold(diagnostic);
+        return new UnresolvedSymbol(diagnostic);
+    }
+
     /// <summary>The refusal of <paramref name="twice"/>, the second parameter of its name that <paramref name="owner"/> declares, a function or a lambda.</summary>
     public UnresolvedSymbol Parameter(HirParameter twice, string owner) => Refuse(twice.Span, twice.Name,
         $"{owner} declares the parameter `{twice.Name.Text}` twice", "Give each parameter its own name.", ErrorCodes.DuplicateBinding);

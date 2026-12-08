@@ -36,7 +36,7 @@ E0795: 16, 20
 # expected:
 // The lambda captures s, a Shape, by place: its address arrives in `total<grow.lambda1>`, the instance of `total`
 // passed grow's lambda, as a word of its own and passes on to the lambda, which reads `r` where it lies.
-// `total<grow.lambda1>`'s temporaries are that address, its loop's counter, the bit it reads of each slot and the word
+// `total<grow.lambda1>`'s temporaries are that address, `slot.at`, its loop's counter, the bit it reads of each slot and the word
 // `f` answers; the lambda's are the address and `n + s.r`. main's lambda reads nothing around it, so
 // `total<main.lambda1>` holds one temporary less. With `xs`, `n` and `x`, `total<grow.lambda1>` names seven words, one
 // past the six registers, so its frame holds 8 bytes; `total<main.lambda1>` names six and the lambda three, each in a
@@ -54,7 +54,7 @@ E0795: 16, 20
 check clean
 memory fn grow   size 40  align 8   grow_s address in register, temporaries @0 (40)
 memory fn total<main.lambda1>  size 0  align 1   total<main.lambda1>_xs address in register, total<main.lambda1>_n Int as i64 in register, total<main.lambda1>_x Int as i64 in register
-memory fn total<grow.lambda1>  size 8  align 8   total<grow.lambda1>_xs address in register, total<grow.lambda1>_n Int as i64 in register, total<grow.lambda1>_x Int as i64 in register, temporaries @0 (8)
+memory fn total<grow.lambda1>  size 8  align 8   total<grow.lambda1>_xs address in register, total<grow.lambda1>_n Int as i64 in register, total<grow.lambda1>_x Int as i64 in register, total<grow.lambda1>_slot.at Int as i64 in register, temporaries @0 (8)
 memory fn grow.lambda1  size 0  align 1   grow.lambda1_n Int as i64 in register
 memory stack     375 B   entry 8, fn runs 16, fn main 144, fn grow 88, fn total<grow.lambda1> 64, fn grow.lambda1 32, crt 23
 returns: 19

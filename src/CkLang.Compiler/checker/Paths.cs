@@ -13,7 +13,15 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class Paths(Effects effects)
 {
-    public ResolvedCall Resolve(HirPath path, IReadOnlyList<HirExpression> arguments)
+    public ResolvedCall Resolve(HirPath path, IReadOnlyList<HirExpression> arguments) => Resolve(path, arguments, instead: null);
+
+    /// <summary>
+    /// The call of <paramref name="path"/>, which names an operation of an effect, made as a call of the operation of
+    /// that effect named <paramref name="operation"/> instead, which its provider answers: an awaited send is an `Ask`.
+    /// </summary>
+    public ResolvedCall Instead(HirPath path, IReadOnlyList<HirExpression> arguments, string operation) => Resolve(path, arguments, operation);
+
+    private ResolvedCall Resolve(HirPath path, IReadOnlyList<HirExpression> arguments, string? instead)
     {
         if (path.Segments is not [_, var member])
         {
@@ -21,7 +29,7 @@ public sealed class Paths(Effects effects)
         }
 
         var settled = Refuse.Resolved(member.Symbol.Value);
-        if (settled is FunctionSymbol function)
+        if (settled is FunctionSymbol function && instead is null)
         {
             return new ResolvedCall(function.Function, null, arguments, 0);
         }
@@ -33,7 +41,8 @@ public sealed class Paths(Effects effects)
 
         var effect = operation.Effect.Name.Text;
         var provider = effects.Provider(effect, Spans.Written(path));
-        var answer = effects.Functions(provider).FirstOrDefault(fn => fn.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
-        return new ResolvedCall(answer, new Provided(effect, provider, effects.Mocked(effect, provider, member.Name.Text)), arguments, 0);
+        var name = instead ?? member.Name.Text;
+        var answer = effects.Functions(provider).FirstOrDefault(fn => fn.Name.Text == name) ?? throw new ReportedRefusal();
+        return new ResolvedCall(answer, new Provided(effect, provider, effects.Mocked(effect, provider, name)), arguments, 0);
     }
 }

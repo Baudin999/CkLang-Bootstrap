@@ -63,20 +63,17 @@ returns: 0
 
 // The Counter is one object of the record its state is, registered beside the stack: `received`, an Int, at 0;
 // `stopped`, a Bool, at 8; the ring, List<Counter.slot0, 5>, at 16, the alignment of Int: its five occupancy bits in one
-// byte at 16, then five slots from 24, the alignment of Int again. A slot is the plex of one call of the receive,
-// MailSlot<Tick, Unit, Counter.frame0>: the message, a Tick of 8 bytes, at 0; whether a call awaits its answer, a Bool, at
-// 8; whether the call ended, a Bool, at 9; its answer, Unit, no byte, at 10; the await point, an Int, at 16; and the
-// frame, at 24, the locals the call keeps while it waits, none, since this receive never awaits: 24 bytes. Five of them
-// are 120 bytes, to 144. The actor lies on cache lines of its own, aligned to 64: 192 bytes, the last 48 filling its
-// third line, so the Supervisor registers 192 bytes.
+// byte at 16, then five slots from 24, the alignment of Int again. A slot is the plex of one call of the receive, and
+// this receive neither answers nor awaits, so the plex is its message alone, a Tick of 8 bytes. Five of them are 40
+// bytes, to 64: the actor lies on a cache line of its own, aligned to 64, which it fills, so the Supervisor registers
+// 64 bytes.
 memory Tick      size 8  align 8   n Int as i64 @0
-memory MailSlot<Tick, Unit, Counter.frame0>  size 24  align 8   message Tick @0 (8), awaited Bool @8, ended Bool @9, answer Unit @10 (0), point Int as i64 @16, frame Counter.frame0 @24 (0)
-memory Counter.frame0  size 0  align 1
-memory actor Counter  size 192  align 64   received Int as i64 @0, stopped Bool @8, ring Tick @16 (128: 5 slots x 24 @24, bits @16 (1)), 48 B to fill its last line
-memory registered  192 B   actor Counter 192
+memory Counter.slot0  size 8  align 8   message Tick @0 (8)
+memory actor Counter  size 64  align 64   received Int as i64 @0, stopped Bool @8, ring Tick @16 (48: 5 slots x 8 @24, bits @16 (1))
+memory registered  64 B   actor Counter 64
 
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
 // the Supervisor's rounds down to the Counter's serve, which walks its ring, the receive it calls and the mocked
-// Console's line. The whole memory is that stack and the 192 bytes the Supervisor registers: 2009 + 192 = 2201.
-memory stack     2009 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 352, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
-memory memory    2201 B   stack 2009, registered 192
+// Console's line. The whole memory is that stack and the 64 bytes the Supervisor registers: 1921 + 64 = 1985.
+memory stack     1921 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 264, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
+memory memory    1985 B   stack 1921, registered 64

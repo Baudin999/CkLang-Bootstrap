@@ -16,21 +16,25 @@ public sealed class Counting(Frame frame)
 
     private MirFunctionBuilder Builder => frame.Builder;
 
-    /// <summary>A loop's counter, of <paramref name="type"/>, that starts at 0.</summary>
-    public MirLocal Counter(IntegerType type)
+    /// <summary>
+    /// A loop's counter, of <paramref name="type"/>, that starts at 0, named <paramref name="name"/> after what it counts
+    /// for the loop written at <paramref name="at"/>, as `while.count`: a frame that keeps it across an await names it so.
+    /// </summary>
+    public MirLocal Counter(string name, HirSpan at, IntegerType type)
     {
-        var counter = frame.NewLocal(null, type);
+        var counter = frame.NewLocal(new LocalName(name, at.Id, at.Id), type);
         frame.Assign(counter, frame.Constant(0, type));
         return counter;
     }
 
     /// <summary>
-    /// A counted loop: while a counter of <paramref name="type"/> from 0 lies below <paramref name="most"/>, a value of
-    /// that type, <paramref name="each"/> runs at the counter, then the counter counts. The builder goes on after the loop.
+    /// A counted loop, written at <paramref name="at"/>: while a counter of <paramref name="type"/> named
+    /// <paramref name="name"/> from 0 lies below <paramref name="most"/>, a value of that type, <paramref name="each"/>
+    /// runs at the counter, then the counter counts. The builder goes on after the loop.
     /// </summary>
-    public void Run(HirSpan at, IntegerType type, MirOperand most, Action<MirOperand> each)
+    public void Run(string name, HirSpan at, IntegerType type, MirOperand most, Action<MirOperand> each)
     {
-        var counter = Counter(type);
+        var counter = Counter(name, at, type);
         var top = Builder.NewBlock();
         var start = Builder.NewBlock();
         var exit = Builder.NewBlock();

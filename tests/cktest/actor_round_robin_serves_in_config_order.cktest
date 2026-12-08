@@ -58,7 +58,8 @@ actor Pong {
 check clean
 returns: 0
 
-// Each actor is a record of 40 bytes, its stopped mark at 0 and at 8 its ring of one slot, the 24-byte plex of a call
-// that takes a Ball, on a cache line of its own: the two never share a line, and each takes all 64 bytes of its own.
-memory actor Ping  size 64  align 64   stopped Bool @0, ring Ball @8 (32: 1 slot x 24 @16, bits @8 (1)), 24 B to fill its last line
+// Each actor is a record of 24 bytes, its stopped mark at 0 and at 8 its ring of one slot, the plex of a call that
+// takes a Ball and neither answers nor awaits, the Ball alone, 8 bytes; on a cache line of its own: the two never share
+// a line, and each takes all 64 bytes of its own.
+memory actor Ping  size 64  align 64   stopped Bool @0, ring Ball @8 (16: 1 slot x 8 @16, bits @8 (1)), 40 B to fill its last line
 memory registered  128 B   actor Ping 64, actor Pong 64

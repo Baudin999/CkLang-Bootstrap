@@ -75,8 +75,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// Where the frame of the function waits when a call of it stops at an await, as its declaration says: the record
-    /// at the address one of its <paramref name="parameters"/> holds, and in it the field of the await point and the
-    /// field of the frame; null for a function that never stops, a lambda among them.
+    /// at the address one of its <paramref name="parameters"/> holds, and in it the field of the frame; null for a
+    /// function that never stops, a lambda among them.
     /// </summary>
     private MirHome? Home(IReadOnlyList<MirLocal> parameters)
     {
@@ -88,9 +88,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var slot = (RecordType)_state.StoredOf(home.Slot);
         var record = _state.RecordOf(slot);
         var at = _frame.Placed(home.Slot) ?? throw new InvalidOperationException($"compiler bug: the slot `{home.Slot.Name.Text}` arrived in a word");
-        var point = record.IndexOf(home.Point) ?? throw new InvalidOperationException($"compiler bug: the slot `{slot}` has no field `{home.Point}`");
         var frame = record.IndexOf(home.Frame) ?? throw new InvalidOperationException($"compiler bug: the slot `{slot}` has no field `{home.Frame}`");
-        return new MirHome(parameters.ToList().IndexOf(at.Local), _frame.Id(slot), point, frame);
+        return new MirHome(parameters.ToList().IndexOf(at.Local), _frame.Id(slot), frame, _frame.Id(_state.Int));
     }
 
     /// <summary>
