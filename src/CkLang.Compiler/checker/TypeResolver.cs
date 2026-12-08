@@ -560,14 +560,18 @@ public sealed class TypeResolver
         }
 
         var trait = TraitOf(types[0].Type) is not null;
-        var word = Syntax.Or;
-        if (trait)
+        string word;
+        if (!trait)
+        {
+            word = Syntax.Or;
+        }
+        else if (types.Count > 1)
+        {
+            word = types[1].Joiner!.Text;
+        }
+        else
         {
             word = Syntax.And;
-            if (types.Count > 1)
-            {
-                word = types[1].Joiner!.Text;
-            }
         }
 
         var members = new List<CkType>();
@@ -642,13 +646,16 @@ public sealed class TypeResolver
         }
 
         var parameters = head?.Generics?.Parameters ?? [];
-        var form = $"fn f(x: {Spans.Text(written.Span)})";
-        if (head is not null && parameters.Count == 0)
+        string form;
+        if (head is null)
+        {
+            form = $"fn f(x: {Spans.Text(written.Span)})";
+        }
+        else if (parameters.Count == 0)
         {
             form = $"fn f(x: {head.Name.Text})";
         }
-
-        if (head is not null && parameters.Count > 0)
+        else
         {
             var declared = string.Join(", ", parameters.Select(parameter => parameter.Type is { } type ? $"{parameter.Name.Text}: {Spans.Text(type.Span)}" : parameter.Name.Text));
             form = $"fn f<{declared}>(x: {DataType.Applied(head.Name.Text, parameters.Select(parameter => parameter.Name.Text))})";
@@ -823,12 +830,7 @@ public sealed class TypeResolver
     {
         if (parameter.Type is null && argument is HirSize or HirSum)
         {
-            var kind = "size";
-            if (argument is HirSum)
-            {
-                kind = "sum";
-            }
-
+            var kind = argument is HirSum ? "sum" : "size";
             throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a {kind}",
                 $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
         }
@@ -947,11 +949,9 @@ public sealed class TypeResolver
             return number;
         }
 
-        var help = $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.";
-        if (type is IntegerType range)
-        {
-            help = $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}.";
-        }
+        var help = type is IntegerType range
+            ? $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}."
+            : $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.";
 
         throw Refuse.At(_sink, at, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and {spelled} is no `{type}`", help, ErrorCodes.SizeOutsideItsType);
     }
@@ -962,12 +962,7 @@ public sealed class TypeResolver
     /// </summary>
     public CkType Required(string name)
     {
-        var required = _stdlib.Leaf(name);
-        if (_stdlib.Alias(name) is { } alias)
-        {
-            required = Expand(alias);
-        }
-
+        var required = _stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name);
         return required ?? throw new InvalidOperationException($"the stdlib's `{name}` is no alias and no leaf, though the resolver admitted it");
     }
 
