@@ -16,8 +16,9 @@ namespace CkLang.Compiler.Checker;
 /// whole, or of anything holding it, would change its shape while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. A write spelled `target = value`
 /// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. A region and a `mut for`
-/// that write nothing are refused, as a `let mut` no write changes is. The checker types the root between the first two
-/// calls and the place between the last two, so the refusals fire in one order.
+/// that write nothing are refused, as a `let mut` no write changes is. <see cref="Writing"/> checks the name a write
+/// writes and notes each slot on its path as a place, which answers its element and no Option; the checker then types
+/// the place, and <see cref="RequireUnheld"/> checks it, so the refusals fire in one order.
 /// </summary>
 public sealed class Writes(CheckerState state)
 {
@@ -26,6 +27,9 @@ public sealed class Writes(CheckerState state)
 
     /// <summary>Each `let mut` of the function whose body is read, in source order.</summary>
     private readonly List<Marked> _declared = [];
+
+    /// <summary>Each slot a write names, which is a place and no read: it answers its element, never an Option.</summary>
+    private readonly HashSet<HirIndex> _places = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each `mut for` some write in its body writes through its element, so its `mut` changes something.</summary>
     private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
@@ -37,11 +41,67 @@ public sealed class Writes(CheckerState state)
     private readonly HashSet<HirRegion> _regionsChanged = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// The checks of a write of <paramref name="place"/> that come before the place is read: its root is a `let mut` the
+    /// write may change, and each slot on its path is a place and no read. Answers the name the write writes.
+    /// </summary>
+    public HirName Writing(HirExpression place)
+    {
+        var root = WrittenName(place);
+        Writable(root);
+        Changed(root, place);
+        RequireLimited(root);
+        Placed(place);
+        return root;
+    }
+
+    /// <summary>Notes each slot on the path of <paramref name="place"/>, which a write names, as a place, not a read.</summary>
+    public void Placed(HirExpression place)
+    {
+        foreach (var slot in Places.Chain(place).OfType<HirIndex>())
+        {
+            _places.Add(slot);
+        }
+    }
+
+    /// <summary>Whether <paramref name="slot"/> is a place a write names, which answers its element, not a read.</summary>
+    public bool IsPlace(HirIndex slot) => _places.Contains(slot);
+
+    /// <summary>
+    /// The name a write of <paramref name="place"/> writes: its root, or, when the root is the element a `mut for` walks,
+    /// the name the list it walks is rooted in, since the element is written where it lies, whole or by a path.
+    /// </summary>
+    public HirName WrittenName(HirExpression place)
+    {
+        var root = Places.Root(place, state.Sink);
+        return Named.LoopVariable(Named.Of(root, state.Phase)) is { } element && state.Read(element.Walks) is { } list ? list : root;
+    }
+
+    /// <summary>Refuses <paramref name="root"/> unless it is a `let mut` of this scope, which a write may write.</summary>
+    public void Writable(HirName root)
+    {
+        if (Named.Constant(root) is not null)
+        {
+            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` is a constant, which no write changes",
+                $"Bind a copy with `let mut {root.Name.Text}: T = {root.Name.Text};` and write that.", ErrorCodes.WriteToConstant);
+        }
+
+        RequireOwn(root);
+        RequireNotLoopVariable(root);
+        if (Named.MockField(Named.Of(root, state.Phase)) is { } field)
+        {
+            RequireMutable(root, Refuse.Usable(state.Read(field.Stored)));
+            return;
+        }
+
+        RequireMutable(root, state.Scopes.Narrowed(state.Program.StoredOf(Named.Local(Named.Of(root, state.Phase)) ?? throw new ReportedRefusal())));
+    }
+
+    /// <summary>
     /// Notes that a write of <paramref name="place"/> writes <paramref name="root"/> or a path of it, and so changes each
     /// free region around, each region `mut p { … }` around whose p it writes, and each `mut for` around whose element
     /// the place lies inside.
     /// </summary>
-    public void Changed(HirName root, HirExpression place)
+    private void Changed(HirName root, HirExpression place)
     {
         _changed.Add(Declared(root));
         foreach (var region in state.Scopes.Regions)
@@ -173,7 +233,7 @@ public sealed class Writes(CheckerState state)
     private sealed record Marked(HirNode Declares, HirSpan Span, Token Mut, Token Name);
 
     /// <summary>Refuses a write of <paramref name="root"/> where it is a name the lambda around captures, or a parameter.</summary>
-    public void RequireOwn(HirName root)
+    private void RequireOwn(HirName root)
     {
         var written = Refuse.Resolved(root.Symbol.Value);
         if (state.Scopes.Fenced is { } lambda && lambda.Captures.Value.Contains(written))
@@ -193,7 +253,7 @@ public sealed class Writes(CheckerState state)
     /// Refuses a write of <paramref name="root"/> where it is a `for`'s variable: a plain `for` binds a copy of each
     /// element, and an index or a count is the loop's own. A `mut for`'s element is written as the list it walks.
     /// </summary>
-    public void RequireNotLoopVariable(HirName root)
+    private void RequireNotLoopVariable(HirName root)
     {
         if (Named.LoopVariable(Named.Of(root, state.Phase)) is not null)
         {
@@ -203,7 +263,7 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>Refuses a write of <paramref name="root"/>, of type <paramref name="declared"/>, unless it is a `let mut`.</summary>
-    public void RequireMutable(HirName root, CkType declared)
+    private void RequireMutable(HirName root, CkType declared)
     {
         if (!Named.Mutable(Named.Of(root, state.Phase)))
         {
@@ -247,7 +307,7 @@ public sealed class Writes(CheckerState state)
     /// Refuses a write of <paramref name="root"/> inside a region `mut p { … }` unless it writes p or a path of p, or a
     /// local declared inside the region, which the limit leaves free.
     /// </summary>
-    public void RequireLimited(HirName root)
+    private void RequireLimited(HirName root)
     {
         if (Excluding(root) is { } limit)
         {

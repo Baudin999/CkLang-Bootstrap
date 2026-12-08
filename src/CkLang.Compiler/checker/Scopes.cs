@@ -26,6 +26,12 @@ public sealed class Scopes
     /// </summary>
     public Substitution? NarrowedTypes => Narrowing.Types;
 
+    /// <summary>
+    /// <paramref name="type"/> with each type parameter the type arms open now narrow replaced by its member, or
+    /// <paramref name="type"/> itself outside every type arm.
+    /// </summary>
+    public CkType Narrowed(CkType type) => NarrowedTypes is { } narrowing ? type.Accept(narrowing) : type;
+
     /// <summary>What the tests around the scope read now tell of its subjects.</summary>
     public Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
 
