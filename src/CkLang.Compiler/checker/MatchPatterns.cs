@@ -636,11 +636,17 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         var data = state.Program.Records.DataOf(type);
         if (data is null)
         {
-            var what = top ? "this match is on" : "this pattern matches a value of";
-            var help = $"Match a data type's variants, or bind the whole value, as in `n: {type}`.";
+            string what;
+            string help;
             if (top)
             {
+                what = "this match is on";
                 help = $"Match a data type's variants, or bind the whole value with its type, as in `| n: {type} =>`.";
+            }
+            else
+            {
+                what = "this pattern matches a value of";
+                help = $"Match a data type's variants, or bind the whole value, as in `n: {type}`.";
             }
 
             throw Refuse.At(state.Sink, pattern.Span, name, $"{what} {type}, which is no data type, so it has no variant `{name.Text}`", help, ErrorCodes.NotData);
