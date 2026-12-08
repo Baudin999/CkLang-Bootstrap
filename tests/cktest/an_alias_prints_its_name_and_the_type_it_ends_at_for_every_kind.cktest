@@ -67,7 +67,7 @@ memory main.row: Row as List<i64, 2>  size 24  align 8   bits @0 (1), items @8, 
 memory main.spot: Spot as Point  size 16  align 8   x Int as i64 @0, y Int as i64 @8
 memory main.sign: Sign as Mark  size 1  align 1   tag u8 @0, Mark::On @1 (0), Mark::Off @1 (0)
 memory main.maybe: Maybe as Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
-memory main.either: Either as i64 or Mark  size 16  align 8   tag u8 @0, Mark @8 (1), Steps as i64 @8 (8)
+memory main.either: Either as (i64 or Mark)  size 16  align 8   tag u8 @0, Mark @8 (1), Steps as i64 @8 (8)
 memory main.name: Name as List<byte, 4>  size 5  align 1   bits @0 (1), bytes @1 (4)
 // The frame at main's return, read from the running binary: the Row holds 6 and 7 in both its slots, the Spot 1 and 2.
 frame fn main at return: row Row as List<i64, 2> @0 (24) = bits @0 11, i64 @8 6, i64 @16 7

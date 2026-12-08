@@ -38,7 +38,8 @@ public abstract record CkType
 
     /// <summary>
     /// The type as a message shows it, behind the module it was written through: its own spelling, or an alias and the
-    /// type its chain ends at, every alias inside that dropped, as `Far as Meters` or `Steps as i64`.
+    /// type its chain ends at, every alias inside that dropped, as `Far as Meters` or `Steps as i64`. A union root is
+    /// grouped, as `Either as (i64 or Mark)`.
     /// </summary>
     public sealed override string ToString()
     {
@@ -47,7 +48,13 @@ public abstract record CkType
             return Written(Spelled(part => part.ToString()));
         }
 
-        return Written(Alias) + As + TypeIdentity.Of(this);
+        var root = TypeIdentity.Of(this);
+        if (root is UnionType)
+        {
+            return $"{Written(Alias)}{As}({root})";
+        }
+
+        return Written(Alias) + As + root;
     }
 
     private string Written(string spelled) => Through is null ? spelled : Syntax.Path(Through, spelled);
