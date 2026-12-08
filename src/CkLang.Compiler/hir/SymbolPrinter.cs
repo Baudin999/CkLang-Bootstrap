@@ -76,9 +76,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitMockFunction(MockFunctionSymbol symbol) => Declared("mock function", symbol, $"mock.{symbol.Function.Name.Text}");
 
-    public string VisitStateField(StateFieldSymbol symbol) => symbol.Owner is HirState state
-        ? Declared("state field", symbol, $"{state.Name.Text}.{symbol.Field.Name.Text}")
-        : Declared("mock field", symbol, $"mock.{symbol.Field.Name.Text}");
+    public string VisitStateField(StateFieldSymbol symbol) => Declared("state field", symbol, $"{symbol.State.Name.Text}.{symbol.Field.Name.Text}");
 
     public string VisitParameter(ParameterSymbol symbol) => Declared("parameter", symbol, symbol.Parameter.Name.Text);
 

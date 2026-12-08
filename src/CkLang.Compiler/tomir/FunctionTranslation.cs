@@ -461,7 +461,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitIndex(HirIndex index) => throw Stored(index);
 
-    /// <summary>A test's read of a scalar field of a mock's state loads it from the field's static object.</summary>
+    /// <summary>A test's read of a scalar field of a mock's state loads it from its field of the state's static object.</summary>
     public Translated VisitMockRead(HirMockRead read)
     {
         var type = _state.TypeOf(read);

@@ -62,7 +62,6 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
 
     private const string Stopped = "actor.stopped";
     private const string Mut = "mut";
-    private const string Open = "{";
     private const string Mail = "actor.mail";
     private const string Taken = "actor.taken";
     private const string Served = "actor.served";
@@ -120,10 +119,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
             declared.Add(new HirFieldDecl(make.Span, make.Word(mail), Ring(make, receive)));
         }
 
-        var head = new HirTypeHead<HirTypeParameter>(Spans.Written(actor.File, actor.Name.Span), actor.Name, generics: null);
-        var record = new HirRecordDecl(make.Span, head, new HirParameterList<HirFieldDecl>(make.Span, make.Word(Open), declared));
-        var state = new HirState(make.Span, actor.Name, fields, record);
-        List<HirItem> items = [record, state, Lifecycle(make, name, start, receives, state)];
+        var state = make.State(Spans.Written(actor.File, actor.Name.Span), actor.Name, fields, declared);
+        List<HirItem> items = [state.Record, state, Lifecycle(make, name, start, receives, state)];
         foreach (var receive in receives)
         {
             items.Add(make.Impl(make.Type(ReceiveTrait, [make.Type(name), HirTypes.Type(receive.Message), HirTypes.Type(receive.Function.Signature.Returns),

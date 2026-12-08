@@ -450,7 +450,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             return null;
         }
 
-        if (mock.Fields.FirstOrDefault(field => field.Name.Text == read.Field.Text) is not { } field)
+        if (mock.State.Fields.FirstOrDefault(field => field.Name.Text == read.Field.Text) is not { } field)
         {
             _state.Write(read.Symbol, _state.Refusals.Refuse(read.Span, read.Field, $"the mock of `{module}` has no field `{read.Field.Text}`",
                 "Read a field its `mock { … }` declares with `let`.", ErrorCodes.UnknownMockField));

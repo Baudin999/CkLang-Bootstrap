@@ -173,7 +173,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         IReadOnlyList<HirPatternField> fields = pattern.Values?.Fields ?? [];
         foreach (var field in fields)
         {
-            var (place, type) = stored.Records.Field(at, record.Type, record.HoldsOneValue ? record.Fields[0].Name : field.Name!.Text);
+            var (place, type) = stored.Frame.Field(at, record.Type, record.HoldsOneValue ? record.Fields[0].Name : field.Name!.Text);
             each((field.Pattern, new MatchSubject(type, null, place)));
         }
     }

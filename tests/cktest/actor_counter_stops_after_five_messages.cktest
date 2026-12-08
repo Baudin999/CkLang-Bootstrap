@@ -64,9 +64,13 @@ returns: 0
 // The Counter is one object of the record its state is, registered beside the stack: `received`, an Int, at 0;
 // `stopped`, a Bool, at 8; the ring, List<Tick, 5>, at 16, the alignment of Int: its five occupancy bits in one byte at
 // 16, then five slots of one Tick plex, 8 bytes each, from 24, the alignment of Int again: 48 bytes, to 64. It lies on a
-// cache line of its own, 64 bytes aligned to 64, which it fills, so the Supervisor registers 64 bytes, and the whole
-// memory is the stack and those 64.
+// cache line of its own, 64 bytes aligned to 64, which it fills, so the Supervisor registers 64 bytes.
 memory Tick      size 8  align 8   n Int as i64 @0
 memory actor Counter  size 64  align 64   received Int as i64 @0, stopped Bool @8, ring Tick @16 (48: 5 slots x 8 @24, bits @16 (1))
 memory registered  64 B   actor Counter 64
-memory , registered 64
+
+// The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, which
+// holds the literal it compares the mock's lines with, then the comparison of a list of lines and of each line below it.
+// The whole memory is that stack and the 64 bytes the Supervisor registers: 1865 + 64 = 1929.
+memory stack     1865 B   entry 8, fn runs.mocked 1202, fn Prelude::Equals<List<T, n>>::equals<List<byte, 64>, 16> 440, fn Prelude::Equals<List<T, n>>::equals<byte, 64> 160, fn Prelude::Equals<byte>::equals 32, crt 23
+memory memory    1929 B   stack 1865, registered 64

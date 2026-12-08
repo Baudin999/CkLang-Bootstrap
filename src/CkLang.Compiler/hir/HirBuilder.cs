@@ -38,6 +38,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>The items of the file built now, in source order.</summary>
     private readonly List<HirItem> _items = [];
 
+    /// <summary>The name of the module of the file built now.</summary>
+    private string _module = string.Empty;
+
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
     private readonly Stack<List<HirStatement>> _blocks = new();
 
@@ -75,6 +78,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     private HirFile Items(SourceFile file, HirSide side, bool header, HirImpl? roster)
     {
         _items.Clear();
+        _module = file.Module.Name.Text;
         foreach (var item in file.Items)
         {
             item.Accept(this);
@@ -170,10 +174,33 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitImpl(ImplDecl impl) => _items.Add(new HirImpl(
         Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where), [.. impl.Methods.Select(Fn)]));
 
-    /// <summary>A mock: each field of its state, a `let` as a function's body writes one, and each of its functions.</summary>
-    void IItemVisitor.VisitMock(MockBlock mock) => _items.Add(new HirMock(Spans.Of(mock),
-        [.. mock.Fields.Select(field => new HirStateField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value)))],
-        [.. mock.Functions.Select(Fn)]));
+    /// <summary>
+    /// A mock: its state, each field a `let` as a function's body writes one, which is one object of the record
+    /// `StdioConsole::mock` of its module, as an actor's state is; then each of its functions. A module holds one mock,
+    /// whose record its name names, so a second is refused and left out.
+    /// </summary>
+    void IItemVisitor.VisitMock(MockBlock mock)
+    {
+        if (_items.OfType<HirMock>().Any())
+        {
+            _sink.Report(mock.Id, $"`{_module}` holds a second mock", "Keep one `mock { … }` per module, with every field and function in it.",
+                ErrorCodes.Duplicate);
+            return;
+        }
+
+        var make = new Synthesis(mock.File, mock.Span);
+        var fields = new List<HirStateField>();
+        var declared = new List<HirFieldDecl>();
+        foreach (var field in mock.Fields)
+        {
+            fields.Add(new HirStateField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value)));
+            declared.Add(new HirFieldDecl(Spans.Of(field), make.Word(field.Name.Text), HirTypes.Type(field.Type)));
+        }
+
+        var state = make.State(make.Span, make.Word($"{_module}::{mock.Keyword.Text}"), fields, declared);
+        _items.Add(state.Record);
+        _items.Add(new HirMock(Spans.Of(mock), state, [.. mock.Functions.Select(Fn)]));
+    }
 
     /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
     void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Fn, Expression).Items(actor));

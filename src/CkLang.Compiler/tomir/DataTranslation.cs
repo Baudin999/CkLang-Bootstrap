@@ -50,7 +50,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     }
 
     /// <summary>Where the one value of <paramref name="variant"/>, a variant written `Some&lt;T&gt;`, lies in its <paramref name="payload"/>, and its type.</summary>
-    public (MirPlace At, CkType Type) One(MirPlace payload, CheckedRecord variant) => stored.Records.Field(payload, variant.Type, variant.Fields[0].Name);
+    public (MirPlace At, CkType Type) One(MirPlace payload, CheckedRecord variant) => stored.Frame.Field(payload, variant.Type, variant.Fields[0].Name);
 
     /// <summary>
     /// `s is V` or `s is not V` as the test a branch jumps on: whether the tag of the data value s names V. A test the

@@ -308,13 +308,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The instance what <paramref name="argument"/> passes calls, read in this instance, which the checker answers; null for any other value.</summary>
     public FunctionInstance? Passed(HirExpression argument) => program.Calls.Passed(argument, instance);
 
-    /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved, or the field of a mock's state it names.</summary>
+    /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved, or the field of a state it names.</summary>
     public HirNode Binding(HirName name)
     {
         var declaring = Named.Declaring(Named.Of(name, program.Phase));
         if (declaring is null)
         {
-            throw new InvalidOperationException($"compiler bug: `{name.Name.Text}` names no local and no field of a mock");
+            throw new InvalidOperationException($"compiler bug: `{name.Name.Text}` names no local and no field of a state");
         }
 
         return declaring;
@@ -326,7 +326,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// The local a write of <paramref name="name"/> writes, which the checker resolved: its binding, or, for the element a
-    /// `mut for` walks, the local the list it walks is rooted in, or the field of a mock's state it names. Null for a
+    /// `mut for` walks, the local the list it walks is rooted in, or the field of a state it names. Null for a
     /// name of no local and no field.
     /// </summary>
     public HirNode? Written(HirName name)

@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_called_through_a_type_parameter_runs_each_impl";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Square { side: Int }
+record Strip { length: Int, width: Int }
+
+trait Area<T> {
+  fn area(shape: T) -> Int
+}
+
+impl Area<Square> {
+  fn area(shape: Square) -> Int = shape.side * shape.side
+}
+
+impl Area<Strip> {
+  fn area(shape: Strip) -> Int = shape.length * shape.width
+}
+
+fn measure<T>(shape: T) -> Int = Area<T>::area(shape)
+
+fn main() -> Int = measure(Square { side: 3 }) + measure(Strip { length: 4, width: 5 })
+
+test fn runs() -> Unit {
+  Assert::that(main() == 29);
+}
+
+# expected:
+// measure names Area at its own T, so each instance calls the impl at the type it pins: the square's area, 3 * 3 = 9,
+// and the strip's, 4 * 5 = 20, so main returns 29.
+check clean
+returns: 29

@@ -44,12 +44,12 @@ public sealed class StaticLowering
         var layout = _layouts.Of(data.Type);
         Place(data.Value, 0);
         var (size, alignment) = (layout.Size, layout.Alignment);
-        if (data.Apart)
+        if (data.State)
         {
             (size, alignment) = _layouts.Apart(data.Type);
         }
 
-        return new IrStatic(symbol, size, alignment, [.. _runs.OrderBy(run => run.Offset)], data.Mutable);
+        return new IrStatic(symbol, size, alignment, [.. _runs.OrderBy(run => run.Offset)], data.State);
     }
 
     /// <summary>The runs of <paramref name="value"/>, which lies at <paramref name="at"/> bytes from the start of the object.</summary>

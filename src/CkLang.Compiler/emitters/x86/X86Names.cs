@@ -12,7 +12,7 @@ public static class X86Names
     public const string Text = ".text";
     public const string ReadOnlyData = ".section .rodata";
 
-    /// <summary>The section of the static objects a run writes, the state of a mock.</summary>
+    /// <summary>The section of the static objects a run writes, each a state.</summary>
     public const string WritableData = ".data";
     public const string Balign = ".balign";
     public const string QuadData = ".quad";

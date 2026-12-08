@@ -5,7 +5,7 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// The constant data a function reads, known when the program is built: each local whose one write is the address of
 /// a static object nothing writes, a constant list or record, points at the value that object holds for the whole
-/// run. A mock's state, which its functions write, is no constant.
+/// run. A state, which its functions write, is no constant.
 /// </summary>
 public sealed class Constants
 {
@@ -25,7 +25,7 @@ public sealed class Constants
             }
 
             var written = statics[address.Static.Index];
-            if (!written.Mutable)
+            if (!written.State)
             {
                 _pointed[local] = written.Value;
             }

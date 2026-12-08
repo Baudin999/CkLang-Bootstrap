@@ -208,7 +208,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
 
         var scope = _file.Inner();
-        foreach (var field in mock.Fields)
+        foreach (var field in mock.State.Fields)
         {
             var symbol = _state.Read(field.Declares);
             _types.Value(field.Type, scope);

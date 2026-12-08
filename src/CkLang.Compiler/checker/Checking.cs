@@ -132,8 +132,8 @@ public sealed class Checking
         }
 
         var mocks = _hir.Stdlib.Concat(sources).SelectMany(unit => unit.Items).OfType<HirMock>().ToList();
-        var states = sources.SelectMany(file => file.Items).OfType<HirState>().SelectMany(state => state.Fields);
-        foreach (var field in mocks.SelectMany(mock => mock.Fields).Concat(states).Where(Read))
+        var states = sources.SelectMany(file => file.Items).OfType<HirState>();
+        foreach (var field in mocks.Select(mock => mock.State).Concat(states).SelectMany(state => state.Fields).Where(Read))
         {
             yield return new Step(field, () => checker.StateField(field));
         }
@@ -146,7 +146,7 @@ public sealed class Checking
 
         foreach (var mock in mocks.Where(mock => mock.Functions.All(Read)))
         {
-            yield return new Step(mock, () => checker.RequireChanged(mock));
+            yield return new Step(mock, () => checker.RequireChanged(mock.State));
         }
 
         foreach (var item in sources.SelectMany(file => file.Items).Where(Read))

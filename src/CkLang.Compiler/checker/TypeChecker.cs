@@ -110,10 +110,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         Write(field.Stored, type);
     }
 
-    /// <summary>Refuses each `let mut` field of <paramref name="mock"/>, whose functions are read whole, that no function of the mock writes.</summary>
-    public void RequireChanged(HirMock mock) => _writes.RequireChanged(mock.Fields);
-
-    /// <summary>Refuses each `let mut` field of <paramref name="state"/>, an actor's, whose impls are read whole, that none of them writes.</summary>
+    /// <summary>
+    /// Refuses each `let mut` field of <paramref name="state"/>, an actor's or a mock's, whose impls or functions are read
+    /// whole, that none of them writes.
+    /// </summary>
     public void RequireChanged(HirState state) => _writes.RequireChanged(state.Fields);
 
     /// <summary>

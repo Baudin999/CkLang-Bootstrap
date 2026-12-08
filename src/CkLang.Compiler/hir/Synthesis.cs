@@ -13,9 +13,22 @@ public sealed class Synthesis(SourceText file, TextSpan span)
 {
     private const string True = "true";
     private const string False = "false";
+    private const string Open = "{";
 
     /// <summary>The span of every node it makes.</summary>
     public HirSpan Span { get; } = Spans.Synthetic(file, span);
+
+    /// <summary>
+    /// The state <paramref name="name"/>, an actor's or a mock's, of <paramref name="fields"/>, and the record it is one
+    /// object of, which <paramref name="head"/> names and <paramref name="declared"/> lays out, one field for each field
+    /// of the state, in its order.
+    /// </summary>
+    public HirState State(HirSpan head, Token name, IReadOnlyList<HirStateField> fields, IReadOnlyList<HirFieldDecl> declared)
+    {
+        var typed = new HirTypeHead<HirTypeParameter>(head, name, generics: null);
+        var record = new HirRecordDecl(Span, typed, new HirParameterList<HirFieldDecl>(Span, Word(Open), declared));
+        return new HirState(Span, name, fields, record);
+    }
 
     /// <summary>A name or a word, as the source would write it here.</summary>
     public Token Word(string text) => new(TokenKind.Identifier, string.Empty, span.Start, text, span);

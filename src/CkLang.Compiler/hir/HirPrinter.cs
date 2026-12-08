@@ -84,7 +84,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     /// <summary>A mock: each field of its state, as a `let` is, then each of its functions.</summary>
     public string VisitMock(HirMock mock)
     {
-        var fields = mock.Fields.Select(Field);
+        var fields = mock.State.Fields.Select(Field);
         var functions = mock.Functions.Select(function => Mark(function, VisitFn(function)));
         var members = string.Join(Space, fields.Concat(functions));
         return members.Length == 0 ? $"mock {EmptyBlock}" : $"mock {{ {members} }}";

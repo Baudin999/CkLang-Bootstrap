@@ -284,14 +284,14 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>
     /// A mock: each field of its state and each of its functions, which no scope binds outside the mock. A module holds
-    /// one mock, so a second is refused. A header holds none, and the checker refuses one there, so it stands in for no
-    /// operation.
+    /// one mock, as the HIR's build holds it. A header holds none, and the checker refuses one there, so it stands in for
+    /// no operation.
     /// </summary>
     public bool VisitMock(HirMock mock)
     {
-        foreach (var field in mock.Fields)
+        foreach (var field in mock.State.Fields)
         {
-            Declare(field.Declares, new StateFieldSymbol(mock, field));
+            Declare(field.Declares, new StateFieldSymbol(mock.State, field));
         }
 
         foreach (var function in mock.Functions)
@@ -305,11 +305,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         }
 
         var module = Declaring.Module.Name.Text;
-        if (!_mocks.TryAdd(module, mock))
-        {
-            _refusals.Refuse(mock.Span, $"`{module}` holds a second mock", "Keep one `mock { … }` per module, with every field and function in it.",
-                ErrorCodes.Duplicate);
-        }
+        _mocks[module] = mock;
 
         return true;
     }

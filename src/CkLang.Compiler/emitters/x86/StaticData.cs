@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// The program's static objects, each at its quoted symbol, aligned as the layout says: the bytes the object holds, run after
 /// run, little-endian, and a `.zero` for every byte between runs and after the last. An object nothing writes lies in
-/// read-only data, and a mutable one, a field of a mock's state, in writable data. It prints what the lowering decided
+/// read-only data, and a mutable one, a state, in writable data. It prints what the lowering decided
 /// and decides nothing.
 /// </summary>
 public static class StaticData

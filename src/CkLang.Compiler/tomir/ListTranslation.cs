@@ -247,8 +247,8 @@ public sealed class ListTranslation(IStoredTranslation stored)
         Frame.Builder.Start(full);
         var error = answer.Cases.OfType<RecordType>().Single();
         var payload = stored.Data.Sided(at, answer, error);
-        stored.Put(State.Int, stored.Records.Field(payload, error, FreeField).At, free);
-        stored.Put(State.Int, stored.Records.Field(payload, error, NeededField).At, needed);
+        stored.Put(State.Int, stored.Frame.Field(payload, error, FreeField).At, free);
+        stored.Put(State.Int, stored.Frame.Field(payload, error, NeededField).At, needed);
         Frame.Builder.Seal(new MirGoto(join));
 
         Frame.Builder.Start(join);

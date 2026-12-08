@@ -27,7 +27,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
 
         foreach (var field in literal.Fields)
         {
-            var (place, fieldType) = Field(at, type, field.Name.Text);
+            var (place, fieldType) = Frame.Field(at, type, field.Name.Text);
             Frame.Body.Store(field.Value, fieldType, place);
         }
     }
@@ -51,7 +51,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
             held[index] = reads;
         }
 
-        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1).ToList(), held[index])).ToList();
+        var writes = update.Fields.Select((field, index) => Held(field.Value, Frame.Field(at, type, field.Name.Text), values.Skip(index + 1).ToList(), held[index])).ToList();
         foreach (var write in writes)
         {
             write();
@@ -92,8 +92,8 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     {
         foreach (var field in State.RecordOf(from).Fields)
         {
-            var (at, type) = Field(source, from, field.Name);
-            var (to, wider) = Field(target, into, field.Name);
+            var (at, type) = Frame.Field(source, from, field.Name);
+            var (to, wider) = Frame.Field(target, into, field.Name);
             stored.Widened(type, wider, at, to, coercion);
         }
     }
@@ -117,16 +117,6 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         var (record, at) = State.Through(read) is { } variant
             ? (variant.Type, stored.Data.Variant(target, variant.Type))
             : ((RecordType)State.TypeOf(read.Target), target);
-        return Field(at, record, read.Name.Text);
-    }
-
-    /// <summary>Where the field <paramref name="name"/> of the record of <paramref name="type"/> at <paramref name="record"/> lies, and its type.</summary>
-    public (MirPlace At, CkType Type) Field(MirPlace record, RecordType type, string name)
-    {
-        var fields = State.RecordOf(type).Fields;
-        var index = fields.TakeWhile(field => field.Name != name).Count();
-        return index < fields.Count
-            ? (record.Field(index, Frame.Id(fields[index].Type)), fields[index].Type)
-            : throw new InvalidOperationException($"compiler bug: the checker let through the unknown field `{name}` of `{type}`");
+        return Frame.Field(at, record, read.Name.Text);
     }
 }

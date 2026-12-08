@@ -13,6 +13,20 @@ public sealed record CheckedRecord(RecordType Type, IHirRecord Declaration, IRea
 
     public RecordField? Field(string name) => Fields.FirstOrDefault(field => field.Name == name);
 
+    /// <summary>The place of its field <paramref name="name"/> in the layout order, or null when it has no such field.</summary>
+    public int? IndexOf(string name)
+    {
+        for (var index = 0; index < Fields.Count; index++)
+        {
+            if (Fields[index].Name == name)
+            {
+                return index;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The name its declaration gives it, `Circle` of `Shape::Circle`.</summary>
     public string Name => Declaration.Name.Text;
 

@@ -145,7 +145,7 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// <paramref name="layout"/>, laid out on cache lines of its own, as an actor's state lies: it starts on a line and
+    /// <paramref name="layout"/>, laid out on cache lines of its own, as a state lies: it starts on a line and
     /// fills its last one, so no other object shares a line with it.
     /// </summary>
     public static (int Size, int Alignment) Apart(TypeLayout layout)
