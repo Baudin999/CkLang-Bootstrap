@@ -767,8 +767,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// `Option&lt;element&gt;`, the stdlib's Option at <paramref name="element"/>, which a read of a list slot answers:
-    /// `Some` holds the element of a filled slot, and `None` stands for an empty one. A stdlib that declares no
-    /// `data Option&lt;T&gt; { | Some&lt;T&gt; | None }` is refused at <paramref name="read"/>.
+    /// `Some` holds the element of a filled slot, and `None` stands for an empty one. The resolver refused a stdlib that
+    /// declares no Option of one type parameter; one whose variants are not `{ | Some&lt;T&gt; | None }` is refused at
+    /// <paramref name="read"/>.
     /// </summary>
     private CkType Option(CkType element, HirIndex read)
     {

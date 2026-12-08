@@ -11,7 +11,6 @@ namespace CkLang.Compiler.Foundation;
 public sealed class ErrorSink(SourceMap map)
 {
     private readonly List<Diagnostic> _reported = [];
-    private readonly List<Diagnostic> _held = [];
 
     /// <summary>Whether a diagnostic that fails the compile was reported: any but a warning.</summary>
     public bool Failed => _reported.Any(diagnostic => diagnostic.Kind != DiagnosticKind.Warning);
@@ -88,30 +87,6 @@ public sealed class ErrorSink(SourceMap map)
     /// <summary>Reports a warning at <paramref name="at"/>: the program builds, and what it does there may fail at run time.</summary>
     public void Warn(SourceId at, string message, string help, string code) =>
         Report(new Diagnostic(DiagnosticKind.Warning, at, code, message, help));
-
-    /// <summary>
-    /// Holds <paramref name="diagnostic"/>, a refusal that only follows from another: the stdlib naming a type the
-    /// language answers with, which no stdlib unit declares, is refused where the program needs that type. It is reported
-    /// only when the check ends and nothing else was refused, so it never cascades from the refusal it follows.
-    /// </summary>
-    public void Hold(Diagnostic diagnostic) => _held.Add(diagnostic);
-
-    /// <summary>Whether the sink holds a refusal <see cref="Hold"/> keeps back.</summary>
-    public bool Holding => _held.Count > 0;
-
-    /// <summary>Reports every refusal the sink holds when nothing else was refused, the check being over.</summary>
-    public void ReportHeld()
-    {
-        if (Failed)
-        {
-            return;
-        }
-
-        foreach (var diagnostic in _held)
-        {
-            Report(diagnostic);
-        }
-    }
 
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the stop of the phase that cannot go on from it.</summary>
     public ReportedRefusal Refuse(SourceId at, string message, string help, string? code = null)

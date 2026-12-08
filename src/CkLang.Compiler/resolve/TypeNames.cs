@@ -1,7 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
-using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;
@@ -565,21 +564,8 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// <summary>Whether <paramref name="type"/> declares type parameters.</summary>
     private static bool Generic(Symbol type) => SymbolNames.Of(type)?.Head?.Generics is not null;
 
-    /// <summary>
-    /// The refusal of <paramref name="named"/>, a type no unit declares. A stdlib unit that names a type the language
-    /// answers with, as `Option`, which the stdlib does not declare, is refused where the program needs that type, so the
-    /// refusal of the unit is held: it never comes before the one it follows from.
-    /// </summary>
-    private UnresolvedSymbol Unknown(HirNamedType named)
-    {
-        var message = $"the type `{named.Span.File.Slice(named.Span.Span)}` is not known here";
-        if (file.Side == HirSide.Stdlib && LanguageNames.Answered.Contains(named.Name.Text))
-        {
-            return _state.Refusals.Hold(named.Span, message, UnknownHelp, ErrorCodes.UnknownType);
-        }
-
-        return _state.Refusals.Refuse(named.Span, message, UnknownHelp, ErrorCodes.UnknownType);
-    }
+    private UnresolvedSymbol Unknown(HirNamedType named) => _state.Refusals.Refuse(named.Span,
+        $"the type `{named.Span.File.Slice(named.Span.Span)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
     /// A type argument or a number of a size it computes: a type, or, when it is a name without type arguments that names

@@ -21,7 +21,7 @@ namespace CkLang.Compiler.Hir;
 /// and its frame, `Asker.frame0`, a data value whose tag is the await point the call stopped at:
 /// <code>
 /// record Asker.slot0 { message: Go, awaited: Bool, ended: Bool, answer: Int, ticket: MailTicket, frame: Asker.frame0 }
-/// data Asker.frame0 { | Asker.frame0.at0 | Asker.frame0.at1 { } | Asker.frame0.flushed }
+/// data Asker.frame0 { | await.0 | await.1 { } | await.flushed }
 /// </code>
 /// Its first variant stands for no await: a call that is still to start, runs or ended; the variant of each await
 /// point holds the locals the call keeps across it, which the source declares without fields and the compiler lays out
@@ -38,9 +38,9 @@ namespace CkLang.Compiler.Hir;
 ///     mut for (actor.slot, actor.at) in actor.mail0 {
 ///       if actor.stopped { } else { if actor.slot.ended { } else {
 ///         match actor.slot.frame {
-///           | Asker.frame0.at0 => { runs }
-///           | Asker.frame0.at1 => if Supervisor::Waits&lt;Store&gt;(actor.slot.ticket) { } else { runs }
-///           | Asker.frame0.flushed => { }
+///           | Asker.frame0::await.0 => { runs }
+///           | Asker.frame0::await.1 => if Supervisor::Waits&lt;Store&gt;(actor.slot.ticket) { } else { runs }
+///           | Asker.frame0::await.flushed => { }
 ///         }
 ///       } }
 ///     }
@@ -63,14 +63,14 @@ namespace CkLang.Compiler.Hir;
 ///   fn post(actor.message: Go, actor.awaited: Bool) -> MailTicket {
 ///     if actor.stopped { MailTicket { ring: 0, slot: -1 } } else {
 ///       let actor.at: Int = actor.mail0.pos();
-///       mut actor.mail0[actor.at].message with actor.message; … awaited, ended with false, frame with Asker.frame0.at0 …
+///       mut actor.mail0[actor.at].message with actor.message; … awaited, ended with false, frame with Asker.frame0::await.0 …
 ///       MailTicket { ring: 0, slot: actor.at }
 ///     }
 ///   }
 /// }
 /// impl Answered&lt;Asker, Go, Int&gt; {
 ///   fn take(actor.at: Int) -> Option&lt;Int&gt; = if actor.stopped { None } else { match actor.mail0[actor.at] {
-///     | Some(actor.call) => { mut actor.mail0 with actor.mail0.clear(actor.at); match actor.call.frame { | … flushed => None | … => Some(actor.call.answer) } }
+///     | Some(actor.call) => { mut actor.mail0 with actor.mail0.clear(actor.at); match actor.call.frame { | Asker.frame0::await.flushed => None | … => Some(actor.call.answer) } }
 ///     | None => None } }
 /// }
 /// </code>
@@ -79,7 +79,8 @@ namespace CkLang.Compiler.Hir;
 /// ahead of the walk among them: each call that is still to start runs, and each call stopped at an await runs on
 /// from its await point once the Supervisor sees the slot it waits on filled, and not before. A call that ended frees
 /// its slot, unless a call awaits its answer, which takes it and frees the slot. A halted actor's rings are flushed, and
-/// a message sent to it is dropped. The receive's slot is its home, where its frame waits: nothing after the HIR knows
+/// a message sent to it is dropped. A send that is not awaited to a receive that answers is allowed: no call awaits
+/// the answer, so the call's end drops it and frees the slot. The receive's slot is its home, where its frame waits: nothing after the HIR knows
 /// an actor.
 /// </summary>
 public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IReadOnlyList<TypeRef?> Awaited)> function,
@@ -567,7 +568,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     }
 
     /// <summary>
-    /// `data A.frameI { | A.frameI.at0 | A.frameI.at1 { } … | A.frameI.flushed }`, the frame of a call of
+    /// `data A.frameI { | await.0 | await.1 { } … | await.flushed }`, the frame of a call of
     /// <paramref name="receive"/>: no await, then a variant for each await point, which the source declares without
     /// fields, then a call that never goes on.
     /// </summary>

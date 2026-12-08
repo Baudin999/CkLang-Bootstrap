@@ -19,6 +19,8 @@ type String = String<64>
 
 newtype List<T, size: Size>
 
+data Option<T> { | Some<T> | None }
+
 # page: /stdlib/Floor.ckh
 mod Floor
 

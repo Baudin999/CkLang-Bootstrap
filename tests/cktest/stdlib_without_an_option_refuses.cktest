@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "list_read_without_an_option_in_the_stdlib_refuses";
+const name: String = "stdlib_without_an_option_refuses";
 const deps: List<String> = [];
 
 # page: /stdlib/Types.ck
@@ -87,8 +87,8 @@ impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
 # page: /Main.ck
 mod Main
 
-// A read of a slot answers the stdlib's Option, so a stdlib without one refuses the read. This Prelude names no
-// Option, so the stdlib holds and the program is read over it.
+// A read of a slot and an await answer the stdlib's Option, so a stdlib must declare one, as it declares Int. This
+// Types.ck declares none, so the stdlib is refused once, at Types.ck, before any unit or the program is read over it.
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2];
    let first: Int = xs[0];
@@ -96,7 +96,7 @@ fn main() -> Int {
 }
 
 # refusals
-E0301: 7, 21
+E0301: 13, 5
 
 # expected:
-check no stdlib unit declares `data Option<T> { | Some<T> | None }`
+check Types.ck:13:5: error[E0301]: no stdlib unit declares `data Option<T> { | Some<T> | None }`

@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Mir;
 /// case's tag and returns. The function's entry reads the tag first: 0 starts the body, and k writes 0 back, copies each
 /// local the point kept out of case k, takes each address again and goes on where the stop goes on. A call that
 /// returns, its body ended or stopped, answers what its caller ignores when it stopped: 0, or nothing stored when its
-/// answer is stored in bytes. Every <see cref="MirFresh"/>, which the liveness reads, is gone once the pass is done.
+/// answer is stored in bytes. Each <see cref="MirFresh"/> stays where it is: the lowering emits nothing for one.
 /// </summary>
 public sealed class Pausing
 {
@@ -48,7 +48,7 @@ public sealed class Pausing
         {
             if (function.Home is not { } home || !function.Blocks.Any(block => block.Terminator is MirPause))
             {
-                functions.Add(Unmarked(function));
+                functions.Add(function);
                 continue;
             }
 
@@ -59,7 +59,7 @@ public sealed class Pausing
                 defined[id] = record;
             }
 
-            functions.Add(Unmarked(paused));
+            functions.Add(paused);
         }
 
         foreach (var (id, record) in defined)
@@ -71,9 +71,6 @@ public sealed class Pausing
         return program with { Functions = functions, Types = table };
     }
 
-    /// <summary><paramref name="function"/> without its <see cref="MirFresh"/> statements, which only the liveness reads.</summary>
-    private static MirFunction Unmarked(MirFunction function) =>
-        function with { Blocks = [.. function.Blocks.Select(block => block with { Statements = [.. block.Statements.Where(statement => statement is not MirFresh)] })] };
 
     /// <summary>
     /// The function with every stop lowered and its entry reading the frame's tag first, and the record of each of its
