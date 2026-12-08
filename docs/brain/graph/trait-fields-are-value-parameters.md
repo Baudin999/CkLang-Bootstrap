@@ -62,10 +62,13 @@ record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte
 fn grow(b: Buffer<head: h, tail: t>) -> Buffer<head: h + 8, tail: t> { ... }
 ```
 
-A currency and places, read and set at once:
+A value parameter of a data type, a currency, and places, read and set at once:
 
 ```
-fn convert(m: Money<USD, places: p>, rate: Decimal<places: r>) -> Money<EUR, places: p + r>
+data Currency { | USD | EUR }
+record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+
+fn convert(m: Money<currency: USD, places: p>, rate: Decimal<places: r>) -> Money<currency: EUR, places: p + r>
 ```
 
 ## Why
