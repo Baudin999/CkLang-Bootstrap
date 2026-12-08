@@ -717,17 +717,18 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
 
     /// <summary>
     /// Whether <paramref name="owner"/>, the data type a variant's path names, is <paramref name="data"/> of
-    /// <paramref name="type"/>: by what it names, so through an alias of it too, and at the type's arguments where it
-    /// writes them.
+    /// <paramref name="type"/>: a generic data type named bare, `Option`, takes the value's type arguments, and any
+    /// other owner is the type it resolves to, at the arguments it writes or its alias gives, as `Opt` of
+    /// `type Opt = Option&lt;Int&gt;`.
     /// </summary>
     private bool NamesData(HirPathSegment owner, CheckedData data, CkType type)
     {
-        if (owner.Arguments is not null)
+        if (owner.Arguments is null && owner.Symbol.Value is DataSymbol { Data.Head.Generics: not null } generic)
         {
-            return resolver.Resolve(owner) == type;
+            return generic.Data == data.Declaration;
         }
 
-        return owner.Symbol.Value is DataSymbol named && named.Data == data.Declaration;
+        return resolver.Resolve(owner) == type;
     }
 
     /// <summary>

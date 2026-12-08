@@ -78,8 +78,19 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         return _modules.Module(owner.Name.Text);
     }
 
-    /// <summary>Whether <paramref name="owner"/>, the first name of a path, names a data type with variants.</summary>
-    private bool NamesData(HirPathSegment owner) => Declarations.Types(owner.Name.Text).OfType<DataSymbol>().Any();
+    /// <summary>Whether <paramref name="owner"/>, the first name of a path, names a data type with variants, or an alias of one.</summary>
+    private bool NamesData(HirPathSegment owner)
+    {
+        foreach (var type in Declarations.Types(owner.Name.Text))
+        {
+            if (types.Data(type) is DataSymbol)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether <paramref name="path"/> names a data type's variant, `Color::Red`, or `Box::Color::Red` through its module.
@@ -407,9 +418,25 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return refused;
         }
 
-        var data = Owner(owner, member, scope, undeclared);
-        Write(owner, data, scope);
+        var named = Owner(owner, member, scope, undeclared);
+        var data = Data(named, owner, member);
+        Write(owner, Written(named, data), scope);
         return Write(member, Variant(data, owner.Span, member), scope);
+    }
+
+    /// <summary>
+    /// What the first name of a variant's path holds: <paramref name="named"/>, the type it names as written, a data type
+    /// or an alias of one, whose type the checker reads, `Option&lt;Int&gt;` of `Opt`; else <paramref name="data"/>, the
+    /// refusal of it.
+    /// </summary>
+    private static Symbol Written(Symbol named, Symbol data)
+    {
+        if (data is DataSymbol)
+        {
+            return named;
+        }
+
+        return data;
     }
 
     /// <summary>
@@ -441,15 +468,15 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return Write(variantName, refused, scope);
         }
 
-        var data = Data(Preferred(declared), typed, variantName);
-        Write(typed, data, scope);
+        var named = state.Reach(file, typed.Span, typed.Name, Preferred(declared));
+        var data = Data(named, typed, variantName);
+        Write(typed, Written(named, data), scope);
         return Write(variantName, Variant(data, HirPathSegment.SpanOf(path.Take(2).ToList()), variantName), scope);
     }
 
     /// <summary>
-    /// The data type a variant's path names first, as this file reaches it: by its name and type arguments,
-    /// `Option&lt;Int&gt;`, or by its name alone, through an alias as <see cref="TypeNames.Data"/> follows it. A type that
-    /// is no data type has no variant.
+    /// The type a variant's path names first, as this file reaches it: by its name and type arguments,
+    /// `Option&lt;Int&gt;`, or by its name alone, a data type or an alias of one.
     /// </summary>
     private Symbol Owner(HirPathSegment owner, HirPathSegment member, Scope scope, Func<HirPathSegment, UnresolvedSymbol> undeclared)
     {
@@ -461,7 +488,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
                     "Name a data type the program or the stdlib declares.", ErrorCodes.UnknownType);
             }
 
-            return Data(generic, owner, member);
+            return state.Reach(file, owner.Span, owner.Name, generic);
         }
 
         var named = Declarations.Types(owner.Name.Text);
@@ -470,7 +497,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return undeclared(owner);
         }
 
-        return Data(Preferred(named), owner, member);
+        return state.Reach(file, owner.Span, owner.Name, Preferred(named));
     }
 
     /// <summary>The data type among <paramref name="named"/>, the types of one name, else the first of them.</summary>
@@ -478,12 +505,12 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
 
     /// <summary>
     /// The data type <paramref name="type"/>, which <paramref name="owner"/> names before <paramref name="member"/>, is,
-    /// as this file reaches it, through an alias too; refused when the file does not reach it or it is no data type.
+    /// through an alias as <see cref="TypeNames.Data"/> follows it; refused when it is no data type, and a refusal
+    /// stays itself.
     /// </summary>
     private Symbol Data(Symbol type, HirPathSegment owner, HirPathSegment member)
     {
-        var reached = state.Reach(file, owner.Span, owner.Name, type);
-        if (types.Data(reached, owner.Span, owner.Name) is { } data)
+        if (types.Data(type) is { } data)
         {
             return data;
         }

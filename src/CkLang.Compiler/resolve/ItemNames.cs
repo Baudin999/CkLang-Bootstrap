@@ -32,29 +32,21 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         _file = scope;
     }
 
-    /// <summary>Resolves every name of <paramref name="file"/>, whose paths name the modules of its own side.</summary>
-    public static void File(ResolverState state, HirFile file)
+    /// <summary>
+    /// The names of <paramref name="file"/>, to resolve: its scope, which binds its module's functions and constants,
+    /// and how it reads the target of each alias it declares, noted in <paramref name="state"/>, so a path in any file
+    /// may follow the alias before this file is resolved.
+    /// </summary>
+    public static ItemNames Open(ResolverState state, HirFile file)
     {
         var modules = state.Declarations.Modules(file.Side);
-        var module = file.Module;
-        if (module.Effect is { } effect)
-        {
-            state.Write(module.Provides, Effect(state, file, module.Span, effect) ?? state.Refusals.Refuse(module.Span, effect,
-                $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
-        }
-
-        if (state.Declarations.Mock(module.Name.Text) is { } mock)
-        {
-            state.Write(module.Mock, mock);
-        }
-
         var scope = Scope.Root(file.Side);
-        foreach (var (name, function) in modules.Functions(module.Name.Text))
+        foreach (var (name, function) in modules.Functions(file.Module.Name.Text))
         {
             scope.Bind(name, function);
         }
 
-        foreach (var constant in modules.Constants(module.Name.Text))
+        foreach (var constant in modules.Constants(file.Module.Name.Text))
         {
             scope.Bind(constant.Const.Name.Text, constant);
         }
@@ -62,7 +54,33 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var items = new ItemNames(state, file, scope);
         foreach (var item in file.Items)
         {
-            item.Accept(items);
+            if (item is HirAlias alias)
+            {
+                state.Declare(alias, () => items.Alias(alias));
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>Resolves every name of its file, whose paths name the modules of its own side.</summary>
+    public void Resolve()
+    {
+        var module = _reader.Module;
+        if (module.Effect is { } effect)
+        {
+            _state.Write(module.Provides, Effect(_state, _reader, module.Span, effect) ?? _state.Refusals.Refuse(module.Span, effect,
+                $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
+        }
+
+        if (_state.Declarations.Mock(module.Name.Text) is { } mock)
+        {
+            _state.Write(module.Mock, mock);
+        }
+
+        foreach (var item in _reader.Items)
+        {
+            item.Accept(this);
         }
     }
 
@@ -241,12 +259,19 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// <summary>A leaf, whose attributes are literals and name nothing.</summary>
     public bool VisitLeaf(HirLeaf leaf) => true;
 
+    /// <summary>An alias, whose target is read once, here or by a path that follows it first.</summary>
     public bool VisitAlias(HirAlias alias)
+    {
+        _state.Target(alias);
+        return true;
+    }
+
+    /// <summary>The target of <paramref name="alias"/>, read in a scope that holds the parameters its head declares.</summary>
+    private void Alias(HirAlias alias)
     {
         var scope = _file.Inner();
         Declare(alias.Head.Generics, alias.Name, scope);
         _types.Value(alias.Target, scope);
-        return true;
     }
 
     public bool VisitDistinct(HirDistinct distinct)

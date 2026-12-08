@@ -12,8 +12,34 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
 
     public Refusals Refusals { get; } = refusals;
 
+    /// <summary>Each alias whose target is not read yet, with how its own file reads it.</summary>
+    private readonly Dictionary<HirAlias, Action> _unread = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>What this resolution wrote into <paramref name="slot"/>, read back before it seals.</summary>
     public T Read<T>(Slot<T> slot) => slot.Written(phase);
+
+    /// <summary>Notes <paramref name="read"/>, how the file that declares <paramref name="alias"/> reads its target, which <see cref="Target"/> runs once.</summary>
+    public void Declare(HirAlias alias, Action read) => _unread.Add(alias, read);
+
+    /// <summary>
+    /// The type the target of <paramref name="alias"/> names, read where the alias is declared, once, by whichever comes
+    /// first: the alias's own item, or a path that names a variant through the alias, which may be read before it. Null
+    /// when the target is no named type, and while it is being read: an alias whose target reaches it again.
+    /// </summary>
+    public Symbol? Target(HirAlias alias)
+    {
+        if (_unread.Remove(alias, out var read))
+        {
+            read();
+        }
+
+        if (alias.Target is not HirNamedType named || !named.Symbol.Holds(phase))
+        {
+            return null;
+        }
+
+        return named.Symbol.Written(phase);
+    }
 
     /// <summary>
     /// The one symbol of <paramref name="parameter"/>, which its declaration holds: made and written by whichever comes

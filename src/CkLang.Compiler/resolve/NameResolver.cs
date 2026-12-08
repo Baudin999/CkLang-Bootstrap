@@ -27,10 +27,7 @@ public static class NameResolver
         var refusals = new Refusals(sink);
         var declarations = Declarations.Of(program, phase, refusals);
         var state = new ResolverState(phase, declarations, refusals);
-        foreach (var unit in program.Stdlib)
-        {
-            sink.Within(unit.Id, () => ItemNames.File(state, unit));
-        }
+        Files(state, program.Stdlib, sink);
 
         foreach (var name in LanguageNames.All)
         {
@@ -42,11 +39,7 @@ public static class NameResolver
             return false;
         }
 
-        foreach (var file in program.Files)
-        {
-            sink.Within(file.Id, () => ItemNames.File(state, file));
-        }
-
+        Files(state, program.Files, sink);
         if (program.Config is { } config)
         {
             ItemNames.Config(state, config, declarations.Project);
@@ -54,6 +47,24 @@ public static class NameResolver
 
         program.Seal(phase);
         return true;
+    }
+
+    /// <summary>
+    /// Resolves every name of <paramref name="files"/>, one side's: each is opened first, so a path in any of them may
+    /// follow an alias another declares before that one is resolved.
+    /// </summary>
+    private static void Files(ResolverState state, IReadOnlyList<HirFile> files, ErrorSink sink)
+    {
+        var opened = new List<ItemNames>();
+        foreach (var file in files)
+        {
+            opened.Add(ItemNames.Open(state, file));
+        }
+
+        for (var index = 0; index < files.Count; index++)
+        {
+            sink.Within(files[index].Id, opened[index].Resolve);
+        }
     }
 
     /// <summary>

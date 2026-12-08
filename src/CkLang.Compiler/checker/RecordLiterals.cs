@@ -93,9 +93,12 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// <summary>`Color::Red`, a variant named by its path; a path read as a value names nothing else yet.</summary>
     public (CheckedRecord Built, CkType Type) Check(HirPath path) => Variant(path, Path(path.Segments, []));
 
-    /// <summary>The path by which <paramref name="call"/> builds a variant, as `Option&lt;Int&gt;::Some(5)` does, or null.</summary>
+    /// <summary>
+    /// The path by which <paramref name="call"/> builds a variant, as `Option&lt;Int&gt;::Some(5)` or `Opt::Some(5)`
+    /// through an alias does, or null.
+    /// </summary>
     public static IReadOnlyList<HirPathSegment>? Builds(HirCall call) =>
-        Owner(call) is [var owner, _] path && owner.Symbol.Value is DataSymbol ? path : null;
+        Owner(call) is [var owner, _] path && owner.Symbol.Value is DataSymbol or AliasSymbol ? path : null;
 
     /// <summary>
     /// The values that give the type arguments of a generic data type its path names without them, one per type
@@ -220,30 +223,26 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             throw new ReportedRefusal();
         }
 
-        var data = Instance(owner, member, inferred) ?? state.Program.Records.NamedData(named.Data.Head.Name.Text) ?? throw new ReportedRefusal();
+        var data = Instance(owner, member, inferred);
         var variant = data.Variant(named.Variant.Name.Text) ?? throw new ReportedRefusal();
         return (data, variant);
     }
 
     /// <summary>
-    /// The instantiation the first name of a path writes, `Option&lt;Int&gt;`, or the one a generic data type takes from
-    /// the type its argument gave, as in `Option::Some(5)`; null for a name with neither, which names a data type alone.
+    /// The data type the first name of a path names: a generic one named bare, as in `Option::Some(5)`, at the type
+    /// arguments its value gave, else the type the name resolves to, at the arguments it writes, `Option&lt;Int&gt;`, or
+    /// its alias gives, `Opt` of `type Opt = Option&lt;Int&gt;`.
     /// </summary>
-    private CheckedData? Instance(HirPathSegment owner, HirPathSegment member, IReadOnlyList<CkType> inferred)
+    private CheckedData Instance(HirPathSegment owner, HirPathSegment member, IReadOnlyList<CkType> inferred)
     {
-        if (owner.Arguments is not null)
+        if (owner.Arguments is null && Generic(owner) is { } generic)
         {
-            return state.Program.Records.DataOf(resolver.Resolve(owner)) ?? throw Refuse.At(state.Sink, owner.Span,
-                $"`{Spans.Text(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
-                "Only a data type has variants; reach one through its data type, as in `Option<Int>::None`.", ErrorCodes.NotData);
+            return inferred.Count > 0 ? state.Program.Records.Find((DataType)resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
         }
 
-        if (Generic(owner) is not { } generic)
-        {
-            return null;
-        }
-
-        return inferred.Count > 0 ? state.Program.Records.Find((DataType)resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
+        return state.Program.Records.DataOf(resolver.Resolve(owner)) ?? throw Refuse.At(state.Sink, owner.Span,
+            $"`{Spans.Text(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
+            "Only a data type has variants; reach one through its data type, as in `Option<Int>::None`.", ErrorCodes.NotData);
     }
 
     private ReportedRefusal CannotInfer(HirPathSegment owner, HirPathSegment member) =>

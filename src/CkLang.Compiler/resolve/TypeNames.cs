@@ -337,7 +337,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
         }
 
         var reached = _state.Reach(file, named.Span, owner, type);
-        var data = Data(reached, named.Span, owner);
+        var data = Data(reached);
         if (data is not DataSymbol union)
         {
             return data;
@@ -347,19 +347,18 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     }
 
     /// <summary>
-    /// The data type <paramref name="type"/>, which <paramref name="name"/> written at <paramref name="at"/> names
-    /// before a variant, is: itself, or, for an alias, the data type its target is, through every alias on the way, as
-    /// `Currency` of `type Cur = Currency`, since an alias is its target. A refusal stays itself. Refused for an alias
-    /// whose target is a data type at type arguments, which a variant's path cannot carry; null for any other type, and
-    /// for aliases that name each other, which their declarations refuse.
+    /// The data type <paramref name="type"/>, a type a name before a variant reaches, is: itself, or, for an alias, the
+    /// data type its target names, at its type arguments too, through every alias on the way, as `Currency` of
+    /// `type Cur = Currency` or `Option` of `type Opt = Option&lt;Int&gt;`, since an alias is its target. A refusal stays
+    /// itself. Null for any other type, and for aliases that name each other, which their declarations refuse.
     /// </summary>
-    public Symbol? Data(Symbol type, HirSpan at, Token name)
+    public Symbol? Data(Symbol type)
     {
         var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
         var reached = type;
         while (reached is AliasSymbol alias && seen.Add(alias))
         {
-            reached = Target(alias, at, name);
+            reached = _state.Target(alias.Alias);
         }
 
         if (reached is UnresolvedSymbol or DataSymbol)
@@ -368,37 +367,6 @@ public sealed class TypeNames(ResolverState state, HirFile file)
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// The type the target of <paramref name="alias"/> names, read where the alias is declared, as <see cref="Data"/>
-    /// follows it; refused when it is a data type at type arguments, as `type Opt = Option&lt;Int&gt;` before `::None`;
-    /// null when the target is no named type.
-    /// </summary>
-    private Symbol? Target(AliasSymbol alias, HirSpan at, Token name)
-    {
-        if (alias.Alias.Target is not HirNamedType target)
-        {
-            return null;
-        }
-
-        var generic = target.Arguments is not null;
-        var named = Chosen(_state.Declarations.Types(target.Name.Text), generic);
-        if (target.Module is { } module)
-        {
-            var side = _state.Declarations.OwnerOf(alias)?.Side ?? file.Side;
-            named = Chosen(_state.Declarations.Modules(side).Types(module.Text, target.Name.Text), generic);
-        }
-
-        if (generic && named is DataSymbol)
-        {
-            var written = target.Span.File.Slice(target.Span.Span);
-            return _state.Refusals.Refuse(at, name, $"`{name.Text}` is `{written}`, a data type at type arguments, so no variant is named through it",
-                $"Name the variant through its data type, as `{written}::…`: a variant's path carries the type arguments it is made at.",
-                ErrorCodes.VariantThroughAppliedAlias);
-        }
-
-        return named;
     }
 
     /// <summary>
