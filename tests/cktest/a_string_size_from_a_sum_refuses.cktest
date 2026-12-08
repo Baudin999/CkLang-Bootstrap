@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_string_size_from_a_sum_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A list takes its capacity from a sum of value parameters, as `List<T, n + m>` of `a ++ b`, but an alias does not
+// take a value parameter from one yet: `String<a + b>` is refused where it is written.
+fn text<a: Size, b: Size>(x: Decimal<a>, y: Decimal<b>) -> String<a + b> = "ab"
+
+fn main() -> Int = 0
+
+# refusals
+E0803: 5, 67
+
+# expected:
+check `String` takes its `size` from the sum of value parameters `a + b`, which is not delivered yet

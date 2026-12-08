@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_concat_into_fewer_slots_than_both_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A list's size is its type: `a ++ b` of a `List<Int, 2>` and a `List<Int, 3>` is a `List<Int, 5>`, whatever slots they
+// fill, so a `List<Int, 4>` cannot take it. `String<2> ++ String<3>` is a `String<5>`, which a `String<5>` takes.
+fn main() -> Int {
+   let a: List<Int, 2> = [1, 2];
+   let b: List<Int, 3> = [3];
+   let c: List<Int, 4> = a ++ b;
+   let s: String<2> = "ab";
+   let t: String<3> = "cde";
+   let u: String<5> = s ++ t;
+   c.pos() + u.pos()
+}
+
+# refusals
+E0702: 8, 26
+
+# expected:
+check this is List<i64, 5>, but List<Int, 4> is expected here

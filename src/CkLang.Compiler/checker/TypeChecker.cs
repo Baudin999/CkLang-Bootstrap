@@ -978,10 +978,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
     {
         var types = FitArguments(call, resolved);
-        var list = resolved.Arguments[0];
-        var slot = resolved.Arguments.ElementAtOrDefault(1);
-        Write(call.OfList, new ListCall(leaf, list, slot));
-        if (slot is not null && _state.Read(list.Type) is ListType typed)
+        var listed = ListCall.Of(leaf, resolved.Arguments);
+        Write(call.OfList, listed);
+        if (listed.Slot is { } slot && _state.Read(listed.List.Type) is ListType typed)
         {
             _state.Known.Inside(slot, typed, _scopes.Narrowing.Under, _scopes.Caller);
         }

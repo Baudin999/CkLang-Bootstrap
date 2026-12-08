@@ -14,8 +14,8 @@ namespace CkLang.Compiler.Checker;
 /// the raise happens when the program runs. A float leaf is IEEE 754's operation and has no fold: the checker knows no
 /// float value, so every float leaf runs when the program runs, and rounds there as IEEE 754 says; so does a leaf that
 /// rounds a float to an integer, whose answer is checked to fit its integer type when it runs. The leaves of
-/// every list, its slots, its first empty slot, its clear and the write of its bytes to stdout, are the table's too,
-/// apart, since each works on a list where it lies.
+/// every list, its slots, its first empty slot, its clear, its concatenation and the write of its bytes to stdout,
+/// are the table's too, apart, since each works on a list where it lies.
 /// </summary>
 public static class FloorLeaves
 {
@@ -64,6 +64,7 @@ public static class FloorLeaves
     private const string FirstEmptyName = "first_empty";
     private const string ClearedName = "cleared";
     private const string ClearedAtName = "cleared_at";
+    private const string ConcatenatedName = "concatenated";
     private const string StdoutName = "stdout";
     private const string AssertName = "assert";
 
@@ -139,8 +140,8 @@ public static class FloorLeaves
 
     /// <summary>
     /// The leaves of every list, which no fold and no machine operation answers: the lowering into MIR reads a list's
-    /// slots from its type, its first empty slot from its occupancy bits, clears those bits, and writes a list of bytes
-    /// to stdout up to its first empty slot.
+    /// slots from its type, its first empty slot from its occupancy bits, clears those bits, lays two lists side by side, and
+    /// writes a list of bytes to stdout up to its first empty slot.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, ListMethod> ListLeaves = new Dictionary<string, ListMethod>(StringComparer.Ordinal)
     {
@@ -148,6 +149,7 @@ public static class FloorLeaves
         [FirstEmptyName] = ListMethod.Pos,
         [ClearedName] = ListMethod.Clear,
         [ClearedAtName] = ListMethod.Clear,
+        [ConcatenatedName] = ListMethod.Concat,
         [StdoutName] = ListMethod.Stdout,
     };
 

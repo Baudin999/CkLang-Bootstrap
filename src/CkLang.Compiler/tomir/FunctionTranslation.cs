@@ -712,6 +712,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _stored.Lists.Cleared(cleared, at);
         }
+        else if (stored && value is HirCall concat && _state.Listed(concat) is { Method: ListMethod.Concat })
+        {
+            _stored.Lists.Concatenated(concat, at);
+        }
         else if (stored && value is HirCalling call && _state.Built(call) is null)
         {
             _calls.Into(call, at);

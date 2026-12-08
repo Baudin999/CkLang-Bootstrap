@@ -104,18 +104,25 @@ the language rules and not from a run. Today only `tests/corpus/greeting/Main.ck
 - [ ] Write the program and let each gap it shows in the string implementation become its own phase here.
 - [ ] `scripts/test.sh` green before committing.
 
-## 16. `++` is Concat, and `append` fills free slots
+## 16. `append` fills free slots, or answers `CollectionFull`
 
-Graph node `list-concat-and-append`. `checker/TypeChecker.cs:329` (`VisitAppend`) reads `++` as an append in place. The
-decision: `a ++ b` is Concat. From `List<X, N>` and `List<X, M>` it makes a new `List<X, N + M>` by the size arithmetic
-and changes neither list, so it can never overflow, as `String<2> ++ String<3>` is `String<5>` in
-`tests/stdlib/Operators.ck` lines 89 to 91. `append` puts the items of B into the free slots of A: A keeps its type
-`List<X, N>`, the write is in place (`mut xs with xs.append(ys)`), and an append not proven to fit is a compile error.
-`tests/stdlib/Prelude.ck` lines 590 to 600 say the `Concat` impl waits on OQ#25.
+Graph nodes `list-concat-and-append`, `functional-error-in-union` and `error-trait`. `++` is Concat already, through
+the stdlib's impl. What is left: `mut xs with xs ++ [a]` is still `HirAppend` (`hir/HirBuilder.cs`), checked by
+`VisitAppend` in `checker/TypeChecker.cs` and lowered by `ListTranslation.Append`, which raises on a full list.
 
-- [ ] Route `++` through the stdlib's `Concat` and give it the summed bound. Move the in-place fill to `append`.
-- [ ] Cktests that show `List<X, 2> ++ List<X, 3>` is a `List<X, 5>` with both operands unchanged, and that `append`
-  keeps its list's type and refuses what is not proven to fit.
+- [ ] The stdlib gets `trait Error<E> { fn hint(e: E) -> String }`, `record CollectionFull { free: Int, needed: Int }`
+  with its `impl Error`, and an `impl Error<IntegerBound>`; fix the comment in `Types.ck` that says no Error trait
+  exists.
+- [ ] `xs.append(ys)` is a list leaf beside `cleared`: it writes the filled items of ys into the free slots of xs, the
+  first empty one first, and answers `Unit or CollectionFull`. When the items do not all fit it writes nothing and
+  answers the error. It is a call that writes its list, so it stands in a region of that list, `mut xs { match
+  xs.append(ys) { | Unit => … | CollectionFull => … } }`; a dropped result is refused as any call statement's is.
+- [ ] Delete `HirAppend`, `HirBuilder`'s special case for `++`, `VisitAppend` and `Writes.RequireWritten`, and rewrite
+  every corpus program, cktest and stdlib use of the in-place `++` to `append`. Todo, OrderBook, Sorting and the
+  stdlib's `Show` for `List<byte, n>` match `CollectionFull` and do what the program means; their crash tests become
+  tests that the error comes back and the list is unchanged.
+- [ ] Cktests: a full list answers `CollectionFull` with the right `free` and `needed` and is unchanged in memory; a
+  partial fit writes nothing; a dropped append result is refused.
 - [ ] `scripts/test.sh` green before committing.
 
 ## Branches waiting

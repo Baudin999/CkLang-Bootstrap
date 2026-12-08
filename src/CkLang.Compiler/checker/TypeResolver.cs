@@ -946,21 +946,13 @@ public sealed class TypeResolver
     /// <summary>
     /// The capacity <paramref name="capacity"/> writes for a list, a number of the type of the list's own value
     /// parameter, `Size`, as `Decimal&lt;places&gt;` takes one: a size, a value parameter of `Size`, which each instance
-    /// pins, the number an alias's value parameter is bound to, or the number a module constant holds, which `Size` must
-    /// hold. A list's capacity from a sum of value parameters is not delivered yet.
+    /// pins, the number an alias's value parameter is bound to, the number a module constant holds, which `Size` must
+    /// hold, or a sum of value parameters, as `n + m` of `List&lt;T, n + m&gt;`, which each instance computes.
     /// </summary>
     private CkType Capacity(HirTypeArgument capacity)
     {
         var size = Size(ListType.ListName);
         OfKind(ListType.ListName, size, capacity);
-        if (capacity is HirSum)
-        {
-            throw Refuse.At(_sink, capacity.Span,
-                $"`{ListType.ListName}` takes its capacity from the sum of value parameters `{Spans.Text(capacity.Span)}`, which is not delivered yet",
-                "Write the capacity as a size, as in `8`, or as one value parameter, as `n` of `fn count<U, n: Size>(xs: List<U, n>)`.",
-                ErrorCodes.ValueParameter);
-        }
-
         return Argument(ListType.ListName, size, capacity);
     }
 

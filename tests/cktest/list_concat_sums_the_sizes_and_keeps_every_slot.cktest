@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_concat_sums_the_sizes_and_keeps_every_slot";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `a ++ b` is Concat: a `List<Int, 2>` and a `List<Int, 3>` make a new `List<Int, 5>`, and neither changes. Slot i of
+// the result is slot i of a, filled or empty, and slot 2 + j is slot j of b, so a's empty slot 1 and b's hole at slot 1
+// stay empty in c: c holds 7, _, 8, _, 10, and its first empty slot is 1.
+fn main() -> Int {
+   let a: List<Int, 2> = [7];
+   let mut b: List<Int, 3> = [8, 9, 10];
+   mut b with b.clear(1);
+   let c: List<Int, 5> = a ++ b;
+   c.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 1
+// The frame at main's return, read from the running binary. Each list is its bits @0 and its Int slots from @8, and
+// main's named lists lie in source order: a @0 (24), b @24 (32), c @56 (48). a keeps 7 and its empty slot, which its
+// literal zeroed; b keeps its hole at slot 1, whose bytes the clear kept; c's empty slots are zero, since the
+// concatenation writes only the filled ones.
+frame fn main at return: a List<Int, 2> @0 (24) = bits @0 10, i64 @8 7, i64 @16 0
+frame fn main at return: b List<Int, 3> @24 (32) = bits @0 101, i64 @8 8, i64 @16 9, i64 @24 10
+frame fn main at return: c List<Int, 5> @56 (48) = bits @0 10101, i64 @8 7, i64 @16 0, i64 @24 8, i64 @32 0, i64 @40 10

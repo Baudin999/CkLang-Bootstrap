@@ -18,9 +18,10 @@ public sealed class FloorBodies(TypeResolver resolver, HirPhase phase)
     /// <summary>
     /// The leaf <paramref name="function"/>, a stdlib function, names over <paramref name="operands"/>, at the type its
     /// first type argument writes, answering <paramref name="result"/>, which what reaches the function reaches in
-    /// place; null when its body is more than one Floor leaf over its parameters, which what reaches it then calls. A
-    /// body that gives the leaf other than one type argument per type parameter Floor.ckh declares is refused once,
-    /// where it is written, when the function's body is checked; what reaches the function is not refused for it.
+    /// place; null when its body is more than one Floor leaf over its parameters, or a leaf of every list, as `a ++ b`'s
+    /// `Floor::concatenated`, which what reaches it then calls. A body that gives the leaf other than one type argument
+    /// per type parameter Floor.ckh declares is refused once, where it is written, when the function's body is checked;
+    /// what reaches the function is not refused for it.
     /// </summary>
     public ResolvedOperator? Leaf(HirFn function, IReadOnlyList<HirExpression> operands, CkType result)
     {
@@ -30,6 +31,11 @@ public sealed class FloorBodies(TypeResolver resolver, HirPhase phase)
         }
 
         if (leaf.Symbol.Value is not FunctionSymbol)
+        {
+            return null;
+        }
+
+        if (FloorLeaves.Listing(leaf.Name.Text) is not null)
         {
             return null;
         }

@@ -589,18 +589,27 @@ trait Not<T> {
 impl Not<Bool> { fn not(a: Bool) -> Bool = Floor::ieq<Bool>(a, false) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Declared, impls PENDING (OWNED DIVERGENCE, traits T-2). These four bottom out
-//  in CkLang over Memory.* / itoa-dtoa / Div lowering / `String<sa+sb>`
-//  arithmetic, none live today — declared so the roster is complete; impls land
-//  with their dependency.
+//  Concatenation. `a ++ b` makes a new list of both sizes and changes neither.
+//  A string is a list of bytes, so it works on strings too.
 // ═══════════════════════════════════════════════════════════════════════════
 
-// `++` — concatenation, on String AND List (same method). NOT `Add`. The impl is
-// generic over the size parameter with the result size COMPUTED as the sum; gated
-// on the `from_literal` const-eval fork (OQ#25).
+// `++` is Concat, NOT `Add`. From `List<T, n>` and `List<T, m>` it makes a
+// `List<T, n + m>`, as `String<2> ++ String<3>` is `String<5>`: slot i of the
+// result is slot i of `a`, filled or empty, and slot n + j is slot j of `b`. It
+// moves no item and never overflows.
 trait Concat<A, B, R> {
    fn concat(a: A, b: B) -> R
 }
+
+impl<T, n: Size, m: Size> Concat<List<T, n>, List<T, m>, List<T, n + m>> {
+   fn concat(a: List<T, n>, b: List<T, m>) -> List<T, n + m> = Floor::concatenated<T, n, m>(a, b)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Declared, impls PENDING (OWNED DIVERGENCE, traits T-2). These bottom out in
+//  CkLang over Memory.* / itoa-dtoa / Div lowering, none live today — declared
+//  so the roster is complete; impls land with their dependency.
+// ═══════════════════════════════════════════════════════════════════════════
 
 // `Show::show(x) -> String` — values → strings, per-type CkLang impl, never a
 // compiler formatter and never auto-derived. Numeric show is CkLang itoa/dtoa.

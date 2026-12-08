@@ -104,11 +104,13 @@ fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N i
 
 // ── Lists — the leaves of every list, at its element type and its slots: its
 // slots, known at compile time; its first empty slot, where an append writes,
-// or its slots when it is full; and the list with every occupancy bit clear, or one slot's. ──
+// or its slots when it is full; the list with every occupancy bit clear, or one
+// slot's; and two lists side by side, each slot where it was. ──
 fn slots<T, n: Size>(c: List<T, n>) -> Int
 fn first_empty<T, n: Size>(c: List<T, n>) -> Int
 fn cleared<T, n: Size>(c: List<T, n>) -> List<T, n>
 fn cleared_at<T, n: Size>(c: List<T, n>, slot: Int) -> List<T, n>
+fn concatenated<T, n: Size, m: Size>(a: List<T, n>, b: List<T, m>) -> List<T, n + m>
 
 // ── Stdout — the bytes of a list before its first empty slot, written to the
 // program's standard output, fd 1, by Linux's write through the crt. ──
