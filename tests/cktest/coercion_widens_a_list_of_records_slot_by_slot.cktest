@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_widens_a_list_of_records_slot_by_slot";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Packet<n: Size> { id: Int, body: List<Int, n> }
+
+fn main() -> Int {
+   let packets: List<Packet<2>, 2> = [Packet { id: 1, body: [3] }];
+   let wide: List<Packet<4>, 3> = packets::<List<Packet<4>, 3>>;
+   match wide[0] { | Some(p) => p.id + match p.body[0] { | Some(v) => v | None => 0 } | None => 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 8, 33
+
+# expected:
+// A list's elements convert by the rule its value would: each Packet<2> widens field by field into a Packet<4>, and
+// the list takes the larger bound 3. Slot 0 keeps id 1 and a body whose slot 0 holds 3: 1 + 3.
+check clean
+returns: 4
+// The frame at main's return, read from the running binary. A Packet<n> holds id, an Int @0, and from @8 its body, a
+// List<Int, n> of its bits in a byte and its n slots from 8 bytes past them: 32 bytes for Packet<2> and 48 for
+// Packet<4>. A List<Packet<2>, 2> holds its bits in a byte @0 and its slots from @8, 32 bytes apart: 72 bytes. A
+// List<Packet<4>, 3> holds its slots from @8, 48 bytes apart: 152 bytes. The widened list fills slot 0 with the widened
+// packet, its id, the bit of its body's slot 0 and its value kept and every slot past it 0, and slots 1 and 2 are
+// empty and hold 0.
+frame fn main at return: packets List<Packet<2>, 2> @0 (72) = bits @0 10, i64 @8 1, bits @16 10, i64 @24 3
+frame fn main at return: wide List<Packet<4>, 3> @72 (152) = bits @0 100, i64 @8 1, bits @16 1000, i64 @24 3, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @104 0, i64 @112 0

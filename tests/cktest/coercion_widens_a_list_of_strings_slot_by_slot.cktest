@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_widens_a_list_of_strings_slot_by_slot";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let names: List<String<3>, 2> = ["ab", "cde"];
+   let wide: List<String<8>, 3> = names::<List<String<8>, 3>>;
+   match wide[1] { | Some(s) => match s[2] { | Some(b) => b::<Int> | None => 0 } | None => 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A list's elements convert by the rule its value would: each String<3> takes the larger bound of a String<8>, and the
+// list takes the larger bound 3. Slot 1 keeps "cde", whose slot 2 holds 'e', 101.
+check clean
+returns: 101
+// The frame at main's return, read from the running binary. A String<n> holds its bits in a byte @0 and its n bytes
+// from @1. A List<String<3>, 2> holds its 2 bits in a byte @0 and its slots from @1, 4 bytes apart: 9 bytes. A
+// List<String<8>, 3> holds its 3 bits in a byte @0 and its slots from @1, 9 bytes apart: 28 bytes. The widened list
+// fills slots 0 and 1, each the widened string, its own bits kept, its bytes kept and its bytes past them 0, and slot
+// 2 is empty and every byte of it 0.
+frame fn main at return: names List<String<3>, 2> @0 (9) = bits @0 11, bits @1 11, bytes @2 "ab", bits @5 111, bytes @6 "cde"
+frame fn main at return: wide List<String<8>, 3> @9 (28) = bits @0 110, bits @1 11000000, bytes @2 "ab", u16 @4 0, u32 @6 0, bits @10 11100000, bytes @11 "cde", u8 @14 0, u32 @15 0, u8 @19 0, u64 @20 0

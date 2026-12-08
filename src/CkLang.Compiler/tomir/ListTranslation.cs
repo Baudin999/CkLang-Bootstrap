@@ -66,6 +66,31 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
     }
 
+    /// <summary>
+    /// The list of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a list of
+    /// <paramref name="into"/>, of a bound at least its own, as the coercion at <paramref name="coercion"/> converts it.
+    /// One of the same element is copied, which its lowering rebinds a run of bytes at a time. Else every slot starts
+    /// empty and zeroed, and each filled slot's element is widened into the same slot there and fills it, in a loop over
+    /// the slots of <paramref name="from"/>.
+    /// </summary>
+    public void Widened(ListType from, ListType into, MirPlace source, MirPlace target, HirSpan coercion)
+    {
+        if (from.Element == into.Element)
+        {
+            stored.Copy(source, target);
+            return;
+        }
+
+        var narrow = Stored(source, from);
+        var wide = Stored(target, into);
+        Start(wide, 0);
+        Visit(coercion, narrow, index =>
+        {
+            stored.Widened(from.Element, into.Element, Element(narrow, index), Element(wide, index), coercion);
+            FillSlot(wide, index);
+        });
+    }
+
     /// <summary>The first <paramref name="count"/> slots of <paramref name="list"/> filled, every other empty, and every slot past them zeroed.</summary>
     private void Start(StoredList list, int count)
     {

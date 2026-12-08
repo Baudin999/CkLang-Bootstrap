@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_widens_a_number_and_a_union_field";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<T> { a: T, b: Int }
+
+record Box<T> { v: T }
+
+fn main() -> Int {
+   let small: Pair<i32> = Pair { a: (-5)::<i32>, b: 7 };
+   let big: Pair<i64> = small::<Pair<i64>>;
+   let half: Pair<f32> = Pair { a: 1.5, b: 2 };
+   let whole: Pair<f64> = half::<Pair<f64>>;
+   let nine: Int = 9;
+   let held: Box<Int or u8> = Box { v: nine };
+   let wider: Box<Bool or Int or u8> = held::<Box<Bool or Int or u8>>;
+   big.a + big.b
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A record's field converts by the rule its value would: an i32 into an i64, which holds all of it, an f32 into an f64,
+// which holds it exactly, and `Int or u8` into `Bool or Int or u8`, which holds both its sides. big.a is -5 and big.b 7.
+check clean
+returns: 2
+// The frames at main's return, read from the running binary. Each record lays out its fields in source order. A
+// Pair<i32> holds a, an i32 @0, and b, an Int @8; a Pair<i64> its a as an i64 @0. A Pair<f32> holds a as an f32 @0, and
+// a Pair<f64> as an f64 @0. A union's tag is its side's place among its sides ordered by how each spells its identity:
+// in `Int or u8`, i64 is 0 and u8 1; in `Bool or Int or u8`, Bool is 0, i64 1 and u8 2. Each holds its tag in a byte @0
+// and its side's value @8. The widened union takes its side's tag in the larger union.
+frame fn main at return: small Pair<i32> @0 (16) = i32 @0 -5, i64 @8 7
+frame fn main at return: big Pair<i64> @16 (16) = i64 @0 -5, i64 @8 7
+frame fn main at return: half Pair<f32> @32 (16) = f32 @0 1.5, i64 @8 2
+frame fn main at return: whole Pair<f64> @48 (16) = f64 @0 1.5, i64 @8 2
+frame fn main at return: held Box<Int or u8> @64 (16) = u8 @0 0, i64 @8 9
+frame fn main at return: wider Box<Bool or Int or u8> @80 (16) = u8 @0 1, i64 @8 9

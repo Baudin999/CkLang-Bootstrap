@@ -7,17 +7,19 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn main() -> Int {
-   let small: List<i32, 4> = [(1)::<i32>, (2)::<i32>];
-   let wide: List<i64, 4> = small::<List<i64, 4>>;
-   wide[0]
-}
+fn narrower(wide: List<i64, 4>) -> List<i32, 4> = wide::<List<i32, 4>>
+
+fn other(flags: List<Bool, 4>) -> List<Int, 4> = flags::<List<Int, 4>>
+
+fn main() -> Int = 0
 
 # refusals
-E0765: 5, 29
+E0801: 3, 51
+E0702: 5, 50
 
 # expected:
-// A coercion of a list changes its bound and keeps its element type, so a List<i32, 4> does not coerce into a
-// List<i64, 4>.
-check this is List<i32, 4>, whose elements are i32, and List<i64, 4> holds i64
-check --verbose A coercion changes the bound of a list, and keeps its element type.
+// A list's elements convert by the rule its value would: an i64 does not convert into an i32, which holds less, and a
+// Bool converts into no Int. The refusal names the element as the part `[i]` of the list.
+check the field `[i]` is i64, which `::<i32>` does not convert: i32 holds -2147483648 to 2147483647, and i64 holds -9223372036854775808 to 9223372036854775807
+check the field `[i]` is Bool, which does not convert into Int
+check --verbose A part converts as a value does: into a number type or a union that holds all of it, or into another instance of its type.

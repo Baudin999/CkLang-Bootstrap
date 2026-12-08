@@ -85,15 +85,16 @@ public sealed class RecordTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// The record of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
-    /// of <paramref name="into"/>, another instance of its record: each field widened into the same field there.
+    /// of <paramref name="into"/>, another instance of its record, as the coercion at <paramref name="coercion"/> converts
+    /// it: each field widened into the same field there.
     /// </summary>
-    public void Widened(RecordType from, RecordType into, MirPlace source, MirPlace target)
+    public void Widened(RecordType from, RecordType into, MirPlace source, MirPlace target, HirSpan coercion)
     {
         foreach (var field in State.RecordOf(from).Fields)
         {
             var (at, type) = Field(source, from, field.Name);
             var (to, wider) = Field(target, into, field.Name);
-            stored.Widened(type, wider, at, to);
+            stored.Widened(type, wider, at, to, coercion);
         }
     }
 

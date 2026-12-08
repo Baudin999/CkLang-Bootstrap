@@ -508,7 +508,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>
     /// Whether the variant <paramref name="named"/> that <paramref name="pattern"/> names is the one <paramref name="subject"/>
     /// builds, and each pattern it holds matches its part. A coercion into another instance of its data type keeps its
-    /// variant, so the variant is known by its name.
+    /// variant, so the variant is known by its declaration.
     /// </summary>
     private bool? HoldsVariant(HirPattern pattern, HirExpression? subject, CheckedRecord named)
     {
@@ -519,7 +519,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return null;
         }
 
-        if (variant.Name != named.Name)
+        if (variant.Declaration != named.Declaration)
         {
             return false;
         }

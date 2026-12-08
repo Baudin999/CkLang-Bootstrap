@@ -205,22 +205,23 @@ public sealed class DataTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// The data value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a
-    /// value of <paramref name="into"/>, another instance of its data type: the variant its tag names, tested in the order
-    /// of the tags, the last untested, keeps its tag there and its payload is widened into that variant's.
+    /// value of <paramref name="into"/>, another instance of its data type, as the coercion at <paramref name="coercion"/>
+    /// converts it: the variant its tag names, tested in the order of the tags, the last untested, keeps its tag there and
+    /// its payload is widened into that variant's.
     /// </summary>
-    public void Widened(DataType from, DataType into, MirPlace source, MirPlace target)
+    public void Widened(DataType from, DataType into, MirPlace source, MirPlace target, HirSpan coercion)
     {
         var variants = State.DataOf(from).Variants.Zip(State.DataOf(into).Variants).ToList();
-        ByTag(source, variants, pair => Number(pair.First.Type), pair => Rewritten(pair.First, pair.Second, source, target));
+        ByTag(source, variants, pair => Number(pair.First.Type), pair => Rewritten(pair.First, pair.Second, source, target, coercion));
     }
 
     /// <summary>The variant <paramref name="variant"/> at <paramref name="source"/> written at <paramref name="target"/> as <paramref name="wider"/>: its tag, then its payload widened.</summary>
-    private void Rewritten(CheckedRecord variant, CheckedRecord wider, MirPlace source, MirPlace target)
+    private void Rewritten(CheckedRecord variant, CheckedRecord wider, MirPlace source, MirPlace target, HirSpan coercion)
     {
         var payload = Tagged(target, wider);
         if (variant.Fields.Count > 0)
         {
-            stored.Widened(variant.Type, wider.Type, Variant(source, variant.Type), payload);
+            stored.Widened(variant.Type, wider.Type, Variant(source, variant.Type), payload, coercion);
         }
     }
 

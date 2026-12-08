@@ -1126,7 +1126,9 @@ public sealed class TypeResolver
         var parameters = new List<CkType>();
         foreach (var parameter in generics)
         {
-            parameters.Add(new TypeParameter(distinct, parameters.Count, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = ValueOf(distinct.Name.Text, parameter) });
+            var number = ValueOf(distinct.Name.Text, parameter);
+            var standing = new TypeParameter(distinct, parameters.Count, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = number };
+            parameters.Add(standing);
         }
 
         return Distinct(distinct, parameters);
@@ -1206,8 +1208,14 @@ public sealed class TypeResolver
         try
         {
             var parameters = distinct.Head.Generics?.Parameters ?? [];
-            var numbers = Binding(parameters.Zip(arguments).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second));
-            return new DistinctType(distinct.Name.Text, numbers.ResolveStored(distinct.Representation), arguments) { Declaration = distinct };
+            var bound = new Dictionary<HirNode, CkType>();
+            foreach (var (parameter, argument) in parameters.Zip(arguments))
+            {
+                bound[parameter] = argument;
+            }
+
+            var representation = Binding(bound).ResolveStored(distinct.Representation);
+            return new DistinctType(distinct.Name.Text, representation, arguments) { Declaration = distinct };
         }
         finally
         {

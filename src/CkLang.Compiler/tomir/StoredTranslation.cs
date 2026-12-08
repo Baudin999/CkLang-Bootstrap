@@ -51,7 +51,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else if (!type.Scalar && value is HirCoercion coercion)
         {
-            Widened(State.TypeOf(coercion.Value), type, Place(coercion.Value), at);
+            Widened(State.TypeOf(coercion.Value), type, Place(coercion.Value), at, coercion.Span);
         }
         else if (type is ListType list)
         {
@@ -248,11 +248,12 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// The value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
-    /// of <paramref name="into"/>, another instance of its type that the checker let `::&lt;T&gt;` convert it into: a
-    /// record field by field, a data value by the variant its tag names, a newtype as its representation, and every other
-    /// part moved, a list into a larger bound rebound where its copy is lowered.
+    /// of <paramref name="into"/>, which the checker let the `::&lt;T&gt;` at <paramref name="coercion"/> convert it into
+    /// by one rule, part by part: a record field by field, a data value by the variant its tag names, a newtype as its
+    /// representation, a list slot by slot or rebound, a union retagged, a value of a side tagged with it, and a number
+    /// loaded and put as the number type it converts into.
     /// </summary>
-    public void Widened(CkType from, CkType into, MirPlace source, MirPlace target)
+    public void Widened(CkType from, CkType into, MirPlace source, MirPlace target, HirSpan coercion)
     {
         if (from == into)
         {
@@ -260,20 +261,48 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else if (from is DistinctType newtype && into is DistinctType wider)
         {
-            Widened(newtype.Representation, wider.Representation, source, target);
+            Widened(newtype.Representation, wider.Representation, source, target, coercion);
         }
         else if (from is RecordType record && into is RecordType widerRecord)
         {
-            Records.Widened(record, widerRecord, source, target);
+            Records.Widened(record, widerRecord, source, target, coercion);
         }
         else if (from is DataType data && into is DataType widerData)
         {
-            Data.Widened(data, widerData, source, target);
+            Data.Widened(data, widerData, source, target, coercion);
+        }
+        else if (from is ListType list && into is ListType widerList)
+        {
+            Lists.Widened(list, widerList, source, target, coercion);
+        }
+        else if (from is UnionType smaller && into is UnionType union)
+        {
+            Data.Retag(source, smaller, union, target);
+        }
+        else if (into is UnionType joined)
+        {
+            Moved(from, source, Data.Sided(target, joined, from));
         }
         else
         {
-            Copy(source, target);
+            Converted(from, into, source, target);
         }
+    }
+
+    /// <summary>
+    /// The number of <paramref name="from"/> at <paramref name="source"/> put at <paramref name="target"/> as a number of
+    /// <paramref name="into"/>, which holds its every value: an integer's word as it is, and a float made of it, or of a
+    /// narrower float, where <paramref name="into"/> is a float type.
+    /// </summary>
+    private void Converted(CkType from, CkType into, MirPlace source, MirPlace target)
+    {
+        var word = Frame.Temporary(from, Loaded(from, source));
+        if (into is FloatType)
+        {
+            word = Frame.Temporary(into, new MirToFloat(word));
+        }
+
+        Put(into, target, word);
     }
 
     /// <summary>

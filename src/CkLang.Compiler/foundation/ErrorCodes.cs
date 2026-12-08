@@ -196,9 +196,6 @@ public static class ErrorCodes
     /// <summary>tests/cktest/coercion_into_a_list_of_no_capacity_refuses.cktest: a list written without its capacity where a value of it is stored, as `List&lt;Int&gt;`.</summary>
     public const string NoCapacity = "E0794";
 
-    /// <summary>tests/cktest/coercion_into_another_element_type_refuses.cktest: a list coerced into a list of another element type.</summary>
-    public const string ElementMismatch = "E0765";
-
     /// <summary>
     /// tests/cktest/index_known_outside_the_list_refuses.cktest and
     /// tests/cktest/a_known_index_past_an_instances_capacity_refuses.cktest: an index the compiler knows, below zero or
