@@ -13,15 +13,18 @@ alias and the type the alias chain ends at. A newtype is a type of its own, so a
 ```
 newtype Meters = Int
 type Span = Meters      // Span as Meters
-type Steps = Int        // Steps as Int
+type Steps = Int        // Steps as i64
 type Far = Span         // Far as Meters
+Int                     // Int as i64
+String                  // String as List<byte, 64>
 ```
 
 This holds for an alias of every kind of type: integers, lists, records, data, unions and newtypes.
 
 ## Why
 The user's words: "Alias prints it's own name, but shows the root type." What was written is what is read back, and
-the root says what the value is.
+the root says what the value is. Asked whether `Int` should stay `Int`, he said: "Int is indeed an alias, so it should
+print i64, do not hide complexity!"
 
 ## Edges
 - refines -> pinned-type-spelling
