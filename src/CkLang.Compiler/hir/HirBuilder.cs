@@ -194,11 +194,11 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         _items.Add(new HirMock(Spans.Of(mock), state, [.. mock.Functions.Select(Fn)]));
     }
 
-    /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
     /// <summary>A field of a state, an actor's or a mock's, as its `let` writes it.</summary>
     private HirStateField StateField(LetStatement field) =>
         new(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value));
 
+    /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
     void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Fn, StateField).Items(actor));
 
     void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, [.. leaf.Attributes.Attributes.SelectMany(attribute =>
