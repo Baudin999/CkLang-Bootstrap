@@ -20,7 +20,13 @@ public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType 
 
     public Token Name { get; } = name;
 
-    public HirType Type { get; } = type;
+    /// <summary>
+    /// Its field in the record of its state, which declares its name and its type: the one node of its type, which the
+    /// record resolves.
+    /// </summary>
+    public HirFieldDecl Field { get; } = new(span, new Token(name.Kind, string.Empty, name.Span.Start, name.Text, name.Span), type);
+
+    public HirType Type => Field.Type;
 
     public HirExpression Value { get; } = value;
 
@@ -30,7 +36,7 @@ public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType 
     /// <summary>The type of the value it holds. The checker writes it; a tree it refused holds <see cref="ErrorType"/>.</summary>
     public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
-    protected override IEnumerable<HirNode?> Parts() => [Type, Value];
+    protected override IEnumerable<HirNode?> Parts() => [Value];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 

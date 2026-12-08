@@ -42,7 +42,7 @@ namespace CkLang.Compiler.Hir;
 /// halted actor's rings are flushed, and a message sent to it is dropped. A receive's answer goes nowhere yet: no call
 /// awaits it. Nothing after the HIR knows an actor.
 /// </summary>
-public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function, Func<Expression, HirExpression> expression)
+public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function, Func<LetStatement, HirStateField> written)
 {
     public const string ActorTrait = "Actor";
     public const string ReceiveTrait = "Receive";
@@ -102,24 +102,15 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, HirFn> function
             }
         }
 
-        var fields = new List<HirStateField>();
-        var declared = new List<HirFieldDecl>();
-        foreach (var field in actor.Fields)
-        {
-            fields.Add(new HirStateField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), expression(field.Value)));
-            declared.Add(new HirFieldDecl(Spans.Of(field), make.Word(field.Name.Text), HirTypes.Type(field.Type)));
-        }
-
+        List<HirStateField> fields = [.. actor.Fields.Select(written)];
         fields.Add(new HirStateField(make.Span, make.Word(Mut), make.Word(Stopped), make.Type(Bool), make.Bool(false), StateFieldRole.Stopped));
-        declared.Add(new HirFieldDecl(make.Span, make.Word(Stopped), make.Type(Bool)));
         foreach (var receive in receives)
         {
             var mail = Mail + receive.Index;
             fields.Add(new HirStateField(make.Span, make.Word(Mut), make.Word(mail), Ring(make, receive), new HirList(make.Span, []), StateFieldRole.Ring));
-            declared.Add(new HirFieldDecl(make.Span, make.Word(mail), Ring(make, receive)));
         }
 
-        var state = make.State(Spans.Written(actor.File, actor.Name.Span), actor.Name, fields, declared);
+        var state = make.State(Spans.Written(actor.File, actor.Name.Span), actor.Name, fields);
         List<HirItem> items = [state.Record, state, Lifecycle(make, name, start, receives, state)];
         foreach (var receive in receives)
         {

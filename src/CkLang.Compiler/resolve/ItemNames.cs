@@ -196,8 +196,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// A mock, which only a module that provides an effect holds: each field of its state, its type and its value, then
-    /// bound by its name in the scope of the mock, so its functions read and write it bare; then each function.
+    /// A mock, which only a module that provides an effect holds: each field of its state, its value, then bound by its
+    /// name in the scope of the mock, so its functions read and write it bare; then each function. Its type is its
+    /// record's field's, which the record resolves.
     /// </summary>
     public bool VisitMock(HirMock mock)
     {
@@ -211,7 +212,6 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         foreach (var field in mock.State.Fields)
         {
             var symbol = _state.Read(field.Declares);
-            _types.Value(field.Type, scope);
             _bodies.Expression(field.Value, scope, symbol);
             _state.Bind(scope, field.Span, field.Name, symbol);
         }
@@ -224,12 +224,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         return true;
     }
 
-    /// <summary>The state of a type, an actor's: each field's type and value, which reads only what its module reaches.</summary>
+    /// <summary>
+    /// The state of a type, an actor's: each field's value, which reads only what its module reaches. Its type is its
+    /// record's field's, which the record resolves.
+    /// </summary>
     public bool VisitState(HirState state)
     {
         foreach (var field in state.Fields)
         {
-            _types.Value(field.Type, _file);
             _bodies.Expression(field.Value, _file, _state.Read(field.Declares));
         }
 

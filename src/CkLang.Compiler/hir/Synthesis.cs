@@ -20,13 +20,13 @@ public sealed class Synthesis(SourceText file, TextSpan span)
 
     /// <summary>
     /// The state <paramref name="name"/>, an actor's or a mock's, of <paramref name="fields"/>, and the record it is one
-    /// object of, which <paramref name="head"/> names and <paramref name="declared"/> lays out, one field for each field
-    /// of the state, in its order.
+    /// object of, which <paramref name="head"/> names and which declares each field of the state, in its order.
     /// </summary>
-    public HirState State(HirSpan head, Token name, IReadOnlyList<HirStateField> fields, IReadOnlyList<HirFieldDecl> declared)
+    public HirState State(HirSpan head, Token name, IReadOnlyList<HirStateField> fields)
     {
         var typed = new HirTypeHead<HirTypeParameter>(head, name, generics: null);
-        var record = new HirRecordDecl(Span, typed, new HirParameterList<HirFieldDecl>(Span, Word(Open), declared));
+        var declared = new HirParameterList<HirFieldDecl>(Span, Word(Open), [.. fields.Select(field => field.Field)]);
+        var record = new HirRecordDecl(Span, typed, declared);
         return new HirState(Span, name, fields, record);
     }
 

@@ -189,21 +189,17 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         var make = new Synthesis(mock.File, mock.Span);
-        var fields = new List<HirStateField>();
-        var declared = new List<HirFieldDecl>();
-        foreach (var field in mock.Fields)
-        {
-            fields.Add(new HirStateField(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value)));
-            declared.Add(new HirFieldDecl(Spans.Of(field), make.Word(field.Name.Text), HirTypes.Type(field.Type)));
-        }
-
-        var state = make.State(make.Span, make.Word($"{_module}::{mock.Keyword.Text}"), fields, declared);
+        var state = make.State(make.Span, make.Word($"{_module}::{mock.Keyword.Text}"), [.. mock.Fields.Select(StateField)]);
         _items.Add(state.Record);
         _items.Add(new HirMock(Spans.Of(mock), state, [.. mock.Functions.Select(Fn)]));
     }
 
     /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
-    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Fn, Expression).Items(actor));
+    /// <summary>A field of a state, an actor's or a mock's, as its `let` writes it.</summary>
+    private HirStateField StateField(LetStatement field) =>
+        new(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value));
+
+    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Fn, StateField).Items(actor));
 
     void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, [.. leaf.Attributes.Attributes.SelectMany(attribute =>
         Literal(leaf, attribute) is { } literal ? [new HirLeafAttribute(Spans.Of(attribute), attribute.Name, literal)] : Array.Empty<HirLeafAttribute>())]));
