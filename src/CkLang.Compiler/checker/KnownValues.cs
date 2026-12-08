@@ -151,12 +151,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     private ReportedRefusal Outside(HirExpression index, Int128 known, ListType list, string instance)
     {
-        var help = $"An index of {list} lies from 0 to {list.Capacity} - 1.";
-        if (list.Known is { } capacity)
-        {
-            help = $"An index of {list} lies from 0 to {capacity - 1}.";
-        }
-
+        var last = list.Known is { } capacity ? $"{capacity - 1}" : $"{list.Capacity} - 1";
+        var help = $"An index of {list} lies from 0 to {last}.";
         return Refuse.At(sink, index, $"index {known} is outside the declared size bound {list.Capacity}{instance}", help, ErrorCodes.IndexOutsideBound);
     }
 
@@ -349,23 +345,13 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     {
         if (choice.Condition is HirTypeTest test && Decides(test, null) is { } holds)
         {
-            var decided = choice.Otherwise;
-            if (holds)
-            {
-                decided = choice.Then;
-            }
-
+            var decided = holds ? choice.Then : choice.Otherwise;
             return new(decided, test.Subject);
         }
 
         if (choice.Condition.Accept(this) is { } value)
         {
-            var decided = choice.Otherwise;
-            if (value != 0)
-            {
-                decided = choice.Then;
-            }
-
+            var decided = value != 0 ? choice.Then : choice.Otherwise;
             return new(decided, null);
         }
 
@@ -375,18 +361,17 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         }
 
         var then = Runs(choice.Then, concrete);
-        var otherwiseRuns = choice.Otherwise is { } otherwise && Runs(otherwise, concrete);
-        if (then && (choice.Otherwise is null || otherwiseRuns))
+        if (!then)
         {
-            return null;
+            return new(choice.Otherwise, choice.Condition);
         }
 
-        if (then)
+        if (choice.Otherwise is { } otherwise && !Runs(otherwise, concrete))
         {
             return new(choice.Then, choice.Condition);
         }
 
-        return new(choice.Otherwise, choice.Condition);
+        return null;
     }
 
     /// <summary>The branch of an `if` that is code, null for a missing `else`, and the part of its condition that still runs.</summary>
@@ -404,23 +389,15 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public IReadOnlyList<HirMatchArm> Arms(HirMatch match, Func<CkType, CkType>? concrete = null)
     {
         var tested = TypeParameter.Testing(match.Subject.Type.Read(phase)!) is not null;
-        var holds = new Dictionary<HirMatchArm, bool?>();
-        foreach (var arm in match.Arms)
-        {
-            holds[arm] = null;
-            if (!tested)
-            {
-                holds[arm] = Holds(arm.Pattern, match.Subject, null);
-            }
-        }
-
         IReadOnlyList<HirMatchArm> may = match.Arms;
         var known = concrete is not null;
         if (!tested)
         {
+            var holds = match.Arms.ToDictionary(arm => arm, arm => Holds(arm.Pattern, match.Subject, null));
             may = Holding(match, holds);
             known = may.All(arm => holds[arm] is not null);
         }
+
         if (concrete is null)
         {
             return may;
