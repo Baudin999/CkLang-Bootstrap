@@ -40,4 +40,13 @@ public sealed record ListType(CkType Element, CkType? Capacity, string Name = Li
         Capacity is null ? $"{ListName}<{Element}>"
         : Name == ListName ? $"{ListName}<{Element}, {Capacity}>"
         : Written(Name);
+
+    /// <summary>
+    /// Whether a list of capacity <paramref name="bound"/> holds <paramref name="measure"/> elements in every instance:
+    /// the measure is the bound, nothing, or a number no greater than the number the bound is. A value parameter may
+    /// stand for any number its type holds, so it holds only itself and is held only by itself.
+    /// </summary>
+    public static bool Holds(CkType bound, CkType measure) =>
+        measure == bound
+        || (measure is ValueArgument { Value: var count } && (count == 0 || (bound is ValueArgument { Value: var most } && count <= most)));
 }

@@ -144,7 +144,7 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
                 "A coercion changes the bound of a list, and keeps its element type.", ErrorCodes.ElementMismatch);
         }
 
-        if (!TypeChecker.Holds(into.Capacity!, from.Capacity!))
+        if (!ListType.Holds(into.Capacity!, from.Capacity!))
         {
             throw Refuse.At(state.Sink, expression,
                 from.Known is not null && into.Known is not null
@@ -175,7 +175,7 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     private bool Coerces(DistinctType newtype, HirNode at) =>
         state.Program.Roster.InProgram(newtype.Declaration) == state.Program.Roster.InProgram(at);
 
-
+    /// <summary>
     /// The help for <paramref name="expression"/>, a value of <paramref name="actual"/>, where
     /// <paramref name="expected"/> is wanted when either is a distinct type the coercion here reaches, which converts
     /// from its representation and into it alone; else null.

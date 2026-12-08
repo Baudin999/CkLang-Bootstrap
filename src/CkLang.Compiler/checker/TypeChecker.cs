@@ -845,7 +845,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Measure(HirExpression literal, CkType measure, CkType? bound)
     {
-        if (bound is null || Holds(bound, measure))
+        if (bound is null || ListType.Holds(bound, measure))
         {
             return;
         }
@@ -857,14 +857,4 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 $"the value measures {measure} and its declared size bound is {bound}, which holds it only in the instances where {bound} is at least {measure}",
                 $"Declare the bound the value measures, `{measure}`, or a size that holds it in every instance.", ErrorCodes.OverMeasure);
     }
-
-    /// <summary>
-    /// Whether a list of capacity <paramref name="bound"/> holds <paramref name="measure"/> elements in every instance:
-    /// the measure is the bound, nothing, or a number no greater than the number the bound is. A value parameter may
-    /// stand for any number its type holds, so it holds only itself and is held only by itself.
-    /// </summary>
-    internal static bool Holds(CkType bound, CkType measure) =>
-        measure == bound
-        || (measure is ValueArgument { Value: var count } && (count == 0 || (bound is ValueArgument { Value: var most } && count <= most)));
-
 }
