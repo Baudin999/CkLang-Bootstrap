@@ -187,16 +187,6 @@ mod Echo provides World
 
 fn hide(v: bit) -> bit = v
 
-# warnings
-E0795: 163, 4
-E0795: 163, 4
-E0795: 163, 4
-E0795: 163, 31
-E0795: 163, 65
-E0795: 163, 65
-E0795: 163, 65
-E0795: 163, 86
-
 # expected:
 // `~` flips every bit of its type through Prelude's `BitNot`, the one-argument leaf `bnot`, total at every width; the
 // known values fold and agree with the run time. Nine widths of six checks each.

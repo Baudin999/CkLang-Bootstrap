@@ -53,9 +53,11 @@ public static class ImplSignatures
 
     /// <summary>
     /// Why <paramref name="impl"/> does not hold to <paramref name="trait"/>: a method the trait does not declare, one it
-    /// declares written other than once, or one whose signature is not the trait's at the impl's types. Null when it holds.
+    /// declares written other than once, or one whose signature is not the trait's at the impl's types, or, where
+    /// <paramref name="widens"/> says the trait is the stdlib's `Widen`, not what <see cref="Widening.Unheld"/> asks.
+    /// Null when it holds.
     /// </summary>
-    public static ReportedRefusal? Refusal(HirImpl impl, HirTrait trait, HirPhase phase, ErrorSink sink)
+    public static ReportedRefusal? Refusal(HirImpl impl, HirTrait trait, bool widens, HirPhase phase, ErrorSink sink)
     {
         var written = impl.Written;
         var bound = Bound(impl, trait, phase);
@@ -75,6 +77,16 @@ public static class ImplSignatures
                         ? $"`{written}` is missing the method `{declared.Name.Text}`, which `{trait.Head.Name.Text}` declares"
                         : $"`{written}` writes the method `{declared.Name.Text}` {found.Count} times",
                     "An impl writes each method its trait declares exactly once.");
+            }
+
+            if (widens)
+            {
+                if (Widening.Unheld(impl, declared, found[0], phase, sink) is { } unheld)
+                {
+                    return unheld;
+                }
+
+                continue;
             }
 
             if (Mismatch(declared, found[0], bound, phase) is var (actual, wanted))

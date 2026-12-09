@@ -14,8 +14,11 @@ namespace CkLang.Compiler.Proofs;
 /// lead to never runs. The function is first held to <see cref="Addressing"/>, and every write and argument to the
 /// types of the locals it reaches, the rules every fact rests on. Each claim that is not proven and whose value the
 /// function computes from its parameters alone, reading at least one, is a requirement its callers may prove, and each
-/// call is read with what is known of its arguments, for <see cref="Requirements"/> to judge. A claim whose value reads
-/// no parameter is no requirement: no argument bounds it, so it is judged where it is. A call's result takes its
+/// call is read with what is known of its arguments, for <see cref="Requirements"/> to judge. A value a loop computes
+/// has no term over the parameters, so in a function that reads words alone it is a <see cref="Term.Run"/> of the
+/// function: a call that passes known words knows it through the body, and a requirement on it lands at the call like
+/// any other. A claim whose value reads no parameter is no requirement: no argument bounds it, so it is judged where it
+/// is. A call's result takes its
 /// callee's result term over what the call passes, so a claim on it is a requirement too. A function that answers a
 /// Bool proves of its parameters what holds of them at every return that may answer each truth, its guard, an
 /// <see cref="Implication{T}"/> of its parameters, which its callers' facts carry; a function whose every return has a
@@ -52,7 +55,7 @@ public static class FunctionProofs
 
             var each = proven[index];
             proofs.AddRange(each.Proofs);
-            requirements.AddRange(Required(function, each.Open, terms));
+            requirements.AddRange(Required(function, each.Open, terms, types));
             sites.AddRange(each.Sites);
             if (each.Returning is { } returned)
             {
@@ -70,7 +73,8 @@ public static class FunctionProofs
 
         var proofsInOrder = proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start).ToList();
         var dead = Dead(kept, reached).OrderBy(arm => sink.Resolve(arm).Span.Start).ToList();
-        return new(kept, proofsInOrder, returns, sites, requirements, guard, Result(terms, returning), dead, Live(kept, reached));
+        var answers = Result(terms, returning) ?? Ran(function, types, returns);
+        return new(kept, proofsInOrder, returns, sites, requirements, guard, answers, dead, Live(kept, reached));
     }
 
     /// <summary>
@@ -169,14 +173,20 @@ public static class FunctionProofs
 
     /// <summary>
     /// What <paramref name="function"/>'s callers may prove of <paramref name="open"/>, the claims its facts leave
-    /// open: the claim of each whose value has a term in <paramref name="terms"/> that reads a parameter.
+    /// open: the claim of each whose value has a term in <paramref name="terms"/> that reads a parameter, or that a
+    /// run of the function over its parameters computes, as a loop does, each of its type in <paramref name="types"/>.
     /// </summary>
-    private static List<Requirement> Required(MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms)
+    private static List<Requirement> Required(MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms, TypeTable types)
     {
         var required = new List<Requirement>();
         foreach (var claim in open)
         {
             var value = terms.Claimed(claim.Check, claim.Before, claim.At);
+            if (value is null && Terms.Claims(claim.Check))
+            {
+                value = Term.Run.Over(function, types, claim.Check, KnownInteger.Of(claim.Proof.Range, []));
+            }
+
             if (Requirement.Of(function.Name.Label, claim.Proof, value) is { } requirement)
             {
                 required.Add(requirement);
@@ -184,6 +194,21 @@ public static class FunctionProofs
         }
 
         return required;
+    }
+
+    /// <summary>
+    /// The word <paramref name="function"/> returns as a run of it over its parameters computes it, each of its type in
+    /// <paramref name="types"/>, known as <paramref name="returns"/> where the run does not run; null where it returns
+    /// no word or never runs.
+    /// </summary>
+    private static Term? Ran(MirFunction function, TypeTable types, Known? returns)
+    {
+        if (returns is null)
+        {
+            return null;
+        }
+
+        return Term.Run.Over(function, types, null, returns);
     }
 
     /// <summary>

@@ -267,7 +267,8 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// </summary>
     private ReportedRefusal? Unheld(HirImpl impl, HirTrait trait, TypeResolver resolver)
     {
-        if (ImplSignatures.Refusal(impl, trait, phase, sink) is { } refused)
+        var widens = trait.Head.Name.Text == Widening.TraitName && !program.Contains(trait.Span.File);
+        if (ImplSignatures.Refusal(impl, trait, widens, phase, sink) is { } refused)
         {
             return refused;
         }

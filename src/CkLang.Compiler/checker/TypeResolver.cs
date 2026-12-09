@@ -20,7 +20,7 @@ namespace CkLang.Compiler.Checker;
 /// it is read binds its declaration to. A size that names a module constant, `cells` of `List&lt;Bool, cells&gt;`, is
 /// the number the constant holds, as <see cref="Constants"/> reads it, so the type is the one the number writes.
 /// </summary>
-public sealed class TypeResolver : ITypeParts
+public sealed class TypeResolver
 {
     private const string TypeArgumentWord = "type argument";
 
@@ -244,8 +244,7 @@ public sealed class TypeResolver : ITypeParts
     /// The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity: a parameter's type
     /// that names a trait is the type parameter it stands for. A part that names a field of a trait is no part of the
     /// type's own: where a parameter's type stands, which this resolver reads, the type reads it, as
-    /// <see cref="Reads"/> says; anywhere else it sets it, as <see cref="Set"/> says. A part open on a type parameter
-    /// sets the value parameter of its name of the type the parameter stands for, as <see cref="SetOpen"/> says.
+    /// <see cref="Reads"/> says; anywhere else it sets it, as <see cref="Set"/> says.
     /// </summary>
     private CkType Named(HirNamedType named)
     {
@@ -255,7 +254,7 @@ public sealed class TypeResolver : ITypeParts
                 $"compiler bug: the trait `{trait.Trait.Head.Name.Text}` stands where a type is resolved, which the resolver refuses but in a parameter's type");
         }
 
-        List<HirTypeArgument>? own = [.. (named.Arguments ?? []).Where(argument => Field(argument) is null && Open(argument) is null)];
+        List<HirTypeArgument>? own = [.. (named.Arguments ?? []).Where(argument => Field(argument) is null)];
         if (own.Count == 0)
         {
             own = null;
@@ -270,11 +269,6 @@ public sealed class TypeResolver : ITypeParts
                 {
                     type = Set(type, named, part, field);
                 }
-
-                if (Open(part) is not null)
-                {
-                    type = SetOpen(type, named, part);
-                }
             }
         }
 
@@ -284,95 +278,10 @@ public sealed class TypeResolver : ITypeParts
     /// <summary>The field of a trait <paramref name="argument"/> names, a part, or null for any other argument.</summary>
     private static TraitFieldSymbol? Field(HirTypeArgument argument) => argument is HirPart part ? Refuse.Resolved(part.Symbol.Value) as TraitFieldSymbol : null;
 
-    /// <summary>The part open on a type parameter <paramref name="argument"/> names, or null for any other argument.</summary>
-    private static OpenPartSymbol? Open(HirTypeArgument argument) => argument is HirPart part ? part.Symbol.Value as OpenPartSymbol : null;
-
-    /// <summary>
-    /// <paramref name="type"/>, which a type parameter names, with the value parameter <paramref name="part"/> names set
-    /// to the value parameter the part gives, of whatever kind, as `T&lt;places: q&gt;`: the kind is the one the part has
-    /// in the type the parameter stands for. While that is a type parameter it is a <see cref="PartSetType"/>, which its
-    /// instance makes; at an instance it is that type with the part set, refused where the type declares no part of
-    /// that name.
-    /// </summary>
-    private CkType SetOpen(CkType type, HirNamedType named, HirPart part)
-    {
-        if (part.Value is not HirNamedType { Arguments: null, Symbol.Value: TypeParameterSymbol given } || !_bound.TryGetValue(given.Declaration, out var value))
-        {
-            throw Refuse.At(_sink, part.Value.Span, $"`{part.Written}` is open on `{named.Name.Text}`, and takes a parameter of the function here",
-                $"Give it a parameter, as `q` of `T<{part.Written}: q>`: what `{part.Written}` holds is known only where `{named.Name.Text}` is.",
-                ErrorCodes.TypeArgumentKind);
-        }
-
-        if (type is ErrorType)
-        {
-            return type;
-        }
-
-        if (type is TypeParameter)
-        {
-            return new PartSetType(type, new OwnPart(part.Name.Text, this), part.Written, value);
-        }
-
-        return Own(type, part.Name.Text, value) ?? throw Refused(named, $"{type} with `{part.Written}` set to {value}, and {type} declares no part `{part.Written}`",
-            $"Set a part the type declares, or give `{named.Name.Text}` a type that declares `{part.Written}`.", ErrorCodes.UnknownPart);
-    }
-
-    /// <summary>
-    /// <paramref name="at"/> with its value parameter named <paramref name="part"/> set to <paramref name="value"/>: a
-    /// newtype, a record or a data type at its arguments with that one replaced, as `Decimal&lt;1&gt;` with `places` set
-    /// to 3 is `Decimal&lt;3&gt;`, and a list with its size; null where it declares none of that name.
-    /// </summary>
-    public CkType? Own(CkType at, string part, CkType value)
-    {
-        if (at is DistinctType { Declaration: var distinct } newtype && Place(distinct.Head.Generics, part) is { } place)
-        {
-            return Distinct(distinct, Replaced(newtype.Arguments, place, value));
-        }
-
-        if (at is ListType list && Size(ListType.ListName).Name.Text == part)
-        {
-            return list with { Capacity = value };
-        }
-
-        if (at is IDeclaredType declared && Declaration(at) is { } generic && Place(generic.Head.Generics, part) is { } held)
-        {
-            return Instance(generic, Replaced(declared.Arguments, held, value));
-        }
-
-        return null;
-    }
-
-    /// <summary>The declaration the record or data type <paramref name="type"/>, made already, is an instance of; null for any other type.</summary>
-    private HirValueType? Declaration(CkType type) => _instanced.GetValueOrDefault(type) switch
-    {
-        CheckedRecord { Declaration: HirRecordDecl record } => record,
-        CheckedData data => data.Declaration,
-        _ => null,
-    };
-
-    /// <summary>The place among <paramref name="generics"/> of the value parameter named <paramref name="part"/>, or null.</summary>
-    private static int? Place(HirParameterList<HirTypeParameter>? generics, string part)
-    {
-        var parameters = generics?.Parameters ?? [];
-        for (var place = 0; place < parameters.Count; place++)
-        {
-            if (parameters[place].Type is not null && parameters[place].Name.Text == part)
-            {
-                return place;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary><paramref name="arguments"/> with <paramref name="value"/> in place of the one at <paramref name="place"/>.</summary>
-    private static IReadOnlyList<CkType> Replaced(IReadOnlyList<CkType> arguments, int place, CkType value) =>
-        [.. arguments.Select((argument, index) => index == place ? value : argument)];
-
     /// <summary>
     /// <paramref name="type"/> with <paramref name="field"/>, which <paramref name="part"/> names, set to the value the
     /// part gives, as `C&lt;size: n&gt;` of a result: of a type parameter, which a trait of it declares the field of, the
-    /// type its instance makes, a <see cref="PartSetType"/>; of any other type, the type the impl of the trait at it names
+    /// type its instance makes, a <see cref="FieldSetType"/>; of any other type, the type the impl of the trait at it names
     /// with the field at that value, as `List&lt;Int, 8&gt;` with `size` set to 2 is `List&lt;Int, 2&gt;`. A type with no
     /// impl of the trait is refused, and so is one whose impl fixes the field at another value than a value parameter of
     /// its own, at the instance that makes it, or where it is written.
@@ -388,7 +297,7 @@ public sealed class TypeResolver : ITypeParts
 
         if (type is TypeParameter)
         {
-            return new PartSetType(type, new TraitFieldPart(trait, field.Field, _roster), part.Written, value);
+            return new FieldSetType(type, trait, field.Field, part.Written, value, _roster);
         }
 
         if (_roster.Set(trait, type, field.Field, value) is { } set)

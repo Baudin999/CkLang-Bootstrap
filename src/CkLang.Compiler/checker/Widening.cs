@@ -71,6 +71,150 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     }
 
     /// <summary>
+    /// Why <paramref name="answer"/>, the `widen` of <paramref name="impl"/>, an impl of `Widen`, does not answer
+    /// <paramref name="declared"/>, the trait's: T is the type the impl's head gives, and the head names the part that
+    /// widens, the one it leaves open, as `places` of `Widen&lt;Decimal&lt;places: p&gt;&gt;`, by a type parameter of the
+    /// impl's own that T takes there alone. `widen` declares one type parameter of its own, q, of the kind that part
+    /// has, takes T and answers T with that part set to q, every other part as it is. Null when it holds.
+    /// </summary>
+    public static ReportedRefusal? Unheld(HirImpl impl, HirFn declared, HirFn answer, HirPhase phase, ErrorSink sink)
+    {
+        var head = impl.Arguments.Read(phase)![0];
+        if (Opened(impl, head) is not { } open)
+        {
+            return Refuse.At(sink, impl.Trait.Span,
+                $"`{impl.Written}` names no part that widens: its head names by name the one part of {head} its `{MethodName}` sets, given a type parameter of the impl",
+                $"Name the part that widens in the head, as `impl<p: Size> {TraitName}<Decimal<places: p>>`.", ErrorCodes.WidenImpl);
+        }
+
+        if (Own(declared, answer, phase) is not { } q || q.Value != open.Kind)
+        {
+            return Refuse.At(sink, answer.Span, answer.Name,
+                $"`{impl.Written}::{MethodName}` declares no one value parameter of its own of the kind of `{open.Name}`, {open.Kind}, which it sets",
+                $"Declare `{MethodName}<q: {open.Kind}>`: q is the value `{open.Name}` takes in the type it answers.", ErrorCodes.WidenImpl);
+        }
+
+        var wanted = Set(head, open.Place, q);
+        var taken = Refuse.Usable(answer.Signature.Parameters.Parameters[0].Stored.Read(phase));
+        var answered = Refuse.Usable(answer.Signature.Result.Read(phase));
+        if (taken == head && Same(answered, wanted))
+        {
+            return null;
+        }
+
+        return Refuse.At(sink, answer.Span, answer.Name,
+            $"`{impl.Written}::{MethodName}` is `({taken}) -> {answered}`, but `{TraitName}` declares it as `({head}) -> {wanted}`: T with `{open.Name}` set to q",
+            $"`{MethodName}` takes T and answers it with the part that widens set to q, and every other part as it is.", ErrorCodes.WidenImpl);
+    }
+
+    /// <summary>
+    /// The one type parameter of its own <paramref name="answer"/>, the `widen` of an impl, declares where
+    /// <paramref name="declared"/>, the trait's, declares one, when it is a value parameter; else null.
+    /// </summary>
+    private static TypeParameter? Own(HirFn declared, HirFn answer, HirPhase phase)
+    {
+        if (ImplSignatures.OwnPlaces(declared, answer) is not [var place])
+        {
+            return null;
+        }
+
+        if (answer.Generics.Read(phase)![place] is not TypeParameter { Value: not null } own)
+        {
+            return null;
+        }
+
+        return own;
+    }
+
+    /// <summary>
+    /// The part that widens of <paramref name="head"/>, the type the head of <paramref name="impl"/> gives `Widen`: the
+    /// one part its head names, written by name, whose value is a type parameter of the impl that
+    /// <paramref name="head"/> takes at that place alone, with its place and its kind. Null where none is or several are.
+    /// </summary>
+    private static (string Name, int Place, CkType Kind)? Opened(HirImpl impl, CkType head)
+    {
+        if (impl.Trait is not HirNamedType { Arguments: [HirNamedType written] } || Arguments(head) is not { } arguments)
+        {
+            return null;
+        }
+
+        var open = new List<(string Name, int Place, CkType Kind)>();
+        foreach (var part in (written.Arguments ?? []).OfType<HirPart>())
+        {
+            if (part.Value is not HirNamedType { Arguments: null } value)
+            {
+                continue;
+            }
+
+            var places = new List<int>();
+            for (var index = 0; index < arguments.Count; index++)
+            {
+                if (Given(arguments[index], impl, value.Name.Text))
+                {
+                    places.Add(index);
+                }
+            }
+
+            if (places is [var place] && arguments[place] is TypeParameter { Value: { } kind })
+            {
+                open.Add((part.Name.Text, place, kind));
+            }
+        }
+
+        if (open is not [var one])
+        {
+            return null;
+        }
+
+        return one;
+    }
+
+    /// <summary>Whether <paramref name="argument"/> is the value parameter of <paramref name="impl"/> named <paramref name="name"/>.</summary>
+    private static bool Given(CkType argument, HirImpl impl, string name) =>
+        argument is TypeParameter { Value: not null } given && given.Owner == impl && given.Name == name;
+
+    /// <summary>The arguments of <paramref name="type"/>, an instance of a newtype, a record or a data type; null for any other type.</summary>
+    private static IReadOnlyList<CkType>? Arguments(CkType type) => type switch
+    {
+        DistinctType newtype => newtype.Arguments,
+        IDeclaredType declared => declared.Arguments,
+        _ => null,
+    };
+
+    /// <summary><paramref name="type"/> with <paramref name="value"/> at <paramref name="place"/> among its arguments.</summary>
+    private static Instance Set(CkType type, int place, CkType value)
+    {
+        var arguments = Arguments(type)!;
+        IReadOnlyList<CkType> set = [.. arguments.Select((argument, index) => index == place ? value : argument)];
+        return new Instance(Declaration(type), set);
+    }
+
+    /// <summary>Whether <paramref name="type"/> is <paramref name="wanted"/>: of its declaration, at its arguments.</summary>
+    private static bool Same(CkType type, Instance wanted)
+    {
+        if (Arguments(type) is not { } arguments || Declaration(type) != wanted.Name)
+        {
+            return false;
+        }
+
+        return arguments.SequenceEqual(wanted.Arguments);
+    }
+
+    /// <summary>An instance of the declaration <see cref="Name"/> names at <see cref="Arguments"/>, spelled as a type is.</summary>
+    private sealed record Instance(string Name, IReadOnlyList<CkType> Arguments)
+    {
+        public override string ToString() => $"{Name}<{string.Join(", ", Arguments)}>";
+    }
+
+    /// <summary>The name of the declaration <paramref name="type"/>, an instance of a newtype, a record or a data type, is of.</summary>
+    private static string Declaration(CkType type) => type switch
+    {
+        DistinctType newtype => newtype.Name,
+        IDeclaredType declared => declared.Declared,
+        _ => string.Empty,
+    };
+
+    /// <summary>
     /// The `widen` a value of <paramref name="from"/> calls as it converts into <paramref name="into"/>, two instances
     /// of one type whose every part is the same, so they differ in a number no part holds: the one of the impl of
     /// `Widen` at <paramref name="from"/>, at the instance whose answer is <paramref name="into"/>. Null where they are

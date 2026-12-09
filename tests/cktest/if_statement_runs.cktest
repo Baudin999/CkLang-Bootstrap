@@ -27,9 +27,6 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 16, 4
-
 # expected:
 check clean
 returns: 42

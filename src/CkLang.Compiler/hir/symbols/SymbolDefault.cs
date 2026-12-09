@@ -64,8 +64,6 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 
     public virtual T VisitOpenField(OpenFieldSymbol symbol) => Otherwise(symbol);
 
-    public virtual T VisitOpenPart(OpenPartSymbol symbol) => Otherwise(symbol);
-
     public virtual T VisitOpenMethod(OpenMethodSymbol symbol) => Otherwise(symbol);
 
     public virtual T VisitArithmetic(ArithmeticSymbol symbol) => Otherwise(symbol);

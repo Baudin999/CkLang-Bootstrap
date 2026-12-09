@@ -76,7 +76,7 @@ public sealed class ForLoops(CheckerState state)
 
         public (CkType Element, CkType Bound) VisitParameter(TypeParameter parameter) => throw Refused(parameter);
 
-        public (CkType Element, CkType Bound) VisitSet(PartSetType set) => throw Refused(set);
+        public (CkType Element, CkType Bound) VisitSet(FieldSetType set) => throw Refused(set);
 
         /// <summary>A value a type takes, a number or a variant, is no value's type, so nothing iterates it.</summary>
         public (CkType Element, CkType Bound) VisitValue(ValueArgument value) =>

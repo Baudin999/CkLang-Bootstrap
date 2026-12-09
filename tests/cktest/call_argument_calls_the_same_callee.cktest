@@ -25,13 +25,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 7, 15
-E0795: 14, 4
-
 # expected:
 // The inner double(3) is the sum 3 + 3, so the outer call passes 6, and 6 + 6 fits: that call proves double's sum.
-// sub1's own sum and main's a + b still warn.
+// sub1 adds a `let mut`, so its sum has no term over its parameters, yet a call that passes known words knows it by
+// running sub1's body: sub1(10, 20) is 30 and sub1(1, 30) is 31, each sum fits, and so does main's a + b.
 // An argument that calls the same callee. The inner call runs to its end first, and its result is the outer call's
 // argument: double(3) is 6 and double(6) 12, sub1(10, 20) is 30 and sub1(1, 30) 31. Each call has a frame of its own,
 // so the inner `sub1` writes no `a` of the outer one; main holds the word each inner result passes in and the word of

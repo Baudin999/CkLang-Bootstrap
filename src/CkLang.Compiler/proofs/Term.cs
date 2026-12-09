@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.Proofs;
@@ -7,7 +8,8 @@ namespace CkLang.Compiler.Proofs;
 /// passes known arguments knows of it. Each part is bound by what the facts knew of it where the claim is, so a test
 /// before the claim keeps holding at every call. A term holds only parameters the function never writes, the fields of
 /// a value a parameter passes by its address that nothing writes, constants, leaves over them, and choices between
-/// such terms, so it computes the same value wherever the claim is reached, or one of the values its choices may take.
+/// such terms, so it computes the same value wherever the claim is reached, or one of the values its choices may take;
+/// what a loop computes from them is a <see cref="Run"/> of its function, which a call that passes known words knows.
 /// Its <see cref="Shape"/> is what it computes, apart from those bounds: two terms of one shape compute the same value.
 /// The cases are closed.
 /// </summary>
@@ -206,6 +208,99 @@ public abstract record Term
             }
 
             return this with { Choices = joined };
+        }
+    }
+
+    /// <summary>
+    /// What <see cref="Function"/> computes as it runs on <see cref="Arguments"/>, one per parameter: the word it
+    /// returns where <see cref="Check"/> is null, else every value its claim <see cref="Check"/> checks, as a loop
+    /// computes them, which no other term writes. A call whose every argument is one known word knows it through the
+    /// body, which <see cref="Runs"/> runs on them: no value where the run raises before it returns or never reaches
+    /// the claim. Any other call knows of it what <see cref="Within"/> says, the facts at the claim or at the returns.
+    /// </summary>
+    public sealed record Run(MirFunction Function, MirStatement? Check, IReadOnlyList<Term> Arguments, Known Within)
+        : Term
+    {
+        public override Known Of(Passing passing)
+        {
+            var words = new List<Int128>();
+            foreach (var argument in Arguments)
+            {
+                if (argument.Of(passing) is not KnownInteger { Range: { Empty: false } range } || range.Lo != range.Hi)
+                {
+                    return Within;
+                }
+
+                words.Add(range.Lo);
+            }
+
+            var values = Check is null ? Runs.Returned(Function, words) : Runs.Claimed(Function, words, Check);
+            if (values is null)
+            {
+                return Within;
+            }
+
+            if (values.Count == 0)
+            {
+                return KnownInteger.Of(new Interval(1, 0), []);
+            }
+
+            return KnownInteger.Of(new Interval(values.Min(), values.Max()), []);
+        }
+
+        public override Term? Called(Passing passing)
+        {
+            var arguments = new List<Term>();
+            foreach (var argument in Arguments)
+            {
+                if (argument.Called(passing) is not { } called)
+                {
+                    return null;
+                }
+
+                arguments.Add(called);
+            }
+
+            return this with { Arguments = arguments };
+        }
+
+        public override bool Reads() => Arguments.Any(argument => argument.Reads());
+
+        public override string Shape => $"run({string.Join(",", Arguments.Select(argument => argument.Shape))})";
+
+        public override Term Joined(Term other)
+        {
+            var run = (Run)other;
+            var joined = new List<Term>();
+            for (var index = 0; index < Arguments.Count; index++)
+            {
+                joined.Add(Arguments[index].Joined(run.Arguments[index]));
+            }
+
+            return this with { Arguments = joined, Within = Within.Join(run.Within) };
+        }
+
+        /// <summary>
+        /// The run of <paramref name="function"/> over its own parameters, each of its type in <paramref name="types"/>,
+        /// for <paramref name="check"/>, or its word where that is null, known as <paramref name="within"/> where the
+        /// run does not run; null where <see cref="Runs.Runnable"/> says it never runs, or it takes no parameter, whose
+        /// value no call bounds.
+        /// </summary>
+        public static Run? Over(MirFunction function, TypeTable types, MirStatement? check, Known within)
+        {
+            if (function.Parameters.Count == 0 || !Runs.Runnable(function, types))
+            {
+                return null;
+            }
+
+            var parameters = new List<Term>();
+            foreach (var parameter in function.Parameters)
+            {
+                var type = types[function.Locals[parameter.Index].Type];
+                parameters.Add(new Parameter(parameters.Count, KnownInteger.Of(Interval.Of(type), [])));
+            }
+
+            return new Run(function, check, parameters, within);
         }
     }
 

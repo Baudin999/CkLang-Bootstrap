@@ -36,15 +36,14 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 764, 25
+E0795: 22, 35
 
 # expected:
 // A newtype converts by its representation, and a Decimal's representation is a count of units of 10^-places, so a
 // Price widens as its Decimal does: 1.5 is 15 tenths, 1500 thousandths and 150 hundredths, the same number. The
 // coercion between the program's Price and the stdlib's Decimal is the program's own, since Price is the newtype it
-// crosses. Every `::<T>` of a Decimal of more places calls the `widen` of the stdlib's impl of Widen for Decimal, a
-// newtype's and an alias's by their Decimal, and its multiplication may overflow: the proofs warn there once, in
-// Prelude.ck. back is 1.500, so main answers 1.
+// crosses. Every `::<T>` of a Decimal of more places multiplies its units, and only the list's slots, an element the
+// proofs do not follow, may overflow: the proofs warn there and nowhere else. back is 1.500, so main answers 1.
 check clean
 returns: 1
 // The frame at main's return, read from the running binary. A Price lays out as its Decimal, an i64, so a Pair is

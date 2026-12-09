@@ -176,13 +176,6 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             Func<HirNamedType, HirTypeParameter, Symbol>? binds = null;
             if (written[index] is HirPart part)
             {
-                if (bind is null && Open(part, owner))
-                {
-                    _state.Write(part.Symbol, new OpenPartSymbol(part.Name));
-                    part.Value.Accept(new Argument(this, scope, null, null));
-                    continue;
-                }
-
                 parameter = Part(name, part, owner, parameters);
                 if (parameter is null)
                 {
@@ -202,22 +195,6 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
             written[index].Given.Accept(new Argument(this, scope, valued, bind));
         }
-    }
-
-    /// <summary>
-    /// Whether <paramref name="part"/>, written bare on <paramref name="owner"/>, a type parameter, names no field of a
-    /// trait of it, as `places` of `T&lt;places: q&gt;`: in a type that sets, it is the value parameter of that name of the
-    /// type the parameter stands for, which only an instance knows.
-    /// </summary>
-    private bool Open(HirPart part, Symbol owner)
-    {
-        if (owner is not TypeParameterSymbol || part.Trait is not null)
-        {
-            return false;
-        }
-
-        var fields = Traits(owner).SelectMany(trait => trait.Fields);
-        return !fields.Any(field => field.Field.Name.Text == part.Name.Text);
     }
 
     /// <summary>

@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimal_into_fewer_places_or_past_its_units_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Money<currency: Size> { amount: Decimal<2> }
+
+fn fewer(d: Decimal<3>) -> Decimal<2> = d::<Decimal<2>>
+
+fn past() -> Decimal<20> {
+   let five: Decimal<0> = 5.;
+   five::<Decimal<20>>
+}
+
+fn exchanged(m: Money<2>) -> Money<3> = m::<Money<3>>
+
+const whole: Decimal<0> = 7.;
+
+const far: Decimal<19> = whole::<Decimal<19>>;
+
+fn main() -> Int = 0
+
+# refusals
+E0764: 5, 41
+E0764: 9, 4
+E0702: 12, 41
+E0764: 16, 26
+
+# expected:
+// A Decimal of fewer places would round, so it is a named conversion. The type says so itself: the `widen` of its
+// impl of Widen counts the places it gains, `q - p`, as a Size, so from 3 places into 2 it falls below zero. The places
+// are known when compiling, whatever d holds, so the body runs on them now, and the conversion raises whenever it runs:
+// it is refused at the program's line.
+check `d::<Decimal<2>>` raises whenever it runs: it runs `widen`, which runs at compile time on what is known of it, and there `q - p` answers -1, which does not fit `Size as u16`
+// five is known when compiling, so its `::<Decimal<20>>` is known through the body of the `widen` it calls, which runs
+// now: 5 times 10^20 units is past the 9223372036854775807 an i64 holds, so the conversion raises whenever it runs, and
+// is refused at the program's line, with the step that raises. A constant is built when the program is built, and its
+// conversion runs then the same way: 7 times 10^19 is past an i64 too.
+check `five::<Decimal<20>>` raises whenever it runs: it runs `widen`, which runs at compile time on what is known of it, and there `Floor::imul<i64>(units, 10)` answers 50000000000000000000, which does not fit `i64`
+check `whole::<Decimal<19>>` raises whenever it runs: it runs `widen`, which runs at compile time on what is known of it, and there `Floor::imul<i64>(units, 10)` answers 70000000000000000000, which does not fit `i64`
+// A Money differs in its currency, a number no part holds, though a Decimal lies in it. Money has no impl of Widen, so
+// it does not say how its value is kept in another currency: a change of currency is a conversion with a rule, never a
+// coercion.
+check this is Money<2>, which does not convert into Money<3>: no part of it holds the number they differ in, and Money<2> has no impl of `Widen`

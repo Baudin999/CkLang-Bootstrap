@@ -7,18 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn truth(v: Int) -> Bool {
-   let mut n: Int = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n == 1
-}
-
-// `&&` and `||` as the condition of an `if` and of a `while`, over Bools the folder does not know.
-fn main() -> Int {
-   let t: Bool = truth(1);
-   let f: Bool = truth(0);
+// `&&` and `||` as the condition of an `if` and of a `while`, over Bools the world answers, which no proof knows.
+fn main() effect World -> Int {
+   let t: Bool = World::hide(1) == 1;
+   let f: Bool = World::hide(0) == 1;
    let mut n: Int = 0;
    if t && t { mut n with n + 1; }
    if t && f { mut n with n + 2; }
@@ -39,6 +31,19 @@ fn main() -> Int {
 test fn runs() -> Unit {
   let returned: Int = main();
 }
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
 
 # expected:
 check clean

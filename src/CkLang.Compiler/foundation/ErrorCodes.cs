@@ -720,4 +720,11 @@ public static class ErrorCodes
     /// list, variant by its name or literal.
     /// </summary>
     public const string ConfigNotData = "E0927";
+
+    /// <summary>
+    /// tests/cktest/an_impl_of_widen_names_the_part_that_widens_refuses.cktest: an impl of the stdlib's `Widen` whose head
+    /// names no one part that widens by a type parameter of its own, as `Widen&lt;Gauge&lt;s&gt;&gt;`, or whose `widen`
+    /// declares no value parameter of that part's kind, or answers more than T with that part set to it.
+    /// </summary>
+    public const string WidenImpl = "E0884";
 }

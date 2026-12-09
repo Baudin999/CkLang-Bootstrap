@@ -68,7 +68,9 @@ the next header. Text before the first header is ignored.
   passes, or, when those come from its own function's parameters, passes it on to that function's callers. Such a value
   may read a field of a parameter, as `cell.y * 8`, a local an `if` or a `match` chooses between such values, as `chosen
   + 1`, which each call proves for every choice, or the result of a call, as `twice(x) * 2`, which is the callee's own
-  result over what that call passes. A test of a call to a function that answers a Bool narrows its arguments on each
+  result over what that call passes. A value a loop computes, in a function that reads words alone, is one too: a call
+  that passes known words knows it by running the body on them, as the `widen` of a Decimal multiplies its units once
+  per place. A test of a call to a function that answers a Bool narrows its arguments on each
   edge as the test written inline does: what the callee's body proves of its parameters on the way to each answer, so
   `if inside(x)` bounds x as `if x >= 0 && x < 8` does. The warning then lands at the call that does neither, where the
   call starts, naming the claim and its function, and never at the claim. A claim whose value reads no parameter is no

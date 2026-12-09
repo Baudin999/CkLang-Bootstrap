@@ -326,13 +326,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies; a
-    /// constant is its value, translated where it is read.
+    /// constant is the integer it holds, known when the program is built, else its value, translated where it is read.
     /// </summary>
     public Translated VisitName(HirName name)
     {
         if (Named.Constant(name) is { } constant)
         {
-            return constant.Value.Accept(this);
+            return Constant(constant, _state.TypeOf(name));
         }
 
         var type = _state.TypeOf(name);
@@ -440,6 +440,21 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
     /// <summary>`Module::name` is the value of the constant it names; any other path is stored.</summary>
+    /// <summary>
+    /// The value of <paramref name="constant"/>, read as a <paramref name="type"/>: the integer it holds, which the
+    /// checker knows, as it knows the value of every constant a size names, so a `::&lt;T&gt;` in it that calls a type's
+    /// `widen` runs when the program is built; else its value, translated where it is read.
+    /// </summary>
+    private Translated Constant(HirConst constant, CkType type)
+    {
+        if (type.Scalar && _state.Known(constant) is { } value)
+        {
+            return new Translated.Held(_frame.Constant(value, type));
+        }
+
+        return constant.Value.Accept(this);
+    }
+
     public Translated VisitPath(HirPath path)
     {
         if (Named.Constant(path) is not { } constant)
@@ -447,7 +462,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             throw Stored(path);
         }
 
-        return constant.Value.Accept(this);
+        return Constant(constant, _state.TypeOf(path));
     }
 
     /// <summary>

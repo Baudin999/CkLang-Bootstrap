@@ -7,19 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn truth(v: Int) -> Bool {
-   let mut n: Int = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n == 1
-}
-
 // `&&` and `||` nested in parentheses, under `!`, as an `else if` condition and as a comprehension's filter, over
-// Bools the folder does not know.
-fn main() -> Int {
-   let t: Bool = truth(1);
-   let f: Bool = truth(0);
+// Bools the world answers, which no proof knows.
+fn main() effect World -> Int {
+   let t: Bool = World::hide(1) == 1;
+   let f: Bool = World::hide(0) == 1;
    let mut n: Int = 0;
    if (t && f) || (t && t) { mut n with n + 1; }
    if (f && t) || (t && f) { mut n with n + 2; }
@@ -41,13 +33,26 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
 # warnings
-E0802: 20, 52
-E0795: 28, 18
-E0795: 30, 4
+E0802: 12, 52
+E0795: 20, 18
+E0795: 22, 4
 
 # expected:
-// The proofs show f is false, so `t && f` never holds and the block at 20:52 never runs: E0802 warns there, and the run
+// The proofs show f is false, so `t && f` never holds and the block at 12:52 never runs: E0802 warns there, and the run
 // is as before.
 check clean
 returns: 124

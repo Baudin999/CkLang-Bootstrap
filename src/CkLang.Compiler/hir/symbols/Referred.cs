@@ -20,9 +20,6 @@ public sealed class Referred : SymbolDefault<IEnumerable<Symbol>>
 
     public override IEnumerable<Symbol> VisitOpenMethod(OpenMethodSymbol symbol) => symbol.Candidates;
 
-    /// <summary>A part open on a type parameter names a value parameter of the type an instance gives it, which no declaration here holds.</summary>
-    public override IEnumerable<Symbol> VisitOpenPart(OpenPartSymbol symbol) => [];
-
     /// <summary>A named arithmetic function, as `checked`, is the compiler's own, which no declaration holds.</summary>
     public override IEnumerable<Symbol> VisitArithmetic(ArithmeticSymbol symbol) => [];
 

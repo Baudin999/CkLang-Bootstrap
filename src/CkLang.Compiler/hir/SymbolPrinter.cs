@@ -125,8 +125,6 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitOpenField(OpenFieldSymbol symbol) => $"open {string.Join(Or, symbol.Candidates.Select(Print))}";
 
-    public string VisitOpenPart(OpenPartSymbol symbol) => $"open part {symbol.Name.Text}";
-
     public string VisitOpenMethod(OpenMethodSymbol symbol) => $"open {string.Join(Or, symbol.Candidates.Select(Print))}";
 
     public string VisitArithmetic(ArithmeticSymbol symbol) => $"the compiler's {symbol.Spelling.Name()}";

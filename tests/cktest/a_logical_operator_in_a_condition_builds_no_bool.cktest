@@ -35,22 +35,6 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 22, 17
-E0795: 22, 17
-E0795: 22, 17
-E0795: 22, 38
-E0795: 22, 64
-E0795: 22, 91
-E0795: 23, 17
-E0795: 23, 17
-E0795: 23, 17
-E0795: 23, 38
-E0795: 23, 64
-E0795: 23, 91
-E0795: 24, 4
-E0795: 24, 4
-
 # expected:
 check clean
 memory fn joined  size 0  align 1   joined_a Bool in register, joined_b Bool in register, joined_n Int as i64 in register
