@@ -25,8 +25,13 @@ test fn shifts() -> Unit = Assert::that(1 << 4 == 16 && -16 >> 2 == -4)
 // ANCHOR_END: bits
 
 // ANCHOR: logic
-// `!` negates a Bool; `&&` and `||` skip their right side when the left decides.
+// `!` negates a Bool, and `&&`, `||` and `!=` combine and compare.
 test fn logic() -> Unit = Assert::that(!false && (1 < 2 || 2 < 1) && 3 != 4)
+
+// `&&` skips its right side when its left side is false, so a divisor of 0 is never divided by.
+fn halves_to_five(d: Int) -> Bool = d != 0 && 10 / d == 5
+
+test fn and_skips_its_right_side() -> Unit = Assert::that(!halves_to_five(0) && halves_to_five(2))
 // ANCHOR_END: logic
 
 // 17 / 5 is 3, and 17 % 5 is 2: 3 * 10 + 2 is 32.

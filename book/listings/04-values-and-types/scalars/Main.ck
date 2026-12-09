@@ -27,6 +27,16 @@ const first: Reading = Reading {
     price: 19.99
 };
 
+// The other machine types, laid out in a record of their own.
+record Rest {
+    medium: i16,
+    tiny: u8,
+    wide: u32,
+    single: f32,
+    capacity: Size,
+    nothing: Unit
+}
+
 // The count of the first reading is 42.
 // returns: 42
 fn main() -> Int = first.count

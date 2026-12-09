@@ -15,7 +15,7 @@ gives some of them familiar names.
 | `u8`, `u16`, `u32`, `u64` | an unsigned integer | 1, 2, 4, 8 |
 | `byte` | an unsigned 8-bit integer, the unit of a string | 1 |
 | `Int` | an alias of `i64`, the integer to reach for first | 8 |
-| `Size` | an alias of `u16`, the type of every capacity | 2 |
+| `Size` | an alias of `u16` | 2 |
 | `Bool` | `true` or `false` | 1 |
 | `Char` | one Unicode scalar value | 4 |
 | `f32`, `f64` | an IEEE 754 binary32 or binary64 float | 4, 8 |
@@ -54,6 +54,16 @@ const first: Reading = Reading {
     price: 19.99
 };
 
+// The other machine types, laid out in a record of their own.
+record Rest {
+    medium: i16,
+    tiny: u8,
+    wide: u32,
+    single: f32,
+    capacity: Size,
+    nothing: Unit
+}
+
 // The count of the first reading is 42.
 // returns: 42
 fn main() -> Int = first.count
@@ -64,6 +74,12 @@ fn main() -> Int = first.count
 
 ```output 04-values-and-types/scalars memory Reading
 Reading   size 48  align 8   count Int as i64 @0, small i8 @8, port u16 @10, sample i32 @12, mask u64 @16, raw byte @24, valid Bool @25, unit Char @28, ratio f64 @32, price Decimal<2> @40
+```
+
+The rest of the machine types lie in a second record. `Unit` takes no byte:
+
+```output 04-values-and-types/scalars memory Rest
+Rest      size 16  align 4   medium i16 @0, tiny u8 @2, wide u32 @4, single f32 @8, capacity Size as u16 @12, nothing Unit @14 (0), 2 B tail padding
 ```
 
 An integer literal such as `42` takes the type of the place it goes into: an `i8` field, a `u16` field or an `Int`.
@@ -282,7 +298,8 @@ fn main() -> Int {
 narrow-refused/Main.ck:9:5: error[E0840]: `x` in `any` never fits `i8` by the values `any(big)` passes: the proofs know it lies at 300, outside -128 to 127
 ```
 
-A float turns into an integer only through a rounding whose name says how, shown under [Floats](#floats) below.
+A float turns into an integer through a rounding whose name says how, and `::<Int>` refuses it, as [Floats](#floats)
+shows below.
 
 ## Literals through a door
 
@@ -391,11 +408,17 @@ test fn bitwise() -> Unit = Assert::that((12 & 10) == 8 && (12 | 10) == 14 && (1
 test fn shifts() -> Unit = Assert::that(1 << 4 == 16 && -16 >> 2 == -4)
 ```
 
-`!`, `&&` and `||` work on `Bool`:
+`!`, `&&` and `||` work on `Bool`. `&&` skips its right side when its left side is false, so `halves_to_five(0)`
+never divides by 0:
 
 ```ck 04-values-and-types/arithmetic/Main.ck#logic
-// `!` negates a Bool; `&&` and `||` skip their right side when the left decides.
+// `!` negates a Bool, and `&&`, `||` and `!=` combine and compare.
 test fn logic() -> Unit = Assert::that(!false && (1 < 2 || 2 < 1) && 3 != 4)
+
+// `&&` skips its right side when its left side is false, so a divisor of 0 is never divided by.
+fn halves_to_five(d: Int) -> Bool = d != 0 && 10 / d == 5
+
+test fn and_skips_its_right_side() -> Unit = Assert::that(!halves_to_five(0) && halves_to_five(2))
 ```
 
 `ckc test` runs them:
@@ -408,7 +431,8 @@ ok    arithmetic::remainder_takes_the_left_sign
 ok    arithmetic::bitwise
 ok    arithmetic::shifts
 ok    arithmetic::logic
-tests: 7 passed, 0 failed
+ok    arithmetic::and_skips_its_right_side
+tests: 8 passed, 0 failed
 ```
 
 A comparison answers a `Bool`, so it never chains. Write `a < b && b < c`:
@@ -472,14 +496,14 @@ that crashes the run if it overflows. [The ckc tool](03-the-ckc-tool.md) shows s
 
 ## Char
 
-A `Char` is one Unicode scalar value, written between single quotes. A char literal reads the escapes a string does,
-such as `'\n'`. A Char converts into an integer that holds it, and compares by its value:
+A `Char` is one Unicode scalar value, written between single quotes. A char literal takes escapes such as `'\n'`, `'\t'`
+and `'\''`. A Char converts into an integer that holds it, and compares by its value:
 
 ```ck 04-values-and-types/char/Main.ck#char
 // A Char is one Unicode scalar value: a letter, an escape or an emoji.
 fn code(c: Char) -> Int = c::<Int>
 
-test fn a_char_is_its_scalar_value() -> Unit = Assert::that(code('a') == 97 && code('\n') == 10 && code('€') == 8364)
+test fn a_char_is_its_scalar_value() -> Unit = Assert::that(code('a') == 97 && code('\n') == 10 && code('\t') == 9 && code('\'') == 39 && code('€') == 8364)
 
 // Chars compare by their scalar value.
 test fn chars_order_by_value() -> Unit = Assert::that('a' < 'b' && 'Z' < 'a')
@@ -511,8 +535,8 @@ char-no-sum/Main.ck:5:30: error[E0728]: `+` goes through `Add`, and no impl of `
 // A price in cents: a Decimal<2> counts hundredths, exactly.
 fn total(price: Decimal<2>, count: Int) -> Decimal<2> = price * count
 
-// 0.10 + 0.20 is 0.30 exactly, with no binary rounding.
-test fn tenths_add_up() -> Unit = Assert::that(0.10 + 0.20 == 0.30)
+// 0.10 + 0.20 is 0.30 exactly, with no binary rounding, and 1.00 - 0.01 is 0.99.
+test fn tenths_add_up() -> Unit = Assert::that(0.10 + 0.20 == 0.30 && 1.00 - 0.01 == 0.99)
 
 // Three items at 19.99 cost 59.97.
 test fn three_items() -> Unit = Assert::that(total(19.99, 3) == 59.97)
@@ -530,7 +554,7 @@ test fn more_places_keep_the_value() -> Unit = Assert::that(1.5::<Decimal<3>> ==
 
 ## Floats
 
-`f64` and `f32` are IEEE 754 floats, with their operators and a square root. A float becomes an `Int` only through a
+`f64` and `f32` are IEEE 754 floats, with their operators and a square root. A float becomes an `Int` through a
 rounding that names how it drops the fraction: `round`, `truncate`, `floor` or `ceil`.
 
 ```ck 04-values-and-types/floats/Main.ck#floats
@@ -540,10 +564,10 @@ fn hypotenuse(a: f64, b: f64) -> f64 = (a * a + b * b).sqrt()
 
 test fn three_four_five() -> Unit = Assert::that(hypotenuse(3.0, 4.0) == 5.0)
 
-// A float turns into an Int only by a named rounding: round takes a half away from 0.
+// A float turns into an Int by a named rounding: round takes a half away from 0, floor goes down.
 test fn rounding_is_named() -> Unit {
     let half: f64 = 2.5;
-    Assert::that(half.round() == 3 && half.truncate() == 2 && half.ceil() == 3)
+    Assert::that(half.round() == 3 && half.truncate() == 2 && half.ceil() == 3 && half.floor() == 2)
 }
 ```
 
@@ -551,6 +575,22 @@ test fn rounding_is_named() -> Unit {
 ok    floats::three_four_five
 ok    floats::rounding_is_named
 tests: 2 passed, 0 failed
+```
+
+`::<Int>` names no rounding, so it refuses a float:
+
+```ck 04-values-and-types/float-to-int/Main.ck
+mod Main
+
+// An f64 may hold a fraction, a NaN or an infinity, which no Int holds, so `::<Int>` of one is refused.
+// refuses: E0801: 5, 27
+fn whole(x: f64) -> Int = x::<Int>
+
+fn main() -> Int = 0
+```
+
+```output 04-values-and-types/float-to-int check
+float-to-int/Main.ck:5:27: error[E0801]: this is f64, which `::<Int>` does not convert: an integer holds no fraction, no NaN and no infinity
 ```
 
 [Functions](05-functions.md) comes next: how to write the functions these values flow through.

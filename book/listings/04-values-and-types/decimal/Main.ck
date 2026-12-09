@@ -4,8 +4,8 @@ mod Main
 // A price in cents: a Decimal<2> counts hundredths, exactly.
 fn total(price: Decimal<2>, count: Int) -> Decimal<2> = price * count
 
-// 0.10 + 0.20 is 0.30 exactly, with no binary rounding.
-test fn tenths_add_up() -> Unit = Assert::that(0.10 + 0.20 == 0.30)
+// 0.10 + 0.20 is 0.30 exactly, with no binary rounding, and 1.00 - 0.01 is 0.99.
+test fn tenths_add_up() -> Unit = Assert::that(0.10 + 0.20 == 0.30 && 1.00 - 0.01 == 0.99)
 
 // Three items at 19.99 cost 59.97.
 test fn three_items() -> Unit = Assert::that(total(19.99, 3) == 59.97)

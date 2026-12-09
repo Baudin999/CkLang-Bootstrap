@@ -184,6 +184,18 @@ fn sum(xs: List<Int, 8>) -> Int {
 }
 ```
 
+A list's elements are known only as the program runs, so the proofs cannot show that `total + x` fits an `Int`.
+`ckc check` warns with E0795, and the sum carries a check at run time; [The ckc tool](03-the-ckc-tool.md) shows what
+it does:
+
+```output 06-control-flow/for check
+ckc: for is clean
+for/Main.ck:9:24: warning[E0795]: `total + x` may overflow `i64`, and the program crashes at run time if it does
+for/Main.ck:20:24: warning[E0795]: `total + x * i` may overflow `i64`, and the program crashes at run time if it does
+for/Main.ck:20:32: warning[E0795]: `x * i` may overflow `i64`, and the program crashes at run time if it does
+for/Main.ck:48:20: warning[E0795]: `triangle() + sum([1, 2, 3, 4, 5, 6])` may overflow `i64`, and the program crashes at run time if it does
+```
+
 `for (x, i) in xs` binds each element and the index of its slot:
 
 ```ck 06-control-flow/for/Main.ck#index
