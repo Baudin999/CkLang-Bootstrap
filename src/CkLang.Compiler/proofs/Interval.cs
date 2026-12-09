@@ -82,6 +82,9 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
 
     bool IRange<Interval>.HighLeavesOut => Hi < 0;
 
+    /// <summary>The same ends and the same 0 left out: an integer end is written one way.</summary>
+    bool IRange<Interval>.Identical(Interval other) => Equals(other);
+
     static Interval IRange<Interval>.Between(Interval low, Interval high) => new(low.Lo, high.Hi);
 
     int IRange<Interval>.CompareLow(Interval other) => Lo.CompareTo(other.Lo);

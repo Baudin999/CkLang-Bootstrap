@@ -41,4 +41,9 @@ public interface IRange<TSelf> : IEquatable<TSelf>
 
     /// <summary>Whether no value lies outside <paramref name="other"/>.</summary>
     bool Inside(TSelf other);
+
+    /// <summary>
+    /// Whether <paramref name="other"/> is these values with every end written the same, as a message reads it.
+    /// </summary>
+    bool Identical(TSelf other);
 }

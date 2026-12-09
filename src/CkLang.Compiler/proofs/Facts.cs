@@ -479,6 +479,51 @@ public sealed class Facts : IMirOperandVisitor<Known>
         return true;
     }
 
+    /// <summary>
+    /// Whether these facts are <paramref name="other"/> in all that any reader of them reads: every local, field and
+    /// move against each loop's head <see cref="Known.Identical(Known)"/>, every Bool saying the same, and each named
+    /// in the same order. A block run from either hands on the same facts.
+    /// </summary>
+    public bool Identical(Facts other)
+    {
+        if (!_known.Identical(other._known, (mine, theirs) => mine.Identical(theirs)))
+        {
+            return false;
+        }
+
+        if (!_fields.Identical(other._fields))
+        {
+            return false;
+        }
+
+        if (!_implications.Identical(other._implications))
+        {
+            return false;
+        }
+
+        if (_loops.Length != other._loops.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < _loops.Length; index++)
+        {
+            var mine = _loops[index];
+            var theirs = other._loops[index];
+            if (mine.Head != theirs.Head)
+            {
+                return false;
+            }
+
+            if (!mine.Written.Identical(theirs.Written, IdenticalAgainst))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>What a local holds against the head of the loop at <paramref name="head"/> on either path, here or at <paramref name="other"/>.</summary>
     private Drift? JoinedSince(MirBlockId head, MirLocal local, Facts other)
     {
@@ -557,6 +602,29 @@ public sealed class Facts : IMirOperandVisitor<Known>
         }
 
         return theirs is not null && mine.By.Same(theirs.By);
+    }
+
+    /// <summary>
+    /// Whether two locals hold the same against a loop's head, the move <see cref="Known.Identical(Known)"/> in both.
+    /// </summary>
+    private static bool IdenticalAgainst(Against mine, Against theirs)
+    {
+        if (mine.Drift is not { } drift)
+        {
+            return theirs.Drift is null;
+        }
+
+        if (theirs.Drift is not { } other)
+        {
+            return false;
+        }
+
+        if (drift.From != other.From)
+        {
+            return false;
+        }
+
+        return drift.By.Identical(other.By);
     }
 
     /// <summary>A move known for no reason.</summary>

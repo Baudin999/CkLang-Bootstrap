@@ -192,6 +192,40 @@ public sealed class LocalMap<T>
         return true;
     }
 
+    /// <summary>
+    /// Whether <paramref name="other"/>, of the same function, names the same locals in the same order, and
+    /// <paramref name="same"/> holds of the values each gives a local. A value both share is passed over, so
+    /// <paramref name="same"/> must hold of a value and itself.
+    /// </summary>
+    public bool Identical(LocalMap<T> other, Func<T, T, bool> same)
+    {
+        if (!_order.SequenceEqual(other._order))
+        {
+            return false;
+        }
+
+        return Agrees(other, local => Both(other, local, same));
+    }
+
+    /// <summary>
+    /// Whether this map and <paramref name="other"/> both give <paramref name="local"/> a value, and
+    /// <paramref name="same"/> holds of the two.
+    /// </summary>
+    private bool Both(LocalMap<T> other, MirLocal local, Func<T, T, bool> same)
+    {
+        if (At(local) is not { } mine)
+        {
+            return false;
+        }
+
+        if (other.At(local) is not { } theirs)
+        {
+            return false;
+        }
+
+        return same(mine, theirs);
+    }
+
     /// <summary>The locals this map or <paramref name="other"/> names: those of this map first, then those only the other names.</summary>
     private MirLocal[] MergedOrder(LocalMap<T> other)
     {

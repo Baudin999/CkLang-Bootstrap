@@ -244,5 +244,19 @@ public sealed class FieldMemory
         return true;
     }
 
+    /// <summary>
+    /// Whether <paramref name="other"/> knows the same fields in the same order, each
+    /// <see cref="Known.Identical(Known)"/> in both.
+    /// </summary>
+    public bool Identical(FieldMemory other)
+    {
+        if (_fields == other._fields)
+        {
+            return true;
+        }
+
+        return Known.Identical(_fields, other._fields);
+    }
+
     private FieldMemory With(Dictionary<FieldAt, Known> fields) => new(_function, _types, fields);
 }

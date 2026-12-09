@@ -28,6 +28,35 @@ public sealed record Implication<T>(IReadOnlyDictionary<T, Known>? WhenTrue, IRe
         return new(Dropped(WhenTrue, value), Dropped(WhenFalse, value));
     }
 
+    /// <summary>
+    /// Whether <paramref name="other"/> says the same of the same values on each truth, in the same order, as
+    /// <see cref="Known.Identical(Known)"/> says.
+    /// </summary>
+    public bool Identical(Implication<T> other)
+    {
+        if (!Identical(WhenTrue, other.WhenTrue))
+        {
+            return false;
+        }
+
+        return Identical(WhenFalse, other.WhenFalse);
+    }
+
+    private static bool Identical(IReadOnlyDictionary<T, Known>? mine, IReadOnlyDictionary<T, Known>? theirs)
+    {
+        if (mine is null)
+        {
+            return theirs is null;
+        }
+
+        if (theirs is null)
+        {
+            return false;
+        }
+
+        return Known.Identical(mine, theirs);
+    }
+
     private static Dictionary<T, Known>? Dropped(IReadOnlyDictionary<T, Known>? side, T value)
     {
         if (side is null)

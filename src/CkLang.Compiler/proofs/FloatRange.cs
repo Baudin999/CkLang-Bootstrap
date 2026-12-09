@@ -55,6 +55,25 @@ public readonly record struct FloatRange(double Lo, double Hi, bool Nan) : IRang
 
     bool IRange<FloatRange>.HighLeavesOut => false;
 
+    /// <summary>
+    /// The same floats with each end the same to its sign: <see cref="Equals(FloatRange)"/> takes -0 and 0 as one end,
+    /// as IEEE 754 orders them, though a message reads them apart.
+    /// </summary>
+    bool IRange<FloatRange>.Identical(FloatRange other)
+    {
+        if (Nan != other.Nan)
+        {
+            return false;
+        }
+
+        if (BitConverter.DoubleToInt64Bits(Lo) != BitConverter.DoubleToInt64Bits(other.Lo))
+        {
+            return false;
+        }
+
+        return BitConverter.DoubleToInt64Bits(Hi) == BitConverter.DoubleToInt64Bits(other.Hi);
+    }
+
     /// <summary>The numbers between the ends, and a NaN, which no end leaves out.</summary>
     static FloatRange IRange<FloatRange>.Between(FloatRange low, FloatRange high) => new(low.Lo, high.Hi, true);
 

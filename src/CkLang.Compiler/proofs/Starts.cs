@@ -165,7 +165,11 @@ public sealed class Starts
 
     /// <summary>
     /// The facts that hold where each block starts once the descent from <paramref name="starts"/> ends: when a round
-    /// leaves every start <paramref name="same"/> as before, or after <see cref="RoundsDescending"/>.
+    /// <summary>
+    /// leaves every start <paramref name="same"/> as before, or after <see cref="RoundsDescending"/>. A block's start
+    /// reads only what the blocks before it hand it, and a loop's head its own start too, so a round finds it again
+    /// only once one of those changed; and a block runs again only from a start not <see cref="Facts.Identical"/> to
+    /// the one it last ran from, since from that one it hands on the same.
     /// </summary>
     private Facts?[] Descend(Facts?[] starts, Func<Facts, Facts, bool> same)
     {
@@ -175,15 +179,38 @@ public sealed class Starts
             Hand(index, starts[index]);
         }
 
+        var stale = new bool[starts.Length];
+        Array.Fill(stale, true);
         for (var round = 0; round < RoundsDescending; round++)
         {
             var changed = false;
             foreach (var index in _order)
             {
-                var start = Start(index, starts[index]);
-                changed |= start is null ? starts[index] is not null : starts[index] is not { } before || !same(start, before);
+                if (!stale[index])
+                {
+                    continue;
+                }
+
+                stale[index] = false;
+                var before = starts[index];
+                var start = Start(index, before);
+                if (Unchanged(start, before))
+                {
+                    continue;
+                }
+
+                changed |= Changed(start, before, same);
                 starts[index] = start;
                 Hand(index, start);
+                foreach (var to in _successors[index])
+                {
+                    stale[to.Index] = true;
+                }
+
+                if (_heads.Contains(index))
+                {
+                    stale[index] = true;
+                }
             }
 
             if (!changed)
@@ -223,6 +250,35 @@ public sealed class Starts
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a block starts at <paramref name="start"/> as it did at <paramref name="before"/>: no block reaches it
+    /// at either, or both are identical.
+    /// </summary>
+    private static bool Unchanged(Facts? start, Facts? before)
+    {
+        if (start is null)
+        {
+            return before is null;
+        }
+
+        return before is not null && start.Identical(before);
+    }
+
+    /// <summary>
+    /// Whether a block that starts at <paramref name="start"/>, no longer <see cref="Unchanged"/> from
+    /// <paramref name="before"/>, changes the round: when a block reaches it at only one of them, or as
+    /// <paramref name="same"/> says.
+    /// </summary>
+    private static bool Changed(Facts? start, Facts? before, Func<Facts, Facts, bool> same)
+    {
+        if (start is null || before is null)
+        {
+            return true;
+        }
+
+        return !same(start, before);
     }
 
     /// <summary>What holds on every one of <paramref name="facts"/>, or null when there are none.</summary>

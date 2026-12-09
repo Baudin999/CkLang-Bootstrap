@@ -153,6 +153,17 @@ public abstract class KnownRange<TSelf, TRange> : Known
         return LowBy.SequenceEqual(theirs.LowBy) && HighBy.SequenceEqual(theirs.HighBy) && LeftOutBy.SequenceEqual(theirs.LeftOutBy);
     }
 
+    public override bool Identical(Known other)
+    {
+        var theirs = other.As<TSelf>();
+        if (!Range.Identical(theirs.Range))
+        {
+            return false;
+        }
+
+        return Same(theirs);
+    }
+
     public override bool Inside(Known other)
     {
         var theirs = other.As<TSelf>();

@@ -56,6 +56,38 @@ public sealed class Implications
     }
 
     /// <summary>
+    /// Whether <paramref name="other"/> names the same Bools in the same order, each saying the same, as
+    /// <see cref="Implication{T}.Identical"/> says.
+    /// </summary>
+    public bool Identical(Implications other)
+    {
+        if (_said == other._said)
+        {
+            return true;
+        }
+
+        if (_said.Count != other._said.Count)
+        {
+            return false;
+        }
+
+        foreach (var (mine, theirs) in _said.Zip(other._said))
+        {
+            if (mine.Key != theirs.Key)
+            {
+                return false;
+            }
+
+            if (!mine.Value.Identical(theirs.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// What each value of <paramref name="local"/> says once it is written with <paramref name="value"/>,
     /// <paramref name="facts"/> before the write: of a comparison, what its test proves on each edge, as
     /// <see cref="Edges"/> narrows its operands; of another Bool local, that it holds the same value, and what that
