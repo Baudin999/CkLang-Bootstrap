@@ -1,0 +1,335 @@
+# Proofs and bounds
+
+Every operation that could fail at run time is a claim: a sum that may pass the largest integer, a divisor that may
+be 0, an index that may lie past a list, a narrowing into a smaller integer, a recursion that may go deeper than its
+bound. The compiler takes each claim and does one of three things:
+
+- it proves the claim from the program, and the operation runs with no check;
+- it refuses the program, when the claim fails or must never be checked at run time;
+- it keeps a check, which crashes the run on purpose if the claim fails, and for arithmetic it warns.
+
+This chapter goes through each kind of claim, and shows how to read `ckc flow`, which prints every claim and what
+became of it.
+
+## Narrowing into a smaller integer
+
+`x::<T>` turns a value into the type `T`. Into a wider type it always fits. Into a narrower one, such as an `Int`
+into a `u8`, it holds only when the compiler proves the value fits. There is no check at run time for a narrowing:
+it is proven, or the program is refused.
+
+```ck 14-proofs-and-bounds/narrow-refused/Main.ck
+mod Main
+
+// A level as one byte. Not every Int is a u8, so every call must pass one that is.
+fn level(reading: Int) -> u8 = reading::<u8>
+
+// 300 is past 255, the largest u8.
+// refuses: E0840: 8, 20
+fn main() -> Int = level(300)::<Int>
+```
+
+```output 14-proofs-and-bounds/narrow-refused check --verbose
+narrow-refused/Main.ck:8:20: error[E0840]: `reading` in `level` never fits `u8` by the values `level(300)` passes: the proofs know it lies at 300, outside 0 to 255
+
+8 | fn main() -> Int = level(300)::<Int>
+  |                    ^^^^^^^^^^
+
+Test that it lies from 0 to 255 before it, or keep it in a type that holds it.
+```
+
+`level` cannot know its `reading`, so the narrowing becomes what `level` requires of each caller, and the refusal
+lands at the call that breaks it. The help says the two ways out. The first is a test before the narrowing:
+
+```ck 14-proofs-and-bounds/narrow-proven/Main.ck
+mod Main
+
+// A level as one byte. The test keeps reading in 0 to 255, so the narrowing always fits.
+fn level(reading: Int) -> u8 {
+    if reading >= 0 && reading <= 255 { reading::<u8> } else { 255 }
+}
+
+// 300 is past the test and answers 255; 42 fits and answers itself. 255 - 255 + 42 is 42.
+// returns: 42
+fn main() -> Int = (level(300))::<Int> - 255 + (level(42))::<Int>
+```
+
+```output 14-proofs-and-bounds/narrow-proven flow
+main 10:20 (level(300))::<Int> - 255 fits -9223372036854775808 to 9223372036854775807  proven: the value is 0 by a call of level returns 0 to 255 by its result type
+main 10:20 (level(300))::<Int> - 255 + (level(42))::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 42 to 255 by a call of level returns 0 to 255 by its result type
+level 5:41 reading fits 0 to 255  proven: the value lies in 0 to 255 by the test reading >= 0 at 5:8; the test reading <= 255 at 5:24
+```
+
+## Reading ckc flow
+
+Each line of `ckc flow` is one claim:
+
+```text
+level 5:41 reading fits 0 to 255  proven: the value lies in 0 to 255 by the test reading >= 0 at 5:8; ...
+```
+
+It reads: in the function `level`, at line 5 and column 41, the claim that `reading` fits 0 to 255. After two spaces
+comes the verdict. `proven:` names the fact that proves it, here the two tests on the path before it, each with its
+place, and no check is left in the binary. The other verdicts are `checked at run time`, where the check stays, and
+`proven at every call`, where the function passes the claim to its callers and each call proves it.
+
+The two `main` lines are the subtractions and the addition in `main`. Every arithmetic operation is a claim that its
+answer fits its type, `-9223372036854775808 to 9223372036854775807` for an `Int`. Here `level` answers a `u8`, so the
+proofs know each call answers 0 to 255, and the arithmetic fits.
+
+## Overflow: proven, or checked
+
+An addition the proofs cannot bound keeps its check, and `ckc check` warns where it stands. Here are two sums of four
+numbers. The first adds bytes, the second Ints:
+
+```ck 14-proofs-and-bounds/sum/Main.ck
+mod Main
+
+// Four bytes added up: each is at most 255, so the sum is at most 1020.
+fn bytes(levels: List<u8, 4>) -> Int {
+    let mut sum: Int = 0;
+    for level in levels {
+        mut sum with sum + level::<Int>;
+    }
+    sum
+}
+
+// Four Ints added up: two of them may already pass the largest Int.
+fn words(levels: List<Int, 4>) -> Int {
+    let mut sum: Int = 0;
+    for level in levels {
+        mut sum with sum + level;
+    }
+    sum
+}
+
+// 10 + 11 is 21 either way.
+// returns: 42
+fn main() -> Int = if bytes([10, 11]) == words([10, 11]) { 42 } else { 0 }
+```
+
+```output 14-proofs-and-bounds/sum check
+ckc: sum is clean
+sum/Main.ck:16:22: warning[E0795]: `sum + level` may overflow `i64`, and the program crashes at run time if it does
+```
+
+The program builds: a warning names a check that stays, and an error stops the build. `ckc flow` shows why one sum
+is proven and the other is not:
+
+```output 14-proofs-and-bounds/sum flow
+bytes 6:5 the count of for level in levels fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test for level in levels at 6:5
+bytes 7:22 sum + level::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 1275 by a load of a u8 place holds 0 to 255 by its type; a loop moves sum by 0 to 255 on each of at most 4 passes; the test for level in levels at 6:5
+words 15:5 the count of for level in levels fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test for level in levels at 15:5
+words 16:22 sum + level fits -9223372036854775808 to 9223372036854775807  checked at run time
+sum/Main.ck:16:22: warning[E0795]: `sum + level` may overflow `i64`, and the program crashes at run time if it does
+```
+
+Each loop keeps a count of its passes, and the count is a claim too. The test `for level in levels` bounds it by the
+list's 4 slots, so adding 1 to it never overflows and carries no check. In `bytes` the proofs know each byte lies in
+0 to 255 by its type, and that the loop moves `sum` by at most 255 on each of at most 4 passes: the sum stays far
+inside an `Int`, and its check is gone. In `words` each item may be any `Int`, so the check stays.
+
+To remove a check, give the proofs what they need: a narrower type, as `bytes` has, or a test before the operation.
+
+## Division by zero
+
+A division claims its divisor is not 0, and the claim travels to the callers like any other:
+
+```ck 14-proofs-and-bounds/divide/Main.ck
+mod Main
+
+// A total shared out in equal parts.
+fn share(total: Int, parts: Int) -> Int = total / parts
+
+// The same, with a test that rules out 0 parts.
+fn share_safely(total: Int, parts: Int) -> Int = if parts != 0 { total / parts } else { 0 }
+
+// The probe answers 1, so each share is the whole: 42 and 42.
+// returns: 42
+fn main() effect Sensor -> Int {
+    let parts: Int = Sensor::slot();
+    if share(42, parts) == share_safely(42, parts) { 42 } else { 0 }
+}
+```
+
+`Sensor::slot()` is an operation of an effect, `Sensor`, which the listing declares in a header of its own:
+
+```ck 14-proofs-and-bounds/divide/Sensors.ckh
+mod Sensors
+
+// What the program reads from the probe it runs on.
+effect Sensor {
+    fn slot() -> Int
+}
+```
+
+The module `Probe` provides it:
+
+```ck 14-proofs-and-bounds/divide/Probe.ck
+mod Probe provides Sensor
+
+// The probe this program runs on answers slot 1.
+fn slot() -> Int = 1
+```
+
+What an effect answers comes from the world, so the proofs know it only by its type, any `Int`, whatever its
+provider's body says. That is the honest model of input.
+
+```output 14-proofs-and-bounds/divide check
+ckc: divide is clean
+divide/Main.ck:13:8: warning[E0796]: the divisor `parts` in `share` of `i64` may be 0 by the values `share(42, parts)` passes, and the program crashes at run time if it is
+```
+
+The warning lands at the call that cannot prove the claim, and names the claim and its function. `share_safely`
+proves it with its own test, so its call needs nothing.
+
+## List bounds
+
+A read `xs[i]` claims that `i` lies inside the list's capacity. A known index past it is refused, as the chapter on
+[memory](13-memory.md) shows. An index the proofs bound by tests needs no check. Any other index keeps a check that
+crashes the run when the index lies outside the capacity:
+
+```ck 14-proofs-and-bounds/index/Main.ck
+mod Main
+
+// The level in slot i, or 0. The test keeps i inside the list.
+fn guarded(levels: List<Int, 4>, i: Int) -> Int {
+    if i >= 0 && i < levels.len() {
+        match levels[i] { | Some(v) => v | None => 0 }
+    } else {
+        0
+    }
+}
+
+// The level in slot i, or 0. Nothing here keeps i inside the list.
+fn bare(levels: List<Int, 4>, i: Int) -> Int = match levels[i] { | Some(v) => v | None => 0 }
+
+// The probe answers slot 1, which holds 20, so both functions answer 20.
+// returns: 42
+fn main() effect Sensor -> Int {
+    let levels: List<Int, 4> = [10, 20, 12];
+    let at: Int = Sensor::slot();
+    if guarded(levels, at) == bare(levels, at) { 42 } else { 0 }
+}
+```
+
+```output 14-proofs-and-bounds/index flow
+guarded 6:15 levels[i] inside 4  proven: the index lies in 0 to 3 by the test i >= 0 at 5:8; the test i < levels.len() at 5:18
+bare 13:54 levels[i] inside 4  checked at run time
+bare requires levels[i] inside 4
+main 20:31 bare(levels, at) for bare requires levels[i] inside 4  checked at run time
+```
+
+`levels.len()` is the capacity, 4. The line `bare requires levels[i] inside 4` is a requirement: `bare` cannot prove
+its claim, so it hands it to its callers. The last line says how `main`'s call meets it: it cannot, since `at` comes
+from the world, and the check runs.
+
+A slot inside the capacity may still be empty, and that is no failure: the read answers `None`.
+
+## Recursion bounds
+
+A function that calls itself carries `rec<N>`, the most levels it may recurse. Without it the compiler refuses the
+program, as the first chapter shows. With it, the compiler computes the stack.
+
+A self-call whose answer is the function's answer, with nothing left to do after it, is replaced in place: the
+arguments are computed, the parameters overwritten, and the function starts again in the same frame. It is a loop,
+and `N` bounds its rounds:
+
+```ck 14-proofs-and-bounds/in-place/Main.ck
+mod Main
+
+// The sum of 1 to n, carried in acc. The self-call is the last thing the function does: nothing waits for its answer.
+fn rec<100> sum_to(n: Int, acc: Int) -> Int = if n <= 0 { acc } else { sum_to(n - 1, acc + n) }
+
+// 1 + 2 + ... + 8 is 36, and 6 more is 42.
+// returns: 42
+fn main() -> Int = sum_to(8, 6)
+```
+
+```output 14-proofs-and-bounds/in-place binary
+stack     111 B   ck_stack_bytes, absolute
+in-place/Main.ck:4:86: warning[E0795]: `acc + n` may overflow `i64`, and the program crashes at run time if it does
+```
+
+Every other self-call waits for its answer, so each level stacks a frame, and the stack holds `N` of them:
+
+```ck 14-proofs-and-bounds/stacked/Main.ck
+mod Main
+
+// The sum of 1 to n. Each level waits for the level below to add n to its answer.
+fn rec<100> sum_down(n: Int) -> Int = if n <= 0 { 0 } else { n + sum_down(n - 1) }
+
+// 1 + 2 + ... + 8 is 36, and 6 more is 42.
+// returns: 42
+fn main() -> Int = sum_down(8) + 6
+```
+
+```output 14-proofs-and-bounds/stacked binary
+stack     5663 B   ck_stack_bytes, absolute
+stacked/Main.ck:4:62: warning[E0795]: `n + sum_down(n - 1)` may overflow `i64`, and the program crashes at run time if it does
+```
+
+Both spell the bound the same way, `rec<N>`, and the difference shows in the stack: 111 bytes against 5663, which is
+100 frames of 56 bytes and the rest of the chain. Write the in-place form when you can.
+
+Each warning is a sum over the recursion's levels, which the proofs do not bound, so the addition keeps its check.
+
+A call past the bound raises the exceeded bound, which crashes the run. This compiler test, beside the listing, calls
+`sum_down(200)`, which asks for 201 levels; the [testing](15-testing.md) chapter explains the format:
+
+```text
+stacked/
+  project.ck
+  Main.ck
+  too-deep.cktest
+```
+
+```output 14-proofs-and-bounds/stacked/too-deep.cktest test
+ok    stacked/too-deep
+tests: 1 passed, 0 failed
+```
+
+The test passes because the run crashes with status 101, as its line `crashes: 101` says.
+
+Functions that call each other recurse too. Each function on the cycle carries its own bound, and the compiler names
+the cycle of a function that does not:
+
+```ck 14-proofs-and-bounds/cycle/Main.ck
+mod Main
+
+// Whether n is even, by walking down to 0 through two functions. Each function on the cycle carries its own bound,
+// and odd carries none.
+// refuses: E0901: 8, 53
+fn rec<10> even(n: Int) -> Bool = if n <= 0 { true } else { odd(n - 1) }
+
+fn odd(n: Int) -> Bool = if n <= 0 { false } else { even(n - 1) }
+
+fn main() -> Int = if even(6) { 42 } else { 0 }
+```
+
+```output 14-proofs-and-bounds/cycle check
+cycle/Main.ck:8:53: error[E0901]: `odd` lies on the call cycle `odd -> even -> odd` without `rec<N>`; the deepest call chain must be known at compile time, so each function of a recursion needs its bound
+```
+
+By Law 4 a bound is exact in both directions: a `rec<N>` on a function that never reaches itself is refused too.
+
+```ck 14-proofs-and-bounds/needless-bound/Main.ck
+mod Main
+
+// `twice` calls nothing, so a bound on its recursion claims something the code does not do.
+// refuses: E0902: 5, 8
+fn rec<4> twice(n: Int) -> Int = n * 2
+
+fn main() -> Int = twice(21)
+```
+
+```output 14-proofs-and-bounds/needless-bound check
+needless-bound/Main.ck:5:8: error[E0902]: `twice` declares `rec<4>` but no instance of it, the function at the types a call runs it at, ever reaches itself, directly or through other functions; a declared bound must match what the function does
+```
+
+## What the proofs do not cover yet
+
+Law 5 asks for a worst-case count of steps for every function, so that every duration is a number the compiler
+computes. The compiler does not compute step counts yet: `ckc flow` lists claims, and nothing else.
+
+A proof holds for the program as written, on a machine that executes it faithfully. A run of the program is evidence
+of a different kind, and the [testing](15-testing.md) chapter shows how CkLang runs programs to check them.

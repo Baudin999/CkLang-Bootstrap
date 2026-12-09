@@ -1,0 +1,4 @@
+mod Ledger
+
+// The balance after an amount is taken from it. The amount must not pass the balance.
+fn withdraw(balance: Int, amount: Int) effect Assert -> Int

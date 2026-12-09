@@ -23,9 +23,9 @@
 
 # Proof
 
-- [Memory]()
-- [Proofs and bounds]()
-- [Testing]()
+- [Memory](13-memory.md)
+- [Proofs and bounds](14-proofs-and-bounds.md)
+- [Testing](15-testing.md)
 
 # Building
 

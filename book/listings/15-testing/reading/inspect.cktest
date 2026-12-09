@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "reading";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A reading of a sensor: whether it is valid, its level and when it was taken.
+record Reading { valid: Bool, level: i32, at: Int }
+
+// The level of a valid reading, or 0.
+fn level(r: Reading) -> Int = if r.valid { r.level::<Int> } else { 0 }
+
+// A valid reading of level 42.
+fn main() -> Int {
+    let r: Reading = Reading { valid: true, level: 42, at: 7 };
+    level(r)
+}
+
+test fn runs() -> Unit {
+    let returned: Int = main();
+}
+
+# expected:
+// A record lays out its fields in source order, each at its own alignment: valid, a Bool of 1 byte, @0; level, an
+// i32 aligned to 4, @4 after 3 bytes of padding; at, an Int of 8 bytes aligned to 8, @8. 16 bytes, aligned to 8.
+check clean
+memory Reading   size 16  align 8   valid Bool @0, level i32 @4, at Int as i64 @8
+// main reads r through its address when it passes it, so r lies in main's frame, at its base.
+frame fn main at return: r Reading @0 (16) = u8 @0 1, i32 @4 42, i64 @8 7
+// The reading is valid, so level answers its level.
+returns: 42

@@ -1,0 +1,6 @@
+mod Sensors
+
+// What the program reads from the probe it runs on.
+effect Sensor {
+    fn slot() -> Int
+}

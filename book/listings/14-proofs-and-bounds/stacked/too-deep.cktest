@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "too-deep";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The sum of 1 to n. Each level waits for the level below to add n to its answer.
+fn rec<100> sum_down(n: Int) -> Int = if n <= 0 { 0 } else { n + sum_down(n - 1) }
+
+// 200 asks for 201 levels, 200 down to 0, and the bound allows 100.
+fn main() -> Int = sum_down(200)
+
+test fn runs() -> Unit {
+    let returned: Int = main();
+}
+
+# warnings
+E0795: 4, 62
+
+# expected:
+// The call that would begin level 101 raises the exceeded bound instead, and an untrapped raise ends the run with 101.
+check clean
+crashes: 101

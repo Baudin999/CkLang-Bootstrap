@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "overdraw";
+const deps: List<String> = [];
+
+# page: /Ledger.ckh
+mod Ledger
+
+// The balance after an amount is taken from it. The amount must not pass the balance.
+fn withdraw(balance: Int, amount: Int) effect Assert -> Int
+
+# page: /Ledger.ck
+mod Ledger
+
+// withdraw guards itself: an amount past the balance is a defect in its caller, and the assert crashes the run.
+fn withdraw(balance: Int, amount: Int) effect Assert -> Int {
+    Assert::that(amount <= balance);
+    balance - amount
+}
+
+# page: /Main.ck
+mod Main
+
+// Taking 60 from a balance of 50 passes it.
+fn main() -> Int = Ledger::withdraw(50, 60)
+
+test fn runs() -> Unit {
+    let returned: Int = main();
+}
+
+# expected:
+// 60 is past 50, so the assert in withdraw fails. It writes its place, line 5 and column 5 of Ledger.ck, and the call
+// as the source writes it on stderr, and crashes the run with 101. Nothing traps it: main never returns to the test.
+check clean
+crashes: 101
+stderr Ledger.ck:5:5: Assert::that(amount <= balance) failed
