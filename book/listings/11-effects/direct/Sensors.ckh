@@ -1,6 +1,0 @@
-mod Sensors
-
-// A thermometer with several channels. `read` answers the temperature on one channel, in whole degrees.
-effect Sensor {
-    fn read(channel: Int) -> Int
-}

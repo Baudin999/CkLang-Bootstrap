@@ -3,7 +3,7 @@
 An effect is anything a function does to the world outside its own values: it reads a sensor, writes a line, checks an
 assertion. CkLang names each one. An `effect` declaration is the contract, a module that `provides` it is the
 implementation, and every function that calls an operation of the effect names it in its row. The compiler wires each
-call to one provider when it builds the program, so an effect costs exactly what a plain call costs.
+call to one provider when it builds the program.
 
 This chapter declares an effect, provides it twice, chooses between the providers, mocks one for tests, and then shows
 the two effects every program already has: `Console` and `Assert`.
@@ -239,57 +239,6 @@ peek/Main.ck:6:11: error[E0517]: `Bench::mock.channels` reads the state of a moc
 ```
 
 A provider without a mock, such as `Field` above, answers a test's run with its own functions.
-
-## Zero cost
-
-The compiler resolves each operation to its provider's function when it builds the program. A program that reads the
-sensor once:
-
-```ck 11-effects/direct/Main.ck
-mod Main
-
-// The bench reads 21 degrees on channel 1.
-// returns: 21
-fn main() effect Sensor -> Int = Sensor::read(1)
-```
-
-`ckc memory` prints its memory. The lines before the two functions are the stdlib's types. The last line is the
-deepest chain of calls, and it runs from `main` straight to `Bench::read`, with nothing between the two:
-
-```output 11-effects/direct memory
-MailTicket  size 16  align 8   mailbox Int as i64 @0, slot Int as i64 @8
-Timespec  size 16  align 8   seconds i64 @0, nanoseconds i64 @8
-MailboxFull  size 8  align 8   size Int as i64 @0
-MonotonicClock::mock  size 16  align 8   time Int as i64 @0, sleeps Int as i64 @8
-RingFull  size 8  align 8   size Int as i64 @0
-StdioConsole::mock  size 1154  align 1   lines.bits @0 (2), lines.items @2 (16 x 72)
-CollectionFull  size 16  align 8   free Int as i64 @0, needed Int as i64 @8
-CallState::Live  size 0  align 1
-CallState::Released  size 0  align 1
-CallState::Answered  size 0  align 1
-CallState::Flushed  size 0  align 1
-Standing::Ready  size 0  align 1
-Standing::Paused  size 0  align 1
-Standing::Never  size 0  align 1
-CallStep::Start  size 0  align 1
-CallStep::Resume  size 0  align 1
-IntegerBound::Overflow  size 0  align 1
-IntegerBound::ShiftPastWidth  size 0  align 1
-IntegerBound::DivideByZero  size 0  align 1
-Option<i64>::Some  size 8  align 8   value i64 @0
-Option<i64>::None  size 0  align 1
-Option<byte>::Some  size 1  align 1   value byte @0
-Option<byte>::None  size 0  align 1
-CallState  size 1  align 1   tag u8 @0, CallState::Live @1 (0), CallState::Released @1 (0), CallState::Answered @1 (0), CallState::Flushed @1 (0)
-Standing  size 1  align 1   tag u8 @0, Standing::Ready @1 (0), Standing::Paused @1 (0), Standing::Never @1 (0)
-CallStep  size 1  align 1   tag u8 @0, CallStep::Start @1 (0), CallStep::Resume @1 (0)
-IntegerBound  size 1  align 1   tag u8 @0, IntegerBound::Overflow @1 (0), IntegerBound::ShiftPastWidth @1 (0), IntegerBound::DivideByZero @1 (0)
-Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
-Option<byte>  size 2  align 1   tag u8 @0, Option<byte>::Some @1 (1), Option<byte>::None @1 (0)
-fn main   size 0  align 1
-fn Bench::read  size 0  align 1   Bench::read_channel Int as i64 in register
-stack     71 B   entry 16, fn main 16, fn Bench::read 16, crt 23
-```
 
 A mock's state is a block like any record, laid out by the compiler:
 
