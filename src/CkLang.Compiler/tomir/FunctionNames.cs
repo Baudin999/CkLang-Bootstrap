@@ -24,14 +24,36 @@ public sealed class FunctionNames
     private readonly Dictionary<HirFn, MirFunctionName> _names = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirLambda, int> _lambdas = new(ReferenceEqualityComparer.Instance);
 
-    private readonly string _main;
+    /// <summary>The names of the stdlib's own units, named once for every program, which this one reads.</summary>
+    private readonly IReadOnlyDictionary<HirFn, MirFunctionName> _stdlib;
 
-    /// <summary>The names of every function of <paramref name="program"/>, whose first root is <paramref name="main"/>.</summary>
-    public FunctionNames(HirProgram program, HirFn main)
+    /// <summary>The module of `main`, whose functions are labelled bare; null for the stdlib's names, which hold no `main`.</summary>
+    private readonly string? _main;
+
+    private FunctionNames(IReadOnlyDictionary<HirFn, MirFunctionName> stdlib, string? main)
     {
-        _main = program.Sources.First(file => file.Items.Contains(main)).Module.Declares.Value.Name;
-        Name(program.Stdlib, inStdlib: true);
+        _stdlib = stdlib;
+        _main = main;
+    }
+
+    /// <summary>
+    /// The names of every function of <paramref name="program"/>, whose first root is <paramref name="main"/>, over
+    /// <paramref name="stdlib"/>, the names of the stdlib's units it extends: the stdlib's units it holds itself, its
+    /// providers, and its own files.
+    /// </summary>
+    public FunctionNames(FunctionNames stdlib, HirProgram program, HirFn main)
+        : this(stdlib._names, program.Sources.First(file => file.Items.Contains(main)).Module.Declares.Value.Name)
+    {
+        Name(program.Units, inStdlib: true);
         Name(program.Sources, inStdlib: false);
+    }
+
+    /// <summary>The names of every function of <paramref name="stdlib"/>, the stdlib's program, named once for every program that extends it.</summary>
+    public static FunctionNames Stdlib(HirProgram stdlib)
+    {
+        var names = new FunctionNames(new Dictionary<HirFn, MirFunctionName>(), null);
+        names.Name(stdlib.Units, inStdlib: true);
+        return names;
     }
 
     /// <summary>
@@ -53,7 +75,42 @@ public sealed class FunctionNames
         [.. parameters.Select(instance.Bound).OfType<FunctionInstance>().Select(Of)];
 
     /// <summary>The name of <paramref name="lambda"/>, written in <paramref name="function"/>, or of the function itself when null.</summary>
-    public MirFunctionName Of(HirFn function, HirLambda? lambda) => lambda is null ? _names[function] : _names[function] with { Lambda = _lambdas[lambda] };
+    public MirFunctionName Of(HirFn function, HirLambda? lambda)
+    {
+        if (!_names.TryGetValue(function, out var name))
+        {
+            name = _stdlib[function];
+        }
+
+        if (lambda is null)
+        {
+            return name;
+        }
+
+        return name with { Lambda = Counted(function, lambda) };
+    }
+
+    /// <summary>
+    /// The number of <paramref name="lambda"/> among the lambdas of <paramref name="function"/>, which are counted the
+    /// first time one of them is named: a program names the lambdas of the few functions it reaches, of all it
+    /// declares.
+    /// </summary>
+    private int Counted(HirFn function, HirLambda lambda)
+    {
+        if (_lambdas.TryGetValue(lambda, out var counted))
+        {
+            return counted;
+        }
+
+        var lambdas = new List<HirLambda>();
+        Lambdas(function, lambdas);
+        for (var index = 0; index < lambdas.Count; index++)
+        {
+            _lambdas[lambdas[index]] = index + 1;
+        }
+
+        return _lambdas[lambda];
+    }
 
     private void Name(IReadOnlyList<HirFile> files, bool inStdlib)
     {
@@ -93,16 +150,19 @@ public sealed class FunctionNames
         ? $"{method.Name.Text}/{method.Signature.Parameters.Parameters.Count}"
         : method.Name.Text;
 
-    private void Name(HirFn function, MirFunctionName name)
+    private void Name(HirFn function, MirFunctionName name) => _names[function] = name with { Qualified = name.InStdlib || name.Module != _main };
+
+    /// <summary>Adds to <paramref name="into"/> the lambdas <paramref name="node"/> holds, in source order, each before those inside it.</summary>
+    private static void Lambdas(HirNode node, List<HirLambda> into)
     {
-        _names[function] = name with { Qualified = name.InStdlib || name.Module != _main };
-        foreach (var (lambda, index) in Lambdas(function).Select((lambda, index) => (lambda, index)))
+        foreach (var child in node.Children)
         {
-            _lambdas[lambda] = index + 1;
+            if (child is HirLambda lambda)
+            {
+                into.Add(lambda);
+            }
+
+            Lambdas(child, into);
         }
     }
-
-    /// <summary>The lambdas <paramref name="node"/> holds, in source order, each before those inside it.</summary>
-    private static IEnumerable<HirLambda> Lambdas(HirNode node) =>
-        node.Children.SelectMany(child => child is HirLambda lambda ? Lambdas(lambda).Prepend(lambda) : Lambdas(child));
 }

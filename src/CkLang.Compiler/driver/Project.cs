@@ -7,6 +7,8 @@ using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
 using CkLang.Compiler.Resolve;
 
+using CkLang.Compiler.ToMir;
+
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
@@ -39,12 +41,14 @@ public sealed class Project
         return path.EndsWith(SourceExtension, StringComparison.Ordinal);
     }
 
-    private Project(string directory, CompiledStdlib stdlib, HirProgram hir, HirFn main, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
+    private Project(string directory, CompiledStdlib stdlib, HirProgram hir, HirFn main, FunctionNames functions, ErrorSink sink, PhaseClock clock,
+        IReadOnlyList<Diagnostic> refusals)
     {
         Directory = directory;
         Stdlib = stdlib;
         Hir = hir;
         Main = main;
+        Functions = functions;
         Sink = sink;
         Clock = clock;
         Refusals = refusals;
@@ -65,6 +69,9 @@ public sealed class Project
 
     /// <summary>The entry, `fn main` of `mod Main`, as <see cref="Hir"/> holds it, found once by <see cref="EntryPoint"/>.</summary>
     public HirFn Main { get; }
+
+    /// <summary>The name of every function of <see cref="Hir"/>, the stdlib's among them, which labels each instance a compile makes.</summary>
+    public FunctionNames Functions { get; }
 
     /// <summary>How every file but Operators.ck was lexed: the structural glyphs and the operators the stdlib declares.</summary>
     public LexerRules Rules => Stdlib.Parsed.Rules;
@@ -151,7 +158,7 @@ public sealed class Project
             return null;
         }
 
-        if (!clock.Measure(PhaseNames.Resolve, () => NameResolver.Project(hir, resolved, sink)))
+        if (!clock.Measure(PhaseNames.Resolve, () => NameResolver.Project(hir, resolved.Names, sink)))
         {
             return null;
         }
@@ -161,7 +168,8 @@ public sealed class Project
             return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry", ErrorCodes.ProjectEntryMissing);
         }
 
-        return new Project(directory, stdlib, hir, main, sink, clock, sink.Diagnostics);
+        var functions = new FunctionNames(resolved.Functions, hir, main);
+        return new Project(directory, stdlib, hir, main, functions, sink, clock, sink.Diagnostics);
     }
 
     /// <summary>

@@ -28,9 +28,9 @@ public sealed class MirBuilder
     /// type it names taking its id from <paramref name="types"/>. Every program the checker lets through lowers:
     /// <paramref name="sink"/> marks the node each translation works on.
     /// </summary>
-    public static MirProgram Build(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
+    public static MirProgram Build(CheckedProgram program, IReadOnlyList<HirFn> roots, FunctionNames names, TypeTableBuilder types, ErrorSink sink)
     {
-        var builder = new MirBuilder(new FunctionNames(program.Hir, roots[0]));
+        var builder = new MirBuilder(names);
         IReadOnlyList<MirFunctionId> starts = [.. roots.Select(root => builder.Of(program.Calls.Root(root)))];
         var built = new List<MirFunction>();
         var statics = new StaticTable();

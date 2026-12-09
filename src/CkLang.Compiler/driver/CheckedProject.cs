@@ -83,5 +83,5 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// The label of the instance of `main` the run that starts at <paramref name="root"/> calls: a test's calls `main`
     /// mocked when the calls below main reach a mock, as `main.mocked`; the run `main` starts at holds no mock.
     /// </summary>
-    public string MainLabel(HirFn root) => new FunctionNames(Program.Hir, Main).Of(Program.Calls.InRunOf(Main, root)).Label;
+    public string MainLabel(HirFn root) => Project.Functions.Of(Program.Calls.InRunOf(Main, root)).Label;
 }

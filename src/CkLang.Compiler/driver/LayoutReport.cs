@@ -69,17 +69,16 @@ public sealed class LayoutReport
     public static MemoryMap? Map(CheckedProject project, Lowering lowering, HirFn root, string? subject)
     {
         var index = project.Roots.ToList().IndexOf(root);
-        return Boundary.Run(project.Sink, () => Report(project.Program, project.Main, lowering, index, subject, project.Sink));
+        return Boundary.Run(project.Sink, () => Report(project.Program, project.Project.Functions, lowering, index, subject, project.Sink));
     }
 
-    private static MemoryMap Report(CheckedProgram program, HirFn main, Lowering lowering, int root, string? subject, ErrorSink sink)
+    private static MemoryMap Report(CheckedProgram program, FunctionNames names, Lowering lowering, int root, string? subject, ErrorSink sink)
     {
         var (ids, lir) = lowering;
         var functions = lir.Functions.Where(function => subject is null || function.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.ToString() == subject)
             .Select(record => (record.Type.ToString(), (CkType)record.Type, record.Declaration.Span.Id));
         var data = program.Records.Data.Where(union => subject is null || union.Type.ToString() == subject).Select(union => (union.Type.ToString(), (CkType)union.Type, union.Declaration.Id));
-        var names = new FunctionNames(program.Hir, main);
         var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type,
                 At: LocalName.Of(local.Declaration.Binding).WrittenAt))
             .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();

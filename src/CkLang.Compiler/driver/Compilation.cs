@@ -182,7 +182,7 @@ public static class Compilation
     /// <summary>The MIR of <paramref name="project"/>, each type taking its id from <paramref name="types"/>, with the proofs of what its checks claim.</summary>
     private static Proven Proved(CheckedProject project, TypeTableBuilder types)
     {
-        var mir = project.Clock.Measure(PhaseNames.Mir, () => Mir(project.Program, project.Roots, types, project.Sink));
+        var mir = project.Clock.Measure(PhaseNames.Mir, () => Mir(project.Program, project.Roots, project.Project.Functions, types, project.Sink));
         return project.Clock.Measure(PhaseNames.Proofs, () => Proving.Run(mir, project.Sink));
     }
 
@@ -191,9 +191,9 @@ public static class Compilation
     /// taking its id from <paramref name="types"/>: built from the HIR, every door a literal goes through opened while
     /// compiling, then every closure spread into the words it carries, each node of each leading back to its source.
     /// </summary>
-    private static MirProgram Mir(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
+    private static MirProgram Mir(CheckedProgram program, IReadOnlyList<HirFn> roots, FunctionNames names, TypeTableBuilder types, ErrorSink sink)
     {
-        var built = SourceRule.Held(MirBuilder.Build(program, roots, types, sink), sink);
+        var built = SourceRule.Held(MirBuilder.Build(program, roots, names, types, sink), sink);
         var opened = SourceRule.Held(Doors.Run(built, sink), sink);
         return SourceRule.Held(ClosureConversion.Run(opened), sink);
     }

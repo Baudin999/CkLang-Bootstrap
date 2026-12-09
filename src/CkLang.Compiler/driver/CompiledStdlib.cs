@@ -5,6 +5,7 @@ using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Resolve;
+using CkLang.Compiler.ToMir;
 
 namespace CkLang.Compiler.Driver;
 
@@ -38,8 +39,14 @@ public sealed class CompiledStdlib
     /// <summary>Types.ck as <see cref="Hir"/> holds it, the unit that declares the types every program needs.</summary>
     public HirFile Types { get; }
 
-    /// <summary>What resolving the stdlib settled, or null when the resolver refused it: no program is read over it then.</summary>
-    public NameResolver.Resolved? Resolved { get; private set; }
+    /// <summary>
+    /// What resolving the stdlib settled: the names every file sees and the name of every function its units declare,
+    /// which every program extends. Null when the resolver refused it: no program is read over it then.
+    /// </summary>
+    public ResolvedStdlib? Resolved { get; private set; }
+
+    /// <summary>What resolving the stdlib settled, as <see cref="Resolved"/> says.</summary>
+    public sealed record ResolvedStdlib(NameResolver.Resolved Names, FunctionNames Functions);
 
     /// <summary>What checking the stdlib settled, or null when the check stopped on a fatal refusal: no program is checked over it then.</summary>
     public CheckedStdlib? Checked { get; private set; }
@@ -91,12 +98,14 @@ public sealed class CompiledStdlib
 
         var types = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
         var compiled = new CompiledStdlib(stdlib, sink, hir, types);
-        compiled.Resolved = clock.Measure(PhaseNames.Resolve, () => NameResolver.Stdlib(hir, types, sink));
+        var resolved = clock.Measure(PhaseNames.Resolve, () => NameResolver.Stdlib(hir, types, sink));
         compiled.Loaded = sink.Since(before);
-        if (compiled.Resolved is null)
+        if (resolved is null)
         {
             return compiled;
         }
+
+        compiled.Resolved = new ResolvedStdlib(resolved, FunctionNames.Stdlib(hir));
 
         compiled.Declared = IdentityRule.Declared(hir);
         compiled.Broken = Invariants.Hold(hir, new Dictionary<Token, Symbol>(), sink);
