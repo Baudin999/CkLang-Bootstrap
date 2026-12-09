@@ -69,6 +69,35 @@ fn route(g: Graph) -> String or NoPath = distance(g, 1, 6) |> double |> describe
 The arms are the ones a union match already has: `s: String` binds the side by its type, and `NoPath` names it alone. The type forces the error to
 be handled; the pipe's syntax adds no rule of its own.
 
+A pipe stands as a statement, as a call does, when the chain's whole type is `Unit`: a step that does something
+beyond answering carries an effect, and an effectful call is a statement.
+
+```
+fn log(n: Int) effect Log -> Unit = ...
+
+fn report(n: Int) effect Log -> Unit {
+   n |> log;
+}
+```
+
+A chain that could still answer an error side is no statement: dropping it is refused as any dropped value is.
+
+A `Fn` parameter is a step like a named function or a lambda: `Fn` is a type, and what stands behind it does not
+matter. `x |> f`, with `f: Fn(Int) -> Int or NoPath`, calls `f` on the side its parameter type names.
+
+A step with a `mut` parameter writes the side it takes where it lies, as `mut match` binds a list slot as a place:
+
+```
+fn bump(mut c: Counter) -> Int { ... }
+
+let mut slot: Counter or NoPath = find(7);
+let seen: Int or NoPath = slot |> bump;
+```
+
+When `slot` holds a `Counter`, `bump` writes that `Counter` inside `slot`, and `slot` still holds a `Counter`
+afterwards, changed. When it holds `NoPath`, nothing is written and `seen` is that `NoPath`. As with a direct call,
+only a place the code may write is lent.
+
 This came up in place of automatic extension methods, which were rejected: `x.f()` resolving to any free function in
 scope would give `.` two meanings and let an import change what a line calls.
 
@@ -79,3 +108,5 @@ scope would give `.` two meanings and let an import change what a line calls.
 - relates-to -> subject-decides-the-arm
 - relates-to -> arm-body-stops-at-bar
 - relates-to -> union-is-flat-adhoc-data
+- relates-to -> mut-match-binds-a-place
+- relates-to -> parameter-read-only
