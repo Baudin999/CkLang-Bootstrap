@@ -39,11 +39,7 @@ actor Counter {
 
     fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {
         mut last with tick.n;
-        match tick.n {
-        | 1 => Console::line("tick 1")
-        | 2 => Console::line("tick 2")
-        | _ => Console::line("tick 3")
-        }
+        Console::line(tick.n.show());
         if last == 3 {
             Supervisor::stop<Counter>();
         } else {
@@ -59,6 +55,7 @@ Read it piece by piece:
 - `Supervisor::SendMessage<Counter>(Tick { n: 1 })` sends a tick. The actor is named by its type, written after the
   operation's name, so there is no handle or address to pass around. The Supervisor finds the one `Counter`.
 - `Supervisor::stop<Counter>()` stops the actor.
+- `tick.n.show()` answers the digits of the Int as a `String`, which `Console::line` writes.
 - The fields are the actor's own. Every `start` and `receive` of the actor reads and writes the same fields.
 
 An actor's functions are its `start` and its `receive`s, and `start` is optional. Any other function is refused:
@@ -87,9 +84,9 @@ config {
 // serves the ticks in the order they were sent. The third stops the Counter, no actor is left running, and
 // `Supervisor::start` returns.
 // prints: start
-// prints: tick 1
-// prints: tick 2
-// prints: tick 3
+// prints: 1
+// prints: 2
+// prints: 3
 // returns: 0
 fn main() effect Supervisor -> Int {
     Supervisor::start();
@@ -99,9 +96,9 @@ fn main() effect Supervisor -> Int {
 
 ```output 12-actors/counter run
 start
-tick 1
-tick 2
-tick 3
+1
+2
+3
 ```
 
 `Supervisor::start` returns only when every actor has stopped.
@@ -112,7 +109,7 @@ An actor writes with `Console` like any function, so a test reads its lines from
 // A test's run calls the mock of Console, so the lines the actor writes are kept.
 test fn the_counter_counts_to_three() -> Unit {
     let returned: Int = main();
-    Assert::that(StdioConsole::mock.lines == ["start", "tick 1", "tick 2", "tick 3"])
+    Assert::that(StdioConsole::mock.lines == ["start", "1", "2", "3"])
 }
 ```
 
@@ -366,17 +363,14 @@ actor Counter {
     let mut last: Int = 0;
 
     fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {
-        match tick.n {
-        | 100 => Console::line("tick 100")
-        | 1 => {
+        Console::line(tick.n.show());
+        if tick.n == 1 {
             if last == 100 {
-                Console::line("tick 1, last is still 100");
+                Console::line("last is still 100");
             } else {
-                Console::line("tick 1, last is back to 0");
+                Console::line("last is back to 0");
             }
-        }
-        | 2 => Console::line("tick 2")
-        | _ => Console::line("tick 3")
+        } else {
         }
         mut last with tick.n;
         if tick.n == 3 {
@@ -392,10 +386,11 @@ goes back to its declared value, and the messages already in its mailbox run on 
 were sent. Tick 1 finds `last` back at 0:
 
 ```output 12-actors/overflow run
-tick 100
-tick 1, last is back to 0
-tick 2
-tick 3
+100
+1
+last is back to 0
+2
+3
 ```
 
 The config chooses per actor. `restartOnCrash: false` stops a crashed actor instead, at its next turn, and drops the
@@ -411,7 +406,7 @@ config {
 The same two actors now write one line:
 
 ```output 12-actors/fragile run
-tick 100
+100
 ```
 
 An actor written by its name alone, such as `Feeder`, is restarted.
@@ -428,11 +423,10 @@ actor Looper {
     }
 
     fn receive<Tick, 1>(tick: Tick) effect Supervisor, Console -> Unit {
+        Console::line(tick.n.show());
         if tick.n == 1 {
-            Console::line("tick 1");
             Supervisor::SendMessage<Looper>(Tick { n: 2 });
         } else {
-            Console::line("tick 2");
             Supervisor::stop<Looper>();
         }
     }
@@ -447,7 +441,7 @@ config {
 ```
 
 ```output 12-actors/selfsend run
-tick 1
+1
 ```
 
 ## A shop of three actors
@@ -521,24 +515,24 @@ actor Log {
 }
 ```
 
-A module may hold plain functions beside its actors:
+A module may hold plain functions beside its actors. `line` builds its text with `append`, which adds a String to
+the end of another in place, or answers `CollectionFull` when the room runs out:
 
 ```ck 12-actors/shop/Shop.ck#line
-// The line of an order: its number and whether its apples were there.
+// The line of an order: its number and whether its apples were there. The words and the digits of an Int fit in a
+// String with room to spare, so neither append finds it full.
 fn line(note: Note) -> String {
-    if note.reserved {
-        match note.n {
-        | 1 => "order 1: reserved"
-        | 2 => "order 2: reserved"
-        | _ => "order 3: reserved"
-        }
-    } else {
-        match note.n {
-        | 1 => "order 1: sold out"
-        | 2 => "order 2: sold out"
-        | _ => "order 3: sold out"
-        }
+    let mut text: String = "order ";
+    let status: String = if note.reserved { ": reserved" } else { ": sold out" };
+    match text.append(note.n.show()) {
+    | Unit => {}
+    | CollectionFull => {}
     }
+    match text.append(status) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    text
 }
 ```
 

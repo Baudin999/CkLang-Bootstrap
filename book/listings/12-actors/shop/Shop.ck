@@ -63,20 +63,19 @@ actor Log {
 // ANCHOR_END: log
 
 // ANCHOR: line
-// The line of an order: its number and whether its apples were there.
+// The line of an order: its number and whether its apples were there. The words and the digits of an Int fit in a
+// String with room to spare, so neither append finds it full.
 fn line(note: Note) -> String {
-    if note.reserved {
-        match note.n {
-        | 1 => "order 1: reserved"
-        | 2 => "order 2: reserved"
-        | _ => "order 3: reserved"
-        }
-    } else {
-        match note.n {
-        | 1 => "order 1: sold out"
-        | 2 => "order 2: sold out"
-        | _ => "order 3: sold out"
-        }
+    let mut text: String = "order ";
+    let status: String = if note.reserved { ": reserved" } else { ": sold out" };
+    match text.append(note.n.show()) {
+    | Unit => {}
+    | CollectionFull => {}
     }
+    match text.append(status) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    text
 }
 // ANCHOR_END: line

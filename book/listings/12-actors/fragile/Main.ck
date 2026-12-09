@@ -32,17 +32,14 @@ actor Counter {
     let mut last: Int = 0;
 
     fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {
-        match tick.n {
-        | 100 => Console::line("tick 100")
-        | 1 => {
+        Console::line(tick.n.show());
+        if tick.n == 1 {
             if last == 100 {
-                Console::line("tick 1, last is still 100");
+                Console::line("last is still 100");
             } else {
-                Console::line("tick 1, last is back to 0");
+                Console::line("last is back to 0");
             }
-        }
-        | 2 => Console::line("tick 2")
-        | _ => Console::line("tick 3")
+        } else {
         }
         mut last with tick.n;
         if tick.n == 3 {
@@ -55,7 +52,7 @@ actor Counter {
 
 // The fourth tick crashes the Counter, and the config does not restart it: its next turn stops it, and the ticks in
 // its mailbox are dropped. The Feeder has stopped itself, so no actor runs and `Supervisor::start` returns.
-// prints: tick 100
+// prints: 100
 // returns: 0
 fn main() effect Supervisor -> Int {
     Supervisor::start();

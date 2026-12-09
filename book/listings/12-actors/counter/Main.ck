@@ -20,11 +20,7 @@ actor Counter {
 
     fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {
         mut last with tick.n;
-        match tick.n {
-        | 1 => Console::line("tick 1")
-        | 2 => Console::line("tick 2")
-        | _ => Console::line("tick 3")
-        }
+        Console::line(tick.n.show());
         if last == 3 {
             Supervisor::stop<Counter>();
         } else {
@@ -38,9 +34,9 @@ actor Counter {
 // serves the ticks in the order they were sent. The third stops the Counter, no actor is left running, and
 // `Supervisor::start` returns.
 // prints: start
-// prints: tick 1
-// prints: tick 2
-// prints: tick 3
+// prints: 1
+// prints: 2
+// prints: 3
 // returns: 0
 fn main() effect Supervisor -> Int {
     Supervisor::start();
@@ -52,6 +48,6 @@ fn main() effect Supervisor -> Int {
 // A test's run calls the mock of Console, so the lines the actor writes are kept.
 test fn the_counter_counts_to_three() -> Unit {
     let returned: Int = main();
-    Assert::that(StdioConsole::mock.lines == ["start", "tick 1", "tick 2", "tick 3"])
+    Assert::that(StdioConsole::mock.lines == ["start", "1", "2", "3"])
 }
 // ANCHOR_END: test

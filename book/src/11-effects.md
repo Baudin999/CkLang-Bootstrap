@@ -258,7 +258,9 @@ deepest chain of calls, and it runs from `main` straight to `Bench::read`, with 
 
 ```output 11-effects/direct memory
 MailTicket  size 16  align 8   mailbox Int as i64 @0, slot Int as i64 @8
+Timespec  size 16  align 8   seconds i64 @0, nanoseconds i64 @8
 MailboxFull  size 8  align 8   size Int as i64 @0
+MonotonicClock::mock  size 16  align 8   time Int as i64 @0, sleeps Int as i64 @8
 RingFull  size 8  align 8   size Int as i64 @0
 StdioConsole::mock  size 1154  align 1   lines.bits @0 (2), lines.items @2 (16 x 72)
 CollectionFull  size 16  align 8   free Int as i64 @0, needed Int as i64 @8
@@ -276,11 +278,14 @@ IntegerBound::ShiftPastWidth  size 0  align 1
 IntegerBound::DivideByZero  size 0  align 1
 Option<i64>::Some  size 8  align 8   value i64 @0
 Option<i64>::None  size 0  align 1
+Option<byte>::Some  size 1  align 1   value byte @0
+Option<byte>::None  size 0  align 1
 CallState  size 1  align 1   tag u8 @0, CallState::Live @1 (0), CallState::Released @1 (0), CallState::Answered @1 (0), CallState::Flushed @1 (0)
 Standing  size 1  align 1   tag u8 @0, Standing::Ready @1 (0), Standing::Paused @1 (0), Standing::Never @1 (0)
 CallStep  size 1  align 1   tag u8 @0, CallStep::Start @1 (0), CallStep::Resume @1 (0)
 IntegerBound  size 1  align 1   tag u8 @0, IntegerBound::Overflow @1 (0), IntegerBound::ShiftPastWidth @1 (0), IntegerBound::DivideByZero @1 (0)
 Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
+Option<byte>  size 2  align 1   tag u8 @0, Option<byte>::Some @1 (1), Option<byte>::None @1 (0)
 fn main   size 0  align 1
 fn Bench::read  size 0  align 1   Bench::read_channel Int as i64 in register
 stack     71 B   entry 16, fn main 16, fn Bench::read 16, crt 23

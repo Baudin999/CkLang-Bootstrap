@@ -11,11 +11,10 @@ actor Looper {
     }
 
     fn receive<Tick, 1>(tick: Tick) effect Supervisor, Console -> Unit {
+        Console::line(tick.n.show());
         if tick.n == 1 {
-            Console::line("tick 1");
             Supervisor::SendMessage<Looper>(Tick { n: 2 });
         } else {
-            Console::line("tick 2");
             Supervisor::stop<Looper>();
         }
     }
@@ -23,7 +22,7 @@ actor Looper {
 // ANCHOR_END: looper
 
 // The config does not restart the Looper, so its next turn stops it, and `Supervisor::start` returns.
-// prints: tick 1
+// prints: 1
 // returns: 0
 fn main() effect Supervisor -> Int {
     Supervisor::start();
