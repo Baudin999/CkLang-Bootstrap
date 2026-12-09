@@ -81,7 +81,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     public IReadOnlyList<CkType> Parameters(FunctionInstance callee) => [.. Of(callee).Select(parameter => callee.Concrete(program.StoredOf(parameter)))];
 
     /// <summary>Whether each parameter of <paramref name="callee"/>, in order, is mut, so its call lends it the place its argument names.</summary>
-    public IReadOnlyList<bool> Lent(FunctionInstance callee) => [.. Of(callee).Select(parameter => parameter is HirValueParameter { Mut: not null })];
+    public IReadOnlyList<bool> Lent(FunctionInstance callee) => [.. Of(callee).Select(parameter => parameter.IsMut)];
 
     private static IReadOnlyList<HirLocalParameter> Of(FunctionInstance callee) =>
         callee.Lambda?.Parameters ?? (IReadOnlyList<HirLocalParameter>)callee.Function.Signature.Parameters.Parameters;
@@ -405,7 +405,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>The local <paramref name="write"/> writes, which the checker resolved.</summary>
     public HirNode Written(HirWriting write) => Binding(program.Read(write.Root));
-
 
     /// <summary>
     /// The record or variant <paramref name="declared"/>, which the checker named in the function, as it is here: a

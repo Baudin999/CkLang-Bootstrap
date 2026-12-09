@@ -155,7 +155,7 @@ public static class ImplSignatures
     }
 
     /// <summary>Whether each parameter of <paramref name="method"/> is mut, in order, which an answer takes as its declaration does.</summary>
-    private static IReadOnlyList<bool> Lends(HirFn method) => [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Mut is not null)];
+    private static IReadOnlyList<bool> Lends(HirFn method) => [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.IsMut)];
 
     /// <summary>
     /// The parameter types and then the result type of <paramref name="declared"/>, with each of

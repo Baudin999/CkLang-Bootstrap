@@ -148,27 +148,14 @@ public sealed class StoredTranslation : IStoredTranslation
     /// lies, whose <paramref name="values"/> run after the indexes on its path. Then each slot on the path is filled,
     /// outermost first, since a write inside `rows[2]` writes slot 2 of `rows`.
     /// </summary>
-    public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirPlace> write) =>
-        Write(place, values, (at, fill) =>
-        {
-            write(at);
-            fill();
-        });
-
-    /// <summary>
-    /// A write of <paramref name="place"/> by <paramref name="write"/>, as the write above, which fills the slots on the
-    /// path itself, by the action it is given, where the place is written: an append fills them only where it writes.
-    /// </summary>
-    public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirPlace, Action> write)
+    public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirPlace> write)
     {
         var path = new WritePath(values, []);
-        write(Resolved(place, State.TypeOf(place), path), () =>
+        write(Resolved(place, State.TypeOf(place), path));
+        foreach (var (list, at) in path.Slots)
         {
-            foreach (var (list, at) in path.Slots)
-            {
-                Lists.FillSlot(list, at);
-            }
-        });
+            Lists.FillSlot(list, at);
+        }
     }
 
     /// <summary>

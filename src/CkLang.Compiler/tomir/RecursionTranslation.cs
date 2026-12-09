@@ -186,7 +186,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         var taken = parameters.Where(each => ParameterPassing.Taken(each.Third));
         foreach (var (parameter, argument, type) in taken)
         {
-            if (parameter is HirValueParameter { Mut: not null })
+            if (parameter.IsMut)
             {
                 computed.Add((parameter, type, frame.Address(stored.Located(argument, type)), null));
                 continue;

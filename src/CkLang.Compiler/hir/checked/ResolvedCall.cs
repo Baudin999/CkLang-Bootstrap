@@ -38,10 +38,10 @@ public sealed record ResolvedCall(HirFn Function, Provided? Through, IReadOnlyLi
     public Inheritance Inherited { get; init; } = Inheritance.None;
 
     /// <summary>Whether the parameter at <paramref name="index"/> is mut, so the call lends it the place its value names.</summary>
-    public bool Lends(int index) => Function.Signature.Parameters.Parameters[index].Mut is not null;
+    public bool Lends(int index) => Function.Signature.Parameters.Lends(index);
 
     /// <summary>The values the call lends, each one a mut parameter takes, in order.</summary>
-    public IReadOnlyList<HirExpression> Lent => [.. Arguments.Where((_, index) => Lends(index))];
+    public IReadOnlyList<HirExpression> Lent => Function.Signature.Parameters.Lent(Arguments);
 
     /// <summary>
     /// Whether the parameter at <paramref name="index"/> is declared the trait's type parameter bare, which the receiver

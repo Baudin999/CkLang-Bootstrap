@@ -319,7 +319,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string Parameter(HirParameter parameter)
     {
         var text = parameter.Name.Text;
-        if (parameter is HirValueParameter { Mut: not null })
+        if (parameter is HirLocalParameter { IsMut: true })
         {
             text = $"mut {text}";
         }

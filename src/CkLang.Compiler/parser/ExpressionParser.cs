@@ -560,21 +560,34 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             {
                 statements.Add(StartsRegion() ? ParseRegion() : ParseWrite(null));
             }
-            else if (Parse() is var expression && cursor.Current.Is(EqualsSign))
-            {
-                statements.Add(Written(null, expression, null));
-            }
-            else if (expression is CallExpression call && cursor.Current.Is(Semicolon))
-            {
-                statements.Add(new CallStatement(File, call, cursor.Take()));
-            }
             else
             {
-                tail = Unwritten(expression);
+                tail = ParseStatement(statements, Parse());
             }
         }
 
         return new Block(File, open, statements, tail, cursor.Expect(CloseBrace));
+    }
+
+    /// <summary>
+    /// The statement <paramref name="expression"/>, read already, starts, added to <paramref name="statements"/>: a write
+    /// `target = value`, or a call and its `;`. Else the expression is the block's tail, which this answers.
+    /// </summary>
+    private Expression? ParseStatement(List<Statement> statements, Expression expression)
+    {
+        if (cursor.Current.Is(EqualsSign))
+        {
+            statements.Add(Written(null, expression, null));
+            return null;
+        }
+
+        if (expression is CallExpression call && cursor.Current.Is(Semicolon))
+        {
+            statements.Add(new CallStatement(File, call, cursor.Take()));
+            return null;
+        }
+
+        return Unwritten(expression);
     }
 
     /// <summary>

@@ -70,11 +70,19 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
     /// <summary>
     /// A function passed by its <paramref name="name"/> to a parameter of type <paramref name="fn"/>: each of its
     /// parameter types and its result are exactly fn's, since a size is part of a type. No pointer exists: a call to
-    /// the parameter calls the function, which the call graph writes once every function is read.
+    /// the parameter calls the function, which the call graph writes once every function is read. A `Fn` type has no mut
+    /// parameter, so a function with one is passed as none: a call of the `Fn` would lend it no place.
     /// </summary>
     public void Pass(HirName name, HirFn function, FnType fn)
     {
         calls.RequireNoTest(name, function);
+        var mut = function.Signature.Parameters.Parameters.FirstOrDefault(parameter => parameter.IsMut);
+        if (mut is not null)
+        {
+            throw Refuse.At(state.Sink, name.Span, $"`{name.Name.Text}` has the mut parameter `{mut.Name.Text}`, which no `Fn` type has, so it is passed as no `Fn`",
+                $"Call `{name.Name.Text}` itself, on the place it writes.", ErrorCodes.MutParameterAsFn);
+        }
+
         var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => Refuse.Usable(state.Program.Read(parameter.Stored)))],
             Refuse.Usable(state.Program.Read(function.Signature.Result)));
         if (signature != fn)

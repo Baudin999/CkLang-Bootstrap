@@ -11,6 +11,8 @@ public sealed class HirValueParameter(HirSpan span, Token? mut, Token name, HirT
     /// <summary>The `mut` of a parameter that writes the place its call passes, or null for one that is read only.</summary>
     public Token? Mut { get; } = mut;
 
+    public override bool IsMut => Mut is not null;
+
     /// <summary>Its type, which the parser requires.</summary>
     public override HirType Type { get; } = type;
 }

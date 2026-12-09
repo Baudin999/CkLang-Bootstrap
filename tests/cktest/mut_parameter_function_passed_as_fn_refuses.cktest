@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_function_passed_as_fn_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int }
+
+fn bump(mut a: Account) -> Unit {
+   mut a.balance with a.balance + 1;
+}
+
+fn twice(k: Fn(Account) -> Unit, a: Account) -> Unit {
+   k(a);
+}
+
+// A `Fn` type has no mut parameter, so a call of a `Fn` lends no place. bump writes the place it is given, so it is no
+// `Fn`, and passing it as one is refused at its name.
+fn main() -> Int {
+   let a: Account = Account { balance: 1 };
+   twice(bump, a);
+   a.balance
+}
+
+# refusals
+E0987: 17, 10
+
+# expected:
+check `bump` has the mut parameter `a`, which no `Fn` type has, so it is passed as no `Fn`

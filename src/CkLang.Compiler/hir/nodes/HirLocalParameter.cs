@@ -26,6 +26,9 @@ public abstract class HirLocalParameter(HirSpan span, Token name) : HirParameter
     /// </summary>
     public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
+    /// <summary>Whether it is mut, so a call lends it the place its argument names; only a value parameter may be.</summary>
+    public virtual bool IsMut => false;
+
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];

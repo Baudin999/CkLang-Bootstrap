@@ -86,7 +86,8 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Le
                 "Call a Floor leaf as Floor.ckh declares it, as in `Floor::iadd<i64>(a, b)`.", ErrorCodes.Arity);
         }
 
-        lending.Lend(call, [.. call.Arguments.Where((_, index) => parameters[index].Mut is not null)]);
+        var lent = declared.Signature.Parameters.Lent(call.Arguments);
+        lending.Lend(call, lent);
         foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
         {
             expect(argument, Substitution.Of(within.ResolveParameter(parameter.Type!), declared, pinned));

@@ -61,7 +61,7 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>Notes each slot on the path of <paramref name="place"/>, which a write names, as a place, not a read.</summary>
-    public void Placed(HirExpression place)
+    private void Placed(HirExpression place)
     {
         foreach (var slot in Places.Chain(place).OfType<HirIndex>())
         {

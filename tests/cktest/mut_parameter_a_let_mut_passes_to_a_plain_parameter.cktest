@@ -52,6 +52,9 @@ test fn runs() -> Unit {
 check clean
 returns: 4
 // An Account is balance @0, 8 bytes, and holds the 10 each read answered. xs holds 1, 2 and the first empty slot,
-// 2, which emptied read and main wrote into slot 2.
+// 2, which emptied read and main wrote into slot 2. Neither is a scalar, so both lie in main's frame. Main passes
+// nothing on the stack, so its outgoing area takes 0 bytes, and its named locals follow in the order they are
+// declared, each at its alignment: a, 8 bytes aligned to 8, at 0; xs, its occupancy byte and then four Ints from 8,
+// 40 bytes aligned to 8, at 8.
 frame fn main at return: a Account @0 (8) = i64 @0 10
 frame fn main at return: xs List<Int as i64, 4> @8 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 2

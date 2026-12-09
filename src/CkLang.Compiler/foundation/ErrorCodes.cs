@@ -1002,4 +1002,10 @@ public static class ErrorCodes
     /// call lends holds.
     /// </summary>
     public const string MutParameterUnlendable = "E0986";
+
+    /// <summary>
+    /// tests/cktest/mut_parameter_function_passed_as_fn_refuses.cktest: a function with a mut parameter passed by its
+    /// name as a `Fn` value, whose type has no mut parameter, so a call of it would lend no place.
+    /// </summary>
+    public const string MutParameterAsFn = "E0987";
 }
