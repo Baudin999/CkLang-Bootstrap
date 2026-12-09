@@ -1,0 +1,67 @@
+# page: /project.ck
+mod Project
+
+const name: String = "orbit_period_past_the_int_answers_uncounted";
+const deps: List<String> = [];
+
+# page: /Orbit.ck
+mod Orbit
+
+// 2 pi.
+const tau: f64 = 6.283185307179586;
+
+// Earth's standard gravitational parameter mu, in m^3 / s^2.
+const mu: f64 = 398600441800000.0;
+
+fn period(radius: f64) -> f64 = tau * (radius * radius * radius / mu).sqrt()
+
+fn whole_seconds(seconds: f64) -> Int or Uncounted {
+    if seconds >= 0.0 && seconds < 9223372036854775808.0 {
+        seconds.truncate()
+    } else {
+        Uncounted { seconds: seconds }
+    }
+}
+
+# page: /Orbit.ckh
+mod Orbit
+
+// A period no Int counts in whole seconds, past the Int or no number, and its seconds.
+record Uncounted { seconds: f64 }
+
+// The seconds one circular orbit takes at that radius in metres from the centre of the Earth: 2 pi times the square
+// root of radius cubed over mu, Earth's standard gravitational parameter, 398600441800000 m^3 / s^2.
+fn period(radius: f64) -> f64
+
+// The whole seconds of a period in seconds, its fraction cut off toward 0, or `Uncounted` when no Int holds them.
+fn whole_seconds(seconds: f64) -> Int or Uncounted
+
+# page: /Main.ck
+mod Main
+
+// A radius of 10^17 metres, a tenth of a light-year, is far past any orbit of the Earth.
+const far: f64 = 100000000000000000.0;
+
+fn main() -> Int {
+    let counted: Int or Uncounted = Orbit::whole_seconds(Orbit::period(far));
+    match counted {
+    | seconds: Int => seconds
+    | Uncounted => 0
+    }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// At 10^17 m, r^3 is 10^51 and over mu, 398600441800000, 2.509e36; its root is 1.584e18 and 2 pi times that is
+// 9.952e18 seconds. That is past 2^63, 9.223e18, so the period fails the test in `whole_seconds`, is not truncated,
+// and `whole_seconds` answers `Uncounted` with the period's seconds, which main matches: it returns 0. Nothing crashes
+// and nothing warns: the test keeps every period `whole_seconds` truncates inside the Int.
+check clean
+// The union lays out as a data value does: a u8 tag, then its payload at the widest side's alignment, 8. Its sides take
+// their tags by how each spells its identity, `Uncounted` before `i64`, so Uncounted is 0 and the Int 1. Uncounted's
+// payload is its one f64, the period.
+frame fn main at return: counted Int as i64 or Uncounted @0 (16) = u8 @0 0, f64 @8 9.95201405049119E+18
+returns: 0

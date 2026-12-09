@@ -1,5 +1,11 @@
 mod Orbit
 
+// A period no Int counts in whole seconds, past the Int or no number, and its seconds.
+record Uncounted { seconds: f64 }
+
 // The seconds one circular orbit takes at that radius in metres from the centre of the Earth: 2 pi times the square
 // root of radius cubed over mu, Earth's standard gravitational parameter, 398600441800000 m^3 / s^2.
 fn period(radius: f64) -> f64
+
+// The whole seconds of a period in seconds, its fraction cut off toward 0, or `Uncounted` when no Int holds them.
+fn whole_seconds(seconds: f64) -> Int or Uncounted

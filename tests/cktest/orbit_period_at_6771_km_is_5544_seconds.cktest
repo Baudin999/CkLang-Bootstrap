@@ -15,12 +15,26 @@ const mu: f64 = 398600441800000.0;
 
 fn period(radius: f64) -> f64 = tau * (radius * radius * radius / mu).sqrt()
 
+fn whole_seconds(seconds: f64) -> Int or Uncounted {
+    if seconds >= 0.0 && seconds < 9223372036854775808.0 {
+        seconds.truncate()
+    } else {
+        Uncounted { seconds: seconds }
+    }
+}
+
 # page: /Orbit.ckh
 mod Orbit
+
+// A period no Int counts in whole seconds, past the Int or no number, and its seconds.
+record Uncounted { seconds: f64 }
 
 // The seconds one circular orbit takes at that radius in metres from the centre of the Earth: 2 pi times the square
 // root of radius cubed over mu, Earth's standard gravitational parameter, 398600441800000 m^3 / s^2.
 fn period(radius: f64) -> f64
+
+// The whole seconds of a period in seconds, its fraction cut off toward 0, or `Uncounted` when no Int holds them.
+fn whole_seconds(seconds: f64) -> Int or Uncounted
 
 # page: /Main.ck
 mod Main
@@ -28,12 +42,14 @@ mod Main
 // The space station's distance from the centre of the Earth, in metres.
 const station: f64 = 6771000.0;
 
-// What main answers for a period no Int counts in whole seconds: one past the Int, or no number.
-const uncounted: Int = -1;
-
+// The space station's orbit takes 5544 whole seconds, about 92 minutes. A period no Int counts has no whole seconds to
+// return, and main returns 0.
+// returns: 5544
 fn main() -> Int {
-    let period: f64 = Orbit::period(station);
-    if period >= 0.0 && period < 9223372036854775808.0 { period.truncate() } else { uncounted }
+    match Orbit::whole_seconds(Orbit::period(station)) {
+    | seconds: Int => seconds
+    | Uncounted => 0
+    }
 }
 
 test fn runs() -> Unit {
@@ -44,8 +60,9 @@ test fn runs() -> Unit {
 // Kepler's third law gives the period of a circular orbit: T = 2 pi * sqrt(r^3 / mu). At r = 6771000 m, mu being
 // 398600441800000 m^3 / s^2, r^3 is 3.10426e20, over mu 778790.5, whose square root is 882.491, and 2 pi times that is
 // 5544.855 seconds. `truncate` cuts the fraction off toward 0: 5544.
-// The proofs know no value of a float that a function computes, but main tests the period before it rounds: past both
-// tests it lies in 0 up to below 2^63, which truncates inside the Int, so the rounding is proven and nothing warns.
+// The proofs know no value of a float that a function computes, but `whole_seconds` tests the period before it rounds:
+// past both tests it lies in 0 up to below 2^63, which truncates inside the Int, so the rounding is proven and nothing
+// warns, and `whole_seconds` answers the Int side, which main returns.
 // The product, the quotient and the square root are f64 arithmetic, which never warns.
 //
 // Every local of the function is a scalar that is never addressed, so it lives in a register and no frame holds a

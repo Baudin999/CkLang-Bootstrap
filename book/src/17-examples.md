@@ -567,6 +567,14 @@ const tau: f64 = 6.283185307179586;
 const mu: f64 = 398600441800000.0;
 
 fn period(radius: f64) -> f64 = tau * (radius * radius * radius / mu).sqrt()
+
+fn whole_seconds(seconds: f64) -> Int or Uncounted {
+    if seconds >= 0.0 && seconds < 9223372036854775808.0 {
+        seconds.truncate()
+    } else {
+        Uncounted { seconds: seconds }
+    }
+}
 ```
 
 ```ck 17-examples/orbit/Main.ck
@@ -575,19 +583,20 @@ mod Main
 // The space station's distance from the centre of the Earth, in metres.
 const station: f64 = 6771000.0;
 
-// What main answers for a period no Int counts in whole seconds: one past the Int, or no number.
-const uncounted: Int = -1;
-
-// The space station's orbit takes 5544 whole seconds, about 92 minutes.
+// The space station's orbit takes 5544 whole seconds, about 92 minutes. A period no Int counts has no whole seconds to
+// return, and main returns 0.
 // returns: 5544
 fn main() -> Int {
-    let period: f64 = Orbit::period(station);
-    if period >= 0.0 && period < 9223372036854775808.0 { period.truncate() } else { uncounted }
+    match Orbit::whole_seconds(Orbit::period(station)) {
+    | seconds: Int => seconds
+    | Uncounted => 0
+    }
 }
 ```
 
-`main` tests the period before it truncates it, so every period it truncates fits the Int and the compiler proves
-it; a period past the Int, or no number, is `uncounted`.
+`whole_seconds` tests the period before it truncates it, so every period it truncates fits the Int and the compiler
+proves it. A period past the Int, or no number, answers `Uncounted`, a record of `Orbit.ckh` that holds the period, and
+`main` matches it.
 
 **Try:** compute the period of a geostationary orbit, at 42164000 metres. It is close to one sidereal day, 86164
 seconds.
