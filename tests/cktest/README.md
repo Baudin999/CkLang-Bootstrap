@@ -73,8 +73,10 @@ the next header. Text before the first header is ignored.
   Decimal multiplies its units once per place. A test of a call to a function that answers a Bool narrows its arguments on each
   edge as the test written inline does: what the callee's body proves of its parameters on the way to each answer, so
   `if inside(x)` bounds x as `if x >= 0 && x < 8` does. The warning then lands at the call that does neither, where the
-  call starts, naming the claim and its function, and never at the claim. A claim whose value reads no parameter is no
-  requirement, since no call's values bound it: it warns at the claim, in its own function. A claim inside `T::checked`,
+  call starts, naming the claim and its function, and never at the claim. A call that knows every value it passes but
+  the counts of levels its caller counts as the program runs leaves no value to blame: the claim warns where it is,
+  once. A claim whose value reads no parameter is no requirement, since no call's values bound it: it warns at the
+  claim, in its own function. A claim inside `T::checked`,
   `T::wrap` or `T::clamp` that they answer is no requirement. A value a coercion `::<T>` narrows that the proofs cannot
   show fits is no warning: `ckc check` refuses it, `E0840` at the value, and the program does not build. `E0802` is a
   written branch that never runs, the `then` or the `else` block of an `if` or an arm of a `match`: the facts before it

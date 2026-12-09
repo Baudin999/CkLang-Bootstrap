@@ -23,11 +23,13 @@ public static class Doors
         var functions = program.Functions.ToArray();
         var indices = Enumerable.Range(0, functions.Length).ToList();
         var components = Cycles.Of(indices, index => functions[index].Calls.Select(call => call.Callee.Index));
+        // One program over the array each opened function takes its place in, so a run follows each callee opened.
+        var opening = program with { Functions = functions };
         var refused = false;
         foreach (var index in components.SelectMany(component => component))
         {
             var function = functions[index];
-            if (Opened(function, program with { Functions = functions }, sink) is { } opened)
+            if (Opened(function, opening, sink) is { } opened)
             {
                 functions[index] = opened;
             }
@@ -84,7 +86,7 @@ public static class Doors
     /// The word the callee of <paramref name="call"/>, the `from` of <paramref name="program"/> a door into
     /// <paramref name="newtype"/> runs, stores for the side the newtype is when it runs on the literal; null once the
     /// literal is refused into <paramref name="sink"/>, where it stores an error, raises or cannot run: it reads or
-    /// calls what no run while compiling follows, runs past <see cref="Runs.MostSteps"/> blocks, or the call passes a
+    /// calls what no run while compiling follows, runs past <see cref="Runs.MostSteps"/> steps, or the call passes a
     /// count of levels its caller counts as it runs.
     /// </summary>
     private static Int128? Answer(MirCall call, MirDoor door, ConcreteType newtype, MirProgram program, ErrorSink sink)
@@ -94,7 +96,7 @@ public static class Doors
         var arguments = call.Arguments.OfType<MirConstant>().Select(constant => constant.Value).ToList();
         if (arguments.Count != call.Arguments.Count)
         {
-            Refuse(sink, call, $"`{literal}` goes into `{newtype.Name}` through its door, which cannot run while compiling: it counts levels its caller counts as it runs");
+            Refuse(sink, call, $"`{literal}` goes into `{newtype.Name}` through its door, which cannot run while compiling: {ProofText.CountedAsItRuns}");
             return null;
         }
 

@@ -18,8 +18,7 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 70
-E0795: 3, 70
+E0795: 3, 96
 E0795: 3, 106
 E0795: 3, 125
 E0795: 3, 130
@@ -60,10 +59,11 @@ E0795: 5, 70
 // 872 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp down to 16, 880 bytes below the
 // top, and its call into the crt pushes 8 bytes below that: the run touches 888.
 //
-// `f(x) + 1` in each lambda of w that wraps is a requirement of its callers by a run of its body, which calls f. The
-// call `f(0)` in each of the two instances of w that call such a lambda passes counts known only as the program runs,
-// so each of those calls warns.
+// `f(x) + 1` in each lambda of w that wraps calls f, which a run of its body follows, so it is a requirement of the
+// lambda's callers. The call `f(0)` passes 0, and the counts of levels its caller counts as the program runs, so no
+// value it passes is to blame: the sum warns where it is, once.
 check clean
+flow w<w<outer.lambda1>.lambda1>#2 3:70 f(0) for w<outer.lambda1>.lambda1 requires f(x) + 1 fits i64  checked at run time: it counts levels its caller counts as it runs
 memory stack     895 B   entry 8, fn runs 16, fn main 16, fn outer 32 x 2, fn w<outer.lambda1> 88 x 2, fn w<w<outer.lambda1>.lambda1>#2 88 x 2, fn w<w<w<outer.lambda1>.lambda1>.lambda1#2>#3 80 x 2, fn w<w<outer.lambda1>.lambda1>.lambda1#2 40 x 2, fn w<outer.lambda1>.lambda1 40 x 2, fn outer.lambda1 48 x 2, crt 23
 binary stack     895 B   ck_stack_bytes, absolute
 crashes: 101

@@ -10,7 +10,8 @@ namespace CkLang.Compiler.Proofs;
 /// whose facts prove a requirement meets it. A call that does not, in a function that takes requirements itself, whose
 /// arguments for it come from that function's own parameters, passes it on to that function's callers, as a term over
 /// those parameters. Any other call is reported, where the unknown value comes in, and the claim's check stays in its
-/// function, which no instance splits per call. A claim every call that reaches it proves loses its check. A function
+/// function, which no instance splits per call; but where the call knows every value but the counts of levels its
+/// callers count as the program runs, no value it passes is to blame, and the claim is reported where it is. A claim every call that reaches it proves loses its check. A function
 /// takes requirements of its callers when a call reaches it and it is no root, where a run starts and which takes none,
 /// nor on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
 /// </summary>
@@ -64,11 +65,17 @@ public sealed class Requirements
         }
 
         var unmet = new HashSet<MirStatement>(ReferenceEqualityComparer.Instance);
+        var counted = new HashSet<MirStatement>(ReferenceEqualityComparer.Instance);
         foreach (var meeting in requirements._meetings)
         {
             if (meeting.Meets == Meets.Unmet)
             {
                 unmet.Add(meeting.Requirement.Claim.Check);
+            }
+
+            if (meeting.Meets == Meets.Counted)
+            {
+                counted.Add(meeting.Requirement.Claim.Check);
             }
         }
 
@@ -77,6 +84,11 @@ public sealed class Requirements
         foreach (var requirement in held)
         {
             var check = requirement.Claim.Check;
+            if (counted.Contains(check))
+            {
+                continue;
+            }
+
             required.Add(check);
             if (!unmet.Contains(check))
             {
@@ -200,12 +212,44 @@ public sealed class Requirements
         var passed = Requirement.Of(caller, requirement.Claim, called);
         if (!_takes[index] || passed is null)
         {
-            _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Unmet));
+            _meetings.Add(new(caller, site.Call.Source, requirement, value, Unmet(site)));
             return null;
         }
 
         _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.PassedOn));
         return passed;
+    }
+
+    /// <summary>
+    /// How <paramref name="site"/> leaves a requirement of its callee unmet: <see cref="Meets.Counted"/> where the call
+    /// knows each argument as one word but some of the counts of levels its callee takes last, which no value the
+    /// program passes decides, else <see cref="Meets.Unmet"/>.
+    /// </summary>
+    private Meets Unmet(CallSite site)
+    {
+        var callee = _proven[site.Call.Callee.Index].Function;
+        var counted = false;
+        for (var index = 0; index < callee.Parameters.Count; index++)
+        {
+            if (site.Passing.Of(index) is KnownInteger { Range: { Empty: false } range } && range.Lo == range.Hi)
+            {
+                continue;
+            }
+
+            if (index < callee.Parameters.Count - callee.Counts)
+            {
+                return Meets.Unmet;
+            }
+
+            counted = true;
+        }
+
+        if (!counted)
+        {
+            return Meets.Unmet;
+        }
+
+        return Meets.Counted;
     }
 
     /// <summary>

@@ -16,6 +16,12 @@ public sealed record MirFunction(MirFunctionName Name, IReadOnlyList<MirLocalDec
     /// <summary>Where its frame waits when a call of it stops at a <see cref="MirPause"/>, or null for a function that never stops.</summary>
     public MirHome? Home { get; init; }
 
+    /// <summary>
+    /// How many of its last parameters carry counts of levels, of its own recursion and of each it passes on: words its
+    /// callers count as the program runs, which no source names.
+    /// </summary>
+    public int Counts { get; init; }
+
     /// <summary>Every call the function makes, in the order of its blocks: each ends the block it is in.</summary>
     public IEnumerable<MirCall> Calls => Blocks.Select(block => block.Terminator).OfType<MirCall>();
 }

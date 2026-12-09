@@ -19,6 +19,9 @@ public static class ProofText
 {
     private const string Proven = "proven: ";
     private const string Checked = "checked at run time";
+
+    /// <summary>Why a run while compiling knows nothing of a function that takes counts of levels its caller does not know.</summary>
+    public const string CountedAsItRuns = "it counts levels its caller counts as it runs";
     private const string EveryCall = "proven at every call";
     private const string Requires = " requires ";
     private const string PassedOn = "passed on to the callers of ";
@@ -93,6 +96,11 @@ public static class ProofText
         if (meeting.Meets == Meets.Unmet)
         {
             return Checked;
+        }
+
+        if (meeting.Meets == Meets.Counted)
+        {
+            return $"{Checked}: {CountedAsItRuns}";
         }
 
         if (meeting.Meets == Meets.Fails)

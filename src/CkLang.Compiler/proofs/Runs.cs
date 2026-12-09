@@ -14,16 +14,19 @@ namespace CkLang.Compiler.Proofs;
 /// of its side; a callee it passes that address on to, or the address of a part of it, writes there too. A claim that
 /// fails, a leaf that raises and a raise end the run, in whichever frame, as they end the program's. A function that
 /// reads anything else, memory, a field or a float, or that performs an operation of an effect, never runs, and a run
-/// that calls one knows nothing; so does a run that reads a word no step wrote or enters more than
-/// <see cref="MostSteps"/> blocks, in all its frames together: the running program decides.
+/// that calls one knows nothing; so does a run that reads a word no step wrote or takes more than
+/// <see cref="MostSteps"/> steps, in all its frames together: the running program decides.
 /// </summary>
 public sealed class Runs
 {
-    /// <summary>The most blocks a run enters, in all its frames together, before it leaves its answer to the running program.</summary>
+    /// <summary>
+    /// The most steps a run takes, in all its frames together, before it leaves its answer to the running program: a
+    /// step is a block it enters.
+    /// </summary>
     public const int MostSteps = 1 << 20;
 
     private readonly MirProgram _program;
-    private readonly Dictionary<MirFunction, bool> _runnable = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<MirFunction, bool> _followed = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each word the run put where its result is stored, at the steps from the address on, in the order it put them.</summary>
     private readonly List<(IReadOnlyList<MirStep> Steps, Int128 Word)> _stored = [];
@@ -347,8 +350,7 @@ public sealed class Runs
     /// </summary>
     private Frame? Called(MirCall call, Frame caller)
     {
-        var function = _program.Functions[call.Callee.Index];
-        if (!Runnable(function) || call.Arguments.Count != function.Parameters.Count)
+        if (Followed(call) is not { } function)
         {
             return null;
         }
@@ -380,16 +382,31 @@ public sealed class Runs
         return callee;
     }
 
-    /// <summary>Whether a run may run <paramref name="function"/>, as <see cref="Runnable(MirFunction, TypeTable, bool)"/> says, asked once per run.</summary>
-    private bool Runnable(MirFunction function)
+    /// <summary>
+    /// The callee of <paramref name="call"/>, where a run may follow the call into it: a function
+    /// <see cref="Runnable(MirFunction, TypeTable, bool)"/> admits, its result stored through the address the call passes
+    /// first or returned as a word, asked once per callee in a run; null where the run cannot follow it.
+    /// </summary>
+    private MirFunction? Followed(MirCall call)
     {
-        if (!_runnable.TryGetValue(function, out var runnable))
+        var function = _program.Functions[call.Callee.Index];
+        if (call.Arguments.Count != function.Parameters.Count)
         {
-            runnable = Runnable(function, _program.Types, stores: true);
-            _runnable[function] = runnable;
+            return null;
         }
 
-        return runnable;
+        if (!_followed.TryGetValue(function, out var followed))
+        {
+            followed = Runnable(function, _program.Types, stores: true);
+            _followed[function] = followed;
+        }
+
+        if (!followed)
+        {
+            return null;
+        }
+
+        return function;
     }
 
     /// <summary>

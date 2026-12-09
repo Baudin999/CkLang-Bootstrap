@@ -75,7 +75,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         Statements(body.Statements);
         Return(body.Tail, type, result);
         var function = _frame.Builder.Finish(name, parameters, _recursion.Recursion, type.Scalar ? _frame.Id(type) : null);
-        return function with { Home = Home(parameters) };
+        return function with { Home = Home(parameters), Counts = _recursion.Parameters().Count };
     }
 
     /// <summary>
