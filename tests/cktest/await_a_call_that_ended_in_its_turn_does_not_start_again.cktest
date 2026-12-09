@@ -68,7 +68,7 @@ returns: 0
 // holds a call of the Go at 0, the ticket at 8, its state at 24 and the frame at 25, its tag alone: 32 bytes, its bits
 // at 80 and its call at 88, and its order at 120: 72 bytes too, to 152, three cache lines.
 memory Call<Go, Asker.frame1, Unit>  size 32  align 8   message Go @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Asker.frame1 @25 (1), answer Unit @26 (0), 6 B tail padding
-memory actor Asker  size 192  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Done, Unit, Unit, 1> @8, actor.mail1 OrderedMailbox<Go, Asker.frame1, Unit, 1> @80, 40 B to fill its last line
+memory actor Asker  size 192  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Done, Unit, Unit, 1> @8, actor.mail1 OrderedMailbox<Go, Asker.frame1, Unit, 1> @80, 40 B to fill its last line
 
 // When the Done starts, its call is the one held in the Done mailbox, bit 0 at 8 set, and its turn took it from the
 // order at 48. The Go mailbox is empty, every bit of its calls at 80 and of its order at 120 clear: the Go that ended

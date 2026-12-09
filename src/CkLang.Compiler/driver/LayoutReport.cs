@@ -39,7 +39,6 @@ public sealed class LayoutReport
     private const string Tag = "tag";
     private const string FunctionLabel = "fn ";
     private const string ActorLabel = "actor ";
-    private const string StoppedLabel = "stopped";
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
     private const string Incoming = "incoming";
@@ -191,21 +190,10 @@ public sealed class LayoutReport
         foreach (var (field, placed) in state.Fields.Zip(layout.Fields))
         {
             var held = field.Stored.Value;
-            fields.Add(new MemoryField(Shown(field), held.ToString(), placed.Offset, Of(held).Size, Held(held)));
+            fields.Add(new MemoryField(field.Name.Text, held.ToString(), placed.Offset, Of(held).Size, Held(held)));
         }
 
         return new MemoryActor($"{ActorLabel}{state.Name.Text}", size, alignment, fields, size - layout.Size);
-    }
-
-    /// <summary>The name a reader knows <paramref name="field"/> by: the one its source writes, or `stopped` for the Supervisor's mark.</summary>
-    private static string Shown(HirStateField field)
-    {
-        if (field.Role == StateFieldRole.Stopped)
-        {
-            return StoppedLabel;
-        }
-
-        return field.Name.Text;
     }
 
     /// <summary>The entry of <paramref name="type"/>, which the source writes at <paramref name="at"/>, where a type past the reach is refused.</summary>

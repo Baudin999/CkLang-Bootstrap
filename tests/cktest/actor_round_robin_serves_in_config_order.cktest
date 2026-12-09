@@ -64,5 +64,5 @@ returns: 0
 // its ticket, its state's tag and its Unit frame and answer, 32 bytes, to 40; then its order, a Ring<Int, 1> of a byte
 // of bits, one Int at 8 and its heads at 16 and 24, 32 bytes: 72 bytes. Each lies on cache lines of its own, two of
 // them: the two never share a line, and 48 bytes fill the last of each.
-memory actor Ping  size 128  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Ball, Unit, Unit, 1> @8, 48 B to fill its last line
+memory actor Ping  size 128  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Ball, Unit, Unit, 1> @8, 48 B to fill its last line
 memory registered  256 B   actor Ping 128, actor Pong 128

@@ -44,14 +44,18 @@ impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
 # page: /stdlib/Rings.ck
 mod Rings
 
-// This test's stdlib holds no list methods and no comparisons, which a ring needs: the unit is empty.
+// This test's stdlib core lacks what a ring is built on: the unit is empty.
 
 # page: /stdlib/Mailboxes.ck
 mod Mailboxes
 
-// This test's stdlib holds no list methods and no comparisons, which a mailbox needs: the unit keeps only the record
-// Actors.ck and RoundRobin.ck name.
+// This test's stdlib core lacks what a mailbox is built on: the unit keeps only the record Actors.ck names.
 record MailboxFull { size: Int }
+
+# page: /stdlib/RoundRobin.ck
+mod RoundRobin
+
+// This test's stdlib core lacks what the Supervisor is built on: the unit is empty.
 
 # refusals
 E0955: 11, 59

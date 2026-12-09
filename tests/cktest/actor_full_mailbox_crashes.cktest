@@ -88,7 +88,7 @@ returns: 0
 // Unit frame and answer: 32 bytes. The Counter's OrderedMailbox of four is a byte of bits and four calls from 8, to
 // 136, then its order, a Ring<Int, 4> of a byte of bits, four Ints from 8 and its two heads at 40 and 48, 56 bytes:
 // 192 bytes at 16, to 208, so 48 bytes fill the actor's fourth cache line.
-memory actor Counter  size 256  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 4> @16, 48 B to fill its last line
+memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 4> @16, 48 B to fill its last line
 
 // When the Counter's reset returns, `received` is back at 0, and its mailbox holds ticks 1 to 4 in its four calls, at
 // 24, 56, 88 and 120, each Released, tag 1, as a SendMessage leaves it: no fifth tick. The tick of 100 ran from slot 0

@@ -29,8 +29,8 @@ mod Players
 record Ball { n: Int }
 record Serve { n: Int }
 
-// Pong stops on its first ball. Ping's start sends it two, which fill its mailbox of two, and Ping's receive sends it three
-// more once it has stopped: more than its mailbox holds.
+// Pong stops on its first ball. Ping's start sends it two, which fill its mailbox of two, and Ping's receive sends it
+// three more once it has stopped: more than its mailbox holds.
 actor Pong {
   fn receive<Ball, 2>(ball: Ball) effect Console -> Unit {
     Console::line("pong");

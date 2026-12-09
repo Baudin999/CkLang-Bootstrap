@@ -9,9 +9,9 @@ namespace CkLang.Compiler.Checker;
 /// Checks the head of every `for` loop and comprehension, and holds what each one iterates while its body is read: a
 /// `mut for` changes it only through its element, and every other `for` never writes it.
 /// A sized list runs once per element, at most its capacity, a number or a value parameter each instance pins; a known
-/// integer N, or an integer value parameter at the N each instance pins, runs from 0 to N - 1. The element and the index are read only. The index of a list is an Int, the type
-/// `xs[i]` reads by; the index of a known integer N is a value of the type of N, as the element is, so it counts every
-/// value below N exactly.
+/// integer N, or an integer value parameter at the N each instance pins, runs from 0 to N - 1. The element and the
+/// index are read only. The index of a list is an Int, the type `xs[i]` reads by; the index of a known integer N is a
+/// value of the type of N, as the element is, so it counts every value below N exactly.
 /// </summary>
 public sealed class ForLoops(CheckerState state)
 {
@@ -35,9 +35,9 @@ public sealed class ForLoops(CheckerState state)
             state.Write(index.LiesIn, null);
         }
 
-        if (iterable is IntegerType && counting is null)
+        if (iterable is IntegerType)
         {
-            state.Write(over.Most, ((ValueArgument)bound).Number);
+            state.Write(over.Most, bound);
         }
 
         return bound;

@@ -23,9 +23,9 @@ fn take(mut ring: Ring<Int, 3>) -> Int {
    }
 }
 
-// `round` takes 1, 2 and 3, refuses 9, gives back 1, then takes 4 into slot 0, past its last slot. `drained` takes 1 and
-// 2, gives back 1, takes 3 and then 4 into slot 0, and reads every item out in the order written, 2, 3 and 4 from slot
-// 0, and then finds itself empty.
+// `round` takes 1, 2 and 3, refuses 9, gives back 1, then takes 4 into slot 0, past its last slot. `drained` takes 1
+// and 2, gives back 1, takes 3 and then 4 into slot 0, and reads every item out in the order written, 2, 3 and 4 from
+// slot 0, and then finds itself empty.
 fn main() -> Int {
    let mut got: List<Int, 15> = [];
    let mut round: Ring<Int, 3> = Ring { slots: [], write: 0, read: 0 };

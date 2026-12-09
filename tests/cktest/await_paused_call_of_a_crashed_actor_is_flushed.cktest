@@ -96,11 +96,11 @@ actor Closer {
 // Round 1: the Caller's Go sends the Asker a Query into its mailbox of one slot and waits on it. The Asker starts the
 // Query, marks `asked` and waits on a Get it sends the Store, which the Store answers in the same round, writing `get`.
 // The Flooder's Go then sends the Asker a second Query, which finds its one slot held by the paused call: the Asker,
-// whose mailbox is full, crashes, and restarts. Its paused call is flushed: it lets go of the Store's call, whose answer
-// it will never take, and the call ends with no answer; `asked` goes back to false. The Query that found no room is not
-// delivered, so the Flooder's await is flushed. Round 2: the Caller sees the Asker's call ended and takes no answer, so
-// its await is flushed in turn and its call never goes on; the Flooder's call never goes on either. No one writes
-// `asker answered`, `caller answered` or `flooder answered`. Round 3: the Closer stops every actor.
+// whose mailbox is full, crashes, and restarts. Its paused call is flushed: it lets go of the Store's call, whose
+// answer it will never take, and the call ends with no answer; `asked` goes back to false. The Query that found no room
+// is not delivered, so the Flooder's await is flushed. Round 2: the Caller sees the Asker's call ended and takes no
+// answer, so its await is flushed in turn and its call never goes on; the Flooder's call never goes on either. No one
+// writes `asker answered`, `caller answered` or `flooder answered`. Round 3: the Closer stops every actor.
 check clean
 returns: 0
 
@@ -109,7 +109,7 @@ returns: 0
 // `stopped` at 1, `actor.crashed` at 2, and its mailbox at 8: its bit at 8, its one call from 16, and its order, a
 // Ring<Int, 1> of 32 bytes, at 56, to 88: two cache lines.
 memory Call<Query, Asker.frame0, i64>  size 40  align 8   message Query @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Asker.frame0 @25 (1), answer i64 @32
-memory actor Asker  size 128  align 64   asked Bool @0, stopped Bool @1, actor.crashed Bool @2, actor.mail0 OrderedMailbox<Query, Asker.frame0, Int as i64, 1> @8, 40 B to fill its last line
+memory actor Asker  size 128  align 64   asked Bool @0, actor.stopped Bool @1, actor.crashed Bool @2, actor.mail0 OrderedMailbox<Query, Asker.frame0, Int as i64, 1> @8, 40 B to fill its last line
 
 // When the Asker's reset returns, `asked` is false again and its one call still holds the Query the Caller awaits,
 // key 1 at 16, ended flushed, its state Flushed, 3, at 40, for the Caller to take.

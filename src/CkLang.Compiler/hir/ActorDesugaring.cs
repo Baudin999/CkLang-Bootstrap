@@ -26,10 +26,16 @@ namespace CkLang.Compiler.Hir;
 /// them, and its last stands for a call that never goes on. A receive that never awaits keeps its frame in Unit:
 /// <code>
 /// data Asker.frame0 { | await.0 | await.1 { } | await.flushed }
-/// impl Frames&lt;Asker.frame0&gt; { ready, standing, waits, release }     // by the await point and the actor it awaits
-/// impl Receive&lt;Asker, Go, Asker.frame0, Int&gt; { fn receive(go: Go, mut actor.call: Call&lt;Go, Asker.frame0, Int&gt;) … }
-/// impl Inbox&lt;Asker, Go&gt; { fn post(actor.message: Go) -> MailTicket or MailboxFull = Mailbox::post(actor.mail0, 0, actor.message) }
-/// impl Answered&lt;Asker, Go, Int&gt; { fn take(actor.slot: Int) -> Option&lt;Int&gt; = Mailbox::take(actor.mail0, actor.slot) }
+/// impl Frames&lt;Asker.frame0&gt; { ready, standing, waits, release }  // by the await point and the actor it awaits
+/// impl Receive&lt;Asker, Go, Asker.frame0, Int&gt; {
+///   fn receive(go: Go, mut actor.call: Call&lt;Go, Asker.frame0, Int&gt;) { … }
+/// }
+/// impl Inbox&lt;Asker, Go&gt; {
+///   fn post(actor.message: Go) -> MailTicket or MailboxFull = Mailbox::post(actor.mail0, 0, actor.message)
+/// }
+/// impl Answered&lt;Asker, Go, Int&gt; {
+///   fn take(actor.slot: Int) -> Option&lt;Int&gt; = Mailbox::take(actor.mail0, actor.slot)
+/// }
 /// impl Actor&lt;Asker&gt; {
 ///   fn start() … { … }                                         // the actor's own, or one that does nothing
 ///   fn stop() effect Supervisor -> Unit = Supervisor::stop&lt;Asker&gt;()
@@ -44,12 +50,14 @@ namespace CkLang.Compiler.Hir;
 ///     Mailbox::turn&lt;Asker&gt;(actor.mail0);
 ///     if actor.stopped { false } else { true }
 ///   }
-///   fn waits(actor.ticket: MailTicket) -> Bool = if actor.ticket.mailbox == 0 { Mailbox::waits(actor.mail0, actor.ticket.slot) } else { false }
-///   fn release(actor.ticket: MailTicket) -> Unit = if actor.ticket.mailbox == 0 { Mailbox::release(actor.mail0, actor.ticket.slot); } else { }
+///   fn waits(actor.ticket: MailTicket) -> Bool =
+///     if actor.ticket.mailbox == 0 { Mailbox::waits(actor.mail0, actor.ticket.slot) } else { false }
+///   fn release(actor.ticket: MailTicket) -> Unit =
+///     if actor.ticket.mailbox == 0 { Mailbox::release(actor.mail0, actor.ticket.slot); } else { }
 /// }
 /// </code>
-/// where each `Mailbox` is the trait at the mailbox's type, its message, its frame and its answer. The receive's call is
-/// its home, where its frame waits: nothing after the HIR knows an actor.
+/// where each `Mailbox` is the trait at the mailbox's type, its message, its frame and its answer. The receive's call
+/// is its home, where its frame waits: nothing after the HIR knows an actor.
 /// </summary>
 public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IReadOnlyList<TypeRef?> Awaited)> function,
     Func<LetStatement, HirStateField> written)
@@ -184,7 +192,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
         var shape = new Shape(make, name, listed.Mailbox);
         List<HirStateField> fields = [.. actor.Fields.Select(written)];
-        fields.Add(new HirStateField(make.Span, make.Word(Mut), make.Word(Stopped), make.Type(Bool), make.Bool(false), StateFieldRole.Stopped));
+        fields.Add(new HirStateField(make.Span, make.Word(Mut), make.Word(Stopped), make.Type(Bool), make.Bool(false)));
         fields.Add(new HirStateField(make.Span, make.Word(Mut), make.Word(Crashed), make.Type(Bool), make.Bool(false)));
         foreach (var receive in receives)
         {
@@ -240,8 +248,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     }
 
     /// <summary>
-    /// The mailboxes a config may pick for an actor: each type <paramref name="stdlib"/> implements `Mailbox` at, by its
-    /// name, in the order the impls come.
+    /// The mailboxes a config may pick for an actor: each type <paramref name="stdlib"/> implements `Mailbox` at, by
+    /// its name, in the order the impls come.
     /// </summary>
     public static IReadOnlyList<string> Mailboxes(IReadOnlyList<SourceFile> stdlib)
     {
@@ -266,8 +274,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private sealed record Shape(Synthesis Make, string Name, string Chosen)
     {
         /// <summary>
-        /// The message, the frame and the answer of a call of <paramref name="receive"/>: its frame data when it awaits,
-        /// Unit when it never does.
+        /// The message, the frame and the answer of a call of <paramref name="receive"/>: its frame data when it
+        /// awaits, Unit when it never does.
         /// </summary>
         public IReadOnlyList<HirTypeArgument> Kept(Receiving receive)
         {
@@ -283,7 +291,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         /// <summary>`Call&lt;M, F, R&gt;`, one call of <paramref name="receive"/>.</summary>
         public HirNamedType Call(Receiving receive) => Make.Type(CallRecord, Kept(receive));
 
-        /// <summary>The mailbox of <paramref name="receive"/>, `OrderedMailbox&lt;M, F, R, N&gt;`, of N slots.</summary>
+        /// <summary>
+        /// The mailbox of <paramref name="receive"/>, `OrderedMailbox&lt;M, F, R, N&gt;`, of N slots.
+        /// </summary>
         public HirNamedType Mailbox(Receiving receive) => Make.Type(Chosen, [.. Kept(receive), Make.Size(receive.Slots)]);
 
         /// <summary>`Mailbox&lt;B, M, F, R&gt;`, the trait at the mailbox of <paramref name="receive"/>.</summary>
@@ -296,7 +306,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         public HirCall Calls(Receiving receive, string method, IReadOnlyList<HirExpression> arguments, IReadOnlyList<HirTypeArgument>? generics = null) =>
             Make.Call(Trait(receive), Make.Segment(method, generics), [Make.Name(receive.Mail), .. arguments]);
 
-        /// <summary>`Mailbox&lt;B, M, F, R&gt;::empty()`, the mailbox of <paramref name="receive"/> with no call.</summary>
+        /// <summary>
+        /// `Mailbox&lt;B, M, F, R&gt;::empty()`, the mailbox of <paramref name="receive"/> with no call.
+        /// </summary>
         public HirCall Emptied(Receiving receive) => Make.Call(Trait(receive), Make.Segment(Empty), []);
 
         /// <summary>The name of the data type the frame of <paramref name="receive"/> is: `Counter.frame0`.</summary>
@@ -425,7 +437,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         return make.Fn(Post, [make.Parameter(Message, HirTypes.Type(receive.Message))], effect: null, answers, make.Block([], posted));
     }
 
-    /// <summary>`Answered&lt;A, M, R&gt;::take`: the answer of the call in a slot of the mailbox of <paramref name="receive"/>.</summary>
+    /// <summary>
+    /// `Answered&lt;A, M, R&gt;::take`: the answer of the call in a slot of the mailbox of <paramref name="receive"/>.
+    /// </summary>
     private static HirFn TakeFrom(Shape shape, Receiving receive)
     {
         var make = shape.Make;
@@ -449,9 +463,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     }
 
     /// <summary>
-    /// `impl Frames&lt;A.frameI&gt;`, where a call of <paramref name="receive"/> stands in its frame: `ready`, the frame
-    /// of a call still to start; `standing`, ready, paused at an await or never going on; and, at each await point, the
-    /// Supervisor's `Waits` and `Release` of the actor that point awaits, on the ticket the call holds.
+    /// `impl Frames&lt;A.frameI&gt;`, where a call of <paramref name="receive"/> stands in its frame: `ready`, the
+    /// frame of a call still to start; `standing`, ready, paused at an await or never going on; and, at each await
+    /// point, the Supervisor's `Waits` and `Release` of the actor that point awaits, on the ticket the call holds.
     /// </summary>
     private static HirImpl FramesOf(Shape shape, Receiving receive)
     {
@@ -483,7 +497,10 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         return make.Impl(make.Type(FramesTrait, [Framed()]), [ready, standing, waits, release], state: null);
     }
 
-    /// <summary>The Supervisor, when <paramref name="receive"/> awaits an actor, which it asks and releases through it; else none.</summary>
+    /// <summary>
+    /// The Supervisor, when <paramref name="receive"/> awaits an actor, which it asks and releases through it; else
+    /// none.
+    /// </summary>
     private static string? Effect(Receiving receive)
     {
         if (receive.AwaitsActor)

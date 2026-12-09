@@ -7,15 +7,11 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// <summary>
 /// `let mut? name: Type = value;` of a mock's state or of an actor's: one field of state the program holds once, in
 /// static data, which every run starts with its value, built of literals and constants as a constant's is, or a call of
-/// a function whose body is one such value, which stands in for the call. Only the functions of its owner read and
-/// write it, by its bare name.
+/// a stdlib impl's method whose body is one such value, which stands in for the call. Only the functions of its owner
+/// read and write it, by its bare name.
 /// </summary>
-public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType type, HirExpression value, StateFieldRole role = StateFieldRole.Written)
-    : HirNode(span)
+public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType type, HirExpression value) : HirNode(span)
 {
-    /// <summary>What it holds: a value its source writes, or, of an actor, the Supervisor's stopped mark.</summary>
-    public StateFieldRole Role { get; } = role;
-
     /// <summary>The `mut`, or null for a field no function of its owner writes.</summary>
     public Token? Mut { get; } = mut;
 

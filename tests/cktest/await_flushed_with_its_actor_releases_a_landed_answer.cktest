@@ -86,7 +86,7 @@ returns: 0
 // answer at 32: 40 bytes. Its object is its marks at 0 and 1, and its mailbox at 8: its bits at 8, its two calls from
 // 16 to 96, and its order, a Ring<Int, 2>, at 96, its bits at 96, its two Ints from 104 and its heads at 120 and 128;
 // three cache lines.
-memory actor Store  size 192  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Unit, Int as i64, 2> @8, 56 B to fill its last line
+memory actor Store  size 192  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Unit, Int as i64, 2> @8, 56 B to fill its last line
 
 // When the Asker's flush begins, the answer of the Get of key 1 has landed in call 0: bit 0 set, the Get at 16, its
 // state Answered, 2, at 40, and the answer 1 at 48.

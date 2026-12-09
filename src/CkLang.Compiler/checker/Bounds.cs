@@ -46,19 +46,19 @@ public sealed class Bounds(CheckerState state, TypeChecker checker)
     }
 
     /// <summary>
-    /// The most passes of a `while`, its <paramref name="bound"/>: a number <see cref="Most"/> takes, or null when it is a
-    /// value parameter of an integer type, as `n` of `impl&lt;n: Size&gt;`, which each instance pins, so the instance
-    /// counts to its own number and lowering reads it there.
+    /// The most passes of a `while`, its <paramref name="bound"/>: a number <see cref="Most"/> takes, or a value
+    /// parameter of an integer type, as `n` of `impl&lt;n: Size&gt;`, which each instance pins, so the instance counts
+    /// to its own number.
     /// </summary>
-    public Int128? Passes(HirExpression bound)
+    public CkType Passes(HirExpression bound)
     {
-        if (Counting(bound) is not null)
+        if (Counting(bound) is { } parameter)
         {
             bound.Accept(checker);
-            return null;
+            return parameter;
         }
 
-        return Most(bound, "iteration", "iterations this loop may take");
+        return new ValueArgument(Most(bound, "iteration", "iterations this loop may take"));
     }
 
     /// <summary>

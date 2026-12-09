@@ -174,27 +174,37 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The bytes the checker decoded from the string literal <paramref name="text"/>.</summary>
     public byte[] Bytes(HirString text) => program.Read(text.Bytes)!;
 
-    /// <summary>The value the static object of <paramref name="field"/>'s state lays out for it, as the checker built it.</summary>
+    /// <summary>
+    /// The value the static object of <paramref name="field"/>'s state lays out for it, as the checker built it.
+    /// </summary>
     public HirExpression Built(HirStateField field) => program.Read(field.Built)!;
 
-    /// <summary>The N of `while&lt;N&gt;`, which the checker knows, or which this instance pins when N is a value parameter.</summary>
-    public Int128 Most(HirWhile head) => program.Read(head.Most) ?? Counted(head.Bound)!.Value;
+    /// <summary>The N of `while&lt;N&gt;` in this instance.</summary>
+    public Int128 Most(HirWhile head) => Counted(program.Read(head.Most)!);
 
-    /// <summary>
-    /// The N of `for i in N`, which the checker knows, or which this instance pins when N is a value parameter; null for
-    /// a `for` over a list.
-    /// </summary>
-    public Int128? Most(HirOver head) => program.Read(head.Most) ?? Counted(head.Iterable);
-
-    /// <summary>The number this instance pins <paramref name="bound"/> to when it reads a value parameter; null for any other bound.</summary>
-    private Int128? Counted(HirExpression bound)
+    /// <summary>The N of `for i in N` in this instance; null for a `for` over a list.</summary>
+    public Int128? Most(HirOver head)
     {
-        if (bound is not HirName { Symbol.Value: TypeParameterSymbol parameter })
+        if (program.Read(head.Most) is not { } most)
         {
             return null;
         }
 
-        return Pinned(parameter).Number;
+        return Counted(most);
+    }
+
+    /// <summary>
+    /// The number <paramref name="most"/>, the bound the checker read, is in this instance, which pins a value
+    /// parameter.
+    /// </summary>
+    private Int128 Counted(CkType most)
+    {
+        if (instance.Concrete(most) is not ValueArgument { Number: { } number })
+        {
+            throw new InvalidOperationException($"compiler bug: an instance pins the loop bound `{most}` to no number");
+        }
+
+        return number;
     }
 
     /// <summary>Whether a call lends <paramref name="let"/> to a mut parameter, so it lies in bytes of its own, a scalar too.</summary>

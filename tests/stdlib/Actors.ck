@@ -1,14 +1,14 @@
 // Actors.ck — what an `actor` desugars into, and the Supervisor that starts, serves, restarts and stops every actor. An
-// `actor Counter { … }` is the record `Counter` of its state: its fields, whether it stopped and whether it crashed, and
-// one mailbox for each `receive<M, N>`, of N slots, of the impl of `Mailbox` the config picks for it, which the
+// `actor Counter { … }` is the record `Counter` of its state: its fields, whether it stopped and whether it crashed,
+// and one mailbox for each `receive<M, N>`, of N slots, of the impl of `Mailbox` the config picks for it, which the
 // program holds once and only its own impls read and write. Its impls: `Actor`, its `start`; its `stop`, which goes
 // through the Supervisor; its `stopped` and its `crashed`; its `crash`, which marks it crashed until its next turn has
-// the Supervisor `restart` or `stop` it, as the config's `restartOnCrash` for it chooses, restart when the config writes
-// none; its `flush`, which flushes each call stopped at an await; its `halt`, which empties its mailboxes; its `reset`,
-// which writes each field back to its declared value and keeps the mailboxes; its `serve`, a turn of each mailbox; its
-// `waits` and its `release`, of the call a ticket names. For each receive an `Inbox`, which posts a message, the
-// `Receive` and the `Frames` of Mailboxes.ck, and for a receive that answers an `Answered`, which takes the answer of a
-// call. A `MailTicket` names a slot of a mailbox of an actor, the call an awaiting call waits on.
+// the Supervisor `restart` or `stop` it, as the config's `restartOnCrash` for it chooses, restart when the config
+// writes none; its `flush`, which flushes each call stopped at an await; its `halt`, which empties its mailboxes; its
+// `reset`, which writes each field back to its declared value and keeps the mailboxes; its `serve`, a turn of each
+// mailbox; its `waits` and its `release`, of the call a ticket names. For each receive an `Inbox`, which posts a
+// message, the `Receive` and the `Frames` of Mailboxes.ck, and for a receive that answers an `Answered`, which takes
+// the answer of a call. A `MailTicket` names a slot of a mailbox of an actor, the call an awaiting call waits on.
 //
 // A send takes one of two paths, and the answer type of the receive picks it: a receive that answers Unit is fire and
 // forget, and awaiting it is refused; one that answers a value is awaited, and a plain `SendMessage` to it is refused.

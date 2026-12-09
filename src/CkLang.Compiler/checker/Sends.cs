@@ -22,7 +22,8 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
 
     /// <summary>
     /// The type of the answer <paramref name="actor"/> gives a message of type <paramref name="message"/>, which a send
-    /// already holds it has a receive for: the result of that receive, the last type of its `Receive&lt;A, M, F, R&gt;`.
+    /// already holds it has a receive for: the result of that receive, the last type of its `Receive&lt;A, M, F,
+    /// R&gt;`.
     /// </summary>
     public CkType Answer(CkType actor, CkType message)
     {
@@ -85,10 +86,16 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         }
     }
 
-    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage`, which the stdlib's Actors unit declares with its `Inbox`.</summary>
+    /// <summary>
+    /// Whether <paramref name="resolved"/> is the Supervisor's `SendMessage`, which the stdlib's Actors unit declares
+    /// with its `Inbox`.
+    /// </summary>
     public bool IsSend(ResolvedCall resolved) => Supervised(resolved) && resolved.Function.Name.Is(ActorDesugaring.SendOperation);
 
-    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage` or its `Ask`, the two that post a message into a mailbox.</summary>
+    /// <summary>
+    /// Whether <paramref name="resolved"/> is the Supervisor's `SendMessage` or its `Ask`, the two that post a message
+    /// into a mailbox.
+    /// </summary>
     private bool Sending(ResolvedCall resolved)
     {
         if (!Supervised(resolved))
@@ -99,7 +106,10 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         return resolved.Function.Name.Is(ActorDesugaring.SendOperation) || resolved.Function.Name.Is(ActorDesugaring.AskOperation);
     }
 
-    /// <summary>Whether <paramref name="resolved"/> is an operation of the Supervisor of the stdlib's Actors unit, which declares it with its `Inbox`.</summary>
+    /// <summary>
+    /// Whether <paramref name="resolved"/> is an operation of the Supervisor of the stdlib's Actors unit, which
+    /// declares it with its `Inbox`.
+    /// </summary>
     private bool Supervised(ResolvedCall resolved)
     {
         if (_inbox is null)

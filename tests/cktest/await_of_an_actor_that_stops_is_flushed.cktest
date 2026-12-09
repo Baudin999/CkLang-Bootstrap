@@ -73,4 +73,4 @@ returns: 0
 // 40: 72 bytes, the Go's at 8 and the Done's at 80, to 152: three cache lines.
 memory Call<Go, Asker.frame0, Unit>  size 32  align 8   message Go @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Asker.frame0 @25 (1), answer Unit @26 (0), 6 B tail padding
 memory Call<Done, Unit, Unit>  size 32  align 8   message Done @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Unit @25 (0), answer Unit @25 (0), 7 B tail padding
-memory actor Asker  size 192  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Go, Asker.frame0, Unit, 1> @8, actor.mail1 OrderedMailbox<Done, Unit, Unit, 1> @80, 40 B to fill its last line
+memory actor Asker  size 192  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Go, Asker.frame0, Unit, 1> @8, actor.mail1 OrderedMailbox<Done, Unit, Unit, 1> @80, 40 B to fill its last line

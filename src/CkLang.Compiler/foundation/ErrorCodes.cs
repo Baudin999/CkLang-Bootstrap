@@ -1047,7 +1047,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/a_state_field_that_calls_more_than_a_literal_refuses.cktest: a field of state whose value calls
-    /// anything but a method of a stdlib impl whose body is one literal value, which has no bytes to keep in static data.
+    /// anything but a method of a stdlib impl whose body is one literal value, which has no bytes to keep in static
+    /// data.
     /// </summary>
     public const string StateCallNotLiteral = "E0994";
 }

@@ -175,10 +175,10 @@ read apart holds the paint, a byte the program never wrote, which fails the line
 reached, holds no value. A local in a register is not read: a `frame` line names only a local the frame holds.
 
 A `state` line is the machine's reading of a state, in the spirit of a `frame` line. A state is one static object of the
-program, at an address the binary fixes: an actor's, whose fields, `stopped` and mailboxes lie on cache lines of its own, or
-a mock's, whose fields lie so too. It is named as `memory` names it, an actor by its name and a mock by its module, as
-`Counter` or `Book::mock`, then the bytes it takes in parentheses, whole cache lines, then where the run is paused, then
-its parts, spelled as a `frame` line spells them, each at its offset in the object:
+program, at an address the binary fixes: an actor's, whose fields, its marks and its mailboxes lie on cache lines of its
+own, or a mock's, whose fields lie so too. It is named as `memory` names it, an actor by its name and a mock by its
+module, as `Counter` or `Book::mock`, then the bytes it takes in parentheses, whole cache lines, then where the run is
+paused, then its parts, spelled as a `frame` line spells them, each at its offset in the object:
 
 ```
 state Counter (256) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, u8 @48 1
@@ -191,16 +191,16 @@ A mailbox is a record of the stdlib's: an `OrderedMailbox` or an `UnorderedMailb
 then each slot, a `Call` of its message, its ticket, its state, its frame and its answer, and an `OrderedMailbox` adds
 its order, a `Ring` of the slots in send order. A slot a part names is read from its offset, and a slot whose bit is
 clear holds what its last call left or nothing, so a line names only slots whose bit is set. A paused call's slot holds
-its frame, whose tag is its await point. The line holds when the binary's table of states puts a state of that name at that
-size, and the bytes the inspector read there at the pause hold each part. The table is, like the frame table, the
+its frame, whose tag is its await point. The line holds when the binary's table of states puts a state of that name at
+that size, and the bytes the inspector read there at the pause hold each part. The table is, like the frame table, the
 compiler's word for where to look: the address, the bytes, and the bytes the run starts with, each run of them as an
 offset and a length. The sizes, the offsets and the values come from the line. A state starts the run with its fields'
-values and each mailbox's bits clear; every other byte of it, a slot or padding, is one the program has yet to write. Under
-each of the two paints the inspector paints those bytes at `ck_enter`, where it paints the stack, so a part whose bytes
-the two runs read apart holds the paint, a byte the program never wrote, which fails the line, and a program that reads
-such a byte answers differently under the two paints, which fails the run. Only a state a pause names is painted. A
-pause at entry or at return reads the first time the program reaches its point, as a `frame` line does; a pause at exit
-reads when the process exits, which is the only point a run that crashes before it returns ever reaches.
+values and each mailbox's bits clear; every other byte of it, a slot or padding, is one the program has yet to write.
+Under each of the two paints the inspector paints those bytes at `ck_enter`, where it paints the stack, so a part whose
+bytes the two runs read apart holds the paint, a byte the program never wrote, which fails the line, and a program that
+reads such a byte answers differently under the two paints, which fails the run. Only a state a pause names is painted.
+A pause at entry or at return reads the first time the program reaches its point, as a `frame` line does; a pause at
+exit reads when the process exits, which is the only point a run that crashes before it returns ever reaches.
 
 Two lines say how the run of a test ends, and a test whose program runs holds exactly one of them. main returns an
 `Int`, and the checker refuses any other result type with E0799. A `returns:` line is the machine's account of the Int
@@ -237,14 +237,15 @@ answer the same. Whatever its lines say, every test whose program runs holds the
 more of its stack than the binary reserves, else the test fails.
 
 Three lines speak of what the Supervisor registers beside the stack, all from the compiler's account. A `memory actor`
-line is one actor the config lists, as `actor Counter  size 256  align 64   received Int as i64 @0, stopped Bool @8,
-actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 5> @16, 8 B to fill its last line`: the one object
-of the record its state is, which lies on cache lines of its own, so its size is the record's rounded up to whole lines
-and its alignment a line's. Each field of its state lies at its offset, the ones the source writes and the marks the
-Supervisor sets, then each receive's mailbox, the one the config picks, which a send posts its message into; the bytes
-past the record that fill its last line end the line. A `memory Call<...>` line lays out one call a mailbox holds, as
-any record's line does. A `memory registered` line sums the actors, and the `memory` line after it adds them to the stack, the
-program's whole memory, as `memory    935 B   stack 871, registered 64`.
+line is one actor the config lists, as `actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool
+@8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 5> @16, 8 B to fill its last line`: the one
+object of the record its state is, which lies on cache lines of its own, so its size is the record's rounded up to whole
+lines and its alignment a line's. Each field of its state lies at its offset, by its name: the ones the source writes,
+then the marks the Supervisor sets, `actor.stopped` and `actor.crashed`, then each receive's mailbox, the one the config
+picks, which a send posts its message into; the bytes past the record that fill its last line end the line. A `memory
+Call<...>` line lays out one call a mailbox holds, as any record's line does. A `memory registered` line sums the
+actors, and the `memory` line after it adds them to the stack, the program's whole memory, as `memory    935 B   stack
+871, registered 64`.
 
 A compiler test runs without the optimisation passes, so every call is a call and every function its own frame: a test
 of a fundamental speaks of what the program does and of each function's own frame, never of what an optimisation

@@ -74,7 +74,7 @@ returns: 0
 // its order, a Ring<Int, 4> of a byte of bits, four Ints from 8 and its two heads at 40 and 48, 56 bytes: 192 bytes,
 // at 16. The Counter is 208 bytes, on four cache lines of its own, 48 bytes filling the last.
 memory OrderedMailbox<Tick, Unit, Unit, 4>  size 192  align 8   calls.bits @0 (1), calls.items @8 (4 x 32), order Ring<Int as i64, 4> @136 (56)
-memory actor Counter  size 256  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 4> @16, 48 B to fill its last line
+memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 4> @16, 48 B to fill its last line
 
 // When the run ends, the Counter has run the four ticks on its fresh fields and stopped, and stopping halted it, which
 // wrote its mailbox back to the empty one: no call and no slot of its order is held, and both heads of the order, at

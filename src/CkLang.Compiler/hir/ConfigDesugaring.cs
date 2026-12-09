@@ -21,12 +21,12 @@ namespace CkLang.Compiler.Hir;
 /// whose `provider` has a variant for each module that provides it. `MailboxConfig` has a variant for each type the
 /// stdlib implements `Mailbox` at. An actor's `restartOnCrash` says whether the Supervisor restarts it when it crashes,
 /// or stops it, and its `mailbox` which mailbox its calls live in; an entry writes either or neither, and the other is
-/// its default: `Counter` is `Counter { restartOnCrash: true, mailbox: OrderedMailbox }`. A list holds each variant once at most, so its capacity is the number of its
-/// variants; a project of no actor has no `actors`. The value is data: a record or a list of data, a variant by its
-/// name or its path, or a literal. What it says is read from it as written: the actors the Supervisor starts, in the
-/// order it lists them, with the crash policy of each, and the provider it chooses for each effect. An actor or an
-/// effect it lists twice, and an actor it does not list, are its own refusals; a name that is no variant of its place
-/// is the language's.
+/// its default: `Counter` is `Counter { restartOnCrash: true, mailbox: OrderedMailbox }`. A list holds each variant
+/// once at most, so its capacity is the number of its variants; a project of no actor has no `actors`. The value is
+/// data: a record or a list of data, a variant by its name or its path, or a literal. What it says is read from it as
+/// written: the actors the Supervisor starts, in the order it lists them, with the crash policy of each, and the
+/// provider it chooses for each effect. An actor or an effect it lists twice, and an actor it does not list, are its
+/// own refusals; a name that is no variant of its place is the language's.
 /// </summary>
 public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> project, Providers providers, IReadOnlyList<string> mailboxes)
 {
@@ -166,8 +166,9 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
 
     /// <summary>
     /// <paramref name="field"/> of the config, its entries written in full when it is `actors`: an entry that writes an
-    /// actor's name alone, `Counter`, is `Counter { restartOnCrash: true, mailbox: OrderedMailbox }`, and one that writes
-    /// a field takes the other's default. An entry that names no actor stays as written, for the checker to refuse.
+    /// actor's name alone, `Counter`, is `Counter { restartOnCrash: true, mailbox: OrderedMailbox }`, and one that
+    /// writes a field takes the other's default. An entry that names no actor stays as written, for the checker to
+    /// refuse.
     /// </summary>
     private HirFieldValue Defaulted(HirFieldValue field)
     {
@@ -186,8 +187,8 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
     }
 
     /// <summary>
-    /// The entry <paramref name="entry"/> of `actors` written in full: each field it does not write, `restartOnCrash` and
-    /// `mailbox`, written with its default after the fields it writes.
+    /// The entry <paramref name="entry"/> of `actors` written in full: each field it does not write, `restartOnCrash`
+    /// and `mailbox`, written with its default after the fields it writes.
     /// </summary>
     private HirExpression Defaulted(HirExpression entry)
     {

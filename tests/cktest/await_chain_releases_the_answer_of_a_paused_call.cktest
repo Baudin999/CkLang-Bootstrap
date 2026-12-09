@@ -94,7 +94,7 @@ returns: 0
 // nothing across its await, and the answer at 32: 40 bytes. Its object is its marks at 0 and 1 and its mailbox at 8,
 // its bits at 8, its call at 16 and its order, a Ring<Int, 1> of 32 bytes, at 56, to 88: two cache lines.
 memory Call<Get, Middle.frame0, i64>  size 40  align 8   message Get @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Middle.frame0 @25 (1), answer i64 @32
-memory actor Middle  size 128  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Middle.frame0, Int as i64, 1> @8, 40 B to fill its last line
+memory actor Middle  size 128  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Middle.frame0, Int as i64, 1> @8, 40 B to fill its last line
 
 // When the Asker's flush returns, the Middle's call is held, bit 0 at 8 set, with the Get of key 1 at 16 and the
 // ticket of the Store's slot 0 of its mailbox 0 at 24 and 32; its awaiter let it go, so its state at 40 is Released,

@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
@@ -19,8 +20,11 @@ public sealed class HirOver(HirSpan span, Token? mut, HirLoopVariable value, Hir
 
     public HirExpression Iterable { get; } = iterable;
 
-    /// <summary>The most iterations a range takes, the integer it counts to, or null for a list. The checker writes it.</summary>
-    public Slot<Int128?> Most { get; } = new(HirPass.Check, empty: null);
+    /// <summary>
+    /// The most iterations a range takes, the integer it counts to: a number, or the integer value parameter each
+    /// instance pins; null for a list. The checker writes it.
+    /// </summary>
+    public Slot<CkType?> Most { get; } = new(HirPass.Check, empty: null);
 
     protected override IEnumerable<HirNode?> Parts() => [Value, Index, Iterable];
 

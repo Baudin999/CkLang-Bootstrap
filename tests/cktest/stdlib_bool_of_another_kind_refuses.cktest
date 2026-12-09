@@ -62,6 +62,22 @@ mod StdioConsole provides Console
 // The provider of `Console`, which writes the text alone: these units declare no append.
 fn line(text: String) -> Unit = Floor::stdout<64>(text)
 
+# page: /stdlib/Rings.ck
+mod Rings
+
+// This test's stdlib core lacks what a ring is built on: the unit is empty.
+
+# page: /stdlib/Mailboxes.ck
+mod Mailboxes
+
+// This test's stdlib core lacks what a mailbox is built on: the unit keeps only the record Actors.ck names.
+record MailboxFull { size: Int }
+
+# page: /stdlib/RoundRobin.ck
+mod RoundRobin
+
+// This test's stdlib core lacks what the Supervisor is built on: the unit is empty.
+
 # refusals
 E0318: 1, 5
 

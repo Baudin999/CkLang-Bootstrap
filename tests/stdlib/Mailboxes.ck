@@ -7,9 +7,6 @@
 // The compiler writes, for each receive of an actor A, its `Receive`, whose call keeps its frame in the slot it runs
 // in, and, for a receive that awaits, the `Frames` of its frame, which knows each await point and the actor it awaits.
 // A receive that never awaits keeps its frame in Unit, whose `Frames` is below.
-//
-// This unit spells `<` as `lt` and `!` as `negated`: a test may replace the stdlib's Operators unit with one that
-// declares neither.
 
 mod Mailboxes
 
@@ -63,9 +60,10 @@ trait Receive<A, M, F, R> {
 }
 
 // A receive's calls. `empty` is a mailbox with no call; `post` puts a message into a free slot as a call to start and
-// answers its ticket, which names the mailbox by the number its actor gives it, or `MailboxFull`; `turn` first goes on with each paused call whose answer came, then starts calls;
-// `flush` ends each paused call with no answer; `waits` says whether the call in a slot is still to end; `release` lets
-// go of the call in a slot, whose awaiter is gone; `take` takes the answer of the call in a slot and frees the slot.
+// answers its ticket, which names the mailbox by the number its actor gives it, or `MailboxFull`; `turn` first goes on
+// with each paused call whose answer came, then starts calls; `flush` ends each paused call with no answer; `waits`
+// says whether the call in a slot is still to end; `release` lets go of the call in a slot, whose awaiter is gone;
+// `take` takes the answer of the call in a slot and frees the slot.
 //
 // The two impls differ in the order a turn starts calls in. An `OrderedMailbox` starts the calls sent before the turn,
 // in the order they were sent, so two messages from one sender run in that order. An `UnorderedMailbox` starts, in slot
@@ -96,14 +94,8 @@ impl<M, F, R, n: Size> Mailbox<UnorderedMailbox<M, F, R, n>, M, F, R> {
 
    // Starts, in slot order, each call waiting when the walk reaches its slot.
    fn turn<A>(mut box: UnorderedMailbox<M, F, R, n>) where A is Actor -> Unit {
-      resume<A, M, F, R, n>(box.calls);
-      for at in n {
-         let slot: Int = at::<Int>;
-         let ends: Bool = stepped<A, M, F, R, n>(box.calls, slot, true);
-         if ends {
-            box.calls.clear(slot);
-         }
-      }
+      walk<A, M, F, R, n>(box.calls, CallStep::Resume);
+      walk<A, M, F, R, n>(box.calls, CallStep::Start);
    }
 
    fn flush(mut box: UnorderedMailbox<M, F, R, n>) -> Unit = flushed(box.calls)
@@ -136,22 +128,13 @@ impl<M, F, R, n: Size> Mailbox<OrderedMailbox<M, F, R, n>, M, F, R> {
    // in the next. Once the actor stops or crashes, the calls still to start keep their order, for a restarted actor to
    // run.
    fn turn<A>(mut box: OrderedMailbox<M, F, R, n>) where A is Actor -> Unit {
-      resume<A, M, F, R, n>(box.calls);
-      let mut queued: Int = 0;
-      for call in box.calls {
-         if starts(call) {
-            mut queued with queued + 1;
-         }
-      }
-
+      walk<A, M, F, R, n>(box.calls, CallStep::Resume);
+      let queued: Int = box.order.count();
       for each in n {
-         if each::<Int>.lt(queued) {
-            if running<A>() {
-               let next: Int = following(box.order);
-               let ends: Bool = stepped<A, M, F, R, n>(box.calls, next, true);
-               if ends {
-                  box.calls.clear(next);
-               }
+         if each::<Int> < queued && running<A>() {
+            match box.order.read() {
+               | Some(slot) => stepped<A, M, F, R, n>(box.calls, slot, CallStep::Start)
+               | None => {}
             }
          }
       }
@@ -166,18 +149,10 @@ impl<M, F, R, n: Size> Mailbox<OrderedMailbox<M, F, R, n>, M, F, R> {
    fn take(mut box: OrderedMailbox<M, F, R, n>, slot: Int) -> Option<R> = taken(box.calls, slot)
 }
 
-// The slot of the next call to start, which the ring holds for each call waiting.
-fn following<n: Size>(mut order: Ring<Int, n>) -> Int {
-   match order.read() {
-      | Some(at) => at
-      | None => 0
-   }
-}
-
 // The message copied into the first free slot as a call to start, and the slot; `MailboxFull` when no slot is free.
 fn posted<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, message: M) -> Int or MailboxFull {
    let at: Int = calls.pos();
-   if at.lt(calls.len()) {
+   if at < calls.len() {
       let ready: F = Frames<F>::ready();
       mut calls[at].message with message;
       mut calls[at].state with CallState::Live;
@@ -197,22 +172,7 @@ fn ticketed(mailbox: Int, slot: Int or MailboxFull) -> MailTicket or MailboxFull
 }
 
 // Whether actor A takes calls now: it has not stopped, and has not crashed to wait for its restart.
-fn running<A>() where A is Actor -> Bool {
-   if Actor<A>::stopped() {
-      false
-   } else {
-      negated(Actor<A>::crashed())
-   }
-}
-
-// The other Bool than `value`.
-fn negated(value: Bool) -> Bool {
-   if value {
-      false
-   } else {
-      true
-   }
-}
+fn running<A>() where A is Actor -> Bool = !Actor<A>::stopped() && !Actor<A>::crashed()
 
 // Whether a call in `state` is still to end.
 fn open(state: CallState) -> Bool {
@@ -253,54 +213,62 @@ fn paused<M, F, R>(call: Call<M, F, R>) -> Bool {
 // Whether the call stands at an await whose answer came, so it goes on.
 fn resumes<M, F, R>(call: Call<M, F, R>) -> Bool {
    if paused(call) {
-      negated(Frames<F>::waits(call.frame, call.ticket))
+      !Frames<F>::waits(call.frame, call.ticket)
    } else {
       false
    }
 }
 
-// Goes on, in slot order, with each call paused at an await whose answer came.
-fn resume<A, M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>) where A is Actor -> Unit {
+// The calls a step runs: `Start`, each call that waits to start; `Resume`, each call paused at an await whose answer
+// came.
+data CallStep { | Start | Resume }
+
+// Runs, in slot order and while actor A takes calls, each call `step` runs.
+fn walk<A, M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, step: CallStep) where A is Actor -> Unit {
    for at in n {
-      let slot: Int = at::<Int>;
-      let ends: Bool = stepped<A, M, F, R, n>(calls, slot, false);
-      if ends {
-         calls.clear(slot);
+      if running<A>() {
+         stepped<A, M, F, R, n>(calls, at::<Int>, step);
       }
    }
 }
 
-// Runs the call in `slot`, while actor A takes calls, when it is due: when `starting`, a call that waits to start, and
-// otherwise one paused at an await whose answer came. Answers whether the call ended with no awaiter, which frees its
-// slot.
-fn stepped<A, M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int, starting: Bool) where A is Actor -> Bool {
-   let mut ends: Bool = false;
-   if running<A>() {
-      mut match calls[slot] {
-         | Some(call) => {
-            mut ends with due<A, M, F, R>(call, starting);
-         }
-         | None => {}
+// Runs the call in `slot` when `step` runs it, and frees the slot when the call ended with no awaiter.
+fn stepped<A, M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int, step: CallStep) where A is Actor -> Unit {
+   let mut frees: Bool = false;
+   mut match calls[slot] {
+      | Some(call) => {
+         mut frees with due<A, M, F, R>(call, step);
       }
+      | None => {}
    }
 
-   ends
+   if frees {
+      calls.clear(slot);
+   } else {
+   }
 }
 
-// Runs the call when it is due, as `stepped` says, and answers whether it ended with no awaiter.
-fn due<A, M, F, R>(mut call: Call<M, F, R>, starting: Bool) where A is Actor -> Bool {
-   let goes: Bool = if starting { starts(call) } else { resumes(call) };
-   if goes {
+// Runs the call when `step` runs it, and answers whether it ended with no awaiter.
+fn due<A, M, F, R>(mut call: Call<M, F, R>, step: CallStep) where A is Actor -> Bool {
+   if runs(call, step) {
       run<A, M, F, R>(call)
    } else {
       false
    }
 }
 
+// Whether `step` runs the call.
+fn runs<M, F, R>(call: Call<M, F, R>, step: CallStep) -> Bool {
+   match step {
+      | Start => starts(call)
+      | Resume => resumes(call)
+   }
+}
+
 // Runs the call, from the start or from the await it stopped at, and answers whether its slot frees. When actor A
-// stopped during it, its mailbox was emptied, and the slot the call awaits is let go. When A crashed during it, the call
-// ends flushed wherever it stands, and the slot it awaits is let go. Otherwise the call stopped at an await keeps its
-// slot, the call whose await will never be answered ends flushed, and the call that ended keeps its answer.
+// stopped during it, its mailbox was emptied, and the slot the call awaits is let go. When A crashed during it, the
+// call ends flushed wherever it stands, and the slot it awaits is let go. Otherwise the call stopped at an await keeps
+// its slot, the call whose await will never be answered ends flushed, and the call that ended keeps its answer.
 fn run<A, M, F, R>(mut call: Call<M, F, R>) where A is Actor -> Bool {
    let message: M = call.message;
    let answer: R = Receive<A, M, F, R>::receive(message, call);

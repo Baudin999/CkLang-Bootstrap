@@ -45,6 +45,22 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
+# page: /stdlib/Rings.ck
+mod Rings
+
+// This test's stdlib core lacks what a ring is built on: the unit is empty.
+
+# page: /stdlib/Mailboxes.ck
+mod Mailboxes
+
+// This test's stdlib core lacks what a mailbox is built on: the unit keeps only the record Actors.ck names.
+record MailboxFull { size: Int }
+
+# page: /stdlib/RoundRobin.ck
+mod RoundRobin
+
+// This test's stdlib core lacks what the Supervisor is built on: the unit is empty.
+
 # expected:
 check clean
 hir --symbols Main.ck:3:23 ! -> operator prefix ! stdlib/Operators.ck:5:17

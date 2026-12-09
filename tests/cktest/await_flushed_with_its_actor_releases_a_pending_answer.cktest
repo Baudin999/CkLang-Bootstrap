@@ -73,9 +73,9 @@ actor Prober {
 
 # expected:
 // Round 1: the Asker starts its Go, which sends the Store a Get of key 1 into slot 0 of its mailbox of 2 and waits on
-// it. Its Quit then sends the Prober two Probes and stops the Asker, which flushes the waiting Go: nothing will take the
-// answer of the Get, so it lets go of the Store's call while the Get is still to start. The Store then runs the Get,
-// which writes `get`, and the answer no one takes is dropped as its slot frees. The Prober starts both Probes, and
+// it. Its Quit then sends the Prober two Probes and stops the Asker, which flushes the waiting Go: nothing will take
+// the answer of the Get, so it lets go of the Store's call while the Get is still to start. The Store then runs the
+// Get, which writes `get`, and the answer no one takes is dropped as its slot frees. The Prober starts both Probes, and
 // both Gets fit the Store's mailbox of 2: the freed slot takes the next send. Round 2: the Store answers both, and the
 // Prober takes 2 and 3; the Probe of key 3 stops the Store and the Prober. The Asker never writes `answered`.
 check clean
@@ -86,7 +86,7 @@ returns: 0
 // bits at 8, its two calls from 16 to 96, and its order, a Ring<Int, 2> that keeps the calls in send order, at 96, its
 // bits at 96, its two Ints from 104, its write head at 120 and its read head at 128; three cache lines.
 memory Call<Get, Unit, i64>  size 40  align 8   message Get @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Unit @25 (0), answer i64 @32
-memory actor Store  size 192  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Unit, Int as i64, 2> @8, 56 B to fill its last line
+memory actor Store  size 192  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Unit, Int as i64, 2> @8, 56 B to fill its last line
 
 // When the Asker's flush returns, the Get of key 1 is still to start in call 0, bit 0 set, the Get at 16; its awaiter
 // let it go, so its state at 40 is Released, 1: the slot stays held while its call is still to run. Its order holds

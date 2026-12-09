@@ -73,7 +73,7 @@ returns: 0
 // record ends at 200, and 56 bytes fill the actor's fourth cache line.
 memory OrderedMailbox<Tick, Unit, Unit, 2>  size 112  align 8   calls.bits @0 (1), calls.items @8 (2 x 32), order Ring<Int as i64, 2> @72 (40)
 memory OrderedMailbox<Tock, Unit, Unit, 1>  size 72  align 8   calls.bits @0 (1), calls.items @8 (1 x 32), order Ring<Int as i64, 1> @40 (32)
-memory actor Counter  size 256  align 64   count Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 2> @16, actor.mail1 OrderedMailbox<Tock, Unit, Unit, 1> @128, 56 B to fill its last line
+memory actor Counter  size 256  align 64   count Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 2> @16, actor.mail1 OrderedMailbox<Tock, Unit, Unit, 1> @128, 56 B to fill its last line
 memory registered  256 B   actor Counter 256
 
 // The machine's own reading of the Counter, the one object both receives write. Before the first round serves it,
