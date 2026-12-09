@@ -42,6 +42,18 @@ dotnet=(nice -n 19 taskset -c 16-31 mise exec -- dotnet)
 "${dotnet[@]}" "$root/src/CkLang.Book/bin/Debug/net10.0/ckbook.dll" "$root/book" "$stage/site" \
     --download "$archive" --commit "$commit"
 mv "$stage/$archive" "$stage/site/$archive"
+# The whole book as one markdown file, its chapters in the order SUMMARY.md lists them, for a reader or a tool that
+# wants it in one piece.
+book="cklang-book.md"
+chapters=()
+while read -r chapter; do
+    chapters+=("$root/book/src/$chapter")
+done < <(grep -o '([^)]*\.md)' "$root/book/src/SUMMARY.md" | tr -d '()')
+[[ ${#chapters[@]} -gt 0 ]] || { echo "deploy-book.sh: SUMMARY.md lists no chapter" >&2; exit 1; }
+for chapter in "${chapters[@]}"; do
+    cat "$chapter"
+    echo
+done > "$stage/site/$book"
 # The chapters' pages, each checked after the switch; the front page is checked as the folder.
 pages=()
 for page in "$stage/site"/*.html; do
@@ -58,11 +70,12 @@ tar --no-same-owner -C /opt/apps/cklang-book-releases/incoming -xf -
 
 # The release name and the pages are meant to expand here, on this side.
 # shellcheck disable=SC2029
-ssh "$host" "sudo bash -s -- $release $archive ${pages[*]}" <<'REMOTE'
+ssh "$host" "sudo bash -s -- $release $archive $book ${pages[*]}" <<'REMOTE'
 set -euo pipefail
 release="$1"
 archive="$2"
-shift 2
+book="$3"
+shift 3
 releases=/opt/apps/cklang-book-releases
 live=/opt/apps/cklang-book
 caddyfile=/etc/caddy/Caddyfile
@@ -111,7 +124,7 @@ status() {
     curl -s -o /dev/null -w '%{http_code}' -H 'Host: home.baudin.nl' "http://127.0.0.1$1"
 }
 
-checks=("/cklang-book/ 200" "/cklang-book 302" "/cklang-book/style.css 200" "/cklang-book/$archive 200")
+checks=("/cklang-book/ 200" "/cklang-book 302" "/cklang-book/style.css 200" "/cklang-book/$archive 200" "/cklang-book/$book 200")
 for page in "$@"; do
     checks+=("/cklang-book/$page 200")
 done
@@ -149,4 +162,4 @@ for old in "$releases"/*; do
 done
 REMOTE
 
-echo "served: https://home.baudin.nl/cklang-book/ with ckc $commit"
+echo "served: https://home.baudin.nl/cklang-book/ with ckc $commit, the whole book at https://home.baudin.nl/cklang-book/$book"
