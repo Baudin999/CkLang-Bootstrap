@@ -19,7 +19,7 @@ namespace CkLang.Compiler.Checker;
 /// reads, whose later steps never run, and goes on with the next step, so it reports every refusal. A step whose
 /// refusal leaves nothing to read after it ends the pass.
 /// The stdlib's bodies are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them
-/// unread, but a provider's functions and its mock's, which a call reaches as it reaches a program's.
+/// unread, but its functions with a body and its mock's, which a call reaches as it reaches a program's.
 /// </summary>
 public sealed class Checking
 {
@@ -143,10 +143,10 @@ public sealed class Checking
             yield return new Step(field, () => checker.StateField(field));
         }
 
-        var answers = Answers(mocks).Where(Read).ToList();
-        foreach (var answer in answers)
+        var stateBodies = StateBodies(mocks).Where(Read).ToList();
+        foreach (var body in stateBodies)
         {
-            yield return new Step(answer, () => checker.Fn(answer));
+            yield return new Step(body, () => checker.Fn(body));
         }
 
         foreach (var mock in mocks.Where(mock => mock.Functions.All(Read)))
@@ -201,7 +201,7 @@ public sealed class Checking
 
         var functions = sources.SelectMany(file => file.Items).Where(Read)
             .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(Read) : Array.Empty<HirFn>());
-        foreach (var fn in functions.Concat(stdlibMethods).Concat(answers))
+        foreach (var fn in functions.Concat(stdlibMethods).Concat(stateBodies))
         {
             yield return new Step(fn, () => _program!.Calls.RequireRecursion(fn));
             if (Read(fn))
@@ -214,17 +214,14 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// The free functions of the stdlib with a body, a provider's answers to an effect's operations among them, which a
-    /// call reaches unless its body is one Floor leaf over its parameters, then each function of every mock of
-    /// <paramref name="mocks"/>, of the stdlib's providers and the program's: each body is read as a program function's
-    /// is. A mock's functions read and write its
-    /// state, which the mock's own fields declare.
+    /// The functions whose bodies follow the fields of every mock of <paramref name="mocks"/>, the stdlib's and the
+    /// program's, because they read and write a mock's state: each free function of the stdlib with a body, a provider's
+    /// among them, and each function of a mock. A call reaches each as it reaches a program's function.
     /// </summary>
-    private IEnumerable<HirFn> Answers(IReadOnlyList<HirMock> mocks)
+    private IEnumerable<HirFn> StateBodies(IReadOnlyList<HirMock> mocks)
     {
         var free = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirFn>().Where(fn => fn.Body is not null);
-        var mocked = mocks.SelectMany(mock => mock.Functions);
-        return free.Concat(mocked);
+        return free.Concat(mocks.SelectMany(mock => mock.Functions));
     }
 
     /// <summary>
@@ -330,8 +327,8 @@ public sealed class Checking
 
     /// <summary>
     /// The functions of <paramref name="item"/> whose signature a step writes: each method of a trait or an impl, each
-    /// operation of an effect, each function of a program file, each function with a body of the stdlib, and each
-    /// function of a mock. A stdlib function without a body is a Floor leaf, whose types are read where it is applied.
+    /// operation of an effect, and each function of a mock. Every function a file declares is signed except a Floor leaf,
+    /// which is a stdlib function without a body: its types are read where it is applied.
     /// </summary>
     private static IEnumerable<HirFn> Signed(HirItem item, bool program)
     {
