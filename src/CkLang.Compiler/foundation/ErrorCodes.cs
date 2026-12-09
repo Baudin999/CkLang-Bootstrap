@@ -1,7 +1,7 @@
 namespace CkLang.Compiler.Foundation;
 
 /// <summary>
-/// The error codes the examples pin. Every diagnostic carries one. A code names the cktest that pins it or, where no
+/// Every error code: one per cause of a diagnostic, and every diagnostic carries one. A code names the cktest that pins it or, where no
 /// cktest can reach the error, says what triggers it.
 /// </summary>
 public static class ErrorCodes
