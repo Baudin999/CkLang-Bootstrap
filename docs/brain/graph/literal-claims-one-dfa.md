@@ -9,7 +9,9 @@ born: 2026-10-29
 A literal never holds a space: that is a hard rule. So the lexer needs no claims to know where a literal ends. A glued run
 that starts with a digit or a symbol, such as `12%`, `$12.99` or `52°22'N`, is one raw literal token, read by a fixed
 rule. A glyph is a marker or an operator, never both, so a run ends at whitespace, a bracket or separator
-(`) ] } , ;`), or a glyph declared as an operator; anything else belongs to the literal, `.` and `'` included. So
+(`) ] } , ;`, and `<` `>`), or a glyph declared as an operator; anything else belongs to the literal, `'` included. A `.`
+belongs when a digit follows it, as in `$12.99` or `1.5km`, and ends the run otherwise, so `12%.twice()` reads a
+method on the Percent. So
 `$12.99` and `52°22'N` are one token each, and `1+2` and `x*2` stay what they are. What a marker may be is exactly what
 that boundary lets through, and a claim on anything else is refused where it is declared. Plain numbers, strings and
 chars keep their own readers. Once every file is parsed, every claim is known, and the
