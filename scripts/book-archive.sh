@@ -3,7 +3,7 @@
 #
 #   scripts/book-archive.sh <output dir>
 #
-# It publishes src/CkLang.CLI with Native AOT for linux-x64 through scripts/dotnet-guard.sh and packs
+# It publishes src/CkLang.CLI with Native AOT for linux-x64, niced on the E-cores, and packs
 # <output dir>/ckc-linux-x64.tar.gz, which unpacks to one folder:
 #
 #   ckc/ckc             the launcher: it adds --stdlib with the stdlib beside it unless the command names one
@@ -63,8 +63,10 @@ if [[ ! -s "$stage/install.sh" ]]; then
 fi
 
 echo "== publish (Native AOT)"
-DOTNET_GUARD_TIMEOUT=1800 "$here/dotnet-guard.sh" publish "$root/src/CkLang.CLI" -c Release -r linux-x64 \
-    -p:PublishAot=true -o "$stage/publish" -nologo -v:q
+# The user starts the deploy himself, so dotnet takes no build slot: it runs niced on the E-cores, with nothing that
+# outlives it. mise puts the SDK first on PATH.
+nice -n 19 taskset -c 16-31 mise exec -- dotnet publish "$root/src/CkLang.CLI" -c Release -r linux-x64 \
+    -p:PublishAot=true -o "$stage/publish" -nologo -v:q -m:2 -nodeReuse:false -p:UseSharedCompilation=false
 [[ -x "$stage/publish/ckc" ]] || { echo "book-archive.sh: no ckc after the publish" >&2; exit 1; }
 
 echo "== archive"

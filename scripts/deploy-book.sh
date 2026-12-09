@@ -35,8 +35,11 @@ trap 'rm -rf "$stage"' EXIT
 "$here/book-archive.sh" "$stage"
 
 echo "== render"
-"$here/dotnet-guard.sh" build "$root/src/CkLang.Book" -v:q -nologo
-"$here/dotnet-guard.sh" "$root/src/CkLang.Book/bin/Debug/net10.0/ckbook.dll" "$root/book" "$stage/site" \
+# The user starts the deploy himself, so dotnet takes no build slot: it runs niced on the E-cores, with nothing that
+# outlives it. mise puts the SDK first on PATH.
+dotnet=(nice -n 19 taskset -c 16-31 mise exec -- dotnet)
+"${dotnet[@]}" build "$root/src/CkLang.Book" -v:q -nologo -m:2 -nodeReuse:false -p:UseSharedCompilation=false
+"${dotnet[@]}" "$root/src/CkLang.Book/bin/Debug/net10.0/ckbook.dll" "$root/book" "$stage/site" \
     --download "$archive" --commit "$commit"
 mv "$stage/$archive" "$stage/site/$archive"
 # The chapters' pages, each checked after the switch; the front page is checked as the folder.
