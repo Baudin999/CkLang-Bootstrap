@@ -4,8 +4,8 @@
 #   scripts/deploy-book.sh
 #
 # It builds the archive with scripts/book-archive.sh, which proves it in a fresh container, and renders the book with
-# src/CkLang.Book, its front page linking the archive and the commit both were built from. A tree with changes under
-# src, crt, tests/stdlib or book is refused, so that commit is what the reader gets.
+# src/CkLang.Book, its front page linking the archive and the commit both were built from. A tree with any change
+# not committed is refused, so that commit is what the reader gets.
 #
 # The elitedesk ends TLS for home.baudin.nl and passes it to the Pi over plain HTTP, so this touches only the Pi: the
 # files and one route in its Caddyfile, placed before the handle that proxies home.baudin.nl to its app. The route goes
@@ -23,10 +23,8 @@ root="$(cd "$here/.." && pwd)"
 release="$(date +%Y%m%d-%H%M%S)"
 archive="ckc-linux-x64.tar.gz"
 
-shipped=(src crt tests/stdlib book)
-if ! git -C "$root" diff --quiet HEAD -- "${shipped[@]}" ||
-    [[ -n "$(git -C "$root" ls-files --others --exclude-standard -- "${shipped[@]}")" ]]; then
-    echo "deploy-book.sh: ${shipped[*]} have changes not committed; the site names the commit it was built from" >&2
+if [[ -n "$(git -C "$root" status --porcelain)" ]]; then
+    echo "deploy-book.sh: the tree has changes not committed; the site names the commit it was built from" >&2
     exit 1
 fi
 commit="$(git -C "$root" rev-parse --short HEAD)"

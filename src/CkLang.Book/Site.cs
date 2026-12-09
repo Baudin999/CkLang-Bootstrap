@@ -35,13 +35,12 @@ public static class Site
         .UseAutoLinks()
         .Build();
 
-    /// <summary>Writes the site of the book at <paramref name="book"/> into <paramref name="output"/>.</summary>
-    public static void Render(string book, string output, Download? download)
+    /// <summary>Writes the site of the book at <paramref name="book"/>, titled <paramref name="title"/>, into <paramref name="output"/>.</summary>
+    public static void Render(string book, string title, string output, Download? download)
     {
         var source = Path.Combine(book, "src");
         var summary = Summary.Read(Path.Combine(source, "SUMMARY.md"));
         var chapters = summary.Written();
-        var title = Title(Path.Combine(book, "book.toml"));
 
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, Stylesheet), Style());
@@ -60,8 +59,8 @@ public static class Site
         }
     }
 
-    /// <summary>The `title` line of book.toml, or a plain name when it has none.</summary>
-    private static string Title(string toml)
+    /// <summary>The `title` line of the book.toml at <paramref name="toml"/>, or null when it has none.</summary>
+    public static string? Title(string toml)
     {
         const string key = "title";
         foreach (var line in File.ReadLines(toml))
@@ -73,7 +72,7 @@ public static class Site
             }
         }
 
-        return "The CkLang Book";
+        return null;
     }
 
     /// <summary>A chapter's markdown as HTML, its links to other chapters turned to their pages.</summary>

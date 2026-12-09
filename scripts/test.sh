@@ -27,6 +27,8 @@ STDLIB="$root/tests/stdlib"
 
 # shellcheck source=lib/rotate-cpus.sh
 . "$here/lib/rotate-cpus.sh"
+# shellcheck source=lib/pins.sh
+. "$here/lib/pins.sh"
 refuse_if_bad_cpus_online "test.sh" || exit $?
 compute_rotating_mask # sets cpu_list and takes the build lock
 run() { taskset -c "$cpu_list" "$@"; }
@@ -194,21 +196,19 @@ echo "== runs"
 ran=0
 for name in "${programs[@]}"; do
     dir="$root/$name"
-    mapfile -t pins < <(grep -E '^// returns: -?[0-9]+$' "$dir/Main.ck" || true)
-    if [[ "${#pins[@]}" -ne 1 ]]; then
-        fail "runs: $name/Main.ck pins main's Int in ${#pins[@]} \`// returns:\` lines, not one"
+    if ! pin="$(pinned_return "$dir/Main.ck" 2>"$scratch/why")"; then
+        fail "runs: $name/Main.ck $(<"$scratch/why")"
         continue
     fi
 
-    pin="${pins[0]#// returns: }"
-    want=$((pin & 255))
+    want="$(exit_status "$pin")"
     got="$(grep "^@run $name " <<<"$out" | cut -d' ' -f3)"
     if [[ "$got" != "$want" ]]; then
         fail "runs: $name exits ${got:-nothing}, not $want, the low 8 bits of the $pin main returns"
         continue
     fi
 
-    printed="$(grep -E '^// prints:( |$)' "$dir/Main.ck" | sed -E 's|^// prints: ?||' | awk '{ printf "%s\n", $0 }' | base64 -w0 || true)"
+    printed="$(pinned_lines "$dir/Main.ck" | base64 -w0)"
     wrote="$(grep "^@out $name " <<<"$out" | cut -d' ' -f3)"
     if [[ "$wrote" != "$printed" ]]; then
         fail "runs: $name writes $(base64 -d <<<"$wrote" | od -An -c | tr -s ' ' | head -c 200) on stdout, not the lines its \`// prints:\` lines pin"

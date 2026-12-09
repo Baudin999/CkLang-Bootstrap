@@ -16,6 +16,20 @@ if (!File.Exists(Path.Combine(book, "src", "SUMMARY.md")))
     return 1;
 }
 
+var toml = Path.Combine(book, "book.toml");
+if (!File.Exists(toml))
+{
+    Console.Error.WriteLine($"ckbook: {book} holds no book.toml");
+    return 1;
+}
+
+var title = Site.Title(toml);
+if (string.IsNullOrEmpty(title))
+{
+    Console.Error.WriteLine($"ckbook: {toml} names no title");
+    return 1;
+}
+
 Download? download = null;
 if (args.Length == 6)
 {
@@ -28,6 +42,6 @@ if (args.Length == 6)
     download = new Download(args[3], args[5]);
 }
 
-Site.Render(book, output, download);
+Site.Render(book, title, output, download);
 Console.WriteLine($"ckbook: the site is in {output}");
 return 0;

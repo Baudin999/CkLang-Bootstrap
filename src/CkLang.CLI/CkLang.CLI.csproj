@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>ckc</AssemblyName>
     <RootNamespace>CkLang.CLI</RootNamespace>
+    <!-- ckc reads and writes no culture's text, so it runs with none, and a machine without ICU runs it. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../CkLang.Compiler/CkLang.Compiler.csproj" />

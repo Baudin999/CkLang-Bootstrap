@@ -11,14 +11,15 @@
 #   ckc/bin/ck_start.s  the crt, which ckc assembles from its own folder at link time
 #   ckc/stdlib/         tests/stdlib
 #
-# The publish asks for invariant globalization, so the binary needs no ICU. A reader's machine needs Linux on x86-64
-# with glibc, and GNU binutils for the `as` and `ld` ckc runs.
+# src/CkLang.CLI publishes with invariant globalization, so the binary needs no ICU. A reader's machine needs Linux on
+# x86-64 with glibc, and GNU binutils for the `as` and `ld` ckc runs.
 #
 # The proof: in a container of scripts/reader.Dockerfile, with no network and nothing of this repo but the archive and
-# one listing, it types the install commands book/src/02-getting-started.md shows and runs the listing `hello`. The
-# run must write the lines and exit with the Int its Main.ck pins. ckc links and runs each program in /dev/shm, so the
-# container's /dev/shm allows exec, as a desktop's does and docker's default does not. A failed proof exits 1 and the
-# archive is not kept.
+# one listing, it runs the install commands book/src/02-getting-started.md shows. They are the `sh` block under
+# `### Download`, read from the chapter: every line after its `curl` line, run in the folder that line downloads the
+# archive to, with the archive already there. Then it runs the listing `hello`, which must write the lines and exit
+# with the Int its Main.ck pins. ckc links and runs each program in /dev/shm, so the container's /dev/shm allows exec,
+# as a desktop's does and docker's default does not. A failed proof exits 1 and the archive is not kept.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -28,13 +29,41 @@ mkdir -p "$1"
 out="$(cd "$1" && pwd)"
 name="ckc-linux-x64.tar.gz"
 listing="$root/book/listings/02-getting-started/hello"
+chapter="$root/book/src/02-getting-started.md"
+
+# shellcheck source=lib/pins.sh
+. "$here/lib/pins.sh"
+pin="$(pinned_return "$listing/Main.ck")" || { echo "book-archive.sh: $listing/Main.ck has no one pin to hold" >&2; exit 1; }
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
+# The chapter's install commands: the first `sh` block after `### Download`, from its `curl` line on.
+awk '
+    $0 == "### Download" { section = 1; next }
+    section && !inside && /^#/ { exit }
+    section && !inside && $0 == "```sh" { inside = 1; next }
+    inside && $0 == "```" { exit }
+    inside { print }
+' "$chapter" >"$stage/block"
+curl_line="$(grep -m1 '^curl ' "$stage/block" || true)"
+if [[ -z "$curl_line" ]]; then
+    echo "book-archive.sh: $chapter shows no \`sh\` block with a curl line under \`### Download\`" >&2
+    exit 1
+fi
+if [[ "$(basename "${curl_line##* }")" != "$name" ]]; then
+    echo "book-archive.sh: the chapter downloads \`${curl_line##* }\`, not $name" >&2
+    exit 1
+fi
+awk 'after { print } /^curl / { after = 1 }' "$stage/block" >"$stage/install.sh"
+if [[ ! -s "$stage/install.sh" ]]; then
+    echo "book-archive.sh: the chapter's \`sh\` block under \`### Download\` has no command after its curl line" >&2
+    exit 1
+fi
+
 echo "== publish (Native AOT)"
 DOTNET_GUARD_TIMEOUT=1800 "$here/dotnet-guard.sh" publish "$root/src/CkLang.CLI" -c Release -r linux-x64 \
-    -p:PublishAot=true -p:InvariantGlobalization=true -o "$stage/publish" -nologo -v:q
+    -p:PublishAot=true -o "$stage/publish" -nologo -v:q
 [[ -x "$stage/publish/ckc" ]] || { echo "book-archive.sh: no ckc after the publish" >&2; exit 1; }
 
 echo "== archive"
@@ -59,9 +88,8 @@ docker image inspect "$image" >/dev/null 2>&1 ||
     docker build -q -t "$image" -f "$here/reader.Dockerfile" "$here" >/dev/null ||
     { echo "book-archive.sh: no docker or no image $image; the archive is not proven" >&2; exit 1; }
 
-# The lines between `set -e` and the PATH are the install commands the chapter shows, as a reader types them in the
-# folder the archive was downloaded to. The run holds the machine's build lock, as every test run does, unless the
-# caller holds it already, and dockerd keeps it on the E-cores.
+# The run holds the machine's build lock, as every test run does, unless the caller holds it already, and dockerd keeps
+# it on the E-cores.
 # shellcheck source=lib/rotate-cpus.sh
 . "$here/lib/rotate-cpus.sh"
 lock=(flock "$BUILD_LOCK")
@@ -71,29 +99,25 @@ fi
 status=0
 proof="$("${lock[@]}" docker run --rm --network none --read-only --cpuset-cpus 16-31 --memory 2g --pids-limit 256 \
     --tmpfs /root:rw,exec,size=256m --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m -e HOME=/root -w /root \
-    -v "$stage/$name:/download/$name:ro" -v "$listing:/listing:ro" "$image" \
-    bash -c 'cp /download/ckc-linux-x64.tar.gz . && cp -r /listing hello
-        set -e
-        mkdir -p ~/.local/share ~/.local/bin
-        tar -xzf ckc-linux-x64.tar.gz -C ~/.local/share
-        ln -sf ~/.local/share/ckc/ckc ~/.local/bin/ckc
+    -v "$stage/$name:/download/$name:ro" -v "$stage/install.sh:/proof/install.sh:ro" -v "$listing:/listing:ro" "$image" \
+    bash -c 'cp /download/* . && cp -r /listing hello
+        bash -e /proof/install.sh >&2 || exit 1
         export PATH="$HOME/.local/bin:$PATH"
-        set +e
-        ckc run hello 2>/tmp/report
+        ckc run hello >/tmp/stdout 2>/tmp/report
         echo "@exit $?"
+        echo "@out $(base64 -w0 /tmp/stdout)"
         cat /tmp/report >&2')" || status=$?
-[[ "$status" -eq 0 ]] || { echo "book-archive.sh: the install failed in the container, status $status" >&2; exit 1; }
+[[ "$status" -eq 0 ]] || { echo "book-archive.sh: the chapter's install commands failed in the container" >&2; exit 1; }
 
-pin="$(grep -E '^// returns: -?[0-9]+$' "$listing/Main.ck" | sed 's|^// returns: ||')"
-want_exit=$((pin & 255))
-want_out="$(grep -E '^// prints:( |$)' "$listing/Main.ck" | sed -E 's|^// prints: ?||' || true)"
+want_exit="$(exit_status "$pin")"
+want_out="$(pinned_lines "$listing/Main.ck" | base64 -w0)"
 got_exit="$(grep '^@exit ' <<<"$proof" | cut -d' ' -f2 || true)"
-got_out="$(grep -v '^@exit ' <<<"$proof" || true)"
+got_out="$(grep '^@out ' <<<"$proof" | cut -d' ' -f2 || true)"
 if [[ "$got_exit" != "$want_exit" || "$got_out" != "$want_out" ]]; then
-    echo "book-archive.sh: hello exits ${got_exit:-nothing} and writes \`$got_out\`, not $want_exit and \`$want_out\` as it pins" >&2
+    echo "book-archive.sh: hello exits ${got_exit:-nothing} and writes \`$(base64 -d <<<"$got_out")\`, not $want_exit and the lines it pins" >&2
     exit 1
 fi
-echo "proof: hello wrote its pinned lines and exited $got_exit in a fresh container"
+echo "proof: the chapter's install commands ran, and hello wrote its pinned lines and exited $got_exit in a fresh container"
 
 mv "$stage/$name" "$out/$name"
 echo "archive: $out/$name"
