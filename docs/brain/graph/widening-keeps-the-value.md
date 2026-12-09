@@ -18,23 +18,36 @@ things:
 
 The shape is the compiler's to work out from the layout. The encoding of a number that no part of a type holds, such as
 a `Decimal`'s places, is something only the type knows, so the type says it through a stdlib trait; the compiler knows
-no type by name:
+no type by name. The impl names the part that widens in its head: the part it leaves open is the one that widens, so no name is forced
+on every type. The trait names no part:
 
 ```
 trait Widen<T> {
-    fn widen<q>(x: T) -> T<places: q>      // q has the kind places has in T
+    fn widen<q>(x: T) -> T            // T with the part its impl leaves open set to q
+}
+
+impl<p: Size> Widen<Decimal<places: p>> {
+    fn widen<q: Size>(x: Decimal<places: p>) -> Decimal<places: q> { ... }
+}
+
+impl<p: u8> Widen<Reading<precision: p>> {
+    fn widen<q: u8>(x: Reading<precision: p>) -> Reading<precision: q> { ... }
 }
 ```
 
-A value parameter of any kind can widen this way, not only a size. A type that does not implement `Widen` does not widen
-in a number its parts do not hold.
+The compiler checks that an impl's result differs from its input only in the part its head leaves open, and `q` has
+that part's kind. A value parameter of any kind and any name can widen this way. A type that does not implement `Widen`
+does not widen in a number its parts do not hold.
 
 ## Why
 In the user's words: "same value, diffent memory shape or encoding." `Decimal<1>` and `Decimal<3>` have the same shape,
 so a widening that only asked about shape would copy 15 across and read it as 0.015. Letting the type say its encoding
-replaces the compiler's one special case for `Decimal`.
+replaces the compiler's one special case for `Decimal`. The impl names the part, not the trait, because a
+trait that named `places` would let only a type whose part is called `places` widen; the user chose this over making
+every such part be called `places`.
 
 ## Edges
 - refines -> lossy-is-named
 - refines -> exact-decimal-numbers
 - refines -> trait-fields-are-value-parameters
+- refines -> newtype-gets-representation-impls
