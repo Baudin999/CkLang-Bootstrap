@@ -68,15 +68,19 @@ actor Prober {
 
 # expected:
 // Round 1: the Asker's Go sends the Prober two Probes and stops the Asker, then sends the Store a Get of key 1, into
-// slot 0 of its ring of 2, and waits on it. Its actor stopped, so the call never goes on: the Supervisor releases the
-// slot it waits on while the Get is still to start. The Store runs the Get, which writes `get`, drops the answer and
-// frees the slot once its turn is done. The Prober starts both Probes, and both Gets fit the Store's ring of 2.
-// Round 2: the Store answers both, and the Prober takes 2 and 3; the Probe of key 3 stops the Store and the Prober.
-// The Asker never writes `answered`.
+// slot 0 of its mailbox of 2, and waits on it. Its actor stopped, so the call never goes on: it lets go of the call it
+// waits on, which is still to start, so the Store frees its slot once it ends. The Store runs the Get, which writes
+// `get`, and the answer no one takes is dropped as the slot frees. The Prober starts both Probes, and both Gets fit the
+// Store's mailbox of 2. Round 2: the Store answers both, and the Prober takes 2 and 3; the Probe of key 3 stops the
+// Store and the Prober. The Asker never writes `answered`.
 check clean
 returns: 0
 
-// When the Prober's first Probe starts, the Store has run the released Get and freed its slot: both bits are clear.
-state Store (128) at entry of fn Asking::Receive<Prober, Probe, Unit, Prober.slot0, 2>::receive.mocked: u8 @0 0, bits @8 00
-// When the run ends, the Store has stopped with every slot free.
-state Store (128) at exit: u8 @0 1, bits @8 00
+// The Store's mailbox at 8 is an OrderedMailbox of two calls of 40 bytes, its bits at 8 and its calls from 16, then
+// its order, a Ring<Int, 2>, at 96: its bits at 96, its two Ints from 104, its write head at 120 and its read head at
+// 128. When the Prober's first Probe starts, the Store has run the released Get and freed its slot: both bits of its
+// calls are clear, and its order holds none, its heads both moved past slot 0 to slot 1.
+memory actor Store  size 192  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Unit, Int as i64, 2> @8, 56 B to fill its last line
+state Store (192) at entry of fn Asking::Receive<Prober, Probe, Prober.frame0, Unit>::receive.mocked: u8 @0 0, bits @8 00, bits @96 00, i64 @120 1, i64 @128 1
+// When the run ends, the Store has stopped, which emptied its mailbox: every bit is clear and both heads stand at 0.
+state Store (192) at exit: u8 @0 1, bits @8 00, bits @96 00, i64 @120 0, i64 @128 0

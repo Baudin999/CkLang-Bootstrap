@@ -243,13 +243,19 @@ public sealed class Writes(CheckerState state)
 
     /// <summary>
     /// Opens the body of <paramref name="fn"/>: each of its mut parameters, which a write must change as it must change a
-    /// `let mut`, and then each `let mut`, noted as the checker reads it.
+    /// `let mut`, and then each `let mut`, noted as the checker reads it. Its home, a receive's call, is no source's to
+    /// change: a pause at an await writes it.
     /// </summary>
     public void Enter(HirFn fn)
     {
         _declared.Clear();
         foreach (var parameter in fn.Signature.Parameters.Parameters)
         {
+            if (parameter == fn.Home?.Slot)
+            {
+                continue;
+            }
+
             if (parameter.Mut is { } mut)
             {
                 _declared.Add(new Marked(parameter, parameter.Span, mut, parameter.Name, $"{parameter.Name.Text}: …"));

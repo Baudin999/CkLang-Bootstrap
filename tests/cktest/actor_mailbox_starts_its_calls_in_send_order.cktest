@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "actor_ring_starts_its_calls_in_send_order";
+const name: String = "actor_mailbox_starts_its_calls_in_send_order";
 const deps: List<String> = [];
 
 # page: /config.dev.ck
@@ -106,11 +106,11 @@ actor Mirror {
 }
 
 # expected:
-// A ring starts its calls in the order they were sent, whichever slot each lies in. Echo answers, so each send to it
-// awaits; Mirror answers Unit, so each send to it is plain and its slot frees once its turn is done. Round 1: the
+// An OrderedMailbox starts its calls in the order they were sent, whichever slot each lies in. Echo answers, so each
+// send to it awaits; Mirror answers Unit, so each send to it is plain and its slot frees as its call ends. Round 1: the
 // Asker starts Go 1, which sends Echo a Ping 1 and waits, and Go 2, which sends Mirror a Ping 1 and itself a Go 3, into
 // slot 2. Echo starts its Ping 1, and Mirror its Ping 1, which sends Mirror a Ping 2, into slot 1, since slot 0 holds
-// the call that runs; slot 0 frees at the turn's end. The Feeder sends Echo a Ping 2, into slot 1, behind the Ping 1
+// the call that runs; slot 0 frees as that call ends. The Feeder sends Echo a Ping 2, into slot 1, behind the Ping 1
 // whose answer waits in slot 0, and stops. Round 2: the Asker takes Echo's answer, which frees slot 0, and sends Echo
 // a Ping 3, which lands there, in front of Ping 2; its Go 3 stops it. Echo starts Ping 2 before Ping 3. Mirror
 // starts Ping 2, which sends Mirror a Ping 3, into slot 0, behind the walk, and a Ping 4, into slot 2, ahead of it;

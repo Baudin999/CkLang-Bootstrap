@@ -83,20 +83,22 @@ actor Prober {
 // A chain whose end stops: the Asker awaits the Middle, which answers and itself awaits the Store. Round 1: the Asker's
 // Go sends the Asker a Quit, which starts next round, sends the Middle a Get into its one slot and waits on it. The
 // Middle's Get sends the Store a Fetch and waits on it. The Store writes `fetch` and stops itself before it answers,
-// which flushes the Fetch. Round 2: the Asker's Quit sends the Prober a Probe and stops the Asker, which flushes the
-// waiting Go: the Supervisor releases the Middle's slot while the Middle's call is still stopped at its await. The
-// Middle's call then goes on, finds the Fetch flushed and is flushed too: it ends without an answer, and since nothing
-// awaits it any more, its slot is freed once the turn is done. The Prober's Probe sends itself a Done, then sends the
-// Middle a Get of key 2, which its ring of one slot takes, and waits on it. Round 3: the Middle's new call awaits the
-// stopped Store, and the Prober's Done writes `done` and stops the Middle and the Prober. Nothing writes `answered`
-// or `probed`.
+// which empties its mailbox, the Fetch with it. Round 2: the Asker's Quit sends the Prober a Probe and stops the Asker,
+// which flushes the waiting Go: it lets go of the Middle's call while that call is still stopped at its await. The
+// Middle's call then goes on, finds no Fetch to take an answer from and is flushed too: it ends without an answer,
+// and since nothing awaits it any more, its slot frees as it ends. The Prober's Probe sends itself a Done, then sends
+// the Middle a Get of key 2, which its mailbox of one slot takes, and waits on it. Round 3: the Middle's new call
+// awaits the stopped Store, and the Prober's Done writes `done` and stops the Middle and the Prober. Nothing writes
+// `answered` or `probed`.
 check clean
 returns: 0
 
-// When the Asker's flush returns, the Middle's slot is filled, bit 0 set, with the Get of key 1 at 16, not ended at 40,
-// released at 41, its frame's tag at 42 the await point its call stopped at, 1.
-state Middle (64) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, u8 @40 0, u8 @41 1, u8 @42 1
-// When the Prober's Probe starts, the Middle's flushed call has ended and its released slot is free.
-state Middle (64) at entry of fn Asking::Receive<Prober, Probe, Unit, Prober.slot0, 1>::receive.mocked: u8 @0 0, bits @8 0
-// When the run ends, the Middle has stopped with its slot free.
-state Middle (64) at exit: u8 @0 1, bits @8 0
+// The Middle is laid out as in the chain whose end answers: its marks at 0 and 1, and its mailbox at 8, its bits at 8,
+// its one call at 16, the Get, the ticket at 24, its state at 40, its frame's tag at 41 and its answer at 48, and its
+// order at 56. When the Asker's flush returns, the Middle's call is held, bit 0 set, with the Get of key 1 at 16; its
+// awaiter let it go, so its state is Released, 1, and its frame's tag is the await point its call stopped at, 1.
+state Middle (128) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, u8 @40 1, u8 @41 1
+// When the Prober's Probe starts, the Middle's flushed call has ended and freed its slot, and its order holds none.
+state Middle (128) at entry of fn Asking::Receive<Prober, Probe, Prober.frame0, Unit>::receive.mocked: u8 @0 0, bits @8 0, bits @56 0, i64 @72 0, i64 @80 0
+// When the run ends, the Middle has stopped, which emptied its mailbox.
+state Middle (128) at exit: u8 @0 1, bits @8 0, bits @56 0, i64 @72 0, i64 @80 0

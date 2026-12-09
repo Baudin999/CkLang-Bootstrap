@@ -34,5 +34,5 @@ actor Counter {
 E0916: 6, 3
 
 # expected:
-// A receive without its message's type names no ring, so no send could reach it.
+// A receive without its message's type names no mailbox, so no send could reach it.
 check Counting.ck:6:3: error[E0916]: a receive writes the type of the message it takes and its slots, as `receive<Tick, 8>`

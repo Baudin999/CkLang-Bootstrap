@@ -34,5 +34,5 @@ actor Counter {
 E0921: 7, 3
 
 # expected:
-// The ring of this receive holds ticks, and each is passed to it, so its parameter is a Tick.
+// The mailbox of this receive holds ticks, and each is passed to it, so its parameter is a Tick.
 check Counting.ck:7:3: error[E0921]: this receive takes `Tick`, so its one parameter is a `Tick`

@@ -60,15 +60,17 @@ actor Asker {
 
 # expected:
 // The Asker waits on the Store's answer. The Store writes `get`, sends the Asker a Done and stops itself before it
-// answers, which flushes its ring and the call it was making, so the call awaiting it is flushed too: the Asker never
-// writes `answered`, its call ends where it waited, and its slot is free. The next round serves the Done, which writes
-// `done` and stops the Asker.
+// answers, which empties its mailbox, the call it was making with it, so the call awaiting it is flushed too: the Asker
+// never writes `answered`, its call ends where it waited, and its slot is free. The next round serves the Done, which
+// writes `done` and stops the Asker.
 check clean
 returns: 0
 
-// The Asker's waiting receive keeps nothing across its await but the ticket, which lies in its slot, so its frame is
-// its tag, one byte, and its slot the Go at 0, the ticket at 8 and the frame at 24: 32 bytes. Its Done receive neither
-// awaits nor answers, so its slot is the Done alone, 8 bytes.
-memory Asker.slot0  size 32  align 8   message Go @0 (8), ticket MailTicket @8 (16), frame Asker.frame0 @24 (1), 7 B tail padding
-memory Asker.slot1  size 8  align 8   message Done @0 (8)
-memory actor Asker  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), ring Done @48 (16: 1 slot x 8 @56, bits @48 (1))
+// The Asker's waiting receive keeps nothing across its await but the ticket, which lies in its call, so its frame is
+// its tag, one byte, and its call the Go at 0, the ticket at 8, its state at 24 and the frame at 25: 32 bytes. Its Done
+// receive neither awaits nor answers, so its call keeps a Unit frame and a Unit answer: the Done, the ticket and the
+// state, 32 bytes too. Each mailbox is a byte of bits, its one call at 8 and its order, a Ring<Int, 1> of 32 bytes, at
+// 40: 72 bytes, the Go's at 8 and the Done's at 80, to 152: three cache lines.
+memory Call<Go, Asker.frame0, Unit>  size 32  align 8   message Go @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Asker.frame0 @25 (1), answer Unit @26 (0), 6 B tail padding
+memory Call<Done, Unit, Unit>  size 32  align 8   message Done @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Unit @25 (0), answer Unit @25 (0), 7 B tail padding
+memory actor Asker  size 192  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Go, Asker.frame0, Unit, 1> @8, actor.mail1 OrderedMailbox<Done, Unit, Unit, 1> @80, 40 B to fill its last line

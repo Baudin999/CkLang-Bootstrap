@@ -77,7 +77,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, _writes, traits);
         _sends = new Sends(program.Roster, traits, sink);
-        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, _lending, _sends);
+        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _lending, _sends);
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
         _pipes = new Pipes(_state, this, _choices);
         _bounds = new Bounds(_state, this);
@@ -118,16 +118,60 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public void Config(HirConfig config) => Expect(config.Value, _resolver.Resolve(config.Type));
 
     /// <summary>
-    /// A field of a mock's state is of its type, and its value, which every run starts with, lies in static data, built
-    /// of literals and constants as a constant's is.
+    /// A field of a state, a mock's or an actor's, is of its type, and its value, which every run starts with, lies in
+    /// static data, built of literals and constants as a constant's is. A call of a method of a stdlib impl whose body
+    /// is one such value, as a mailbox's `empty()`, is substituted by it.
     /// </summary>
     public void StateField(HirStateField field)
     {
         var type = _resolver.ResolveStored(field.Type);
-        Expect(field.Value, type);
-        RequireBuilt(field.Value, type, "a mock's field");
-        _program.Calls.RequireNoWiden(field.Value);
+        if (field.Value is HirCall call)
+        {
+            Write(field.Built, Substituted(call, type));
+        }
+        else
+        {
+            Expect(field.Value, type);
+            RequireBuilt(field.Value, type, "a mock's field");
+            _program.Calls.RequireNoWiden(field.Value);
+            Write(field.Built, field.Value);
+        }
+
         Write(field.Stored, type);
+    }
+
+    /// <summary>
+    /// The literal that stands in for <paramref name="call"/>, the value of a field of state of
+    /// <paramref name="type"/>: the one value the body of the stdlib impl's method it calls is, built of literals and
+    /// constants as a constant's is. Any other call is refused: it runs when the program runs, and the field has its
+    /// bytes when the program is built.
+    /// </summary>
+    private HirExpression Substituted(HirCall call, CkType type)
+    {
+        var (callee, answers) = _calls.Substituted(call);
+        RequireExpected(call, answers, type);
+        if (callee.Body is { Statements: [], Tail: { } tail } && Literal(tail))
+        {
+            return tail;
+        }
+
+        throw _sink.Refuse(call.Span.Id, $"`{Spans.Text(call)}` calls no method of a stdlib impl whose body is one literal value",
+            "A field of state has its bytes when the program is built: write its value, or call a stdlib method whose body is that value alone, as a mailbox's `empty()`.",
+            ErrorCodes.StateCallNotLiteral);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tail"/>, the body of a function, is built of literals and constants. Of the bodies, the
+    /// checker reads only the stdlib impls' methods before the fields of state, so any other body, unread, is not.
+    /// </summary>
+    private bool Literal(HirExpression tail)
+    {
+        if (!tail.Type.Holds(Phase))
+        {
+            return false;
+        }
+
+        return ConstantValues.Unbuilt(tail, _program.TypeOf) is null;
     }
 
     /// <summary>

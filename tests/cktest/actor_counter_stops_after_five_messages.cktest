@@ -28,7 +28,7 @@ mod Counting
 
 record Tick { n: Int }
 
-// The Counter sends its five ticks to itself from start, so its ring of 5 slots holds them all before the first
+// The Counter sends its five ticks to itself from start, so its mailbox of 5 slots holds them all before the first
 // round serves it, and it stops itself through the Supervisor on the fifth.
 actor Counter {
   let mut received: Int = 0;
@@ -56,37 +56,42 @@ actor Counter {
 E0795: 20, 23
 
 # expected:
-// main starts the Supervisor, which starts the Counter: it writes `start` and copies five ticks into its ring. The
-// first round serves the ring in order, each tick writes `tick`, and the fifth stops the Counter, so no actor is left
-// running, start returns, and main returns its 0.
+// main starts the Supervisor, which starts the Counter: it writes `start` and posts five ticks into its mailbox. The
+// first round starts them in the order sent, each tick writes `tick`, and the fifth stops the Counter, so no actor is
+// left running, start returns, and main returns its 0.
 check clean
 returns: 0
 
 // The Counter is one object of the record its state is, registered beside the stack: `received`, an Int, at 0;
-// `stopped`, a Bool, at 8; the ring, List<Counter.slot0, 5>, at 16, the alignment of Int: its five occupancy bits in one
-// byte at 16, then five slots from 24, the alignment of Int again. A slot is the plex of one call of the receive, and
-// this receive neither answers nor awaits, so the plex is its message, a Tick of 8 bytes, and `next`, the slot of the
-// call sent after it, an Int at 8, which keeps the ring's calls in the order they were sent: 16 bytes. Five of them
-// are 80 bytes, to 104. The ends of that queue follow, `actor.head0`, the first call still to start, at 104 and
-// `actor.tail0`, the last sent, at 112, to 120: the actor lies on cache lines of its own, aligned to 64, two of them,
-// 8 bytes filling the second, so the Supervisor registers 128 bytes.
+// `stopped`, a Bool, at 8, and `actor.crashed` at 9; its mailbox for ticks at 16, the alignment of Int. A call of this
+// receive is a Call<Tick, Unit, Unit>: its message, a Tick of 8 bytes, at 0; the ticket it would wait on, two Ints, at
+// 8; its state, a data of four variants that hold nothing, one tag byte, at 24; its frame and its answer, both Unit,
+// none, at 25: 25 bytes, 32 with the alignment of Int. The default mailbox is an OrderedMailbox of 5 slots: its calls, a
+// byte of five bits and five calls of 32 bytes from 8, to 168, then the order its calls start in, a Ring<Int, 5>: a byte
+// of bits, five Ints from 8 to 48, the write head at 48 and the read head at 56, 64 bytes, at 168. The mailbox is 232
+// bytes, to 248: the actor lies on cache lines of its own, aligned to 64, four of them, 8 bytes filling the fourth, so
+// the Supervisor registers 256 bytes.
 memory Tick      size 8  align 8   n Int as i64 @0
-memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
-memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @104, actor.tail0 Int as i64 @112, ring Tick @16 (88: 5 slots x 16 @24, bits @16 (1)), 8 B to fill its last line
-memory registered  128 B   actor Counter 128
+memory Call<Tick, Unit, Unit>  size 32  align 8   message Tick @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Unit @25 (0), answer Unit @25 (0), 7 B tail padding
+memory Ring<i64, 5>  size 64  align 8   slots.bits @0 (1), slots.items @8 (5 x 8), write Int as i64 @48, read Int as i64 @56
+memory OrderedMailbox<Tick, Unit, Unit, 5>  size 232  align 8   calls.bits @0 (1), calls.items @8 (5 x 32), order Ring<Int as i64, 5> @168 (64)
+memory actor Counter  size 256  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 5> @16, 8 B to fill its last line
+memory registered  256 B   actor Counter 256
 
-// The machine's own reading of the Counter, the object of 128 bytes that lies in the program. Before the first round
-// serves it, start has copied five ticks into the five slots in the order sent: all five occupancy bits are set, slot i
-// holds the tick of n = i + 1, each slot's `next` is the slot of the call sent after it and the last has none, -1, and
-// the queue runs from its head, slot 0, to its tail, slot 4. Nothing has run a receive, so `received` is 0 and the
-// Counter is not stopped.
-state Counter (128) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, i64 @32 1, i64 @40 2, i64 @48 2, i64 @56 3, i64 @64 3, i64 @72 4, i64 @80 4, i64 @88 5, i64 @96 -1, i64 @104 0, i64 @112 4
+// The machine's own reading of the Counter, the object of 256 bytes that lies in the program. Before the first round
+// serves it, start has posted five ticks into the five calls of its mailbox at 16, in the order sent: all five bits of
+// the calls are set, and call i, at 24 + 32 * i, holds the tick of n = i + 1 and is Released, tag 1, at 48 + 32 * i: a
+// SendMessage awaits no answer, so it lets go of its call as soon as it posted it. The order at 184 holds the five slots in the order sent, all five of its bits set and slot i, at 192 + 8 * i, holding i;
+// its write head went round past its last slot to slot 0, at 232, and its read head still stands at slot 0, at 240.
+// Nothing has run a receive, so `received` is 0 and the Counter is neither stopped nor crashed.
+state Counter (256) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, u8 @9 0, bits @16 11111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1, i64 @152 5, u8 @176 1, bits @184 11111, i64 @192 0, i64 @200 1, i64 @208 2, i64 @216 3, i64 @224 4, i64 @232 0, i64 @240 0
 // When main returns, the fifth tick has stopped the Counter, which has counted all five: `received` is 5 and it is
-// stopped, its ring has been emptied, every occupancy bit clear, and its queue has no ends, -1.
-state Counter (128) at return of fn main.mocked: i64 @0 5, u8 @8 1, bits @16 00000, i64 @104 -1, i64 @112 -1
+// stopped. Stopping halted it, which wrote its mailbox back to the empty one: no call and no slot of its order is held,
+// every bit clear, and both heads of the order stand at 0.
+state Counter (256) at return of fn main.mocked: i64 @0 5, u8 @8 1, u8 @9 0, bits @16 00000, bits @184 00000, i64 @232 0, i64 @240 0
 
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
-// the Supervisor's rounds down to the Counter's serve, which follows its ring's queue, the receive it calls and the mocked
-// Console's line. The whole memory is that stack and the 128 bytes the Supervisor registers: 2025 + 128 = 2153.
-memory stack     2025 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 368, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
-memory memory    2153 B   stack 2025, registered 128
+// the Supervisor's rounds down to the Counter's serve, its mailbox's turn, which starts each call, the receive it runs
+// and the mocked Console's line. The whole memory is that stack and the 256 bytes the Supervisor registers.
+memory stack     2369 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 64, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, n>, M, F, R>::turn<Tick, Unit, Unit, 5, Counter>.mocked 168, fn Mailboxes::resume<Counter, Tick, Unit, Unit, 5>.mocked 56, fn Mailboxes::stepped<Counter, Tick, Unit, Unit, 5>.mocked 72, fn Mailboxes::due<Counter, Tick, Unit, Unit>.mocked 64, fn Mailboxes::run<Counter, Tick, Unit, Unit>.mocked 184, fn Counting::Receive<Counter, Tick, Unit, Unit>::receive.mocked 144, fn RoundRobin::stop<Counter> 8, fn Counting::Actor<Counter>::flush 24, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, n>, M, F, R>::flush<Tick, Unit, Unit, 5> 24, fn Mailboxes::flushed<Tick, Unit, Unit, 5> 72, fn Mailboxes::flushes<Tick, Unit, Unit> 72, fn Mailboxes::paused<Tick, Unit, Unit> 72, fn Mailboxes::open 48, crt 23
+memory memory    2625 B   stack 2369, registered 256

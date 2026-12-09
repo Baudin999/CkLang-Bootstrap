@@ -37,5 +37,5 @@ actor Counter {
 E0920: 11, 3
 
 # expected:
-// A send of a Tick is copied into the ring of the receive of Tick, and two receives would give it two rings.
-check Counting.ck:11:3: error[E0920]: `Counter` declares two receives of `Tick`, and each message type has one receive and one ring
+// A send of a Tick is posted into the mailbox of the receive of Tick, and two receives would give it two mailboxes.
+check Counting.ck:11:3: error[E0920]: `Counter` declares two receives of `Tick`, and each message type has one receive and one mailbox

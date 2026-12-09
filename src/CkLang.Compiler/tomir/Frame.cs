@@ -203,7 +203,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
         var fields = new List<MirStaticValue>();
         foreach (var field in held.Fields)
         {
-            fields.Add(values.Of(field.Value, state.StoredOf(field)));
+            fields.Add(values.Of(state.Built(field), state.StoredOf(field)));
         }
 
         return new MirStaticRecord(fields, Id(type));

@@ -39,5 +39,5 @@ actor Counter {
 E0913: 8, 5
 
 # expected:
-// The Counter has a ring for ticks only, so a tock has no slot to be copied into.
+// The Counter has a mailbox for ticks only, so a tock has no slot to be posted into.
 check Counting.ck:8:5: error[E0913]: `Counter` has no receive for a message of type `Tock`

@@ -29,7 +29,7 @@ mod Counting
 record Go { n: Int }
 record Tick { n: Int }
 
-// The Feeder sends the Counter a tick of 100 in one round, five ticks in the next, which its ring of four cannot hold,
+// The Feeder sends the Counter a tick of 100 in one round, five ticks in the next, which its mailbox of four cannot hold,
 // and one more in the round after.
 actor Feeder {
   fn start() effect Supervisor -> Unit {
@@ -75,7 +75,7 @@ E0795: 39, 23
 
 # expected:
 // Round 1: the Feeder's Go 1 sends the Counter a tick of 100, which it runs in the same round: `received` is 100.
-// Round 2: the Feeder's Go 2 copies ticks 1 to 4 into the Counter's four slots, and the fifth send finds no free slot.
+// Round 2: the Feeder's Go 2 posts ticks 1 to 4 into the Counter's four slots, and the fifth send finds no free slot.
 // The Supervisor crashes the Counter, which marks it crashed, and the tick of 5 is not delivered. The Counter's turn
 // in the same round begins with its policy, and the config writes `restartOnCrash: false`, so it stops the Counter, as
 // `Supervisor::stop<Counter>()` does: the four ticks that wait are flushed, and none runs. Round 3: the tick of 6 is
@@ -83,10 +83,15 @@ E0795: 39, 23
 check clean
 returns: 0
 
-memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
+// The Counter's OrderedMailbox of four calls of 32 bytes and its order, a Ring<Int, 4> of 56 bytes, is 192 bytes at
+// 16, to 208, and 48 bytes fill its fourth cache line.
+memory actor Counter  size 256  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 4> @16, 48 B to fill its last line
 
-// When the Counter's turn halts it, it is marked crashed, `received` is still 100, and the four ticks still wait.
-state Counter (128) at entry of fn Counting::Actor<Counter>::halt: i64 @0 100, u8 @8 0, u8 @9 1, bits @16 1111
+// When the Counter's turn halts it, it is marked crashed, `received` is still 100, and the four ticks still wait in
+// its four calls, at 24, 56, 88 and 120, each Released, tag 1, as a SendMessage leaves it.
+state Counter (256) at entry of fn Counting::Actor<Counter>::halt: i64 @0 100, u8 @8 0, u8 @9 1, bits @16 1111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1
 
-// When the run ends, the Counter stopped with `received` at 100, and every slot free: its queue holds no call.
-state Counter (128) at exit: i64 @0 100, u8 @8 1, bits @16 0000, i64 @88 -1, i64 @96 -1
+// When the run ends, the Counter stopped with `received` at 100, still marked crashed, since no restart cleared the
+// mark, and the halt emptied its mailbox: every bit of its calls and of its order at 152 is clear, and both heads of the
+// order, at 192 and 200, stand at 0.
+state Counter (256) at exit: i64 @0 100, u8 @8 1, u8 @9 1, bits @16 0000, bits @152 0000, i64 @192 0, i64 @200 0

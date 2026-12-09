@@ -13,7 +13,7 @@ namespace CkLang.Compiler.Driver;
 public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDictionary<TypeId, MemoryEntry> Types, MemoryStack Stack,
     IReadOnlyList<MemoryActor> Actors)
 {
-    /// <summary>The bytes the Supervisor registers for the actors, every one's state and rings.</summary>
+    /// <summary>The bytes the Supervisor registers for the actors, every one's state and mailboxes.</summary>
     public long Registered => Actors.Sum(actor => (long)actor.Size);
 
     /// <summary>The program's whole memory: its stack and the memory registered for its actors.</summary>

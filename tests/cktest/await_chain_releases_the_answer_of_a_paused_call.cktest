@@ -77,30 +77,31 @@ actor Prober {
 }
 
 # expected:
-// A chain: the Asker awaits the Middle, which answers and itself awaits the Store. Round 1: the Asker's Quit ring is
-// empty when its turn reaches it, since its receive is written first. Its Go sends the Asker a Quit, which starts next
-// round, sends the Middle a Get of key 1 into its one slot and waits on it. The Middle's Get sends the Store a Fetch
-// and waits on it, and the Store answers it, which writes `fetch`. Round 2: the Asker's Quit sends the Prober a Probe
-// and stops the Asker, which flushes the waiting Go: the Supervisor releases the Middle's slot while the Middle's call
-// is still stopped at its own await. The Middle's call then goes on, takes the Store's answer and ends: it drops its
-// answer and frees its slot once the turn is done. The Prober's Probe then sends the Middle a Get of key 2, which its
-// ring of one slot takes. The Middle answers 2 through the Store, which writes `fetch` again, and the Prober writes
-// `probed 2` and stops all three. The Asker never writes `answered`.
+// A chain: the Asker awaits the Middle, which answers and itself awaits the Store. Round 1: the Asker's Quit mailbox
+// is empty when its turn reaches it, since its receive is written first. Its Go sends the Asker a Quit, which starts
+// next round, sends the Middle a Get of key 1 into its one slot and waits on it. The Middle's Get sends the Store a
+// Fetch and waits on it, and the Store answers it, which writes `fetch`. Round 2: the Asker's Quit sends the Prober a
+// Probe and stops the Asker, which flushes the waiting Go: it lets go of the Middle's call while that call is still
+// stopped at its own await. The Middle's call then goes on, takes the Store's answer and ends: no one takes its answer,
+// so its slot frees as it ends. The Prober's Probe then sends the Middle a Get of key 2, which its mailbox of one slot
+// takes. The Middle answers 2 through the Store, which writes `fetch` again, and the Prober writes `probed 2` and stops
+// all three. The Asker never writes `answered`.
 check clean
 returns: 0
 
-// The Middle's receive answers and awaits, in a ring of one slot: its slot is the Get at 0, whether it ended at 8,
-// whether its awaiter released it at 9, the answer at 16, the ticket of the Store's slot it waits on, two Ints at 24,
-// and its frame at 40, its tag alone, since the call keeps nothing across its await: 48 bytes. Its object is
-// `stopped` at 0 and the ring at 8, its bits at 8 and its slot at 16, to 64: one cache line.
-memory Middle.slot0  size 40  align 8   message Get @0 (8), ticket MailTicket @8 (16), ended Bool @24, released Bool @25, frame Middle.frame0 @26 (1), answer Int as i64 @32
-memory actor Middle  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Get @8 (48: 1 slot x 40 @16, bits @8 (1)), 8 B to fill its last line
+// The Middle's receive answers and awaits, in a mailbox of one slot: its call is the Get at 0, the ticket of the
+// Store's call it waits on, two Ints at 8, its state's tag at 24, its frame at 25, its tag alone, since the call keeps
+// nothing across its await, and the answer at 32: 40 bytes. Its object is its marks at 0 and 1 and its mailbox at 8,
+// its bits at 8, its call at 16 and its order, a Ring<Int, 1> of 32 bytes, at 56, to 88: two cache lines.
+memory Call<Get, Middle.frame0, i64>  size 40  align 8   message Get @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Middle.frame0 @25 (1), answer i64 @32
+memory actor Middle  size 128  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Get, Middle.frame0, Int as i64, 1> @8, 40 B to fill its last line
 
-// When the Asker's flush returns, the Middle's slot is filled, bit 0 set, with the Get of key 1 at 16, the ticket of
-// the Store's slot 0 of its ring 0 at 24 and 32, not ended at 40 and released at 41; its frame's tag at 42 is 1, the
-// await point its call stopped at.
-state Middle (64) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 0, u8 @41 1, u8 @42 1
-// When the Prober's Probe starts, the Middle's call has ended and its released slot is free.
-state Middle (64) at entry of fn Asking::Receive<Prober, Probe, Unit, Prober.slot0, 1>::receive.mocked: u8 @0 0, bits @8 0
-// When the run ends, the Middle has stopped with its slot free.
-state Middle (64) at exit: u8 @0 1, bits @8 0
+// When the Asker's flush returns, the Middle's call is held, bit 0 at 8 set, with the Get of key 1 at 16 and the
+// ticket of the Store's slot 0 of its mailbox 0 at 24 and 32; its awaiter let it go, so its state at 40 is Released,
+// 1, and its frame's tag at 41 is 1, the await point its call stopped at.
+state Middle (128) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1, u8 @41 1
+// When the Prober's Probe starts, the Middle's call has ended and freed its slot, and its order at 56 holds no call:
+// both its heads, at 72 and 80, went round to 0.
+state Middle (128) at entry of fn Asking::Receive<Prober, Probe, Prober.frame0, Unit>::receive.mocked: u8 @0 0, bits @8 0, bits @56 0, i64 @72 0, i64 @80 0
+// When the run ends, the Middle has stopped, which emptied its mailbox.
+state Middle (128) at exit: u8 @0 1, bits @8 0, bits @56 0, i64 @72 0, i64 @80 0

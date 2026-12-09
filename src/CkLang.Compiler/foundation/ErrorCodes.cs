@@ -613,7 +613,7 @@ public static class ErrorCodes
     /// <summary>
     /// tests/cktest/actor_declares_start_twice_refuses.cktest and
     /// tests/cktest/actor_receives_one_message_type_twice_refuses.cktest: an actor that declares its `start` twice, or
-    /// two receives of one message type, so a message would have two receives and two rings.
+    /// two receives of one message type, so a message would have two receives and two mailboxes.
     /// </summary>
     public const string ActorDeclaresTwice = "E0920";
 
@@ -1044,4 +1044,10 @@ public static class ErrorCodes
     /// the pipe has no partial application.
     /// </summary>
     public const string PipeStepCall = "E0993";
+
+    /// <summary>
+    /// tests/cktest/a_state_field_that_calls_more_than_a_literal_refuses.cktest: a field of state whose value calls
+    /// anything but a method of a stdlib impl whose body is one literal value, which has no bytes to keep in static data.
+    /// </summary>
+    public const string StateCallNotLiteral = "E0994";
 }

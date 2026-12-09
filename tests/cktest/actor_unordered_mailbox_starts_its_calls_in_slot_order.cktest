@@ -1,0 +1,122 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_unordered_mailbox_starts_its_calls_in_slot_order";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Loose { mailbox: UnorderedMailbox }, Strict, LooseSender, StrictSender ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Sending.ck
+mod Sending
+
+record Go { n: Int }
+record Kick { n: Int }
+record Done { n: Int }
+record Job { n: Int }
+
+// The Loose takes its calls in an UnorderedMailbox, as the config picks, and writes down each job it runs.
+actor Loose {
+  let mut seen: List<Int, 3> = [];
+
+  fn receive<Job, 2>(job: Job) -> Int {
+    match seen.append([job.n]) { | Unit => {} | CollectionFull => {} }
+    job.n
+  }
+}
+
+// The Strict is the Loose with the default mailbox, an OrderedMailbox.
+actor Strict {
+  let mut seen: List<Int, 3> = [];
+
+  fn receive<Job, 2>(job: Job) -> Int {
+    match seen.append([job.n]) { | Unit => {} | CollectionFull => {} }
+    job.n
+  }
+}
+
+// Each sender sends its worker Job 1, 2 and 3 in that order, each from a call of its own that awaits its answer.
+actor LooseSender {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<LooseSender>(Go { n: 0 });
+  }
+
+  fn receive<Kick, 1>(kick: Kick) effect Supervisor -> Unit {
+    let second: Int = await Supervisor::SendMessage<Loose>(Job { n: 2 });
+  }
+
+  fn receive<Done, 1>(done: Done) effect Supervisor -> Unit {
+    Supervisor::stop<Loose>();
+    Supervisor::stop<LooseSender>();
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
+    Supervisor::SendMessage<LooseSender>(Kick { n: 0 });
+    let first: Int = await Supervisor::SendMessage<Loose>(Job { n: 1 });
+    let third: Int = await Supervisor::SendMessage<Loose>(Job { n: 3 });
+    Supervisor::SendMessage<LooseSender>(Done { n: 0 });
+  }
+}
+
+actor StrictSender {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<StrictSender>(Go { n: 0 });
+  }
+
+  fn receive<Kick, 1>(kick: Kick) effect Supervisor -> Unit {
+    let second: Int = await Supervisor::SendMessage<Strict>(Job { n: 2 });
+  }
+
+  fn receive<Done, 1>(done: Done) effect Supervisor -> Unit {
+    Supervisor::stop<Strict>();
+    Supervisor::stop<StrictSender>();
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
+    Supervisor::SendMessage<StrictSender>(Kick { n: 0 });
+    let first: Int = await Supervisor::SendMessage<Strict>(Job { n: 1 });
+    let third: Int = await Supervisor::SendMessage<Strict>(Job { n: 3 });
+    Supervisor::SendMessage<StrictSender>(Done { n: 0 });
+  }
+}
+
+# expected:
+// An OrderedMailbox starts its waiting calls in the order they were sent; an UnorderedMailbox starts, in slot order,
+// each call waiting when its walk reaches its slot. Both workers see the same sends. Round 1: each sender's Go sends
+// itself a Kick, sends its worker Job 1, into slot 0 of its mailbox of 2, and waits on it. Round 2: each worker runs Job
+// 1, which answers 1 and holds slot 0 until its sender takes the answer. Each sender's Kick, whose mailbox comes first,
+// sends Job 2, which finds slot 0 held and goes to slot 1, and waits on it. Its Go then goes on and takes the answer of
+// Job 1, which frees slot 0 early, while slot 1 still waits, and sends Job 3, which goes to slot 0, and waits on it.
+// Round 3: the Loose walks its slots and starts Job 3 in slot 0 before Job 2 in slot 1, out of send order; the Strict
+// starts Job 2, then Job 3, in send order. Round 4: both senders take their answers, and each Go sends itself a Done.
+// Round 5: each Done stops its worker and its sender.
+check clean
+returns: 0
+
+// A call of a worker's receive is the Job at 0, the ticket at 8, its state's tag at 24, its Unit frame at 25 and its
+// answer at 32: 40 bytes. Each worker holds `seen`, one byte of bits and three Ints from 8, 32 bytes, its marks at 32
+// and 33, and its mailbox at 40. The Loose's UnorderedMailbox is a byte of bits and its two calls from 8, 88 bytes, to
+// 128: two cache lines. The Strict's OrderedMailbox follows its calls with its order, a Ring<Int, 2> of a byte of bits,
+// two Ints from 8 and its heads at 24 and 32, 40 bytes, at 88: 128 bytes, to 168, three cache lines.
+memory Call<Job, Unit, i64>  size 40  align 8   message Job @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Unit @25 (0), answer i64 @32
+memory actor Loose  size 128  align 64   seen List<Int as i64, 3> @0, stopped Bool @32, actor.crashed Bool @33, actor.mail0 UnorderedMailbox<Job, Unit, Int as i64, 2> @40
+memory actor Strict  size 192  align 64   seen List<Int as i64, 3> @0, stopped Bool @32, actor.crashed Bool @33, actor.mail0 OrderedMailbox<Job, Unit, Int as i64, 2> @40, 24 B to fill its last line
+
+// When the run ends, the Loose has run 1, 3 and 2 and the Strict 1, 2 and 3; each stopped, which emptied its mailbox.
+state Loose (128) at exit: bits @0 111, i64 @8 1, i64 @16 3, i64 @24 2, u8 @32 1, bits @40 00
+state Strict (192) at exit: bits @0 111, i64 @8 1, i64 @16 2, i64 @24 3, u8 @32 1, bits @40 00, bits @128 00, i64 @152 0, i64 @160 0

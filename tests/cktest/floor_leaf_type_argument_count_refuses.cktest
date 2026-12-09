@@ -41,6 +41,18 @@ impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
    fn append(mut c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
 }
 
+# page: /stdlib/Rings.ck
+mod Rings
+
+// This test's stdlib holds no list methods and no comparisons, which a ring needs: the unit is empty.
+
+# page: /stdlib/Mailboxes.ck
+mod Mailboxes
+
+// This test's stdlib holds no list methods and no comparisons, which a mailbox needs: the unit keeps only the record
+// Actors.ck and RoundRobin.ck name.
+record MailboxFull { size: Int }
+
 # refusals
 E0708: 9, 64
 

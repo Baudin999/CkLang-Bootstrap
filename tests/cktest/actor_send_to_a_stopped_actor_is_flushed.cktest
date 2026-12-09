@@ -29,8 +29,8 @@ mod Players
 record Ball { n: Int }
 record Serve { n: Int }
 
-// Pong stops on its first ball. Ping's start sends it two, which fill its ring of two, and Ping's receive sends it three
-// more once it has stopped: more than its ring holds.
+// Pong stops on its first ball. Ping's start sends it two, which fill its mailbox of two, and Ping's receive sends it three
+// more once it has stopped: more than its mailbox holds.
 actor Pong {
   fn receive<Ball, 2>(ball: Ball) effect Console -> Unit {
     Console::line("pong");
@@ -55,20 +55,21 @@ actor Ping {
 }
 
 # expected:
-// The first round serves Pong first: ball 1 writes `pong` and stops it, and ball 2, still in its ring, is flushed.
-// Ping's serve then sends three balls to the stopped Pong: each is flushed, none fills the ring, so nothing crashes.
+// The first round serves Pong first: ball 1 writes `pong` and stops it, and ball 2, still in its mailbox, is flushed.
+// Ping's serve then sends three balls to the stopped Pong: each is dropped, none fills the mailbox, so nothing crashes.
 // Ping writes `ping` and stops, and main returns 0.
 check clean
 returns: 0
 
-// Pong has no field but the `stopped` the Supervisor marks, at 0, so its ring of two slots starts at the alignment of
-// its slots, 8: one byte of bits at 8, two slots of 16 bytes from 16, the ends of its queue at 48 and 56. The object is
-// one cache line of 64 bytes. Ping's ring of one slot keeps no queue: its bits at 8 and its one slot, the Serve of
-// 8 bytes, at 16, in one line too.
-// Pong's first ball stopped it and flushed the second: when Ping's receive starts, Pong is stopped, its ring is empty,
-// every bit clear, and its queue has no ends, -1.
-state Pong (64) at entry of fn Players::Receive<Ping, Serve, Unit, Ping.slot0, 1>::receive.mocked: u8 @0 1, bits @8 00, i64 @48 -1, i64 @56 -1
-// Ping sent three balls to the stopped Pong, which flushed each: when the run ends, Pong's ring is still empty and
-// Ping, which stopped itself in its receive, is stopped with its one slot freed.
-state Pong (64) at exit: u8 @0 1, bits @8 00, i64 @48 -1, i64 @56 -1
-state Ping (64) at exit: u8 @0 1, bits @8 0
+// Pong has no field but its stopped and crashed marks, at 0 and 1, so its mailbox of two slots starts at the alignment
+// of its calls, 8: an OrderedMailbox, a byte of bits at 8, two calls of 32 bytes from 16, to 80, then its order, a
+// Ring<Int, 2>, its bits at 80, two Ints from 88, its write head at 104 and its read head at 112. The object is 120
+// bytes on two cache lines. Ping's mailbox of one slot: its bits at 8, its one call at 16, and its order, a Ring<Int,
+// 1>, at 48: its bits at 48, one Int at 56, its write head at 64 and its read head at 72; 80 bytes on two lines too.
+// Pong's first ball stopped it and flushed the second: when Ping's receive starts, Pong is stopped, and the stop
+// emptied its mailbox: every bit of its calls and of its order is clear, and both heads of its order stand at 0.
+state Pong (128) at entry of fn Players::Receive<Ping, Serve, Unit, Unit>::receive.mocked: u8 @0 1, bits @8 00, bits @80 00, i64 @104 0, i64 @112 0
+// Ping sent three balls to the stopped Pong, which dropped each: when the run ends, Pong's mailbox is still empty and
+// Ping, which stopped itself in its receive, is stopped with its mailbox emptied too.
+state Pong (128) at exit: u8 @0 1, bits @8 00, bits @80 00, i64 @104 0, i64 @112 0
+state Ping (128) at exit: u8 @0 1, bits @8 0, bits @48 0, i64 @64 0, i64 @72 0

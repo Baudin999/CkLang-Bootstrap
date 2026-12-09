@@ -7,21 +7,22 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Holds a send, `Supervisor::SendMessage&lt;A&gt;(m)` or the `Supervisor::Ask&lt;A&gt;(m)` an await sends, to an actor with a receive for the type of m: A has a `Mailbox`
-/// for it, which a `receive&lt;M, N&gt;` of A declares. The guard `where A is Actor` holds that A is an actor, and a
-/// guard names a trait of one type parameter alone so far, so it cannot say that A has a Mailbox for M; this does. It
+/// Holds a send, `Supervisor::SendMessage&lt;A&gt;(m)` or the `Supervisor::Ask&lt;A&gt;(m)` an await sends, to an actor
+/// with a receive for the type of m: A has an `Inbox` for it, which a `receive&lt;M, N&gt;` of A declares. The guard
+/// `where A is Actor` holds that A is an actor, and a guard names a trait of one type parameter alone so far, so it
+/// cannot say that A has an Inbox for M; this does. It
 /// holds the other half of a send too: the answer type of the receive picks the path of the send. A receive that
 /// answers Unit is fire and forget, so a `SendMessage` goes to it and an await of it is refused; one that answers a
 /// value is awaited, so an await goes to it and a plain `SendMessage` is refused.
 /// </summary>
 public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, ErrorSink sink)
 {
-    private readonly HirTrait? _mailbox = traits.FirstOrDefault(trait => trait.Head.Name.Is(ActorDesugaring.MailboxTrait));
+    private readonly HirTrait? _inbox = traits.FirstOrDefault(trait => trait.Head.Name.Is(ActorDesugaring.InboxTrait));
     private readonly HirTrait? _receive = traits.FirstOrDefault(trait => trait.Head.Name.Is(ActorDesugaring.ReceiveTrait));
 
     /// <summary>
     /// The type of the answer <paramref name="actor"/> gives a message of type <paramref name="message"/>, which a send
-    /// already holds it has a receive for: the result of that receive, the third type of its `Receive`.
+    /// already holds it has a receive for: the result of that receive, the last type of its `Receive&lt;A, M, F, R&gt;`.
     /// </summary>
     public CkType Answer(CkType actor, CkType message)
     {
@@ -29,7 +30,7 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         {
             if (key[0].Equals(actor) && key[1].Equals(message))
             {
-                return key[2];
+                return key[^1];
             }
         }
 
@@ -49,7 +50,7 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         }
 
         var (actor, message) = (types[0], types[1]);
-        if (roster.Impl(_mailbox!, [actor, message]) is not null)
+        if (roster.Impl(_inbox!, [actor, message]) is not null)
         {
             RequirePath(call, resolved, actor, message);
             return;
@@ -84,10 +85,10 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         }
     }
 
-    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage`, which the stdlib's Actors unit declares with its `Mailbox`.</summary>
+    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage`, which the stdlib's Actors unit declares with its `Inbox`.</summary>
     public bool IsSend(ResolvedCall resolved) => Supervised(resolved) && resolved.Function.Name.Is(ActorDesugaring.SendOperation);
 
-    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage` or its `Ask`, the two that copy a message into a ring.</summary>
+    /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage` or its `Ask`, the two that post a message into a mailbox.</summary>
     private bool Sending(ResolvedCall resolved)
     {
         if (!Supervised(resolved))
@@ -98,10 +99,10 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         return resolved.Function.Name.Is(ActorDesugaring.SendOperation) || resolved.Function.Name.Is(ActorDesugaring.AskOperation);
     }
 
-    /// <summary>Whether <paramref name="resolved"/> is an operation of the Supervisor of the stdlib's Actors unit, which declares it with its `Mailbox`.</summary>
+    /// <summary>Whether <paramref name="resolved"/> is an operation of the Supervisor of the stdlib's Actors unit, which declares it with its `Inbox`.</summary>
     private bool Supervised(ResolvedCall resolved)
     {
-        if (_mailbox is null)
+        if (_inbox is null)
         {
             return false;
         }

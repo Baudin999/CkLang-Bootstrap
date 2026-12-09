@@ -174,6 +174,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The bytes the checker decoded from the string literal <paramref name="text"/>.</summary>
     public byte[] Bytes(HirString text) => program.Read(text.Bytes)!;
 
+    /// <summary>The value the static object of <paramref name="field"/>'s state lays out for it, as the checker built it.</summary>
+    public HirExpression Built(HirStateField field) => program.Read(field.Built)!;
+
     /// <summary>The N of `while&lt;N&gt;`, which the checker knows, or which this instance pins when N is a value parameter.</summary>
     public Int128 Most(HirWhile head) => program.Read(head.Most) ?? Counted(head.Bound)!.Value;
 

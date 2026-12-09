@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Checker;
 /// leaf of every list or of a stdlib function whose body is one Floor leaf reaches that leaf in place. An operator
 /// application that reaches an impl's method with a body of its own is a call of it too.
 /// </summary>
-public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls traits, Paths paths, FloorBodies bodies, Writes writes, Lending lending, Sends sends)
+public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls traits, Paths paths, FloorBodies bodies, Lending lending, Sends sends)
 {
     private const string Argument = "argument";
 
@@ -71,6 +71,19 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         return Called(call, resolved);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, the value of a field of state, which has no caller: the function it calls, as
+    /// `Mailbox&lt;B, M, F, R&gt;::empty()` names it, whose body stands in for it, and what the call answers at the
+    /// types it pins. It is no site of the call graph: nothing calls it when the program runs.
+    /// </summary>
+    public (HirFn Callee, CkType Answers) Substituted(HirCall call)
+    {
+        Callee(call);
+        var resolved = traits.ByType(call, checker.Written) ?? Resolve(call, receives: null);
+        var types = FitArguments(call, resolved);
+        return (resolved.Function, state.Typed(call, Result(call, resolved, types)));
     }
 
     /// <summary>
@@ -155,26 +168,10 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     public CkType Called(HirCalling call, ResolvedCall resolved)
     {
         RequireNoTest(call, resolved.Function);
-        Homed(call, resolved);
         var types = FitArguments(call, resolved);
         sends.Require(call, resolved, types);
         state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
         return state.Typed(call, Result(call, resolved, types));
-    }
-
-    /// <summary>
-    /// A call of a function that stops at an await writes the home it passes, the slot where the call's frame waits, as
-    /// a write of that place does.
-    /// </summary>
-    private void Homed(HirCalling call, ResolvedCall resolved)
-    {
-        if (resolved.Function.Home is not { } home || call is not HirCall { Arguments: var arguments })
-        {
-            return;
-        }
-
-        var at = resolved.Function.Signature.Parameters.Parameters.ToList().IndexOf(home.Slot);
-        writes.Writing(arguments[at]);
     }
 
     /// <summary>

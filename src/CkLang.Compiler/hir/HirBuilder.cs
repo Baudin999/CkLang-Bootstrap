@@ -77,7 +77,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             var builder = new HirBuilder(operators, sink, phase);
             List<SourceFile> project = [.. headers, .. sources];
             var providers = new Providers([.. stdlib, .. project]);
-            var desugaring = new ConfigDesugaring(sink, project, providers);
+            var desugaring = new ConfigDesugaring(sink, project, providers, ActorDesugaring.Mailboxes(stdlib));
             HirConfig? value = null;
             HirFile? environment = null;
             if (config is not null)
@@ -191,21 +191,21 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         new(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value));
 
     /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
-    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Awaiting, StateField).Items(actor, RestartsOnCrash(actor)));
+    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Awaiting, StateField).Items(actor, Listed(actor)));
 
     /// <summary>
-    /// Whether the Supervisor restarts <paramref name="actor"/> when it crashes, as the config writes it. An actor the
-    /// config does not list, which is refused, restarts, as an actor the config writes no policy for does.
+    /// The crash policy and the mailbox the config writes for <paramref name="actor"/>; the defaults for an actor the
+    /// config does not list, which is refused.
     /// </summary>
-    private bool RestartsOnCrash(ActorDecl actor)
+    private ListedActor Listed(ActorDecl actor)
     {
         var listed = _listed.FirstOrDefault(each => each.Name == actor.Name.Text);
         if (listed is null)
         {
-            return true;
+            return ListedActor.Unlisted(actor.Name.Text);
         }
 
-        return listed.RestartsOnCrash;
+        return listed;
     }
 
     /// <summary>The function <paramref name="fn"/> declares, and the actor each of its awaits sends to, in the order of their await points.</summary>

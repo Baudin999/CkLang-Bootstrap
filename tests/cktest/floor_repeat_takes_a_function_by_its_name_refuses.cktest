@@ -49,24 +49,26 @@ fn restart<A>() where A is Actor -> Unit {
 
 fn SendMessage<A, M>(message: M) where A is Actor -> Unit {
    let ticket: MailTicket = Ask<A, M>(message);
+   Release<A>(ticket)
 }
 
 fn Ask<A, M>(message: M) where A is Actor -> MailTicket {
    if Actor<A>::stopped() {
       undelivered()
    } else {
-      if Mailbox<A, M>::room() {
-         Mailbox<A, M>::post(message)
-      } else {
-         Actor<A>::crash();
-         undelivered()
+      match Inbox<A, M>::post(message) {
+         | ticket: MailTicket => ticket
+         | MailboxFull => {
+            Actor<A>::crash();
+            undelivered()
+         }
       }
    }
 }
 
-// The ticket of a message the Supervisor did not deliver: one sent to a stopped actor, or one that found a ring full.
+// The ticket of a message the Supervisor did not deliver: one sent to a stopped actor, or one that found a mailbox full.
 // Its slot -1 names no slot, so a call that awaits it is flushed.
-fn undelivered() -> MailTicket = MailTicket { ring: -1, slot: -1 }
+fn undelivered() -> MailTicket = MailTicket { mailbox: -1, slot: -1 }
 
 // Whether the ticket is the one of a message the Supervisor did not deliver. A match, not `==`: a compiler test may
 // give the stdlib an Operators.ck that declares no `==`.

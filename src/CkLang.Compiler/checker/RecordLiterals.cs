@@ -42,8 +42,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             return Variant(literal, Path(literal.Name, inferred));
         }
 
-        var symbol = Refuse.Resolved(literal.Name[^1].Symbol.Value);
-        var record = symbol is OpenVariantSymbol open ? open.Scoped : symbol;
+        var record = Record(literal.Name[^1]);
         if (record is RecordSymbol { Record.Head.Generics: not null })
         {
             var instance = Applied(name.Text);
@@ -80,7 +79,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             return null;
         }
 
-        if (Refuse.Resolved(bare.Symbol.Value) is not RecordSymbol { Record: var declared } || declared.Name.Text != instance.Declared)
+        if (Record(bare) is not RecordSymbol { Record: var declared } || declared.Name.Text != instance.Declared)
         {
             return null;
         }
@@ -88,6 +87,22 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         var built = state.Program.Records.Find(instance);
         Write(record, built);
         return built;
+    }
+
+    /// <summary>
+    /// What <paramref name="name"/>, the bare name of a literal, names: a variant of an open data type that a record of
+    /// that name is too, as the config's `OrderedMailbox`, names the record where it is built; null when no record
+    /// takes the name.
+    /// </summary>
+    private static Symbol? Record(HirPathSegment name)
+    {
+        var symbol = Refuse.Resolved(name.Symbol.Value);
+        if (symbol is OpenVariantSymbol open)
+        {
+            return open.Scoped;
+        }
+
+        return symbol;
     }
 
     /// <summary>`Color::Red`, a variant named by its path; a path read as a value names nothing else yet.</summary>

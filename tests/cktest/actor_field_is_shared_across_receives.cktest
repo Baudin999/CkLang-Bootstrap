@@ -59,31 +59,33 @@ E0795: 17, 20
 E0795: 22, 20
 
 # expected:
-// A round serves the Counter's rings in the order its receives are written: both ticks, 1 and 3, then the tock, 2.
-// The tock finds `count` at 1 + 3 + 2 = 6, which only the one field both receives write can hold, and stops.
+// A round serves the Counter's mailboxes in the order its receives are written: both ticks, 1 and 3, then the tock,
+// 2. The tock finds `count` at 1 + 3 + 2 = 6, which only the one field both receives write can hold, and stops.
 check clean
 returns: 0
 
-// Each ring holds the plex of a call of its own receive, and neither receive answers or awaits, so the plex is its
-// message, 8 bytes, and, in a ring of more than one slot, `next`, the slot of the call sent after it, which keeps the
-// order the calls were sent in: 16 bytes in List<Tick, 2>, whose queue's ends `actor.head0` and `actor.tail0` the
-// actor holds too. A ring of one slot holds one call, which none passes, so List<Tock, 1> keeps no queue and its slot
-// is the Tock alone. List<Tick, 2> at 16 is one byte of bits, then two slots from 24, 40 bytes; the queue's ends at
-// 56 and 64; List<Tock, 1> at 72 one byte of bits, then one slot at 80, 16 bytes. The record ends at 88, and 40 bytes
-// fill the actor's second cache line.
-memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
-memory Counter.slot1  size 8  align 8   message Tock @0 (8)
-memory actor Counter  size 128  align 64   count Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @56, actor.tail0 Int as i64 @64, ring Tick @16 (40: 2 slots x 16 @24, bits @16 (1)), ring Tock @72 (16: 1 slot x 8 @80, bits @72 (1)), 40 B to fill its last line
-memory registered  128 B   actor Counter 128
+// Each mailbox holds the calls of its own receive, and neither receive answers or awaits, so a call is its message, 8
+// bytes, its ticket, 16 at 8, its state, a tag byte at 24, and its Unit frame and answer: 32 bytes. Each is an
+// OrderedMailbox, its calls and then the order they start in, a ring of their slots. OrderedMailbox<Tick, Unit, Unit,
+// 2> is a byte of bits and two calls from 8, to 72, then a Ring<Int, 2>, a byte of bits, two Ints from 8 and its heads
+// at 24 and 32, 40 bytes: 112 bytes, at 16. OrderedMailbox<Tock, Unit, Unit, 1> is a byte of bits and one call at 8,
+// to 40, then a Ring<Int, 1>, a byte of bits, one Int at 8 and its heads at 16 and 24, 32 bytes: 72 bytes, at 128. The
+// record ends at 200, and 56 bytes fill the actor's fourth cache line.
+memory OrderedMailbox<Tick, Unit, Unit, 2>  size 112  align 8   calls.bits @0 (1), calls.items @8 (2 x 32), order Ring<Int as i64, 2> @72 (40)
+memory OrderedMailbox<Tock, Unit, Unit, 1>  size 72  align 8   calls.bits @0 (1), calls.items @8 (1 x 32), order Ring<Int as i64, 1> @40 (32)
+memory actor Counter  size 256  align 64   count Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 2> @16, actor.mail1 OrderedMailbox<Tock, Unit, Unit, 1> @128, 56 B to fill its last line
+memory registered  256 B   actor Counter 256
 
 // The machine's own reading of the Counter, the one object both receives write. Before the first round serves it,
-// start has copied the two ticks into List<Tick, 2> in the order sent, slot 0 the tick of n = 1 and slot 1 the tick
-// of n = 3, slot 0's `next` slot 1, slot 1's none, -1, the queue running from slot 0 to slot 1, and the tock into the
-// one slot of List<Tock, 1>, n = 2, a ring of one slot with no queue. No receive has run, so `count` is 0.
-state Counter (128) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11, i64 @24 1, i64 @32 1, i64 @40 3, i64 @48 -1, i64 @56 0, i64 @64 1, bits @72 1, i64 @80 2
+// start has posted the two ticks into the calls of the first mailbox in the order sent, call 0 at 24 the tick of n = 1
+// and call 1 at 56 the tick of n = 3, each Released, tag 1, since a SendMessage lets go of its call at once; its order
+// at 88 holds slot 0 then slot 1, and its write head went round to 0, at 112, where its read head stands, at 120. The
+// tock went into the one call of the second mailbox, at 136, n = 2, Released too; its order at 168 holds slot 0, and
+// both its heads, at 184 and 192, stand at 0. No receive has run, so `count` is 0.
+state Counter (256) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11, i64 @24 1, u8 @48 1, i64 @56 3, u8 @80 1, bits @88 11, i64 @96 0, i64 @104 1, i64 @112 0, i64 @120 0, bits @128 1, i64 @136 2, u8 @160 1, bits @168 1, i64 @176 0, i64 @184 0, i64 @192 0
 // The tock starts after both ticks ran, and finds the `count` they wrote, 1 + 3 = 4: the field is one, which the
 // ticks wrote and the tock reads.
-state Counter (128) at entry of fn Counting::Receive<Counter, Tock, Unit, Counter.slot1, 1>::receive.mocked: i64 @0 4, u8 @8 0
-// When main returns, the tock has added its 2 to make 6 and stopped the Counter: both rings are empty, every bit
-// clear, and the queue of List<Tick, 2> has no ends, -1.
-state Counter (128) at return of fn main.mocked: i64 @0 6, u8 @8 1, bits @16 00, i64 @56 -1, i64 @64 -1, bits @72 0
+state Counter (256) at entry of fn Counting::Receive<Counter, Tock, Unit, Unit>::receive.mocked: i64 @0 4, u8 @8 0
+// When main returns, the tock has added its 2 to make 6 and stopped the Counter, which emptied both mailboxes: every
+// bit of their calls and their orders is clear, and the heads of both orders stand at 0.
+state Counter (256) at return of fn main.mocked: i64 @0 6, u8 @8 1, bits @16 00, bits @88 00, i64 @112 0, i64 @120 0, bits @128 0, bits @168 0, i64 @184 0, i64 @192 0

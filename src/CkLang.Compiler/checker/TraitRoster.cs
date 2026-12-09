@@ -469,7 +469,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     {
         var name = trait.Head.Name.Text;
         var written = impl.Written;
-        if (key.FirstOrDefault(type => type is TypeParameter { Value: null }) is TypeParameter blanket)
+        if (Blanket(key) is { } blanket)
         {
             return Refuse.At(sink, impl.Trait.Span,
                 $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
@@ -487,6 +487,24 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             : $"`{written}` overlaps `{earlier.Impl.Written}` at `{name}<{string.Join(Separator, at)}>`";
         return Refuse.At(sink, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
             "Remove this impl, or implement the trait at another type.", ErrorCodes.DuplicateImpl);
+    }
+
+    /// <summary>
+    /// The bare type parameter of <paramref name="key"/> that no other part of it holds, which would give the trait to
+    /// every type; null when there is none. `Queue&lt;Ring&lt;T, n&gt;, T&gt;` is no blanket: its ring pins its T.
+    /// </summary>
+    private static TypeParameter? Blanket(IReadOnlyList<CkType> key)
+    {
+        var held = key.Where(type => type is not TypeParameter).SelectMany(Substitution.Reaching).ToHashSet();
+        foreach (var type in key)
+        {
+            if (type is TypeParameter { Value: null } bare && !held.Contains(bare))
+            {
+                return bare;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Leaves out the method of <paramref name="impl"/> that answers <paramref name="declared"/>, at the types its trait declares it takes there.</summary>

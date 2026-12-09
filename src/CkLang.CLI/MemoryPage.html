@@ -86,14 +86,6 @@ tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
 .fields { display: grid; gap: 4px; }
 .fields div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 8px; border-radius: 5px; background: var(--pad); font-size: 12px; }
 .fields div.zoom { cursor: zoom-in; }
-.rings { display: flex; flex-wrap: wrap; gap: 18px; }
-.ring { text-align: center; font-size: 12px; }
-.ring svg { display: block; margin: 0 auto 6px; }
-.ring path { fill: var(--items); stroke: var(--panel); stroke-width: 2; cursor: zoom-in; }
-.ring path:hover { fill: var(--chain); }
-.ring path.waits { fill: var(--bits); }
-.ring circle { fill: var(--bits); }
-.ring text { fill: var(--ink); font-size: 11px; }
 @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } nav { position: static; max-height: none; border-right: 0; } .stack { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -310,53 +302,13 @@ function stack() {
       "A function takes its return address, the registers it saves and its frame, its slots as the LIR lays them out."));
 }
 
-// The actors the config lists, as the Supervisor registers them beside the stack: each one's fields, and each receive's
-// ring drawn as a ring of its slots, each slot the plex of one call: its message; its answer, when the receive answers;
-// the ticket it waits on, its await point and its frame, when it awaits; at the offsets the compiler laid out. The slots of a receive that awaits are drawn apart: each can hold a call
-// that waits on an answer, its locals in its frame. Every number comes from the map; the page only places what it is
-// given around a circle.
+// The actors the config lists, as the Supervisor registers them beside the stack: each one's fields, its mailboxes
+// among them, at the offsets the compiler laid out. A field whose type a reader steps into opens it. Every number comes
+// from the map.
 function actors() {
   if (!MAP.actors.length) return;
   const holder = document.getElementById("actors");
   holder.hidden = false;
-  const ring = each => {
-    const size = 160, outer = 74, inner = 44, middle = size / 2;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("width", size);
-    svg.setAttribute("height", size);
-    const point = (radius, turn) => [middle + radius * Math.sin(turn * 2 * Math.PI), middle - radius * Math.cos(turn * 2 * Math.PI)];
-    each.elements.forEach((offset, index) => {
-      const from = index / each.slots, to = (index + 1) / each.slots;
-      const [a, b, c, d] = [point(outer, from), point(outer, to), point(inner, to), point(inner, from)];
-      const large = to - from > 0.5 ? 1 : 0;
-      const path = document.createElementNS(svg.namespaceURI, "path");
-      path.setAttribute("d", each.slots === 1
-        ? `M ${middle} ${middle - outer} A ${outer} ${outer} 0 1 1 ${middle - 0.01} ${middle - outer} L ${middle - 0.01} ${middle - inner} A ${inner} ${inner} 0 1 0 ${middle} ${middle - inner} Z`
-        : `M ${a} A ${outer} ${outer} 0 ${large} 1 ${b} L ${c} A ${inner} ${inner} 0 ${large} 0 ${d} Z`);
-      const waits = each.wait ? [`waits on an answer: ticket @${offset + each.wait.ticket}, point @${offset + each.wait.point}, frame @${offset + each.wait.frame}, ${each.wait.frameBytes} B`] : [];
-      if (each.wait) path.setAttribute("class", "waits");
-      path.addEventListener("mousemove", event => showTip(event, [`slot ${index}`, `${each.message}, @${offset}, ${each.stride} B`, ...waits]));
-      path.addEventListener("mouseleave", hideTip);
-      path.addEventListener("click", () => typeOf(each.plex) && open(typeOf(each.plex)));
-      svg.append(path);
-    });
-    const hub = document.createElementNS(svg.namespaceURI, "circle");
-    hub.setAttribute("cx", middle);
-    hub.setAttribute("cy", middle);
-    hub.setAttribute("r", inner - 8);
-    hub.addEventListener("mousemove", event => showTip(event, ["occupancy bits", `@${each.bitsAt}, ${each.bitsBytes} B`]));
-    hub.addEventListener("mouseleave", hideTip);
-    hub.addEventListener("click", () => typeOf(each.list) && open(typeOf(each.list)));
-    const name = document.createElementNS(svg.namespaceURI, "text");
-    name.setAttribute("x", middle);
-    name.setAttribute("y", middle + 4);
-    name.setAttribute("text-anchor", "middle");
-    name.setAttribute("pointer-events", "none");
-    name.textContent = each.message;
-    svg.append(hub, name);
-    const waiting = each.wait ? el("div", { class: "n" }, `waits: frame ${each.wait.frameBytes} B a slot`) : "";
-    return el("div", { class: "ring mono" }, svg, el("div", {}, `ring ${each.message}: ${each.slots} x ${each.stride} B`), el("div", { class: "n" }, `@${each.offset}, ${each.size} B`), waiting);
-  };
   const field = each => el("div", { class: `mono${typeOf(each.holds) ? " zoom" : ""}`, onclick: () => typeOf(each.holds) && open(typeOf(each.holds)) },
     el("span", {}, `${each.name}: ${each.type}`), el("span", {}, `@${each.offset}, ${each.size} B`));
   holder.replaceChildren(el("h2", { class: "title" }, "The actors"),
@@ -364,10 +316,9 @@ function actors() {
       el("b", { class: "mono" }, MAP.whole + " B"), "."),
     el("div", { class: "actors" }, MAP.actors.map(actor => el("div", { class: "actor" },
       el("div", {}, el("h3", { class: "mono" }, `${actor.label}, ${actor.size} B, align ${actor.alignment}`), el("div", { class: "fields" }, actor.fields.map(field)),
-        actor.fill ? el("p", { class: "note" }, `${actor.fill} B fill its last cache line.`) : ""),
-      el("div", { class: "rings" }, actor.rings.map(ring))))),
-    el("p", { class: "note" }, "A send copies its message into the first empty slot of the ring its receive owns. A call that awaits stops in its slot, ",
-      "the ticket of the send it waits on beside its message, its locals copied into the slot's frame under the tag of its await point, and goes on from there once its answer is filled. Each actor is one object, its fields and rings ",
+        actor.fill ? el("p", { class: "note" }, `${actor.fill} B fill its last cache line.`) : "")))),
+    el("p", { class: "note" }, "A send posts its message into the mailbox its receive owns, as a call in a free slot. A call that awaits stops in its slot, ",
+      "the ticket of the send it waits on beside its message, its locals in its frame under the tag of its await point, and goes on from there once its answer came. Each actor is one object, its fields and mailboxes ",
       "at their offsets, on cache lines no other actor shares, which the Supervisor registers when the program starts."));
 }
 

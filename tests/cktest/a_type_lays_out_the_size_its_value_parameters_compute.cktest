@@ -9,11 +9,11 @@ mod Main
 
 // Sizes are natural numbers, and a type computes them by a sum, a product or a subtraction of its value parameters and
 // numbers. Each instance lays out the number its size reduces to: Buffer<2, 3> holds two lists of 2 and 3 slots,
-// Ring<5> a list of 5 and one of 8 - 5 = 3, and Grid<2, 3> one of 2 * 3 = 6. cells answers 6, the slots of g's list,
+// Band<5> a list of 5 and one of 8 - 5 = 3, and Grid<2, 3> one of 2 * 3 = 6. cells answers 6, the slots of g's list,
 // and r's rest and b's back have 3 each: 6 * 100 + 3 * 10 + 3.
 record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
 
-record Ring<n: Size> { head: List<byte, n>, rest: List<byte, 8 - n> }
+record Band<n: Size> { head: List<byte, n>, rest: List<byte, 8 - n> }
 
 record Grid<w: Size, h: Size> { cells: List<Int, w * h> }
 
@@ -21,7 +21,7 @@ fn cells<w: Size, h: Size>(g: Grid<w, h>) -> Int = g.cells.len()
 
 fn main() -> Int {
    let b: Buffer<2, 3> = Buffer { front: [1, 2], back: [3] };
-   let r: Ring<5> = Ring { head: [1, 2], rest: [9] };
+   let r: Band<5> = Band { head: [1, 2], rest: [9] };
    let g: Grid<2, 3> = Grid { cells: [1, 2, 3, 4, 5, 6] };
    (cells(g) * 100) + ((r.rest.len() * 10) + b.back.len())
 }
@@ -36,12 +36,12 @@ returns: 633
 // A list of bytes is a byte of its bits for each 8 slots, then its bytes, aligned to 1; a list of Int is its bits and
 // then its slots from 8, aligned to 8. A record lays out its fields in source order.
 memory Buffer<2, 3>  size 7  align 1   front.bits @0 (1), front.bytes @1 (2), back.bits @3 (1), back.bytes @4 (3)
-memory Ring<5>   size 10  align 1   head.bits @0 (1), head.bytes @1 (5), rest.bits @6 (1), rest.bytes @7 (3)
+memory Band<5>   size 10  align 1   head.bits @0 (1), head.bytes @1 (5), rest.bits @6 (1), rest.bytes @7 (3)
 memory Grid<2, 3>  size 56  align 8   cells.bits @0 (1), cells.items @8 (6 x 8)
 // The instance of cells is labelled by the numbers it pins w and h to.
 memory fn cells<2, 3>
 // The frame at main's return, read from the running binary: b @0 (7), r @7 (10), and g, aligned to 8, @24 (56). Each
 // list holds its literal's elements from slot 0, and its other slots are empty and hold 0.
 frame fn main at return: b Buffer<2, 3> @0 (7) = bits @0 11, u8 @1 1, u8 @2 2, bits @3 100, u8 @4 3, u8 @5 0, u8 @6 0
-frame fn main at return: r Ring<5> @7 (10) = bits @0 11000, u8 @1 1, u8 @2 2, u8 @3 0, u8 @4 0, u8 @5 0, bits @6 100, u8 @7 9, u8 @8 0, u8 @9 0
+frame fn main at return: r Band<5> @7 (10) = bits @0 11000, u8 @1 1, u8 @2 2, u8 @3 0, u8 @4 0, u8 @5 0, bits @6 100, u8 @7 9, u8 @8 0, u8 @9 0
 frame fn main at return: g Grid<2, 3> @24 (56) = bits @0 111111, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 4, i64 @40 5, i64 @48 6

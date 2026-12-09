@@ -1,0 +1,70 @@
+# page: /project.ck
+mod Project
+
+const name: String = "ring_writes_reads_and_goes_round";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The answer of a write: 0 when the item went in, or the size a full ring reports.
+fn put(mut ring: Ring<Int, 3>, item: Int) -> Int {
+   match ring.write(item) {
+      | Unit => 0
+      | full: RingFull => full.size
+   }
+}
+
+// The item a read takes, or -1 when the ring is empty.
+fn take(mut ring: Ring<Int, 3>) -> Int {
+   match ring.read() {
+      | Some(item) => item
+      | None => -1
+   }
+}
+
+// `round` takes 1, 2 and 3, refuses 9, gives back 1, then takes 4 into slot 0, past its last slot. `drained` takes 1 and
+// 2, gives back 1, takes 3 and then 4 into slot 0, and reads every item out in the order written, 2, 3 and 4 from slot
+// 0, and then finds itself empty.
+fn main() -> Int {
+   let mut got: List<Int, 15> = [];
+   let mut round: Ring<Int, 3> = Ring { slots: [], write: 0, read: 0 };
+   let mut drained: Ring<Int, 3> = Ring { slots: [], write: 0, read: 0 };
+   mut got[0] with put(round, 1);
+   mut got[1] with put(round, 2);
+   mut got[2] with put(round, 3);
+   mut got[3] with put(round, 9);
+   mut got[4] with take(round);
+   mut got[5] with put(round, 4);
+   mut got[6] with put(drained, 1);
+   mut got[7] with put(drained, 2);
+   mut got[8] with take(drained);
+   mut got[9] with put(drained, 3);
+   mut got[10] with put(drained, 4);
+   mut got[11] with take(drained);
+   mut got[12] with take(drained);
+   mut got[13] with take(drained);
+   mut got[14] with take(drained);
+   got.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// Every slot of `got` is filled, so its first empty slot is its size.
+returns: 15
+// got is two bytes of bits and fifteen Ints from @8, 128 bytes. The three writes into the empty ring answer 0; the
+// fourth finds every slot filled and answers its size, 3; the read takes 1, the first item written; the write of 4 goes
+// into slot 0, which the read cleared. drained answers 0 for each write, gives back 1 and then 2, 3 and 4 in the order
+// written, and then reports none, -1.
+frame fn main at return: got List<Int as i64, 15> @0 (128) = bits @0 111111111111111, i64 @8 0, i64 @16 0, i64 @24 0, i64 @32 3, i64 @40 1, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 1, i64 @80 0, i64 @88 0, i64 @96 2, i64 @104 3, i64 @112 4, i64 @120 -1
+// A Ring<Int, 3> is its slots, a byte of bits and three Ints from @8, 32 bytes, then the write head @32 and the read
+// head @40: 48 bytes. `round` holds 4 in slot 0 and 2 and 3 where they were written, every slot filled, and both heads
+// stand at slot 1: the write head went round past slot 2 and wrote slot 0, the read head moved past the slot it read.
+frame fn main at return: round Ring<Int as i64, 3> @128 (48) = bits @0 111, i64 @8 4, i64 @16 2, i64 @24 3, i64 @32 1, i64 @40 1
+// `drained` read every item it held, and each read cleared its slot: no slot is filled. Its heads went round together
+// and stand at slot 1, where the next write and the next read go.
+frame fn main at return: drained Ring<Int as i64, 3> @176 (48) = bits @0 000, i64 @32 1, i64 @40 1

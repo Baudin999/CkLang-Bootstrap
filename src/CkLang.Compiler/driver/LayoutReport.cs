@@ -21,7 +21,7 @@ namespace CkLang.Compiler.Driver;
 /// type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
 /// answer for that id; every name is printed as the source writes it. Each line is an entry of a <see cref="MemoryMap"/>,
 /// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print. Each actor
-/// the config lists is a <see cref="MemoryActor"/> of the map, its fields and the ring of each receive laid out as their
+/// the config lists is a <see cref="MemoryActor"/> of the map, its fields, its mailboxes among them, laid out as their
 /// types are.
 /// </summary>
 public sealed class LayoutReport
@@ -180,8 +180,7 @@ public sealed class LayoutReport
     /// <summary>
     /// The actor whose state is <paramref name="state"/>, as the Supervisor registers it: the one object of the record
     /// the actor is, on cache lines of its own, as the layout layer lays it apart; each field at its offset, the ones the
-    /// source writes and the one that marks it stopped, then the ring of each receive, its slots and the plex one holds.
-    /// Every type it names is one a reader steps into.
+    /// source writes, the one that marks it stopped and its mailboxes. Every type it names is one a reader steps into.
     /// </summary>
     private MemoryActor Actor(HirState state)
     {
@@ -189,20 +188,13 @@ public sealed class LayoutReport
         var layout = (RecordLayout)Of(type);
         var (size, alignment) = _layouts.Apart(_ids.Of(type));
         var fields = new List<MemoryField>();
-        var rings = new List<MemoryRing>();
         foreach (var (field, placed) in state.Fields.Zip(layout.Fields))
         {
             var held = field.Stored.Value;
-            if (field.Role == StateFieldRole.Ring)
-            {
-                rings.Add(Ring((ListType)DistinctType.Stored(held), placed.Offset, (BoundedLayout)Of(held), Held(held)));
-                continue;
-            }
-
             fields.Add(new MemoryField(Shown(field), held.ToString(), placed.Offset, Of(held).Size, Held(held)));
         }
 
-        return new MemoryActor($"{ActorLabel}{state.Name.Text}", size, alignment, fields, rings, size - layout.Size);
+        return new MemoryActor($"{ActorLabel}{state.Name.Text}", size, alignment, fields, size - layout.Size);
     }
 
     /// <summary>The name a reader knows <paramref name="field"/> by: the one its source writes, or `stopped` for the Supervisor's mark.</summary>
@@ -214,45 +206,6 @@ public sealed class LayoutReport
         }
 
         return field.Name.Text;
-    }
-
-    /// <summary>
-    /// The ring <paramref name="type"/>, laid out as <paramref name="layout"/> at <paramref name="offset"/> in its actor's
-    /// object, known by the message its receive takes: each slot is the plex of one call, its message first, which a
-    /// reader steps into.
-    /// </summary>
-    private MemoryRing Ring(ListType type, int offset, BoundedLayout layout, TypeId? list)
-    {
-        var (bitsOffset, bitsBytes) = layout.Bits;
-        var elements = Enumerable.Range(0, layout.Capacity).Select(index => offset + layout.ElementOffset(index)).ToList();
-        var slot = _records.Find((RecordType)DistinctType.Stored(type.Element));
-        var message = slot.Fields[0].Type;
-        return new MemoryRing(message.ToString(), Waits(slot), offset, layout.Size, layout.Capacity, layout.Stride, offset + bitsOffset, bitsBytes, elements,
-            Held(type.Element), list);
-    }
-
-    /// <summary>
-    /// Where a call that waits on an answer keeps itself in <paramref name="slot"/>, the plex of one call of a receive:
-    /// its await point, the tag of its frame, and the locals its frame keeps, by their offsets in the slot; null for a
-    /// receive that never awaits, whose slot holds no ticket, and at most a frame that says whether its call was flushed.
-    /// </summary>
-    private MemoryWait? Waits(CheckedRecord slot)
-    {
-        if (slot.IndexOf(ActorDesugaring.TicketField) is not { } held)
-        {
-            return null;
-        }
-
-        if (slot.IndexOf(ActorDesugaring.FrameField) is not { } index)
-        {
-            throw new InvalidOperationException($"compiler bug: the slot `{slot.Type}` holds a ticket and no frame");
-        }
-
-        var fields = ((RecordLayout)Of(slot.Type)).Fields;
-        var ticket = fields[held];
-        var frame = fields[index];
-        var data = (DataLayout)_layouts.Of(frame.Type);
-        return new MemoryWait(ticket.Offset, frame.Offset + DataLayout.TagOffset, frame.Offset + data.PayloadOffset, data.PayloadExtent);
     }
 
     /// <summary>The entry of <paramref name="type"/>, which the source writes at <paramref name="at"/>, where a type past the reach is refused.</summary>

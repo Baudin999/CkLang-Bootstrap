@@ -69,15 +69,18 @@ actor Asker {
 check clean
 returns: 0
 
-// The Store never awaits and answers an Int, so its slot is the plex of a call that answers: the Get, 8 bytes at 0;
-// whether it ended at 8; whether its awaiter released it at 9; its answer at 16: 24 bytes.
-memory Store.slot0  size 24  align 8   message Get @0 (8), ended Bool @8, released Bool @9, frame Store.frame0 @10 (1), answer Int as i64 @16
-memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, actor.crashed Bool @41, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
+// The Store never awaits and answers an Int, so a call of its receive is a Call<Get, Unit, Int>: the Get, 8 bytes at
+// 0; the ticket at 8; its state's tag at 24; its Unit frame, none, at 25; its answer at 32: 40 bytes. Its mailbox of
+// one slot, an OrderedMailbox, is a byte of bits and the call at 8, to 48, then its order, a Ring<Int, 1> of 32 bytes:
+// 80 bytes, at 48, after the table, 40 bytes, and the marks at 40 and 41. The Store fills its two cache lines.
+memory Call<Get, Unit, i64>  size 40  align 8   message Get @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Unit @25 (0), answer i64 @32
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, actor.crashed Bool @41, actor.mail0 OrderedMailbox<Get, Unit, Int as i64, 1> @48
 
-// Nothing but the ticket of the send, which lies in the slot, is read once the call goes on: the branch's answer is
+// Nothing but the ticket of the send, which lies in the call, is read once the call goes on: the branch's answer is
 // written after it, and nothing before the `if` is read after it. So every case of the frame is empty, and the frame
-// is its tag, one byte. The slot holds the Go, one Bool at 0, the ticket at 8 and the frame at 24: 25 bytes, 32 to
-// keep the ticket of the next slot at 8.
+// is its tag, one byte. The call holds the Go, one Bool at 0, the ticket at 8, its state at 24, the frame at 25 and its
+// Unit answer: 26 bytes, 32 to keep the ticket of the next call at 8. The Asker's mailbox, a byte of bits, the call at
+// 8 and its order at 40, is 72 bytes at 8, to 80, and 48 bytes fill its second cache line.
 memory Asker.frame0  size 1  align 1   tag u8 @0, Asker.frame0::await.0 @1 (0), Asker.frame0::await.1 @1 (0), Asker.frame0::await.flushed @1 (0)
-memory Asker.slot0  size 32  align 8   message Go @0 (1), ticket MailTicket @8 (16), frame Asker.frame0 @24 (1), 7 B tail padding
-memory actor Asker  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), 16 B to fill its last line
+memory Call<Go, Asker.frame0, Unit>  size 32  align 8   message Go @0 (1), ticket MailTicket @8 (16), state CallState @24 (1), frame Asker.frame0 @25 (1), answer Unit @26 (0), 6 B tail padding
+memory actor Asker  size 128  align 64   stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Go, Asker.frame0, Unit, 1> @8, 48 B to fill its last line

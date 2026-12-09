@@ -1,0 +1,55 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_state_field_that_calls_more_than_a_literal_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Counter ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+fn zero() -> Int {
+  0
+}
+
+fn seeded() -> Int {
+  let seed: Int = 3;
+  seed
+}
+
+actor Counter {
+  let mut count: Int = zero();
+  let mut seed: Int = seeded();
+
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    mut count with tick.n;
+    mut seed with tick.n;
+    Actor<Counter>::stop();
+  }
+}
+
+# refusals
+E0994: 15, 24
+E0994: 16, 23
+
+# expected:
+// A field of state has its bytes when the program is built, so its value may call only a method of a stdlib impl whose
+// body is one literal value, as a mailbox's `empty()`, which stands in for the call. `zero()` is the program's own
+// function, and `seeded()` has a statement before its value, so it only has its value when it runs: both are refused.
+check Counting.ck:15:24: error[E0994]: `zero()` calls no method of a stdlib impl whose body is one literal value
+check Counting.ck:16:23: error[E0994]: `seeded()` calls no method of a stdlib impl whose body is one literal value

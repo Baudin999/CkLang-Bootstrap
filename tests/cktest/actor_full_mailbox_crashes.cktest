@@ -29,7 +29,7 @@ mod Counting
 record Go { n: Int }
 record Tick { n: Int }
 
-// The Feeder sends the Counter a tick of 100 in one round, and five ticks in the next, which its ring of four cannot
+// The Feeder sends the Counter a tick of 100 in one round, and five ticks in the next, which its mailbox of four cannot
 // hold.
 actor Feeder {
   fn start() effect Supervisor -> Unit {
@@ -76,21 +76,26 @@ E0795: 32, 23
 
 # expected:
 // Round 1: the Feeder's Go 1 sends the Counter a tick of 100, which it runs in the same round: `received` is 100.
-// Round 2: the Feeder's Go 2 copies ticks 1 to 4 into the Counter's four slots; the fifth send finds no free slot, so
+// Round 2: the Feeder's Go 2 posts ticks 1 to 4 into the Counter's four slots; the fifth send finds no free slot, so
 // the Supervisor crashes the Counter, not the Feeder, and the run goes on. The config writes the Counter by its name
-// alone, so it restarts: its fields go back to their declared values, `received` to 0, and its ring survives. Tick 5
-// is not delivered. The Counter then replays the four ticks that wait, on its fresh fields, in the order they were
+// alone, so it restarts: its fields go back to their declared values, `received` to 0, and its mailbox survives. Tick 5
+// is not delivered. The Counter then starts the four ticks that wait, on its fresh fields, in the order they were
 // sent, and the fourth stops it: `received` is 1 + 2 + 3 + 4, 10, not 110.
 check clean
 returns: 0
 
-// A slot is the plex of a call, and the receive neither answers nor awaits, so it is the Tick and `next`, the slot of
-// the call sent after it, 16 bytes. Four slots of 16 bytes from 24 end the ring at 88; the queue's ends, `actor.head0`
-// and `actor.tail0`, follow at 88 and 96, to 104, so 24 bytes fill the actor's second cache line.
-memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
+// A call of the receive, which neither answers nor awaits, is the Tick, its ticket at 8, its state's tag at 24 and its
+// Unit frame and answer: 32 bytes. The Counter's OrderedMailbox of four is a byte of bits and four calls from 8, to
+// 136, then its order, a Ring<Int, 4> of a byte of bits, four Ints from 8 and its two heads at 40 and 48, 56 bytes:
+// 192 bytes at 16, to 208, so 48 bytes fill the actor's fourth cache line.
+memory actor Counter  size 256  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 4> @16, 48 B to fill its last line
 
-// When the Counter's reset returns, `received` is back at 0, and its ring holds ticks 1 to 4 in its four slots, each
-// but the last naming the slot of the call after it, the queue running from slot 0 to slot 3: no fifth tick.
-state Counter (128) at return of fn Counting::Actor<Counter>::reset: i64 @0 0, u8 @8 0, bits @16 1111, i64 @24 1, i64 @32 1, i64 @40 2, i64 @48 2, i64 @56 3, i64 @64 3, i64 @72 4, i64 @80 -1, i64 @88 0, i64 @96 3
-// When the run ends, the Counter has run the four ticks on its fresh fields and stopped, with every slot free.
-state Counter (128) at exit: i64 @0 10, u8 @8 1, bits @16 0000
+// When the Counter's reset returns, `received` is back at 0, and its mailbox holds ticks 1 to 4 in its four calls, at
+// 24, 56, 88 and 120, each Released, tag 1, as a SendMessage leaves it: no fifth tick. The tick of 100 ran from slot 0
+// and moved both heads of the order to slot 1, so the order at 152 holds the slots of ticks 1 to 4 from its slot 1
+// round to its slot 0: 0 at 168, 1 at 176, 2 at 184 and 3 at 160. Its write head went round to slot 1, at 192, where
+// its read head still stands, at 200.
+state Counter (256) at return of fn Counting::Actor<Counter>::reset: i64 @0 0, u8 @8 0, u8 @9 0, bits @16 1111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1, bits @152 1111, i64 @160 3, i64 @168 0, i64 @176 1, i64 @184 2, i64 @192 1, i64 @200 1
+// When the run ends, the Counter has run the four ticks on its fresh fields and stopped, and stopping emptied its
+// mailbox: every bit of its calls and of its order is clear, and both heads of its order stand at 0.
+state Counter (256) at exit: i64 @0 10, u8 @8 1, u8 @9 0, bits @16 0000, bits @152 0000, i64 @192 0, i64 @200 0
