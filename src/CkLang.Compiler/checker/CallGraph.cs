@@ -644,7 +644,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             return;
         }
 
-        resolver.Instantiate(instance.Function, at, [instance.Function], made.Call.Span, name);
+        resolver.Instantiate(instance.Function, at, [instance.Function], made.Call.Span, () => name);
         resolver.RequireSizes(Typed(instance.Function, program), at, made.Call.Span, name);
     }
 

@@ -184,7 +184,7 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
 
         IReadOnlyList<CkType> types = [.. pinned.Select(type => type!)];
         checker.Written.Instantiate(function, Substitution.At(function, types), [function.Signature], name.Span,
-            $"`{function.Name.Text}` at `{string.Join(", ", types)}`");
+            () => $"`{function.Name.Text}` at `{string.Join(", ", types)}`");
         return ((FnType)Substitution.Of(signature, function, types), types);
     }
 

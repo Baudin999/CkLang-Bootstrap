@@ -137,7 +137,7 @@ public sealed class TypeResolver
         if (_instantiation is { } instance && bringing.Any(each => NamesTypeParameter(each.Written)))
         {
             return Refuse.At(_sink, instance.At,
-                $"this makes {instance.Name}, where the union `{Spans.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
+                $"this makes {instance.Name()}, where the union `{Spans.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
                 "A union over a type parameter is a data type with one variant per side at each instance, so no instance gives two of its sides one type.",
                 ErrorCodes.SideTwice);
         }
@@ -169,11 +169,11 @@ public sealed class TypeResolver
     /// <paramref name="at"/>. A parameter's type is resolved as <see cref="ResolveParameter"/> resolves it, and any other
     /// type as <see cref="Resolve"/> does.
     /// </summary>
-    public void Instantiate(HirFn fn, Substitution instance, IEnumerable<HirNode> written, HirSpan at, string name)
+    public void Instantiate(HirFn fn, Substitution instance, IEnumerable<HirNode> written, HirSpan at, Func<string> name)
     {
-        var resolver = Binding(Within(fn).Narrowed(instance)._bound, new(at, name));
         var nodes = written.SelectMany(node => node.Nodes).ToList();
         var parameters = new HashSet<HirNode>(ReferenceEqualityComparer.Instance);
+        var parameterTypes = new List<HirType>();
         foreach (var parameter in nodes.OfType<HirParameter>())
         {
             if (parameter.Type is not { } type)
@@ -181,19 +181,37 @@ public sealed class TypeResolver
                 continue;
             }
 
-            parameters.UnionWith(type.Nodes);
-            if (type.Nodes.OfType<HirType>().Any(MadeAgain))
+            var inside = type.Nodes.ToList();
+            parameters.UnionWith(inside);
+            if (inside.OfType<HirType>().Any(MadeAgain))
             {
-                resolver.ResolveParameter(type);
+                parameterTypes.Add(type);
             }
         }
 
+        var types = new List<HirType>();
         foreach (var type in nodes.OfType<HirType>())
         {
             if (!parameters.Contains(type) && MadeAgain(type))
             {
-                resolver.Resolve(type);
+                types.Add(type);
             }
+        }
+
+        if (parameterTypes.Count == 0 && types.Count == 0)
+        {
+            return;
+        }
+
+        var resolver = Binding(Within(fn).Narrowed(instance)._bound, new(at, name));
+        foreach (var type in parameterTypes)
+        {
+            resolver.ResolveParameter(type);
+        }
+
+        foreach (var type in types)
+        {
+            resolver.Resolve(type);
         }
     }
 
@@ -206,7 +224,7 @@ public sealed class TypeResolver
     /// </summary>
     public void RequireSizes(IEnumerable<(HirNode Expression, CkType Type)> typed, Substitution instance, HirSpan at, string name)
     {
-        var resolver = Binding(_bound, new(at, name));
+        var resolver = Binding(_bound, new(at, () => name));
         foreach (var (expression, type) in typed)
         {
             if (Substitution.Computed(type.Accept(instance)).FirstOrDefault(size => size.Outside) is { } refused)
@@ -465,7 +483,7 @@ public sealed class TypeResolver
         if (symbol is DistinctSymbol { Distinct: { Head.Generics: { } parameters } distinct })
         {
             var values = Values(distinct.Name.Text, parameters.Parameters, arguments ?? [], at);
-            var making = Making(at, $"`{DataType.Applied(distinct.Name.Text, parameters.Parameters, values)}`");
+            var making = Making(at, () => $"`{DataType.Applied(distinct.Name.Text, parameters.Parameters, values)}`");
             return Binding(_bound, making).Distinct(distinct, values);
         }
 
@@ -702,7 +720,7 @@ public sealed class TypeResolver
         var instantiation = _instantiation;
         if (at is { } written)
         {
-            instantiation = Making(written, $"`{type}`");
+            instantiation = Making(written, () => $"`{type}`");
         }
 
         var resolver = Binding(bound, instantiation);
@@ -1215,14 +1233,14 @@ public sealed class TypeResolver
         new(_stdlib, _phase, _constants, _roster, _sink, _bound, _expanding, _instances, _instanced, _making, _instantiation, reading: true);
 
     /// <summary>An instance of a generic function or type, which the program makes at <paramref name="At"/> and a refusal names <paramref name="Name"/>.</summary>
-    private sealed record Instantiation(HirSpan At, string Name);
+    private sealed record Instantiation(HirSpan At, Func<string> Name);
 
     /// <summary>
     /// The instance a type of value parameters written at <paramref name="at"/> and named <paramref name="name"/> is
     /// made in: the one this resolver is inside, which answers for it, or else that type itself, a record's, a data
     /// type's, an alias's or a newtype's alike.
     /// </summary>
-    private Instantiation Making(HirSpan at, string name) => _instantiation ?? new(at, name);
+    private Instantiation Making(HirSpan at, Func<string> name) => _instantiation ?? new(at, name);
 
     /// <summary>
     /// The type arguments of a generic record or data type: a stored type per type parameter, and per value parameter the
@@ -1665,7 +1683,7 @@ public sealed class TypeResolver
         var values = Values(alias.Name.Text, parameters, arguments, at);
         var named = DataType.Applied(alias.Name.Text, parameters, values);
         var bound = parameters.Zip(values).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second);
-        return Binding(bound, Making(at, $"`{named}`")).Expanded(alias, named);
+        return Binding(bound, Making(at, () => $"`{named}`")).Expanded(alias, named);
     }
 
     /// <summary>The type <paramref name="alias"/> names, under its name.</summary>
@@ -1906,7 +1924,7 @@ public sealed class TypeResolver
         var computes = $"`{Spans.Text(written.Span)}` is {computed}";
         if (_instantiation is { } instance)
         {
-            return Refuse.At(_sink, instance.At, $"this makes {instance.Name}, where {computes}", help, code);
+            return Refuse.At(_sink, instance.At, $"this makes {instance.Name()}, where {computes}", help, code);
         }
 
         return Refuse.At(_sink, written.Span, computes, help, code);

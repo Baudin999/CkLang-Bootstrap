@@ -806,8 +806,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return callee.Inherited.Read(declared);
         }
 
-        var name = $"`{function.Name.Text}` at `{string.Join(", ", pinned.OfType<CkType>())}`";
-        checker.Written.Instantiate(function, Substitution.At(function, pinned), [function.Signature], call.Span, name);
+        checker.Written.Instantiate(function, Substitution.At(function, pinned), [function.Signature], call.Span,
+            () => $"`{function.Name.Text}` at `{string.Join(", ", pinned.OfType<CkType>())}`");
         return callee.Inherited.Read(Substitution.Of(declared, function, pinned));
     }
 

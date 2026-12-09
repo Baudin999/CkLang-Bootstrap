@@ -57,7 +57,6 @@ public static class ImplSignatures
     /// </summary>
     public static ReportedRefusal? Unwritten(HirImpl impl, HirTrait trait, ErrorSink sink)
     {
-        var written = impl.Written;
         if (impl.Methods.FirstOrDefault(method => trait.Methods.All(declared => !Answers(declared, method))) is { } extra)
         {
             return Refuse.At(sink, extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}` of {Plural.Of(extra.Signature.Parameters.Parameters.Count, "parameter")}",
@@ -71,8 +70,8 @@ public static class ImplSignatures
             {
                 return Refuse.At(sink, impl.Trait.Span,
                     found.Count == 0
-                        ? $"`{written}` is missing the method `{declared.Name.Text}`, which `{trait.Head.Name.Text}` declares"
-                        : $"`{written}` writes the method `{declared.Name.Text}` {found.Count} times",
+                        ? $"`{impl.Written}` is missing the method `{declared.Name.Text}`, which `{trait.Head.Name.Text}` declares"
+                        : $"`{impl.Written}` writes the method `{declared.Name.Text}` {found.Count} times",
                     "An impl writes each method its trait declares exactly once.", ErrorCodes.ImplMethodCount);
             }
         }
@@ -89,7 +88,6 @@ public static class ImplSignatures
     /// </summary>
     public static ReportedRefusal? Mismatch(HirImpl impl, HirTrait trait, HirPhase phase, ErrorSink sink)
     {
-        var written = impl.Written;
         var bound = Bound(impl, trait, phase);
         foreach (var declared in trait.Methods)
         {
@@ -97,7 +95,7 @@ public static class ImplSignatures
             if (Mismatch(declared, found, bound, phase) is var (actual, wanted))
             {
                 return Refuse.At(sink, found.Span, found.Name,
-                    $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
+                    $"`{impl.Written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
                     "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.", ErrorCodes.ImplMethodSignature);
             }
         }
@@ -117,7 +115,7 @@ public static class ImplSignatures
         foreach (var declared in trait.Methods)
         {
             var at = Substitution.At(declared, At(declared, null, bound, phase));
-            resolver.Instantiate(declared, at, [declared.Signature], impl.Trait.Span, $"`{impl.Written}`");
+            resolver.Instantiate(declared, at, [declared.Signature], impl.Trait.Span, () => $"`{impl.Written}`");
         }
     }
 
