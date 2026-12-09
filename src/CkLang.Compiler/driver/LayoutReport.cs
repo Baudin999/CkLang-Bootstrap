@@ -195,7 +195,7 @@ public sealed class LayoutReport
             var held = field.Stored.Value;
             if (field.Role == StateFieldRole.Ring)
             {
-                rings.Add(Ring((ListType)Stored(held), placed.Offset, (BoundedLayout)Of(held), Held(held)));
+                rings.Add(Ring((ListType)DistinctType.Stored(held), placed.Offset, (BoundedLayout)Of(held), Held(held)));
                 continue;
             }
 
@@ -225,7 +225,7 @@ public sealed class LayoutReport
     {
         var (bitsOffset, bitsBytes) = layout.Bits;
         var elements = Enumerable.Range(0, layout.Capacity).Select(index => offset + layout.ElementOffset(index)).ToList();
-        var slot = _records.Find((RecordType)Stored(type.Element));
+        var slot = _records.Find((RecordType)DistinctType.Stored(type.Element));
         var message = slot.Fields[0].Type;
         return new MemoryRing(message.ToString(), Waits(slot), offset, layout.Size, layout.Capacity, layout.Stride, offset + bitsOffset, bitsBytes, elements,
             Held(type.Element), list);
@@ -302,12 +302,9 @@ public sealed class LayoutReport
         return new MemoryPart(text, new MemorySlot(kind, name, written, offset, extent, [], holds));
     }
 
-    /// <summary>The type a newtype is stored as: its bytes are its representation's, however many newtypes wrap it.</summary>
-    private static CkType Stored(CkType type) => type is DistinctType distinct ? Stored(distinct.Representation) : type;
-
     private IEnumerable<MemoryPart> Parts(CkType written, TypeLayout layout)
     {
-        var type = Stored(written);
+        var type = DistinctType.Stored(written);
         if (layout is RecordLayout record && _types[_ids.Of(type)] is ConcreteRecord concrete)
         {
             return Padded(record.Fields.SelectMany((field, index) => FieldParts(concrete.Names[index], Written(type, concrete, index), field)), record.TailPadding);
@@ -367,7 +364,7 @@ public sealed class LayoutReport
         var layout = _layouts.Of(field.Type);
         if (layout is BoundedLayout bounded)
         {
-            return BoundedParts($"{name}{Joiner}", field.Offset, (ListType)Stored(type), bounded,
+            return BoundedParts($"{name}{Joiner}", field.Offset, (ListType)DistinctType.Stored(type), bounded,
                 $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})", [], Held(type));
         }
 

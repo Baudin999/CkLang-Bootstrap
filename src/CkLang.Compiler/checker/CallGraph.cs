@@ -482,7 +482,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         if (given.Keyed is null)
         {
             var receiver = program.Read(method.Signature.Parameters.Parameters[0].Stored);
-            Substitution.Pin(receiver, key.Types[0], types);
+            Substitution.Pin(receiver, resolved.Inherited.Down(key.Types[0]), types);
         }
 
         for (var index = 0; index < resolved.Types.Count; index++)

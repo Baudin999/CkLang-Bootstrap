@@ -265,8 +265,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
     /// <summary>
-    /// A coercion keeps the integer it converts, but for one that calls a type's `widen`, alone or as a newtype's
-    /// representation, whose value is what that body answers, which the proofs know by running it; a coercion into a
+    /// A coercion keeps the integer it converts, but for one that calls a type's `widen`, its own or the one a newtype
+    /// inherits, whose value is what that body answers, which the proofs know by running it; a coercion into a
     /// float makes no integer, so its value is not known.
     /// </summary>
     public Int128? VisitCoercion(HirCoercion coercion)
@@ -278,7 +278,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
         }
 
         var from = coercion.Value.Type.Read(phase);
-        if (from is not null && into is not null && widening.Encoded(from, into) is not null)
+        if (from is not null && into is not null && widening.Encoding(from, into) is not null)
         {
             return null;
         }
@@ -305,7 +305,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
             return null;
         }
 
-        if (list.Type.Read(phase) is ListType { Known: { } slots })
+        if (DistinctType.Stored(list.Type.Read(phase)!) is ListType { Known: { } slots })
         {
             return slots;
         }

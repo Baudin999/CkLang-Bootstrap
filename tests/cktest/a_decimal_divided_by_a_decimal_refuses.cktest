@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_divided_by_a_decimal_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Decimal declares its own Div, by an Int, which keeps out the i64's: the quotient of two counts of units would count
+// no units, as 150 / 50 is 3, which as hundredths would read 0.03 for 1.50 / 0.50.
+fn main() -> Int {
+   let ratio: Decimal<2> = 1.50 / 0.50;
+   0
+}
+
+# refusals
+E0728: 6, 33
+
+# expected:
+check `/` goes through `Div`, and no impl of `Div` takes Decimal<2> and Decimal<2>

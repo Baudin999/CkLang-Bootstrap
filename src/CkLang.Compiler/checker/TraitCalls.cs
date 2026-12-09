@@ -56,11 +56,11 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         }
 
         var key = ImplSignatures.Key(trait, types, owner.Span, resolver);
-        var impl = roster.Impl(trait, key) ?? throw Refuse.At(sink, owner.Span,
+        var held = roster.Impl(trait, key) ?? throw Refuse.At(sink, owner.Span,
             $"`{HirPrinter.Written(owner)}` has no impl", "Call the trait at a type it is implemented for.", ErrorCodes.NoTraitImpl);
-        var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
+        var method = held.Impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
             ?? throw ArityOf(member, call.Arguments.Count);
-        return Keyed(impl, method, call.Arguments, key);
+        return Keyed(held, method, call.Arguments, key);
     }
 
     /// <summary>
@@ -157,10 +157,10 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
 
         var receives = key.Types[0];
         var receiver = given.Arguments[0];
-        var (impl, method) = roster.Method(trait, given.Function.Name.Text, given.Arguments.Count, [receives], receiver.Span, given.Function.Name)
+        var answer = roster.Method(trait, given.Function.Name.Text, given.Arguments.Count, [receives], receiver.Span, given.Function.Name)
             ?? throw new InvalidOperationException(
                 $"`{trait.Head.Name.Text}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
-        return Answered(impl, method, given.Arguments);
+        return Answered(answer, given.Arguments);
     }
 
     /// <summary>
@@ -172,24 +172,25 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         var trait = given.Given!;
         var name = given.Function.Name.Text;
-        var impl = roster.Impl(trait, key.Types) ?? throw Refuse.At(sink, given.At!, $"`{trait.Head.Name.Text}<{key}>` has no impl",
+        var held = roster.Impl(trait, key.Types) ?? throw Refuse.At(sink, given.At!, $"`{trait.Head.Name.Text}<{key}>` has no impl",
             "Call the trait at types it is implemented for.", ErrorCodes.NoTraitImpl);
-        var method = impl.Methods.First(candidate => candidate.Name.Text == name && candidate.Signature.Parameters.Parameters.Count == given.Arguments.Count);
-        return Keyed(impl, method, given.Arguments, key.Types);
+        var method = held.Impl.Methods.First(candidate => candidate.Name.Text == name && candidate.Signature.Parameters.Parameters.Count == given.Arguments.Count);
+        return Keyed(held, method, given.Arguments, key.Types);
     }
 
     /// <summary>
-    /// The call of <paramref name="method"/> of <paramref name="impl"/>, which the types <paramref name="key"/> name,
-    /// with <paramref name="arguments"/>: the key pins the impl's type parameters, and the trait's declaration of the
-    /// method names its own.
+    /// The call of <paramref name="method"/> of the impl <paramref name="held"/>, which the types <paramref name="key"/>
+    /// name, with <paramref name="arguments"/>: the key pins the impl's type parameters, and the trait's declaration of
+    /// the method names its own.
     /// </summary>
-    private ResolvedCall Keyed(HirImpl impl, HirFn method, IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> key)
+    private ResolvedCall Keyed(HeldImpl held, HirFn method, IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> key)
     {
-        var trait = TraitRoster.TraitOf(impl);
+        var trait = TraitRoster.TraitOf(held.Impl);
         return new ResolvedCall(method, null, arguments, 0)
         {
-            Types = roster.Pinned(impl, key),
+            Types = roster.Pinned(held, key),
             Declared = (trait, ImplSignatures.Declared(trait, method)),
+            Inherited = held.Inherited,
         };
     }
 
@@ -240,29 +241,30 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             return new ResolvedCall(declared, null, arguments, 1) { Given = giving };
         }
 
-        var (impl, method) = roster.Method(trait, name.Text, arguments.Count, [receives], at, name)
+        var answer = roster.Method(trait, name.Text, arguments.Count, [receives], at, name)
             ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`", sink)
                 ?? NoMethod(at, name, receives, arguments.Count);
-        return Answered(impl, method, arguments);
+        return Answered(answer, arguments);
     }
 
     /// <summary>
-    /// The call <paramref name="application"/> makes of <paramref name="method"/> of <paramref name="impl"/>, an
-    /// impl whose body is its own, with its <paramref name="operands"/> in order, every one typed to find the method.
+    /// The call an operator application makes of <paramref name="answer"/>, the method of an impl whose body is its own,
+    /// with its <paramref name="operands"/> in order, every one typed to find the method.
     /// </summary>
-    public ResolvedCall Operator(HirImpl impl, HirFn method, HirApply application, IReadOnlyList<HirExpression> operands) =>
-        Answered(impl, method, operands) with { Typed = operands.Count };
+    public ResolvedCall Operator(ImplMethod answer, IReadOnlyList<HirExpression> operands) => Answered(answer, operands) with { Typed = operands.Count };
 
     /// <summary>
-    /// The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first, and
-    /// the trait's declaration of the method.
+    /// The call of <paramref name="answer"/>, the method of an impl, with the receiver first, the trait's declaration of
+    /// the method, and how it reads at a newtype that inherits it.
     /// </summary>
-    private ResolvedCall Answered(HirImpl impl, HirFn method, IReadOnlyList<HirExpression> arguments)
+    private ResolvedCall Answered(ImplMethod answer, IReadOnlyList<HirExpression> arguments)
     {
+        var (impl, method, inherited) = answer;
         var trait = TraitRoster.TraitOf(impl);
         return new(method, new Provided(null, impl.Written), arguments, 1)
         {
             Declared = (trait, ImplSignatures.Declared(trait, method)),
+            Inherited = inherited,
         };
     }
 

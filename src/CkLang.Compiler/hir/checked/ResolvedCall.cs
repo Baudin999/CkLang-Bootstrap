@@ -31,6 +31,13 @@ public sealed record ResolvedCall(HirFn Function, Provided? Through, IReadOnlyLi
     public (HirTrait Trait, HirFn Method)? Declared { get; init; }
 
     /// <summary>
+    /// How the impl's method reads at the newtype that inherits it from its representation: each type of its signature
+    /// at the call's types read at the newtype, and each value it pins by read at the representation;
+    /// <see cref="Inheritance.None"/> for a function called as it is declared.
+    /// </summary>
+    public Inheritance Inherited { get; init; } = Inheritance.None;
+
+    /// <summary>
     /// Whether the parameter at <paramref name="index"/> is declared the trait's type parameter bare, which the receiver
     /// pinned: its value is exactly that type, never widened into it.
     /// </summary>

@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_added_to_its_representation_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+// Meters inherits Int's Add read at Meters, which takes two Meters: a Meters is not an Int, so `+` of a Meters and an
+// Int has no impl to reach.
+fn main() -> Int {
+   let a: Meters = 40::<Meters>;
+   (a + 2)::<Int>
+}
+
+# refusals
+E0728: 9, 7
+
+# expected:
+check `+` goes through `Add`, and no impl of `Add` takes Meters and Int as i64

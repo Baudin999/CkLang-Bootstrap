@@ -410,14 +410,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, the float equal to the integer or the
     /// narrower float when T is another float type, which the checker let through only where T holds every value of it
-    /// exactly, or what the type's `widen` answers for it where it is another instance of its type in a number no part
-    /// holds, alone or as a newtype's representation.
+    /// exactly, or what the type's `widen`, its own or the one a newtype inherits, answers for it where it is another
+    /// instance of its type.
     /// </summary>
     public Translated VisitCoercion(HirCoercion coercion)
     {
         var from = _state.TypeOf(coercion.Value);
         var into = _state.TypeOf(coercion);
-        if (_state.Widening.Encoded(from, into) is { } widener)
+        if (_state.Widening.Encoding(from, into) is { } widener)
         {
             var at = _read ?? coercion;
             return _calls.Widened(widener, Translate(coercion.Value), into, at.Span);

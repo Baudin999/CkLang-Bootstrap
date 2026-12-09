@@ -476,20 +476,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private CkType Applied(HirApply application, List<CkType> operands)
     {
-        var (impl, method) = _operators.Answer(application, operands);
-        var leaf = _arithmetic.Answered(_operators.Leaf(application, impl, method, operands));
+        var answer = _operators.Answer(application, operands);
+        var leaf = _arithmetic.Answered(_operators.Leaf(application, answer, operands));
         if (Write(application.Resolved, leaf) is not { } resolved)
         {
-            return _calls.Called(application, _traits.Operator(impl, method, application, ExpectedLiterals.Operands(application)));
+            return _calls.Called(application, _traits.Operator(answer, ExpectedLiterals.Operands(application)));
         }
 
-        var answered = resolved.Result;
-        if (answered is DistinctType { Representation: var inside })
-        {
-            answered = inside;
-        }
-
-        if (answered is IntegerType integer)
+        if (DistinctType.Stored(resolved.Result) is IntegerType integer)
         {
             _state.Known.Held(application, integer, application.Span);
         }

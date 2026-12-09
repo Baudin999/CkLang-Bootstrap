@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_guard_admits_a_newtype_by_the_impl_it_inherits_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters declares no Ord, so it has Int's, read at Meters: the guard `T is Ord` admits it, and `gt` in the instance at
+// Meters is i64's.
+newtype Meters = Int
+
+record Pick { far: Meters, near: Meters }
+
+fn larger<T>(a: T, b: T) where T is Ord -> T = if a.gt(b) { a } else { b }
+
+fn smaller<T>(a: T, b: T) where T is Ord -> T = if a.gt(b) { b } else { a }
+
+fn main() -> Int {
+   let short: Meters = 19::<Meters>;
+   let long: Meters = 42::<Meters>;
+   let pick: Pick = Pick { far: larger(short, long), near: smaller(short, long) };
+   pick.far::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 42
+// The frame at main's return, read from the running binary: two Meters, each laid out as its Int, the larger 42 @0
+// and the smaller 19 @8.
+frame fn main at return: pick Pick @0 (16) = i64 @0 42, i64 @8 19

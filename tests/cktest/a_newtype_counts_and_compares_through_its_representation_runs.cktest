@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_counts_and_compares_through_its_representation_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters declares no impl, so it has every impl Int has, read at Meters: `+` and `*` of two Meters go through i64's Add
+// and Mul and answer a Meters, and `>` and `==` go through i64's Ord and Equals.
+newtype Meters = Int
+
+record Walk { total: Meters, square: Meters, longer: Bool, same: Bool }
+
+fn main() -> Int {
+   let out: Meters = 19::<Meters>;
+   let back: Meters = 2::<Meters>;
+   let walk: Walk = Walk { total: (out + back) + (out + back), square: back * back, longer: out > back, same: out == back };
+   walk.total::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// out and back are known, so every sum and product is known and fits: nothing warns. (19 + 2) + (19 + 2) is 42, 2 * 2
+// is 4, 19 > 2 holds and 19 == 2 does not.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A Meters is laid out as its Int, 8 bytes at align 8, and a
+// Bool as one byte: total @0, square @8, longer @16 and same @17, 24 bytes at the Walk's alignment of 8. A Bool holds 1
+// for true and 0 for false.
+frame fn main at return: walk Walk @0 (24) = i64 @0 42, i64 @8 4, u8 @16 1, u8 @17 0

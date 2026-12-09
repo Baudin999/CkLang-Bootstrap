@@ -9,8 +9,8 @@ mod Main
 
 newtype Meters = Int
 
-// A newtype has none of Int's operators until it declares them; this impl gives Meters its `+`, which every `+` on two
-// Meters calls.
+// Meters declares its own `+`, which wins over the Add it would inherit from Int: every `+` on two Meters calls this
+// impl.
 impl Add<Meters, Meters, Meters> {
    fn add(a: Meters, b: Meters) -> Meters = (a::<Int> + b::<Int>)::<Meters>
 }

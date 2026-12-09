@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtypes_own_impl_keeps_out_each_one_it_inherits_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+// Meters declares its own Mul, by an Int, so it inherits no Mul of i64's: `*` of two Meters, which i64's would take, has
+// no impl to reach.
+impl Mul<Meters, Int, Meters> {
+   fn mul(a: Meters, n: Int) -> Meters = (a::<Int> * n)::<Meters>
+}
+
+fn main() -> Int {
+   let side: Meters = 6::<Meters>;
+   (side * side)::<Int>
+}
+
+# refusals
+E0728: 13, 10
+
+# expected:
+check `*` goes through `Mul`, and no impl of `Mul` takes Meters and Meters

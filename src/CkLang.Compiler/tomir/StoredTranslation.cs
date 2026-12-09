@@ -250,7 +250,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// <summary>
     /// The value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a value
     /// of <paramref name="into"/>, which the checker let the `::&lt;T&gt;` at <paramref name="coercion"/> convert it into
-    /// by one rule, part by part: a value the type's `widen` answers where it differs in a number no part holds, a record
+    /// by one rule, part by part: a value the type's `widen`, its own or the one a newtype inherits, answers, a record
     /// field by field, a data value by the variant its tag names, a newtype as its representation, a list slot by slot or
     /// rebound, a union by the side each of its sides goes to, a value of a side tagged with it, and a number loaded and
     /// put as the number type it converts into.

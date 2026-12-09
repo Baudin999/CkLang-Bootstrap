@@ -12,7 +12,9 @@ namespace CkLang.Compiler.Checker;
 /// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)` and `!a` is
 /// `trait.not(a)`, and the trait's impl is the one whose method takes the operand types, the stdlib's or the program's.
 /// A stdlib impl's body that names one Floor leaf is reached in place by the application; any other impl's method is
-/// called, as a newtype's declared operator is. An operator without a trait has its body written out, and the HIR holds
+/// called, as a newtype's declared operator is. A newtype's operator is its own impl's, or else its representation's,
+/// read at it, as `Meters + Meters` answers a Meters through `Add&lt;i64, i64, i64&gt;`. An operator without a trait
+/// has its body written out, and the HIR holds
 /// an application of it as that body with the operands in place of the parameters: `a &amp;&amp; b` is
 /// `if a { b } else { false }`. Which operator an application applies, and which trait and method an operator names,
 /// the resolver settled.
@@ -76,10 +78,10 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// when the instance of the method the application makes is, as `Decimal&lt;65535&gt; * Decimal&lt;1&gt;` would take
     /// 65536 places.
     /// </summary>
-    public (HirImpl Impl, HirFn Method) Answer(HirApply application, IReadOnlyList<CkType> operands)
+    public ImplMethod Answer(HirApply application, IReadOnlyList<CkType> operands)
     {
         var answer = Found(application, operands);
-        var pinned = Pinned(answer.Method, operands);
+        var pinned = Pinned(answer, operands);
         if (pinned.Length > 0)
         {
             var name = $"`{answer.Method.Name.Text}` at `{string.Join(", ", pinned.OfType<CkType>())}`";
@@ -90,7 +92,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     }
 
     /// <summary>The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that method; refused when none does.</summary>
-    private (HirImpl Impl, HirFn Method) Found(HirApply application, IReadOnlyList<CkType> operands)
+    private ImplMethod Found(HirApply application, IReadOnlyList<CkType> operands)
     {
         var glyph = application.Operator.Text;
         var declaration = Declaration(application);
@@ -107,35 +109,17 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
                 .FirstOrDefault(lacks => lacks is not null)
                 ?? Refuse.At(sink, application.Span, application.Operator,
                     $"`{glyph}` goes through `{trait.Head.Name.Text}`, and no impl of `{trait.Head.Name.Text}` takes {string.Join(OperandSeparator, operands)}",
-                    operands.OfType<DistinctType>().FirstOrDefault() is { } distinct
-                        ? $"`{distinct}` is a newtype, which has none of `{distinct.Representation}`'s operators until it declares them: write the impl, as in `{Declared(declaration, trait, operands)}`."
-                        : "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.",
+                    "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.",
                     ErrorCodes.NoOperatorImpl);
     }
 
     /// <summary>
-    /// The impl <paramref name="declaration"/> goes through, written for <paramref name="operands"/> as a newtype
-    /// declares it: each type parameter of its trait that an operand's parameter is declared as takes that operand's
-    /// type, and any other, as the `R` of `Add&lt;A, B, R&gt;`, the first operand's, with the method's body left out.
-    /// </summary>
-    private static string Declared(HirOperatorDecl declaration, HirTrait trait, IReadOnlyList<CkType> operands)
-    {
-        var parameters = declaration.Signature.Parameters.Parameters;
-        var generics = trait.Head.Generics?.Parameters ?? [];
-        string Taken(string name) => (parameters.Zip(operands).FirstOrDefault(pair => Spans.Text(pair.First.Type!.Span) == name).Second ?? operands[0]).Source;
-        string Spelled(HirType type) => Spans.Text(type.Span) is var written && generics.Any(parameter => parameter.Name.Text == written) ? Taken(written) : written;
-        var signature = string.Join(", ", parameters.Select(parameter => $"{parameter.Name.Text}: {Spelled(parameter.Type!)}"));
-        return $"impl {trait.Head.Name.Text}<{string.Join(", ", generics.Select(parameter => Taken(parameter.Name.Text)))}> "
-            + $"{{ fn {Method(declaration)!.Text}({signature}) -> {Spelled(declaration.Signature.Returns)} = … }}";
-    }
-
-    /// <summary>
-    /// The Floor leaf the method of <paramref name="impl"/>, a stdlib impl, names over <paramref name="operands"/>,
+    /// The Floor leaf the method of <paramref name="answer"/>, a stdlib impl's, names over <paramref name="operands"/>,
     /// which the application reaches in place; null for a method with a body of its own, a program's or the stdlib's,
     /// which the application calls, as a call of it does: the checker reads that body as any function's.
     /// </summary>
-    public ResolvedOperator? Leaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands) =>
-        roster.InProgram(impl) ? null : FloorLeaf(application, impl, implMethod, operands);
+    public ResolvedOperator? Leaf(HirApply application, ImplMethod answer, IReadOnlyList<CkType> operands) =>
+        roster.InProgram(answer.Impl) ? null : FloorLeaf(application, answer, operands);
 
     /// <summary>
     /// Whether <paramref name="application"/> answers <paramref name="type"/> over operands of <paramref name="type"/>:
@@ -145,22 +129,31 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     public bool Keeps(HirApply application, CkType type)
     {
         IReadOnlyList<CkType> operands = [.. ExpectedLiterals.Operands(application).Select(_ => type)];
-        return Impl(application, operands) is { Method: var method } && Answers(method, operands) == type;
+        return Impl(application, operands) is { } answer && Answers(answer, operands) == type;
     }
 
     /// <summary>
-    /// What <paramref name="method"/>, an impl's method, answers over <paramref name="operands"/>: its result with each
-    /// type and value parameter of a generic impl the part of its operand at its place, as `p` of `Decimal&lt;p&gt;` is 2
-    /// over a `Decimal&lt;2&gt;`.
+    /// What the method of <paramref name="answer"/> answers over <paramref name="operands"/>: its result with each type
+    /// and value parameter of a generic impl the part of its operand at its place, as `p` of `Decimal&lt;p&gt;` is 2 over a
+    /// `Decimal&lt;2&gt;`, read at the newtype that inherits it.
     /// </summary>
-    private CkType Answers(HirFn method, IReadOnlyList<CkType> operands) =>
-        Substitution.Of(Refuse.Usable(method.Signature.Result.Read(phase)), method, Pinned(method, operands));
-
-    /// <summary>What each type and value parameter of <paramref name="method"/>, an impl's method, is pinned to by <paramref name="operands"/>.</summary>
-    private CkType?[] Pinned(HirFn method, IReadOnlyList<CkType> operands)
+    private CkType Answers(ImplMethod answer, IReadOnlyList<CkType> operands)
     {
+        var method = answer.Method;
+        var result = Substitution.Of(Refuse.Usable(method.Signature.Result.Read(phase)), method, Pinned(answer, operands));
+        return answer.Inherited.Read(result);
+    }
+
+    /// <summary>
+    /// What each type and value parameter of the method of <paramref name="answer"/> is pinned to by
+    /// <paramref name="operands"/>, read at the impl that answers.
+    /// </summary>
+    private CkType?[] Pinned(ImplMethod answer, IReadOnlyList<CkType> operands)
+    {
+        var method = answer.Method;
         var pinned = new CkType?[method.Generics.Read(phase)?.Count ?? 0];
-        Substitution.Pin([.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)).Zip(operands)], pinned);
+        var taken = answer.Inherited.Down(operands);
+        Substitution.Pin([.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)).Zip(taken)], pinned);
         return pinned;
     }
 
@@ -168,19 +161,19 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that
     /// method; null when the operator has no trait or no impl takes them.
     /// </summary>
-    private (HirImpl Impl, HirFn Method)? Impl(HirApply application, IReadOnlyList<CkType> operands) =>
+    private ImplMethod? Impl(HirApply application, IReadOnlyList<CkType> operands) =>
         Declaration(application) is var declaration && Trait(declaration) is { } trait && Method(declaration) is { } method
             ? roster.Method(trait, method.Text, operands.Count, operands, application.Span, application.Operator)
             : null;
 
     /// <summary>
-    /// The Floor leaf the body of <paramref name="implMethod"/> names, at the type its first type argument writes, over
-    /// <paramref name="operands"/>, answering what the method <see cref="Answers"/> over them; null when the body is
-    /// more than one Floor leaf, which the application then calls.
+    /// The Floor leaf the body of the method of <paramref name="answer"/> names, at the type its first type argument
+    /// writes, over <paramref name="operands"/>, answering what the method <see cref="Answers"/> over them; null when the
+    /// body is more than one Floor leaf, which the application then calls.
     /// </summary>
-    private ResolvedOperator? FloorLeaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands)
+    private ResolvedOperator? FloorLeaf(HirApply application, ImplMethod answer, IReadOnlyList<CkType> operands)
     {
-        var result = Answers(implMethod, operands);
+        var result = Answers(answer, operands);
         var first = operands[0];
         if (result == first)
         {
@@ -188,6 +181,6 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
             result = first;
         }
 
-        return _bodies.Leaf(implMethod, ExpectedLiterals.Operands(application), result);
+        return _bodies.Leaf(answer.Method, ExpectedLiterals.Operands(application), result);
     }
 }

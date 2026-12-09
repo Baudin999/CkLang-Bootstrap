@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtypes_own_impl_wins_over_the_one_it_inherits_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+newtype SquareMeters = Int
+
+// Meters declares its own Mul, which wins over i64's: `*` of two Meters answers a SquareMeters, never a Meters. It
+// declares no Add, so `+` of two Meters goes through i64's and answers a Meters.
+impl Mul<Meters, Meters, SquareMeters> {
+   fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>
+}
+
+record Plot { side: Meters, area: SquareMeters }
+
+fn main() -> Int {
+   let side: Meters = 6::<Meters>;
+   let plot: Plot = Plot { side: side + side, area: side * side };
+   plot.area::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// side is known, so 6 + 6 and the product the declared mul makes of 6 and 6 are known and fit: nothing warns.
+check clean
+returns: 36
+// The frame at main's return, read from the running binary: a Plot is two newtypes over Int, 8 bytes each, side 12 @0
+// and area 36 @8.
+frame fn main at return: plot Plot @0 (16) = i64 @0 12, i64 @8 36

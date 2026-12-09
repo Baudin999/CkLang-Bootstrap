@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_decimal_counts_and_widens_as_its_decimal_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Price declares no impl, so it has every impl a Decimal has, read at Price: `+` of two Price<1> answers a Price<1>,
+// `*` of two answers a Price<2>, `/` by an Int a Price<1>, and `::<Price<3>>` calls the Decimal's `widen`, which answers
+// a Price<3>.
+newtype Price<p: Size> = Decimal<p>
+
+record Bill { total: Price<3>, area: Price<2>, half: Price<1> }
+
+fn main() -> Int {
+   let unit: Price<1> = (1.5)::<Price<1>>;
+   let two: Price<1> = unit + unit;
+   let bill: Bill = Bill { total: two::<Price<3>>, area: unit * unit, half: two / 2 };
+   0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// A Decimal<p> counts units of 10^-p, and a Price its Decimal's: 1.5 is 15 tenths, 1.5 + 1.5 is 30 tenths, 3.0 widened
+// to 3 places is 3000 thousandths, 1.5 * 1.5 is 225 hundredths, the exact product, and 3.0 / 2 is 15 tenths. Every
+// value is known, and every answer fits: nothing warns.
+check clean
+returns: 0
+// The frame at main's return, read from the running binary: a Price is laid out as its Decimal, an i64, so a Bill is
+// three words of units, 3000 @0, 225 @8 and 15 @16.
+frame fn main at return: bill Bill @0 (24) = i64 @0 3000, i64 @8 225, i64 @16 15

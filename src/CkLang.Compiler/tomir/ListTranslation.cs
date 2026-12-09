@@ -180,7 +180,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// </summary>
     public MirPlace Slot(HirIndex slot, MirPlace list, WritePath write)
     {
-        var holder = Stored(list, (ListType)State.TypeOf(slot.Target));
+        var holder = Stored(list, Typed(slot.Target));
         var at = Frame.Body.Before(write.Later, _ => Frame.Body.Translate(slot.Index));
         var step = Step(holder, at);
         Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.WriteOutsideBounds, slot.Span.Id));
@@ -200,7 +200,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     {
         var cleared = State.Listed(clear)!;
         stored.Copy(stored.Place(cleared.List), at);
-        var list = Stored(at, (ListType)State.TypeOf(clear));
+        var list = Stored(at, Typed(clear));
         if (cleared.Slot is not { } slot)
         {
             Frame.Builder.Emit(new MirOccupy(list.At, 0));
@@ -222,7 +222,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     {
         var first = List(a);
         var second = List(b);
-        var list = Stored(at, (ListType)State.TypeOf(concat));
+        var list = Stored(at, Typed(concat));
         Start(list, 0);
         Visit(concat.Span, first, index =>
         {
@@ -252,8 +252,8 @@ public sealed class ListTranslation(IStoredTranslation stored)
     {
         var call = State.Listed(append)!;
         var items = call.Items!;
-        var list = Stored(place, (ListType)State.TypeOf(call.List));
-        var itemsType = (ListType)State.TypeOf(items);
+        var list = Stored(place, Typed(call.List));
+        var itemsType = Typed(items);
         var from = Stored(stored.Kept(items, itemsType, Aliases.Reads(State, items, root)), itemsType);
         var needed = Filled(append.Span, from);
         var filled = Filled(append.Span, list);
@@ -294,7 +294,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>
-    public StoredList List(HirExpression place) => Stored(stored.Place(place), (ListType)State.TypeOf(place));
+    public StoredList List(HirExpression place) => Stored(stored.Place(place), Typed(place));
+
+    /// <summary>The list type <paramref name="list"/> is laid out as: its own, or the one a newtype over a list is over.</summary>
+    private ListType Typed(HirExpression list) => (ListType)DistinctType.Stored(State.TypeOf(list));
 
     /// <summary>`xs.pos()`, the first empty slot of a list.</summary>
     public MirFirstEmpty Position(StoredList list) => new(list.At);

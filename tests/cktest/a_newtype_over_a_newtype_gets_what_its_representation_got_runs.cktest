@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_newtype_gets_what_its_representation_got_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+newtype SquareMeters = Int
+
+// A Leg is a Meters of its own, so it has every impl a Meters has, read at Leg: the Add Meters inherits from Int, which
+// answers a Leg, and the Mul Meters declares, which answers a SquareMeters.
+newtype Leg = Meters
+
+impl Mul<Meters, Meters, SquareMeters> {
+   fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>
+}
+
+record Trip { there: Leg, field: SquareMeters }
+
+fn main() -> Int {
+   let leg: Leg = (3::<Meters>)::<Leg>;
+   let trip: Trip = Trip { there: leg + leg, field: leg * leg };
+   trip.field::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// leg is known, so 3 + 3 and the declared mul's 3 * 3 are known and fit: nothing warns.
+check clean
+returns: 9
+// The frame at main's return, read from the running binary: a Leg is laid out as its Meters, as its Int, so a Trip is
+// two words, there 6 @0 and field 9 @8.
+frame fn main at return: trip Trip @0 (16) = i64 @0 6, i64 @8 9

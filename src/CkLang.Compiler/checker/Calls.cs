@@ -92,7 +92,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return null;
         }
 
-        var result = Refuse.Usable(state.Program.Read(function.Signature.Result));
+        var result = resolved.Inherited.Read(Refuse.Usable(state.Program.Read(function.Signature.Result)));
         var leaf = bodies.Leaf(function, call.Arguments, result);
         if (leaf is null)
         {
@@ -153,12 +153,12 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         state.Write(call.OfList, listed);
-        if (listed.Slot is { } slot && state.Read(listed.List.Type) is ListType typed)
+        if (listed.Slot is { } slot && DistinctType.Stored(state.Program.TypeOf(listed.List)) is ListType typed)
         {
             state.Known.Inside(slot, typed, state.Scopes.Narrowing.Under, state.Scopes.Caller);
         }
 
-        return state.Typed(call, Result(call, resolved.Function, types));
+        return state.Typed(call, Result(call, resolved, types));
     }
 
     /// <summary>
@@ -206,7 +206,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var types = FitArguments(call, resolved);
         sends.Require(call, resolved, types);
         state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
-        return state.Typed(call, Result(call, resolved.Function, types));
+        return state.Typed(call, Result(call, resolved, types));
     }
 
     /// <summary>
@@ -298,7 +298,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     {
         var types = FitArguments(call, given);
         state.Program.Calls.Defer(call, null, given with { Types = types }, state.Scopes);
-        return state.Typed(call, Result(call, given.Function, types));
+        return state.Typed(call, Result(call, given, types));
     }
 
     /// <summary>
@@ -439,8 +439,9 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// type too. A list literal passed to a list whose capacity is a type parameter measures that capacity when no other
     /// value pins it. A value passed to a size a value parameter is matched through, as `xs` to `List&lt;T, n + 3&gt;`,
     /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method
-    /// named by the impl's types, keeps them, and its values are fitted at them. Answers the type each type parameter is
-    /// pinned to.
+    /// named by the impl's types, keeps them, and its values are fitted at them. A method a newtype inherits from its
+    /// representation is pinned by each value read at the representation, and each value is fitted at its parameter's
+    /// type read at the newtype. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
@@ -462,7 +463,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return [];
         }
 
-        Substitution.Pin([.. declared.Take(callee.Typed).Zip(callee.Arguments.Take(callee.Typed).Select(state.Program.TypeOf))], pinned);
+        var typed = callee.Arguments.Take(callee.Typed).Select(argument => callee.Inherited.Down(state.Program.TypeOf(argument)));
+        Substitution.Pin([.. declared.Take(callee.Typed).Zip(typed)], pinned);
         FitGeneric(call, callee, declared, pinned);
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its fitting was checked to forbid"))];
@@ -473,7 +475,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     {
         for (var index = callee.Typed; index < callee.Arguments.Count; index++)
         {
-            checker.Expect(callee.Arguments[index], declared[index], callee.Pins(index));
+            checker.Expect(callee.Arguments[index], callee.Inherited.Read(declared[index]), callee.Pins(index));
         }
     }
 
@@ -516,7 +518,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             }
             else
             {
-                Pin(call, argument, type, reached, function, pinned);
+                Pin(call, argument, type, reached, callee, pinned);
             }
         }
 
@@ -525,25 +527,25 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             var type = pinned[reached.Index];
             if (type is null)
             {
-                Pin(call, argument, reached, reached, function, pinned);
+                Pin(call, argument, reached, reached, callee, pinned);
             }
             else
             {
-                checker.Expect(argument, type, pins: true);
+                checker.Expect(argument, callee.Inherited.Read(type), pins: true);
             }
         }
 
         Fields(call, function, pinned);
-        Match(call, matching, function, pinned);
+        Match(call, matching, callee, pinned);
         foreach (var (literal, list, capacity) in measured)
         {
-            Measured(call, literal, list, capacity, function, pinned);
+            Measured(call, literal, list, capacity, callee, pinned);
         }
 
         RequirePinned(call, function, pinned);
         foreach (var (argument, type) in unpinning)
         {
-            checker.Expect(argument, Instance(call, type, function, pinned));
+            checker.Expect(argument, Instance(call, type, callee, pinned));
         }
     }
 
@@ -631,10 +633,11 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// the type its parameter is. A size no match undoes, as `w * h` against 12, leaves its value parameters unpinned,
     /// which the call names, and is refused.
     /// </summary>
-    private void Match(HirCalling call, List<(HirExpression Argument, CkType Declared)> matching, HirFn function, CkType?[] pinned)
+    private void Match(HirCalling call, List<(HirExpression Argument, CkType Declared)> matching, ResolvedCall callee, CkType?[] pinned)
     {
+        var function = callee.Function;
         var typed = matching.Select(each => (each.Argument, each.Declared, Actual: Refuse.Usable(each.Argument.Accept(checker)))).ToList();
-        Substitution.Pin([.. typed.Select(each => (each.Declared, each.Actual))], pinned);
+        Substitution.Pin([.. typed.Select(each => (each.Declared, callee.Inherited.Down(each.Actual)))], pinned);
         var computed = typed.SelectMany(each => Substitution.Computed(each.Declared)).SelectMany(expression => expression.Parameters);
         if (computed.FirstOrDefault(parameter => pinned[parameter.Index] is null) is { } loose)
         {
@@ -643,7 +646,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
         foreach (var (argument, declared, actual) in typed)
         {
-            checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, function, pinned)));
+            checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, callee, pinned)));
             if (Substitution.Reached(declared) is not { } reached)
             {
                 continue;
@@ -663,13 +666,13 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// which another value pins, as the receiver of an append does; a literal whose element no other value pins is typed
     /// by itself, which refuses it.
     /// </summary>
-    private void Measured(HirCalling call, HirList literal, ListType declared, TypeParameter capacity, HirFn function, CkType?[] pinned)
+    private void Measured(HirCalling call, HirList literal, ListType declared, TypeParameter capacity, ResolvedCall callee, CkType?[] pinned)
     {
         pinned[capacity.Index] ??= new ValueArgument(literal.Elements.Count);
-        var type = Instance(call, declared, function, pinned);
+        var type = Instance(call, declared, callee, pinned);
         if (Substitution.Holds(type))
         {
-            Pin(call, literal, declared, capacity, function, pinned);
+            Pin(call, literal, declared, capacity, callee, pinned);
             return;
         }
 
@@ -680,38 +683,41 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <paramref name="argument"/>, typed by itself, pins the type parameter <paramref name="reached"/> that
     /// <paramref name="declared"/> reaches, and is exactly the type its parameter is once pinned.
     /// </summary>
-    private void Pin(HirCalling call, HirExpression argument, CkType declared, TypeParameter reached, HirFn function, CkType?[] pinned)
+    private void Pin(HirCalling call, HirExpression argument, CkType declared, TypeParameter reached, ResolvedCall callee, CkType?[] pinned)
     {
         var actual = Refuse.Usable(argument.Accept(checker));
-        Substitution.Pin(declared, actual, pinned);
-        checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, function, pinned)), pins: declared == reached);
+        Substitution.Pin(declared, callee.Inherited.Down(actual), pinned);
+        checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, callee, pinned)), pins: declared == reached);
         if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, state.Program.Roster, state.Given, state.Sink) is { } refusal)
         {
             throw refusal;
         }
     }
 
-    /// <summary>The result of <paramref name="function"/> at <paramref name="types"/>, the instance <paramref name="call"/> makes.</summary>
-    private CkType Result(HirCalling call, HirFn function, IReadOnlyList<CkType> types) =>
-        Instance(call, Refuse.Usable(state.Program.Read(function.Signature.Result)), function, types);
+    /// <summary>The result of the function <paramref name="callee"/> calls at <paramref name="types"/>, the instance <paramref name="call"/> makes.</summary>
+    private CkType Result(HirCalling call, ResolvedCall callee, IReadOnlyList<CkType> types) =>
+        Instance(call, Refuse.Usable(state.Program.Read(callee.Function.Signature.Result)), callee, types);
 
     /// <summary>
-    /// <paramref name="declared"/>, written in the signature of <paramref name="function"/>, at the types
-    /// <paramref name="pinned"/> holds so far, of the instance <paramref name="call"/> makes. The signature is resolved
-    /// again at them first, so a union in it that names one type on two sides there, and a size it computes whose
-    /// subtraction falls below zero or whose number its type does not hold there, are refused at the call.
+    /// <paramref name="declared"/>, written in the signature of the function <paramref name="callee"/> calls, at the
+    /// types <paramref name="pinned"/> holds so far, of the instance <paramref name="call"/> makes, read at the newtype
+    /// that inherits it. The signature is resolved again at them first, so a union in it that names one type on two
+    /// sides there, and a size it computes whose subtraction falls below zero or whose number its type does not hold
+    /// there, are refused at the call.
     /// </summary>
-    private CkType Instance(HirCalling call, CkType declared, HirFn function, IReadOnlyList<CkType?> pinned)
+    private CkType Instance(HirCalling call, CkType declared, ResolvedCall callee, IReadOnlyList<CkType?> pinned)
     {
+        var function = callee.Function;
         if (pinned.Count == 0)
         {
-            return declared;
+            return callee.Inherited.Read(declared);
         }
 
         var name = $"`{function.Name.Text}` at `{string.Join(", ", pinned.OfType<CkType>())}`";
         checker.Written.Instantiate(function, Substitution.At(function, pinned), [function.Signature], call.Span, name);
-        return Substitution.Of(declared, function, pinned);
+        return callee.Inherited.Read(Substitution.Of(declared, function, pinned));
     }
+
 
     private void RequireArity(HirCalling call, string callee, int declared, int found)
     {

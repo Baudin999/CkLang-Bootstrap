@@ -1618,15 +1618,21 @@ public sealed class TypeResolver
                 $"Declare a value parameter with its type, as in `newtype {distinct.Name.Text}<{typed.Name.Text}: Size> = …`.", ErrorCodes.TypeParameterOfDistinct);
         }
 
+        return Distinct(distinct, Standing(distinct));
+    }
+
+    /// <summary>Each value parameter <paramref name="distinct"/> declares, standing for itself, of its type.</summary>
+    private IReadOnlyList<CkType> Standing(HirDistinct distinct)
+    {
+        var generics = distinct.Head.Generics?.Parameters ?? [];
         var parameters = new List<CkType>();
         foreach (var parameter in generics)
         {
             var number = ValueOf(distinct.Name.Text, parameter);
-            var standing = new TypeParameter(distinct, parameters.Count, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = number };
-            parameters.Add(standing);
+            parameters.Add(new TypeParameter(distinct, parameters.Count, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = number });
         }
 
-        return Distinct(distinct, parameters);
+        return parameters;
     }
 
     /// <summary>
@@ -1804,20 +1810,32 @@ public sealed class TypeResolver
 
         try
         {
-            var parameters = distinct.Head.Generics?.Parameters ?? [];
-            var bound = new Dictionary<HirNode, CkType>();
-            foreach (var (parameter, argument) in parameters.Zip(arguments))
+            var representation = Representation(distinct, arguments);
+            var standing = representation;
+            if (distinct.Head.Generics is not null)
             {
-                bound[parameter] = argument;
+                standing = Representation(distinct, Standing(distinct));
             }
 
-            var representation = Binding(bound).ResolveStored(distinct.Representation);
-            return new DistinctType(distinct.Name.Text, representation, arguments) { Declaration = distinct };
+            return new DistinctType(distinct.Name.Text, representation, arguments) { Declaration = distinct, Standing = standing };
         }
         finally
         {
             _expanding.Remove(distinct);
         }
+    }
+
+    /// <summary>The representation of <paramref name="distinct"/> where each value parameter stands for its number among <paramref name="arguments"/>.</summary>
+    private CkType Representation(HirDistinct distinct, IReadOnlyList<CkType> arguments)
+    {
+        var parameters = distinct.Head.Generics?.Parameters ?? [];
+        var bound = new Dictionary<HirNode, CkType>();
+        foreach (var (parameter, argument) in parameters.Zip(arguments))
+        {
+            bound[parameter] = argument;
+        }
+
+        return Binding(bound).ResolveStored(distinct.Representation);
     }
 
     /// <summary>

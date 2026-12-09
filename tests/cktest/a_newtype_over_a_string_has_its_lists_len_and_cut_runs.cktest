@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_string_has_its_lists_len_and_cut_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Name is a String<8>, a List<byte, 8>, of its own: it has the list's impls read at it. `len` is List's Collection's,
+// and `cut` List's Cut's, which keeps a Name's first slots as the list it is: the answer is a String<2>, since only a
+// String<8> reads as a Name. A parameter whose type names Collection reads its field `size` through the same impl: a
+// Name's size is 8.
+newtype Name = String<8>
+
+record Tag { name: Name, short: String<2>, slots: Int, size: Int }
+
+fn size(c: Collection<size: n>) -> Int { n }
+
+fn main() -> Int {
+   let name: Name = "ada"::<Name>;
+   let tag: Tag = Tag { name: name, short: name.cut<2>(), slots: name.len(), size: size(name) };
+   tag.slots
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 8
+// The frame at main's return, read from the running binary. A Name is laid out as its String<8>: 8 occupancy bits in
+// one byte, then 8 bytes, 9 bytes at align 1. main's aggregates lie in source order: name @0, and tag @16 at its
+// alignment of 8. In a Tag the Name lies @0, the String<2> follows @9, its 2 bits in a byte and 2 bytes, slots lies @16
+// at its alignment of 8, and size @24: 32 bytes. "ada" fills the first 3 slots of the Name, the cut keeps "ad" in its 2
+// slots, and a Name has 8 slots.
+frame fn main at return: name Name @0 (9) = bits @0 11100000, bytes @1 "ada", u8 @4 0, u8 @5 0, u8 @6 0, u8 @7 0, u8 @8 0
+frame fn main at return: tag Tag @16 (32) = bits @0 11100000, bytes @1 "ada", u8 @4 0, u8 @5 0, u8 @6 0, u8 @7 0, u8 @8 0, bits @9 11, bytes @10 "ad", i64 @16 8, i64 @24 8

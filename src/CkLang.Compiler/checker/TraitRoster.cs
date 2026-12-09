@@ -7,12 +7,27 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
+/// The impl that answers a trait at a key: its own, or one a newtype inherits from its representation, read at the
+/// newtype as <see cref="Inherited"/> says, <see cref="Inheritance.None"/> for its own.
+/// </summary>
+public sealed record HeldImpl(HirImpl Impl, Inheritance Inherited);
+
+/// <summary>
+/// The method of an impl that answers a call, <see cref="Method"/> of <see cref="Impl"/>: its own, or one a newtype
+/// inherits from its representation, read at the newtype as <see cref="Inherited"/> says, <see cref="Inheritance.None"/>
+/// for its own.
+/// </summary>
+public sealed record ImplMethod(HirImpl Impl, HirFn Method, Inheritance Inherited);
+
+/// <summary>
 /// The impls of the stdlib and the program, one roster for both, by the trait each implements. It checks, as each
 /// impl is added, that the impl matches its trait, and that no two impls hold one key: the trait at the same types,
 /// where an alias is the type it names. A generic impl, `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;`, holds the key
 /// of every instance it covers, so a concrete impl at one of them is a second impl of that key; one at a bare type
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
-/// operator names, the resolver settled.
+/// operator names, the resolver settled. A newtype has every impl its representation has, read at it, unless it
+/// declares an impl of that trait itself: each lookup answers its own impls first, then its representation's, as
+/// <see cref="Inheritance"/> reads them.
 /// </summary>
 public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, ErrorSink sink) : ITraitImpls
 {
@@ -20,6 +35,9 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     private readonly Dictionary<HirTrait, Impls> _byTrait = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(string Method, int Arity), Answers> _byMethod = [];
+
+    /// <summary>Each trait a newtype declares an impl of itself, at a key that holds it, which it then inherits from no representation.</summary>
+    private readonly HashSet<(HirTrait Trait, HirDistinct Newtype)> _declared = [];
 
     /// <summary>Each impl <see cref="Add"/> refused, whose methods <see cref="LeaveClashed"/> leaves out once signatures are read.</summary>
     private readonly List<HirImpl> _clashed = [];
@@ -55,23 +73,48 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// <summary>The key of each impl of <paramref name="trait"/>, in declaration order.</summary>
     public IEnumerable<IReadOnlyList<CkType>> Keys(HirTrait trait) => _byTrait.GetValueOrDefault(trait)?.Keys ?? [];
 
-    /// <summary>The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null.</summary>
-    public HirImpl? Impl(HirTrait trait, IReadOnlyList<CkType> key) => _byTrait.GetValueOrDefault(trait)?.Held(key, Admits);
+    /// <summary>
+    /// The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null: its own, or, where the
+    /// key holds a newtype that declares no impl of the trait, the one at its representation, read at it.
+    /// </summary>
+    public HeldImpl? Impl(HirTrait trait, IReadOnlyList<CkType> key)
+    {
+        if (_byTrait.GetValueOrDefault(trait)?.Held(key, Admits) is { } own)
+        {
+            return new HeldImpl(own, Inheritance.None);
+        }
+
+        if (Inheritance.Over(key) is not { } step || Declares(trait, step))
+        {
+            return null;
+        }
+
+        if (Impl(trait, step.Down(key)) is not { } inherited)
+        {
+            return null;
+        }
+
+        return inherited with { Inherited = step.Through(inherited.Inherited) };
+    }
+
+    /// <summary>Whether the newtype of <paramref name="step"/> declares an impl of <paramref name="trait"/> itself, which wins over every one it would inherit.</summary>
+    private bool Declares(HirTrait trait, Inheritance step) => _declared.Contains((trait, step.Outer.Declaration));
 
     /// <summary>
-    /// The type each type parameter of <paramref name="impl"/> takes where the types <paramref name="key"/> name it, as
-    /// `Collection&lt;List&lt;Int, 4&gt;&gt;` pins `E` to Int and `n` to 4: its key reaches each. They come first among
-    /// the type parameters of each of its methods, and a method's own follow them.
+    /// The type each type parameter of the impl <paramref name="held"/> takes where the types <paramref name="key"/> name
+    /// it, as `Collection&lt;List&lt;Int, 4&gt;&gt;` pins `E` to Int and `n` to 4: its key, read at the impl, reaches each.
+    /// They come first among the type parameters of each of its methods, and a method's own follow them.
     /// </summary>
-    public IReadOnlyList<CkType> Pinned(HirImpl impl, IReadOnlyList<CkType> key)
+    public IReadOnlyList<CkType> Pinned(HeldImpl held, IReadOnlyList<CkType> key)
     {
-        var pinned = new CkType?[impl.TypeParameters.Read(phase)!.Count];
-        Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip(key)], pinned);
+        var impl = held.Impl;
+        var pinned = Pins(impl, held.Inherited.Down(key));
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"compiler bug: `{impl.Written}` named by its types pins no type parameter of its own, though its key reaches each"))];
     }
+
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
-    public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at], Admits);
+    public HeldImpl? Impl(HirTrait trait, CkType at) => Impl(trait, [at]);
 
     /// <summary>
     /// The value the impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, a
@@ -81,12 +124,13 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// </summary>
     public CkType? Field(HirTrait trait, CkType at, HirTypeParameter field)
     {
-        if (Impl(trait, at) is not { } impl)
+        if (Impl(trait, at) is not { } answer)
         {
             return null;
         }
 
-        var pinned = Pins(impl, at);
+        var impl = answer.Impl;
+        var pinned = Pins(impl, [answer.Inherited.Down(at)]);
         return Fixed(impl, trait, field).Accept(new Substitution(new Dictionary<HirNode, IReadOnlyList<CkType?>> { [impl] = pinned }));
     }
 
@@ -95,17 +139,19 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// <paramref name="field"/> set to <paramref name="value"/>: the type the impl's head names where the value parameter
     /// it fixes the field at takes the value, as `List&lt;Int, 8&gt;` with `size` set to 2 is `List&lt;Int, 2&gt;` through
     /// `impl&lt;E, n: Size&gt; Collection&lt;List&lt;E, n&gt;&gt; { size: n }`. A field the impl fixes at a value of its
-    /// own, as `bar: 3`, is set to that value alone, which leaves the type as it is. Null when no impl of the trait holds
-    /// at the type, or it fixes the field at another value.
+    /// own, as `bar: 3`, is set to that value alone, which leaves the type as it is. An inherited impl names it at the
+    /// representation, read at the newtype: `newtype Name = String&lt;8&gt;` with `size` set to 8 is a Name, and set to 2
+    /// a `String&lt;2&gt;`. Null when no impl of the trait holds at the type, or it fixes the field at another value.
     /// </summary>
     public CkType? Set(HirTrait trait, CkType at, HirTypeParameter field, CkType value)
     {
-        if (Impl(trait, at) is not { } impl)
+        if (Impl(trait, at) is not { } answer)
         {
             return null;
         }
 
-        var pinned = Pins(impl, at);
+        var impl = answer.Impl;
+        var pinned = Pins(impl, [answer.Inherited.Down(at)]);
         var held = Fixed(impl, trait, field);
         if (held is TypeParameter parameter && parameter.Owner == impl)
         {
@@ -118,14 +164,15 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             return null;
         }
 
-        return impl.Arguments.Read(phase)![0].Accept(substitution);
+        var set = impl.Arguments.Read(phase)![0].Accept(substitution);
+        return answer.Inherited.Read(set);
     }
 
-    /// <summary>The type each type parameter of <paramref name="impl"/> takes where its key, of one type, takes <paramref name="at"/>.</summary>
-    private CkType?[] Pins(HirImpl impl, CkType at)
+    /// <summary>The type each type parameter of <paramref name="impl"/> takes where its key takes <paramref name="key"/>, or null for one it does not reach.</summary>
+    private CkType?[] Pins(HirImpl impl, IReadOnlyList<CkType> key)
     {
         var pinned = new CkType?[impl.TypeParameters.Read(phase)!.Count];
-        Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip([at])], pinned);
+        Substitution.Pin([.. impl.Arguments.Read(phase)!.Zip(key)], pinned);
         return pinned;
     }
 
@@ -154,24 +201,50 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// or null when none does: a name may be declared at several arities, each its own method. Several are ambiguous,
     /// refused at <paramref name="name"/> of the node at <paramref name="at"/>. When none does but a method of that name
     /// and trait that would take <paramref name="takes"/> is left out, its signature or its impl refused, the call
-    /// stops: it may have meant that one, whose refusal is reported already.
+    /// stops: it may have meant that one, whose refusal is reported already. When none does and <paramref name="takes"/>
+    /// holds a newtype, the method its representation has answers, read at it, unless the newtype declares an impl of
+    /// that method's trait itself.
     /// </summary>
-    public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
+    public ImplMethod? Method(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
         var found = Found(trait, method, arity, takes);
+        if (found.Count == 0 && _byMethod.GetValueOrDefault((method, arity))?.Leaves(trait, takes) == true)
+        {
+            throw new ReportedRefusal();
+        }
+
         if (found.Count == 0)
         {
-            return _byMethod.GetValueOrDefault((method, arity))?.Leaves(trait, takes) == true ? throw new ReportedRefusal() : null;
+            return Inherited(trait, method, arity, takes, at, name);
         }
 
         if (found.Count == 1)
         {
-            return found[0];
+            return new ImplMethod(found[0].Impl, found[0].Method, Inheritance.None);
         }
 
         var impls = found.Select(candidate => candidate.Impl.Written).Order(StringComparer.Ordinal).ToList();
         throw Refuse.At(sink, at, name, $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", ErrorCodes.AmbiguousMethod);
+    }
+
+    /// <summary>
+    /// The method <see cref="Method"/> answers at the representation of the first newtype <paramref name="takes"/>
+    /// holds, read at the newtype, or null: none answers there, or the newtype declares an impl of its trait itself.
+    /// </summary>
+    private ImplMethod? Inherited(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
+    {
+        if (Inheritance.Over(takes) is not { } step)
+        {
+            return null;
+        }
+
+        if (Method(trait, method, arity, step.Down(takes), at, name) is not { } answer || Declares(TraitOf(answer.Impl), step))
+        {
+            return null;
+        }
+
+        return answer with { Inherited = step.Through(answer.Inherited) };
     }
 
     /// <summary>
@@ -217,6 +290,10 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         }
 
         impls.Add(new Keyed(impl, key, generic));
+        foreach (var newtype in key.OfType<DistinctType>())
+        {
+            _declared.Add((trait, newtype.Declaration));
+        }
     }
 
     /// <summary>

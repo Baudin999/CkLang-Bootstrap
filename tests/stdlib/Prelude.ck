@@ -744,14 +744,20 @@ trait Widen<T> {
 //  the i64 inside: each body reads its decimals as their i64 units, which changes
 //  no byte, and an answer of units as the Decimal it is. `+` and `-` keep the
 //  places, `*` by an Int keeps them, `*` by a Decimal adds them, the exact
-//  product, and a Decimal equals and orders against a Decimal of its places alone.
-//  An answer past the i64 raises `Overflow`, as the integers' does.
+//  product, `/` by an Int keeps them and drops what lies past the last place, as
+//  an Int's `/` drops its fraction, and a Decimal equals and orders against a
+//  Decimal of its places alone. A newtype has every impl of its representation
+//  it declares no impl of the trait for, read at it, so a Decimal negates and
+//  takes its remainder as the i64 of its units does; its own `/` keeps out the
+//  i64's, whose quotient of units would count no units. An answer past the i64
+//  raises `Overflow`, as the integers' does.
 // ═══════════════════════════════════════════════════════════════════════════
 
 impl<p: Size> Add<Decimal<p>, Decimal<p>, Decimal<p>> { fn add(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::iadd<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
 impl<p: Size> Sub<Decimal<p>, Decimal<p>, Decimal<p>> { fn sub(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::isub<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
 impl<p: Size> Mul<Decimal<p>, i64, Decimal<p>> { fn mul(a: Decimal<p>, n: i64) -> Decimal<p> = Floor::imul<i64>(a::<i64>, n)::<Decimal<p>> }
 impl<a: Size, b: Size> Mul<Decimal<a>, Decimal<b>, Decimal<a + b>> { fn mul(x: Decimal<a>, y: Decimal<b>) -> Decimal<a + b> = Floor::imul<i64>(x::<i64>, y::<i64>)::<Decimal<a + b>> }
+impl<p: Size> Div<Decimal<p>, i64, Decimal<p>> { fn div(a: Decimal<p>, n: i64) -> Decimal<p> = Floor::sdiv<i64>(a::<i64>, n)::<Decimal<p>> }
 
 // Widen: `x::<Decimal<3>>` of a `Decimal<1>` calls `widen<3>` of this impl, and the
 // value stays the same: its units count 10^-q now, each 10^-p unit 10^(q - p) of them,
