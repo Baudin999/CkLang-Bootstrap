@@ -63,5 +63,29 @@ public abstract class Known
     /// <summary>Whether no value of these lies outside <paramref name="other"/>.</summary>
     public abstract bool Inside(Known other);
 
-    public static IReadOnlyList<Reason> Union(IReadOnlyList<Reason> first, IReadOnlyList<Reason> second) => [.. first.Concat(second).Distinct()];
+    /// <summary>The reasons of <paramref name="first"/>, then those of <paramref name="second"/>, each once, in the order they first come.</summary>
+    public static IReadOnlyList<Reason> Union(IReadOnlyList<Reason> first, IReadOnlyList<Reason> second)
+    {
+        if (first.Count == 0 && second.Count == 0)
+        {
+            return [];
+        }
+
+        var union = new List<Reason>(first.Count + second.Count);
+        Add(union, first);
+        Add(union, second);
+        return union;
+    }
+
+    /// <summary>Adds to <paramref name="union"/> each of <paramref name="reasons"/> it does not hold yet.</summary>
+    private static void Add(List<Reason> union, IReadOnlyList<Reason> reasons)
+    {
+        foreach (var reason in reasons)
+        {
+            if (!union.Contains(reason))
+            {
+                union.Add(reason);
+            }
+        }
+    }
 }

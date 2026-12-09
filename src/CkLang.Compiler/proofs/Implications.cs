@@ -6,11 +6,11 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// What each Bool local says of other locals at one point of a function, its <see cref="Implication{T}"/>: what each of
 /// its values says, which holds once a test or a check leaves it one value. A Bool not named here says nothing more
-/// than the facts already know.
+/// than the facts already know. The map of what each says never changes: a write replaces it, so a copy shares it.
 /// </summary>
 public sealed class Implications
 {
-    private readonly Dictionary<MirLocal, Implication<MirLocal>> _said;
+    private Dictionary<MirLocal, Implication<MirLocal>> _said;
 
     private Implications(Dictionary<MirLocal, Implication<MirLocal>> said)
     {
@@ -20,7 +20,8 @@ public sealed class Implications
     /// <summary>No Bool saying anything.</summary>
     public static Implications None => new([]);
 
-    public Implications Copy() => new(new(_said));
+    /// <summary>These implications, to change apart from these: the map stays shared until either changes.</summary>
+    public Implications Copy() => new(_said);
 
     /// <summary>
     /// <paramref name="local"/>, just written, carries <paramref name="implication"/>, found before the write, or none
@@ -28,22 +29,30 @@ public sealed class Implications
     /// </summary>
     public void Imply(MirLocal local, Implication<MirLocal>? implication)
     {
-        _said.Remove(local);
-        foreach (var other in _said.Keys.ToList())
-        {
-            _said[other] = _said[other].Without(local);
-        }
-
-        if (implication is null)
+        if (_said.Count == 0 && implication is null)
         {
             return;
         }
 
-        var kept = implication.Without(local);
-        if (!kept.Empty)
+        var said = new Dictionary<MirLocal, Implication<MirLocal>>();
+        foreach (var (other, implied) in _said)
         {
-            _said[local] = kept;
+            if (other != local)
+            {
+                said[other] = implied.Without(local);
+            }
         }
+
+        if (implication is not null)
+        {
+            var kept = implication.Without(local);
+            if (!kept.Empty)
+            {
+                said[local] = kept;
+            }
+        }
+
+        _said = said;
     }
 
     /// <summary>

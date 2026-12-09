@@ -6,13 +6,14 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// What is known, at one point of a function, of each scalar field of a record a local holds in its own bytes, as
 /// <see cref="FieldAt"/> names it: what the function last put there, or what a copy brought there, until a write of
-/// its bytes. A field not named here holds what its type holds.
+/// its bytes. A field not named here holds what its type holds. The map of the fields never changes: a write replaces
+/// it, so a copy shares it.
 /// </summary>
 public sealed class FieldMemory
 {
     private readonly MirFunction _function;
     private readonly TypeTable _types;
-    private readonly Dictionary<FieldAt, Known> _fields;
+    private Dictionary<FieldAt, Known> _fields;
 
     private FieldMemory(MirFunction function, TypeTable types, Dictionary<FieldAt, Known> fields)
     {
@@ -24,7 +25,8 @@ public sealed class FieldMemory
     /// <summary>What is known where <paramref name="function"/> starts: nothing, each type read from <paramref name="types"/>.</summary>
     public static FieldMemory Entry(MirFunction function, TypeTable types) => new(function, types, []);
 
-    public FieldMemory Copy() => With(new(_fields));
+    /// <summary>These fields, to change apart from these: the map stays shared until either changes.</summary>
+    public FieldMemory Copy() => With(_fields);
 
     /// <summary>What is known of the field at <paramref name="at"/>, or null when it holds what its type holds.</summary>
     public Known? Of(FieldAt at) => _fields.GetValueOrDefault(at);
@@ -38,7 +40,7 @@ public sealed class FieldMemory
         Wrote(place);
         if (FieldAt.Of(place) is { } at)
         {
-            _fields[at] = known;
+            _fields = new(_fields) { [at] = known };
         }
     }
 
@@ -53,14 +55,15 @@ public sealed class FieldMemory
         {
             if (!_function.Parameters.Contains(place.Local))
             {
-                _fields.Clear();
+                Called();
             }
 
             return;
         }
 
         var at = FieldAt.Of(place);
-        foreach (var field in _fields.Keys.ToList())
+        var dead = new List<FieldAt>();
+        foreach (var field in _fields.Keys)
         {
             if (field.Local != place.Local)
             {
@@ -69,9 +72,22 @@ public sealed class FieldMemory
 
             if (at is null || field.Overlaps(at.Value))
             {
-                _fields.Remove(field);
+                dead.Add(field);
             }
         }
+
+        if (dead.Count == 0)
+        {
+            return;
+        }
+
+        var fields = new Dictionary<FieldAt, Known>(_fields);
+        foreach (var field in dead)
+        {
+            fields.Remove(field);
+        }
+
+        _fields = fields;
     }
 
     /// <summary>
@@ -94,31 +110,34 @@ public sealed class FieldMemory
             return;
         }
 
+        var fields = new Dictionary<FieldAt, Known>(_fields);
         if (source is { } inside)
         {
             foreach (var (field, known) in copied)
             {
-                _fields[field.Moved(inside, target)] = known;
+                fields[field.Moved(inside, target)] = known;
             }
         }
 
         foreach (var value in constant ?? [])
         {
-            Holds(target, value);
+            Holds(fields, target, value);
         }
+
+        _fields = fields;
     }
 
     /// <summary>
     /// The part <paramref name="at"/>, which a copy just wrote, may hold <paramref name="value"/>: each scalar of it
-    /// joins what the copy already said its field there may hold.
+    /// joins what the copy already said its field there may hold, in <paramref name="fields"/>.
     /// </summary>
-    private void Holds(FieldAt at, MirStaticValue value)
+    private void Holds(Dictionary<FieldAt, Known> fields, FieldAt at, MirStaticValue value)
     {
         if (value is MirStaticRecord record)
         {
             for (var field = 0; field < record.Fields.Count; field++)
             {
-                Holds(at.Field(field), record.Fields[field]);
+                Holds(fields, at.Field(field), record.Fields[field]);
             }
 
             return;
@@ -130,20 +149,25 @@ public sealed class FieldMemory
         }
 
         var known = Facts.Constant(new MirConstant(scalar.Value, scalar.Type), _types);
-        if (_fields.TryGetValue(at, out var other))
+        if (fields.TryGetValue(at, out var other))
         {
             known = known.Join(other);
         }
 
-        _fields[at] = known;
+        fields[at] = known;
     }
 
     /// <summary>A call that may write the bytes its first argument points at: what was known of every field dies.</summary>
-    public void Called() => _fields.Clear();
+    public void Called() => _fields = [];
 
     /// <summary>What holds of each field on either path, here or at <paramref name="other"/>: what both say, when both know it.</summary>
     public FieldMemory Join(FieldMemory other)
     {
+        if (_fields == other._fields)
+        {
+            return Copy();
+        }
+
         var fields = new Dictionary<FieldAt, Known>();
         foreach (var (field, mine) in _fields)
         {
@@ -199,6 +223,11 @@ public sealed class FieldMemory
     /// <summary>Whether these and <paramref name="other"/> know the same fields, each <paramref name="same"/> in both.</summary>
     public bool Same(FieldMemory other, Func<Known, Known, bool> same)
     {
+        if (_fields == other._fields)
+        {
+            return true;
+        }
+
         if (!_fields.Keys.ToHashSet().SetEquals(other._fields.Keys))
         {
             return false;
