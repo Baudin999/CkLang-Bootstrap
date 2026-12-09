@@ -129,7 +129,8 @@ public static class ImplSignatures
         [.. Wanted(declared, null, Bound(impl, trait, phase), phase).SkipLast(1)];
 
     /// <summary>
-    /// Null when <paramref name="answer"/> takes and answers the types of <paramref name="declared"/>, with each of
+    /// Null when <paramref name="answer"/> takes and answers the types of <paramref name="declared"/>, each parameter mut
+    /// where its declaration's is, with each of
     /// <paramref name="arguments"/> in place of the type parameter of <paramref name="declared"/> at its place, and each
     /// type parameter <paramref name="answer"/> owns in place of the one <paramref name="declared"/> owns at the next
     /// place, or when either signature was refused, which is reported already; else both signatures as text, the
@@ -145,8 +146,16 @@ public static class ImplSignatures
         }
 
         var wanted = Wanted(declared, answer, arguments, phase);
-        return wanted.SequenceEqual(actual) ? null : (Text(actual), Text(wanted));
+        if (wanted.SequenceEqual(actual) && Lends(answer).SequenceEqual(Lends(declared)))
+        {
+            return null;
+        }
+
+        return (Text(actual, answer), Text(wanted, declared));
     }
+
+    /// <summary>Whether each parameter of <paramref name="method"/> is mut, in order, which an answer takes as its declaration does.</summary>
+    private static IReadOnlyList<bool> Lends(HirFn method) => [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Mut is not null)];
 
     /// <summary>
     /// The parameter types and then the result type of <paramref name="declared"/>, with each of
@@ -249,6 +258,10 @@ public static class ImplSignatures
     private static IReadOnlyList<CkType> Signature(HirFn method, HirPhase phase) =>
         [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)), method.Signature.Result.Read(phase)];
 
-    private static string Text(IReadOnlyList<CkType> signature) =>
-        $"({string.Join(TypeSeparator, signature.SkipLast(1))}) -> {signature[^1]}";
+    /// <summary><paramref name="signature"/>, of <paramref name="method"/>, as text: each parameter's type, after `mut` for a mut one, and the result type.</summary>
+    private static string Text(IReadOnlyList<CkType> signature, HirFn method)
+    {
+        var parameters = signature.SkipLast(1).Zip(method.Signature.Parameters.Parameters, (type, parameter) => parameter.Mut is null ? $"{type}" : $"mut {type}");
+        return $"({string.Join(TypeSeparator, parameters)}) -> {signature[^1]}";
+    }
 }

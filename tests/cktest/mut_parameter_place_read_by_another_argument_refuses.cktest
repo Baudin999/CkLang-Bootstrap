@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_place_read_by_another_argument_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int }
+
+fn move(mut from: Account, mut to: Account) -> Unit {
+   mut to.balance with to.balance + from.balance;
+   mut from.balance with 0;
+}
+
+fn add(mut account: Account, amount: Int) -> Unit {
+   mut account.balance with amount;
+}
+
+// A call that passes a place mut reads it through no other argument, so the callee never reads what it writes another
+// way: a passed twice, and a passed mut and read through a field, are each refused.
+fn main() -> Int {
+   let mut a: Account = Account { balance: 10 };
+   move(mut a, mut a);
+   a.balance
+}
+
+fn read() -> Int {
+   let mut a: Account = Account { balance: 10 };
+   add(mut a, a.balance);
+   a.balance
+}
+
+# refusals
+E0984: 18, 20
+E0984: 24, 15
+
+# expected:
+check `a` is passed mut to this call, so no other argument reads it

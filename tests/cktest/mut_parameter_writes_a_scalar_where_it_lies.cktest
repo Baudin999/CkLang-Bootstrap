@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_writes_a_scalar_where_it_lies";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn reset(mut n: Int) -> Unit {
+   mut n with 40;
+}
+
+// A scalar passed mut is a place too: n lies in main's frame, not in a register, and reset writes it there.
+fn main() -> Int {
+   let mut n: Int = 1;
+   reset(mut n);
+   n
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 40
+// n is main's one local in memory, an Int at @0.
+frame fn main at return: n Int as i64 @0 (8) = i64 @0 40

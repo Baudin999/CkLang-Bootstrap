@@ -10,6 +10,9 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     public IReadOnlyList<HirExpression> Arguments { get; } = arguments;
 
+    /// <summary>Whether it passes a place mut: an argument `mut place`, or the receiver of `mut x.m(a)`.</summary>
+    public bool Lends => Arguments.Any(argument => argument is HirMutPlace) || Callee is HirField { Target: HirMutPlace };
+
     /// <inheritdoc/>
     public Slot<CheckedRecord?> Builds { get; } = new(HirPass.Check, empty: null);
 

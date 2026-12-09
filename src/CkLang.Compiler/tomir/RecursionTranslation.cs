@@ -174,8 +174,9 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     /// <paramref name="call"/>, a self-call the checker replaced in place: each argument computed in parameter order, a
     /// word kept apart from the parameter it may read and a value stored in bytes copied out, then the guard of the next
     /// level, then each parameter overwritten, a value stored in bytes copied to a place of this frame its parameter
-    /// points at from then on, its own count counted, and the jump back to the start of the body. A parameter of type
-    /// `Fn` passes itself on, so its captures stay. The open block ends there.
+    /// points at from then on, its own count counted, and the jump back to the start of the body. A mut parameter points
+    /// at the place its argument passes mut from then on. A parameter of type `Fn` passes itself on, so its captures
+    /// stay. The open block ends there.
     /// </summary>
     public void Replace(HirCall call)
     {
@@ -185,6 +186,12 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         var taken = parameters.Where(each => ParameterPassing.Taken(each.Third));
         foreach (var (parameter, argument, type) in taken)
         {
+            if (argument is HirMutPlace lent)
+            {
+                computed.Add((parameter, type, frame.Address(stored.Located(lent.Place, type)), null));
+                continue;
+            }
+
             computed.Add(ParameterPassing.Passed<(HirParameter, CkType, MirOperand?, MirPlace?)>(type,
                 () => (parameter, type, frame.Kept(frame.Body.Converted(argument, type)), null),
                 () => (parameter, type, null, stored.Copied(argument, type))));
@@ -195,7 +202,8 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         {
             if (word is not null)
             {
-                frame.Assign(frame.Local(parameter), word);
+                var arrivesIn = frame.Placed(parameter)?.Local ?? frame.Local(parameter);
+                frame.Assign(arrivesIn, word);
             }
             else
             {

@@ -523,6 +523,13 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
+    /// <summary>`mut place`: the names of the place a call passes mut.</summary>
+    public Symbol? VisitMutPlace(HirMutPlace place)
+    {
+        place.Place.Accept(this);
+        return null;
+    }
+
     public bool VisitLiteral(HirLiteralPattern pattern)
     {
         pattern.Literal.Accept(this);

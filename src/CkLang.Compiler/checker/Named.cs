@@ -43,14 +43,28 @@ public static class Named
     /// <summary>The field of a mock's state <paramref name="symbol"/> declares, or null.</summary>
     public static HirStateField? StateField(Symbol? symbol) => (symbol as StateFieldSymbol)?.Field;
 
-    /// <summary>Whether <paramref name="symbol"/> is a `let mut`, of a function or of a mock's state, which `mut … with` writes.</summary>
-    public static bool Mutable(Symbol? symbol) => Let(symbol) is { Mut: not null } || StateField(symbol) is { Mut: not null };
+    /// <summary>
+    /// Whether <paramref name="symbol"/> is a `let mut`, of a function or of a mock's state, or a mut parameter, which
+    /// `mut … with` writes.
+    /// </summary>
+    public static bool Mutable(Symbol? symbol) => Let(symbol) is { Mut: not null } || StateField(symbol) is { Mut: not null } || MutParameter(symbol) is not null;
+
+    /// <summary>The mut parameter <paramref name="symbol"/> declares, which writes the place its call passes, or null.</summary>
+    public static HirValueParameter? MutParameter(Symbol? symbol) => Parameter(symbol) is HirValueParameter { Mut: not null } parameter ? parameter : null;
 
     /// <summary>
-    /// <paramref name="symbol"/> when its value never changes in its scope, a parameter, a pattern's binding or a `let`
-    /// without `mut`, which a test of the name narrows; else null.
+    /// <paramref name="symbol"/> when its value never changes in its scope, a parameter without `mut`, a pattern's
+    /// binding or a `let` without `mut`, which a test of the name narrows; else null.
     /// </summary>
-    public static Symbol? Fixed(Symbol? symbol) => symbol is ParameterSymbol or BindingSymbol || Let(symbol) is { Mut: null } ? symbol : null;
+    public static Symbol? Fixed(Symbol? symbol)
+    {
+        if (MutParameter(symbol) is not null)
+        {
+            return null;
+        }
+
+        return symbol is ParameterSymbol or BindingSymbol || Let(symbol) is { Mut: null } ? symbol : null;
+    }
 
     /// <summary>
     /// The constant <paramref name="node"/> reads: an expression that reads one, or a size of a type that names one, as

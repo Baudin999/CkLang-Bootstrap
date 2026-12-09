@@ -75,12 +75,26 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         new(cursor.File, cursor.Expect(open), cursor.Separated(() => ParseParameter(what, typed), empty ? close : null),
             cursor.Expect(close));
 
+    /// <summary>A function's parameters, between `(` and `)`, none or more, each typed, and each may be `mut a: T`.</summary>
+    public ParameterList ParseFunctionParameters() =>
+        new(cursor.File, cursor.Expect(OpenParen), cursor.Separated(ParseFunctionParameter, CloseParen), cursor.Expect(CloseParen));
+
+    /// <summary>One parameter of a function, `a: T` or `mut a: T`.</summary>
+    private Parameter ParseFunctionParameter()
+    {
+        var mut = cursor.Current.Is(Mut) ? cursor.Take() : null;
+        return ParseParameter(mut, Expectations.BindingName, typed: true);
+    }
+
     /// <summary>One parameter, `a: T`, named as <paramref name="what"/> says, its type written when <paramref name="typed"/>, and the comma after it.</summary>
-    public Parameter ParseParameter(string what, bool typed)
+    public Parameter ParseParameter(string what, bool typed) => ParseParameter(null, what, typed);
+
+    /// <summary>One parameter, as <see cref="ParseParameter(string, bool)"/> reads it, after <paramref name="mut"/>, its `mut` or null.</summary>
+    private Parameter ParseParameter(Token? mut, string what, bool typed)
     {
         var name = cursor.ExpectName(what);
         var colon = typed ? cursor.Expect(Colon) : cursor.TakeIf(Colon);
-        return new Parameter(cursor.File, name, colon, colon is null ? null : ParseType(), cursor.TakeIf(Comma));
+        return new Parameter(cursor.File, mut, name, colon, colon is null ? null : ParseType(), cursor.TakeIf(Comma));
     }
 
     /// <summary>

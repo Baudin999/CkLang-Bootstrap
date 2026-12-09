@@ -291,7 +291,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private static HirFieldDecl FieldDecl(Parameter field) => new(Spans.Of(field), field.Name, HirTypes.Required(field));
 
-    private static HirValueParameter ValueParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Required(parameter));
+    private static HirValueParameter ValueParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Mut, parameter.Name, HirTypes.Required(parameter));
 
     private static HirLambdaParameter LambdaParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 
@@ -403,14 +403,14 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     public void VisitCall(CallStatement call) => Add(Statement(call.Call));
 
     /// <summary>
-    /// <paramref name="written"/> as a statement. A call on a bare name, `xs.clear(2);`, is also the write of that name,
+    /// <paramref name="written"/> as a statement. A call on a bare name that no `mut` heads, `xs.clear(2);`, is also the write of that name,
     /// `mut xs with xs.clear(2);`, which the checker holds to when a region limits its writes to the name: the receiver is
     /// built twice from the one the source writes, once as the place and once as the call's target.
     /// </summary>
     private HirCallStatement Statement(CallExpression written)
     {
         var call = Call(written);
-        if (written.Callee is not FieldExpression { Target: NameExpression receiver })
+        if (written is not { Mut: null, Callee: FieldExpression { Target: NameExpression receiver } })
         {
             return new HirCallStatement(Spans.Of(written), call, writes: null);
         }
@@ -622,8 +622,36 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     public HirExpression VisitCall(CallExpression call) => Call(call);
 
+    /// <summary>
+    /// A call and its arguments, each `mut place` a place it passes mut. The `mut` of `mut x.m(a)` passes the receiver x
+    /// mut, which the call's method takes first.
+    /// </summary>
     private HirCall Call(CallExpression call) =>
-        new(Spans.Of(call), Expression(call.Callee), [.. call.Arguments.Select(argument => Expression(argument.Value))]);
+        new(Spans.Of(call), Callee(call), [.. call.Arguments.Select(Argument)]);
+
+    /// <summary>The callee of <paramref name="call"/>: a method on its receiver passed mut where the `mut` of `mut x.m(a)` heads it.</summary>
+    private HirExpression Callee(CallExpression call)
+    {
+        if (call is not { Mut: { } mut, Callee: FieldExpression method })
+        {
+            return Expression(call.Callee);
+        }
+
+        var receiver = new HirMutPlace(Spans.Written(call.File, TextSpan.Cover(mut.Span, method.Target.Span)), mut, Expression(method.Target));
+        var span = Spans.Written(call.File, TextSpan.Cover(mut.Span, method.Span));
+        return new HirField(span, receiver, method.Name, HirTypes.Arguments(method.Arguments));
+    }
+
+    /// <summary>One argument of a call: its value, or the place `mut place` passes mut.</summary>
+    private HirExpression Argument(CallArgument argument)
+    {
+        if (argument.Mut is not { } mut)
+        {
+            return Expression(argument.Value);
+        }
+
+        return new HirMutPlace(Spans.Of(argument), mut, Expression(argument.Value));
+    }
 
     /// <summary>
     /// `await Supervisor::SendMessage&lt;A&gt;(m)`: the operand bound as the ticket of the call's next await point, and the

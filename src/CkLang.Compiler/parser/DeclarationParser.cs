@@ -67,7 +67,7 @@ public sealed class DeclarationParser
 
     private FnDecl ParseFn(Token? test, Func<ParameterList?> generics, Func<TypeArguments?> takes) =>
         new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), _cursor.ExpectName(Expectations.FunctionName), generics(), takes(),
-                _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
+                _types.ParseFunctionParameters(),
                 _types.ParseWhere(),
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
                 _cursor.Expect(Arrow), ParseResult()),

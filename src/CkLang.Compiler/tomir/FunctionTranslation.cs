@@ -187,15 +187,26 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             }
             else
             {
-                arrivals.Add(_frame.Arrives(capture.Local, null, capture.Type));
+                arrivals.Add(_frame.Arrives(capture.Local, null, capture.Type, lent: false));
             }
         }
         return arrivals;
     }
 
-    /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
-    private MirLocal Parameter(HirLocalParameter parameter) => _frame.Arrives(parameter, LocalName.Of(parameter), _state.StoredOf(parameter));
+    /// <summary>
+    /// A scalar parameter arrives in a word local; any other, and a mut parameter, arrives as the address of the
+    /// caller's value.
+    /// </summary>
+    private MirLocal Parameter(HirLocalParameter parameter)
+    {
+        var lent = parameter is HirValueParameter { Mut: not null };
+        return _frame.Arrives(parameter, LocalName.Of(parameter), _state.StoredOf(parameter), lent);
+    }
 
+    /// <summary>
+    /// `let name: T = value;`: a value stored in bytes, and a scalar a call passes mut, which lies where the callee
+    /// writes it, in bytes of its own; any other scalar in a word.
+    /// </summary>
     public bool VisitLet(HirLet let)
     {
         var binding = let.Binding;
@@ -206,7 +217,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return true;
         }
 
-        if (!type.Scalar)
+        if (!type.Scalar || _state.Lent(let))
         {
             _stored.Let(binding, type);
             return true;
@@ -538,6 +549,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return new Translated.Assigned(_stored.Loaded(type, at));
     }
 
+    /// <summary>A place passed mut is no value: the call that passes it passes its address, as <see cref="CallTranslation"/> does.</summary>
+    public Translated VisitMutPlace(HirMutPlace place) =>
+        throw new InvalidOperationException("compiler bug: a place passed mut is translated as a value, away from the call that passes it");
+
     /// <summary>
     /// The defect of translating <paramref name="expression"/> as a word. Only a scalar is: a string, a list, a record,
     /// a comprehension, a read of a list slot, which answers an Option, and a variant a name or a path builds are stored
@@ -696,7 +711,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
         else if (Visit(expression) is var value && value is Translated.Called { Fits: null } call)
         {
-            _frame.Call(call.Callee, call.Arguments, call.Operation, null, call.At);
+            _frame.Call(call.Callee, call.Arguments, call.Operation, call.Lends, null, call.At);
         }
         else
         {

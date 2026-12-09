@@ -21,7 +21,7 @@ public static class Places
         }
 
         return root as HirName
-            ?? throw Refuse.At(sink, place, "`mut … with` writes into a place", "Write a name, a field or a list slot, as in `mut xs[i] with value;`.", ErrorCodes.WriteNotAPlace);
+            ?? throw Refuse.At(sink, place, "a write changes a place: a name, a field or a list slot", "Write a name, a field or a list slot, as in `mut xs[i] with value;`.", ErrorCodes.WriteNotAPlace);
     }
 
     /// <summary><paramref name="place"/>, then each place that holds it, out to the expression holding all of them.</summary>

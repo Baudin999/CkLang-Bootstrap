@@ -180,6 +180,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether <paramref name="statement"/>, a call, is the write of its receiver, `xs.clear(2);` in `mut xs { … }`.</summary>
     public bool Rewrites(HirCallStatement statement) => program.Read(statement.Rewrites);
 
+    /// <summary>Whether a call passes <paramref name="let"/> mut, so it lies in bytes of its own, a scalar too.</summary>
+    public bool Lent(HirLet let) => program.Read(let.Lent);
+
     /// <summary>The leaf of every list <paramref name="call"/> is, as `xs.len()` is in place, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 

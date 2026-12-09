@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_mut_before_no_call_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int }
+
+// A `mut` that heads a value heads a call on a receiver, `mut a.m(x)`, which passes the receiver mut. Before a name
+// it says nothing a value could mean, and it is refused.
+fn main() -> Int {
+   let mut a: Account = Account { balance: 10 };
+   let b: Account = mut a;
+   b.balance
+}
+
+# refusals
+E0981: 9, 25
+
+# expected:
+check a `mut` before a value heads a call on its receiver, `mut x.m(a)`, or a write, `mut x with v`

@@ -8,8 +8,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Checks the place a `mut … with` writes. Its root must be a `let mut` of the scope read now: not a name a lambda
-/// captures, which it reads and never writes, and not a parameter, which is read only. The write may not move a place
+/// Checks the place a `mut … with` writes. Its root must be a `let mut` or a mut parameter of the scope read now: not a
+/// name a lambda captures, which it reads and never writes, and not a parameter without `mut`, which is read only. A
+/// mut parameter writes the place its caller passes, where it lies. The write may not move a place
 /// a construct around it holds. A `for` visits exactly the slots filled when it starts, so its body may not write the
 /// list it walks: a plain `for` reads it, and a `mut for` changes it only through its element. A `mut match` binds the
 /// filled slot of a list where it lies, so the list is a place its block may write, and its arms change it only through
@@ -17,8 +18,8 @@ namespace CkLang.Compiler.Checker;
 /// `mut xs[i] with v`, holds xs while v runs, and an append holds xs while its elements run: a write of the held list
 /// whole, or of anything holding it, would change its shape while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. A write spelled `target = value`
-/// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. A region, a `mut for` and a
-/// `mut match` that write nothing are refused, as a `let mut` no write changes is. <see cref="Writing"/> checks the name a write
+/// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. A region, a `mut for`, a
+/// `mut match` and a mut parameter that write nothing are refused, as a `let mut` no write changes is. <see cref="Writing"/> checks the name a write
 /// writes and notes each slot on its path as a place, which answers its element and no Option; the checker then types
 /// the place, and <see cref="RequireUnheld"/> checks it, so the refusals fire in one order.
 /// </summary>
@@ -240,15 +241,28 @@ public sealed class Writes(CheckerState state)
             "Drop the `mut { … }` and keep its statements, or write a `let mut` where it should change.", ErrorCodes.MutNeverChanged);
     }
 
-    /// <summary>Opens the body of a function, whose `let mut`s are noted as the checker reads them.</summary>
-    public void Enter() => _declared.Clear();
+    /// <summary>
+    /// Opens the body of <paramref name="fn"/>: each of its mut parameters, which a write must change as it must change a
+    /// `let mut`, and then each `let mut`, noted as the checker reads it.
+    /// </summary>
+    public void Enter(HirFn fn)
+    {
+        _declared.Clear();
+        foreach (var parameter in fn.Signature.Parameters.Parameters)
+        {
+            if (parameter.Mut is { } mut)
+            {
+                _declared.Add(new Marked(parameter, parameter.Span, mut, parameter.Name, $"{parameter.Name.Text}: …"));
+            }
+        }
+    }
 
     /// <summary>Notes <paramref name="let"/>, read in source order, when it is a `let mut`, which a write must change.</summary>
     public void Declared(HirLet let)
     {
         if (let.Mut is { } mut)
         {
-            _declared.Add(new Marked(let.Binding, let.Span, mut, let.Binding.Name));
+            _declared.Add(new Marked(let.Binding, let.Span, mut, let.Binding.Name, $"let {let.Binding.Name.Text}: … = …;"));
         }
     }
 
@@ -280,7 +294,7 @@ public sealed class Writes(CheckerState state)
         {
             if (field.Mut is { } mut)
             {
-                marked.Add(new Marked(field, field.Span, mut, field.Name));
+                marked.Add(new Marked(field, field.Span, mut, field.Name, $"let {field.Name.Text}: … = …;"));
             }
         }
 
@@ -288,7 +302,8 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>
-    /// Refuses the first of <paramref name="marked"/>, each a `let mut` of a body or of a mock, that no write changes.
+    /// Refuses the first of <paramref name="marked"/>, each a mut parameter or a `let mut` of a body or of a mock, that
+    /// no write changes.
     /// </summary>
     private void RequireChanged(IEnumerable<Marked> marked)
     {
@@ -296,17 +311,20 @@ public sealed class Writes(CheckerState state)
         {
             var name = unchanged.Name.Text;
             throw Refuse.At(state.Sink, unchanged.Span, unchanged.Mut, $"`{name}` is marked mut but never changed",
-                $"Drop the `mut`, as in `let {name}: … = …;`, or write `{name}` where it should change.", ErrorCodes.MutNeverChanged);
+                $"Drop the `mut`, as in `{unchanged.Dropped}`, or write `{name}` where it should change.", ErrorCodes.MutNeverChanged);
         }
     }
 
     /// <summary>
-    /// A `let mut`, of a body or of a mock's state: the node that declares what it names, where it is written, its
-    /// `mut` and its name.
+    /// A mut parameter, or a `let mut` of a body or of a mock's state: the node that declares what it names, where it is
+    /// written, its `mut`, its name, and how it is written without the `mut`.
     /// </summary>
-    private sealed record Marked(HirNode Declares, HirSpan Span, Token Mut, Token Name);
+    private sealed record Marked(HirNode Declares, HirSpan Span, Token Mut, Token Name, string Dropped);
 
-    /// <summary>Refuses a write of <paramref name="root"/> where it is a name the lambda around captures, or a parameter.</summary>
+    /// <summary>
+    /// Refuses a write of <paramref name="root"/> where it is a name the lambda around captures, or a parameter without
+    /// `mut`.
+    /// </summary>
     private void RequireOwn(HirName root)
     {
         var written = Refuse.Resolved(root.Symbol.Value);
@@ -316,10 +334,12 @@ public sealed class Writes(CheckerState state)
                 "Write it outside the lambda, or bind a `let mut` in the lambda's body.", ErrorCodes.WriteToCaptured);
         }
 
-        if (written is ParameterSymbol)
+        if (written is ParameterSymbol && Named.MutParameter(written) is null)
         {
-            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` is a parameter, so `mut … with` cannot write it; a parameter is read only",
-                "Build the new value in a `let mut` local of this function and return it.", ErrorCodes.WriteToParameter);
+            var name = root.Name.Text;
+            throw Refuse.At(state.Sink, root, $"`{name}` is a parameter, so no write changes it; a parameter is read only unless it is `mut`",
+                $"Declare it `mut {name}: …` to write the place its caller passes, or build the new value in a `let mut` local and return it.",
+                ErrorCodes.WriteToParameter);
         }
     }
 
@@ -341,7 +361,7 @@ public sealed class Writes(CheckerState state)
     {
         if (!Named.Mutable(Named.Of(root, state.Phase)))
         {
-            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` is not declared `mut`, so `mut … with` cannot write it",
+            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` is not declared `mut`, so no write changes it",
                 $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.", ErrorCodes.WriteToImmutable);
         }
     }

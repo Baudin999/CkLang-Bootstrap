@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_impl_answers_its_traits_mut";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Count { n: Int }
+
+record Score { n: Int }
+
+trait Tally<T> {
+   fn set(mut tally: T, n: Int) -> Unit
+   fn read(tally: T) -> Int
+}
+
+// A mut parameter is part of a method's signature: an impl takes mut where its trait does and nowhere else, since a
+// caller of the trait passes the place mut, or its value, as the trait says. Count's set drops the mut, and Score's
+// read adds one.
+impl Tally<Count> {
+   fn set(tally: Count, n: Int) -> Unit {
+      let ignored: Int = tally.n + n;
+   }
+
+   fn read(tally: Count) -> Int {
+      tally.n
+   }
+}
+
+impl Tally<Score> {
+   fn set(mut tally: Score, n: Int) -> Unit {
+      mut tally.n with n;
+   }
+
+   fn read(mut tally: Score) -> Int {
+      mut tally.n with 0;
+      tally.n
+   }
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0941: 16, 7
+E0941: 30, 7
+
+# expected:
+check `Tally<Count>::set` is `(Count, Int as i64) -> Unit`, but its trait declares it as `(mut Count, Int as i64) -> Unit`
+check `Tally<Score>::read` is `(mut Score) -> Int as i64`, but its trait declares it as `(Score) -> Int as i64`

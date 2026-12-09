@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Checker;
 /// leaf of every list or of a stdlib function whose body is one Floor leaf reaches that leaf in place. An operator
 /// application that reaches an impl's method with a body of its own is a call of it too.
 /// </summary>
-public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls traits, Paths paths, FloorBodies bodies, Writes writes, Sends sends)
+public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls traits, Paths paths, FloorBodies bodies, Writes writes, Lending lending, Sends sends)
 {
     private const string Argument = "argument";
 
@@ -181,7 +181,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <summary>
     /// The type of the receiver of <paramref name="call"/>, a call of <paramref name="method"/>. A method that writes its
     /// receiver where it lies, as `rows[1].append(ys)` writes slot 1 of rows, makes the receiver the place it writes, as
-    /// a write's target is: a slot among it answers its element, not the Option a read of a slot answers.
+    /// a write's target is: a slot among it answers its element, not the Option a read of a slot answers. A receiver
+    /// `mut x.m(a)` passes mut is passed, and its method is held to taking it mut.
     /// </summary>
     private CkType Receiving(HirCall call, HirField method)
     {
@@ -191,6 +192,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             writes.Placed(receiver);
         }
 
+        lending.Receiver(receiver);
         return Refuse.Usable(receiver.Accept(checker));
     }
 
@@ -315,6 +317,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         if (path is not null && TraitCalls.Reaches(path) is { } trait)
         {
             var receiver = traits.Receiver(path, call);
+            lending.Receiver(receiver);
             return traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(checker)), arguments);
         }
 
@@ -441,13 +444,25 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method
     /// named by the impl's types, keeps them, and its values are fitted at them. A method a newtype inherits from its
     /// representation is pinned by each value read at the representation, and each value is fitted at its parameter's
-    /// type read at the newtype. Answers the type each type parameter is pinned to.
+    /// type read at the newtype. A place passed mut goes to a mut parameter, and a mut parameter takes one, which no
+    /// other argument reads, as <see cref="Lending"/> holds them. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
+        lending.RequireMarked(callee.Arguments, [.. parameters.Select(parameter => parameter.Mut is not null)]);
+        var types = Fit(call, callee);
+        lending.RequireUnshared(callee.Arguments);
+        return types;
+    }
+
+    /// <summary>The fitting of <see cref="FitArguments"/>, once each argument passed mut goes to a mut parameter.</summary>
+    private IReadOnlyList<CkType> Fit(HirCalling call, ResolvedCall callee)
+    {
+        var function = callee.Function;
+        var parameters = function.Signature.Parameters.Parameters;
         IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Refuse.Usable(state.Program.Read(parameter.Stored)))];
         var generics = state.Program.Read(function.Generics) ?? throw new ReportedRefusal();
         var pinned = new CkType?[generics.Count];

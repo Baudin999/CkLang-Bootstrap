@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_slot_passed_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Cell { v: Int }
+
+fn set(mut cell: Cell) -> Unit {
+   mut cell.v with 9;
+}
+
+// A slot of a list may be empty, so no call takes it mut: `mut match` binds a filled one first.
+fn main() -> Int {
+   let mut cells: List<Cell, 3> = [Cell { v: 1 }];
+   set(mut cells[0]);
+   cells.pos()
+}
+
+# refusals
+E0985: 12, 12
+
+# expected:
+check `cells[0]` is a slot of a list, which may be empty, so no call takes it mut

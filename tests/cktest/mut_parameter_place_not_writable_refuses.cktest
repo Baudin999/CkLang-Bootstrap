@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_place_not_writable_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int }
+
+fn empty(mut account: Account) -> Unit {
+   mut account.balance with 0;
+}
+
+fn fresh() -> Account = Account { balance: 1 }
+
+// The place passed mut is one the caller may write, as `mut … with` writes it: a `let` without `mut`, a parameter
+// without `mut` and a call's answer are refused, each with the code of that write.
+fn main() -> Int {
+   let a: Account = Account { balance: 10 };
+   empty(mut a);
+   a.balance
+}
+
+fn plain(account: Account) -> Unit {
+   empty(mut account);
+}
+
+fn made() -> Unit {
+   empty(mut fresh());
+}
+
+# refusals
+E0788: 15, 14
+E0787: 20, 14
+E0944: 24, 14
+
+# expected:
+check `a` is not declared `mut`, so no write changes it
+check `account` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
+check a write changes a place: a name, a field or a list slot

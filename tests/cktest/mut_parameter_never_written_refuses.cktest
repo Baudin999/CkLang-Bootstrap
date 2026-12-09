@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_never_written_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int }
+
+// `peek` takes its account mut and never writes it, so its `mut` changes nothing and is refused, as an unused `let mut`
+// is.
+fn peek(mut account: Account) -> Int {
+   account.balance
+}
+
+fn main() -> Int {
+   let mut a: Account = Account { balance: 10 };
+   peek(mut a)
+}
+
+# refusals
+E0784: 7, 9
+
+# expected:
+check `account` is marked mut but never changed

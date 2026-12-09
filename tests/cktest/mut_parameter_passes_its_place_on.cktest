@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_passes_its_place_on";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Marks { first: Int, last: Int }
+
+fn mark(mut marks: Marks, value: Int) -> Unit {
+   mut marks.last with value;
+}
+
+// A mut parameter is a place its function may pass mut in turn: mark writes main's m through relay's marks. The read
+// of `marks.last` after the call reads what mark wrote there.
+fn relay(mut marks: Marks) -> Unit {
+   mark(mut marks, 7);
+   mut marks.first with marks.last;
+}
+
+fn main() -> Int {
+   let mut m: Marks = Marks { first: 0, last: 0 };
+   relay(mut m);
+   m.first
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 7
+// A Marks is first @0 and last @8, 16 bytes; m is main's one local in memory, at @0.
+frame fn main at return: m Marks @0 (16) = i64 @0 7, i64 @8 7

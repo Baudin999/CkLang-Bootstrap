@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_dot_form_passes_its_receiver";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Count { n: Int }
+
+// A method's first parameter may be mut, as the trait declares it and the impl answers it.
+trait Tally<T> {
+   fn set(mut tally: T, n: Int) -> Unit
+   fn take(mut tally: T) -> Int
+}
+
+impl Tally<Count> {
+   fn set(mut tally: Count, n: Int) -> Unit {
+      mut tally.n with n;
+   }
+
+   fn take(mut tally: Count) -> Int {
+      let was: Int = tally.n;
+      mut tally.n with 0;
+      was
+   }
+}
+
+// `mut c.set(4)` passes its receiver c mut, as `set(mut c, 4)` would, as a statement and as a value: take answers the 4
+// set wrote where c lies, and leaves 0 there.
+fn main() -> Int {
+   let mut c: Count = Count { n: 1 };
+   mut c.set(4);
+   let was: Int = mut c.take();
+   was
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 4
+// A Count is n @0, 8 bytes; c is main's one local in memory, at @0, and holds the 0 take wrote.
+frame fn main at return: c Count @0 (8) = i64 @0 0

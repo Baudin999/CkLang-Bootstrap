@@ -21,4 +21,4 @@ E0944: 7, 11
 
 # expected:
 // `mut … with` writes into a name, a field or a list slot, never into the answer of a call.
-check `mut … with` writes into a place
+check a write changes a place: a name, a field or a list slot

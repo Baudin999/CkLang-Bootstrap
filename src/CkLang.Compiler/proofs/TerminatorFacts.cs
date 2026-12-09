@@ -44,7 +44,8 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
     /// caller's other locals keep their values, so their facts hold. The destination holds what its own type holds,
     /// what the callee's result type holds, which a destination wider than the result, as a u8 result widened into an
     /// Int, keeps, and what the callee's result term computes over what the call passes; and each of its truths says of
-    /// each argument what the callee's guard says of its parameter then.
+    /// each argument what the callee's guard says of its parameter then. A call that lends a place writes the bytes
+    /// there too, so what lies in memory is forgotten after it, as after a call that returns no word.
     /// </summary>
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitCall(MirCall call)
     {
@@ -68,6 +69,11 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
         }
 
         var implied = Implications.Guarded(facts, call.Arguments, callees.Guard(call));
+        if (call.Lends)
+        {
+            facts.Called();
+        }
+
         facts.Write(destination, known, null);
         facts.Imply(destination, implied);
         return [(call.Return, facts)];

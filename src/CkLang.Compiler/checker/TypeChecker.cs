@@ -32,6 +32,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly OperatorResolver _operators;
     private readonly RecordLiterals _records;
     private readonly Writes _writes;
+    private readonly Lending _lending;
     private readonly TraitCalls _traits;
     private readonly DecimalLiterals _decimals;
     private readonly FloorCalls _floors;
@@ -67,6 +68,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _operators = new OperatorResolver(program.Roster, resolver, program.Phase, sink);
         _records = new RecordLiterals(_state, resolver);
         _writes = new Writes(_state);
+        _lending = new Lending(_state, _writes);
         _traits = new TraitCalls(program.Roster, _state.Given, program.Phase, sink);
         _decimals = new DecimalLiterals(program.Items.Decimal, resolver, sink);
         _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
@@ -74,7 +76,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, _writes, traits);
         _sends = new Sends(program.Roster, traits, sink);
-        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, _sends);
+        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, _lending, _sends);
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
         _bounds = new Bounds(_state, this);
         _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
@@ -168,7 +170,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _calls.Enter();
         _scopes.Enter(fn);
         _written = _resolver.Within(fn);
-        _writes.Enter();
+        _writes.Enter(fn);
         CheckStatements(body.Statements);
         if (tail is not null)
         {
@@ -310,6 +312,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var answer = _sends.Answer(actor, message);
         _calls.Pinned(awaited.Answer, [actor, message, answer]);
         return _state.Typed(awaited, answer);
+    }
+
+    /// <summary>`mut place`, which a call passes to a mut parameter: the place, held as <see cref="Lending.Lent"/> holds it, of its own type.</summary>
+    public CkType VisitMutPlace(HirMutPlace place)
+    {
+        _lending.Lent(place);
+        return _state.Typed(place, Refuse.Usable(place.Place.Accept(this)));
     }
 
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
@@ -841,6 +850,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
     internal void RequireExpected(HirExpression expression, CkType actual, CkType expected, bool pins = false)
     {
+        if (expression is HirMutPlace lent && actual != expected)
+        {
+            throw Refuse.At(_sink, expression, $"`{Spans.Text(lent.Place)}` is {actual}, and a place passed mut is exactly the type of its parameter, {expected}",
+                $"Pass a place of type {expected}: the callee writes {expected} where the place lies.", ErrorCodes.Mismatch);
+        }
+
         if (Meets(actual, expected, pins))
         {
             return;

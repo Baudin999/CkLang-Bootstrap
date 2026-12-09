@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// The <see cref="Term"/> of each value of one function that it computes from its parameters alone. A parameter the
 /// function never writes holds the value it arrived with, and so does each field of a value a parameter passes by its
-/// address when nothing writes through that address. A local written by assignments of uses or leaves over such values
+/// address when nothing writes through that address: a call that lends a place may write through each address it
+/// passes. A local written by assignments of uses or leaves over such values
 /// holds what the one that ran last computed, wherever it is read: the value of the one assignment when there is one,
 /// and one of their values, a <see cref="Term.Choice"/>, when there are more. A call's result holds what its callee's
 /// result term computes over what the call passes, once <see cref="Returned"/> gives it. A field of a record a local
@@ -81,6 +82,14 @@ public sealed class Terms
             if (block.Terminator is MirCall { Destination: null, Arguments: [MirRead first, ..] })
             {
                 Spoiled(first.Local);
+            }
+
+            if (block.Terminator is MirCall { Lends: true } lending)
+            {
+                foreach (var argument in lending.Arguments.OfType<MirRead>())
+                {
+                    Spoiled(argument.Local);
+                }
             }
         }
     }

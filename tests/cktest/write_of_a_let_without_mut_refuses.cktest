@@ -18,4 +18,4 @@ fn main() -> Int {
 E0788: 6, 8
 
 # expected:
-check `x` is not declared `mut`, so `mut … with` cannot write it
+check `x` is not declared `mut`, so no write changes it

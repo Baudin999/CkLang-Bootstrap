@@ -180,7 +180,7 @@ public sealed class Synthesis(SourceText file, TextSpan span)
         return new HirFn(Span, test: false, Word(name), rec: null, signature, body);
     }
 
-    public HirValueParameter Parameter(string name, HirType type) => new(Span, Word(name), type);
+    public HirValueParameter Parameter(string name, HirType type) => new(Span, null, Word(name), type);
 
     /// <summary>`impl Trait&lt;…&gt; { methods }`, whose methods read and write the fields of <paramref name="state"/> by their bare names.</summary>
     public HirImpl Impl(HirNamedType trait, IReadOnlyList<HirFn> methods, HirState? state) => new(Span, generics: null, trait, where: null, fields: [], methods, state);

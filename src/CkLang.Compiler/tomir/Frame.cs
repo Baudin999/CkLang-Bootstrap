@@ -105,10 +105,11 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// <summary>
     /// The local <paramref name="binding"/>, a value of <paramref name="type"/>, names from here on as a call passes it,
     /// named <paramref name="name"/> or a temporary when null: a scalar in a word, and any other value as the address of
-    /// the caller's.
+    /// the caller's. A <paramref name="lent"/> value, a mut parameter's, arrives as the address of the caller's place,
+    /// a scalar's too.
     /// </summary>
-    public MirLocal Arrives(HirNode binding, LocalName? name, CkType type) =>
-        ParameterPassing.Passed(type, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
+    public MirLocal Arrives(HirNode binding, LocalName? name, CkType type, bool lent) =>
+        ParameterPassing.Passed(type, lent, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
 
     /// <summary>
     /// The local the closure passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which a call to it, a
@@ -243,13 +244,14 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
 
     /// <summary>
     /// Whether any of <paramref name="expressions"/> holds a statement that writes, a `mut … with` or an update, in a block
-    /// of its own, or a call that writes its receiver where it lies, as `xs.append(ys)` does.
+    /// of its own, a call that writes its receiver where it lies, as `xs.append(ys)` does, or a call that passes a place
+    /// mut.
     /// </summary>
     public bool MayWrite(IEnumerable<HirExpression> expressions) => expressions.Any(Writes);
 
     private bool Writes(HirNode node)
     {
-        if (node is HirWriting)
+        if (node is HirWriting or HirCall { Lends: true })
         {
             return true;
         }
@@ -331,12 +333,13 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// Runs <paramref name="callee"/> on <paramref name="arguments"/>, the word it returns into
     /// <paramref name="destination"/> when it returns one, and goes on in the block the call returns to. The call is of
     /// the source at <paramref name="at"/>, the call the program writes, an <paramref name="operation"/> of an effect or not,
-    /// or the <paramref name="door"/> a literal goes through, which runs while compiling.
+    /// which <paramref name="lends"/> a place mut or not, or the <paramref name="door"/> a literal goes through, which runs
+    /// while compiling.
     /// </summary>
-    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, MirLocal? destination, SourceId at, MirDoor? door = null)
+    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, bool lends, MirLocal? destination, SourceId at, MirDoor? door = null)
     {
         var returned = Builder.NewBlock();
-        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned, operation) { Door = door }));
+        State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned, operation) { Door = door, Lends = lends }));
         Builder.Start(returned);
     }
 

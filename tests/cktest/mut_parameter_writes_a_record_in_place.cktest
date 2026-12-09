@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_writes_a_record_in_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int, deposits: Int }
+
+// `mut account` writes the place its caller passes, where it lies: both writes land in main's `a`, and the second
+// write's read of `account.deposits` reads the place as the call found it.
+fn deposit(mut account: Account, amount: Int) -> Unit {
+   mut account.balance with account.balance + amount;
+   mut account.deposits with account.deposits + 1;
+}
+
+// The call says where it writes, `mut a`. Both calls write a, so its balance is 10 + 5 + 7, 22, after 2 deposits.
+fn main() -> Int {
+   let mut a: Account = Account { balance: 10, deposits: 0 };
+   deposit(mut a, 5);
+   deposit(mut a, 7);
+   a.balance
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 8, 29
+E0795: 9, 30
+
+# expected:
+// The proofs know the place a mut parameter writes only by its type: what the caller passes is no value the callee
+// keeps, so each sum may overflow.
+check clean
+returns: 22
+// An Account is balance @0 and deposits @8, 16 bytes; a is main's one local in memory, at @0, and holds what the
+// callee wrote where it lies.
+frame fn main at return: a Account @0 (16) = i64 @0 22, i64 @8 2

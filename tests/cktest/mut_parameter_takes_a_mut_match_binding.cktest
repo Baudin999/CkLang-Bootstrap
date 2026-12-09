@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_takes_a_mut_match_binding";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Cell { v: Int }
+
+fn set(mut cell: Cell, v: Int) -> Unit {
+   mut cell.v with v;
+}
+
+// `mut match cells[1]` binds the filled slot 1 where it lies, so passing the binding mut writes that slot, and slot 0
+// keeps its value.
+fn main() -> Int {
+   let mut cells: List<Cell, 3> = [Cell { v: 1 }, Cell { v: 2 }];
+   mut match cells[1] {
+      | Some(c) => set(mut c, 5)
+      | None => { }
+   }
+   cells.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 2
+// A List<Cell, 3> holds its occupancy bits in a byte, then three Cell slots of 8 bytes from @8: 32 bytes.
+frame fn main at return: cells List<Cell, 3> @0 (32) = bits @0 110, i64 @8 1, i64 @16 5

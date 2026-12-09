@@ -990,4 +990,28 @@ public static class ErrorCodes
     /// gives a test directory.
     /// </summary>
     public const string TestsNotFound = "E0980";
+
+    /// <summary>
+    /// tests/cktest/mut_parameter_mut_before_no_call_refuses.cktest: a `mut` before a value that heads no call on a
+    /// receiver, `mut x.m(a)`, no write and no region, as `let y: R = mut x;`.
+    /// </summary>
+    public const string MutHeadsNoCall = "E0981";
+
+    /// <summary>tests/cktest/mut_parameter_passed_without_mut_refuses.cktest: an argument passed to a mut parameter without `mut`.</summary>
+    public const string MutArgumentUnmarked = "E0982";
+
+    /// <summary>tests/cktest/mut_parameter_mut_to_a_plain_parameter_refuses.cktest: an argument passed `mut` to a parameter that is not mut.</summary>
+    public const string MutArgumentToPlain = "E0983";
+
+    /// <summary>
+    /// tests/cktest/mut_parameter_place_read_by_another_argument_refuses.cktest: a call that passes a place mut and reads it
+    /// through another argument, or passes it mut twice.
+    /// </summary>
+    public const string MutArgumentShared = "E0984";
+
+    /// <summary>
+    /// tests/cktest/mut_parameter_slot_passed_refuses.cktest: a place passed mut whose path names a list slot, `mut xs[i]`,
+    /// which may be empty; a `mut match` binds a filled one.
+    /// </summary>
+    public const string MutArgumentSlot = "E0985";
 }

@@ -9,8 +9,5 @@ namespace CkLang.Compiler.ToMir;
 public static class Aliases
 {
     /// <summary>Whether <paramref name="value"/> reads <paramref name="root"/>, by a name of it or of an element a `mut for` walks in it.</summary>
-    public static bool Reads(FunctionState state, HirExpression value, HirNode root) => Names(value).Any(name => state.Written(name) == root);
-
-    /// <summary>Each name anywhere inside <paramref name="node"/>.</summary>
-    private static IEnumerable<HirName> Names(HirNode node) => node is HirName name ? [name] : node.Children.SelectMany(Names);
+    public static bool Reads(FunctionState state, HirExpression value, HirNode root) => value.Nodes.OfType<HirName>().Any(name => state.Written(name) == root);
 }

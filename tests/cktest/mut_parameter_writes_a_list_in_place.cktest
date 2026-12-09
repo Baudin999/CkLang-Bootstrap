@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_writes_a_list_in_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `mut xs` writes the list its caller passes where it lies: a write of a slot lands in main's list and fills the slot.
+fn put(mut xs: List<Int, 4>, at: Int, x: Int) -> Unit {
+   mut xs[at] with x;
+}
+
+// Slot 2 was empty and is filled, slot 0 is overwritten, slot 3 stays empty: the first empty slot is 3.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2];
+   put(mut xs, 2, 30);
+   put(mut xs, 0, 10);
+   xs.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 3
+// A List<Int, 4> holds its occupancy bits in a byte, then four Int slots from @8: 40 bytes. xs is main's one local in
+// memory, at @0, and holds what put wrote where it lies; slot 3 is empty, so the line names no value of it.
+frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1110, i64 @8 10, i64 @16 2, i64 @24 30
