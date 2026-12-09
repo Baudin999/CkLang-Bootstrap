@@ -59,7 +59,7 @@ E0795: 20, 23
 // the mailbox had room fails, so the run crashes before main returns.
 check clean
 crashes: 101
-stderr RoundRobin.ck:23:4: Floor::assert<Bool>(mailbox_had_room) failed
+stderr RoundRobin.ck:27:4: Floor::assert<Bool>(mailbox_had_room) failed
 
 // A slot is the plex of a call, and the receive neither answers nor awaits, so it is the Tick and `next`, the slot of
 // the call sent after it, 16 bytes. Four slots of 16 bytes from 24 end the ring at 88; the queue's ends, `actor.head0`

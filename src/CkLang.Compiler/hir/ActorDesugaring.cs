@@ -29,8 +29,8 @@ namespace CkLang.Compiler.Hir;
 /// point holds the locals the call keeps across it, which the source declares without fields and the compiler lays out
 /// once it knows them, so the frame takes what its largest await point keeps; its last stands for a call that never
 /// goes on. The program holds the state once, as one object; and these impls, each of whose methods reads and writes
-/// that state by its bare names, which `serve` also walks to free the slot of each call that ended, `actor.freed0`, in a
-/// receive that does not answer:
+/// that state by its bare names. A receive that does not answer also has `serve` keep `actor.freed0`, the slots of the
+/// calls that ended, and clear them once the turn is done; the receive of Asker answers, so it has none:
 /// <code>
 /// impl Actor&lt;Asker&gt; {
 ///   fn start() … { … }                                         // the actor's own, or one that does nothing
@@ -55,8 +55,9 @@ namespace CkLang.Compiler.Hir;
 /// }
 /// </code>
 /// where `runs` is the call of the receive on the slot, and once it returns, unless the actor stopped or the call
-/// stopped at an await, the call's end: `mut actor.slot.ended with true;` and its answer written.
-/// A receive that does not answer has no `ended` to read, and frees the slot of a call that ended; one that does not await runs each call it holds. Then:
+/// stopped at an await, the call's end: `mut actor.slot.ended with true;` and its answer written. A receive that does
+/// not answer has no `ended` to read, and frees the slot of a call that ended; one that does not await runs each call
+/// it holds. Then:
 /// <code>
 /// impl Receive&lt;Asker, Go, Int, Asker.slot0, 8&gt; { fn receive(go: Go, actor.slot: Asker.slot0) … { … } }
 /// impl Mailbox&lt;Asker, Go&gt; {
@@ -79,10 +80,11 @@ namespace CkLang.Compiler.Hir;
 /// ring, behind the tail of its queue. A turn of `serve`, while the actor runs, first runs on each call stopped at an
 /// await once the Supervisor sees the slot it waits on filled, and not before; then starts each call sent before the
 /// turn, in the order they were sent, whichever slot each lies in, as <see cref="Starts"/> walks the queue. A call sent
-/// during the turn starts in the next. A call that ended frees its slot, unless its receive answers: the call that awaits
-/// the answer takes it and frees the slot. A halted actor's rings and queues are flushed, and a message sent to it is dropped. A send
-/// to a receive that answers is awaited, and a plain send to it is refused: the answer type of a receive says which
-/// of the two a send is, Unit for fire and forget. The receive's slot is its home, where its frame waits: nothing after the HIR knows an actor.
+/// during the turn starts in the next. A call that ended frees its slot, but a receive that answers keeps its slot
+/// until the awaiting call takes the answer. A halted actor's rings and queues are flushed, and a message sent to it
+/// is dropped. A send to a receive that answers is awaited, and a plain send to it is refused: the answer type of a
+/// receive says which of the two a send is, Unit for fire and forget. The receive's slot is its home, where its frame
+/// waits: nothing after the HIR knows an actor.
 /// </summary>
 public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IReadOnlyList<TypeRef?> Awaited)> function,
     Func<LetStatement, HirStateField> written)
@@ -158,7 +160,6 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private const string Clear = "clear";
     private const string Less = "<";
     private const string One = "1";
-    private const string OneSlot = "1";
     private const string Open = "{";
 
     /// <summary>
@@ -178,10 +179,17 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         public bool Awaits => Awaited.Count > 0;
 
         /// <summary>
+        /// Whether a call of it awaits an actor, so the walk of its ring resumes calls and its `serve` waits through the
+        /// Supervisor. It differs from <see cref="Awaits"/> by an await whose operand names no actor, which the checker
+        /// refuses.
+        /// </summary>
+        public bool AwaitsActor => Awaited.Any(actor => actor is not null);
+
+        /// <summary>
         /// Whether its ring keeps the order its calls were sent in: a ring of more than one slot, where a send may land
         /// in front of one sent before it. A ring of one slot holds one call, which no other passes.
         /// </summary>
-        public bool Queues => Slots.Text != OneSlot;
+        public bool Queues => Slots.Text != One;
     }
 
     /// <summary>
@@ -297,7 +305,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         var halt = make.Fn(Halt, [], effect: null, make.Type(Unit), make.Block(halts));
         var runs = make.If(make.Name(Stopped), make.Block([], make.Bool(false)), make.Block([], make.Bool(true)));
         string? waits = null;
-        if (receives.Any(receive => receive.Awaited.Any(actor => actor is not null)))
+        if (receives.Any(receive => receive.AwaitsActor))
         {
             waits = SupervisorEffect;
         }
@@ -310,14 +318,13 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// One turn of the ring of <paramref name="receive"/>, while the actor runs: first the walk of its slots that runs
     /// on each call stopped at an await once the Supervisor sees the slot it waits on filled, for a receive that
     /// awaits; then the start of each call sent before the turn, in the order they were sent, which the ring's queue
-    /// keeps; and once the turn is done, the slot of each call that ended freed, unless its receive answers, whose call a send awaits. A
-    /// call sent during the turn starts in the next.
+    /// keeps; and once the turn is done, the slot of each call that ended freed. A receive that answers keeps its slot
+    /// until the awaiting call takes the answer, so it frees none. A call sent during the turn starts in the next.
     /// </summary>
     private static IReadOnlyList<HirStatement> Turn(Synthesis make, string name, Receiving receive)
     {
         var mail = Mail + receive.Index;
         var freed = Freed + receive.Index;
-        var clear = make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)));
         var turn = new List<HirStatement>();
         if (!receive.Answers)
         {
@@ -325,7 +332,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             turn.Add(make.MutLet(freed, freedType, new HirList(make.Span, [])));
         }
 
-        if (receive.Awaited.Any(actor => actor is not null))
+        if (receive.AwaitsActor)
         {
             var resumes = make.When(make.Name(Stopped), make.Block([]), make.Block(Due(make, name, receive)));
             turn.Add(make.MutFor(Slot, At, make.Name(mail), make.Block([resumes])));
@@ -334,6 +341,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         turn.AddRange(Starts(make, name, receive));
         if (!receive.Answers)
         {
+            var clear = make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)));
             turn.Add(make.For(At, make.Name(freed), make.Block([clear])));
         }
 
@@ -432,14 +440,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             return runs;
         }
 
-        var arms = new List<HirMatchArm> { make.VariantArm(FrameOf(name, receive), PointOf(0), make.Block(runs)) };
-        for (var point = 1; point <= receive.Awaited.Count; point++)
-        {
-            arms.Add(make.VariantArm(FrameOf(name, receive), PointOf(point), make.Block([])));
-        }
-
-        arms.Add(make.VariantArm(FrameOf(name, receive), Flushed, make.Block([])));
-        return [new HirMatchStatement(make.Match(make.Field(make.Name(Slot), FrameField), arms), ends: false)];
+        return [FrameMatch(make, name, receive, make.Block(runs), _ => make.Block([]), make.Block([]))];
     }
 
     /// <summary>
@@ -477,14 +478,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// </summary>
     private static IReadOnlyList<HirStatement> Due(Synthesis make, string name, Receiving receive)
     {
-        var arms = new List<HirMatchArm> { make.VariantArm(FrameOf(name, receive), PointOf(0), make.Block([])) };
-        for (var point = 1; point <= receive.Awaited.Count; point++)
-        {
-            arms.Add(make.VariantArm(FrameOf(name, receive), PointOf(point), make.Block(Resumed(make, name, receive, receive.Awaited[point - 1]))));
-        }
-
-        arms.Add(make.VariantArm(FrameOf(name, receive), Flushed, make.Block([])));
-        return [new HirMatchStatement(make.Match(make.Field(make.Name(Slot), FrameField), arms), ends: false)];
+        var resumes = (int point) => make.Block(Resumed(make, name, receive, receive.Awaited[point - 1]));
+        return [FrameMatch(make, name, receive, make.Block([]), resumes, make.Block([]))];
     }
 
     /// <summary>
@@ -528,14 +523,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             return Ended(make, receive);
         }
 
-        var arms = new List<HirMatchArm> { make.VariantArm(FrameOf(name, receive), PointOf(0), make.Block(Ended(make, receive))) };
-        for (var point = 1; point <= receive.Awaited.Count; point++)
-        {
-            arms.Add(make.VariantArm(FrameOf(name, receive), PointOf(point), make.Block([])));
-        }
-
-        arms.Add(make.VariantArm(FrameOf(name, receive), Flushed, make.Block(Ended(make, receive))));
-        return [new HirMatchStatement(make.Match(make.Field(make.Name(Slot), FrameField), arms), ends: false)];
+        return [FrameMatch(make, name, receive, make.Block(Ended(make, receive)), _ => make.Block([]), make.Block(Ended(make, receive)))];
     }
 
     /// <summary>
@@ -544,10 +532,11 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// </summary>
     private static IReadOnlyList<HirStatement> Ended(Synthesis make, Receiving receive)
     {
-        var freed = Freed + receive.Index;
         if (!receive.Answers)
         {
-            return [make.Write(make.Index(make.Name(freed), make.Method(make.Name(freed), Pos)), make.Name(At))];
+            var freed = Freed + receive.Index;
+            var free = make.Write(make.Index(make.Name(freed), make.Method(make.Name(freed), Pos)), make.Name(At));
+            return [free];
         }
 
         return [
@@ -637,7 +626,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             writes.AddRange(Queued(make, receive));
         }
 
-        var flushed = TicketOf(make, receive, make.Integer(One, negative: true));
+        var flushed = TicketOf(make, receive, NoSlot(make));
         var body = make.Block([], make.If(make.Name(Stopped), make.Block([], flushed), make.Block(writes, TicketOf(make, receive, make.Name(At)))));
         return make.Fn(Post, [make.Parameter(Message, HirTypes.Type(receive.Message))], effect: null,
             make.Type(TicketRecord), body);
@@ -675,13 +664,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             return SomeAnswer(make);
         }
 
-        var arms = new List<HirMatchArm>();
-        for (var point = 0; point <= receive.Awaited.Count; point++)
-        {
-            arms.Add(make.VariantArm(FrameOf(name, receive), PointOf(point), make.Block([], SomeAnswer(make))));
-        }
-
-        arms.Add(make.VariantArm(FrameOf(name, receive), Flushed, make.Block([], make.Name(None))));
+        var arms = FrameVariants(receive, variant => make.VariantArm(FrameOf(name, receive), variant, make.Block([], SomeAnswer(make))),
+            (variant, _) => make.VariantArm(FrameOf(name, receive), variant, make.Block([], SomeAnswer(make))),
+            variant => make.VariantArm(FrameOf(name, receive), variant, make.Block([], make.Name(None))));
         return make.Match(make.Field(make.Name(Call), FrameField), arms);
     }
 
@@ -729,14 +714,40 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// </summary>
     private static HirData FrameData(Synthesis make, string name, Receiving receive)
     {
-        var variants = new List<HirVariant> { Variant(make, PointOf(0), fields: null) };
+        var variants = FrameVariants(receive, variant => Variant(make, variant, fields: null),
+            (variant, _) => Variant(make, variant, new HirParameterList<HirFieldDecl>(make.Span, make.Word(Open), [])),
+            variant => Variant(make, variant, fields: null));
+        return new HirData(make.Span, new HirTypeHead<HirTypeParameter>(make.Span, make.Word(FrameOf(name, receive)), generics: null), variants);
+    }
+
+    /// <summary>
+    /// What stands for each variant of the frame of <paramref name="receive"/>, in the order its data declares them: the
+    /// call still to start or ended, <paramref name="unstarted"/>; each await point it stopped at,
+    /// <paramref name="paused"/>, which takes the point too; and the call that never goes on, <paramref name="flushed"/>.
+    /// Each takes the variant's name.
+    /// </summary>
+    private static List<T> FrameVariants<T>(Receiving receive, Func<string, T> unstarted, Func<string, int, T> paused, Func<string, T> flushed)
+    {
+        var all = new List<T> { unstarted(PointOf(0)) };
         for (var point = 1; point <= receive.Awaited.Count; point++)
         {
-            variants.Add(Variant(make, PointOf(point), new HirParameterList<HirFieldDecl>(make.Span, make.Word(Open), [])));
+            all.Add(paused(PointOf(point), point));
         }
 
-        variants.Add(Variant(make, Flushed, fields: null));
-        return new HirData(make.Span, new HirTypeHead<HirTypeParameter>(make.Span, make.Word(FrameOf(name, receive)), generics: null), variants);
+        all.Add(flushed(Flushed));
+        return all;
+    }
+
+    /// <summary>
+    /// The match on the frame of the slot the turn is at, a block for each variant of it: <paramref name="unstarted"/>,
+    /// <paramref name="paused"/> at an await point, which it takes, and <paramref name="flushed"/>.
+    /// </summary>
+    private static HirMatchStatement FrameMatch(Synthesis make, string name, Receiving receive, HirBlock unstarted, Func<int, HirBlock> paused, HirBlock flushed)
+    {
+        var arms = FrameVariants(receive, variant => make.VariantArm(FrameOf(name, receive), variant, unstarted),
+            (variant, point) => make.VariantArm(FrameOf(name, receive), variant, paused(point)),
+            variant => make.VariantArm(FrameOf(name, receive), variant, flushed));
+        return new HirMatchStatement(make.Match(make.Field(make.Name(Slot), FrameField), arms), ends: false);
     }
 
     private static HirVariant Variant(Synthesis make, string name, HirParameterList<HirFieldDecl>? fields) =>
@@ -791,7 +802,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         if (takes is [{ Type: { } bare }])
         {
             message = bare;
-            slots = new Token(TokenKind.Integer, string.Empty, fn.Name.Span.Start, OneSlot, fn.Name.Span);
+            slots = new Token(TokenKind.Integer, string.Empty, fn.Name.Span.Start, One, fn.Name.Span);
         }
         else if (takes is [{ Type: { } typed }, { Value: SizeRef sized }])
         {

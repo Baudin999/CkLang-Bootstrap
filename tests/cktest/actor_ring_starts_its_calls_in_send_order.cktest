@@ -25,23 +25,27 @@ test fn runs() -> Unit {
 # page: /Order.ck
 mod Order
 
-record Go { echo: Bool }
+record Go { n: Int }
 record Feed { n: Int }
 record Ping { n: Int, echo: Bool }
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { echo: true });
-    Supervisor::SendMessage<Asker>(Go { echo: false });
+    Supervisor::SendMessage<Asker>(Go { n: 1 });
+    Supervisor::SendMessage<Asker>(Go { n: 2 });
   }
 
-  fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
-    if go.echo {
+  fn receive<Go, 3>(go: Go) effect Supervisor -> Unit {
+    if go.n == 1 {
       let first: Int = await Supervisor::SendMessage<Echo>(Ping { n: 1, echo: false });
       let third: Int = await Supervisor::SendMessage<Echo>(Ping { n: 3, echo: false });
     } else {
-      let first: Int = await Supervisor::SendMessage<Mirror>(Ping { n: 1, echo: false });
-      Supervisor::stop<Asker>();
+      if go.n == 2 {
+        Supervisor::SendMessage<Mirror>(Ping { n: 1, echo: false });
+        Supervisor::SendMessage<Asker>(Go { n: 3 });
+      } else {
+        Supervisor::stop<Asker>();
+      }
     }
   }
 }
@@ -49,19 +53,14 @@ actor Asker {
 actor Feeder {
   fn start() effect Supervisor -> Unit {
     Supervisor::SendMessage<Feeder>(Feed { n: 2 });
-    Supervisor::SendMessage<Feeder>(Feed { n: 3 });
     Supervisor::SendMessage<Feeder>(Feed { n: 0 });
   }
 
-  fn receive<Feed, 3>(feed: Feed) effect Supervisor -> Unit {
+  fn receive<Feed, 2>(feed: Feed) effect Supervisor -> Unit {
     if feed.n == 2 {
       let echoed: Int = await Supervisor::SendMessage<Echo>(Ping { n: 2, echo: false });
     } else {
-      if feed.n == 3 {
-        let mirrored: Int = await Supervisor::SendMessage<Mirror>(Ping { n: 2, echo: true });
-      } else {
-        Supervisor::stop<Feeder>();
-      }
+      Supervisor::stop<Feeder>();
     }
   }
 }
@@ -82,34 +81,38 @@ actor Echo {
 }
 
 actor Mirror {
-  fn receive<Ping, 4>(ping: Ping) effect Supervisor, Console -> Int {
+  fn receive<Ping, 4>(ping: Ping) effect Supervisor, Console -> Unit {
     match ping.n {
       | 1 => Console::line("mirror 1")
       | 2 => Console::line("mirror 2")
       | 3 => Console::line("mirror 3")
       | _ => Console::line("mirror 4")
     }
+    if ping.n == 1 {
+      Supervisor::SendMessage<Mirror>(Ping { n: 2, echo: true });
+    } else {
+    }
     if ping.echo {
-      let third: Int = await Supervisor::SendMessage<Mirror>(Ping { n: 3, echo: false });
-      let fourth: Int = await Supervisor::SendMessage<Mirror>(Ping { n: 4, echo: false });
+      Supervisor::SendMessage<Mirror>(Ping { n: 3, echo: false });
+      Supervisor::SendMessage<Mirror>(Ping { n: 4, echo: false });
     } else {
     }
     if ping.n == 4 {
       Supervisor::stop<Mirror>();
     } else {
     }
-    ping.n
   }
 }
 
 # expected:
-// A ring starts its calls in the order they were sent, whichever slot each lies in. Every send awaits, since Echo and
-// Mirror answer. Round 1: the Asker starts both Go calls, each sends a Ping 1 and waits, Echo and Mirror each answer
-// theirs in slot 0, and the Feeder starts its three calls: two send each a Ping 2, into slot 1, and wait, and the
-// third stops the Feeder, which flushes the other two, whose sends are already in their rings. Round 2: the Asker
-// takes Echo's answer, which frees slot 0, and sends Echo a Ping 3, which lands there, in front of Ping 2; Echo starts
-// Ping 2 before Ping 3. It takes Mirror's answer too, freeing its slot 0, and stops. Mirror starts Ping 2, which sends
-// Mirror a Ping 3, into slot 0, and waits; it starts in round 3. Ping 2 goes on in round 4, with Ping 3's answer, and
-// sends a Ping 4, into slot 2, which starts in round 5, and stops Mirror.
+// A ring starts its calls in the order they were sent, whichever slot each lies in. Echo answers, so each send to it
+// awaits; Mirror answers Unit, so each send to it is plain and its slot frees once its turn is done. Round 1: the
+// Asker starts Go 1, which sends Echo a Ping 1 and waits, and Go 2, which sends Mirror a Ping 1 and itself a Go 3, into
+// slot 2. Echo starts its Ping 1, and Mirror its Ping 1, which sends Mirror a Ping 2, into slot 1, since slot 0 holds
+// the call that runs; slot 0 frees at the turn's end. The Feeder sends Echo a Ping 2, into slot 1, behind the Ping 1
+// whose answer waits in slot 0, and stops. Round 2: the Asker takes Echo's answer, which frees slot 0, and sends Echo
+// a Ping 3, which lands there, in front of Ping 2; its Go 3 stops it. Echo starts Ping 2 before Ping 3. Mirror
+// starts Ping 2, which sends Mirror a Ping 3, into slot 0, behind the walk, and a Ping 4, into slot 2, ahead of it;
+// both were sent during the turn, so both start in round 3, Ping 3 first, whichever slot each lies in.
 check clean
 returns: 0

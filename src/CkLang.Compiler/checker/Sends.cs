@@ -9,7 +9,10 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Holds a send, `Supervisor::SendMessage&lt;A&gt;(m)` or the `Supervisor::Ask&lt;A&gt;(m)` an await sends, to an actor with a receive for the type of m: A has a `Mailbox`
 /// for it, which a `receive&lt;M, N&gt;` of A declares. The guard `where A is Actor` holds that A is an actor, and a
-/// guard names a trait of one type parameter alone so far, so it cannot say that A has a Mailbox for M; this does.
+/// guard names a trait of one type parameter alone so far, so it cannot say that A has a Mailbox for M; this does. It
+/// holds the other half of a send too: the answer type of the receive picks the path of the send. A receive that
+/// answers Unit is fire and forget, so a `SendMessage` goes to it and an await of it is refused; one that answers a
+/// value is awaited, so an await goes to it and a plain `SendMessage` is refused.
 /// </summary>
 public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, ErrorSink sink)
 {
@@ -35,7 +38,8 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
 
     /// <summary>
     /// Refuses <paramref name="call"/>, which <paramref name="resolved"/> answers at <paramref name="types"/>, when it
-    /// sends an actor a message it has no receive for.
+    /// sends an actor a message it has no receive for, or when a `SendMessage` goes to a receive that answers a value,
+    /// or an `Ask`, which an await sends, to one that answers Unit.
     /// </summary>
     public void Require(HirCalling call, ResolvedCall resolved, IReadOnlyList<CkType> types)
     {
@@ -47,7 +51,7 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         var (actor, message) = (types[0], types[1]);
         if (roster.Impl(_mailbox!, [actor, message]) is not null)
         {
-            RequireAwaited(call, resolved, actor, message);
+            RequirePath(call, resolved, actor, message);
             return;
         }
 
@@ -57,25 +61,27 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
     }
 
     /// <summary>
-    /// Refuses <paramref name="call"/>, a plain `SendMessage` to a receive that answers a value: such a send is awaited,
-    /// and only a receive that answers Unit is fire and forget.
+    /// Refuses <paramref name="call"/> when its path does not fit the answer of the receive it sends to: a plain send to
+    /// a receive that answers a value, whose answer nothing takes, or an await of one that answers Unit, which writes no
+    /// answer to wait for.
     /// </summary>
-    private void RequireAwaited(HirCalling call, ResolvedCall resolved, CkType actor, CkType message)
+    private void RequirePath(HirCalling call, ResolvedCall resolved, CkType actor, CkType message)
     {
-        if (!IsSend(resolved))
-        {
-            return;
-        }
-
         var answer = Answer(actor, message);
-        if (answer is UnitType)
+        var answers = answer is not UnitType;
+        if (IsSend(resolved) && answers)
         {
-            return;
+            throw Refuse.At(sink, call, $"`{Spans.Text(call)}` sends to the receive of `{actor}` for a `{message}` without awaiting its answer `{answer}`",
+                $"A receive that answers a value is awaited: write `await Supervisor::SendMessage<{actor}>(…)` in a receive, or let the receive answer Unit.",
+                ErrorCodes.SendToAnsweringReceive);
         }
 
-        throw Refuse.At(sink, call, $"`{Spans.Text(call)}` sends to the receive of `{actor}` for a `{message}` without awaiting its answer `{answer}`",
-            $"A receive that answers a value is awaited: write `await Supervisor::SendMessage<{actor}>(…)` in a receive, or let the receive answer Unit.",
-            ErrorCodes.SendToAnsweringReceive);
+        if (!IsSend(resolved) && !answers)
+        {
+            throw Refuse.At(sink, call, $"`{Spans.Text(call)}` awaits the answer of `{actor}` to a `{message}`, whose receive answers Unit",
+                $"A receive that answers Unit is fire and forget: send with `Supervisor::SendMessage<{actor}>(…)` alone, or let the receive answer a value.",
+                ErrorCodes.AwaitOfFireAndForget);
+        }
     }
 
     /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage`, which the stdlib's Actors unit declares with its `Mailbox`.</summary>

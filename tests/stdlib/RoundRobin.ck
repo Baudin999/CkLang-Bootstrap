@@ -19,9 +19,7 @@ fn round() -> Bool = Roster<Listed>::serve()
 fn stop<A>() where A is Actor -> Unit = Actor<A>::halt()
 
 fn SendMessage<A, M>(message: M) where A is Actor -> Unit {
-   let mailbox_had_room: Bool = Mailbox<A, M>::room();
-   Floor::assert<Bool>(mailbox_had_room);
-   let ticket: MailTicket = Mailbox<A, M>::post(message);
+   let ticket: MailTicket = Ask<A, M>(message);
 }
 
 fn Ask<A, M>(message: M) where A is Actor -> MailTicket {

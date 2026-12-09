@@ -277,7 +277,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// `await Supervisor::SendMessage&lt;A&gt;(m)`, in the body of a receive alone, whose slot keeps the frame while the
     /// call waits: its send sent as an `Ask`, whose ticket it binds, and its answer, which the receive of A that takes m
-    /// gives. A receive that answers Unit is fire and forget, and no call awaits it.
+    /// gives. Sends.Require refuses an await of a receive that answers Unit.
     /// </summary>
     public CkType VisitAwait(HirAwait awaited)
     {
@@ -294,13 +294,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var asked = _program.Calls.Site((HirCall)sent);
         var (actor, message) = (asked.Types[0], asked.Types[1]);
         var answer = _sends.Answer(actor, message);
-        if (answer is UnitType)
-        {
-            throw Refuse.At(_sink, awaited, $"`{Spans.Text(awaited)}` awaits the answer of `{actor}` to a `{message}`, whose receive answers Unit",
-                $"A receive that answers Unit is fire and forget: send with `Supervisor::SendMessage<{actor}>(…)` alone, or let the receive answer a value.",
-                ErrorCodes.AwaitOfFireAndForget);
-        }
-
         _calls.Pinned(awaited.Answer, [actor, message, answer]);
         return _state.Typed(awaited, answer);
     }
