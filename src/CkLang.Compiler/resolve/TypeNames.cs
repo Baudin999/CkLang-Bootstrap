@@ -536,23 +536,18 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     /// <summary>
     /// The module the names <paramref name="named"/> is written through name, `Todo` of `Todo::Task` or
-    /// `Game::Net::Socket` of `Game::Net::Socket::Conn`, its first as <see cref="ModuleTable.First"/> finds it from this
-    /// file; null when they name no module.
+    /// `Game::Net::Socket` of `Game::Net::Socket::Conn`, as <see cref="ModuleTable.Reach"/> walks them from this file;
+    /// null when they name no module.
     /// </summary>
     private ModuleSymbol? Module(HirNamedType named)
     {
-        var node = _modules.First(file, named.Through[0].Text);
-        foreach (var name in named.Through.Skip(1))
+        var nodes = _modules.Reach(file, [.. named.Through.Select(name => name.Text)]);
+        if (nodes.Count != named.Through.Count)
         {
-            if (node is null)
-            {
-                return null;
-            }
-
-            node = _modules.Inside(node, name.Text);
+            return null;
         }
 
-        return node as ModuleSymbol;
+        return nodes[^1] as ModuleSymbol;
     }
 
     /// <summary>The type <paramref name="name"/> that the module <paramref name="module"/> declares, written with type arguments when <paramref name="generic"/>, or null.</summary>

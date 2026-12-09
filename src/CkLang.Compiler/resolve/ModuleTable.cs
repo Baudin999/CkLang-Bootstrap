@@ -29,6 +29,9 @@ public sealed class ModuleTable
     /// </summary>
     private readonly Dictionary<string, List<(string Name, string Full)>> _inside = new(StringComparer.Ordinal);
 
+    /// <summary>The full names of the modules whose files stand in each folder, by the folder's full name.</summary>
+    private readonly Dictionary<string, List<string>> _standing = new(StringComparer.Ordinal);
+
     /// <summary>Each folder that is no module's own, the namespace alone, by its full name.</summary>
     private readonly Dictionary<string, NamespaceSymbol> _namespaces = new(StringComparer.Ordinal);
 
@@ -45,6 +48,7 @@ public sealed class ModuleTable
         foreach (var named in files.GroupBy(file => Syntax.Path(Names(file)), StringComparer.Ordinal))
         {
             Place(Names(named.First()));
+            Stand(Syntax.Path(named.First().Span.File.Folders), named.Key);
             var module = new ModuleSymbol(named.Key, [.. named]);
             var entry = new Entry(module);
             foreach (var file in named)
@@ -98,6 +102,20 @@ public sealed class ModuleTable
 
         return [.. folders, name];
     }
+
+    /// <summary>Notes that the files of the module <paramref name="module"/> stand in the folder <paramref name="folder"/>.</summary>
+    private void Stand(string folder, string module)
+    {
+        if (!_standing.TryGetValue(folder, out var standing))
+        {
+            standing = _standing[folder] = [];
+        }
+
+        standing.Add(module);
+    }
+
+    /// <summary>The full names of the modules whose files stand in the folder <paramref name="folder"/>, a full name.</summary>
+    public IReadOnlyList<string> StandingIn(string folder) => _standing.GetValueOrDefault(folder) ?? [];
 
     /// <summary>Notes the module or the namespace of <paramref name="names"/> inside the namespace its names before the last name.</summary>
     private void Place(IReadOnlyList<string> names)
@@ -192,8 +210,29 @@ public sealed class ModuleTable
         return Node(Syntax.Path([.. folders, name]));
     }
 
-    /// <summary>The module or the namespace <paramref name="name"/> names inside <paramref name="outer"/>, or null.</summary>
-    public Symbol? Inside(Symbol outer, string name) => Node(Syntax.Path(Name(outer), name));
+    /// <summary>
+    /// The modules and the namespaces <paramref name="names"/>, written in <paramref name="reader"/>, reach one after
+    /// another, as `Game`, `Game::Net` and `Game::Net::Socket` of `Game::Net::Socket`: the first as <see cref="First"/>
+    /// finds it, then each one the one before holds. It stops before the first name that reaches none, so it is empty
+    /// when the first does not.
+    /// </summary>
+    public IReadOnlyList<Symbol> Reach(HirFile reader, IReadOnlyList<string> names)
+    {
+        var nodes = new List<Symbol>();
+        var node = First(reader, names[0]);
+        while (node is not null)
+        {
+            nodes.Add(node);
+            if (nodes.Count == names.Count)
+            {
+                break;
+            }
+
+            node = Node(Syntax.Path(Name(node), names[nodes.Count]));
+        }
+
+        return nodes;
+    }
 
     /// <summary>The full name of <paramref name="node"/>, a module or a namespace.</summary>
     public static string Name(Symbol node) => node switch
@@ -229,16 +268,16 @@ public sealed class ModuleTable
     /// <summary>Every folder a file stands in, by its full name.</summary>
     public IEnumerable<string> FolderNames => _folders.Keys;
 
-    /// <summary>Every module and namespace that stands at the root, which the whole program reaches by its name, as `Main` or `Game` of `Game/Net/Bla.ck`.</summary>
+    /// <summary>
+    /// Every module and namespace that stands at the root, which the whole program reaches by its name, as `Main` or
+    /// `Game` of `Game/Net/Bla.ck`; every module of the stdlib.
+    /// </summary>
     public IEnumerable<Symbol> Roots => Inside(string.Empty).Select(root => Node(root.Full)!);
 
     /// <summary>Each item of kind <typeparamref name="T"/> that <paramref name="files"/> hold.</summary>
     private static IEnumerable<T> Items<T>(IEnumerable<HirFile> files) => files.SelectMany(file => file.Items).OfType<T>();
 
-    /// <summary>Every module of this side.</summary>
-    public IEnumerable<ModuleSymbol> Modules => _modules.Values.Select(entry => entry.Module);
 
-    public ModuleSymbol? Module(string name) => _modules.TryGetValue(name, out var entry) ? entry.Module : null;
 
     /// <summary>
     /// The function <paramref name="name"/> the module <paramref name="module"/> declares, the refusal of a header's

@@ -31,10 +31,10 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// </summary>
     public void Value(HirPath path, Scope scope)
     {
-        var through = Through(path.Segments);
-        if (through.Count > 0 && through.Count == path.Segments.Count - 1 && path.Segments[^1] is { Arguments: null } member)
+        var member = path.Segments[^1];
+        if (member.Arguments is null && Entered(path.Segments, 1, scope) is { } entered)
         {
-            if (Enter(path.Segments, through, scope) is not ModuleSymbol module)
+            if (entered is not ModuleSymbol module)
             {
                 return;
             }
@@ -76,31 +76,40 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
 
     /// <summary>
     /// The modules and the namespaces <paramref name="path"/> goes through, one for each of its first names, as
-    /// `Game`, `Game::Net` and `Game::Net::Socket` of `Game::Net::Socket::foo`: its first name as
-    /// <see cref="ModuleTable.First"/> finds it from this file, when no data type bears the name, then each name the one
-    /// before holds, as long as one is left after it. Empty when its first name is none of these, and for a lone name.
+    /// `Game`, `Game::Net` and `Game::Net::Socket` of `Game::Net::Socket::foo`, as <see cref="ModuleTable.Reach"/> walks
+    /// them from this file: each name before the last, up to the first that writes type arguments, when no data type
+    /// bears the first. Empty when its first name reaches none of these, and for a lone name.
     /// </summary>
-    private List<Symbol> Through(IReadOnlyList<HirPathSegment> path)
+    private IReadOnlyList<Symbol> Through(IReadOnlyList<HirPathSegment> path)
     {
-        var nodes = new List<Symbol>();
-        if (path.Count < 2 || path[0].Arguments is not null || NamesData(path[0]))
+        if (path.Count < 2 || NamesData(path[0]))
         {
-            return nodes;
+            return [];
         }
 
-        var node = _modules.First(file, path[0].Name.Text);
-        while (node is not null)
+        var names = path.Take(path.Count - 1).TakeWhile(segment => segment.Arguments is null).Select(segment => segment.Name.Text).ToList();
+        if (names.Count == 0)
         {
-            nodes.Add(node);
-            if (nodes.Count == path.Count - 1 || path[nodes.Count].Arguments is not null)
-            {
-                break;
-            }
-
-            node = _modules.Inside(node, path[nodes.Count].Name.Text);
+            return [];
         }
 
-        return nodes;
+        return _modules.Reach(file, names);
+    }
+
+    /// <summary>
+    /// The module <paramref name="path"/> goes through when exactly its last <paramref name="left"/> names follow it,
+    /// as `Todo` of `Todo::Task` for one or of `Box::Mark::On` for two, entered as <see cref="Enter"/> enters it: the
+    /// module, or the refusal of a namespace there. Null when the names before those reach no module or namespace.
+    /// </summary>
+    private Symbol? Entered(IReadOnlyList<HirPathSegment> path, int left, Scope scope)
+    {
+        var through = Through(path);
+        if (through.Count == 0 || through.Count != path.Count - left)
+        {
+            return null;
+        }
+
+        return Enter(path, through, scope);
     }
 
     /// <summary>
@@ -149,25 +158,24 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// <summary>The variant a pattern names through its data type, `Shape::Circle { r }`.</summary>
     public Symbol Pattern(IReadOnlyList<HirPathSegment> path, HirSpan pattern, Scope scope)
     {
-        var through = Through(path);
-        if (through.Count > 0 && through.Count == path.Count - 1)
+        if (Entered(path, 1, scope) is { } entered)
         {
-            return ModuleCase(path, through, scope);
+            return ModuleCase(path[^1], entered, scope);
         }
 
         return Variant(path, pattern, scope, owner => Undeclared(owner));
     }
 
     /// <summary>
-    /// The case `Todo::Task` or `Game::Net::Socket::Conn` names in a pattern or after `is`, <paramref name="through"/>
-    /// the module before its last name: the type the module declares, open as a bare type is.
+    /// The case <paramref name="member"/>, `Task` of `Todo::Task` or `Conn` of `Game::Net::Socket::Conn`, names in a
+    /// pattern or after `is` through <paramref name="entered"/>, the module before it or its refusal: the type the
+    /// module declares, open as a bare type is.
     /// </summary>
-    private Symbol ModuleCase(IReadOnlyList<HirPathSegment> path, IReadOnlyList<Symbol> through, Scope scope)
+    private Symbol ModuleCase(HirPathSegment member, Symbol entered, Scope scope)
     {
-        var member = path[^1];
-        if (Enter(path, through, scope) is not ModuleSymbol module)
+        if (entered is not ModuleSymbol module)
         {
-            return state.Read(member.Symbol);
+            return entered;
         }
 
         var type = types.Of(module.Name, member.Name.Text, generic: member.Arguments is not null);
@@ -194,13 +202,12 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// </summary>
     public Symbol Record(HirRecord record, Scope scope)
     {
-        var through = Through(record.Name);
-        if (through.Count > 0 && through.Count == record.Name.Count - 1)
+        if (Entered(record.Name, 1, scope) is { } entered)
         {
             var member = record.Name[^1];
-            if (Enter(record.Name, through, scope) is not ModuleSymbol module)
+            if (entered is not ModuleSymbol module)
             {
-                return state.Read(member.Symbol);
+                return entered;
             }
 
             var declared = _modules.Types(module.Name, member.Name.Text).OfType<RecordSymbol>().FirstOrDefault();
@@ -482,15 +489,14 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// </summary>
     private Symbol Variant(IReadOnlyList<HirPathSegment> path, HirSpan at, Scope scope, Func<HirPathSegment, UnresolvedSymbol> undeclared)
     {
-        var through = Through(path);
-        if (through.Count > 0 && through.Count == path.Count - 2)
+        if (Entered(path, 2, scope) is { } entered)
         {
-            if (Enter(path, through, scope) is not ModuleSymbol declaring)
+            if (entered is not ModuleSymbol declaring)
             {
-                return state.Read(path[^1].Symbol);
+                return entered;
             }
 
-            return ThroughModuleVariant(path, declaring, through.Count, scope);
+            return ThroughModuleVariant(path, declaring, path.Count - 2, scope);
         }
 
         if (path is not [var owner, { Arguments: null } member])

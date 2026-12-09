@@ -58,7 +58,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         _refusals = refusals;
         Stdlib = new ModuleTable(program.Stdlib, phase, refusals);
         Project = new ModuleTable(program.Files, phase, refusals);
-        foreach (var module in Stdlib.Modules)
+        foreach (var module in Stdlib.Roots)
         {
             Claim(module, HirSide.Stdlib);
         }
@@ -87,7 +87,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         RequireOnce(program);
         foreach (var folder in Project.FolderNames)
         {
-            RequireNeighbours(folder, program.Files);
+            RequireNeighbours(folder);
         }
     }
 
@@ -448,7 +448,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         if (_claimed.TryGetValue(space.Name, out var earlier))
         {
-            _refusals.Neighbour(space, space.Name, string.Empty, earlier.Symbol);
+            _refusals.Root(space, earlier.Symbol);
             return;
         }
 
@@ -461,10 +461,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// type, a trait or an effect the whole program sees, a neighbour of the same name, or a function or a constant of a
     /// module in the folder, whose own scope reads it bare. A name means one thing.
     /// </summary>
-    private void RequireNeighbours(string folder, IReadOnlyList<HirFile> files)
+    private void RequireNeighbours(string folder)
     {
-        var inside = files.Where(file => Syntax.Path(file.Span.File.Folders) == folder)
-            .Select(file => file.Module.Declares.Written(_phase).Name).Distinct().ToList();
+        var standing = Project.StandingIn(folder);
         var seen = new Dictionary<string, Symbol>(StringComparer.Ordinal);
         foreach (var (name, node) in Project.Neighbours(folder))
         {
@@ -475,7 +474,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
             }
 
             seen.TryAdd(name, node);
-            foreach (var module in inside)
+            foreach (var module in standing)
             {
                 if (_moduleValues.GetValueOrDefault((module, name)) is { } value)
                 {

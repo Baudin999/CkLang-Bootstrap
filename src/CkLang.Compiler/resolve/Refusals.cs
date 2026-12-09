@@ -53,11 +53,24 @@ public sealed class Refusals(ErrorSink sink)
 
     /// <summary>
     /// The refusal of <paramref name="node"/>, a module or a namespace that the code in <paramref name="folder"/>, a
-    /// full name, or the whole program when it is empty, reaches by <paramref name="name"/>, which
-    /// <paramref name="earlier"/> already gives a meaning there. It is placed at the `mod` line of the module, or of the
-    /// first file in the namespace. A name already refused is no meaning, so it refuses nothing.
+    /// full name, reaches by <paramref name="name"/>, which <paramref name="earlier"/> already gives a meaning there.
     /// </summary>
-    public void Neighbour(Symbol node, string name, string folder, Symbol earlier)
+    public void Neighbour(Symbol node, string name, string folder, Symbol earlier) =>
+        Reached(node, name, $"the code in `{folder}`", earlier);
+
+    /// <summary>
+    /// The refusal of <paramref name="space"/>, a namespace at the root, which the whole program reaches by its name,
+    /// that <paramref name="earlier"/> already gives a meaning.
+    /// </summary>
+    public void Root(NamespaceSymbol space, Symbol earlier) => Reached(space, space.Name, "the whole program", earlier);
+
+    /// <summary>
+    /// The refusal of <paramref name="node"/>, a module or a namespace that <paramref name="reader"/>, the code that
+    /// sees it, reaches by <paramref name="name"/>, which <paramref name="earlier"/> already gives a meaning. It is
+    /// placed at the `mod` line of the module, or of the first file in the namespace. A name already refused is no
+    /// meaning, so it refuses nothing.
+    /// </summary>
+    private void Reached(Symbol node, string name, string reader, Symbol earlier)
     {
         if (SymbolNames.Of(earlier) is not { } declared)
         {
@@ -65,8 +78,8 @@ public sealed class Refusals(ErrorSink sink)
         }
 
         var placed = SymbolNames.Of(node)!.Value.Node;
-        var from = folder.Length == 0 ? "the whole program" : $"the code in `{folder}`";
-        Refuse(placed.Span, $"`{name}` names `{ModuleTable.Name(node)}` to {from}, and it already means the name declared at {declared.Node.Span.File.At(declared.Name.Span.Start)}",
+        var at = declared.Node.Span.File.At(declared.Name.Span.Start);
+        Refuse(placed.Span, $"`{name}` names `{ModuleTable.Name(node)}` to {reader}, and it already means the name declared at {at}",
             "Give the module or the folder a name nothing it sees has: a name means one thing.", ErrorCodes.Shadows);
     }
 
