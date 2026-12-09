@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ckbook</AssemblyName>
+    <RootNamespace>CkLang.Book</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- CkLang blocks are highlighted by the compiler's own lexer, so the site reads CkLang as ckc does. -->
+    <ProjectReference Include="../CkLang.Compiler/CkLang.Compiler.csproj" />
+    <PackageReference Include="Markdig" Version="1.3.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="style.css" LogicalName="CkLang.Book.style.css" />
+  </ItemGroup>
+</Project>

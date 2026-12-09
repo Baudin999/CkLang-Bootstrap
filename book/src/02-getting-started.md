@@ -5,9 +5,32 @@ one that prints a line, and one split into two modules.
 
 ## Install ckc
 
-`ckc` is built from source, from the CkLang-Bootstrap repository. It needs Linux on x86-64, the .NET 10 SDK with what
-Native AOT needs to link, and GNU binutils: `ckc` writes assembly and runs `as` and `ld` to make each program's binary.
-From the root of the repository:
+`ckc` runs on Linux on x86-64. It writes assembly and runs `as` and `ld` from GNU binutils to make each program's
+binary, so the machine needs binutils. There are two ways to install it: download it, or build it from source.
+
+### Download
+
+The book's site offers `ckc` as one archive, `ckc-linux-x64.tar.gz`. It needs glibc, which every common distribution
+has, and nothing else beside binutils. Download it, unpack it into `~/.local/share` and link its launcher into
+`~/.local/bin`:
+
+```sh
+curl -LO https://home.baudin.nl/cklang-book/ckc-linux-x64.tar.gz
+mkdir -p ~/.local/share ~/.local/bin
+tar -xzf ckc-linux-x64.tar.gz -C ~/.local/share
+ln -sf ~/.local/share/ckc/ckc ~/.local/bin/ckc
+```
+
+The archive unpacks to one folder, `ckc`. It holds the compiler, `bin/ckc`, with the start-up assembly `ck_start.s`
+beside it, the stdlib in `stdlib`, and a launcher, `ckc`, which runs the compiler and adds `--stdlib` with that stdlib
+unless the command already names a `--stdlib`.
+
+Make sure `~/.local/bin` is on your `PATH`. To update, remove `~/.local/share/ckc` and run the commands again.
+
+### From source
+
+`ckc` builds from the CkLang-Bootstrap repository. The build needs the .NET 10 SDK with what Native AOT needs to
+link. From the root of the repository:
 
 ```sh
 scripts/deploy-local-aot.sh
@@ -28,7 +51,7 @@ Make sure `~/.local/bin` is on your `PATH`. Run the script again after you pull 
 The compiler knows no type and no operator of its own. `Int`, `Bool`, `String`, `+` and `==` are declared in the
 stdlib, a directory of CkLang units: `Types.ck` declares the primitive types, `Operators.ck` the operators, and
 `Terminal.ck` the `Console` effect a program prints with. Every `ckc` command takes the stdlib with `--stdlib <dir>`.
-The launcher passes the repository's own, so the commands in this book leave it out.
+Either launcher passes one, so the commands in this book leave it out.
 
 ## A first project
 
