@@ -15,8 +15,8 @@ namespace CkLang.Compiler.Checker;
 /// called, as a newtype's declared operator is. A newtype's operator is its own impl's, or else its representation's,
 /// read at it, as `Meters + Meters` answers a Meters through `Add&lt;i64, i64, i64&gt;`. An operator without a trait
 /// has its body written out, and the HIR holds an application of it as that body with the operands in place of the
-/// parameters: `a &amp;&amp; b` is `if a { b } else { false }`. Which operator an application applies, and which trait and method an operator names,
-/// the resolver settled.
+/// parameters: `a &amp;&amp; b` is `if a { b } else { false }`. Which operator an application applies, and which trait
+/// and method an operator names, the resolver settled.
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase, ErrorSink sink)
 {
