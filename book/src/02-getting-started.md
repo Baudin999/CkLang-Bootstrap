@@ -59,8 +59,7 @@ echo $?
 ```
 
 `ckc run` builds a native binary and runs it. The binary exits with the Int main returns, 42 here. An exit status
-keeps 8 bits, so it shows the low 8 bits of that Int. On stderr `ckc run` then reports the build time, the run time
-and the exit status.
+keeps 8 bits, so it shows the low 8 bits of that Int.
 
 The `// returns: 42` line is a pin. Every listing in this book pins what its run must do, and the book's build runs
 each listing and fails when the run does anything else.

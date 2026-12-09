@@ -100,7 +100,15 @@ printf '%s\n' "${programs[@]}" >"$scratch/programs"
 mkdir -p "$scratch/fences"
 (cd "$root" && awk -v out="$scratch/fences" '
     FNR == 1 && inside { print "unclosed\t" place "\t"; inside = 0 }
-    !inside && /^```/ { inside = 1; n++; body = out "/" n; place = FILENAME ":" FNR; printf "" >body; print n "\t" place "\t" substr($0, 4); next }
+    !inside && /^```/ {
+        inside = 1
+        n++
+        body = out "/" n
+        place = FILENAME ":" FNR
+        printf "" >body
+        print n "\t" place "\t" substr($0, 4)
+        next
+    }
     inside && /^```$/ { inside = 0; close(body); next }
     inside { print >body }
     END { if (inside) print "unclosed\t" place "\t" }

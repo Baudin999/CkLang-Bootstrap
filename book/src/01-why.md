@@ -46,7 +46,7 @@ fn main() -> Int = empty.measured
 ```
 
 `ckc memory` prints the layout the compiler computed. The four slots of `i32` take 4 bytes each, after the bits that
-mark which slots are filled, and the count follows at offset 24. A `Track` is 32 bytes, wherever it lives:
+mark which slots are filled, and `measured` follows at offset 24. A `Track` is 32 bytes, wherever it lives:
 
 ```output 01-why/sizes memory Track
 Track     size 32  align 8   altitudes.bits @0 (1), altitudes.items @4 (4 x 4), measured Int as i64 @24
@@ -85,6 +85,10 @@ fn greet(name: String) effect Console -> Unit = Console::line(name)
 ```
 
 A function that writes without saying so is refused:
+
+```ck 01-why/silent/Main.ck#greet
+fn greet() -> Unit = Console::line("Hello")
+```
 
 ```output 01-why/silent check
 silent/Main.ck:6:22: error[E0413]: this call uses the effect `Console`, which the row of `greet` does not name

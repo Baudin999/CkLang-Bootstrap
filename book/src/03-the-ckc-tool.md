@@ -7,7 +7,7 @@ ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols]
 ```
 
 The path is a project's directory, or for some verbs a file. `--stdlib` is required; the launcher the install writes
-adds it, so the commands below leave it out. `ckc` with no verb prints the whole usage.
+adds it, so the commands below leave it out.
 
 This chapter uses three small projects. `square` computes the area of a rectangle:
 
@@ -82,7 +82,7 @@ list's numbers may pass the largest `Int`:
 mod Main
 
 // The numbers of a list, added up.
-fn sum_x(xs: List<Int, 4>) -> Int {
+fn total(xs: List<Int, 4>) -> Int {
     let mut sum: Int = 0;
     for x in xs {
         mut sum with sum + x;
@@ -92,7 +92,7 @@ fn sum_x(xs: List<Int, 4>) -> Int {
 
 // 1 + 2 + 3 + 4 is 10.
 // returns: 10
-fn main() -> Int = sum_x([1, 2, 3, 4])
+fn main() -> Int = total([1, 2, 3, 4])
 ```
 
 ```output 03-the-ckc-tool/overflow check
@@ -104,10 +104,8 @@ The program builds, and the addition carries a check that crashes the run if it 
 
 ## build and run
 
-`ckc build square` compiles the project and links a native binary, `square`, in the current directory, or at the path
-`-o` names. `ckc run square` builds the binary into a scratch directory and runs it. The run exits with the low 8 bits
-of the Int `main` returns, 12 here, and `ckc run` then reports on stderr the build time, the run time and the exit
-status. When the build fails, `ckc run` prints the diagnostics and exits with 1.
+`ckc build square` compiles the project and links a native binary. `ckc run square` builds the binary and runs it.
+The run exits with the low 8 bits of the Int `main` returns, 12 here.
 
 ## test
 
@@ -122,7 +120,7 @@ ok    square::the_corners_may_come_in_either_order
 tests: 1 passed, 0 failed
 ```
 
-It exits with 1 when any test fails. It takes several paths at once. A `.cktest` file is a test of the compiler
+It takes several paths at once. A `.cktest` file is a test of the compiler
 itself, in the format of the compiler's own test suite; you will not need one to write programs.
 
 ## memory
@@ -140,9 +138,7 @@ Point     size 16  align 8   x Int as i64 @0, y Int as i64 @8
 
 A `Point` is 16 bytes, aligned to 8: `x` at offset 0, `y` at offset 8, each an `Int`, which is an `i64`.
 
-`ckc memory square --html` draws the whole program's memory as one HTML page, every type, local and frame as bytes
-to scale and the stack along its deepest call chain. It writes the page to `-o` or the temp directory, prints its
-path and opens it with `xdg-open`.
+`ckc memory square --html` draws the whole program's memory as one HTML page.
 
 ## binary
 
@@ -179,8 +175,8 @@ the values it passes, so no check is left in the binary. In `overflow` the loop'
 stays:
 
 ```output 03-the-ckc-tool/overflow flow
-sum_x 6:5 the count of for x in xs fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test for x in xs at 6:5
-sum_x 7:22 sum + x fits -9223372036854775808 to 9223372036854775807  checked at run time
+total 6:5 the count of for x in xs fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test for x in xs at 6:5
+total 7:22 sum + x fits -9223372036854775808 to 9223372036854775807  checked at run time
 overflow/Main.ck:7:22: warning[E0795]: `sum + x` may overflow `i64`, and the program crashes at run time if it does
 ```
 
