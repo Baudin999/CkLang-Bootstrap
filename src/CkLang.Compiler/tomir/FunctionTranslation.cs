@@ -324,7 +324,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return Literal(integer, _state.TypeOf(integer));
     }
 
-    /// <summary>A marked literal is what the door of the claim that owns its marker answers on it.</summary>
+    /// <summary>A marked literal, a word, is what the door of the claim that owns its markers answers on it.</summary>
     public Translated VisitMarked(HirMarked marked)
     {
         var door = _state.Door(marked)
@@ -357,6 +357,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     public Translated VisitName(HirName name)
     {
+        if (name.Literal is { } literal)
+        {
+            return VisitMarked(literal);
+        }
+
         if (Named.Constant(name) is { } constant)
         {
             return Constant(constant, name);
@@ -825,6 +830,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (stored && Choose(value) is { } choose)
         {
             choose(tail => Store(tail, type, at));
+        }
+        else if (stored && value is HirDoorLiteral literal && _state.Door(literal) is { } door)
+        {
+            _calls.Opened(literal, door, at);
         }
         else
         {

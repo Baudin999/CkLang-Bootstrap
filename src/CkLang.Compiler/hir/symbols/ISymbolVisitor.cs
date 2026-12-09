@@ -35,5 +35,6 @@ public interface ISymbolVisitor<out T>
     T VisitOpenField(OpenFieldSymbol symbol);
     T VisitOpenMethod(OpenMethodSymbol symbol);
     T VisitArithmetic(ArithmeticSymbol symbol);
+    T VisitOpenLiteral(OpenLiteralSymbol symbol);
     T VisitUnresolved(UnresolvedSymbol symbol);
 }

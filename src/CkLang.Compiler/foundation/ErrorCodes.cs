@@ -12,9 +12,6 @@ public static class ErrorCodes
     /// <summary>tests/cktest/integer_literal_double_separator_refuses.cktest: a number token with a stray `_`, a digit its base lacks or no digit after `0x` or `0b`.</summary>
     public const string MalformedNumber = "E0011";
 
-    /// <summary>tests/cktest/a_fractional_literal_runs_into_a_name_refuses.cktest: a fractional literal whose digits run straight into letters, as `2.5x`.</summary>
-    public const string NumberRunsIntoName = "E0008";
-
     /// <summary>tests/cktest/comparisons_never_chain.cktest: a comparison or equality operator chained with another of its precedence.</summary>
     public const string SamePrecedenceChain = "E0146";
 
@@ -1166,4 +1163,22 @@ public static class ErrorCodes
     /// marker the lexer never reads after a literal's digits, as `"x+"`, whose `+` is an operator's glyph.
     /// </summary>
     public const string MarkerUnwritable = "E1000";
+
+    /// <summary>
+    /// tests/cktest/a_fractional_body_where_its_claim_takes_an_integer_refuses.cktest: a marked literal whose body writes
+    /// a fraction, as `12.5%`, where the `from` of the claim that owns its marker takes an integer.
+    /// </summary>
+    public const string BodyUntaken = "E1014";
+
+    /// <summary>
+    /// tests/cktest/a_name_that_is_a_claimed_word_and_digits_refuses.cktest: a name declared as a word a prefix claim
+    /// owns glued to digits, as `EUR2` while `EUR` is claimed: a claimed word is a marker, never part of a name.
+    /// </summary>
+    public const string NameOfAMarker = "E1015";
+
+    /// <summary>
+    /// tests/cktest/a_marked_literal_with_a_hex_or_binary_body_refuses.cktest: a marked literal whose body is written in
+    /// hex or binary, as `$0x1F` or `0b101%`: a marked literal's body is decimal digits.
+    /// </summary>
+    public const string MarkedBodyNotDecimal = "E1016";
 }

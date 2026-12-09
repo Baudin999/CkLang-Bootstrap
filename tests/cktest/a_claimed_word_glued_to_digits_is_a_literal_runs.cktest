@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_claimed_word_glued_to_digits_is_a_literal_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The stdlib claims `EUR`, and nothing binds `EUR23`, `EUR5` or `EUR2` here, so each is a euro literal of 0 places
+// wherever it stands: stored in a local, given to a field, passed to a parameter and added as an operand.
+record Wallet { cash: Money<currency: EUR, places: 0> }
+
+fn twice(m: Money<currency: EUR, places: 0>) -> Money<currency: EUR, places: 0> = m + m
+
+fn main() -> Int {
+   let held = EUR23;
+   let wallet = Wallet { cash: EUR5 };
+   let doubled = twice(EUR2);
+   let more = held + EUR1;
+   let a = if held.amount == 23. { 1 } else { 0 };
+   let b = if wallet.cash.amount == 5. { 10 } else { 0 };
+   let c = if doubled.amount == 4. { 100 } else { 0 };
+   let d = if more.amount == 24. { 1000 } else { 0 };
+   a + b + c + d
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 13, 15
+
+# expected:
+check clean
+// held is 23, the wallet holds 5, twice 2 is 4 and 23 and 1 are 24: 1 + 10 + 100 + 1000 is 1111.
+returns: 1111
+// `let held = EUR23` names no type: EUR's claim decides it, at the 0 places an integer body writes. A Money is its
+// amount alone, one i64 of units.
+memory main.held: Money<currency: EUR, places: 0>  size 8  align 8   amount Decimal<places: 0> @0
+frame fn main at return: held Money<currency: EUR, places: 0> @0 (8) = i64 @0 23
+frame fn main at return: wallet Wallet @8 (8) = i64 @0 5

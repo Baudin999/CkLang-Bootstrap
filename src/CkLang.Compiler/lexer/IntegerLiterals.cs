@@ -60,13 +60,9 @@ public static class IntegerLiterals
             }
             else if (Digit(c, radix) is null)
             {
-                return radix == Decimal
-                    ? ($"the number `{text}` runs straight into `{text[at..]}`",
-                        "Put a space or an operator between a number and a name. A fractional literal takes no marker yet; write hex as `0xFF` and binary as `0b1010`.",
-                        ErrorCodes.NumberRunsIntoName)
-                    : ($"`{text}` holds `{c}`, which is no {(radix == Hex ? "hex" : "binary")} digit",
-                        "A hex literal takes 0-9, a-f and A-F after `0x`; a binary literal takes 0 and 1 after `0b`.",
-                        ErrorCodes.MalformedNumber);
+                return ($"`{text}` holds `{c}`, which is no {Named(radix)} digit",
+                    "A hex literal takes 0-9, a-f and A-F after `0x`; a binary literal takes 0 and 1 after `0b`.",
+                    ErrorCodes.MalformedNumber);
             }
         }
 
@@ -117,6 +113,12 @@ public static class IntegerLiterals
 
         return text.StartsWith(BinaryPrefix, StringComparison.Ordinal) ? (Binary, BinaryPrefix.Length) : (Decimal, 0);
     }
+
+    /// <summary>
+    /// How a message names a digit of <paramref name="radix"/>, hex or binary: a decimal body runs no further than its
+    /// digits, as <see cref="MarkedLiterals.BodyEnd"/> reads it, so no character of it is a digit of no base.
+    /// </summary>
+    private static string Named(int radix) => radix == Hex ? "hex" : "binary";
 
     /// <summary>The value of <paramref name="c"/> as a digit of <paramref name="radix"/>, or null when it is none.</summary>
     private static int? Digit(char c, int radix)

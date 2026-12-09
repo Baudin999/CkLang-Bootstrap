@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_rate_from_another_currency_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A rate names the currency it converts from, so a rate from EUR is no rate of dollars.
+fn main() -> Int {
+   let rate: Rate<from: EUR, to: USD, places: 2> = Rate { per: 1.08 };
+   let back = $12.00.convert(rate);
+   0
+}
+
+# refusals
+E0702: 6, 30
+
+# expected:
+check this is Rate<from: EUR, to: USD, places: 2>, but Rate<from: USD, to: USD, places: 2> is expected here

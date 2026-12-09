@@ -402,31 +402,40 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     private IntegerExpression ParseInteger() => new(File, cursor.TakeIf(Minus), cursor.Take());
 
     /// <summary>
-    /// An integer literal, a marked one, `12%`, or `2.5` or `-2.5`, a fractional literal, read where
-    /// <see cref="StartsNumber"/> holds.
+    /// A number literal, read where <see cref="StartsNumber"/> holds: an integer, `12`, a fractional one, `2.5`, or a
+    /// marked one, `12%`, `$12.99` or `EUR23.44`, its body glued to a prefix before it, a suffix after it, or both; each
+    /// negative after a `-`, as `-2.5`.
     /// </summary>
     private Expression ParseNumber()
     {
-        if (!StartsInteger())
+        var sign = cursor.TakeIf(Minus);
+        var prefix = cursor.Current.Kind == TokenKind.Marker ? cursor.Take() : null;
+        var body = cursor.Take();
+        var suffix = Glued(TokenKind.Marker) ? cursor.Take() : null;
+        if (prefix is not null || suffix is not null)
         {
-            return new FractionExpression(File, cursor.TakeIf(Minus), cursor.Take());
+            return new MarkedExpression(File, sign, prefix, body, suffix);
         }
 
-        var sign = cursor.TakeIf(Minus);
-        var body = cursor.Take();
-        if (cursor.Current.Kind == TokenKind.Marker)
+        if (body.Kind == TokenKind.Fraction)
         {
-            return new MarkedExpression(File, sign, body, cursor.Take());
+            return new FractionExpression(File, sign, body);
         }
 
         return new IntegerExpression(File, sign, body);
     }
 
+    /// <summary>Whether a token of <paramref name="kind"/> stands here with no trivia before it, glued to the token before.</summary>
+    private bool Glued(TokenKind kind) => cursor.Current.Kind == kind && cursor.Current.LeadingTrivia.Length == 0;
+
     /// <summary>Whether an integer literal starts here, for an operand and a pattern alike.</summary>
     private bool StartsInteger() => Starts(TokenKind.Integer);
 
-    /// <summary>Whether a number literal starts here, an integer, marked or not, or a fractional one, which an operand may be.</summary>
-    private bool StartsNumber() => StartsInteger() || Starts(TokenKind.Fraction);
+    /// <summary>
+    /// Whether a number literal starts here, an integer or a fractional one, marked or not, which an operand may be: a
+    /// prefix starts a marked one.
+    /// </summary>
+    private bool StartsNumber() => StartsInteger() || Starts(TokenKind.Fraction) || Starts(TokenKind.Marker);
 
     /// <summary>
     /// Whether a literal of <paramref name="kind"/> starts here: one, or a `-` right before one, which signs it rather

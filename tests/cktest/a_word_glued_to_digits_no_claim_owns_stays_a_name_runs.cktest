@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_word_glued_to_digits_no_claim_owns_stays_a_name_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A word glued to digits is a literal only when a claim owns the word. No claim owns `x` or `MAX`, so `x12` and `MAX2`
+// are names, declared and read as any other, while the stdlib claims `EUR`.
+const MAX2: Int = 7;
+
+fn main() -> Int {
+   let x12 = 5;
+   x12 + MAX2
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// x12 holds 5 and MAX2 7: 5 + 7 is 12.
+returns: 12

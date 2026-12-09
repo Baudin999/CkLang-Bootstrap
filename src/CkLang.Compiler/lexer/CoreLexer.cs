@@ -16,8 +16,8 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
     private string? _decoded;
     private uint? _scalar;
 
-    /// <summary>Where the marker glued after the integer just read ends, so the next token is that marker; null when none is.</summary>
-    private int? _markerEnd;
+    /// <summary>Where the suffix glued after the number just read ends, so the next token is that suffix; null when none is.</summary>
+    private int? _suffixEnd;
 
     /// <summary>Every token of <paramref name="source"/>; a refusal stops the lexer with a <see cref="ReportedRefusal"/>.</summary>
     public static IReadOnlyList<Token> Lex(SourceText source, LexerRules rules, ErrorSink sink) => new CoreLexer(source, rules, sink).LexAll(int.MaxValue);
@@ -41,9 +41,9 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
 
     private Token Next()
     {
-        if (_markerEnd is { } end)
+        if (_suffixEnd is { } end)
         {
-            return Marker(end);
+            return Suffix(end);
         }
 
         var leadingStart = _at;
@@ -61,12 +61,12 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         return token;
     }
 
-    /// <summary>The marker glued after the integer just read, as `%` of `12%`, up to <paramref name="end"/>: no trivia stands between them.</summary>
-    private Token Marker(int end)
+    /// <summary>The suffix glued after the number just read, as `%` of `12%`, up to <paramref name="end"/>: no trivia stands between them.</summary>
+    private Token Suffix(int end)
     {
         var start = _at;
         _at = end;
-        _markerEnd = null;
+        _suffixEnd = null;
         return new Token(TokenKind.Marker, string.Empty, start, _text[start..end], new TextSpan(start, end));
     }
 
@@ -85,6 +85,13 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
             {
                 _at = start + Syntax.DeriveAll.Length;
                 return TokenKind.DeriveAll;
+            }
+
+            var prefix = MarkedLiterals.WordPrefix(_text[start.._at]);
+            if (prefix > 0 && FractionLiterals.Continues(_text, start + prefix, _at))
+            {
+                _at = start + prefix;
+                return TokenKind.Marker;
             }
 
             return TokenKind.Identifier;
@@ -108,6 +115,15 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         }
 
         var glyph = rules.GlyphAt(_text, _at);
+        var prefixEnd = MarkedLiterals.PrefixEnd(_text, _at, rules);
+        if (prefixEnd > _at)
+        {
+            var bodyEnd = WordEnd(prefixEnd);
+            RefuseIfAny(MarkedLiterals.BodyRefusal(_text[_at..bodyEnd], _text[prefixEnd..bodyEnd]), _at, bodyEnd);
+            _at = prefixEnd;
+            return TokenKind.Marker;
+        }
+
         if (glyph is null && !rules.SplitsUnknown)
         {
             throw sink.Refuse(source.Place(new TextSpan(_at, _at + 1)),
@@ -120,37 +136,47 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
     }
 
     /// <summary>
-    /// A number: a fractional literal, `2.5`, or an integer, `12`, `0xFF` or `0b1010`. A decimal integer may have a
-    /// marker glued after its digits, `12%` or `5km`, which <see cref="MarkedLiterals"/> says where it ends, knowing no
-    /// claim; the marker is the next token.
+    /// A number: a fractional literal, `2.5`, or an integer, `12`, `0xFF` or `0b1010`. A decimal number, fractional or
+    /// not, may have a suffix glued after its digits, `12%` or `1.5km`, which <see cref="MarkedLiterals"/> says where it
+    /// ends, knowing no claim; the suffix is the next token.
     /// </summary>
     private TokenKind LexNumber()
     {
         var start = _at;
         _at = WordEnd(_at);
+        var kind = TokenKind.Integer;
         if (FractionLiterals.Continues(_text, start, _at))
         {
-            _at = WordEnd(_at + 1);
+            _at = MarkedLiterals.BodyEnd(_text, _at + 1);
             RefuseIfAny(FractionLiterals.Refusal(_text[start.._at]), start, _at);
-            return TokenKind.Fraction;
+            kind = TokenKind.Fraction;
         }
-
-        var word = _text[start.._at];
-        if (!IntegerLiterals.IsDecimal(word))
+        else
         {
-            RefuseIfAny(IntegerLiterals.Refusal(word), start, _at);
-            return TokenKind.Integer;
+            var word = _text[start.._at];
+            if (!IntegerLiterals.IsDecimal(word))
+            {
+                RefuseIfAny(IntegerLiterals.Refusal(word), start, _at);
+                var suffixEnd = MarkedLiterals.SuffixEnd(_text, _at, rules);
+                if (suffixEnd > _at)
+                {
+                    RefuseIfAny(MarkedLiterals.BodyRefusal(_text[start..suffixEnd], word), start, suffixEnd);
+                }
+
+                return TokenKind.Integer;
+            }
+
+            _at = MarkedLiterals.BodyEnd(_text, start);
+            RefuseIfAny(IntegerLiterals.Refusal(_text[start.._at]), start, _at);
         }
 
-        _at = MarkedLiterals.BodyEnd(_text, start);
-        RefuseIfAny(IntegerLiterals.Refusal(_text[start.._at]), start, _at);
-        var end = MarkedLiterals.MarkerEnd(_text, _at, rules);
+        var end = MarkedLiterals.SuffixEnd(_text, _at, rules);
         if (end > _at)
         {
-            _markerEnd = end;
+            _suffixEnd = end;
         }
 
-        return TokenKind.Integer;
+        return kind;
     }
 
     /// <summary>Throws <paramref name="refusal"/>, where a number is malformed, at the number from <paramref name="start"/> to <paramref name="end"/>.</summary>

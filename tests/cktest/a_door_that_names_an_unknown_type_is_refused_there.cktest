@@ -35,5 +35,5 @@ E0930: 12, 7
 E0301: 17, 32
 
 # expected:
-check `Literal<Percent>::from` takes Nope, and a door takes an integer literal
+check `Literal<Percent>::from` takes Nope, and a door takes its body as an integer or a `Decimal`
 check the type `Nope` is not known here

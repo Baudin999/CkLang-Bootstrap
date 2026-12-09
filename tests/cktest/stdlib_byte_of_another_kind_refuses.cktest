@@ -82,6 +82,11 @@ mod MonotonicClock
 
 // This test's stdlib core lacks what the clock is built on: the unit is empty.
 
+# page: /stdlib/Currencies.ck
+mod Currencies
+
+// This test's stdlib core lacks what money is built on: the unit is empty.
+
 # refusals
 E0318: 1, 5
 

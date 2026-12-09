@@ -47,6 +47,12 @@ public sealed class Slot<T> : IHirSlot
         : throw new InvalidOperationException($"a slot of the {_pass.Name} pass is read before that pass sealed it");
 
     /// <summary>
+    /// What the pass wrote once its phase is sealed, and the default before: for a node whose parts a later pass adds,
+    /// which a walk of the tree reaches once that pass is sealed and not before.
+    /// </summary>
+    public T? Settled => _phase is { Sealed: true } ? _value : default;
+
+    /// <summary>
     /// What <paramref name="phase"/> wrote here, read back by the pass that wrote it while its phase runs, or what the
     /// sealed base of <paramref name="phase"/> wrote, the stdlib's compile its program extends.
     /// </summary>

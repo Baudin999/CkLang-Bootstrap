@@ -131,6 +131,8 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitArithmetic(ArithmeticSymbol symbol) => $"the compiler's {symbol.Spelling.Name()}";
 
+    public string VisitOpenLiteral(OpenLiteralSymbol symbol) => "open literal";
+
     public string VisitUnresolved(UnresolvedSymbol symbol) =>
         Refusal(symbol.Diagnostic, _sink);
 

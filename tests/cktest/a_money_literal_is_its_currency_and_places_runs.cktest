@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_money_literal_is_its_currency_and_places_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Till { price: Money<currency: USD, places: 2>, euros: Money<currency: EUR, places: 2>, whole: Money<currency: USD, places: 0>, fine: Money<currency: USD, places: 3> }
+
+fn main() -> Int {
+   let price = $12.99;
+   let euros = EUR23.44;
+   let whole = $12;
+   let fine = $12.999;
+   let till: Till = Till { price: price, euros: euros, whole: whole, fine: fine };
+   let sum = price + $0.01;
+   let back = sum - price;
+   let summed = if sum.amount == 13.00 { 1 } else { 0 };
+   let taken = if back.amount == 0.01 { 10 } else { 0 };
+   let kept = if till.fine.amount == 12.999 { 100 } else { 0 };
+   summed + taken + kept
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 12, 15
+
+# expected:
+check clean
+// sum is 13.00 and back 0.01, and the till keeps 12.999 whole: 1 + 10 + 100 is 111.
+returns: 111
+// `let price = $12.99` names no type, and the literal answers one: its marker `$` is USD's claim, and its body writes
+// two places. A Money is its amount alone, a Decimal's i64 of units; the currency and the places take no byte.
+memory main.price: Money<currency: USD, places: 2>  size 8  align 8   amount Decimal<places: 2> @0
+memory main.euros: Money<currency: EUR, places: 2>  size 8  align 8   amount Decimal<places: 2> @0
+memory main.whole: Money<currency: USD, places: 0>  size 8  align 8   amount Decimal<places: 0> @0
+memory main.fine: Money<currency: USD, places: 3>  size 8  align 8   amount Decimal<places: 3> @0
+// The till lays its four Moneys out in order after price, euros, whole and fine, 8 bytes each from @0: their units are
+// the bodies' digits, 1299 hundredths, 2344 hundredths, 12 wholes and 12999 thousandths.
+frame fn main at return: till Till @32 (32) = i64 @0 1299, i64 @8 2344, i64 @16 12, i64 @24 12999
+// The door runs while compiling: main's chain calls add and sub, never a `from`, so a literal costs nothing at run time.
+memory stack     271 B   entry 8, fn runs 16, fn main 184, fn Currencies::Add<Money<currency: c, places: p>, Money<currency: c, places: p>, Money<currency: c, places: p>>::add<c: USD, p: 2> 40, crt 23

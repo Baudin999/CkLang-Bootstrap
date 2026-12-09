@@ -20,6 +20,9 @@ public sealed class StdlibDecimal(HirDistinct? declared)
     /// <summary>The `Decimal` the stdlib <paramref name="stdlib"/> declares, found by its name.</summary>
     public static StdlibDecimal Of(StdlibTypes stdlib) => new(stdlib.Distinct(Name));
 
+    /// <summary>Whether <paramref name="type"/> is the stdlib's `Decimal`, at a number of places or at a value parameter that stands for one.</summary>
+    public bool Is(CkType type) => declared is not null && type is DistinctType named && named.Declaration == declared;
+
     /// <summary>The places of <paramref name="type"/> where it is the stdlib's `Decimal` at a number of places; else null.</summary>
     public Int128? Places(CkType? type)
     {

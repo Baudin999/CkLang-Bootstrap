@@ -9,39 +9,32 @@ mod Main
 
 record Wrong { n: Int }
 
+data Shade { | Dark | Light }
+
 newtype Flag = u8
 
 newtype Grade = u8
 
-newtype Rank = u8
+record Box<n: Size> { v: Int }
 
-// A door is a newtype's.
-impl Literal<Wrong> {
-   fn from(n: Int) -> Wrong or Grade { Wrong { n: n } }
+// A door is a newtype's or a record's, and a data type is neither.
+impl Literal<Shade> {
+   fn from(n: Int) -> Shade { Dark }
 }
 
-// A door takes an integer literal: a literal of another kind through a door is not delivered yet.
+// A door takes its body as an integer or a Decimal.
 impl Literal<Flag> {
    fn from(b: Bool) -> Flag or Wrong { Wrong { n: 0 } }
 }
 
-// A door answers its newtype or the errors a literal may meet.
+// A door answers its type, or it or the errors a literal may meet.
 impl Literal<Grade> {
    fn from(n: Int) -> Wrong { Wrong { n: n } }
 }
 
-// A door answers its newtype or the errors a literal may meet.
-impl Literal<Rank> {
-   fn from(n: Int) -> Rank { n::<u8>::<Rank> }
-}
-
-record Pt { x: Int, y: Int }
-
-newtype P = Pt
-
-// A door into a value stored in bytes is not delivered yet.
-impl Literal<P> {
-   fn from(n: Int) -> P or Wrong { Pt { x: n, y: n }::<P> }
+// A claim decides one type for its literals: an Int body sets no part, so `k` is left open.
+impl Literal<Box<n: k>, suffix: "bx"> {
+   fn from(v: Int) -> Box<n: k> { Box { v: v } }
 }
 
 fn main() -> Int = 0
@@ -60,16 +53,14 @@ impl Literal<Level> {
 
 # refusals
 E0930: 9, 7
-E0930: 12, 6
-E0930: 18, 7
-E0930: 23, 7
-E0930: 28, 7
-E0930: 36, 6
+E0930: 14, 6
+E0930: 20, 7
+E0930: 25, 7
+E0930: 29, 6
 
 # expected:
-check `Literal<Wrong>` names Wrong, and a door is a newtype's: a literal goes through it into the newtype
-check `Literal<Flag>::from` takes Bool, and a door takes an integer literal: a literal of any other kind through a door is not delivered yet
-check `Literal<Grade>::from` answers Wrong, and a door answers Grade or the errors a literal may meet
+check `Literal<Shade>` names Shade, and a door is a newtype's or a record's: a literal goes through it into that type
+check `Literal<Flag>::from` takes Bool, and a door takes its body as an integer or a `Decimal`
+check `Literal<Grade>::from` answers Wrong, and a door answers Grade, or it or the errors a literal may meet
 check `Literal<Level>::from` declares type parameters of its own, and a door runs on one literal at one type
-check `Literal<Rank>::from` answers Rank, and a door answers Rank or the errors a literal may meet
-check `Literal<P>` names P, which is stored in bytes, and a door into a value stored in bytes is not delivered yet
+check which it leaves open beyond what the body sets, and a claim decides one type for its literals

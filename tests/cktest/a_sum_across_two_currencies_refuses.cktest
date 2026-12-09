@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_sum_across_two_currencies_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A currency is part of Money's type, so dollars and euros are two types, and no impl of Add takes them both: the one
+// way across is `convert`, which takes a rate.
+fn main() -> Int {
+   let mixed = $12 + EUR5;
+   0
+}
+
+# refusals
+E0728: 6, 20
+
+# expected:
+check `+` goes through `Add`, and no impl of `Add` takes Money<currency: USD, places: 0> and Money<currency: EUR, places: 0>

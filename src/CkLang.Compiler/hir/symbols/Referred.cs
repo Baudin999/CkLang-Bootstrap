@@ -26,6 +26,9 @@ public sealed class Referred : SymbolDefault<IEnumerable<Symbol>>
     /// <summary>A named arithmetic function, as `checked`, is the compiler's own, which no declaration holds.</summary>
     public override IEnumerable<Symbol> VisitArithmetic(ArithmeticSymbol symbol) => [];
 
+    /// <summary>A name the scope binds nothing that may be a marked literal refers to no declaration.</summary>
+    public override IEnumerable<Symbol> VisitOpenLiteral(OpenLiteralSymbol symbol) => [];
+
     public override IEnumerable<Symbol> VisitUnresolved(UnresolvedSymbol symbol) => [];
 
     protected override IEnumerable<Symbol> Otherwise(Symbol symbol) => [symbol];

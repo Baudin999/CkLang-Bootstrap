@@ -25,7 +25,7 @@ public sealed record ImplMethod(HeldImpl Held, HirFn Method);
 /// it, and a derive beside an impl of its own of that trait is refused, so one source answers each trait: each lookup
 /// answers its own impls first, then its representation's, as <see cref="Inheritance"/> reads them.
 /// </summary>
-public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, HirTrait? literal, LexerRules rules, ErrorSink sink) : ITraitImpls
+public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, HirTrait? literal, StdlibDecimal decimals, LexerRules rules, ErrorSink sink) : ITraitImpls
 {
     private const string Separator = ", ";
 
@@ -51,7 +51,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// </summary>
     public TraitRoster Extend(HirPhase projectPhase, IReadOnlySet<SourceText> projectFiles, ErrorSink projectSink)
     {
-        var extended = new TraitRoster(projectPhase, projectFiles, widen, literal, rules, projectSink);
+        var extended = new TraitRoster(projectPhase, projectFiles, widen, literal, decimals, rules, projectSink);
         foreach (var (trait, impls) in _byTrait)
         {
             extended._byTrait.Add(trait, impls.Copy());
@@ -101,6 +101,9 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>The key of each impl of <paramref name="trait"/>, in declaration order.</summary>
     public IEnumerable<IReadOnlyList<CkType>> Keys(HirTrait trait) => _byTrait.GetValueOrDefault(trait)?.Keys ?? [];
+
+    /// <summary>Each impl of <paramref name="trait"/> with its key, in declaration order.</summary>
+    public IEnumerable<(HirImpl Impl, IReadOnlyList<CkType> Key)> Declared(HirTrait trait) => _byTrait.GetValueOrDefault(trait)?.Declared ?? [];
 
     /// <summary>The key of each impl of <paramref name="trait"/> declared before <paramref name="impl"/>, in declaration order.</summary>
     private IEnumerable<IReadOnlyList<CkType>> Before(HirTrait trait, HirImpl impl) => _byTrait.GetValueOrDefault(trait)?.Before(impl) ?? [];
@@ -645,7 +648,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
         if (trait == literal)
         {
-            return LiteralDoors.Unheld(impl, trait, Before(trait, impl), rules, phase, sink);
+            return LiteralDoors.Unheld(impl, trait, Before(trait, impl), decimals, rules, phase, sink);
         }
 
         if (ImplSignatures.Mismatch(impl, trait, phase, sink) is { } mismatch)
@@ -767,6 +770,8 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         private readonly Dictionary<IReadOnlyList<CkType>, Keyed> _concrete = new(KeyEquality.Instance);
 
         public IEnumerable<IReadOnlyList<CkType>> Keys => _all.Select(held => held.Key);
+
+        public IEnumerable<(HirImpl Impl, IReadOnlyList<CkType> Key)> Declared => _all.Select(held => (held.Impl, held.Key));
 
         /// <summary>These impls in a list of their own, which a later add leaves as they are.</summary>
         public Impls Copy()

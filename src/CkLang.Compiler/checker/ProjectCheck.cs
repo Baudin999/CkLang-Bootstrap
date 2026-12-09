@@ -92,6 +92,8 @@ public sealed class ProjectCheck
             yield return step;
         }
 
+        yield return new Checking.Step(null, () => LiteralDoors.RequireNames(files, roster, settled.Literal, _sink));
+
         foreach (var root in _roots.Where(_checking.Read))
         {
             yield return new Checking.Step(root, () => RequireRoot(root));

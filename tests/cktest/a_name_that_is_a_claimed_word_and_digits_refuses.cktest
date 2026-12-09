@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_name_that_is_a_claimed_word_and_digits_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The stdlib claims `EUR`, so `EUR2` reads as a euro literal wherever it is written, and a name `EUR2` could never be
+// read: it is refused where it is declared, a function and a local alike.
+fn EUR2() -> Int = 1
+
+fn main() -> Int {
+   let EUR5 = 5;
+   0
+}
+
+# refusals
+E1015: 5, 4
+E1015: 8, 8
+
+# expected:
+check `EUR2` is declared as a name, and `EUR` is a marker a claim owns: `EUR2` reads as a literal
+check `EUR5` is declared as a name, and `EUR` is a marker a claim owns: `EUR5` reads as a literal

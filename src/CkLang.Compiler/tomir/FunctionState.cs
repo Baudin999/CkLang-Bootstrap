@@ -62,9 +62,19 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// The value <paramref name="expression"/> is: past each `::<T>` that converts a value into its own type in this
-    /// instance, or a newtype into or out of its representation, which is that value itself in the same bytes.
+    /// instance, or a newtype into or out of its representation, which is that value itself in the same bytes, and a
+    /// name the checker read as a marked literal, `EUR23`, which is that literal.
     /// </summary>
-    public HirExpression Bare(HirExpression expression) => DistinctType.Bare(expression, TypeOf);
+    public HirExpression Bare(HirExpression expression)
+    {
+        var bare = DistinctType.Bare(expression, TypeOf);
+        if (bare is HirName { Literal: { } literal })
+        {
+            return literal;
+        }
+
+        return bare;
+    }
 
     /// <summary>The concrete type the local <paramref name="local"/> holds in this instance.</summary>
     public CkType StoredOf(HirNode local) => instance.Concrete(program.StoredOf(local));
@@ -362,7 +372,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
         }
 
         IReadOnlyList<CkType> types = [.. door.Types.Select(instance.Concrete)];
-        var answers = (UnionType)instance.Concrete(door.Answers);
+        var answers = instance.Concrete(door.Answers);
         var side = instance.Concrete(door.Side);
         return door with { Types = types, Answers = answers, Side = side };
     }

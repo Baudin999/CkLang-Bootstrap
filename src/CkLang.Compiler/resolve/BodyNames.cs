@@ -321,8 +321,9 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>
     /// What <paramref name="name"/> reads, which the scope binds to <paramref name="scoped"/> or to nothing: open among
     /// the variants of its name this file reaches, else what the scope binds, as this file reaches it, so a header's
-    /// constant reads no private constant; refused when it reaches neither, as private when a variant of another module
-    /// bears the name.
+    /// constant reads no private constant; open when it reaches neither and is a word glued to an integer body, which
+    /// the checker reads as a marked literal where a claim owns the word; refused otherwise, as private when a variant of
+    /// another module bears the name.
     /// </summary>
     private Symbol Named(HirName name, Symbol? scoped)
     {
@@ -344,7 +345,12 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             return _state.Reach(_reader, name.Span, name.Name, declared[0]);
         }
 
-        return _state.Refusals.Refuse(name.Span, name.Name, $"`{text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
+        if (_state.Open(name) is { } literal)
+        {
+            return literal;
+        }
+
+        return _state.Refusals.Unbound(name.Span, name.Name);
     }
 
     /// <summary>

@@ -8,8 +8,8 @@ const deps: List<String> = [];
 mod Main
 
 fn main() effect Tills -> Int {
-   let small: Money<1> = Tills::price();
-   let big: Money<3> = small::<Money<3>>;
+   let small: Price<1> = Tills::price();
+   let big: Price<3> = small::<Price<3>>;
    Tills::thousandths(big)
 }
 
@@ -20,22 +20,22 @@ test fn runs() -> Unit {
 # page: /stdlib/Tilling.ck
 mod Tilling
 
-newtype Money<p: Size> = Decimal<places: p> derive(Widen)
+newtype Price<p: Size> = Decimal<places: p> derive(Widen)
 
 effect Tills {
-   fn price() -> Money<1>
-   fn thousandths(m: Money<p: 3>) -> Int
+   fn price() -> Price<1>
+   fn thousandths(m: Price<p: 3>) -> Int
 }
 
 # page: /stdlib/Till.ck
 mod Till provides Tills
 
-fn price() -> Money<1> {
+fn price() -> Price<1> {
    let d: Decimal<1> = 1.5;
-   d::<Money<1>>
+   d::<Price<1>>
 }
 
-fn thousandths(m: Money<p: 3>) -> Int {
+fn thousandths(m: Price<p: 3>) -> Int {
    let d: Decimal<3> = m::<Decimal<3>>;
    if d == 1.500 { 1500 } else { 15 }
 }
@@ -44,9 +44,9 @@ fn thousandths(m: Money<p: 3>) -> Int {
 E0795: 5, 24
 
 # expected:
-// The stdlib declares Money over a Decimal, deriving its Widen, so only the stdlib converts it to and from its Decimal. A program widens a
-// Money<1> into a Money<3> all the same, and the widening keeps the number: 1.5 is 15 tenths and 1500 thousandths, so
-// the stdlib reads 1.500 back and answers 1500. The units of a Money the world answers may be any i64, so their
-// rescale may overflow, which the proofs warn at.
+// The stdlib declares Price over a Decimal, deriving its Widen, so only the stdlib converts it to and from its
+// Decimal. A program widens a Price<1> into a Price<3> all the same, and the widening keeps the number: 1.5 is 15
+// tenths and 1500 thousandths, so the stdlib reads 1.500 back and answers 1500. The units of a Price the world answers
+// may be any i64, so their rescale may overflow, which the proofs warn at.
 check clean
 returns: 1500

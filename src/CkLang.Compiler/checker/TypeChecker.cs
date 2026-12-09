@@ -83,7 +83,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _bounds = new Bounds(_state, this);
         _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
         _coercions = new Coercions(_state, this);
-        _doors = new LiteralDoors(_state, program.Literal);
+        _doors = new LiteralDoors(_state, program.Literal, _decimals);
         _allTraits = traits;
     }
 
@@ -273,9 +273,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public CkType VisitName(HirName name)
     {
         var symbol = Refuse.Resolved(name.Symbol.Value);
+        if (symbol is OpenLiteralSymbol literal)
+        {
+            return _state.Typed(name, Literal(name, literal.Literal));
+        }
+
         if (symbol is OpenVariantSymbol open)
         {
-            symbol = open.Scoped ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
+            symbol = open.Scoped ?? throw Refuse.Unbound(_sink, name.Span, name.Name);
         }
 
         if (Named.Constant(name) is { } constant)
@@ -305,7 +310,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return _state.Typed(name, Refuse.Usable(_program.Read(field.Stored)));
         }
 
-        var local = Named.Local(symbol) ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
+        var local = Named.Local(symbol) ?? throw Refuse.Unbound(_sink, name.Span, name.Name);
         return _state.Typed(name, _scopes.Narrowed(_narrowing.Side(symbol, Refuse.Usable(_program.StoredOf(local)))));
     }
 
@@ -364,11 +369,29 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
     public CkType VisitInteger(HirInteger literal) => Number(literal, _program.Items.Int);
 
-    /// <summary>A marked literal, `12%`, is of the newtype whose claim owns its marker, wherever it stands, through that claim's door.</summary>
+    /// <summary>
+    /// <paramref name="name"/>, which the scope binds nothing and which is a word glued to an integer body, `EUR23`:
+    /// <paramref name="marked"/>, the marked literal it reads as, where a claim owns the word, and a name bound nowhere
+    /// where none does.
+    /// </summary>
+    private CkType Literal(HirName name, HirMarked marked)
+    {
+        if (!_doors.Owns(marked))
+        {
+            throw Refuse.Unbound(_sink, name.Span, name.Name);
+        }
+
+        return VisitMarked(marked);
+    }
+
+    /// <summary>
+    /// A marked literal, `12%` or `$12.99`, is of the type the claim that owns its markers decides, wherever it stands,
+    /// through that claim's door.
+    /// </summary>
     public CkType VisitMarked(HirMarked marked)
     {
         var claim = _doors.Claimed(marked);
-        return Opened(marked, claim.Newtype, claim.Door);
+        return Opened(marked, claim.Type, claim.Door);
     }
 
     /// <summary>
@@ -419,14 +442,23 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// <paramref name="literal"/>, a value of <paramref name="newtype"/> through <paramref name="door"/>: its value fits
-    /// the type the door takes, and the door runs on it while compiling.
+    /// <paramref name="literal"/>, a value of <paramref name="type"/> through <paramref name="door"/>: its value fits
+    /// the type the door takes its body as, an integer type or a `Decimal`, whose units it counts, and the door runs on
+    /// it while compiling.
     /// </summary>
-    private CkType Opened(HirDoorLiteral literal, DistinctType newtype, Door door)
+    private CkType Opened(HirDoorLiteral literal, CkType type, Door door)
     {
-        Value(literal, door.Takes);
+        if (door.Takes is IntegerType integer)
+        {
+            Value(literal, integer);
+        }
+        else
+        {
+            Write(literal.Value, _decimals.Units(literal.Sign, literal.Literal, literal.Span, (DistinctType)door.Takes));
+        }
+
         _doors.Open(literal, door);
-        return _state.Typed(literal, newtype);
+        return _state.Typed(literal, type);
     }
 
     /// <summary>
@@ -435,7 +467,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public CkType VisitFraction(HirFraction literal)
     {
-        return Decimal(literal, _decimals.Unplaced(literal));
+        return Decimal(literal, _decimals.Unplaced(literal.Literal, literal.Span));
     }
 
     /// <summary>
@@ -444,7 +476,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private CkType Decimal(HirFraction literal, DistinctType type)
     {
-        Write(literal.Units, _decimals.Units(literal, type));
+        Write(literal.Units, _decimals.Units(literal.Sign, literal.Literal, literal.Span, type));
         Write(literal.Value, null);
         return _state.Typed(literal, type);
     }

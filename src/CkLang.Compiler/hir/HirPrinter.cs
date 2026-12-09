@@ -150,7 +150,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitInteger(HirInteger integer) => (integer.Sign?.Text ?? string.Empty) + integer.Literal.Text;
 
-    public string VisitMarked(HirMarked marked) => (marked.Sign?.Text ?? string.Empty) + marked.Literal.Text + marked.Marker.Text;
+    public string VisitMarked(HirMarked marked) =>
+        (marked.Sign?.Text ?? string.Empty) + (marked.Prefix?.Text ?? string.Empty) + marked.Literal.Text + (marked.Suffix?.Text ?? string.Empty);
 
     public string VisitFraction(HirFraction fraction) => (fraction.Sign?.Text ?? string.Empty) + fraction.Literal.Text;
 

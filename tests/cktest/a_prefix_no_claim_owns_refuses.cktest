@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_prefix_no_claim_owns_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The compiler knows no prefix of its own: `€12` and `GBP12.50` are marked literals whose markers no claim owns, so
+// each is refused where it is written. `GBP12` is a word glued to digits that no claim owns, so it stays a name, and no
+// name `GBP12` is declared.
+fn euro() -> Int {
+   let p = €12;
+   0
+}
+
+fn pound() -> Int {
+   let p = GBP12.50;
+   0
+}
+
+fn named() -> Int = GBP12
+
+fn main() -> Int = euro() + pound() + named()
+
+# refusals
+E0998: 7, 12
+E0998: 12, 12
+E0852: 16, 21
+
+# expected:
+check `€12` is marked `€`, and no claim owns that marker
+check `GBP12.50` is marked `GBP`, and no claim owns that marker

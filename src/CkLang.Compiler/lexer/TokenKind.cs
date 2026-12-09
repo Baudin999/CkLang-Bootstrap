@@ -13,9 +13,10 @@ public enum TokenKind
     Fraction,
 
     /// <summary>
-    /// The marker glued after a decimal integer's digits, `%` of `12%` or `km` of `5km`, read by the one rule of
-    /// <see cref="MarkedLiterals"/>, which knows no claim; the checker matches it against the claims once every file is
-    /// parsed. It follows its integer token with no trivia between them.
+    /// A marker glued to a decimal number's digits: a suffix after them, `%` of `12%` or `km` of `1.5km`, or a prefix
+    /// before them, `$` of `$12.99` or `EUR` of `EUR23.44`, read by the one rule of <see cref="MarkedLiterals"/>, which
+    /// knows no claim; the checker matches it against the claims once every file is parsed. No trivia stands between it
+    /// and its number.
     /// </summary>
     Marker,
     String,

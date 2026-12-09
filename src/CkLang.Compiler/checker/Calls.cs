@@ -298,7 +298,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var symbol = Refuse.Resolved(settled);
         if (symbol is OpenVariantSymbol open)
         {
-            symbol = open.Scoped ?? throw Refuse.At(state.Sink, at, $"`{name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
+            symbol = open.Scoped ?? throw Refuse.Unbound(state.Sink, at, name);
         }
 
         return Named.Function(symbol) ?? throw Refuse.At(state.Sink, at, $"`{name.Text}` is not a function", "Call a function this module declares.", ErrorCodes.NotAFunction);

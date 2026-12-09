@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_body_where_its_claim_takes_an_integer_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Percent's `from` takes an Int, so its literals are whole: `12.5%` writes a fraction no Int holds, and is refused
+// where it is written. `12%` is a Percent.
+newtype Percent = u8
+
+record TooLarge { by: Int }
+
+impl Literal<Percent, suffix: "%"> {
+   fn from(n: Int) -> Percent or TooLarge {
+      if n < 0 || n > 100 { TooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+fn main() -> Int {
+   let whole = 12%;
+   let half = 12.5%;
+   0
+}
+
+# refusals
+E1014: 17, 15
+
+# expected:
+check `12.5%` writes a fraction, and the claim of `Percent` takes its body as Int as i64

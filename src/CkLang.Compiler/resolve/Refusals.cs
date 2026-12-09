@@ -105,6 +105,9 @@ public sealed class Refusals(ErrorSink sink)
         }
     }
 
+    /// <summary>A refusal of <paramref name="name"/>, written at <paramref name="at"/>, which the scope binds nothing: <see cref="Resolve.Unbound"/>.</summary>
+    public UnresolvedSymbol Unbound(HirSpan at, Token name) => Refuse(at, name, Resolve.Unbound.Message(name.Text), Resolve.Unbound.Help, Resolve.Unbound.Code);
+
     /// <summary>A refusal at the token <paramref name="name"/> of the node at <paramref name="at"/>.</summary>
     public UnresolvedSymbol Refuse(HirSpan at, Token name, string message, string help, string code) =>
         Refuse(at.File.Place(name.Span), message, help, code);

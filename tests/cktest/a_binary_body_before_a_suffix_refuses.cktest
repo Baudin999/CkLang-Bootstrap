@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_binary_body_before_a_suffix_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A marked literal's body is decimal digits before a suffix too: `0b101%` is refused where it is written.
+fn main() -> Int {
+   let share = 0b101%;
+   0
+}
+
+# refusals
+E1016: 5, 16
+
+# expected:
+check `0b101%` has the body `0b101`, and a marked literal's body is written in decimal digits

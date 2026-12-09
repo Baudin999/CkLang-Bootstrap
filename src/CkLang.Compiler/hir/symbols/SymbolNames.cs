@@ -82,6 +82,8 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitArithmetic(ArithmeticSymbol symbol) => null;
 
+    public Declared? VisitOpenLiteral(OpenLiteralSymbol symbol) => null;
+
     public Declared? VisitUnresolved(UnresolvedSymbol symbol) => null;
 }
 

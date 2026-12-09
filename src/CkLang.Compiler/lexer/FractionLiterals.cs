@@ -33,8 +33,21 @@ public static class FractionLiterals
         return IntegerLiterals.Refusal(text[..point]) ?? IntegerLiterals.DecimalRefusal(text, point + 1);
     }
 
-    /// <summary>The number of digits <paramref name="token"/> writes after its point: 2 for `0.15`, 0 for `2.`.</summary>
-    public static int Places(Token token) => Digits(token).Length - Digits(token).IndexOf(Point, StringComparison.Ordinal) - 1;
+    /// <summary>
+    /// The number of digits <paramref name="token"/>, a decimal body, writes after its point: 2 for `0.15`, 0 for `2.`,
+    /// and 0 for an integer body, `12`, which writes no point.
+    /// </summary>
+    public static int Places(Token token)
+    {
+        var digits = Digits(token);
+        var point = digits.IndexOf(Point, StringComparison.Ordinal);
+        if (point < 0)
+        {
+            return 0;
+        }
+
+        return digits.Length - point - 1;
+    }
 
     /// <summary>
     /// The exact number <paramref name="token"/> writes as a count of units of 10^-<paramref name="places"/>, which are

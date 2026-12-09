@@ -789,20 +789,24 @@ trait Widen<T> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Literal — a newtype claims its literals. A claim names the marker written
-//  after a literal's digits, `impl Literal<Percent, suffix: "%">`, and `12%`
-//  is then a Percent wherever it stands; a marker has one owner, the first
-//  claim on it. A claim with no marker, `impl Literal<Percent>`, is the door
-//  of a literal written where a Percent is expected. Its `from` takes the
-//  literal's body, an integer, and answers the newtype or the errors a
-//  literal may meet, as `fn from(n: Int) -> Percent or TooLarge`. Every
-//  literal goes through `from` while compiling: the newtype stands where it
-//  stood, and an error refuses it. A value that is no literal goes through a
-//  call of `from` the program writes.
+//  Literal — a newtype or a record claims its literals. A claim names the
+//  markers glued to a literal's body, a prefix before it or a suffix after
+//  it, `impl Literal<Percent, suffix: "%">`, and `12%` is then a Percent
+//  wherever it stands; a marker has one owner, the first claim on it. A
+//  claim with no marker, `impl Literal<Percent>`, is the door of a literal
+//  written where a Percent is expected. Its `from` takes the literal's body
+//  B, an integer or the exact Decimal a fractional body writes, and answers
+//  the type, or it or the errors a literal may meet, as
+//  `fn from(n: Int) -> Percent or TooLarge`. A claim may leave open what the
+//  body binds, as `places: p` of `Money<currency: USD, places: p>` from
+//  `body: Decimal<places: p>`. Every literal goes through `from` while
+//  compiling: the value stands where the literal stood, and an error refuses
+//  it. A value that is no literal goes through a call of `from` the program
+//  writes.
 // ═══════════════════════════════════════════════════════════════════════════
 
-trait Literal<T, suffix: String = ""> {
-   fn from<E>(body: Int) -> T or E
+trait Literal<T, prefix: String = "", suffix: String = ""> {
+   fn from<E>(body: B) -> T or E
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

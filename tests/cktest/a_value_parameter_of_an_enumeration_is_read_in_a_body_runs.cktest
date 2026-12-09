@@ -9,9 +9,7 @@ mod Main
 
 // A value parameter is a value known when compiling, of an integer type or of an enumeration, a data type whose
 // variants carry nothing. A body reads one of an enumeration as the variant its instance pins: a type's own, as `c` of
-// `Till<currency: c>`, and a trait's field alike, as `c` of `Priced<cur: c>`.
-data Currency { | USD | EUR }
-
+// `Till<currency: c>`, and a trait's field alike, as `c` of `Priced<cur: c>`. Currency is the stdlib's, `USD` or `EUR`.
 record Till<currency: Currency> { count: Int }
 
 trait Priced<T> {

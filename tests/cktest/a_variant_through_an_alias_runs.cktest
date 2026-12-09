@@ -9,7 +9,7 @@ mod Main
 
 // An alias is its target, so a variant is named through it as through its data type: in a value, in a pattern and
 // in a type's value parameter. Cur is declared in Zone, which is read after this file, and Opt below its first use:
-// a path follows an alias whatever the order its declaration is read in.
+// a path follows an alias whatever the order its declaration is read in. Currency is the stdlib's.
 record Till<currency: Currency> { count: Int }
 
 fn code(c: Cur) -> Int = match c {
@@ -40,8 +40,6 @@ test fn runs() -> Unit {
 
 # page: /Zone.ckh
 mod Zone
-
-data Currency { | USD | EUR }
 
 type Cur = Currency
 

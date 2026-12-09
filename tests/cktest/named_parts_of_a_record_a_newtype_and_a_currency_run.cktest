@@ -13,13 +13,9 @@ newtype Name<n: Size> = String<size: n>
 
 type Label<n: Size> = String<size: n>
 
-data Currency { | USD | EUR }
-
 // A value parameter may be of any type whose values are known when compiling: a size, or a variant of a data type
-// whose variants carry nothing.
-record Money<currency: Currency, places: Size> { amount: Decimal<places: places> }
-
-// An alias of an enumeration is that enumeration, so a value parameter may be of it too.
+// whose variants carry nothing, as the stdlib's `Money<currency: Currency, places: Size>` takes. An alias of an
+// enumeration is that enumeration, so a value parameter may be of it too.
 type Cur = Currency
 
 record Till<currency: Cur> { count: Int }
@@ -61,10 +57,10 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 49, 4
-E0795: 49, 4
-E0795: 49, 4
-E0795: 49, 4
+E0795: 45, 4
+E0795: 45, 4
+E0795: 45, 4
+E0795: 45, 4
 
 # expected:
 // grown keeps "c" in a back of three slots, so its first empty slot is 1; tag holds 3 bytes; 19.99 * 0.9231 is

@@ -296,17 +296,17 @@ your type the operator:
 
 ```ck 09-traits-and-generics/money/Main.ck#money
 // An amount of money in cents.
-record Money { cents: Int }
+record Amount { cents: Int }
 
-// `a + b` is a call of the trait Add at the types of a and b, so an impl of Add gives Money its `+`.
-impl Add<Money, Money, Money> {
-    fn add(a: Money, b: Money) -> Money = Money { cents: a.cents + b.cents }
+// `a + b` is a call of the trait Add at the types of a and b, so an impl of Add gives Amount its `+`.
+impl Add<Amount, Amount, Amount> {
+    fn add(a: Amount, b: Amount) -> Amount = Amount { cents: a.cents + b.cents }
 }
 
 // `==` is Equals, and `!=` its second method.
-impl Equals<Money> {
-    fn equals(a: Money, b: Money) -> Bool = a.cents == b.cents
-    fn not_equals(a: Money, b: Money) -> Bool = a.cents != b.cents
+impl Equals<Amount> {
+    fn equals(a: Amount, b: Amount) -> Bool = a.cents == b.cents
+    fn not_equals(a: Amount, b: Amount) -> Bool = a.cents != b.cents
 }
 ```
 
@@ -314,8 +314,8 @@ impl Equals<Money> {
 // 1.50 and 2.25 make 3.75: 375 cents.
 // returns: 375
 fn main() -> Int {
-    let total: Money = Money { cents: 150 } + Money { cents: 225 };
-    if total == Money { cents: 375 } { total.cents } else { 0 }
+    let total: Amount = Amount { cents: 150 } + Amount { cents: 225 };
+    if total == Amount { cents: 375 } { total.cents } else { 0 }
 }
 ```
 
@@ -324,22 +324,22 @@ A type has the operators of the traits it has an impl of, and no others:
 ```ck 09-traits-and-generics/no-operator/Main.ck
 mod Main
 
-record Money { cents: Int }
+record Amount { cents: Int }
 
-impl Add<Money, Money, Money> {
-    fn add(a: Money, b: Money) -> Money = Money { cents: a.cents + b.cents }
+impl Add<Amount, Amount, Amount> {
+    fn add(a: Amount, b: Amount) -> Amount = Amount { cents: a.cents + b.cents }
 }
 
-// Money has an impl of Add and none of Sub, so it has `+` and no `-`.
+// Amount has an impl of Add and none of Sub, so it has `+` and no `-`.
 // refuses: E0728: 12, 10
-fn change(paid: Money, price: Money) -> Money =
+fn change(paid: Amount, price: Amount) -> Amount =
     paid - price
 
 fn main() -> Int = 0
 ```
 
 ```output 09-traits-and-generics/no-operator check
-no-operator/Main.ck:12:10: error[E0728]: `-` goes through `Sub`, and no impl of `Sub` takes Money and Money
+no-operator/Main.ck:12:10: error[E0728]: `-` goes through `Sub`, and no impl of `Sub` takes Amount and Amount
 ```
 
 ## Conversion with ::<T>

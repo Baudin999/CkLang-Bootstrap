@@ -63,6 +63,21 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     /// <summary>Whether this resolution wrote <paramref name="slot"/> already.</summary>
     public bool Wrote<T>(Slot<T> slot) => slot.Holds(phase);
 
+    /// <summary>
+    /// <paramref name="name"/>, which the scope binds nothing, left open as the marked literal it reads as, `EUR23`; null
+    /// where it is no word glued to an integer body.
+    /// </summary>
+    public OpenLiteralSymbol? Open(HirName name)
+    {
+        var built = phase.Program.Phase(HirPass.Build) ?? throw new InvalidOperationException("a name is resolved before its program is built");
+        if (HirMarked.Of(name, built) is not { } literal)
+        {
+            return null;
+        }
+
+        return new OpenLiteralSymbol(literal);
+    }
+
     /// <summary>Notes <paramref name="read"/>, how the file that declares <paramref name="alias"/> reads its target, which <see cref="Target"/> runs once.</summary>
     public void Declare(HirAlias alias, Action read) => _unread.Add(alias, read);
 

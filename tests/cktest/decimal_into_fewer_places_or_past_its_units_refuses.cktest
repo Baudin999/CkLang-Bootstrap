@@ -7,13 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Money<currency: Size> { amount: Decimal<places: 2> }
+record Price<currency: Size> { amount: Decimal<places: 2> }
 
 fn fewer(d: Decimal<places: 3>) -> Decimal<2> = d::<Decimal<2>>
 
 fn past(d: Decimal<places: 0>) -> Decimal<20> = d::<Decimal<20>>
 
-fn exchanged(m: Money<currency: 2>) -> Money<3> = m::<Money<3>>
+fn exchanged(m: Price<currency: 2>) -> Price<3> = m::<Price<3>>
 
 fn far(d: Decimal<places: 0>) -> Decimal<39> = d::<Decimal<39>>
 
@@ -39,7 +39,7 @@ check `Decimal<places: 3>` does not widen into `Decimal<places: 2>`: its `widen`
 check `Decimal<places: 0>` does not widen into `Decimal<places: 20>`: its `widen` needs `q - p <= 18`
 check `Decimal<places: 0>` does not widen into `Decimal<places: 39>`: its `widen` needs `q - p <= 18`
 check `Decimal<places: 0>` does not widen into `Decimal<places: 65535>`: its `widen` needs `q - p <= 18`
-// A Money differs in its currency, a number no part holds, though a Decimal lies in it. Money has no impl of Widen, so
+// A Price differs in its currency, a number no part holds, though a Decimal lies in it. Price has no impl of Widen, so
 // it does not say how its value is kept in another currency: a change of currency is a conversion with a rule, never a
 // coercion.
-check this is Money<currency: 2>, which does not convert into Money<currency: 3>: no part of it holds the number they differ in, and Money<currency: 2> has no impl of `Widen`
+check this is Price<currency: 2>, which does not convert into Price<currency: 3>: no part of it holds the number they differ in, and Price<currency: 2> has no impl of `Widen`

@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_prefix_claimed_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The stdlib's Money claims `$` first, so it owns it, and Price's claim on `$` is refused where it is declared: a
+// marker has one owner, whichever side of the body it stands.
+newtype Price = i64
+
+impl Literal<Price, prefix: "$"> {
+   fn from(n: Int) -> Price = n::<Price>
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0999: 7, 6
+
+# expected:
+check `Literal<Price, prefix: "$">` claims the marker `$`, which the claim of `Money<currency: USD, places: p>` owns: a marker has one owner

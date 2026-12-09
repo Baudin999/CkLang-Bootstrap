@@ -369,7 +369,6 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 
 | Code | What it means | The compiler test that shows it |
 |---|---|---|
-| E0008 | A fractional literal whose digits run straight into letters, as `2.5x`. | `a_fractional_literal_runs_into_a_name_refuses` |
 | E0011 | A number token with a stray `_`, a digit its base lacks or no digit after `0x` or `0b`. | `integer_literal_double_separator_refuses` |
 | E0123 | A `while` without its `<N>` bound. | `while_without_a_bound_refuses` |
 | E0146 | A comparison or equality operator chained with another of its precedence. | `comparisons_never_chain` |
@@ -532,7 +531,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0927 | A part of a config file's value that is no data: no record, list, variant by its name or literal. | `config_holds_data_alone_refuses` |
 | E0928 | A `mut match` whose subject is no slot `xs[i]` of a list a write may write, such as a name or a slot of the list a call answers. | `mut_match_on_no_slot_refuses` |
 | E0929 | An arm of a `mut match` that neither binds the filled slot whole, `Some(slot)`, nor takes the empty one, `None`, or that tests a type with `where`. | `mut_match_arm_of_no_slot_refuses` |
-| E0930 | An impl of the stdlib's `Literal` whose head names no newtype, or whose `from` declares a type parameter of its own, takes no integer, or answers no union of the newtype and its errors. | `an_impl_of_literal_that_is_no_door_refuses` |
+| E0930 | An impl of the stdlib's `Literal` whose head names neither a newtype nor a record, or leaves open more than its body sets, or whose `from` declares a type parameter of its own, takes its body as neither an integer nor a `Decimal`, or answers neither its type nor a union of it and its errors. | `an_impl_of_literal_that_is_no_door_refuses` |
 | E0931 | An integer literal where a newtype of another package is expected, which names no door for it to go through. | `a_doorless_newtype_takes_a_literal_only_by_coercion_inside` |
 | E0932 | A literal whose door, run while compiling, answers one of its errors, raises, or cannot run. | `a_literal_its_door_refuses_is_refused_at_the_literal` |
 | E0933 | A form the compiler does not take yet, refused where it is written: a type on the left of `is`, a guard that mixes `and` with `or`, a blanket impl, a trait that composes another, a qualified effect in a row, an operator written in a program. Write the program without it. | `is_type_on_the_left_refuses` |
@@ -580,9 +579,9 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0993 | A step of a pipe written as a call, `\|> scale(2)`: the pipe has no partial application. | `pipe_step_written_as_a_call_refuses` |
 | E0994 | A field of state whose value calls anything but a method of a stdlib impl whose body is one literal value, which has no bytes to keep in static data. | `a_state_field_that_calls_more_than_a_literal_refuses` |
 | E0995 | The first step of a pipe whose mut parameter takes several sides of a union with more sides. The chain's first value holds the whole union, not a value of the smaller one, so there is no place for the step to write to. | `pipe_mut_step_taking_several_sides_of_more_refuses` |
-| E0998 | A marked literal, as `12#`, whose marker no claim of the stdlib's `Literal` owns. | `a_marked_literal_no_claim_owns_refuses` |
+| E0998 | A marked literal, as `12#` or `€12`, whose markers no claim of the stdlib's `Literal` owns. | `a_marked_literal_no_claim_owns_refuses` |
 | E0999 | A claim of the stdlib's `Literal` on a marker an earlier claim already owns: a marker has one owner. | `a_marker_claimed_twice_refuses` |
-| E1000 | A claim of the stdlib's `Literal` on a marker the lexer never reads after a literal's digits, as `"x+"`, whose `+` is an operator's glyph. | `a_claim_on_a_marker_no_literal_is_written_with_refuses` |
+| E1000 | A claim of the stdlib's `Literal` on a marker the lexer never reads glued to a literal's body, as `"x+"`, whose `+` is an operator's glyph. | `a_claim_on_a_marker_no_literal_is_written_with_refuses` |
 | E1001 | A value parameter given by its position where the type is not set, as `List<T, 3>` of a parameter's type, or of a type that takes two, as `Buffer<8, 4>`: a value parameter is named by its part, `List<T, size: 3>`, and stands alone only where a type is set and takes one. | `a_value_parameter_by_position_in_a_parameter_type_refuses` |
 | E1002 | A name a function's `<...>` declares that a parameter's type binds, as `T` of `fn id<T>(t: T)`: the parameter binds it, and the `<...>` holds only what no parameter pins. | `a_function_that_declares_a_value_its_parameters_bind_refuses` |
 | E1003 | A name new inside an operation that a parameter's type or an impl's head gives a part, as `n` of `List<T, size: n + 1>`: a pattern binds a name only where it stands alone, and solves no equation. | `a_name_new_inside_a_size_operation_refuses` |
@@ -596,6 +595,9 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E1011 | A trait a newtype both derives and declares an impl of, or a `derive(*)` beside an impl of a trait the representation has: one source answers each trait. | `an_own_impl_beside_a_derive_of_its_trait_refuses` |
 | E1012 | A trait a `derive(...)` list names twice. | `a_trait_named_twice_in_a_derive_refuses` |
 | E1013 | A `::<T>` between two instances of a newtype that derives no `Widen`, where its representation widens through a `widen`. | `a_newtype_that_derives_no_widen_does_not_widen_refuses` |
+| E1014 | A marked literal whose body writes a fraction, as `12.5%`, where its claim's `from` takes an integer. | `a_fractional_body_where_its_claim_takes_an_integer_refuses` |
+| E1015 | A name declared as a word a prefix claim owns glued to digits, as `EUR2` while `EUR` is claimed: a claimed word is a marker, never part of a name. | `a_name_that_is_a_claimed_word_and_digits_refuses` |
+| E1016 | A marked literal whose body is written in hex or binary, as `$0x1F` or `0b101%`: a marked literal's body is decimal digits. | `a_marked_literal_with_a_hex_or_binary_body_refuses` |
 
 
 ## The tool's own codes

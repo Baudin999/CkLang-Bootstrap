@@ -87,22 +87,56 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     }
 
     /// <summary>
-    /// <paramref name="literal"/> through <paramref name="door"/>: a call of its `from` on the literal's value, which the
-    /// pass `Doors` runs while compiling and replaces by the word of the side the newtype is. A `from` past its bound
-    /// raises instead, and answers a word no path reaches.
+    /// <paramref name="literal"/>, a word, through <paramref name="door"/>: a call of its `from` on the literal's value,
+    /// which the pass `Doors` runs while compiling and replaces by the word of the value the literal stands for. A
+    /// `from` past its bound raises instead, and answers a word no path reaches.
     /// </summary>
     public Translated Opened(HirDoorLiteral literal, Door door)
+    {
+        if (Door(literal, door, null) is not var (function, arguments, opens))
+        {
+            return new Translated.Held(frame.Unreached(State.TypeOf(literal)));
+        }
+
+        return new Translated.Opened(function, arguments, opens, literal.Id);
+    }
+
+    /// <summary>
+    /// <paramref name="literal"/>, a value stored in bytes, through <paramref name="door"/>, written at
+    /// <paramref name="at"/>: a call of its `from` on the literal's value, which the pass `Doors` runs while compiling
+    /// and replaces by the words of the value the literal stands for, each put where it lies at <paramref name="at"/>.
+    /// </summary>
+    public void Opened(HirDoorLiteral literal, Door door, MirPlace at)
+    {
+        if (Door(literal, door, at) is var (function, arguments, opens))
+        {
+            frame.Call(function, arguments, false, null, literal.Id, opens);
+        }
+    }
+
+    /// <summary>
+    /// The `from` <paramref name="door"/> names, which <paramref name="literal"/> goes through, the arguments it runs
+    /// on, the literal's value then the counts of levels it takes, and what makes the call that door, writing a value
+    /// stored in bytes at <paramref name="into"/>. Null where `from` lies past its bound, so the call raises instead.
+    /// </summary>
+    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments, MirDoor Door)? Door(HirDoorLiteral literal, Door door, MirPlace? into)
     {
         var instance = State.Opened(door);
         if (recursion.Exceeds(instance))
         {
             recursion.Raise();
-            return new Translated.Held(frame.Unreached(State.TypeOf(literal)));
+            return null;
         }
 
         var value = frame.Constant(literal.Known, door.Takes);
-        var opens = new MirDoor(frame.Id(door.Answers), door.Answers.Tag(door.Side));
-        return new Translated.Opened(callee(instance), [value, .. recursion.Counts(instance, literal.Span)], opens, literal.Id);
+        int? side = null;
+        if (door.Answers is UnionType union)
+        {
+            side = union.Tag(door.Side);
+        }
+
+        var opens = new MirDoor(frame.Id(door.Answers), side, into);
+        return (callee(instance), [value, .. recursion.Counts(instance, literal.Span)], opens);
     }
 
     /// <summary>

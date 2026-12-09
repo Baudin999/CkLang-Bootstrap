@@ -7,19 +7,15 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-data Currency { | USD | EUR }
-
 data Length { | Metre | Foot }
 
-record Money<currency: Currency, places: Size> { amount: Decimal<places: places> }
-
-// `Metre` is a Length, and `currency` takes a Currency.
+// `Metre` is a Length, and the stdlib's Money takes a Currency for `currency`.
 fn convert(m: Money<currency: Metre, places: 2>) -> Int = 0
 
 fn main() -> Int = 0
 
 # refusals
-E0792: 10, 31
+E0792: 6, 31
 
 # expected:
 check `Money` takes a `Currency` for `currency`, and `Metre` is no `Currency`

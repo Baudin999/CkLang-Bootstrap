@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fraction_glued_to_a_word_no_claim_owns_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Letters glued after a fraction's digits are its suffix, as after an integer's: `2.5x` is a literal marked `x`, and
+// no claim owns `x`, so it is refused where it is written.
+fn main() -> Int {
+   let x = 2.5x;
+   0
+}
+
+# refusals
+E0998: 6, 12
+
+# expected:
+check `2.5x` is marked `x`, and no claim owns that marker

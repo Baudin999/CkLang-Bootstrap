@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_marked_literal_with_a_hex_or_binary_body_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A marked literal's body is decimal digits, on either side of its marker: a body in hex after `$` is refused where
+// it is written, and the lexer stops there.
+fn main() -> Int {
+   let price = $0x1F;
+   0
+}
+
+# refusals
+E1016: 6, 16
+
+# expected:
+check `$0x1F` has the body `0x1F`, and a marked literal's body is written in decimal digits

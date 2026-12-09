@@ -4,6 +4,7 @@ using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Resolve;
 
 namespace CkLang.Compiler.Checker;
 
@@ -24,6 +25,10 @@ public static class Refuse
     /// <summary>A refusal at <paramref name="expression"/> as it is written, its outermost parentheses included.</summary>
     public static ReportedRefusal At(ErrorSink sink, HirExpression expression, string message, string help, string code) =>
         At(sink, Spans.Written(expression), message, help, code);
+
+    /// <summary>A refusal of <paramref name="name"/>, written at <paramref name="at"/>, which closes on nothing: <see cref="Resolve.Unbound"/>.</summary>
+    public static ReportedRefusal Unbound(ErrorSink sink, HirSpan at, Token name) =>
+        At(sink, at, Resolve.Unbound.Message(name.Text), Resolve.Unbound.Help, Resolve.Unbound.Code);
 
     /// <summary>
     /// <paramref name="symbol"/>, or the stop of what reads it when it is a name the resolver refused, whose refusal is

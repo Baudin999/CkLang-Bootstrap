@@ -72,7 +72,7 @@ public sealed class StdlibCheck
         _constants = new Constants(new ConstantReads(items.OfType<HirConst>()), _sink);
         var widen = LanguageItems.Trait(units, LanguageNames.Widen);
         var literal = LanguageItems.Trait(units, LanguageNames.Literal);
-        var roster = new TraitRoster(_checking.Phase, new HashSet<SourceText>(), widen, literal, _rules, _sink);
+        var roster = new TraitRoster(_checking.Phase, new HashSet<SourceText>(), widen, literal, StdlibDecimal.Of(_stdlibTypes!), _rules, _sink);
         _resolver = new TypeResolver(_stdlibTypes!, _checking.Phase, _constants, roster, _sink);
         var resolver = _resolver;
         var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
