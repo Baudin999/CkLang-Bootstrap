@@ -110,6 +110,16 @@ fn pairUp(xs: List<T, size: n>) -> List<(T, T), size: n> { ... }
 fn concat(a: String<size: n>, b: String<size: m>) -> String<size: n + m> { a ++ b }
 ```
 
+A name binds only where it stands alone, `size: n`; a fresh name inside an operation, `size: n + 1`, is refused, since a
+pattern reads a value and solves no equation. The same holds for types: in a pattern, a name that is not a known
+type binds a fresh type parameter, and a known name is the known type. A typo binds too, which the user accepts: "It's
+a generic definition and random words should be accepted", so `impl Cut<List<Strng, size: m>>` is generic in `Strng`.
+A function or an impl declares nothing its parameter types or its head bind: `impl<E>`, `fn f<T>(x: T)` and
+`fn slots<T, n: Size>(c: List<T, size: n>)` are refused, and so is passing such a value at a call. A function's `<…>`
+holds only what no parameter pins, which the caller passes, as `cut<n: Size>`. A type parameter
+is never named: `List<T: Int, size: 3>` is refused. The compiler prints a type in the named form, as it is written
+where it reads.
+
 An impl head is a pattern too: `places: p` binds `p` for the whole impl, with no `impl<p: Size>` before it:
 
 ```
