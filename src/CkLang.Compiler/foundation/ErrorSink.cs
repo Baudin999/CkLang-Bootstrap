@@ -81,8 +81,8 @@ public sealed class ErrorSink(SourceMap map)
     /// <summary>Reports a refusal of the program at <paramref name="at"/>, known by <paramref name="code"/>.</summary>
     public void Report(SourceId at, string message, string help, string code) => Report(Diagnostic.Refusal(at, message, help, code));
 
-    /// <summary>Reports an error of the program with no place in a source file: a missing project or stdlib, a failing assembler or linker.</summary>
-    public void Report(string message) => Report(new Diagnostic(DiagnosticKind.Program, null, null, message, string.Empty));
+    /// <summary>Reports an error of the program with no place in a source file, known by <paramref name="code"/>: a missing project or stdlib, a failing assembler or linker.</summary>
+    public void Report(string message, string code) => Report(new Diagnostic(DiagnosticKind.Program, null, code, message, string.Empty));
 
     /// <summary>Reports a warning at <paramref name="at"/>: the program builds, and what it does there may fail at run time.</summary>
     public void Warn(SourceId at, string message, string help, string code) =>
@@ -101,7 +101,7 @@ public sealed class ErrorSink(SourceMap map)
     /// never throws.
     /// </summary>
     public void Report(Exception defect, SourceId? at) =>
-        Report(new Diagnostic(DiagnosticKind.Compiler, at is { } id && map.Holds(id) ? id : null, null,
+        Report(new Diagnostic(DiagnosticKind.Compiler, at is { } id && map.Holds(id) ? id : null, ErrorCodes.CompilerDefect,
             $"{defect.GetType().Name}: {defect.Message}", defect.ToString()));
 
     private SourcePlace? Place(Diagnostic diagnostic) => diagnostic.At is { } at ? Resolve(at) : null;

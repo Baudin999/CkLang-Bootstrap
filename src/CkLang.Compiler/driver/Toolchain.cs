@@ -39,7 +39,7 @@ public sealed class Toolchain : IDisposable
     {
         if (!File.Exists(crtSource))
         {
-            sink.Report($"the crt is missing at {crtSource}; it ships beside ckc");
+            sink.Report($"the crt is missing at {crtSource}; it ships beside ckc", ErrorCodes.CrtMissing);
             return null;
         }
 
@@ -80,7 +80,7 @@ public sealed class Toolchain : IDisposable
         using var process = Process.Start(new ProcessStartInfo(binary) { UseShellExecute = false });
         if (process is null)
         {
-            sink.Report($"could not start {binary}");
+            sink.Report($"could not start {binary}", ErrorCodes.ToolNotStarted);
             return null;
         }
 
@@ -108,7 +108,7 @@ public sealed class Toolchain : IDisposable
         using var process = Process.Start(info);
         if (process is null)
         {
-            sink.Report($"could not start `{tool}`");
+            sink.Report($"could not start `{tool}`", ErrorCodes.ToolNotStarted);
             return false;
         }
 
@@ -116,7 +116,7 @@ public sealed class Toolchain : IDisposable
         process.WaitForExit();
         if (process.ExitCode != 0)
         {
-            sink.Report($"`{tool}` failed with status {process.ExitCode}: {errors.Trim()}");
+            sink.Report($"`{tool}` failed with status {process.ExitCode}: {errors.Trim()}", ErrorCodes.ToolFailed);
             return false;
         }
 

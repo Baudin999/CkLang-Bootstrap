@@ -28,7 +28,7 @@ public static class Failures
         }
         catch (IOException failed)
         {
-            sink.Report(failed.Message);
+            sink.Report(failed.Message, ErrorCodes.Unreadable);
             status = null;
         }
         catch (Exception defect)

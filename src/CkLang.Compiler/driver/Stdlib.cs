@@ -61,7 +61,7 @@ public sealed class Stdlib
         var tree = SourceTree.Disk(directory, sink.Map, Name);
         if (tree is null)
         {
-            return Missing(sink, $"the stdlib {directory} is not a directory");
+            return Missing(sink, $"the stdlib {directory} is not a directory", ErrorCodes.StdlibNotFound);
         }
 
         return Load(tree, sink);
@@ -78,7 +78,7 @@ public sealed class Stdlib
         var operatorsFile = files.FirstOrDefault(file => SourceParser.ModuleName(file, sink) == OperatorsModule);
         if (operatorsFile is null)
         {
-            return Missing(sink, $"the stdlib {tree.Root} has no unit of `mod {OperatorsModule}`");
+            return Missing(sink, $"the stdlib {tree.Root} has no unit of `mod {OperatorsModule}`", ErrorCodes.StdlibUnitMissing);
         }
 
         var operators = SourceParser.Parse(operatorsFile, LexerRules.Structural, OperatorTable.None, sink);
@@ -102,16 +102,16 @@ public sealed class Stdlib
 
         if (parsed.FirstOrDefault(unit => unit.Module.Name.Text == TypesModule) is not { } types)
         {
-            return Missing(sink, $"the stdlib {tree.Root} has no unit of `mod {TypesModule}`");
+            return Missing(sink, $"the stdlib {tree.Root} has no unit of `mod {TypesModule}`", ErrorCodes.StdlibUnitMissing);
         }
 
         return new Stdlib(tree, rules, table, parsed, types);
     });
 
-    /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no stdlib.</summary>
-    private static Stdlib? Missing(ErrorSink sink, string message)
+    /// <summary>Reports <paramref name="message"/>, an error with no place in a source file known by <paramref name="code"/>, and answers no stdlib.</summary>
+    private static Stdlib? Missing(ErrorSink sink, string message, string code)
     {
-        sink.Report(message);
+        sink.Report(message, code);
         return null;
     }
 

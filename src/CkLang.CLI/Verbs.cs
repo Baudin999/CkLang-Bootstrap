@@ -72,7 +72,7 @@ public static class Verbs
     public static int Refuse(string error)
     {
         var sink = new ErrorSink(new SourceMap());
-        sink.Report(error);
+        sink.Report(error, ErrorCodes.Usage);
         Failures.Print(false, Console.Error, sink, _ => true);
         Console.Error.WriteLine($"\n{Options.Usage}");
         return UsageStatus;
@@ -130,7 +130,7 @@ public static class Verbs
 
             if (map.Entries.Count == 0)
             {
-                project.Sink.Report($"{project.Project.Directory} declares no record or local named `{subject}`");
+                project.Sink.Report($"{project.Project.Directory} declares no record or local named `{subject}`", ErrorCodes.SubjectNotFound);
                 return null;
             }
 
@@ -434,7 +434,7 @@ public static class Verbs
             return 0;
         }
 
-        sink.Report(failure);
+        sink.Report(failure, ErrorCodes.RoundTripBroken);
         return null;
     }
 

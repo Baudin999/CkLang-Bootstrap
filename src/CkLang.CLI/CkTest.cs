@@ -89,7 +89,7 @@ public sealed class CkTest
 
         if (tests.Count > 1)
         {
-            sink.Report($"a compiler test holds one `test fn`, the run its lines speak of, and this one holds {tests.Count}");
+            sink.Report($"a compiler test holds one `test fn`, the run its lines speak of, and this one holds {tests.Count}", ErrorCodes.TestFnCount);
             return null;
         }
 

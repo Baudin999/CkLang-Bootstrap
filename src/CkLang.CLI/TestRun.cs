@@ -31,9 +31,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string ColumnStart = ", ";
     private const string ErrorMark = ": error";
     private const string WarningMark = ": warning";
-    private const string Uncoded = "error";
     private const string RefusalSeparator = "; ";
-    private const char CodeOpen = '[';
     private const string CodeClose = "]";
     private const char PlaceSeparator = ':';
     private const string VerbEnd = " ";
@@ -202,7 +200,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var head = line[(error + mark.Length)..];
-        var code = head.StartsWith(CodeOpen) ? Before(head[1..], CodeClose) : Uncoded;
+        var code = Before(head[1..], CodeClose);
         return $"{code}{AtStart}{place[^2]}{ColumnStart}{place[^1]}";
     }
 

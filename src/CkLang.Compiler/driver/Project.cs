@@ -92,7 +92,7 @@ public sealed class Project
         var tree = SourceTree.Disk(directory, sink.Map);
         if (tree is null)
         {
-            return Missing(sink, $"{directory} is not a directory");
+            return Missing(sink, $"{directory} is not a directory", ErrorCodes.ProjectNotFound);
         }
 
         return Load(tree, stdlib, sink, clock);
@@ -113,7 +113,7 @@ public sealed class Project
         var directory = tree.Root;
         if (!tree.Holds(Manifest))
         {
-            return Missing(sink, $"{directory} has no {Manifest}, so it is not a project");
+            return Missing(sink, $"{directory} has no {Manifest}, so it is not a project", ErrorCodes.ProjectManifestMissing);
         }
 
         var parsing = clock.Measure(PhaseNames.ParseProject, () => ParseFiles(tree, stdlib, sink));
@@ -137,7 +137,7 @@ public sealed class Project
 
         if (EntryPoint.Find(hir) is not { } main)
         {
-            return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry");
+            return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry", ErrorCodes.ProjectEntryMissing);
         }
 
         var types = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
@@ -184,10 +184,10 @@ public sealed class Project
         return (headers, sources);
     }
 
-    /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no project.</summary>
-    private static Project? Missing(ErrorSink sink, string message)
+    /// <summary>Reports <paramref name="message"/>, an error with no place in a source file known by <paramref name="code"/>, and answers no project.</summary>
+    private static Project? Missing(ErrorSink sink, string message, string code)
     {
-        sink.Report(message);
+        sink.Report(message, code);
         return null;
     }
 }

@@ -47,7 +47,7 @@ public static class Tests
         {
             if (given.All(each => each.Project is null && each.CompilerTests.Count == 0))
             {
-                sink.Report($"no project and no .cktest file under {string.Join(", ", options.Paths)}");
+                sink.Report($"no project and no .cktest file under {string.Join(", ", options.Paths)}", ErrorCodes.TestsNotFound);
                 return null;
             }
 

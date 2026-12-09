@@ -1,6 +1,9 @@
 namespace CkLang.Compiler.Foundation;
 
-/// <summary>The error codes the examples pin. Every refusal of the program carries one, and each names the cktest that pins it.</summary>
+/// <summary>
+/// The error codes the examples pin. Every diagnostic carries one. A code names the cktest that pins it or, where no
+/// cktest can reach the error, says what triggers it.
+/// </summary>
 public static class ErrorCodes
 {
     /// <summary>tests/cktest/while_without_a_bound_refuses.cktest: a `while` without its `&lt;N&gt;` bound.</summary>
@@ -905,4 +908,86 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/effect_provider_signature_must_match.cktest: a provider's function whose types are not its operation's.</summary>
     public const string ProviderSignature = "E0965";
+
+    /// <summary>
+    /// a state the compiler should never reach: any exception a phase throws that is no refusal. No cktest reaches it,
+    /// since a defect fails every test run; its message names the exception and its help is the stack trace.
+    /// </summary>
+    public const string CompilerDefect = "E0966";
+
+    /// <summary>
+    /// a wrong command line: an unknown verb, a missing or unknown option, or a path that is neither a directory nor a
+    /// `.cktest` file. Only the CLI reports it, before any compile.
+    /// </summary>
+    public const string Usage = "E0967";
+
+    /// <summary>
+    /// the `--stdlib` path is not a directory. No cktest reaches it, since a test reads its stdlib in memory.
+    /// </summary>
+    public const string StdlibNotFound = "E0968";
+
+    /// <summary>
+    /// a stdlib with no unit of `mod Operators` or of `mod Types`, which every compile needs. No cktest reaches it: a
+    /// `/stdlib/` page replaces a unit and never removes one.
+    /// </summary>
+    public const string StdlibUnitMissing = "E0969";
+
+    /// <summary>
+    /// a project path that is not a directory. No cktest reaches it, since a test holds its project in memory.
+    /// </summary>
+    public const string ProjectNotFound = "E0970";
+
+    /// <summary>
+    /// a project directory with no `project.ck`. No cktest reaches it, since a test always writes one.
+    /// </summary>
+    public const string ProjectManifestMissing = "E0971";
+
+    /// <summary>
+    /// a project with no `fn main` in `mod Main`, which a build or a run starts from. No cktest pins it: a refusal line
+    /// needs a place in a source file.
+    /// </summary>
+    public const string ProjectEntryMissing = "E0972";
+
+    /// <summary>
+    /// the crt that ships beside ckc is not there. No cktest reaches it: the compiler tests never link.
+    /// </summary>
+    public const string CrtMissing = "E0973";
+
+    /// <summary>
+    /// the assembler or the linker could not be started, as when it is not installed. No cktest reaches it.
+    /// </summary>
+    public const string ToolNotStarted = "E0974";
+
+    /// <summary>
+    /// the assembler or the linker ran and exited with a failure, which its own message explains. No cktest reaches it.
+    /// </summary>
+    public const string ToolFailed = "E0975";
+
+    /// <summary>
+    /// a file or a directory that could not be read, as an IO error says. No cktest reaches it.
+    /// </summary>
+    public const string Unreadable = "E0976";
+
+    /// <summary>
+    /// a compiler test whose program holds more than one `test fn`, where the lines of a test speak of one run. No
+    /// cktest reaches it, since it fails the test itself.
+    /// </summary>
+    public const string TestFnCount = "E0977";
+
+    /// <summary>
+    /// `ckc memory` asked for a record or a local no layout holds. No cktest reaches it: the verb is run by hand.
+    /// </summary>
+    public const string SubjectNotFound = "E0978";
+
+    /// <summary>
+    /// `ckc roundtrip` on a file whose tree does not print back to its exact bytes. No cktest reaches it: the gate runs
+    /// the verb over the stdlib, which round-trips.
+    /// </summary>
+    public const string RoundTripBroken = "E0979";
+
+    /// <summary>
+    /// `ckc test` given paths that hold no project and no `.cktest` file. No cktest reaches it, since the gate always
+    /// gives a test directory.
+    /// </summary>
+    public const string TestsNotFound = "E0980";
 }

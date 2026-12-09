@@ -18,7 +18,7 @@ public static class DiagnosticRenderer
     /// <summary>
     /// <paramref name="diagnostic"/>, its place resolved by <paramref name="sink"/>. A defect of the compiler reads
     /// `compiler` where a refusal reads `error`, and its help is its stack trace; a warning reads `warning`. One with
-    /// no place in a source file reads `ckc:`, and a defect `ckc: compiler:`.
+    /// no place in a source file starts with `ckc:`, then reads its kind and code as any does.
     /// </summary>
     public static string Render(Diagnostic diagnostic, ErrorSink sink, bool verbose)
     {
@@ -28,10 +28,10 @@ public static class DiagnosticRenderer
             DiagnosticKind.Warning => Warning,
             _ => Error,
         };
-        var head = diagnostic.Code is null ? kind : $"{kind}[{diagnostic.Code}]";
+        var head = $"{kind}[{diagnostic.Code}]";
         if (diagnostic.At is not { } at)
         {
-            var placeless = diagnostic.Kind == DiagnosticKind.Compiler ? $"ckc: {head}: {diagnostic.Message}" : $"ckc: {diagnostic.Message}";
+            var placeless = $"ckc: {head}: {diagnostic.Message}";
             return verbose && diagnostic.Help.Length > 0 ? $"{placeless}\n\n{diagnostic.Help}" : placeless;
         }
 

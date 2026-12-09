@@ -27,7 +27,7 @@ public static class Boundary
         }
         catch (IOException failed)
         {
-            sink.Report(failed.Message);
+            sink.Report(failed.Message, ErrorCodes.Unreadable);
             return null;
         }
         catch (Exception defect)
