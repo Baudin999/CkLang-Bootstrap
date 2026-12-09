@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn rec<4> wrap(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else if n % 2 == 0 { wrap(x => f(x) + 1, n - 1) } else { wrap(f, n - 1) + 0 }
+fn rec<4> wrap(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else if n rem 2 == 0 { wrap(x => f(x) + 1, n - 1) } else { wrap(f, n - 1) + 0 }
 
 fn main() -> Int = wrap(x => x + 10, 3)
 
@@ -16,8 +16,8 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 112
-E0795: 3, 136
+E0795: 3, 114
+E0795: 3, 138
 
 # expected:
 // The lambda's f(x) + 1 is f's own value over x, main's x + 10 or the lambda of the level before it, plus 1: a value
@@ -34,7 +34,7 @@ E0795: 3, 136
 // 1, which passes its f on, and again at n 0: four levels, what rec<4> allows. f(0) there runs the lambda of the first
 // instance, which calls main's: 0 + 10 + 1, 11.
 //
-// The first three instances name nine words: n, the level, the `if`'s answer, `n % 2`, `n - 1` and the next level of
+// The first three instances name nine words: n, the level, the `if`'s answer, `n rem 2`, `n - 1` and the next level of
 // the call that wraps, `n - 1` and the next level of the call that passes f on, and that call's answer. The fourth
 // names eight: its call that wraps raises, so it counts no next level for it. Six words live in the six registers and
 // the rest in the frame: 24 bytes, and 16 for the fourth. Each lambda of wrap names x, f's answer and the sum,

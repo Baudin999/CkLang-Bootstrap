@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Proving that `0` and `1` cover `n % 2` waits for the integrity check, so a number match ends with a catch-all.
+// Proving that `0` and `1` cover `n rem 2` waits for the integrity check, so a number match ends with a catch-all.
 fn parity(n: Int) -> Int =
-   match n % 2 {
+   match n rem 2 {
    | 0 => 0
    | 1 => 1
    }

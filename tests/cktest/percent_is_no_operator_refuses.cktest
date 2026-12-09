@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "percent_is_no_operator_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `%` is no operator: Operators.ck declares the remainder as the word `rem`. Apart from a number, `%` starts no token,
+// and the lexer stops at it.
+fn main() -> Int = 17 % 5
+
+# refusals
+E0811: 5, 23
+
+# expected:
+check the character `%` starts no token

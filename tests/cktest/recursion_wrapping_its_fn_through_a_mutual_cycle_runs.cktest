@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn rec<3> w(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else if n % 2 == 0 { w(x => f(x) + 1, n - 1) } else { h(f, n - 1) + 0 }
+fn rec<3> w(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else if n rem 2 == 0 { w(x => f(x) + 1, n - 1) } else { h(f, n - 1) + 0 }
 
 fn rec<3> h(f: Fn(Int) -> Int, n: Int) -> Int = w(f, n) + 0
 
@@ -18,8 +18,8 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 106
-E0795: 3, 127
+E0795: 3, 108
+E0795: 3, 129
 
 # expected:
 // The lambda's f(x) + 1 is f's own value over x, main's x + 10 or the lambda of the level before it, plus 1: a value
@@ -37,7 +37,7 @@ E0795: 3, 127
 // which calls main's: 0 + 10 + 1, 11.
 //
 // Every call around the cycle of w and h stacks a frame, so both counts arrive after n. The first two instances of w
-// name ten words: n, the two counts, the `if`'s answer, `n % 2`, `n - 1` and the next level of the call that wraps,
+// name ten words: n, the two counts, the `if`'s answer, `n rem 2`, `n - 1` and the next level of the call that wraps,
 // `n - 1` and the next level of the call to h, and h's answer. The third names nine: its call that wraps raises, so it
 // counts no next level for it. Six words live in the six registers and the rest in the frame: 32 bytes, and 24 for the
 // third. Each h names six, n, the two counts, the next level, w's answer and the sum, all in registers. Each lambda of

@@ -14,7 +14,7 @@ data Shape {
 
 // A match whose value is unused is a statement, and its arms answer nothing. An arm runs in place, not as a closure,
 // so it writes what its block may write: here the `let mut` lists around the loop. A number match ends with a
-// catch-all until the integrity check can prove `0` and `1` complete for `n % 2`. An arm without braces is one
+// catch-all until the integrity check can prove `0` and `1` complete for `n rem 2`. An arm without braces is one
 // expression, or in a match whose value is unused one statement, as the loop's arms are.
 fn tally(s: Shape, seen: Int) -> Int {
    let mut t: Int = seen;
@@ -30,7 +30,7 @@ fn main() -> Int {
    let mut even: List<Int, 6> = [];
    let mut odd: List<Int, 6> = [];
    for n in xs {
-      match n % 2 {
+      match n rem 2 {
       | 0 => { mut even { match even.append([n]) { | Unit => {} | CollectionFull => {} } } }
       | _ => { mut odd { match odd.append([n]) { | Unit => {} | CollectionFull => {} } } }
       }

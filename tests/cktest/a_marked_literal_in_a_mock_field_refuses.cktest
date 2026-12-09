@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_marked_literal_in_a_mock_field_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::share()
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut held: Percent = 50%;
+
+  fn share() -> Int = held::<u8>::<Int>
+}
+
+fn share() -> Int = 50
+
+newtype Percent = u8
+
+record TooLarge { by: Int }
+
+impl Literal<Percent, suffix: "%"> {
+   fn from(n: Int) -> Percent or TooLarge {
+      if n < 0 || n > 100 { TooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+# page: /Ledgers.ckh
+mod Ledgers
+
+effect Ledger {
+  fn share() -> Int
+}
+
+# refusals
+E0903: 4, 27
+
+# expected:
+// A run starts with the mock's state in static data, built when the program is built, so a field calls no claim's
+// `from`: `50%` is refused where it is written, though 50 is a Percent.
+check Book.ck:4:27: error[E0903]: `50%` goes into `Percent` through its door, which calls `from`, and a constant or a mock's field calls nothing; only a function body calls yet

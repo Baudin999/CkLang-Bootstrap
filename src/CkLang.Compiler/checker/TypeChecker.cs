@@ -364,6 +364,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
     public CkType VisitInteger(HirInteger literal) => Number(literal, _program.Items.Int);
 
+    /// <summary>A marked literal, `12%`, is of the newtype whose claim owns its marker, wherever it stands, through that claim's door.</summary>
+    public CkType VisitMarked(HirMarked marked)
+    {
+        var claim = _doors.Claimed(marked);
+        return Opened(marked, claim.Newtype, claim.Door);
+    }
+
     /// <summary>
     /// An integer literal of <paramref name="type"/>, which must hold its value; the compiler knows that value from
     /// here on. One that does not fit is refused at the literal.
@@ -378,7 +385,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// The value <paramref name="literal"/> writes, which <paramref name="type"/> must hold, known from here on. One that
     /// does not fit is refused at the literal.
     /// </summary>
-    private void Value(HirInteger literal, IntegerType type)
+    private void Value(HirDoorLiteral literal, IntegerType type)
     {
         if (!IntegerLiterals.TryRead(literal.Literal, out var digits))
         {
@@ -407,10 +414,19 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return false;
         }
 
+        Opened(literal, newtype, door);
+        return true;
+    }
+
+    /// <summary>
+    /// <paramref name="literal"/>, a value of <paramref name="newtype"/> through <paramref name="door"/>: its value fits
+    /// the type the door takes, and the door runs on it while compiling.
+    /// </summary>
+    private CkType Opened(HirDoorLiteral literal, DistinctType newtype, Door door)
+    {
         Value(literal, door.Takes);
         _doors.Open(literal, door);
-        _state.Typed(literal, newtype);
-        return true;
+        return _state.Typed(literal, newtype);
     }
 
     /// <summary>

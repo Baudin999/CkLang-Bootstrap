@@ -12,9 +12,9 @@ mod Main
 // none either. A divisor nothing tests is what its function requires of its callers.
 fn signed(n: Int, d: Int) -> Int = if d != 0 { n / d } else { 0 }
 
-fn unsigned(n: u8, d: u8) -> u8 = if d != 0 { n % d } else { n }
+fn unsigned(n: u8, d: u8) -> u8 = if d != 0 { n rem d } else { n }
 
-fn constant(n: Int) -> Int = n % 7
+fn constant(n: Int) -> Int = n rem 7
 
 fn untested(n: Int, d: Int) -> Int = n / d
 
@@ -31,15 +31,15 @@ test fn runs() -> Unit {
 # expected:
 // Each call's result is its callee's own value over what main passes: signed(-84, -4) is 21 or 0, one of its
 // branches, and untested(-6, 3) is -2, so their sum lies from -2 to 19 and does not warn. unsigned(250, 9) is
-// 250 % 9, 7, or 250, one of its branches, and constant(51) is 51 % 7, 2, so their sum lies from 9 to 252, and the
+// 250 rem 9, 7, or 250, one of its branches, and constant(51) is 51 rem 7, 2, so their sum lies from 9 to 252, and the
 // sum of both from 7 to 271: neither warns.
 // main's one call of `untested` passes 3, which is not 0, so the divisor's check leaves `untested` too, and so does
 // the quotient's, since -6 / 3 fits.
-// -84 / -4 is 21 and -6 / 3 is -2, 250 % 9 is 7 and 51 % 7 is 2: 19 + 9 is 28.
+// -84 / -4 is 21 and -6 / 3 is -2, 250 rem 9 is 7 and 51 rem 7 is 2: 19 + 9 is 28.
 check clean
 flow signed 6:52 d is not 0  proven: the value lies in -9223372036854775808 to 9223372036854775807 but 0 by d holds -9223372036854775808 to 9223372036854775807 by its type; the test d != 0 at 6:39
-flow unsigned 8:51 d is not 0  proven: the value lies in 1 to 255 by the test d != 0 at 8:38; d holds 0 to 255 by its type
-flow constant 10:34 7 is not 0  proven: the value is 7
+flow unsigned 8:53 d is not 0  proven: the value lies in 1 to 255 by the test d != 0 at 8:38; d holds 0 to 255 by its type
+flow constant 10:36 7 is not 0  proven: the value is 7
 flow untested 12:42 d is not 0  proven at every call
 flow untested requires d is not 0
 flow main 15:43 untested(-6, 3) for untested requires d is not 0  proven: the value is 3

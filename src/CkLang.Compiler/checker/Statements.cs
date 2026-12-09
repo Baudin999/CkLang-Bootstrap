@@ -21,11 +21,21 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
     private readonly Stack<Yielding> _yields = new();
 
-    /// <summary>A `let` binds its value at the type it writes; a `let mut` is noted, since a write must change it.</summary>
+    /// <summary>
+    /// A `let` binds its value at the type it writes, or, where it writes none, at its value's own type, forward only:
+    /// `let p = 12%` is the Percent the claim on `%` makes it. A `let mut` is noted, since a write must change it.
+    /// </summary>
     public bool Let(HirLet let)
     {
         writes.Declared(let);
         var binding = let.Binding;
+        if (binding.Type is null)
+        {
+            var own = Refuse.Usable(binding.Value.Accept(checker));
+            state.Write(binding.Stored, own);
+            return true;
+        }
+
         var type = checker.Written.ResolveStored(binding.Type);
         checker.Expect(binding.Value, type);
         state.Write(binding.Stored, type);
@@ -39,7 +49,9 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     public void Bind(HirLet let)
     {
         writes.Declared(let);
-        state.Write(let.Binding.Stored, checker.Written.ResolveStored(let.Binding.Type));
+        var written = let.Binding.Type
+            ?? throw new InvalidOperationException("compiler bug: an await's ticket is bound without the type its desugaring writes");
+        state.Write(let.Binding.Stored, checker.Written.ResolveStored(written));
     }
 
     /// <summary>`mut target with value;` and `target = value;` write a value of the place's type into a place a write may write.</summary>

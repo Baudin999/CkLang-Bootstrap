@@ -25,7 +25,7 @@ public sealed record ImplMethod(HeldImpl Held, HirFn Method);
 /// declares an impl of that trait itself: each lookup answers its own impls first, then its representation's, as
 /// <see cref="Inheritance"/> reads them.
 /// </summary>
-public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, HirTrait? literal, ErrorSink sink) : ITraitImpls
+public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, HirTrait? literal, LexerRules rules, ErrorSink sink) : ITraitImpls
 {
     private const string Separator = ", ";
 
@@ -71,6 +71,9 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>The key of each impl of <paramref name="trait"/>, in declaration order.</summary>
     public IEnumerable<IReadOnlyList<CkType>> Keys(HirTrait trait) => _byTrait.GetValueOrDefault(trait)?.Keys ?? [];
+
+    /// <summary>The key of each impl of <paramref name="trait"/> declared before <paramref name="impl"/>, in declaration order.</summary>
+    private IEnumerable<IReadOnlyList<CkType>> Before(HirTrait trait, HirImpl impl) => _byTrait.GetValueOrDefault(trait)?.Before(impl) ?? [];
 
     /// <summary>
     /// The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null: its own, or, where the
@@ -135,13 +138,10 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HeldImpl? Impl(HirTrait trait, CkType at) => Impl(trait, [at]);
 
-    /// <summary>
-    /// Whether <paramref name="at"/> declares an impl of <paramref name="trait"/>, a trait of one type parameter, that
-    /// <see cref="Hold"/> refused.
-    /// </summary>
-    public bool Refused(HirTrait trait, CkType at)
+    /// <summary>Whether an impl of <paramref name="trait"/> declared at <paramref name="key"/> is one <see cref="Hold"/> refused.</summary>
+    public bool Refused(HirTrait trait, IReadOnlyList<CkType> key)
     {
-        if (_byTrait.GetValueOrDefault(trait)?.Held([at], Admits) is not { } own)
+        if (_byTrait.GetValueOrDefault(trait)?.Held(key, Admits) is not { } own)
         {
             return false;
         }
@@ -414,7 +414,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
         if (trait == literal)
         {
-            return LiteralDoors.Unheld(impl, trait, phase, sink);
+            return LiteralDoors.Unheld(impl, trait, Before(trait, impl), rules, phase, sink);
         }
 
         if (ImplSignatures.Mismatch(impl, trait, phase, sink) is { } mismatch)
@@ -528,6 +528,9 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         private readonly Dictionary<IReadOnlyList<CkType>, Keyed> _concrete = new(KeyEquality.Instance);
 
         public IEnumerable<IReadOnlyList<CkType>> Keys => _all.Select(held => held.Key);
+
+        /// <summary>The key of each impl added before <paramref name="impl"/>, in the order they were added.</summary>
+        public IEnumerable<IReadOnlyList<CkType>> Before(HirImpl impl) => _all.TakeWhile(held => held.Impl != impl).Select(held => held.Key);
 
         public void Add(Keyed held)
         {

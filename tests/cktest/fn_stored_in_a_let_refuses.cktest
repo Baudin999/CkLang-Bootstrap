@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn isEven(n: Int) -> Bool = n % 2 == 0
+fn isEven(n: Int) -> Bool = n rem 2 == 0
 
 fn main() -> Int {
    let keep: Fn(Int) -> Bool = isEven;

@@ -188,7 +188,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>A field of a state, an actor's or a mock's, as its `let` writes it.</summary>
     private HirStateField StateField(LetStatement field) =>
-        new(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value));
+        new(Spans.Of(field), field.Mut, field.Name, HirTypes.Required(field), Expression(field.Value));
 
     /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
     void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Awaiting, StateField).Items(actor, Listed(actor)));
@@ -286,7 +286,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     private static HirEffectName EffectName(RowEntry entry) =>
         new(Spans.Of(entry), [.. entry.Segments.Select(segment => new HirEffectSegment(Spans.Of(segment), segment.Name))]);
 
-    private static HirTypeParameter TypeParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
+    private static HirTypeParameter TypeParameter(Parameter parameter) =>
+        new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter), HirTypes.Default(parameter));
 
     private static HirVariantParameter VariantParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 
@@ -381,7 +382,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>A `let`, whose binding `name: Type = value` spans from its name to its value.</summary>
     public void VisitLet(LetStatement let) => Add(new HirLet(Spans.Of(let), let.Mut, new HirBinding(
-        Spans.Written(let.File, TextSpan.Cover(let.Name.Span, let.Value.Span)), let.Name, HirTypes.Type(let.Type), Expression(let.Value))));
+        Spans.Written(let.File, TextSpan.Cover(let.Name.Span, let.Value.Span)), let.Name, HirTypes.Written(let), Expression(let.Value))));
 
     /// <summary>
     /// A write, or an update of fields when it writes a field list. `target = value` is the same write, which keeps its
@@ -446,6 +447,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     }
 
     public HirExpression VisitInteger(IntegerExpression literal) => new HirInteger(Spans.Of(literal), literal.Sign, literal.Literal);
+
+    public HirExpression VisitMarked(MarkedExpression literal) => new HirMarked(Spans.Of(literal), literal.Sign, literal.Body, literal.Marker);
 
     public HirExpression VisitFraction(FractionExpression literal) => new HirFraction(Spans.Of(literal), literal.Sign, literal.Literal);
 

@@ -12,7 +12,7 @@ fn main() -> Int {
    let mut i: Int = 0;
    while<2> i < 1 {
       mut x with 1000 / x;
-      mut x with x % 100;
+      mut x with x rem 100;
       mut i with i + 1;
    }
    x
@@ -26,8 +26,8 @@ test fn runs() -> Unit {
 E0796: 7, 25
 
 # expected:
-// x lives in a register, and `1000 / x` writes the register its divisor lives in, and `x % 100`
+// x lives in a register, and `1000 / x` writes the register its divisor lives in, and `x rem 100`
 // the register its dividend lives in. The division reads both into %rcx and %rax before it writes x: 1000 / 7 is 142,
-// and 142 % 100 is 42.
+// and 142 rem 100 is 42.
 check clean
 returns: 42

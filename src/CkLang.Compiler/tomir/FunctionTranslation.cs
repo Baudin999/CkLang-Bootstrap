@@ -324,6 +324,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return Literal(integer, _state.TypeOf(integer));
     }
 
+    /// <summary>A marked literal is what the door of the claim that owns its marker answers on it.</summary>
+    public Translated VisitMarked(HirMarked marked)
+    {
+        var door = _state.Door(marked)
+            ?? throw new InvalidOperationException($"compiler bug: the marked literal `{Spans.Text(marked.Span)}` reached MIR without its claim's door");
+        return _calls.Opened(marked, door);
+    }
+
     /// <summary>A fractional literal is the constant of the float it takes, or the count of units of the decimal it takes.</summary>
     public Translated VisitFraction(HirFraction fraction) => Literal(fraction, _state.TypeOf(fraction));
 

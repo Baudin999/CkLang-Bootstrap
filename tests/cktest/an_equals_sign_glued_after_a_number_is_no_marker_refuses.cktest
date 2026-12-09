@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_equals_sign_glued_after_a_number_is_no_marker_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `12=3` is the number 12, a `=` and the number 3, as it was before any number took a marker: the `=` is no marker
+// of 12, and the parser refuses it where a body ends.
+fn main() -> Int = 12=3
+
+# refusals
+E0156: 5, 22
+
+# expected:
+check found `=`

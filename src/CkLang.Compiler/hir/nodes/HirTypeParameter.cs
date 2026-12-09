@@ -8,10 +8,16 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// newtype, a function or an impl declares. A value parameter a function's parameter type binds, as `n` of
 /// `fn greet(name: String&lt;size: n&gt;)`, is one too, which the resolver makes where the name is first written.
 /// </summary>
-public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type) : HirParameter(span, name)
+public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type, HirTypeArgument? fallback = null) : HirParameter(span, name)
 {
     /// <summary>Its type, or null when none is written.</summary>
     public override HirType? Type { get; } = type;
+
+    /// <summary>
+    /// The value a type that leaves it out takes, `""` of `suffix: String = ""`, so `Literal&lt;Grade&gt;` is
+    /// `Literal&lt;Grade, suffix: ""&gt;`; null when it has none and every type gives it.
+    /// </summary>
+    public HirTypeArgument? Default { get; } = fallback;
 
     /// <summary>
     /// For a value parameter a parameter's type binds, the part of the other type it is bound as, `size` of `String`
@@ -41,6 +47,8 @@ public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type) : 
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
+
+    protected override IEnumerable<HirNode?> Parts() => [Type, Default];
 
     protected override IEnumerable<IHirSlot> Slots() => [Symbol];
 }

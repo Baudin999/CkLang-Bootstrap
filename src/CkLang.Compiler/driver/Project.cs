@@ -39,12 +39,13 @@ public sealed class Project
         return path.EndsWith(SourceExtension, StringComparison.Ordinal);
     }
 
-    private Project(string directory, HirProgram hir, HirFn main, HirFile types, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
+    private Project(string directory, HirProgram hir, HirFn main, HirFile types, LexerRules rules, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
     {
         Directory = directory;
         Hir = hir;
         Main = main;
         Types = types;
+        Rules = rules;
         Sink = sink;
         Clock = clock;
         Refusals = refusals;
@@ -65,6 +66,9 @@ public sealed class Project
 
     /// <summary>Types.ck as <see cref="Hir"/> holds it, the unit that declares the types every program needs.</summary>
     public HirFile Types { get; }
+
+    /// <summary>How every file but Operators.ck was lexed: the structural glyphs and the operators the stdlib declares.</summary>
+    public LexerRules Rules { get; }
 
     /// <summary>The sink every phase of this compile reports into.</summary>
     public ErrorSink Sink { get; }
@@ -146,7 +150,7 @@ public sealed class Project
             return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry", ErrorCodes.ProjectEntryMissing);
         }
 
-        return new Project(directory, hir, main, types, sink, clock, sink.Diagnostics);
+        return new Project(directory, hir, main, types, stdlib.Rules, sink, clock, sink.Diagnostics);
     }
 
     /// <summary>

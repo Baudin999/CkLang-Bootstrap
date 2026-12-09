@@ -12,7 +12,7 @@ fn double(x: Int) -> Int {
   d
 }
 
-fn odd(n: Int) -> Bool = n % 2 == 1
+fn odd(n: Int) -> Bool = n rem 2 == 1
 
 fn main() -> Int = (double(1) + Util::double(2)) * 10 + (Tally::count(odd, 3) + Util::even(4))
 
@@ -35,7 +35,7 @@ fn double(x: Int) -> Int {
   d
 }
 
-fn odd(n: Int) -> Bool = n % 2 == 0
+fn odd(n: Int) -> Bool = n rem 2 == 0
 
 fn even(n: Int) -> Int = Tally::count(odd, n)
 

@@ -3,9 +3,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>
-/// A decimal integer literal, negative after a `-`: `-128` is the one value minus 128, never the negation of 128.
-/// </summary>
+/// <summary>A decimal integer literal, negative after a `-`: `-128` is the one value minus 128, never the negation of 128.</summary>
 public sealed class IntegerExpression(SourceText file, Token? sign, Token literal) : Expression(file)
 {
     public Token? Sign { get; } = sign;

@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_marked_literal_its_claim_refuses_is_refused_at_the_literal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Percent = u8
+
+record OutOfRange { n: Int }
+
+impl Literal<Percent, suffix: "%"> {
+   fn from(n: Int) -> Percent or OutOfRange {
+      if n < 0 || n > 100 { OutOfRange { n: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+fn whole(p: Percent) -> Int = p::<u8>::<Int>
+
+fn main() -> Int {
+   let fits = 100%;
+   let past = 130%;
+   whole(fits) + whole(past) + whole(-1%)
+}
+
+# refusals
+E0932: 17, 15
+E0932: 18, 38
+
+# expected:
+// The claim's `from` runs while compiling on each literal's digits, its sign included: 100 fits, and 130 is past 100
+// and -1 below 0, so it answers OutOfRange, which refuses the literal where it is written.
+check `130%` is no `Percent`: its door answers `OutOfRange` on it
+check `-1%` is no `Percent`: its door answers `OutOfRange` on it

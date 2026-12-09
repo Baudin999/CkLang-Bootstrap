@@ -71,6 +71,31 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         new(cursor.File, cursor.Expect(open), cursor.Separated(() => ParseParameter(what, typed), empty ? close : null),
             cursor.Expect(close));
 
+    /// <summary>
+    /// `&lt;T, size: Size, suffix: String = ""&gt;`, a declaration's generic parameters: each a type parameter, or a
+    /// value parameter marked by its type, which may give its default, the value a type that leaves it out takes, where
+    /// the declaration <paramref name="defaults"/>: a type's and a trait's do, a function's and an impl's, which no type
+    /// is written with, do not.
+    /// </summary>
+    public ParameterList ParseGenerics(bool defaults) =>
+        new(cursor.File, cursor.Expect(Less), cursor.Separated(() => ParseGeneric(defaults)), cursor.Expect(Greater));
+
+    /// <summary>One generic parameter, `T`, `size: Size` or, where it <paramref name="defaults"/>, `suffix: String = ""`, and the comma after it.</summary>
+    private Parameter ParseGeneric(bool defaults)
+    {
+        var name = cursor.ExpectName(Expectations.BindingName);
+        var colon = cursor.TakeIf(Colon);
+        if (colon is null)
+        {
+            return new Parameter(cursor.File, null, name, null, null, cursor.TakeIf(Comma));
+        }
+
+        var type = ParseType();
+        var assign = defaults ? cursor.TakeIf(EqualsSign) : null;
+        var fallback = assign is null ? null : ParseSize(0, bare: false);
+        return new Parameter(cursor.File, null, name, colon, type, cursor.TakeIf(Comma), assign, fallback);
+    }
+
     /// <summary>A function's parameters, between `(` and `)`, none or more, each typed, and each may be `mut a: T`.</summary>
     public ParameterList ParseFunctionParameters() =>
         new(cursor.File, cursor.Expect(OpenParen), cursor.Separated(ParseFunctionParameter, CloseParen), cursor.Expect(CloseParen));
@@ -263,8 +288,8 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     }
 
     /// <summary>
-    /// One size of a type argument, or the type it is: an integer, a size or a type in parentheses, or a type. Sizes have
-    /// no division, so a `/` after it is refused.
+    /// One size of a type argument, or the type it is: an integer, a text, a size or a type in parentheses, or a type.
+    /// Sizes have no division, so a `/` after it is refused.
     /// </summary>
     private ArgumentRef ParseOperand(bool bare)
     {
@@ -272,6 +297,10 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         if (cursor.Current.Kind == TokenKind.Integer)
         {
             operand = new SizeRef(cursor.File, cursor.Take());
+        }
+        else if (cursor.Current.Kind == TokenKind.String)
+        {
+            operand = new TextRef(cursor.File, cursor.Take());
         }
         else if (cursor.Current.Is(OpenParen))
         {

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_marker_claimed_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Percent claims `%` first, so it owns it, and Share's claim on `%` is refused where it is declared: a marker has one
+// owner. `12%` is a Percent.
+newtype Percent = u8
+
+newtype Share = u8
+
+record NoShare { n: Int }
+
+impl Literal<Percent, suffix: "%"> {
+   fn from(n: Int) -> Percent or NoShare {
+      if n < 0 || n > 100 { NoShare { n: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+impl Literal<Share, suffix: "%"> {
+   fn from(n: Int) -> Share or NoShare {
+      if n < 0 || n > 100 { NoShare { n: n } } else { n::<u8>::<Share> }
+   }
+}
+
+fn whole(p: Percent) -> Int = p::<u8>::<Int>
+
+fn main() -> Int = whole(12%)
+
+# refusals
+E0999: 17, 6
+
+# expected:
+check `Literal<Share, suffix: "%">` claims the marker `%`, which the claim of `Percent` owns: a marker has one owner

@@ -59,7 +59,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     private static CheckedProgram? Checked(Project project, IReadOnlyList<HirFn> roots)
     {
         var hir = project.Hir;
-        var checking = Checking.Begin(hir, project.Types, Project.ConfigName, roots, project.Sink);
+        var checking = Checking.Begin(hir, project.Types, project.Rules, Project.ConfigName, roots, project.Sink);
         return Check(checking, project.Sink);
     }
 

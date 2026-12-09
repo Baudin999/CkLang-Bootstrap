@@ -5,7 +5,7 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// `operator infix + { precedence: 9, trait: Add&lt;A, B, R&gt; } (a: A, b: B) -> R = trait.add(a, b)`. The glyph is
-/// its adjacent tokens, read before any operator glyph exists. An operator without a `trait:` has neither trait nor
+/// its adjacent tokens, read before any operator glyph exists, or one word, as `rem`. An operator without a `trait:` has neither trait nor
 /// method: its body is written out.
 /// </summary>
 public sealed class OperatorDecl(

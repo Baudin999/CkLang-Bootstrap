@@ -3,14 +3,14 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`let mut? name: Type = value;`</summary>
+/// <summary>`let mut? name: Type = value;`, or `let mut? name = value;`, whose binding takes its value's type.</summary>
 public sealed class LetStatement(
     SourceText file,
     Token let,
     Token? mut,
     Token name,
-    Token colon,
-    TypeRef type,
+    Token? colon,
+    TypeRef? type,
     Token equalsSign,
     Expression value,
     Token semicolon) : Statement(file)
@@ -21,9 +21,10 @@ public sealed class LetStatement(
 
     public Token Name { get; } = name;
 
-    public Token Colon { get; } = colon;
+    public Token? Colon { get; } = colon;
 
-    public TypeRef Type { get; } = type;
+    /// <summary>The type it writes, or null where it leaves it out.</summary>
+    public TypeRef? Type { get; } = type;
 
     public Token EqualsSign { get; } = equalsSign;
 

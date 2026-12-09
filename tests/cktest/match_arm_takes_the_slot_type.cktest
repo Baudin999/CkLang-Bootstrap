@@ -10,7 +10,7 @@ mod Main
 // The slot's type reaches every arm, as it reaches the branches of an `if`: each arm names a variant of Option<Int>
 // bare. `| n: Int =>` binds the whole value, like a lambda's parameter.
 fn half(n: Int) -> Option<Int> =
-   match n % 2 {
+   match n rem 2 {
    | 0 => Some(n / 2)
    | _ => None
    }

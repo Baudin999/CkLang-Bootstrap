@@ -37,7 +37,7 @@ public sealed class DeclarationParser
             [TypeWord] = () => new AliasDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.TypeName), ParseGenerics(),
                 _cursor.Expect(EqualsSign), _types.ParseType()),
             [Trait] = ParseTrait,
-            [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseGenerics(), _types.ParseType(), _types.ParseWhere(), _cursor.Expect(OpenBrace),
+            [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseBinders(), _types.ParseType(), _types.ParseWhere(), _cursor.Expect(OpenBrace),
                 ParseMembers(_types.ParsePart), _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
             [Mock] = ParseMock,
@@ -57,7 +57,7 @@ public sealed class DeclarationParser
     /// `fn rec&lt;N&gt; name&lt;T&gt;(a: T) where T is … effect Row -> R` and its body, when one follows, after
     /// <paramref name="test"/>, the `test` that makes it a test, when it is one.
     /// </summary>
-    private FnDecl ParseFn(Token? test = null) => ParseFn(test, ParseGenerics, () => null);
+    private FnDecl ParseFn(Token? test = null) => ParseFn(test, ParseBinders, () => null);
 
     /// <summary>
     /// A function of an actor: its `&lt;…&gt;`, when it writes one, holds what a receive takes, its message's type and
@@ -163,7 +163,7 @@ public sealed class DeclarationParser
 
     /// <summary>`| Name&lt;T&gt; { field: T, … }`, a record opened by its `|`, `| Name`, an empty one, or `| Name&lt;T&gt;`.</summary>
     private RecordDecl ParseVariant() =>
-        new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName), ParseGenerics(),
+        new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName), ParseBinders(),
             _cursor.Current.Is(OpenBrace) ? ParseFields() : null);
 
     /// <summary>`mock { let mut lines: … = …; fn line(…) … }`: the fields of its state and its functions, in any order.</summary>
@@ -185,7 +185,7 @@ public sealed class DeclarationParser
     {
         if (_cursor.Current.Is(Let))
         {
-            return _expressions.ParseLet();
+            return _expressions.ParseLet(typed: true);
         }
 
         if (_cursor.Current.Is(Fn))
@@ -216,7 +216,7 @@ public sealed class DeclarationParser
     {
         if (_cursor.Current.Is(Let))
         {
-            return _expressions.ParseLet();
+            return _expressions.ParseLet(typed: true);
         }
 
         if (_cursor.Current.Is(Fn))
@@ -285,6 +285,22 @@ public sealed class DeclarationParser
         var fixity = _cursor.Current.Is(Infix) || _cursor.Current.Is(Prefix)
             ? _cursor.Take()
             : throw _cursor.Unexpected(Expectations.Fixity);
+        return new OperatorDecl(File, keyword, fixity, ParseGlyph(), ParseAttributes(),
+            _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
+            _cursor.Expect(Arrow), _types.ParseType(), ParseBody() ?? throw _cursor.Unexpected(Expectations.Body));
+    }
+
+    /// <summary>
+    /// The glyph an operator declares: one word, as `rem`, or adjacent punctuation, read before any operator glyph
+    /// exists, so `&lt;=` arrives as `&lt;` and `=`.
+    /// </summary>
+    private List<Token> ParseGlyph()
+    {
+        if (TokenCursor.IsName(_cursor.Current))
+        {
+            return [_cursor.Take()];
+        }
+
         var glyph = new List<Token>();
         while (_cursor.Current.Kind == TokenKind.Punctuation && !_cursor.Current.Is(OpenBrace)
             && (glyph.Count == 0 || _cursor.Current.LeadingTrivia.Length == 0))
@@ -297,13 +313,14 @@ public sealed class DeclarationParser
             throw _cursor.Unexpected(Expectations.Glyph);
         }
 
-        return new OperatorDecl(File, keyword, fixity, glyph, ParseAttributes(),
-            _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
-            _cursor.Expect(Arrow), _types.ParseType(), ParseBody() ?? throw _cursor.Unexpected(Expectations.Body));
+        return glyph;
     }
 
-    private ParameterList? ParseGenerics() =>
-        _cursor.Current.Is(Less) ? _types.ParseParameters(Less, Greater, Expectations.BindingName, typed: false) : null;
+    /// <summary>The generic parameters of a type or a trait, each value parameter of which may give its default.</summary>
+    private ParameterList? ParseGenerics() => _cursor.Current.Is(Less) ? _types.ParseGenerics(defaults: true) : null;
+
+    /// <summary>The generic parameters of a function or an impl, which no type is written with, or of a variant, which lists its data type's: none gives a default.</summary>
+    private ParameterList? ParseBinders() => _cursor.Current.Is(Less) ? _types.ParseGenerics(defaults: false) : null;
 
     private ComposesClause ParseComposes() => new(File, _cursor.ExpectWord(Composes), _types.ParseTypeList());
 

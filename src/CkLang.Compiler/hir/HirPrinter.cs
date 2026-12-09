@@ -141,6 +141,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitInteger(HirInteger integer) => (integer.Sign?.Text ?? string.Empty) + integer.Literal.Text;
 
+    public string VisitMarked(HirMarked marked) => (marked.Sign?.Text ?? string.Empty) + marked.Literal.Text + marked.Marker.Text;
+
     public string VisitFraction(HirFraction fraction) => (fraction.Sign?.Text ?? string.Empty) + fraction.Literal.Text;
 
     public string VisitString(HirString literal) => literal.Literal.Text;
@@ -270,6 +272,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitSize(HirSize size) => Mark(size, size.Literal.Text);
 
+    public string VisitText(HirText text) => Mark(text, text.Literal.Text);
+
     public string VisitOperation(HirSizeOperation operation) =>
         Mark(operation, $"{operation.Left.Accept(this)} {operation.Operator.Text} {operation.Right.Accept(this)}");
 
@@ -304,7 +308,11 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     private string Pattern(HirPattern pattern) => Mark(pattern, pattern.Accept(this));
 
-    private string Binding(HirBinding binding) => Mark(binding, $"{binding.Name.Text}: {Type(binding.Type)} = {Expression(binding.Value)}");
+    private string Binding(HirBinding binding)
+    {
+        var written = binding.Type is { } type ? $": {Type(type)}" : string.Empty;
+        return Mark(binding, $"{binding.Name.Text}{written} = {Expression(binding.Value)}");
+    }
 
     private string Variable(HirLoopVariable variable) => Mark(variable, variable.Name.Text);
 
@@ -357,6 +365,11 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         if (parameter.Type is { } type)
         {
             text = $"{text}: {Type(type)}";
+        }
+
+        if (parameter is HirTypeParameter { Default: { } fallback })
+        {
+            text = $"{text} = {fallback.Accept(this)}";
         }
 
         return Mark(parameter, text);

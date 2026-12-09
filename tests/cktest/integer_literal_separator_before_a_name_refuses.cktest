@@ -7,11 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `1_name` is one token, and its `_` stands before a letter, not between two digits.
+// `1_name` is a marked literal whose body `1_` ends in a `_` that stands before a letter, not between two digits.
 fn main() -> Int = 1_name
 
 # refusals
 E0011: 4, 20
 
 # expected:
-check `1_name` has a `_` that does not stand between two digits
+check `1_` has a `_` that does not stand between two digits

@@ -52,7 +52,7 @@ operator prefix ! {
 } (a: T) -> T = trait.not(a)
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Multiplicative — `* / %`, precedence 10.
+//  Multiplicative — `* / rem`, precedence 10. `%` is no operator: a glyph is an operator or a marker, never both.
 // ═══════════════════════════════════════════════════════════════════════════
 
 operator infix * {
@@ -65,10 +65,10 @@ operator infix / {
    trait: Div<A, B, R>,
 } (a: A, b: B) -> R = trait.div(a, b)
 
-operator infix % {
+operator infix rem {
    precedence: 10,
    trait: Rem<A, B, R>,
-} (a: A, b: B) -> R = trait.rem(a, b)
+} (a: A, b: B) -> R = trait.remainder(a, b)
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Additive — `+ -`, precedence 9. `+` is PURELY NUMERIC — it never means concat

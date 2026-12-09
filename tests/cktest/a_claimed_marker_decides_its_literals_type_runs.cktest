@@ -1,0 +1,61 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_claimed_marker_decides_its_literals_type_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Two newtypes claim a marker each through the stdlib's `Literal`, in the file that writes their literals. The compiler
+// knows neither marker: `12%` is a Percent and `5km` a Distance only because these claims own `%` and `km`.
+newtype Percent = u8
+
+record TooLarge { by: Int }
+
+impl Literal<Percent, suffix: "%"> {
+   fn from(n: Int) -> Percent or TooLarge {
+      if n < 0 || n > 100 { TooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+newtype Distance = u32
+
+record TooFar { by: Int }
+
+impl Literal<Distance, suffix: "km"> {
+   fn from(n: Int) -> Distance or TooFar {
+      if n < 0 || n > 40000 { TooFar { by: n } } else { n::<u32>::<Distance> }
+   }
+}
+
+record Reading { share: Percent, way: Distance, laps: Int }
+
+fn main() -> Int {
+   let p = 12%;
+   let d = 5km;
+   let r: Reading = Reading { share: p, way: d, laps: 3 };
+   let full = 100%;
+   r.share::<u8>::<Int> + r.way::<u32>::<Int> + r.laps + full::<u8>::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// `let p = 12%` writes no type: the claim on `%` makes p a Percent, and the one on `km` makes d a Distance. Each `from`
+// runs while compiling on the digits: 12 and 100 fit a Percent, 5 a Distance. 12 + 5 + 3 + 100 is 120.
+check clean
+returns: 120
+// A literal costs nothing at run time: each `from` ran while compiling, so main calls none as the program runs, and
+// the deepest chain goes from main straight to a raise. main takes its 16-byte frame, the 8-byte return address its
+// call pushes and 8 bytes for each of the six registers it saves: 72. runs takes 0 + 8 + 8, and with the entry's 8 and
+// a raise's 23 the chain is 8 + 16 + 72 + 23, 119.
+memory stack     119 B   entry 8, fn runs 16, fn main 72, crt 23
+// A Reading holds its Percent, a u8, @0, its Distance, a u32, @4 at its alignment of 4, and its Int @8 at its
+// alignment of 8: 16 bytes.
+memory Reading   size 16  align 8   share Percent @0, way Distance @4, laps Int as i64 @8
+// The frame at main's return, read from the running binary: each newtype holds the value its claim answered for its
+// literal, in its representation's format.
+frame fn main at return: r Reading @0 (16) = u8 @0 12, u32 @4 5, i64 @8 3

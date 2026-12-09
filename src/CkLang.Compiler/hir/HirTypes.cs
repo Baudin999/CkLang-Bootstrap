@@ -35,6 +35,16 @@ public static class HirTypes
     /// <summary>The type <paramref name="parameter"/> writes, or null where it leaves it out.</summary>
     public static HirType? Written(Parameter parameter) => parameter.Type is { } type ? Type(type) : null;
 
+    /// <summary>The type the field <paramref name="let"/> writes, which the parser requires of a state's field.</summary>
+    public static HirType Required(LetStatement let) => Type(let.Type
+        ?? throw new InvalidOperationException($"the field `{let.Name.Text}` reached the HIR without the type the parser requires of it"));
+
+    /// <summary>The type <paramref name="let"/> writes, or null where it leaves it out and its binding takes its value's type.</summary>
+    public static HirType? Written(LetStatement let) => let.Type is { } type ? Type(type) : null;
+
+    /// <summary>The default <paramref name="parameter"/> gives, or null where it gives none.</summary>
+    public static HirTypeArgument? Default(Parameter parameter) => parameter.Default is { } fallback ? Argument(fallback) : null;
+
     /// <summary>Each parameter of <paramref name="list"/> as the kind <paramref name="kind"/> makes of it.</summary>
     public static HirParameterList<TParameter> List<TParameter>(ParameterList list, Func<Parameter, TParameter> kind)
         where TParameter : HirParameter =>
@@ -74,6 +84,7 @@ public static class HirTypes
     {
         TypeRef type => Type(type),
         SizeRef size => new HirSize(Spans.Of(size), size.Integer),
+        TextRef text => new HirText(Spans.Of(text), text.Literal),
         SizeOperationRef operation => new HirSizeOperation(Spans.Of(operation), Argument(operation.Left), operation.Operator, Argument(operation.Right)),
         GroupedSizeRef grouped => Argument(grouped.Inner),
         _ => throw new InvalidOperationException($"compiler bug: `{argument}` is a type argument of no kind the HIR knows"),

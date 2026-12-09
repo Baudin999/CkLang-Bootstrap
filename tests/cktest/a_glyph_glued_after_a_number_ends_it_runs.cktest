@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_glyph_glued_after_a_number_ends_it_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A glyph is a marker or a glyph of the grammar, never both: `=>`, `:`, `,` and `}` glued after a number end it, as
+// they did before any number took a marker, so `1=>10` is an arm and `a:1` a field.
+record Pair { a: Int, b: Int }
+
+fn pick(n: Int) -> Int = match n { | 1=>10 | 2=>20 | _=>0 }
+
+fn main() -> Int {
+   let p: Pair = Pair {a:1,b:2};
+   pick(2) + p.a + p.b
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// pick(2) is 20, and the Pair holds 1 and 2: 23.
+check clean
+returns: 23

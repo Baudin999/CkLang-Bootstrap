@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "the_remainder_is_the_word_rem_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The remainder is the word operator `rem`, which Operators.ck declares as it declares `*`: `%` is a literal's
+// marker, and a glyph is a marker or an operator, never both. A remainder takes the sign of its dividend.
+fn main() effect World -> Int {
+   let a: Int = World::hide(17);
+   let b: Int = World::hide(-17);
+   (a rem 5) * 10 + b rem 5
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+# expected:
+// 17 rem 5 is 2, and -17 rem 5 is -2: 2 * 10 + -2 is 18.
+check clean
+returns: 18

@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_default_is_held_to_its_kind_where_it_is_declared_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A default is held to its parameter's kind where the head declares it, as an argument written for the parameter is,
+// though no type here leaves the parameter out: a text is no Size, 300 is no u8, and 5 is no String.
+record Box<n: Size = "x"> { at: Int }
+
+record Byte<b: u8 = 300> { at: Int }
+
+trait Named<s: String = 5> {
+   fn name() -> Int
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0792: 5, 22
+E0792: 7, 21
+E0792: 9, 25
+
+# expected:
+check `Box` takes a `Size as u16` for `n`, and `"x"` is no `Size as u16`
+check `Byte` takes a `u8` for `b`, and `300` is no `u8`
+check `Named` takes a `String as List<byte, 64>` for `s`, and `5` is no `String as List<byte, 64>`

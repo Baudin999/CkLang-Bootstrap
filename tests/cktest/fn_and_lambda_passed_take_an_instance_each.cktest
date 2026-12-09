@@ -17,7 +17,7 @@ fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
    n
 }
 
-fn isOdd(n: Int) -> Bool = n % 2 == 1
+fn isOdd(n: Int) -> Bool = n rem 2 == 1
 
 fn main() -> Int {
    let xs: List<Int, 8> = [1, 5, 3, 7, 2];

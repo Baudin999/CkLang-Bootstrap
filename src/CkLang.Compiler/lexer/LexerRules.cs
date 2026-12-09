@@ -1,21 +1,33 @@
 namespace CkLang.Compiler.Lexer;
 
 /// <summary>
-/// The data the lexer is driven by: the structural glyphs of the grammar, and the operator glyphs Operators.ck
-/// declares. A glyph no operator declares starts no token, so deleting a declaration makes its symbol a lex error.
+/// The data the lexer is driven by: the structural glyphs of the grammar, and the operators Operators.ck declares, each
+/// a glyph, as `+`, or a word, as `rem`. A glyph no operator declares starts no token, so deleting a declaration makes
+/// its symbol a lex error; a word an operator declares is that operator wherever it stands, and never a name.
 /// </summary>
 public sealed class LexerRules
 {
     /// <summary>The glyphs by their first character, each list longest first, so `-&gt;` wins over `-`.</summary>
     private readonly Dictionary<char, string[]> _glyphs;
 
+    /// <summary>The words an operator is written as, as `rem`.</summary>
+    private readonly HashSet<string> _words;
+
     public LexerRules(IEnumerable<string> punctuation, bool splitsUnknown)
     {
-        _glyphs = punctuation.Distinct(StringComparer.Ordinal)
+        var distinct = punctuation.Distinct(StringComparer.Ordinal).ToList();
+        _glyphs = distinct.Where(glyph => !Word(glyph))
             .GroupBy(glyph => glyph[0])
             .ToDictionary(group => group.Key, group => group.OrderByDescending(glyph => glyph.Length).ToArray());
+        _words = new HashSet<string>(distinct.Where(Word), StringComparer.Ordinal);
         SplitsUnknown = splitsUnknown;
     }
+
+    /// <summary>Whether <paramref name="glyph"/> is a word, as `rem`, which the lexer reads as a name is read.</summary>
+    private static bool Word(string glyph) => char.IsAsciiLetter(glyph[0]);
+
+    /// <summary>Whether <paramref name="word"/>, a whole word of the source, is an operator.</summary>
+    public bool IsOperator(string word) => _words.Contains(word);
 
     /// <summary>
     /// Whether a character no glyph starts lexes as a one-character token. Operators.ck is read this way, since no

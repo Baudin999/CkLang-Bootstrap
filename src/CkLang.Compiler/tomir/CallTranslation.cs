@@ -91,7 +91,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// pass `Doors` runs while compiling and replaces by the word of the side the newtype is. A `from` past its bound
     /// raises instead, and answers a word no path reaches.
     /// </summary>
-    public Translated Opened(HirInteger literal, Door door)
+    public Translated Opened(HirDoorLiteral literal, Door door)
     {
         var instance = State.Opened(door);
         if (recursion.Exceeds(instance))

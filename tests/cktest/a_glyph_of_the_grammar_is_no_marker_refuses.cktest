@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_glyph_of_the_grammar_is_no_marker_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `=`, `=>` and `:` are glyphs of the grammar, so no literal is written with any of them as its marker, and a claim on
+// one is refused where it is declared.
+newtype Share = u8
+
+record Bad { n: Int }
+
+impl Literal<Share, suffix: "="> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: "=>"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: ":"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+fn main() -> Int = 0
+
+# refusals
+E1000: 9, 6
+E1000: 13, 6
+E1000: 17, 6
+
+# expected:
+check `Literal<Share, suffix: "=">` claims `=`, and no literal is written with it
+check `Literal<Share, suffix: "=>">` claims `=>`, and no literal is written with it
+check `Literal<Share, suffix: ":">` claims `:`, and no literal is written with it

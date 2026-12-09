@@ -11,7 +11,7 @@ mod Main
 // by its type.
 // An i32 remainder has no answer for a divisor of 0: the divisor carries the check that it is not 0, which raises.
 fn main() effect World -> Int {
-   let r: i32 = World::hideI32(7) % World::hideI32(0);
+   let r: i32 = World::hideI32(7) rem World::hideI32(0);
    r::<Int>
 }
 
@@ -33,11 +33,11 @@ mod Echo provides World
 fn hideI32(v: i32) -> i32 = v
 
 # warnings
-E0796: 7, 37
+E0796: 7, 39
 
 # expected:
 // The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today,
 // where the Laws want a proof or an effect: this test pins today's raise.
 check clean
-flow main 7:37 World::hideI32(0) is not 0  checked at run time
+flow main 7:39 World::hideI32(0) is not 0  checked at run time
 crashes: 101

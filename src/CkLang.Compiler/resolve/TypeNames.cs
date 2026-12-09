@@ -805,6 +805,8 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
         public bool VisitSize(HirSize size) => true;
 
+        public bool VisitText(HirText text) => true;
+
         /// <summary>Each number of an operation names what a type argument would, a value parameter or a constant where it holds.</summary>
         public bool VisitOperation(HirSizeOperation operation)
         {

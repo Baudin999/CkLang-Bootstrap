@@ -19,7 +19,7 @@ public static class IntegerLiterals
 
     /// <summary>
     /// Why <paramref name="text"/>, the whole word a number token starts, is no integer literal, or null when it is
-    /// one. The word runs over every letter, digit and `_` after the first digit, so `123abc` is one refused token.
+    /// one. The word runs over every letter, digit and `_` after the first digit.
     /// </summary>
     public static (string Message, string Help, string Code)? Refusal(string text)
     {
@@ -62,7 +62,7 @@ public static class IntegerLiterals
             {
                 return radix == Decimal
                     ? ($"the number `{text}` runs straight into `{text[at..]}`",
-                        "Put a space or an operator between a number and a name. A number takes no suffix; write hex as `0xFF` and binary as `0b1010`.",
+                        "Put a space or an operator between a number and a name. A fractional literal takes no marker yet; write hex as `0xFF` and binary as `0b1010`.",
                         ErrorCodes.NumberRunsIntoName)
                     : ($"`{text}` holds `{c}`, which is no {(radix == Hex ? "hex" : "binary")} digit",
                         "A hex literal takes 0-9, a-f and A-F after `0x`; a binary literal takes 0 and 1 after `0b`.",

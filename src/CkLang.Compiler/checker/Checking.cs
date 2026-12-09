@@ -4,6 +4,7 @@ using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Checker;
 
@@ -26,6 +27,9 @@ public sealed class Checking
     private readonly HirProgram _hir;
     private readonly HirPhase _phase;
     private readonly HirFile _types;
+
+    /// <summary>How the program was lexed, by which a claim of `Literal` names only a marker a literal is written with.</summary>
+    private readonly LexerRules _rules;
     private readonly string _configName;
     private readonly IReadOnlyList<HirFn> _roots;
     private readonly ErrorSink _sink;
@@ -33,10 +37,11 @@ public sealed class Checking
     private CheckedProgram? _program;
     private bool _stopped;
 
-    private Checking(HirProgram hir, HirFile types, string configName, IReadOnlyList<HirFn> roots, ErrorSink sink)
+    private Checking(HirProgram hir, HirFile types, LexerRules rules, string configName, IReadOnlyList<HirFn> roots, ErrorSink sink)
     {
         _hir = hir;
         _types = types;
+        _rules = rules;
         _configName = configName;
         _roots = roots;
         _sink = sink;
@@ -44,12 +49,12 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// The check pass over <paramref name="hir"/>, whose stdlib's unit <paramref name="types"/> declares the types
+    /// The check pass over <paramref name="hir"/>, lexed by <paramref name="rules"/>, whose stdlib's unit <paramref name="types"/> declares the types
     /// every program needs, whose effects <paramref name="configName"/> chooses the providers of, and whose runs start
     /// at <paramref name="roots"/>, `main` and every test, every refusal reported into <paramref name="sink"/>.
     /// </summary>
-    public static Checking Begin(HirProgram hir, HirFile types, string configName, IReadOnlyList<HirFn> roots, ErrorSink sink) =>
-        new(hir, types, configName, roots, sink);
+    public static Checking Begin(HirProgram hir, HirFile types, LexerRules rules, string configName, IReadOnlyList<HirFn> roots, ErrorSink sink) =>
+        new(hir, types, rules, configName, roots, sink);
 
     /// <summary>One step of the pass: what it runs, and the tree it reads, which its refusal abandons; a fatal step's refusal ends the pass.</summary>
     public sealed record Step(HirNode? Tree, Action Run, bool Fatal = false);
@@ -83,7 +88,7 @@ public sealed class Checking
         var constants = new Constants(reads, _sink);
         var widen = LanguageItems.Trait(_hir.Stdlib, LanguageNames.Widen);
         var literal = LanguageItems.Trait(_hir.Stdlib, LanguageNames.Literal);
-        var roster = new TraitRoster(_phase, files.Select(file => file.Span.File).ToHashSet(), widen, literal, _sink);
+        var roster = new TraitRoster(_phase, files.Select(file => file.Span.File).ToHashSet(), widen, literal, _rules, _sink);
         var resolver = new TypeResolver(stdlib!, _phase, constants, roster, _sink);
         var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
@@ -264,7 +269,7 @@ public sealed class Checking
     /// trait, and then each field of a
     /// trait a signature reads of a type that holds no type parameter, against those impls. The stdlib's are
     /// settled before the program's, so a constant a size of the program names is checked with every operator of the
-    /// stdlib at hand.
+    /// stdlib at hand. Each default a declaration's head gives is held to its parameter's kind once its fields are read.
     /// </summary>
     private IEnumerable<Step> Types(IReadOnlyList<HirFile> units, TypeResolver resolver, TraitRoster roster, bool program)
     {
@@ -285,6 +290,14 @@ public sealed class Checking
         foreach (var trait in items.OfType<HirTrait>().Where(Read))
         {
             yield return new Step(trait, () => resolver.Fields(trait));
+        }
+
+        foreach (var item in items.Where(Read))
+        {
+            if (Head(item) is { } head)
+            {
+                yield return new Step(head, () => resolver.Defaults(head));
+            }
         }
 
         foreach (var impl in items.OfType<HirImpl>().Where(Read))
@@ -324,6 +337,17 @@ public sealed class Checking
             yield return new Step(fn, () => FunctionDeclarations.Implemented(fn, roster, _phase, _sink));
         }
     }
+
+    /// <summary>The head of <paramref name="item"/> when it declares a type or a trait, whose parameters may give defaults; null for any other item.</summary>
+    private static HirTypeHead<HirTypeParameter>? Head(HirItem item) => item switch
+    {
+        HirValueType type => type.Head,
+        HirAlias alias => alias.Head,
+        HirDistinct distinct => distinct.Head,
+        HirNewtype newtype => newtype.Head,
+        HirTrait trait => trait.Head,
+        _ => null,
+    };
 
     /// <summary>
     /// The functions of <paramref name="item"/> whose signature a step writes: each method of a trait or an impl, each

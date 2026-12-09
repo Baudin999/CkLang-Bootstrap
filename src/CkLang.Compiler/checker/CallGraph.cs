@@ -229,7 +229,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <paramref name="scopes"/> stand, in the body of a function: it passes the literal, which no argument of its own
     /// writes. A constant and a field of a mock's state refuse it, since only a function body calls yet.
     /// </summary>
-    public void Door(HirInteger literal, Door door, Scopes scopes)
+    public void Door(HirDoorLiteral literal, Door door, Scopes scopes)
     {
         var calling = scopes.Caller ?? throw Refuse.At(sink, literal,
             $"`{Spans.Text(literal)}` goes into `{door.Side}` through its door, which calls `{door.From.Name.Text}`, and a constant or a mock's field calls nothing; only a function body calls yet",

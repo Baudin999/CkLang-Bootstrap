@@ -11,10 +11,19 @@ public enum TokenKind
 
     /// <summary>A fractional literal, `2.5` or `2.`: decimal digits, a `.`, and any decimal digits after it.</summary>
     Fraction,
+
+    /// <summary>
+    /// The marker glued after a decimal integer's digits, `%` of `12%` or `km` of `5km`, read by the one rule of
+    /// <see cref="MarkedLiterals"/>, which knows no claim; the checker matches it against the claims once every file is
+    /// parsed. It follows its integer token with no trivia between them.
+    /// </summary>
+    Marker,
     String,
 
     /// <summary>A char literal, `'a'` or `'\n'`: one Unicode scalar value between single quotes.</summary>
     Char,
+
+    /// <summary>A glyph, structural or an operator's, or a word an operator is written as, `rem`.</summary>
     Punctuation,
     EndOfFile,
 }

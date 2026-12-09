@@ -76,20 +76,20 @@ impl Div<u64, u64, u64> { fn div(a: u64, b: u64) -> u64 = Floor::udiv<u64>(a, b)
 impl Div<f32, f32, f32> { fn div(a: f32, b: f32) -> f32 = Floor::fdiv<f32>(a, b) }   // float → fdiv
 impl Div<f64, f64, f64> { fn div(a: f64, b: f64) -> f64 = Floor::fdiv<f64>(a, b) }   // float → fdiv
 
-// `%` is integer-only.
+// `rem` is integer-only.
 trait Rem<A, B, R> {
-   fn rem(a: A, b: B) -> R
+   fn remainder(a: A, b: B) -> R
 }
 
-impl Rem<i8,  i8,  i8>  { fn rem(a: i8,  b: i8)  -> i8  = Floor::srem<i8>(a, b) }   // signed → srem
-impl Rem<i16, i16, i16> { fn rem(a: i16, b: i16) -> i16 = Floor::srem<i16>(a, b) }
-impl Rem<i32, i32, i32> { fn rem(a: i32, b: i32) -> i32 = Floor::srem<i32>(a, b) }
-impl Rem<i64, i64, i64> { fn rem(a: i64, b: i64) -> i64 = Floor::srem<i64>(a, b) }
-impl Rem<u8,  u8,  u8>  { fn rem(a: u8,  b: u8)  -> u8  = Floor::urem<u8>(a, b) }   // unsigned → urem
-impl Rem<byte, byte, byte> { fn rem(a: byte, b: byte) -> byte = Floor::urem<byte>(a, b) }   // unsigned → urem
-impl Rem<u16, u16, u16> { fn rem(a: u16, b: u16) -> u16 = Floor::urem<u16>(a, b) }
-impl Rem<u32, u32, u32> { fn rem(a: u32, b: u32) -> u32 = Floor::urem<u32>(a, b) }
-impl Rem<u64, u64, u64> { fn rem(a: u64, b: u64) -> u64 = Floor::urem<u64>(a, b) }
+impl Rem<i8,  i8,  i8>  { fn remainder(a: i8,  b: i8)  -> i8  = Floor::srem<i8>(a, b) }   // signed → srem
+impl Rem<i16, i16, i16> { fn remainder(a: i16, b: i16) -> i16 = Floor::srem<i16>(a, b) }
+impl Rem<i32, i32, i32> { fn remainder(a: i32, b: i32) -> i32 = Floor::srem<i32>(a, b) }
+impl Rem<i64, i64, i64> { fn remainder(a: i64, b: i64) -> i64 = Floor::srem<i64>(a, b) }
+impl Rem<u8,  u8,  u8>  { fn remainder(a: u8,  b: u8)  -> u8  = Floor::urem<u8>(a, b) }   // unsigned → urem
+impl Rem<byte, byte, byte> { fn remainder(a: byte, b: byte) -> byte = Floor::urem<byte>(a, b) }   // unsigned → urem
+impl Rem<u16, u16, u16> { fn remainder(a: u16, b: u16) -> u16 = Floor::urem<u16>(a, b) }
+impl Rem<u32, u32, u32> { fn remainder(a: u32, b: u32) -> u32 = Floor::urem<u32>(a, b) }
+impl Rem<u64, u64, u64> { fn remainder(a: u64, b: u64) -> u64 = Floor::urem<u64>(a, b) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Unary negate — `-a`, over the signed integer types, f32 and f64. The negation of
@@ -703,7 +703,7 @@ impl Show<Int> {
       let mut digits: List<byte, int_digits> = [];
       let mut more: Bool = true;
       while<int_digits> more {
-         let digit: byte = (zero_digit - rest % 10)::<byte>;
+         let digit: byte = (zero_digit - rest rem 10)::<byte>;
          match digits.append([digit]) {
          | Unit => {}
          | CollectionFull => {}
@@ -789,17 +789,20 @@ trait Widen<T> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Literal — the door a literal goes through into a newtype that guards what
-//  it holds. Its impl at the newtype writes `from` over the type the literal
-//  takes, an integer type for now, answering the newtype or the errors a
-//  literal may meet, as `fn from(n: Int) -> Percent or PercentTooLarge`. A
-//  literal written where the newtype is expected goes through `from` while
-//  compiling: the newtype stands where it stood, and an error refuses it. A
-//  value that is no literal goes through a call of `from` the program writes.
+//  Literal — a newtype claims its literals. A claim names the marker written
+//  after a literal's digits, `impl Literal<Percent, suffix: "%">`, and `12%`
+//  is then a Percent wherever it stands; a marker has one owner, the first
+//  claim on it. A claim with no marker, `impl Literal<Percent>`, is the door
+//  of a literal written where a Percent is expected. Its `from` takes the
+//  literal's body, an integer, and answers the newtype or the errors a
+//  literal may meet, as `fn from(n: Int) -> Percent or TooLarge`. Every
+//  literal goes through `from` while compiling: the newtype stands where it
+//  stood, and an error refuses it. A value that is no literal goes through a
+//  call of `from` the program writes.
 // ═══════════════════════════════════════════════════════════════════════════
 
-trait Literal<T> {
-   fn from<L, E>(x: L) -> T or E
+trait Literal<T, suffix: String = ""> {
+   fn from<E>(body: Int) -> T or E
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

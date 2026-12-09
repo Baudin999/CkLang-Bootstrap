@@ -12,7 +12,7 @@ public static class ErrorCodes
     /// <summary>tests/cktest/integer_literal_double_separator_refuses.cktest: a number token with a stray `_`, a digit its base lacks or no digit after `0x` or `0b`.</summary>
     public const string MalformedNumber = "E0011";
 
-    /// <summary>tests/cktest/integer_literal_runs_into_a_name_refuses.cktest: a decimal number token that runs straight into letters, as `123abc`.</summary>
+    /// <summary>tests/cktest/a_fractional_literal_runs_into_a_name_refuses.cktest: a fractional literal whose digits run straight into letters, as `2.5x`.</summary>
     public const string NumberRunsIntoName = "E0008";
 
     /// <summary>tests/cktest/comparisons_never_chain.cktest: a comparison or equality operator chained with another of its precedence.</summary>
@@ -1061,4 +1061,22 @@ public static class ErrorCodes
     /// union, so no place holds what the step would write.
     /// </summary>
     public const string PipeMutSidesApart = "E0995";
+
+    /// <summary>
+    /// tests/cktest/a_marked_literal_no_claim_owns_refuses.cktest: a marked literal, as `12#`, whose marker no claim of
+    /// the stdlib's `Literal` owns.
+    /// </summary>
+    public const string MarkerUnclaimed = "E0998";
+
+    /// <summary>
+    /// tests/cktest/a_marker_claimed_twice_refuses.cktest: a claim of the stdlib's `Literal` on a marker an earlier claim
+    /// owns: a marker has one owner.
+    /// </summary>
+    public const string MarkerClaimedTwice = "E0999";
+
+    /// <summary>
+    /// tests/cktest/a_claim_on_a_marker_no_literal_is_written_with_refuses.cktest: a claim of the stdlib's `Literal` on a
+    /// marker the lexer never reads after a literal's digits, as `"x+"`, whose `+` is an operator's glyph.
+    /// </summary>
+    public const string MarkerUnwritable = "E1000";
 }

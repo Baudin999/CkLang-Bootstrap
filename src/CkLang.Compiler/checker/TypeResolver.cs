@@ -417,6 +417,21 @@ public sealed class TypeResolver
         Argument(owner, parameter, OfKind(owner, parameter, argument));
 
     /// <summary>
+    /// Holds the default each of <paramref name="head"/>'s parameters gives to that parameter's kind, where the head is
+    /// declared, as an argument written for it is held: a default no type uses is checked all the same.
+    /// </summary>
+    public void Defaults(HirTypeHead<HirTypeParameter> head)
+    {
+        foreach (var parameter in head.Generics?.Parameters ?? [])
+        {
+            if (parameter.Default is { } fallback)
+            {
+                Given(head.Name.Text, parameter, fallback);
+            }
+        }
+    }
+
+    /// <summary>
     /// The type <paramref name="segment"/>, the first name of a variant's path, names with its type arguments, as
     /// `Option&lt;Int&gt;` of `Option&lt;Int&gt;::None`.
     /// </summary>
@@ -1149,14 +1164,14 @@ public sealed class TypeResolver
         }
 
         var kind = Resolve(written);
-        if (kind is IntegerType || Enumeration(kind) is not null)
+        if (kind is IntegerType or ListType { HoldsText: true, Known: not null } || Enumeration(kind) is not null)
         {
             return kind;
         }
 
         throw Refuse.At(_sink, written.Span,
             $"`{owner}` declares `{parameter.Name.Text}` of `{Spans.Text(written.Span)}`, whose values are not known when compiling",
-            $"Declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`, or of a data type whose variants carry nothing, as `data Currency {{ | USD | EUR }}`.",
+            $"Declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`, of a string, as `{parameter.Name.Text}: String`, or of a data type whose variants carry nothing, as `data Currency {{ | USD | EUR }}`.",
             ErrorCodes.SizeOutsideItsType);
     }
 
@@ -1251,26 +1266,63 @@ public sealed class TypeResolver
 
     /// <summary>
     /// What each of <paramref name="written"/>, written for <paramref name="owner"/>, gives, in the place of the part it
-    /// gives among <paramref name="parameters"/>, as <see cref="Places"/> puts it: a part left out before one that is
-    /// given is refused; one left out after every given part leaves fewer arguments, which the arity refuses.
+    /// gives among <paramref name="parameters"/>, as <see cref="Places"/> puts it, and the default of each part left out
+    /// that gives one: a part left out with no default before one that is given is refused; one left out after every
+    /// given part leaves fewer arguments, which the arity refuses, as it refuses more arguments than parts.
     /// </summary>
     private List<HirTypeArgument> Placed(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> written)
     {
         var placed = Places(owner, parameters, written);
-        var given = 0;
-        foreach (var at in placed.Keys)
+        if (placed.Count > parameters.Count)
         {
-            if (at != given)
-            {
-                var missing = parameters[given].Name.Text;
-                throw Refuse.At(_sink, placed[at].Span, $"`{owner}` is given its part `{parameters[at].Name.Text}`, and no argument gives `{missing}` before it",
-                    $"Give `{missing}` too, by its position or as `{missing}: …`.", ErrorCodes.TypeArity);
-            }
-
-            given++;
+            return [.. placed.Values];
         }
 
-        return [.. placed.Values];
+        var arguments = new List<HirTypeArgument>();
+        for (var at = 0; at < parameters.Count; at++)
+        {
+            if (placed.TryGetValue(at, out var given))
+            {
+                arguments.Add(given);
+                continue;
+            }
+
+            if (parameters[at].Default is { } fallback)
+            {
+                arguments.Add(fallback);
+                continue;
+            }
+
+            var after = NextGiven(placed, at);
+            if (after is null)
+            {
+                break;
+            }
+
+            var missing = parameters[at].Name.Text;
+            var next = placed[after.Value];
+            throw Refuse.At(_sink, next.Span, $"`{owner}` is given its part `{parameters[after.Value].Name.Text}`, and no argument gives `{missing}` before it",
+                $"Give `{missing}` too, by its position or as `{missing}: …`.", ErrorCodes.TypeArity);
+        }
+
+        return arguments;
+    }
+
+    /// <summary>
+    /// The place of the part given next after <paramref name="at"/> in the parameters' order, whatever order the
+    /// arguments are written in, since <paramref name="placed"/> holds them by place; null when none after it is given.
+    /// </summary>
+    private static int? NextGiven(SortedDictionary<int, HirTypeArgument> placed, int at)
+    {
+        foreach (var place in placed.Keys)
+        {
+            if (place > at)
+            {
+                return place;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1369,6 +1421,12 @@ public sealed class TypeResolver
                     $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
             }
 
+            return argument;
+        }
+
+        if (argument is HirText text)
+        {
+            Text(owner, parameter, text);
             return argument;
         }
 
@@ -1523,12 +1581,35 @@ public sealed class TypeResolver
             ErrorCodes.SizeOutsideItsType);
     }
 
+    /// <summary>
+    /// The text <paramref name="text"/> writes for <paramref name="parameter"/>, a value parameter of
+    /// <paramref name="owner"/> such as `suffix: String`, which the type the parameter declares must hold: a string of
+    /// at least as many bytes. A type of any other kind holds no text.
+    /// </summary>
+    private string Text(string owner, HirTypeParameter parameter, HirText text)
+    {
+        var type = Resolve(parameter.Type!);
+        var bytes = StringLiterals.Bytes(text.Literal).Length;
+        if (type is ListType { HoldsText: true, Known: { } most } && bytes <= most)
+        {
+            return text.Literal.Decoded!;
+        }
+
+        throw Refuse.At(_sink, text.Span, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and `{text.Literal.Text}` is no `{type}`", Values(type, parameter),
+            ErrorCodes.SizeOutsideItsType);
+    }
+
     /// <summary>The help that says which values <paramref name="type"/>, the type <paramref name="parameter"/> is of, holds.</summary>
     private string Values(CkType type, HirTypeParameter parameter)
     {
         if (type is IntegerType range)
         {
             return $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}.";
+        }
+
+        if (type is ListType { HoldsText: true, Known: { } most })
+        {
+            return $"A `{type}` is a text of at most {Plural.Of(most, "byte")}, written in quotes, as `\"%\"`.";
         }
 
         if (Enumeration(type) is { } enumeration)
@@ -1708,6 +1789,11 @@ public sealed class TypeResolver
         if (argument is HirSize size)
         {
             return new ValueArgument(Value(owner, parameter, size));
+        }
+
+        if (argument is HirText text)
+        {
+            return new ValueArgument(Text(owner, parameter, text));
         }
 
         if (argument is not HirSizeOperation operation)

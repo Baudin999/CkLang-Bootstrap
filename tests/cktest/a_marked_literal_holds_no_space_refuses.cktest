@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_marked_literal_holds_no_space_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A literal never holds a space: `12 %` is the number 12 and a `%` apart from it, which starts no token, though
+// Percent claims `%`. Glued, `12%` would be a Percent.
+newtype Percent = u8
+
+record OutOfRange { n: Int }
+
+impl Literal<Percent, suffix: "%"> {
+   fn from(n: Int) -> Percent or OutOfRange {
+      if n < 0 || n > 100 { OutOfRange { n: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+fn main() -> Int {
+   let p = 12 %;
+   0
+}
+
+# refusals
+E0811: 16, 15
+
+# expected:
+check the character `%` starts no token

@@ -20,9 +20,9 @@ fn main() effect World -> Int {
    let half: u64 = World::hide(0x8000_0000_0000_0000);
    let past: u64 = World::hide(0x8000_0000_0000_000B);
    let three: u64 = World::hide(3);
-   (((((hit((top / half) == 1, 1) + hit((top % half) == 0x7FFF_FFFF_FFFF_FFFF, 2))
-      + hit((past / three) == 3074457345618258606, 4)) + hit((past % three) == 1, 8))
-      + hit((half / top) == 0, 16)) + hit((half % top) == 0x8000_0000_0000_0000, 32))
+   (((((hit((top / half) == 1, 1) + hit((top rem half) == 0x7FFF_FFFF_FFFF_FFFF, 2))
+      + hit((past / three) == 3074457345618258606, 4)) + hit((past rem three) == 1, 8))
+      + hit((half / top) == 0, 16)) + hit((half rem top) == 0x8000_0000_0000_0000, 32))
 }
 
 test fn runs() -> Unit {

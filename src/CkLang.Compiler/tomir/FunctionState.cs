@@ -353,7 +353,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// The door <paramref name="literal"/> goes through in this instance, each of its types as it is here, or null for a
     /// literal that takes its type as it is.
     /// </summary>
-    public Door? Door(HirInteger literal)
+    public Door? Door(HirDoorLiteral literal)
     {
         if (program.Read(literal.Door) is not { } door)
         {

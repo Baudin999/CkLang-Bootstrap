@@ -5,11 +5,12 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`name: Type = value`, the binding a `let` writes: a name, its type, and the value it holds.</summary>
-public sealed class HirBinding(HirSpan span, Token name, HirType type, HirExpression value) : HirNode(span)
+public sealed class HirBinding(HirSpan span, Token name, HirType? type, HirExpression value) : HirNode(span)
 {
     public Token Name { get; } = name;
 
-    public HirType Type { get; } = type;
+    /// <summary>The type it writes, or null where it leaves it out and takes its value's.</summary>
+    public HirType? Type { get; } = type;
 
     public HirExpression Value { get; } = value;
 

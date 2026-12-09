@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_marked_literal_in_a_constant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Percent = u8
+
+record TooLarge { by: Int }
+
+impl Literal<Percent, suffix: "%"> {
+   fn from(n: Int) -> Percent or TooLarge {
+      if n < 0 || n > 100 { TooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+const unread: Percent = 150%;
+const read: Percent = 150%;
+
+fn main() -> Int = read::<u8>::<Int>
+
+# refusals
+E0903: 13, 25
+E0903: 14, 23
+
+# expected:
+// A marked literal goes into its type through its claim's `from`, and a constant has no body to call it from: each
+// literal is refused where it is written, read or not, naming the type its claim answers.
+check `150%` goes into `Percent` through its door, which calls `from`, and a constant or a mock's field calls nothing; only a function body calls yet

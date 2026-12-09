@@ -26,7 +26,7 @@ public static class Expectations
     public const string Step = "a step: a function by its name or its path, or a lambda of one typed parameter, as `(n: Int) => n * 2`";
     public const string PathName = "a name: a path is written `a::b`, and a coercion `(n)::<i8>`";
     public const string Fixity = "`infix` or `prefix`";
-    public const string Glyph = "an operator glyph";
+    public const string Glyph = "an operator glyph or word";
     public const string Comparison = "a comparison, as `<=`";
 
     /// <summary>What was found when the file ran out.</summary>

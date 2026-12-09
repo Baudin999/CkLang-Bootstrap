@@ -14,7 +14,7 @@ fn main() -> Int {
    let mut even: List<Int, 12> = [];
    let mut odd: List<Int, 12> = [];
    for i in 12 {
-      if i % 2 == 0 {
+      if i rem 2 == 0 {
          match even.append([i]) { | Unit => {} | CollectionFull => {} }
       } else {
          match odd.append([i]) { | Unit => {} | CollectionFull => {} }

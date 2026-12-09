@@ -6,9 +6,10 @@ namespace CkLang.Compiler.Hir.Types;
 /// The value a type takes for a value parameter, as 2 of `Decimal&lt;2&gt;` or `USD` of `Money&lt;USD, 2&gt;`: no value
 /// has it as its type, and it stands only among the arguments of a type, where a value parameter, a
 /// <see cref="TypeParameter"/> whose <see cref="TypeParameter.Value"/> is its type, may stand for it until a call or an
-/// operand pins it. It is a <see cref="Number"/> of an integer type, or a <see cref="Variant"/> of an enumeration, a
-/// data type whose variants carry nothing. Two are equal when their numbers and variants are, so `Decimal&lt;0x2&gt;`
-/// is `Decimal&lt;2&gt;`.
+/// operand pins it. It is a <see cref="Number"/> of an integer type, a <see cref="Variant"/> of an enumeration, a
+/// data type whose variants carry nothing, or a <see cref="Text"/> of a string, as `"%"` of
+/// `Literal&lt;Percent, suffix: "%"&gt;`. Two are equal when their numbers, variants and texts are, so
+/// `Decimal&lt;0x2&gt;` is `Decimal&lt;2&gt;`.
 /// </summary>
 public sealed record ValueArgument : CkType
 {
@@ -22,11 +23,19 @@ public sealed record ValueArgument : CkType
         Variant = variant;
     }
 
-    /// <summary>The number it is, 2 of `Decimal&lt;2&gt;`; null for a variant.</summary>
+    public ValueArgument(string text)
+    {
+        Text = text;
+    }
+
+    /// <summary>The number it is, 2 of `Decimal&lt;2&gt;`; null for a variant and a text.</summary>
     public Int128? Number { get; }
 
-    /// <summary>The variant it is, `Currency::USD` of `Money&lt;USD, 2&gt;`; null for a number.</summary>
+    /// <summary>The variant it is, `Currency::USD` of `Money&lt;USD, 2&gt;`; null for a number and a text.</summary>
     public RecordType? Variant { get; }
+
+    /// <summary>The text it is, `%` of `Literal&lt;Percent, suffix: "%"&gt;`; null for a number and a variant.</summary>
+    public string? Text { get; }
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitValue(this);
 
@@ -35,6 +44,11 @@ public sealed record ValueArgument : CkType
         if (Variant is { } variant)
         {
             return variant.Declared;
+        }
+
+        if (Text is { } text)
+        {
+            return $"\"{text}\"";
         }
 
         return Number.GetValueOrDefault().ToString(CultureInfo.InvariantCulture);

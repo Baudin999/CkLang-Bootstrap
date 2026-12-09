@@ -162,6 +162,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     /// <summary>A literal through a door is what its door answers on it, which MIR runs, so the checker knows no value of it.</summary>
     public Int128? VisitInteger(HirInteger literal) => Opened(literal) ? null : literal.Value.Read(phase);
 
+    /// <summary>A marked literal is what the door of its claim answers on it, which MIR runs, so the checker knows no value of it.</summary>
+    public Int128? VisitMarked(HirMarked marked) => null;
+
     /// <summary>Whether <paramref name="literal"/> goes through a door: its slot holds one, written or sealed.</summary>
     private bool Opened(HirInteger literal) => phase.Sealed ? literal.Door.Read(phase) is not null : literal.Door.Holds(phase);
 

@@ -401,14 +401,31 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     /// <summary>`5`, or `-5`, the literal minus five, read where <see cref="StartsInteger"/> holds.</summary>
     private IntegerExpression ParseInteger() => new(File, cursor.TakeIf(Minus), cursor.Take());
 
-    /// <summary>An integer literal, or `2.5` or `-2.5`, a fractional literal, read where <see cref="StartsNumber"/> holds.</summary>
-    private Expression ParseNumber() =>
-        StartsInteger() ? ParseInteger() : new FractionExpression(File, cursor.TakeIf(Minus), cursor.Take());
+    /// <summary>
+    /// An integer literal, a marked one, `12%`, or `2.5` or `-2.5`, a fractional literal, read where
+    /// <see cref="StartsNumber"/> holds.
+    /// </summary>
+    private Expression ParseNumber()
+    {
+        if (!StartsInteger())
+        {
+            return new FractionExpression(File, cursor.TakeIf(Minus), cursor.Take());
+        }
+
+        var sign = cursor.TakeIf(Minus);
+        var body = cursor.Take();
+        if (cursor.Current.Kind == TokenKind.Marker)
+        {
+            return new MarkedExpression(File, sign, body, cursor.Take());
+        }
+
+        return new IntegerExpression(File, sign, body);
+    }
 
     /// <summary>Whether an integer literal starts here, for an operand and a pattern alike.</summary>
     private bool StartsInteger() => Starts(TokenKind.Integer);
 
-    /// <summary>Whether a number literal starts here, an integer or a fractional one, which an operand may be.</summary>
+    /// <summary>Whether a number literal starts here, an integer, marked or not, or a fractional one, which an operand may be.</summary>
     private bool StartsNumber() => StartsInteger() || Starts(TokenKind.Fraction);
 
     /// <summary>
@@ -573,7 +590,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         {
             if (cursor.Current.Is(Let))
             {
-                statements.Add(ParseLet());
+                statements.Add(ParseLet(typed: false));
             }
             else if (cursor.Current.Is(While))
             {
@@ -697,13 +714,18 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             "Write `mut` before the place, as in `mut xs[i] with v;`.", code: ErrorCodes.WriteWordOrder)
         : expression;
 
-    /// <summary>`let mut? name: Type = value;`, in a block or as a field of a mock.</summary>
-    public LetStatement ParseLet()
+    /// <summary>
+    /// `let mut? name: Type = value;`, in a block, where the type may be left out, `let p = 12%;`, so the binding takes
+    /// its value's type, or as a field of a mock or an actor, which <paramref name="typed"/> writes its type.
+    /// </summary>
+    public LetStatement ParseLet(bool typed)
     {
         var let = cursor.Take();
         var mut = cursor.Current.Is(Mut) ? cursor.Take() : null;
-        return new LetStatement(File, let, mut, cursor.ExpectName(Expectations.BindingName), cursor.Expect(Colon),
-            types.ParseType(), cursor.Expect(EqualsSign), Parse(), cursor.Expect(Semicolon));
+        var name = cursor.ExpectName(Expectations.BindingName);
+        var colon = typed ? cursor.Expect(Colon) : cursor.TakeIf(Colon);
+        var type = colon is null ? null : types.ParseType();
+        return new LetStatement(File, let, mut, name, colon, type, cursor.Expect(EqualsSign), Parse(), cursor.Expect(Semicolon));
     }
 
     /// <summary>`for n in l` or `for (n, i) in l`, the head of a `for` loop and of a comprehension.</summary>

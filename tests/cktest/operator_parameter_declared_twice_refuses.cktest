@@ -47,10 +47,10 @@ operator infix / {
    trait: Div<A, B, R>,
 } (a: A, b: B) -> R = trait.div(a, b)
 
-operator infix % {
+operator infix rem {
    precedence: 10,
    trait: Rem<A, B, R>,
-} (a: A, b: B) -> R = trait.rem(a, b)
+} (a: A, b: B) -> R = trait.remainder(a, b)
 
 operator infix > {
    precedence: 6,

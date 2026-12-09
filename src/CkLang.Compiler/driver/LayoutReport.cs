@@ -81,7 +81,7 @@ public sealed class LayoutReport
         var data = program.Records.Data.Where(union => subject is null || union.Type.ToString() == subject).Select(union => (union.Type.ToString(), (CkType)union.Type, union.Declaration.Id));
         var names = new FunctionNames(program.Hir, main);
         var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type,
-                At: local.Declaration.Binding.Type.Id))
+                At: LocalName.Of(local.Declaration.Binding).WrittenAt))
             .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();
         List<(string Label, CkType Type, SourceId At)> types = [.. records, .. data];
         var states = program.Hir.Sources.SelectMany(file => file.Items).OfType<HirState>().ToList();

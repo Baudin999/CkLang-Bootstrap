@@ -1,0 +1,58 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_claim_on_a_marker_no_literal_is_written_with_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A claim names only a marker the lexer reads glued after a literal's digits. `+` is an operator's glyph, and a glyph is
+// a marker or an operator, never both; `x+` ends at its `+`; a space ends a literal; `1` and `_x` would be read as the
+// digits; `)` and `::` end a literal. Each claim is refused where it is declared.
+newtype Share = u8
+
+record Bad { n: Int }
+
+impl Literal<Share, suffix: "+"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: "x+"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: "a b"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: "1"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: "_x"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: "q)"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+impl Literal<Share, suffix: "m::s"> {
+   fn from(n: Int) -> Share or Bad { Bad { n: n } }
+}
+
+fn main() -> Int = 0
+
+# refusals
+E1000: 10, 6
+E1000: 14, 6
+E1000: 18, 6
+E1000: 22, 6
+E1000: 26, 6
+E1000: 30, 6
+E1000: 34, 6
+
+# expected:
+check `Literal<Share, suffix: "+">` claims `+`, and no literal is written with it
+check `Literal<Share, suffix: "x+">` claims `x+`, and no literal is written with it

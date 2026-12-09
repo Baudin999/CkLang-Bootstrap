@@ -8,15 +8,15 @@ const deps: List<String> = [];
 mod Main
 
 // Signed division truncates toward zero and the remainder takes the dividend's
-// sign, as Floor's `sdiv` and `srem` do: -7 / 2 is -3 and -7 % 2 is -1. The
-// unsigned `udiv` and `urem` answer 200 / 7 = 28 and 200 % 7 = 4.
+// sign, as Floor's `sdiv` and `srem` do: -7 / 2 is -3 and -7 rem 2 is -1. The
+// unsigned `udiv` and `urem` answer 200 / 7 = 28 and 200 rem 7 = 4.
 fn main() -> Int {
    let a: Int = 7;
    let n: Int = a - 14;
    let x: u8 = (200)::<u8>;
    let y: u8 = (7)::<u8>;
-   let signed: Int = (0 - (n / 2)) * 10 + (0 - (n % 2));
-   let unsigned: Int = (x / y)::<Int> + (x % y)::<Int>;
+   let signed: Int = (0 - (n / 2)) * 10 + (0 - (n rem 2));
+   let unsigned: Int = (x / y)::<Int> + (x rem y)::<Int>;
    signed + unsigned
 }
 
@@ -26,11 +26,11 @@ test fn runs() -> Unit {
 
 # expected:
 // The proofs know each quotient and remainder of known operands, so nothing warns: -7 / 2 is -3 and 0 - -3 is 3,
-// times 10 is 30; -7 % 2 is -1 and 0 - -1 is 1, so signed is 31. 200 / 7 is 28 and 200 % 7 is 4, so unsigned is 32,
+// times 10 is 30; -7 rem 2 is -1 and 0 - -1 is 1, so signed is 31. 200 / 7 is 28 and 200 rem 7 is 4, so unsigned is 32,
 // and main answers 31 + 32.
 check clean
-flow main 11:44 0 - (n % 2) fits -9223372036854775808 to 9223372036854775807  proven: the value is 1
-flow main 11:22 (0 - (n / 2)) * 10 + (0 - (n % 2)) fits -9223372036854775808 to 9223372036854775807  proven: the value is 31
-flow main 12:24 (x / y)::<Int> + (x % y)::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value is 32
+flow main 11:44 0 - (n rem 2) fits -9223372036854775808 to 9223372036854775807  proven: the value is 1
+flow main 11:22 (0 - (n / 2)) * 10 + (0 - (n rem 2)) fits -9223372036854775808 to 9223372036854775807  proven: the value is 31
+flow main 12:24 (x / y)::<Int> + (x rem y)::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value is 32
 flow main 13:4 signed + unsigned fits -9223372036854775808 to 9223372036854775807  proven: the value is 63
 returns: 63

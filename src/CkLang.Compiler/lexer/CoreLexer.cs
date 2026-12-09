@@ -16,6 +16,9 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
     private string? _decoded;
     private uint? _scalar;
 
+    /// <summary>Where the marker glued after the integer just read ends, so the next token is that marker; null when none is.</summary>
+    private int? _markerEnd;
+
     /// <summary>Every token of <paramref name="source"/>; a refusal stops the lexer with a <see cref="ReportedRefusal"/>.</summary>
     public static IReadOnlyList<Token> Lex(SourceText source, LexerRules rules, ErrorSink sink) => new CoreLexer(source, rules, sink).LexAll(int.MaxValue);
 
@@ -38,6 +41,11 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
 
     private Token Next()
     {
+        if (_markerEnd is { } end)
+        {
+            return Marker(end);
+        }
+
         var leadingStart = _at;
         SkipTrivia();
         var trivia = _text[leadingStart.._at];
@@ -53,31 +61,32 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         return token;
     }
 
+    /// <summary>The marker glued after the integer just read, as `%` of `12%`, up to <paramref name="end"/>: no trivia stands between them.</summary>
+    private Token Marker(int end)
+    {
+        var start = _at;
+        _at = end;
+        _markerEnd = null;
+        return new Token(TokenKind.Marker, string.Empty, start, _text[start..end], new TextSpan(start, end));
+    }
+
     private TokenKind Classify(char c)
     {
         if (char.IsAsciiLetter(c) || c == Syntax.Underscore)
         {
+            var start = _at;
             _at = WordEnd(_at);
+            if (rules.IsOperator(_text[start.._at]))
+            {
+                return TokenKind.Punctuation;
+            }
+
             return TokenKind.Identifier;
         }
 
         if (char.IsAsciiDigit(c))
         {
-            var start = _at;
-            _at = WordEnd(_at);
-            var fraction = FractionLiterals.Continues(_text, start, _at);
-            if (fraction)
-            {
-                _at = WordEnd(_at + 1);
-            }
-
-            var text = _text[start.._at];
-            if ((fraction ? FractionLiterals.Refusal(text) : IntegerLiterals.Refusal(text)) is var (message, help, code))
-            {
-                throw sink.Refuse(source.Place(new TextSpan(start, _at)), message, help, code);
-            }
-
-            return fraction ? TokenKind.Fraction : TokenKind.Integer;
+            return LexNumber();
         }
 
         if (c == Syntax.Quote)
@@ -102,6 +111,49 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
 
         _at += glyph?.Length ?? 1;
         return TokenKind.Punctuation;
+    }
+
+    /// <summary>
+    /// A number: a fractional literal, `2.5`, or an integer, `12`, `0xFF` or `0b1010`. A decimal integer may have a
+    /// marker glued after its digits, `12%` or `5km`, which <see cref="MarkedLiterals"/> says where it ends, knowing no
+    /// claim; the marker is the next token.
+    /// </summary>
+    private TokenKind LexNumber()
+    {
+        var start = _at;
+        _at = WordEnd(_at);
+        if (FractionLiterals.Continues(_text, start, _at))
+        {
+            _at = WordEnd(_at + 1);
+            RefuseIfAny(FractionLiterals.Refusal(_text[start.._at]), start, _at);
+            return TokenKind.Fraction;
+        }
+
+        var word = _text[start.._at];
+        if (!IntegerLiterals.IsDecimal(word))
+        {
+            RefuseIfAny(IntegerLiterals.Refusal(word), start, _at);
+            return TokenKind.Integer;
+        }
+
+        _at = MarkedLiterals.BodyEnd(_text, start);
+        RefuseIfAny(IntegerLiterals.Refusal(_text[start.._at]), start, _at);
+        var end = MarkedLiterals.MarkerEnd(_text, _at, rules);
+        if (end > _at)
+        {
+            _markerEnd = end;
+        }
+
+        return TokenKind.Integer;
+    }
+
+    /// <summary>Throws <paramref name="refusal"/>, where a number is malformed, at the number from <paramref name="start"/> to <paramref name="end"/>.</summary>
+    private void RefuseIfAny((string Message, string Help, string Code)? refusal, int start, int end)
+    {
+        if (refusal is var (message, help, code))
+        {
+            throw sink.Refuse(source.Place(new TextSpan(start, end)), message, help, code);
+        }
     }
 
     private void LexString()
@@ -179,7 +231,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
 
     /// <summary>
     /// The end of the word from <paramref name="from"/>: every letter, digit and `_`. A name reads so, and a number, so
-    /// `123abc` is one refused token.
+    /// `0xFFg` is one refused token, and `123abc` the integer `123` and its marker `abc`.
     /// </summary>
     private int WordEnd(int from)
     {

@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_marked_literal_no_claim_owns_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A number glued to what follows it is one marked literal, whatever the marker, and no claim of this program owns `%`,
+// `abc` or `#`: the compiler knows no marker of its own, so each is refused where it is written. Percent is declared,
+// and claims nothing.
+newtype Percent = u8
+
+fn share() -> Int {
+   let p = 12%;
+   0
+}
+
+fn named() -> Int = 123abc
+
+fn hashed() -> Int = 7#
+
+fn main() -> Int = share() + named() + hashed()
+
+# refusals
+E0998: 9, 12
+E0998: 13, 21
+E0998: 15, 22
+
+# expected:
+check `12%` is marked `%`, and no claim owns that marker
+check `123abc` is marked `abc`, and no claim owns that marker
+check `7#` is marked `#`, and no claim owns that marker

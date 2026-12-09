@@ -30,6 +30,6 @@ fn now() -> Int {
 
 fn sleepUntil(at: Int) -> Unit {
    let seconds: Int = at / nanoseconds_per_second;
-   let nanoseconds: Int = at % nanoseconds_per_second;
+   let nanoseconds: Int = at rem nanoseconds_per_second;
    Floor::sleepUntil(Timespec { seconds: seconds, nanoseconds: nanoseconds })
 }
