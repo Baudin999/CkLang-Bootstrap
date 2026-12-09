@@ -8,6 +8,9 @@ fn countdown() effect Console -> Unit {
     Console::line("1");
     Console::line("Lift-off!")
 }
+
+// Writes that the countdowns are done.
+fn done() effect Console -> Unit = Console::line("Done.")
 // ANCHOR_END: countdown
 
 // prints: 3
@@ -27,13 +30,18 @@ test fn the_count_ends_in_lift_off() -> Unit {
     Assert::that(StdioConsole::mock.lines == ["3", "2", "1", "Lift-off!"])
 }
 
-// The mock keeps the first 16 lines: the five countdowns write 20, and the last four are not kept.
+// The mock keeps the first 16 lines: the four countdowns write 16, and the seventeenth line is not kept.
 test fn the_mock_keeps_sixteen_lines() -> Unit {
     countdown();
     countdown();
     countdown();
     countdown();
-    countdown();
-    Assert::that(StdioConsole::mock.lines.pos() == 16)
+    done();
+    Assert::that(StdioConsole::mock.lines == [
+        "3", "2", "1", "Lift-off!",
+        "3", "2", "1", "Lift-off!",
+        "3", "2", "1", "Lift-off!",
+        "3", "2", "1", "Lift-off!"
+    ])
 }
 // ANCHOR_END: test

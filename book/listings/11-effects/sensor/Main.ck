@@ -23,4 +23,11 @@ test fn the_mock_reads_cold() -> Unit {
     Assert::that(!warm());
     Assert::that(Bench::mock.channels == [1])
 }
+
+// A test is a run of its own, so it starts the mock's state at its fields' values: whichever of the two tests runs
+// second finds no channel kept by the first.
+test fn each_test_starts_the_mock_afresh() -> Unit {
+    Assert::that(warm() == false);
+    Assert::that(Bench::mock.channels == [1])
+}
 // ANCHOR_END: test

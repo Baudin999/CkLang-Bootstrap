@@ -6,8 +6,8 @@ record Tick { n: Int }
 // ANCHOR_END: message
 
 // ANCHOR: actor
-// The Counter sends itself three ticks when it starts. Its receive of ticks has three slots, so all three fit. The third
-// tick stops it.
+// The Counter sends itself three ticks when it starts. Its receive of ticks has three slots, so all three fit. The
+// third tick stops it.
 actor Counter {
     let mut last: Int = 0;
 

@@ -25,8 +25,8 @@ An actor holds its state as `let` fields, a `start` that runs once when the Supe
 for each type of message it takes:
 
 ```ck 12-actors/counter/Main.ck#actor
-// The Counter sends itself three ticks when it starts. Its receive of ticks has three slots, so all three fit. The third
-// tick stops it.
+// The Counter sends itself three ticks when it starts. Its receive of ticks has three slots, so all three fit. The
+// third tick stops it.
 actor Counter {
     let mut last: Int = 0;
 
@@ -104,7 +104,7 @@ tick 2
 tick 3
 ```
 
-`Supervisor::start` returns only when every actor has stopped. A program whose actors never stop runs forever.
+`Supervisor::start` returns only when every actor has stopped.
 
 An actor writes with `Console` like any function, so a test reads its lines from the mock:
 
@@ -133,10 +133,53 @@ unlisted/Main.ck:7:1: error[E0911]: the config does not list the actor `Counter`
 | `Supervisor::SendMessage<A>(message)` | Puts the message in a free slot of A's mailbox for its type. |
 | `Supervisor::stop<A>()` | Stops A. |
 
-`RoundRobin` starts the actors in the order the config lists them. Then it serves them in rounds: each round gives
-every running actor one turn, in the same order, and a turn runs the messages that wait for it, in the order they
-were sent. A receive runs until it ends or awaits before another starts. No two receives ever run at once, so no two
-touch the same fields at once.
+`RoundRobin` starts the actors in the order the config lists them, whatever order the source declares them in. Then
+it serves them in rounds: each round gives every running actor one turn, in the same order:
+
+```ck 12-actors/order/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Pong, Ping ]
+}
+```
+
+```ck 12-actors/order/Main.ck#players
+// The source declares Ping before Pong, and the config lists Pong first.
+actor Ping {
+    fn start() effect Supervisor, Console -> Unit {
+        Console::line("ping starts");
+        Supervisor::SendMessage<Ping>(Ball { n: 1 });
+    }
+
+    fn receive<Ball, 1>(ball: Ball) effect Supervisor, Console -> Unit {
+        Console::line("ping");
+        Supervisor::stop<Ping>();
+    }
+}
+
+actor Pong {
+    fn start() effect Supervisor, Console -> Unit {
+        Console::line("pong starts");
+        Supervisor::SendMessage<Pong>(Ball { n: 1 });
+    }
+
+    fn receive<Ball, 1>(ball: Ball) effect Supervisor, Console -> Unit {
+        Console::line("pong");
+        Supervisor::stop<Pong>();
+    }
+}
+```
+
+```output 12-actors/order run
+pong starts
+ping starts
+pong
+ping
+```
+
+A turn starts the messages that wait for the actor in the order they were sent, as the Counter's ticks show. A
+receive runs until it ends or awaits before another starts. No two receives ever run at once, so no two touch the
+same fields at once.
 
 ## An actor is a record and its impls
 
@@ -295,8 +338,8 @@ does not wait or grow a queue: it crashes the actor at once, like a pipeline flu
 The `Feeder` sends the `Counter` one tick, then four, and the Counter's mailbox for ticks has three slots:
 
 ```ck 12-actors/overflow/Main.ck#feeder
-// The Feeder sends the Counter one tick in its first turn and four in its second. The Counter's ring of three cannot
-// hold the fourth.
+// The Feeder sends the Counter one tick in its first turn and four in its second. The Counter's mailbox of three slots
+// cannot hold the fourth.
 actor Feeder {
     fn start() effect Supervisor -> Unit {
         Supervisor::SendMessage<Feeder>(Go { n: 1 });
@@ -377,7 +420,7 @@ A call holds its slot until it ends. An actor that sends itself the next message
 second slot, which is why the Feeder's receive has two. With one slot, the send crashes the sender itself:
 
 ```ck 12-actors/selfsend/Main.ck#looper
-// The Looper sends itself tick 2 while tick 1 runs. Tick 1's call holds the one slot until it ends, so the ring is
+// The Looper sends itself tick 2 while tick 1 runs. Tick 1's call holds the one slot until it ends, so the mailbox is
 // full: the send crashes the Looper, and tick 2 is never delivered.
 actor Looper {
     fn start() effect Supervisor -> Unit {

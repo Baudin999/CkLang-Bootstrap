@@ -1,9 +1,9 @@
 mod Main
 
-// An actor holds no function but its start and its receives.
-// refuses: E0915: 13, 5
 record Tick { n: Int }
 
+// An actor holds no function but its start and its receives.
+// refuses: E0915: 13, 5
 actor Counter {
     let mut last: Int = 0;
 

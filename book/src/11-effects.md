@@ -37,8 +37,8 @@ fn warm() effect Sensor -> Bool = Sensor::read(1) >= 20
 A call of an operation is written `Effect::operation(...)`, as `Sensor::read(1)`. A row lists several effects with
 commas, as `effect Supervisor, Console`.
 
-The row names exactly the operations the function's own body calls. A caller of `warm` calls no operation itself, so
-its row stays empty:
+The row names exactly the effects whose operations the function's own body calls. A caller of `warm` calls no
+operation itself, so its row stays empty:
 
 ```ck 11-effects/sensor/Main.ck#main
 // The bench reads 21 degrees, which is warm: main answers 1. main calls no operation itself, so it has no row.
@@ -143,7 +143,19 @@ test fn the_field_reads_four() -> Unit = Assert::that(main() == 4)
 
 The same source with another config file is another program: a simulator, a test bench, the flight hardware. Today
 `ckc` builds every program in the environment `dev`, so it reads `config.dev.ck`, and no flag chooses another file
-yet. The `actors` list of the same file is the subject of the chapter [Actors](12-actors.md).
+yet. A config of another environment beside the code is not read:
+
+```ck 11-effects/elsewhere/config.prod.ck
+config {
+    effects: [ Sensor { provider: Field } ]
+}
+```
+
+```output 11-effects/elsewhere check
+elsewhere/Main.ck:5:34: error[E0504]: the effect `Sensor` has 2 providers, `Bench`, `Field`, and config.dev.ck chooses none
+```
+
+The `actors` list of the same file is the subject of the chapter [Actors](12-actors.md).
 
 ## Mocks
 
@@ -176,11 +188,19 @@ test fn the_mock_reads_cold() -> Unit {
     Assert::that(!warm());
     Assert::that(Bench::mock.channels == [1])
 }
+
+// A test is a run of its own, so it starts the mock's state at its fields' values: whichever of the two tests runs
+// second finds no channel kept by the first.
+test fn each_test_starts_the_mock_afresh() -> Unit {
+    Assert::that(warm() == false);
+    Assert::that(Bench::mock.channels == [1])
+}
 ```
 
 ```output 11-effects/sensor test
 ok    sensor::the_mock_reads_cold
-tests: 1 passed, 0 failed
+ok    sensor::each_test_starts_the_mock_afresh
+tests: 2 passed, 0 failed
 ```
 
 Each test is a run of its own, so each starts the mock's state at its fields' values. The mock lives beside the code
@@ -222,8 +242,8 @@ A provider without a mock, such as `Field` above, answers a test's run with its 
 
 ## Zero cost
 
-The compiler resolves each operation to its provider's function when it builds the program. There is no table of
-providers, no pointer and no lookup at run time. A program that reads the sensor once:
+The compiler resolves each operation to its provider's function when it builds the program. A program that reads the
+sensor once:
 
 ```ck 11-effects/direct/Main.ck
 mod Main
@@ -234,8 +254,7 @@ fn main() effect Sensor -> Int = Sensor::read(1)
 ```
 
 `ckc memory` prints its memory. The first lines are the stdlib's types, which every program holds. The last line is
-the deepest chain of calls: `main` calls `Bench::read` directly, and the frame of each is 16 bytes, its return address
-and one saved register:
+the deepest chain of calls, and it runs from `main` straight to `Bench::read`, with nothing between the two:
 
 ```output 11-effects/direct memory
 MailTicket  size 16  align 8   ring Int as i64 @0, slot Int as i64 @8
@@ -270,6 +289,9 @@ fn countdown() effect Console -> Unit {
     Console::line("1");
     Console::line("Lift-off!")
 }
+
+// Writes that the countdowns are done.
+fn done() effect Console -> Unit = Console::line("Done.")
 ```
 
 ```output 11-effects/printing run
@@ -289,18 +311,22 @@ test fn the_count_ends_in_lift_off() -> Unit {
     Assert::that(StdioConsole::mock.lines == ["3", "2", "1", "Lift-off!"])
 }
 
-// The mock keeps the first 16 lines: the five countdowns write 20, and the last four are not kept.
+// The mock keeps the first 16 lines: the four countdowns write 16, and the seventeenth line is not kept.
 test fn the_mock_keeps_sixteen_lines() -> Unit {
     countdown();
     countdown();
     countdown();
     countdown();
-    countdown();
-    Assert::that(StdioConsole::mock.lines.pos() == 16)
+    done();
+    Assert::that(StdioConsole::mock.lines == [
+        "3", "2", "1", "Lift-off!",
+        "3", "2", "1", "Lift-off!",
+        "3", "2", "1", "Lift-off!",
+        "3", "2", "1", "Lift-off!"
+    ])
 }
 ```
 
-`pos()` answers how many slots of a list are filled.
 
 ## Assert: guarding is an effect
 

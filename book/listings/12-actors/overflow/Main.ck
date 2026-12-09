@@ -4,8 +4,8 @@ record Go { n: Int }
 record Tick { n: Int }
 
 // ANCHOR: feeder
-// The Feeder sends the Counter one tick in its first turn and four in its second. The Counter's ring of three cannot
-// hold the fourth.
+// The Feeder sends the Counter one tick in its first turn and four in its second. The Counter's mailbox of three slots
+// cannot hold the fourth.
 actor Feeder {
     fn start() effect Supervisor -> Unit {
         Supervisor::SendMessage<Feeder>(Go { n: 1 });
@@ -54,8 +54,8 @@ actor Counter {
 // ANCHOR_END: counter
 
 // The fourth tick finds the Counter's ring full and crashes the Counter, not the Feeder. The config restarts the
-// Counter: its next turn begins with its fields back at their declared values, and the three ticks in its ring run on
-// them. The fourth tick was never delivered, and the third stops the Counter.
+// Counter: its next turn begins with its fields back at their declared values, and the three ticks in its mailbox run
+// on them. The fourth tick was never delivered, and the third stops the Counter.
 // prints: tick 100
 // prints: tick 1, last is back to 0
 // prints: tick 2

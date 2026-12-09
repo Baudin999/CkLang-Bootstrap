@@ -3,7 +3,7 @@ mod Main
 record Tick { n: Int }
 
 // ANCHOR: looper
-// The Looper sends itself tick 2 while tick 1 runs. Tick 1's call holds the one slot until it ends, so the ring is
+// The Looper sends itself tick 2 while tick 1 runs. Tick 1's call holds the one slot until it ends, so the mailbox is
 // full: the send crashes the Looper, and tick 2 is never delivered.
 actor Looper {
     fn start() effect Supervisor -> Unit {
