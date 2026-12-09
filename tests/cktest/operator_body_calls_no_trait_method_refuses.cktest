@@ -75,7 +75,7 @@ operator infix / {
 operator infix % {
    precedence: 10,
    trait: Rem<A, B, R>,
-} (a: A, b: B) -> R = a
+} (a: A, b: B) -> R = trait.rem(a, b)
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Additive — `+ -`, precedence 9. `+` is PURELY NUMERIC — it never means concat
@@ -172,7 +172,7 @@ operator infix & {
 operator infix ^ {
    precedence: 3,
    trait: BitXor<A, B, R>,
-} (a: A, b: B) -> R = trait.bxor(a, b)
+} (a: A, b: B) -> R = a
 
 operator infix | {
    precedence: 2,
@@ -196,11 +196,12 @@ operator infix || {
 # page: /Main.ck
 mod Main
 
-fn main() -> Int = 7 % 2
+fn main() -> Int = 7 ^ 2
 
 # refusals
 E0943: 3, 22
 
 # expected:
-// This Operators.ck is the stdlib's with the body of `%` returning `a`, where it calls the trait's method: refused where `%` is used.
-check `%` names a trait in Operators.ck, and its body does not call that trait's method
+// This Operators.ck is the stdlib's with the body of `^` returning `a`, where it calls the trait's method: refused where `^`
+// is used. The stdlib writes no `^`, so main's is the one use.
+check `^` names a trait in Operators.ck, and its body does not call that trait's method

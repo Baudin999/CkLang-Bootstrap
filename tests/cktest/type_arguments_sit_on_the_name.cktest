@@ -57,6 +57,11 @@ mod RoundRobin
 
 // This test's stdlib core lacks what the Supervisor is built on: the unit is empty.
 
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock
+
+// This test's stdlib core lacks what the clock is built on: the unit is empty.
+
 # refusals
 E0955: 11, 59
 

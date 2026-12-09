@@ -36,6 +36,33 @@ operator infix - {
    trait: Sub<A, B, R>,
 } (a: A, b: B) -> R = trait.sub(a, b)
 
+// The Prelude's Show of an Int writes a prefix `-`, `%`, `/`, `>` and `!=`, so this unit declares them as Operators.ck
+// does.
+operator prefix - {
+   precedence: 11,
+   trait: Neg<T>,
+} (a: T) -> T = trait.neg(a)
+
+operator infix / {
+   precedence: 10,
+   trait: Div<A, B, R>,
+} (a: A, b: B) -> R = trait.div(a, b)
+
+operator infix % {
+   precedence: 10,
+   trait: Rem<A, B, R>,
+} (a: A, b: B) -> R = trait.rem(a, b)
+
+operator infix > {
+   precedence: 6,
+   trait: Ord<T>,
+} (a: T, b: T) -> Bool = trait.gt(a, b)
+
+operator infix != {
+   precedence: 5,
+   trait: Equals<T>,
+} (a: T, b: T) -> Bool = trait.not_equals(a, b)
+
 # page: /Main.ck
 mod Main
 
@@ -60,6 +87,11 @@ record MailboxFull { size: Int }
 mod RoundRobin
 
 // This test's stdlib core lacks what the Supervisor is built on: the unit is empty.
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock
+
+// This test's stdlib core lacks what the clock is built on: the unit is empty.
 
 # expected:
 check clean

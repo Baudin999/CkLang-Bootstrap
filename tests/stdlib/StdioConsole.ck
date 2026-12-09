@@ -16,11 +16,12 @@ mock {
    }
 }
 
-// The line written is the text, a `String`, whose 64 bytes Types.ck sets, and the line break: 65 bytes, so the
-// longest text and its break always fit, and neither append finds `written` full. A size names no constant of a
-// stdlib unit yet, so 65 is written out, and it follows `String`.
+// The bytes of a line written: the text, a `String`, whose 64 bytes Types.ck sets, and the line break, so the longest
+// text and its break always fit, and neither append finds `written` full.
+const line_bytes: Int = 65;
+
 fn line(text: String) -> Unit {
-   let mut written: String<65> = [];
+   let mut written: String<line_bytes> = [];
    match written.append(text) {
    | Unit => {}
    | CollectionFull => {}
@@ -29,5 +30,5 @@ fn line(text: String) -> Unit {
    | Unit => {}
    | CollectionFull => {}
    }
-   Floor::stdout<65>(written)
+   Floor::stdout<line_bytes>(written)
 }

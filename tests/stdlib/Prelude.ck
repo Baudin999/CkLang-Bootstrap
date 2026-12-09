@@ -639,13 +639,11 @@ impl Error<CollectionFull> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Declared, impls PENDING (OWNED DIVERGENCE, traits T-2). These bottom out in
-//  CkLang over Memory.* / itoa-dtoa / Div lowering, none live today — declared
-//  so the roster is complete; impls land with their dependency.
+//  Show, and the impls of the traits above at every list, and Show at Int.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // `Show::show(x) -> String` — values → strings, per-type CkLang impl, never a
-// compiler formatter and never auto-derived. Numeric show is CkLang itoa/dtoa.
+// compiler formatter and never auto-derived: a string's below, and an Int's, its decimal digits in CkLang.
 trait Show<T> {
    fn show(x: T) -> String
 }
@@ -688,6 +686,59 @@ impl<n: Size> Show<List<byte, n>> {
       shown
    }
 }
+
+// An Int shows as its decimal digits, the most significant first, after a `-` when it is negative: `0`, `-42`,
+// `9223372036854775807`. That is at most a sign and `int_digits`, 19, digits, 20 of the 64 bytes a String holds. The digits are taken
+// from the least significant up off `rest`, which starts as the Int when it is not positive and as its negation when
+// it is, since every positive Int has a negation and the minimum has none. Each remainder of `rest` by 10 lies in -9
+// to 0, so its digit's byte is `zero_digit` less it, and the division moves `rest` on to the next digit, until none
+// is left. The digits wait in `digits` from the least significant up, and the loop over its slots from the last writes
+// them out from the most significant, the empty slots past them skipped.
+impl Show<Int> {
+   fn show(x: Int) -> String {
+      let mut rest: Int = x;
+      if x > 0 {
+         mut rest with -x;
+      }
+      let mut digits: List<byte, int_digits> = [];
+      let mut more: Bool = true;
+      while<int_digits> more {
+         let digit: byte = (zero_digit - rest % 10)::<byte>;
+         match digits.append([digit]) {
+         | Unit => {}
+         | CollectionFull => {}
+         }
+         mut rest with rest / 10;
+         mut more with rest != 0;
+      }
+      let mut shown: String = [];
+      if x < 0 {
+         match shown.append([minus_sign]) {
+         | Unit => {}
+         | CollectionFull => {}
+         }
+      }
+      let last: Int = int_digits - 1;
+      for i in int_digits {
+         match digits[last - i] {
+         | Some(digit) => {
+            match shown.append([digit]) {
+            | Unit => {}
+            | CollectionFull => {}
+            }
+         }
+         | None => {}
+         }
+      }
+      shown
+   }
+}
+
+// The most decimal digits an Int has, the 19 of its largest, 9223372036854775807; the byte of the digit 0, after which
+// the digits 1 to 9 follow; and the byte of a minus sign, in ASCII.
+const int_digits: Int = 19;
+const zero_digit: Int = 48;
+const minus_sign: byte = 45;
 
 // Every list is a Collection, a string too, since a string is a list of bytes: its slots, its first empty slot and the
 // emptying of every slot or one slot where it lies are Floor leaves, which the compiler delivers. A call of one of these

@@ -9,11 +9,12 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// The value a constant stored in bytes holds, worked out as the checker let it through: every part a literal, a
-/// string, a list or a record of such parts, or the name of another constant, which is the value that constant holds.
+/// string, a list or a record of such parts, or the name of another constant, which is the value that constant holds. A
+/// part coerced between a newtype and its representation is the part, in the same bytes.
 /// </summary>
 public sealed class StaticValues(FunctionState state, Frame frame)
 {
-    /// <summary>The value of <paramref name="value"/>, a value of <paramref name="type"/>.</summary>
+    /// <summary>The value of <paramref name="value"/>, a value of <paramref name="type"/>, laid out as the type it is stored as.</summary>
     public MirStaticValue Of(HirExpression value, CkType type)
     {
         if (Named.Constant(value) is { } constant)
@@ -21,12 +22,18 @@ public sealed class StaticValues(FunctionState state, Frame frame)
             return Of(constant.Value, type);
         }
 
-        if (type is ListType list)
+        if (value is HirCoercion coercion)
+        {
+            return Of(coercion.Value, type);
+        }
+
+        var stored = DistinctType.Stored(type);
+        if (stored is ListType list)
         {
             return Elements(value, list);
         }
 
-        if (type is RecordType record)
+        if (stored is RecordType record)
         {
             return Fields(value, record);
         }

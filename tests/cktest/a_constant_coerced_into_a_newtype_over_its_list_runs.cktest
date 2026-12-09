@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_coerced_into_a_newtype_over_its_list_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The scores of a round, a newtype over the list that holds them.
+newtype Scores = List<Int, 3>
+
+// A coercion between a newtype and its representation changes no byte, so the literal coerced into Scores is still
+// built of literals, and the constant's bytes are the list's.
+const opening: Scores = [3, 5, 7]::<Scores>;
+
+fn total(scores: Scores) -> Int {
+   let mut sum: Int = 0;
+   for score in scores::<List<Int, 3>> {
+      mut sum with sum + score;
+   }
+   sum
+}
+
+fn main() -> Int {
+   let scores: Scores = opening;
+   total(scores)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 13, 20
+
+# expected:
+// main copies the constant's three scores and sums them: 3 + 5 + 7 = 15. The sum is a scalar the loop writes, so
+// `sum + score` may overflow as far as the proofs know.
+check clean
+returns: 15
+
+// The Scores main copies lie in its frame as the list it is over: one byte of bits, then three Ints from 8.
+frame fn main at return: scores Scores @0 (32) = bits @0 111, i64 @8 3, i64 @16 5, i64 @24 7

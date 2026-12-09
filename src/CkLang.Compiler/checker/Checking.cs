@@ -119,16 +119,16 @@ public sealed class Checking
             yield return new Step(null, () => effects.RequireMock(provider, effect, mock, _phase));
         }
 
+        foreach (var constant in units.SelectMany(unit => unit.Items).OfType<HirConst>().Where(Read))
+        {
+            yield return new Step(constant, () => constants.Check(constant));
+        }
+
         var stdlibMethods = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirImpl>().Where(Read)
             .SelectMany(impl => impl.Methods.Where(Read)).ToList();
         foreach (var method in stdlibMethods)
         {
             yield return new Step(method, () => checker.Fn(method));
-        }
-
-        foreach (var constant in units.SelectMany(unit => unit.Items).OfType<HirConst>().Where(Read))
-        {
-            yield return new Step(constant, () => constants.Check(constant));
         }
 
         if (_hir.Config is { } config && Read(config))

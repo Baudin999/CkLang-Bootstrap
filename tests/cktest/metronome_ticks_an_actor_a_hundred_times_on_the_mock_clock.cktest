@@ -72,9 +72,9 @@ actor Counter {
 }
 
 # warnings
-E0795: 22, 23
-E0795: 31, 21
-E0795: 32, 4
+E0795: 19, 23
+E0795: 28, 4
+E0795: 28, 4
 E0795: 24, 23
 E0795: 27, 50
 E0795: 37, 22
@@ -86,9 +86,9 @@ E0795: 37, 22
 // and sends Tick n to the Counter and Tick n + 1 to itself; the Counter counts Tick n in the same round. On Tick 100
 // the Counter stops the Metronome, which flushes its Tick 101, and itself, so no actor is left running, start returns,
 // and main returns its 0. The mock slept 100 times and its time is 100 periods, 3_000_000_000 ns: both asserts hold.
-// The mock adds 1 to its sleeps, at 22:23 of MonotonicClock.ck, and the real `now` main's run calls multiplies the
-// seconds the kernel writes by 10^9, at 31:21, and adds the nanoseconds, at 32:4, which the proofs know only by their
-// type, so each may overflow; so may the Metronome's deadline and its next tick's number, and the Counter's count.
+// The mock adds 1 to its sleeps, at 19:23 of MonotonicClock.ck, and the real `now` main's run calls multiplies the
+// seconds the kernel writes by 10^9 and adds the nanoseconds, at 28:4, which the proofs know only by their type, so
+// each may overflow; so may the Metronome's deadline and its next tick's number, and the Counter's count.
 check clean
 returns: 0
 

@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "int_shows_as_its_decimal_digits";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const largest: Int = 9_223_372_036_854_775_807;
+
+// main shows 0, a negative, the largest Int and the smallest, and returns the bytes the four take together.
+fn main() -> Int {
+   let zero: String = 0.show();
+   let negative: String = (-42).show();
+   let maximum: String = largest.show();
+   let minimum: String = (-largest - 1).show();
+   zero.pos() + negative.pos() + maximum.pos() + minimum.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// 0 shows as the one digit `0`: its rest is 0, whose remainder by 10 is 0, so the loop writes the byte 48 and stops,
+// as the division leaves no rest. -42 shows as `-42`: its rest is -42, the remainders -2 and -4 give the digits 2 and 4,
+// least significant first, and the sign and the digits from the most significant follow. The largest Int, 2^63 - 1,
+// shows its 19 digits, and the smallest, -2^63, which has no negation, its sign and 19 digits off its own rest: its
+// first remainder is -8. The four take 1 + 3 + 19 + 20 = 43 bytes.
+check clean
+returns: 43
+
+// Each String is a List<byte, 64>: its 64 occupancy bits in 8 bytes, then its 64 bytes from 8, 72 bytes. main's frame
+// holds the four in the order they are declared, 72 bytes apart. The first slots of each are filled, one per byte
+// shown, and the rest empty.
+frame fn main at return: zero String as List<byte, 64> @0 (72) = bits @0 1, bytes @8 "0"
+frame fn main at return: negative String as List<byte, 64> @72 (72) = bits @0 111, bytes @8 "-42"
+frame fn main at return: maximum String as List<byte, 64> @144 (72) = bits @0 1111111111111111111, bytes @8 "9223372036854775807"
+frame fn main at return: minimum String as List<byte, 64> @216 (72) = bits @0 11111111111111111111, bytes @8 "-9223372036854775808"
