@@ -13,6 +13,12 @@
     --com: #7a7870;
     --text: 1.0625rem/1.65 "Iowan Old Style", "Charter", "Georgia", serif;
     --mono: 0.9rem/1.5 "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
+    /* The page's geometry has this one owner: the grid, the paddings and the ck blocks' reach all read it. */
+    --contents: 17rem;
+    --gap: 3rem;
+    --edge: 1.5rem;
+    --main-left: calc(var(--contents) + var(--gap));
+    color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -39,14 +45,15 @@ body {
     color: var(--ink);
     font: var(--text);
     display: grid;
-    grid-template-columns: 17rem minmax(0, 46rem);
+    grid-template-columns: var(--contents) minmax(0, 46rem) 1fr;
     grid-template-rows: auto 1fr;
-    column-gap: 3rem;
+    column-gap: var(--gap);
+    container-type: inline-size;
 }
 
 header {
     grid-column: 1 / -1;
-    padding: 0.9rem 1.5rem;
+    padding: 0.9rem var(--edge);
     border-bottom: 1px solid var(--rule);
     font-variant: small-caps;
     letter-spacing: 0.04em;
@@ -55,7 +62,7 @@ header {
 header a { color: var(--ink); text-decoration: none; }
 
 nav.contents {
-    padding: 1.5rem 0 2rem 1.5rem;
+    padding: 1.5rem 0 2rem var(--edge);
     font-size: 0.92rem;
     position: sticky;
     top: 0;
@@ -79,7 +86,7 @@ li.draft { color: var(--muted); }
 li.draft::after { content: " (coming)"; font-size: 0.85em; }
 li.current > a { color: var(--ink); font-weight: bold; text-decoration: none; }
 
-main { padding: 1.5rem 1.5rem 4rem 0; }
+main { padding: var(--edge) var(--edge) 4rem 0; }
 
 h1, h2, h3, h4 { line-height: 1.25; font-weight: 600; }
 h1 { font-size: 2.1rem; margin: 0.5rem 0 1.5rem; }
@@ -114,7 +121,7 @@ pre code { padding: 0; background: none; }
 figure.output pre { border-left: 3px solid var(--muted); }
 
 /* A ck block is as wide as its longest line and never wraps. It may pass the text column; past the window it scrolls. */
-figure.ck { --left: 21.5rem; width: max-content; min-width: 100%; max-width: calc(100vw - var(--left) - 1.5rem); }
+figure.ck { width: max-content; min-width: 100%; max-width: calc(100cqw - var(--main-left) - var(--edge)); }
 
 /* Every other block wraps its long lines inside the text column. */
 figure.fence:not(.ck) pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -158,8 +165,8 @@ nav.turns .next { margin-left: auto; }
 nav.turns .next::after { content: "  \2192"; }
 
 @media (max-width: 62rem) {
+    :root { --main-left: var(--edge); }
     body { display: block; }
-    nav.contents { position: static; max-height: none; padding: 1rem 1.5rem; border-bottom: 1px solid var(--rule); }
-    main { padding: 1.5rem; }
-    figure.ck { --left: 1.5rem; }
+    nav.contents { position: static; max-height: none; padding: 1rem var(--edge); border-bottom: 1px solid var(--rule); }
+    main { padding: var(--edge); }
 }
