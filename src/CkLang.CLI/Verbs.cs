@@ -21,6 +21,7 @@ public static class Verbs
     public const string RunVerb = "run";
     public const string RoundTripVerb = "roundtrip";
     public const string MemoryVerb = "memory";
+    public const string AssemblyVerb = "assembly";
     public const string HirVerb = "hir";
     public const string TestVerb = "test";
     public const string InvariantsVerb = "invariants";
@@ -45,6 +46,8 @@ public static class Verbs
                 return options.Html ? MemoryPage.Show(load, options.Output, Console.Out, Console.Error)
                     : Memory(load, options.Paths.Skip(1).ToList(), Console.Out);
             }),
+            [AssemblyVerb] = (options, _) => Guard(options, sink =>
+                Assembly(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), options.Paths.Skip(1).FirstOrDefault(), Console.Out)),
             [HirVerb] = (options, _) => Guard(options, sink =>
             {
                 Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;
@@ -174,6 +177,26 @@ public static class Verbs
             }
         }
 
+        return 0;
+    }
+
+    /// <summary>
+    /// Prints the assembly `build` links, exactly as the emitter wrote it, or only the text of the function named
+    /// <paramref name="function"/>.
+    /// </summary>
+    public static int? Assembly(Func<Rooted?> load, string? function, TextWriter output)
+    {
+        if (load() is not { Project: var project, Root: var root })
+        {
+            return null;
+        }
+
+        if (Compilation.Assembly(project, root, function) is not { } assembly)
+        {
+            return null;
+        }
+
+        output.Write(assembly);
         return 0;
     }
 

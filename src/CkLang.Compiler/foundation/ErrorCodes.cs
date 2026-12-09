@@ -989,6 +989,11 @@ public static class ErrorCodes
     public const string TestsNotFound = "E0980";
 
     /// <summary>
+    /// `ckc assembly` asked for a function the program has none of. No cktest reaches it: the verb is run by hand.
+    /// </summary>
+    public const string FunctionNotFound = "E0981";
+
+    /// <summary>
     /// tests/cktest/mut_parameter_place_read_by_another_argument_refuses.cktest: a call that passes a place to a mut
     /// parameter and reads it through another argument, or passes it to a mut parameter twice.
     /// </summary>

@@ -23,6 +23,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    the layout of every record, data type, local and function frame,
                                    then every byte the stack takes, along its deepest call chain;
                                    or the layout of the records, data types, locals and functions named
+          ckc assembly <dir|file.cktest> [fn]
+                                   the x86 assembly `build` links, as the emitter wrote it, without the crt;
+                                   or only the text of the function named
           ckc binary <dir|file.cktest>
                                    build, then print the stack the binary asks the crt to map and
                                    commit at start, read from its own symbol table: ck_stack_bytes
@@ -157,6 +160,11 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         if (html && paths.Count > 1)
         {
             return (null, $"`{Verbs.MemoryVerb} {HtmlFlag}` draws the whole program, so it takes one path and no name");
+        }
+
+        if (verb == Verbs.AssemblyVerb && paths.Count > 2)
+        {
+            return (null, $"`{verb}` takes a project and at most one function name");
         }
 
         return paths.Count == 0 ? (null, $"`{verb}` needs at least one path")

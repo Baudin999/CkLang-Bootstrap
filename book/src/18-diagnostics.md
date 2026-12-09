@@ -609,3 +609,4 @@ failed. No compiler test triggers them, since a compiler test holds its project 
 | E0978 | `ckc memory` asked for a record or a local no layout holds. No cktest reaches it: the verb is run by hand. |
 | E0979 | `ckc roundtrip` on a file whose tree does not print back to its exact bytes. No cktest reaches it: the gate runs the verb over the stdlib, which round-trips. |
 | E0980 | `ckc test` given paths that hold no project and no `.cktest` file. No cktest reaches it, since the gate always gives a test directory. |
+| E0981 | `ckc assembly` asked for a function the program has none of. No cktest reaches it: the verb is run by hand. |

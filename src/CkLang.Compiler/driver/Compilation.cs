@@ -95,6 +95,34 @@ public static class Compilation
     }
 
     /// <summary>
+    /// The assembly `ckc build` links for the binary that starts at <paramref name="root"/>, one of the project's roots,
+    /// from the same <see cref="EmitAssembly"/> call; or, when <paramref name="function"/> is named, only the text of
+    /// each function of that name, between its `.type` and its `.size`. Null when the program does not lower or emit,
+    /// or no function has that name, and why is in the sink.
+    /// </summary>
+    public static string? Assembly(CheckedProject project, HirFn root, string? function)
+    {
+        if (Check(project) is not { } lir || EmitAssembly(project, lir, root) is not { } assembly)
+        {
+            return null;
+        }
+
+        if (function is null)
+        {
+            return assembly;
+        }
+
+        var symbols = lir.Functions.Where(each => each.Name == function).Select(each => each.Symbol).ToList();
+        if (symbols.Count == 0)
+        {
+            project.Sink.Report($"{project.Project.Directory} declares no function named `{function}`", ErrorCodes.FunctionNotFound);
+            return null;
+        }
+
+        return string.Concat(symbols.Select(symbol => FunctionAssembly.Of(assembly, symbol)));
+    }
+
+    /// <summary>
     /// Links the binary whose run starts at <paramref name="root"/>, one of the project's roots, into
     /// <paramref name="output"/>; false when the program does not lower or does not link, and why is in the sink.
     /// </summary>
