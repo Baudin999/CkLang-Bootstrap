@@ -55,8 +55,12 @@ public sealed class CkTest
     /// </summary>
     public bool Optimised { get; }
 
-    /// <summary>The project: every page directly under `/`, by the test's name, each read into <paramref name="map"/>.</summary>
-    public SourceTree Project(SourceMap map) => SourceTree.Memory(Name, Pages.Where(page => !page.Key.Contains(Separator)).ToDictionary(), map);
+    /// <summary>
+    /// The project: every page but those under `/stdlib/`, in its folders as its path writes them, by the test's name,
+    /// each read into <paramref name="map"/>.
+    /// </summary>
+    public SourceTree Project(SourceMap map) =>
+        SourceTree.Memory(Name, Pages.Where(page => !page.Key.StartsWith(StdlibFolder, StringComparison.Ordinal)).ToDictionary(), map);
 
     /// <summary>The units the test's `/stdlib/` pages replace, by file name; empty when it replaces none.</summary>
     public IReadOnlyDictionary<string, string> StdlibPages => Pages

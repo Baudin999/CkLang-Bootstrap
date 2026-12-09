@@ -3,13 +3,17 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// A directory of source files, read from disk or given in memory: its name and the text of each file directly in it.
+/// A directory of source files, read from disk or given in memory: its name and the text of each file in it, named by
+/// its path from the directory, as `Game/Net/Bla.ck`.
 /// The stdlib and a project read their files through one, so a compiler test needs no disk. Each file it reads is added
 /// to its <see cref="Map"/>.
 /// </summary>
 public sealed class SourceTree
 {
     private static readonly string[] SourceExtensions = [".ck", ".ckh"];
+
+    /// <summary>What joins the folders of a file's name, and the file after them: `Game/Net/Bla.ck`.</summary>
+    public const char FolderSeparator = '/';
 
     private readonly IReadOnlyDictionary<string, string> _files;
 
@@ -36,15 +40,32 @@ public sealed class SourceTree
     public IEnumerable<SourceText> Files => _files.Keys.Order(StringComparer.Ordinal).Select(name => Text(name, _files[name]));
 
     /// <summary>
-    /// Every `.ck` and `.ckh` file directly in <paramref name="directory"/>, or null when it is no directory. Each is
-    /// shown by <paramref name="shownAs"/> and its name when that is given, and else by its path.
+    /// Every `.ck` and `.ckh` file in <paramref name="directory"/>, or null when it is no directory: directly in it, or in
+    /// its folders too when <paramref name="depth"/> says so. Each is named by its path from the directory, its folders
+    /// joined by `/`, as `Game/Net/Bla.ck`, and shown by <paramref name="shownAs"/> and that name when that is given, and
+    /// else by its path.
     /// </summary>
-    public static SourceTree? Disk(string directory, SourceMap map, string? shownAs = null) =>
-        Directory.Exists(directory)
-            ? new(directory, Directory.GetFiles(directory)
-                .Where(path => SourceExtensions.Contains(Path.GetExtension(path), StringComparer.Ordinal))
-                .ToDictionary(path => Path.GetFileName(path), File.ReadAllText, StringComparer.Ordinal), map, shownAs)
-            : null;
+    public static SourceTree? Disk(string directory, SourceMap map, SearchOption depth, string? shownAs = null)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in Directory.GetFiles(directory, "*", depth))
+        {
+            if (!SourceExtensions.Contains(Path.GetExtension(path), StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            var name = Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, FolderSeparator);
+            files.Add(name, File.ReadAllText(path));
+        }
+
+        return new(directory, files, map, shownAs);
+    }
 
     /// <summary>A tree of the files given, each by its name and its text.</summary>
     public static SourceTree Memory(string root, IReadOnlyDictionary<string, string> files, SourceMap map) => new(root, files, map, null);
@@ -68,6 +89,11 @@ public sealed class SourceTree
     public SourceText? Read(string name) =>
         _files.TryGetValue(name, out var text) ? Text(name, text) : null;
 
-    private SourceText Text(string name, string text) =>
-        Map.Add(Path.Combine(Root, name), text, _shownAs is null ? null : $"{_shownAs}/{name}");
+    /// <summary>The file named <paramref name="name"/>, which stands in the folders its name writes before it.</summary>
+    private SourceText Text(string name, string text)
+    {
+        var shown = _shownAs is null ? null : $"{_shownAs}{FolderSeparator}{name}";
+        var folders = name.Split(FolderSeparator)[..^1];
+        return Map.Add(Path.Combine(Root, name), text, shown, folders);
+    }
 }

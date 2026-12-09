@@ -6,7 +6,7 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// Reads types: a name, or a module and a name, `Todo::Task`, and its `&lt;…&gt;` arguments, each a type, an integer
+/// Reads types: a name, or the modules and a name, `Todo::Task` or `Game::Net::Socket::Conn`, and its `&lt;…&gt;` arguments, each a type, an integer
 /// size or a size computed from sizes, given by its position or named by its part, `size: n`, the type of a lambda, `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of
 /// these joined by `or`, `Int or NoPath`; the parameters that are names with their types; and the guards of a `where`,
 /// which a function's signature and a match arm both write. The `::` that qualifies a type is read by the
@@ -50,12 +50,8 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
             return new NamedTypeRef(cursor.File, name, null, ParseFnType());
         }
 
-        if (paths.QualifiedTypeName() is var (separator, member))
-        {
-            return new NamedTypeRef(cursor.File, member, ParseArgumentsIfAny(), null, name, separator);
-        }
-
-        return new NamedTypeRef(cursor.File, name, ParseArgumentsIfAny());
+        var (through, member) = paths.QualifiedTypeName(name);
+        return new NamedTypeRef(cursor.File, member, ParseArgumentsIfAny(), null, through);
     }
 
     private TypeArguments? ParseArgumentsIfAny() => cursor.Current.Is(Less) ? ParseArguments() : null;

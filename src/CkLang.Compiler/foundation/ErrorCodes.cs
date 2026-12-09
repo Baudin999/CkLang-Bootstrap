@@ -91,7 +91,7 @@ public static class ErrorCodes
     /// </summary>
     public const string LanguageItemOfAnotherKind = "E0318";
 
-    /// <summary>tests/cktest/folder_is_not_a_namespace.cktest: a call's path that starts at no module and no effect.</summary>
+    /// <summary>tests/cktest/namespace_a_path_that_stops_at_a_namespace_refuses.cktest: a call's path that starts at no module and no effect, or names no module in a namespace.</summary>
     public const string UnknownModule = "E0302";
 
     /// <summary>tests/cktest/data_variant_through_a_record_refuses.cktest: a path to a variant through a type that is not a data type.</summary>
@@ -138,6 +138,9 @@ public static class ErrorCodes
     /// header declares, so the public surface would lean on what is private.
     /// </summary>
     public const string PrivateInHeader = "E0317";
+
+    /// <summary>tests/cktest/namespace_a_module_beside_its_folder_refuses.cktest: a module whose file stands beside a folder of its name, as a root `Game.ck` beside the folder `Game`.</summary>
+    public const string ModuleBesideFolder = "E0319";
 
     /// <summary>tests/cktest/data_bare_variant_beside_a_local_refuses.cktest: a bare name that names both a variant its slot expects and a name bound in scope.</summary>
     public const string AmbiguousName = "E0311";

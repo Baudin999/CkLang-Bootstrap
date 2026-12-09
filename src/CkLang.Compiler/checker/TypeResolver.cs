@@ -272,7 +272,12 @@ public sealed class TypeResolver
             }
         }
 
-        return named.Module is { } module ? type with { Through = module.Text } : type;
+        if (named.Through.Count == 0)
+        {
+            return type;
+        }
+
+        return type with { Through = Syntax.Path([.. named.Through.Select(name => name.Text)]) };
     }
 
     /// <summary>The field of a trait <paramref name="argument"/> names, a part, or null for any other argument.</summary>

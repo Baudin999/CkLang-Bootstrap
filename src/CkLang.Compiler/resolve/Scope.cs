@@ -16,20 +16,24 @@ public sealed class Scope
     private readonly Dictionary<string, Symbol> _values = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TypeParameterSymbol> _types = new(StringComparer.Ordinal);
 
-    private Scope(Scope? outer, HirSide side)
+    private Scope(Scope? outer, HirSide side, IReadOnlyList<string> folders)
     {
         _outer = outer;
         Side = side;
+        Folders = folders;
     }
 
     /// <summary>The side of the compile whose code this scope reads: a stdlib unit sees the stdlib's names alone, a project file both.</summary>
     public HirSide Side { get; }
 
-    /// <summary>A new outermost scope for code of <paramref name="side"/>, which binds nothing yet.</summary>
-    public static Scope Root(HirSide side) => new(null, side);
+    /// <summary>The folders the code this scope reads stands in, whose neighbours it reaches by their short names.</summary>
+    public IReadOnlyList<string> Folders { get; }
+
+    /// <summary>A new outermost scope for the code of <paramref name="file"/>, which binds nothing yet.</summary>
+    public static Scope Root(HirFile file) => new(null, file.Side, file.Span.File.Folders);
 
     /// <summary>A scope opened inside this one.</summary>
-    public Scope Inner() => new(this, Side);
+    public Scope Inner() => new(this, Side, Folders);
 
     /// <summary>Binds <paramref name="name"/> to <paramref name="symbol"/>: a type parameter as a type, any other symbol as a value.</summary>
     public void Bind(string name, Symbol symbol)

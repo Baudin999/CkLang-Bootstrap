@@ -157,7 +157,8 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     /// Binds <paramref name="name"/>, written at <paramref name="at"/>, to <paramref name="symbol"/> in
     /// <paramref name="scope"/>: the one place a name is declared in a body or a signature, so the one place nothing
     /// shadows. A name the program already gives a meaning is refused: a module, a type, a trait or an effect, a
-    /// function or a constant of the module, a parameter, a local, or a type parameter in scope. A name of the type
+    /// function or a constant of the module, a parameter, a local, or a type parameter in scope, and a neighbour the
+    /// code's folder reaches by its short name. A name of the type
     /// namespace is seen from its own side alone: a type parameter of a stdlib generic gives a project type no second
     /// meaning, and a stdlib unit does not see the project's types. The name binds all the same, so its reads do not
     /// refuse again. `_` binds nothing a read reaches.
@@ -175,7 +176,7 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     /// <summary>The declaration that already gives <paramref name="name"/> a meaning where it is bound in <paramref name="scope"/>, or null.</summary>
     private Symbol? Earlier(Scope scope, string name)
     {
-        return scope.Value(name) ?? scope.Type(name) ?? Declarations.Named(name, scope.Side);
+        return scope.Value(name) ?? scope.Type(name) ?? Declarations.Named(name, scope.Side) ?? Declarations.Modules(scope.Side).Neighbour(scope.Folders, name);
     }
 
     /// <summary>
@@ -195,7 +196,7 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
         if (reader.Header)
         {
             return Refusals.Refuse(at, name,
-                $"the header of `{reader.Module.Name.Text}` names `{path}`, which is not in the header of `{module}`",
+                $"the header of `{Module(reader)}` names `{path}`, which is not in the header of `{module}`",
                 $"A header names only what headers declare: declare `{name.Text}` in the header of `mod {module}`, or keep what names it out of the header.",
                 ErrorCodes.PrivateInHeader);
         }
@@ -244,8 +245,11 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
             return false;
         }
 
-        return reader.Module.Name.Text == owner.Module;
+        return Module(reader) == owner.Module;
     }
+
+    /// <summary>The full name of the module of <paramref name="file"/>, as `Game::Net::Socket`.</summary>
+    public string Module(HirFile file) => Read(file.Module.Declares).Name;
 
     /// <summary>Each of <paramref name="candidates"/>, the items a name may be, that <paramref name="reader"/> reaches.</summary>
     public IReadOnlyList<T> Reachable<T>(HirFile reader, IEnumerable<T> candidates)

@@ -113,6 +113,9 @@ public static class Syntax
     /// <summary>The path that names <paramref name="member"/> of <paramref name="owner"/>, as in `Shape::Circle`.</summary>
     public static string Path(string owner, string member) => $"{owner}{PathSeparator}{member}";
 
+    /// <summary>The path of <paramref name="names"/>, each joined to the one before it, as in `Game::Net::Socket`.</summary>
+    public static string Path(IReadOnlyList<string> names) => string.Join(PathSeparator, names);
+
     /// <summary>Opens a coercion, `value::&lt;T&gt;`: one glyph, so the lexer tells it from a path's `::` once.</summary>
     public const string CoercionOpen = "::<";
     public const string Dot = ".";

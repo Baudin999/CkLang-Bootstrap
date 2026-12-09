@@ -51,6 +51,25 @@ public sealed class Refusals(ErrorSink sink)
         Refuse(at, name, $"`{name.Text}` would shadow the name it already means, declared at {earlier.Node.Span.File.At(earlier.Name.Span.Start)}",
             "Give it a name nothing else in the program has: a name means one thing.", ErrorCodes.Shadows);
 
+    /// <summary>
+    /// The refusal of <paramref name="node"/>, a module or a namespace that the code in <paramref name="folder"/>, a
+    /// full name, or the whole program when it is empty, reaches by <paramref name="name"/>, which
+    /// <paramref name="earlier"/> already gives a meaning there. It is placed at the `mod` line of the module, or of the
+    /// first file in the namespace. A name already refused is no meaning, so it refuses nothing.
+    /// </summary>
+    public void Neighbour(Symbol node, string name, string folder, Symbol earlier)
+    {
+        if (SymbolNames.Of(earlier) is not { } declared)
+        {
+            return;
+        }
+
+        var placed = SymbolNames.Of(node)!.Value.Node;
+        var from = folder.Length == 0 ? "the whole program" : $"the code in `{folder}`";
+        Refuse(placed.Span, $"`{name}` names `{ModuleTable.Name(node)}` to {from}, and it already means the name declared at {declared.Node.Span.File.At(declared.Name.Span.Start)}",
+            "Give the module or the folder a name nothing it sees has: a name means one thing.", ErrorCodes.Shadows);
+    }
+
     /// <summary>The refusal of <paramref name="name"/>, the second field of its name a literal writes or a pattern binds.</summary>
     public UnresolvedSymbol Field(HirSpan at, Token name) =>
         Refuse(at, name, $"the field `{name.Text}` is named twice", "Name each field once.", ErrorCodes.FieldTwice);

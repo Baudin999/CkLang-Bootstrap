@@ -40,13 +40,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     public static ItemNames Open(ResolverState state, HirFile file)
     {
         var modules = state.Declarations.Modules(file.Side);
-        var scope = Scope.Root(file.Side);
-        foreach (var (name, function) in modules.Functions(file.Module.Name.Text))
+        var scope = Scope.Root(file);
+        foreach (var (name, function) in modules.Functions(state.Module(file)))
         {
             scope.Bind(name, function);
         }
 
-        foreach (var constant in modules.Constants(file.Module.Name.Text))
+        foreach (var constant in modules.Constants(state.Module(file)))
         {
             scope.Bind(constant.Const.Name.Text, constant);
         }
@@ -78,7 +78,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
         }
 
-        if (_state.Declarations.Mock(module.Name.Text) is { } mock)
+        if (_state.Declarations.Mock(_state.Module(_reader)) is { } mock)
         {
             _state.Write(module.Mock, mock);
         }
@@ -234,7 +234,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         if (_reader.Module.Effect is null)
         {
-            _state.Refusals.Refuse(mock.Span, $"`{_reader.Module.Name.Text}` holds a mock but provides no effect, so no operation reaches it",
+            _state.Refusals.Refuse(mock.Span, $"`{_state.Module(_reader)}` holds a mock but provides no effect, so no operation reaches it",
                 $"Declare the effect it stands in for, as in `mod {_reader.Module.Name.Text} provides Console`, or drop the mock.", ErrorCodes.MockWithoutEffect);
         }
 

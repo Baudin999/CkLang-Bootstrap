@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_module_in_a_folder_is_reached_through_its_path_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Game::Net::Socket::open() + Game::Net::Socket::Bla::bar() + Game::Net::Bla::send()
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Game/Net/Socket/Socket.ck
+mod Socket
+
+fn open() -> Int = 1
+
+# page: /Game/Net/Socket/Socket.ckh
+mod Socket
+
+fn open() -> Int
+
+# page: /Game/Net/Socket/Bla.ck
+mod Bla
+
+fn bar() -> Int = 20
+
+# page: /Game/Net/Socket/Bla.ckh
+mod Bla
+
+fn bar() -> Int
+
+# page: /Game/Net/Bla.ck
+mod Bla
+
+fn send() -> Int = 300
+
+# page: /Game/Net/Bla.ckh
+mod Bla
+
+fn send() -> Int
+
+# expected:
+// A file's folders are its namespace, and its `mod` line names only the module in it. Socket.ck in the folder
+// Game/Net/Socket is named like its folder, so it is that folder's own module, Game::Net::Socket, and its `open` is
+// Game::Net::Socket::open. Bla.ck beside it is Game::Net::Socket::Bla, and the other Bla.ck, in Game/Net, is
+// Game::Net::Bla: the two `mod Bla` lines stand in two folders, so they are two modules. main returns 1 + 20 + 300.
+check clean
+hir --symbols Main.ck:3:20 Game -> namespace Game
+hir --symbols Main.ck:3:26 Net -> namespace Game::Net
+hir --symbols Main.ck:3:31 Socket -> module Game::Net::Socket
+hir --symbols Main.ck:3:67 Bla -> module Game::Net::Socket::Bla
+returns: 321

@@ -4,6 +4,7 @@ namespace CkLang.Compiler.Hir.Symbols;
 public interface ISymbolVisitor<out T>
 {
     T VisitModule(ModuleSymbol symbol);
+    T VisitNamespace(NamespaceSymbol symbol);
     T VisitFunction(FunctionSymbol symbol);
     T VisitOperation(OperationSymbol symbol);
     T VisitTraitMethod(TraitMethodSymbol symbol);

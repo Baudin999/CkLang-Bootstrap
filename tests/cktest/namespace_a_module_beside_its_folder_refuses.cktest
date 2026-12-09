@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_module_beside_its_folder_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /Game.ck
+mod Game
+
+fn start() -> Int = 1
+
+# page: /Game/Game.ck
+mod Game
+
+fn stop() -> Int = 2
+
+# refusals
+E0319: 1, 5
+
+# expected:
+// Game/Game.ck is the folder Game's own module, Game, and the root Game.ck declares a module Game beside that folder:
+// `Game` would name both. The root file is refused at its `mod` line's name, line 1, column 5; the file in the folder
+// is the folder's own module and stands.
+check `mod Game` stands beside the folder `Game`, so `Game` would name both
+check --verbose Move it into the folder, as `Game/Game`, the folder's own module

@@ -8,6 +8,8 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 {
     public virtual T VisitModule(ModuleSymbol symbol) => Otherwise(symbol);
 
+    public virtual T VisitNamespace(NamespaceSymbol symbol) => Otherwise(symbol);
+
     public virtual T VisitFunction(FunctionSymbol symbol) => Otherwise(symbol);
 
     public virtual T VisitOperation(OperationSymbol symbol) => Otherwise(symbol);

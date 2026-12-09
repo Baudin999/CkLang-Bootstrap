@@ -27,7 +27,7 @@ public sealed class FunctionNames
     /// <summary>The names of every function of <paramref name="program"/>, whose first root is <paramref name="main"/>.</summary>
     public FunctionNames(HirProgram program, HirFn main)
     {
-        _main = program.Sources.First(file => file.Items.Contains(main)).Module.Name.Text;
+        _main = program.Sources.First(file => file.Items.Contains(main)).Module.Declares.Value.Name;
         Name(program.Stdlib, inStdlib: true);
         Name(program.Sources, inStdlib: false);
     }
@@ -57,7 +57,7 @@ public sealed class FunctionNames
         var impls = new Dictionary<string, int>();
         foreach (var file in files)
         {
-            var module = file.Module.Name.Text;
+            var module = file.Module.Declares.Value.Name;
             foreach (var item in file.Items)
             {
                 if (item is HirFn function)

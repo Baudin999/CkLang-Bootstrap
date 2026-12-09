@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_type_named_like_a_module_in_its_folder_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /Game/Net/Socket/Socket.ck
+mod Socket
+
+record Bla { port: Int }
+
+# page: /Game/Net/Socket/Bla.ck
+mod Bla
+
+fn bar() -> Int = 2
+
+# refusals
+E0312: 1, 1
+
+# expected:
+// Socket.ck is Game::Net::Socket and declares a record `Bla`, and Bla.ck beside it is the module
+// Game::Net::Socket::Bla: `Game::Net::Socket::Bla` would mean both, and so would `Bla` in the folder. The module is
+// refused at its `mod` line, line 1, column 1.
+check `Bla` names `Game::Net::Socket::Bla` to the code in `Game::Net::Socket`, and it already means the name declared at Socket.ck:3:8

@@ -16,22 +16,23 @@ public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTy
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The segment of <paramref name="path"/> that names a type: a lone name, `Point`, or the second of a path through a
-    /// module, `Todo::Point`; null for a path through a data type, which names a variant.
+    /// The segment of <paramref name="path"/> that names a type: a lone name, `Point`, or the last of a path through a
+    /// module, `Todo::Point` or `Game::Net::Socket::Conn`; null for a path through a data type, which names a variant.
     /// </summary>
     public static HirPathSegment? TypeIn(IReadOnlyList<HirPathSegment> path) => path switch
     {
         [var only] => only,
-        [{ Symbol.Value: ModuleSymbol }, var member] => member,
+        [.., { Symbol.Value: ModuleSymbol }, var member] => member,
         _ => null,
     };
 
     /// <summary>
     /// The data type and the variant of a variant's <paramref name="path"/>: `Mark::On` of itself, and of
-    /// `Box::Mark::On`, written through the module `Box`, the same two names. Any other path comes back as it is.
+    /// `Box::Mark::On` or `Game::Box::Mark::On`, written through the module, the same two names. A path of two names
+    /// comes back as it is.
     /// </summary>
     public static IReadOnlyList<HirPathSegment> DataAndVariant(IReadOnlyList<HirPathSegment> path) =>
-        path.Count == 3 ? [path[1], path[2]] : path;
+        path.Count > 2 ? [path[^2], path[^1]] : path;
 
     /// <summary>The span of the whole <paramref name="path"/>, from its first name to its last.</summary>
     public static HirSpan SpanOf(IReadOnlyList<HirPathSegment> path) =>

@@ -5,15 +5,14 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// A type by its name: `Int`, or `List&lt;Person, 12&gt;` with its arguments, or `Fn(Int) -&gt; Bool`, the type of a
-/// lambda, with its <see cref="Function"/> signature. A type of another module is named through it, `Todo::Task`:
-/// <see cref="Module"/> is the `Todo` and <see cref="Separator"/> the `::`, and both are null when the name stands alone.
+/// lambda, with its <see cref="Function"/> signature. A type of another module is named through it, `Todo::Task` or
+/// `Game::Net::Socket::Conn`: <see cref="Through"/> holds each name before the type's own with the `::` after it, and
+/// none when the name stands alone.
 /// </summary>
 public sealed class NamedTypeRef(SourceText file, Token name, TypeArguments? arguments, FnTypeSignature? function = null,
-    Token? module = null, Token? separator = null) : TypeRef(file)
+    IReadOnlyList<(Token Name, Token Separator)>? through = null) : TypeRef(file)
 {
-    public Token? Module { get; } = module;
-
-    public Token? Separator { get; } = separator;
+    public IReadOnlyList<(Token Name, Token Separator)> Through { get; } = through ?? [];
 
     public Token Name { get; } = name;
 
@@ -21,5 +20,5 @@ public sealed class NamedTypeRef(SourceText file, Token name, TypeArguments? arg
 
     public FnTypeSignature? Function { get; } = function;
 
-    public override IEnumerable<object?> Parts() => [Module, Separator, Name, Arguments, Function];
+    public override IEnumerable<object?> Parts() => [.. Through.SelectMany(step => new[] { step.Name, step.Separator }), Name, Arguments, Function];
 }

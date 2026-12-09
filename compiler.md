@@ -209,7 +209,10 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   into its slot, then sealed.
 - Decides: the declaring node where the scope settles it, an open symbol where only types can (a method name, a
   variant), and a refusal where a name names nothing or a table holds it twice. A refusal is a symbol too, holding its
-  diagnostic.
+  diagnostic. It decides each module's full name: a file's folders are its namespace, so `Game/Net/Bla.ck` with
+  `mod Bla` is `Game::Net::Bla`, and a module named like its folder is that folder's own, `Game::Net::Socket` of
+  `Game/Net/Socket/Socket.ck`. A path reaches a module through its namespace, or from a file in a folder by a
+  neighbour's short name. `ModuleTable` owns the namespaces.
 - Never does: guess. An open symbol lists what it may be and the checker closes it. It reports every refusal and goes
   on. If it refuses the stdlib, no program is read over it.
 - Folder: `resolve/`. Symbols are in `hir/symbols/`.
@@ -223,8 +226,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   `Bool`, `Char` and `Unit`, found once, named only by `LanguageNames`).
 - Decides: types, traits and operators, effects, recursion bounds, narrowing, dead branches and which function instances
   exist.
-- The entry point: `EntryPoint` finds `fn main` of `mod Main` and holds its result to an `Int`. `Project.Load` asks it
-  whether the program has one, `CheckedProject` asks it for the first root, and `Checking` asks it to check the result.
+- The entry point: `EntryPoint` finds `fn main` of the module `Main` at the project's root and holds its result to an
+  `Int`. `Project.Load` asks it whether the program has one once its names are resolved, `CheckedProject` asks it for the first root, and `Checking` asks it to check the result.
 - Never does: place anything in bytes or name a machine. A `CkType` carries no size or offset.
 - How it runs: `Checking.Steps()` yields an ordered sequence of `Step` records. The driver runs each step, marked in the
   sink as working on the tree it reads. A step that refuses reports and stops with a `ReportedRefusal`. The pass

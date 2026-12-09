@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_value_named_like_a_neighbour_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /Game/Net/Client.ck
+mod Client
+
+const Socket: Int = 1;
+
+fn connect() -> Int {
+    let Buffer: Int = 2;
+    Buffer
+}
+
+# page: /Game/Net/Socket.ck
+mod Socket
+
+fn open() -> Int = 1
+
+# page: /Game/Net/Buffer.ck
+mod Buffer
+
+fn size() -> Int = 10
+
+# refusals
+E0312: 3, 7
+E0312: 6, 9
+
+# expected:
+// Client.ck stands in Game/Net beside Socket.ck and Buffer.ck, so the code in it reaches Game::Net::Socket as `Socket`
+// and Game::Net::Buffer as `Buffer`. Its constant `Socket` and its local `Buffer` would give those names a second
+// meaning there: each is refused where its name is declared, line 3, column 7 and line 6, column 9.
+check `Socket` would shadow the name it already means
+check `Buffer` would shadow the name it already means

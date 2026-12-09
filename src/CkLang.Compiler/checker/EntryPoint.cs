@@ -16,12 +16,15 @@ public static class EntryPoint
 
     public const string Function = "main";
 
-    /// <summary>The `fn main` of `mod Main` among the program's files, or null when no file declares it. A test named `main` is no entry.</summary>
+    /// <summary>
+    /// The `fn main` of the module `Main` at the project's root among the program's files, its names resolved, or null
+    /// when no file declares it. A test named `main` is no entry, and neither is a `main` of a `Main` in a namespace.
+    /// </summary>
     public static HirFn? Find(HirProgram hir)
     {
         foreach (var file in hir.Sources)
         {
-            if (file.Module.Name.Text != Module)
+            if (file.Module.Declares.Value.Name != Module)
             {
                 continue;
             }

@@ -14,9 +14,11 @@ public sealed class SourceMap
 
     /// <summary>
     /// The file at <paramref name="path"/> with the text <paramref name="text"/>, the next in the order of the map. It is
-    /// shown by <paramref name="shown"/> when that is given, and else by its path.
+    /// shown by <paramref name="shown"/> when that is given, and else by its path. It stands in
+    /// <paramref name="folders"/>, the folders between its tree's root and it, outermost first; in none when not given.
     /// </summary>
-    public SourceText Add(string path, string text, string? shown = null) => new(this, _files++, path, text, shown);
+    public SourceText Add(string path, string text, string? shown = null, IReadOnlyList<string>? folders = null) =>
+        new(this, _files++, path, text, shown, folders ?? []);
 
     /// <summary>The file at <paramref name="path"/>, read from disk.</summary>
     public SourceText Load(string path) => Add(path, File.ReadAllText(path));

@@ -10,8 +10,8 @@ using CkLang.Compiler.Resolve;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// A project directory: `project.ck` and every other `.ck` file beside it, and every `.ckh` file, a module's header,
-/// parsed, and the HIR of this compile, built from the parse of the stdlib's units and of these files before anything is
+/// A project directory: `project.ck` and every other `.ck` file beside it or in its folders, and every `.ckh` file, a
+/// module's header, parsed, and the HIR of this compile, built from the parse of the stdlib's units and of these files before anything is
 /// checked. The entry is `fn main` in `mod Main`. A `config.&lt;env&gt;.ck` file is no module: it chooses the providers
 /// of one environment, and the build reads the one of <see cref="Environment"/>.
 /// </summary>
@@ -89,7 +89,7 @@ public sealed class Project
 
     private static Project? LoadDirectory(string directory, Stdlib stdlib, ErrorSink sink, PhaseClock clock)
     {
-        var tree = SourceTree.Disk(directory, sink.Map);
+        var tree = SourceTree.Disk(directory, sink.Map, SearchOption.AllDirectories);
         if (tree is null)
         {
             return Missing(sink, $"{directory} is not a directory", ErrorCodes.ProjectNotFound);
@@ -135,15 +135,15 @@ public sealed class Project
             return null;
         }
 
-        if (EntryPoint.Find(hir) is not { } main)
-        {
-            return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry", ErrorCodes.ProjectEntryMissing);
-        }
-
         var types = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
         if (!clock.Measure(PhaseNames.Resolve, () => NameResolver.Resolve(hir, types, sink)))
         {
             return null;
+        }
+
+        if (EntryPoint.Find(hir) is not { } main)
+        {
+            return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry", ErrorCodes.ProjectEntryMissing);
         }
 
         return new Project(directory, hir, main, types, sink, clock, sink.Diagnostics);
@@ -151,7 +151,7 @@ public sealed class Project
 
     /// <summary>
     /// The files of <paramref name="tree"/> that are programs, parsed by the one parser: the headers, and the `.ck`
-    /// files but the config file. Null when one is refused, which stops at the first.
+    /// files but the config file, which stands at the root. Null when one is refused, which stops at the first.
     /// </summary>
     private static (List<SourceFile> Headers, List<SourceFile> Sources)? ParseFiles(SourceTree tree, Stdlib stdlib, ErrorSink sink)
     {
@@ -160,7 +160,8 @@ public sealed class Project
         foreach (var file in tree.Files)
         {
             var header = file.Path.EndsWith(HeaderExtension, StringComparison.Ordinal);
-            var source = file.Path.EndsWith(SourceExtension, StringComparison.Ordinal) && !IsConfig(file.Path);
+            var config = file.Folders.Count == 0 && IsConfig(file.Path);
+            var source = file.Path.EndsWith(SourceExtension, StringComparison.Ordinal) && !config;
             if (!header && !source)
             {
                 continue;

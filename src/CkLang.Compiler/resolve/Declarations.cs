@@ -63,9 +63,16 @@ public sealed class Declarations : IHirItemVisitor<bool>
             Claim(module, HirSide.Stdlib);
         }
 
-        foreach (var module in Project.Modules)
+        foreach (var root in Project.Roots)
         {
-            Claim(module, HirSide.Project);
+            if (root is NamespaceSymbol space)
+            {
+                ClaimNamespace(space);
+            }
+            else
+            {
+                Claim(root, HirSide.Project);
+            }
         }
 
         foreach (var file in program.Stdlib.Concat(program.Files))
@@ -78,10 +85,17 @@ public sealed class Declarations : IHirItemVisitor<bool>
         }
 
         RequireOnce(program);
+        foreach (var folder in Project.FolderNames)
+        {
+            RequireNeighbours(folder, program.Files);
+        }
     }
 
     /// <summary>The file whose items are being declared.</summary>
     private HirFile Declaring => _declaring ?? throw new InvalidOperationException("no file is being declared");
+
+    /// <summary>The full name of the module of the file whose items are being declared.</summary>
+    private string DeclaringModule => Declaring.Module.Declares.Written(_phase).Name;
 
     private bool InStdlib => Declaring.Side == HirSide.Stdlib;
 
@@ -317,7 +331,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
             return true;
         }
 
-        var module = Declaring.Module.Name.Text;
+        var module = DeclaringModule;
         _mocks[module] = mock;
 
         return true;
@@ -384,7 +398,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         var name = declared.Name.Text;
         if (IsValue(symbol))
         {
-            var key = (Declaring.Module.Name.Text, name);
+            var key = (DeclaringModule, name);
             if (_moduleValues.TryGetValue(key, out var sibling))
             {
                 _refusals.Shadows(declared.Node.Span, declared.Name, sibling);
@@ -419,10 +433,56 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// </summary>
     private void Own(Symbol symbol)
     {
-        _owners.Add(symbol, new Owner(Declaring.Module.Name.Text, Declaring.Side));
+        _owners.Add(symbol, new Owner(DeclaringModule, Declaring.Side));
         if (Declaring.Header)
         {
             _public.Add(symbol);
+        }
+    }
+
+    /// <summary>
+    /// Notes that <paramref name="space"/>, a namespace at the root, bears its name in the whole program, as a module at
+    /// the root does, and refuses it when an earlier declaration bears it: a project's folder shadows no stdlib module.
+    /// </summary>
+    private void ClaimNamespace(NamespaceSymbol space)
+    {
+        if (_claimed.TryGetValue(space.Name, out var earlier))
+        {
+            _refusals.Neighbour(space, space.Name, string.Empty, earlier.Symbol);
+            return;
+        }
+
+        _claimed.Add(space.Name, new Claimed(space, HirSide.Project));
+    }
+
+    /// <summary>
+    /// Refuses each name the code in <paramref name="folder"/>, a folder of the project, reaches a neighbour by, as
+    /// <see cref="ModuleTable.First"/> finds it, when that name means something else too: a module, a namespace, a
+    /// type, a trait or an effect the whole program sees, a neighbour of the same name, or a function or a constant of a
+    /// module in the folder, whose own scope reads it bare. A name means one thing.
+    /// </summary>
+    private void RequireNeighbours(string folder, IReadOnlyList<HirFile> files)
+    {
+        var inside = files.Where(file => Syntax.Path(file.Span.File.Folders) == folder)
+            .Select(file => file.Module.Declares.Written(_phase).Name).Distinct().ToList();
+        var seen = new Dictionary<string, Symbol>(StringComparer.Ordinal);
+        foreach (var (name, node) in Project.Neighbours(folder))
+        {
+            var earlier = seen.GetValueOrDefault(name) ?? Named(name, HirSide.Project);
+            if (earlier is not null && earlier != node)
+            {
+                _refusals.Neighbour(node, name, folder, earlier);
+            }
+
+            seen.TryAdd(name, node);
+            foreach (var module in inside)
+            {
+                if (_moduleValues.GetValueOrDefault((module, name)) is { } value)
+                {
+                    var declared = SymbolNames.Of(value)!.Value;
+                    _refusals.Shadows(declared.Node.Span, declared.Name, node);
+                }
+            }
         }
     }
 
@@ -438,7 +498,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         Own(symbol);
         Claim(symbol, Declaring.Side);
         Add(_types, name, symbol);
-        Modules(Declaring.Side).AddType(Declaring.Module.Name.Text, name, symbol);
+        Modules(Declaring.Side).AddType(DeclaringModule, name, symbol);
         return true;
     }
 

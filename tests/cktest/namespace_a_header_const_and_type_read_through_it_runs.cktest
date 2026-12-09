@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_header_const_and_type_read_through_it_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+    let mut ports: List<Int, Game::Net::Socket::slots> = [];
+    let conn: Game::Net::Socket::Conn = Game::Net::Socket::Conn { port: Game::Net::Socket::base };
+    match ports.append([conn.port]) { | Unit => {} | CollectionFull => {} }
+    ports.pos() + conn.port
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Game/Net/Socket/Socket.ckh
+mod Socket
+
+const slots: Int = 4;
+const base: Int = 80;
+
+record Conn { port: Int }
+
+# expected:
+// A header's const and type are public under the module's full name: Main reads `slots` as a list's capacity and
+// `base` as a value through Game::Net::Socket, and names the record `Conn` through it as a type and in a literal.
+// The list takes one port of its 4 slots, so main returns 1 + 80.
+check clean
+returns: 81

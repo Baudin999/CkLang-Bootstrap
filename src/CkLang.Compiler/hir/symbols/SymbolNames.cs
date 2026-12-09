@@ -20,6 +20,8 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitModule(ModuleSymbol symbol) => new(symbol.Files[0].Module, symbol.Files[0].Module.Name);
 
+    public Declared? VisitNamespace(NamespaceSymbol symbol) => new(symbol.First, symbol.First.Name);
+
     public Declared? VisitFunction(FunctionSymbol symbol) => new(symbol.Function, symbol.Function.Name);
 
     public Declared? VisitOperation(OperationSymbol symbol) => new(symbol.Operation, symbol.Operation.Name);

@@ -20,6 +20,9 @@ public sealed class Referred : SymbolDefault<IEnumerable<Symbol>>
 
     public override IEnumerable<Symbol> VisitOpenMethod(OpenMethodSymbol symbol) => symbol.Candidates;
 
+    /// <summary>A namespace is the project's folders, which no declaration holds.</summary>
+    public override IEnumerable<Symbol> VisitNamespace(NamespaceSymbol symbol) => [];
+
     /// <summary>A named arithmetic function, as `checked`, is the compiler's own, which no declaration holds.</summary>
     public override IEnumerable<Symbol> VisitArithmetic(ArithmeticSymbol symbol) => [];
 

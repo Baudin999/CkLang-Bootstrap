@@ -186,7 +186,7 @@ public sealed class Checking
             foreach (var signature in header.Items.OfType<HirFn>().Where(Read))
             {
                 yield return new Step(signature, () => checker.Recursion(signature));
-                foreach (var step in Answered(signature, header.Module.Name.Text))
+                foreach (var step in Answered(signature, header.Module.Declares.Value.Name))
                 {
                     yield return step;
                 }

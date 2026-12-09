@@ -1,0 +1,7 @@
+mod Tax
+
+// The tax, in percent of a price.
+const percent: Int = 10;
+
+// The price of cents with the tax added, rounded down to a cent.
+fn added(cents: Int) -> Int

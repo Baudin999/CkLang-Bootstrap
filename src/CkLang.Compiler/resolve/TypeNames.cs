@@ -50,7 +50,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// </summary>
     public void Pattern(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol> bind, Func<HirNamedType, TraitSymbol, TypeParameterSymbol> stand)
     {
-        if (type is not HirNamedType { Module: null } named || Of(named, scope) is not null || BareTrait(named) is not TraitSymbol trait)
+        if (type is not HirNamedType { Through: [] } named || Of(named, scope) is not null || BareTrait(named) is not TraitSymbol trait)
         {
             Value(type, scope, bind);
             return;
@@ -143,7 +143,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// </summary>
     private Symbol? BareTrait(HirNamedType named)
     {
-        if (named.Module is not null)
+        if (named.Through.Count > 0)
         {
             return null;
         }
@@ -261,7 +261,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// </summary>
     private void Unbound(HirPart part, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
     {
-        if (bind is null || part.Value is not HirNamedType { Module: null, Arguments: null } named)
+        if (bind is null || part.Value is not HirNamedType { Through: [], Arguments: null } named)
         {
             return;
         }
@@ -515,18 +515,44 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// </summary>
     public Symbol? Of(HirNamedType named, Scope scope)
     {
-        if (named.Module is null && named.Arguments is { } parts && parts.All(argument => argument is HirPart) && scope.Type(named.Name.Text) is { } parameter)
+        if (named.Through.Count == 0 && named.Arguments is { } parts && parts.All(argument => argument is HirPart) && scope.Type(named.Name.Text) is { } parameter)
         {
             return parameter;
         }
 
         var generic = named.Arguments is not null;
-        if (named.Module is { } module)
+        if (named.Through.Count == 0)
         {
-            return Of(module.Text, named.Name.Text, generic);
+            return Of(named.Name.Text, generic, scope);
         }
 
-        return Of(named.Name.Text, generic, scope);
+        if (Module(named) is not { } module)
+        {
+            return null;
+        }
+
+        return Of(module.Name, named.Name.Text, generic);
+    }
+
+    /// <summary>
+    /// The module the names <paramref name="named"/> is written through name, `Todo` of `Todo::Task` or
+    /// `Game::Net::Socket` of `Game::Net::Socket::Conn`, its first as <see cref="ModuleTable.First"/> finds it from this
+    /// file; null when they name no module.
+    /// </summary>
+    private ModuleSymbol? Module(HirNamedType named)
+    {
+        var node = _modules.First(file, named.Through[0].Text);
+        foreach (var name in named.Through.Skip(1))
+        {
+            if (node is null)
+            {
+                return null;
+            }
+
+            node = _modules.Inside(node, name.Text);
+        }
+
+        return node as ModuleSymbol;
     }
 
     /// <summary>The type <paramref name="name"/> that the module <paramref name="module"/> declares, written with type arguments when <paramref name="generic"/>, or null.</summary>
@@ -588,10 +614,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return;
         }
 
-        var constant = named.Module is { } module
-            ? _modules.Constant(module.Text, named.Name.Text)
-            : scope.Value(named.Name.Text) as ConstSymbol;
-        if (constant is not null)
+        if (Constant(named, scope) is { } constant)
         {
             _state.Write(named.Symbol, _state.Reach(file, named.Span, named.Name, constant));
             return;
@@ -609,6 +632,25 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     }
 
     /// <summary>
+    /// The constant <paramref name="named"/> names as a size: `cells`, which the scope binds, or `Life::cells`, which the
+    /// module it is written through declares; null when it names none.
+    /// </summary>
+    private ConstSymbol? Constant(HirNamedType named, Scope scope)
+    {
+        if (named.Through.Count == 0)
+        {
+            return scope.Value(named.Name.Text) as ConstSymbol;
+        }
+
+        if (Module(named) is not { } module)
+        {
+            return null;
+        }
+
+        return _modules.Constant(module.Name, named.Name.Text);
+    }
+
+    /// <summary>
     /// What <paramref name="named"/>, a name that names no type and no constant, gives <paramref name="valued"/>, a value
     /// parameter: the variant its data type names, as `Currency::USD`; the variants of a bare name this file reaches,
     /// open until the parameter's type settles which, as `USD`; or a value parameter that what binds there declares for
@@ -616,9 +658,14 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// </summary>
     private Symbol? Given(HirNamedType named, Valued valued, Scope scope)
     {
-        if (named.Module is { } owner)
+        if (named.Through is [var owner])
         {
             return Qualified(owner, named, scope);
+        }
+
+        if (named.Through.Count > 0)
+        {
+            return null;
         }
 
         var variants = _state.Reachable(file, _state.Declarations.Variants(named.Name.Text));

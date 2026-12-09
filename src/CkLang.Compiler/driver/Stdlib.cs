@@ -58,7 +58,7 @@ public sealed class Stdlib
 
     private static Stdlib? LoadDirectory(string directory, ErrorSink sink)
     {
-        var tree = SourceTree.Disk(directory, sink.Map, Name);
+        var tree = SourceTree.Disk(directory, sink.Map, SearchOption.TopDirectoryOnly, Name);
         if (tree is null)
         {
             return Missing(sink, $"the stdlib {directory} is not a directory", ErrorCodes.StdlibNotFound);

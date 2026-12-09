@@ -258,12 +258,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     /// <summary>The name of <paramref name="type"/> as it is written, through its module when it is.</summary>
     private static string Qualified(HirNamedType type)
     {
-        if (type.Module is not { } module)
-        {
-            return type.Name.Text;
-        }
-
-        return Syntax.Path(module.Text, type.Name.Text);
+        return Syntax.Path([.. type.Through.Select(name => name.Text), type.Name.Text]);
     }
 
     public string VisitFunction(HirFnType type) => $"{Syntax.FnType}({string.Join(Separator, type.Parameters.Select(Type))}) {Syntax.Arrow} {Type(type.Result)}";

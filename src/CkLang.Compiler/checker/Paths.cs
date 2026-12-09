@@ -7,7 +7,8 @@ using CkLang.Compiler.Hir.Symbols;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Resolves a call's path: `Module::function` to the function the resolver settled it to, and `Effect::operation` to the
+/// Resolves a call's path: `Module::function` or `Game::Net::Socket::function` to the function the resolver settled its
+/// last name to, and `Effect::operation` to the
 /// function of the module that provides the effect, chosen at compile time. The resolver settled which module, effect,
 /// function or operation each name refers to, and refused a path that names none.
 /// </summary>
@@ -23,7 +24,7 @@ public sealed class Paths(Effects effects)
 
     private ResolvedCall Resolve(HirPath path, IReadOnlyList<HirExpression> arguments, string? instead)
     {
-        if (path.Segments is not [_, var member])
+        if (path.Segments is not [_, .., var member])
         {
             throw new ReportedRefusal();
         }

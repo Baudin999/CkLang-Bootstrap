@@ -15,7 +15,7 @@ public sealed class HirModule(HirSpan span, Token name, Token? effect) : HirNode
     public Slot<Symbol?> Provides { get; } = new(HirPass.Resolve, empty: null);
 
     /// <summary>The module it declares, which every file whose `mod` line names it shares. The resolver writes it.</summary>
-    public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
+    public Slot<ModuleSymbol> Declares { get; } = new(HirPass.Resolve);
 
     /// <summary>
     /// The mock the module holds, in any of its files, or null when it holds none. The resolver writes it on the `mod`

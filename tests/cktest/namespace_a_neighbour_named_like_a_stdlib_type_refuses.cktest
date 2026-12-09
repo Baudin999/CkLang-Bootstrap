@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_neighbour_named_like_a_stdlib_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /Game/Net/Option.ck
+mod Option
+
+fn none() -> Int = 0
+
+# page: /Game/Net/Client.ck
+mod Client
+
+fn connect() -> Int = 1
+
+# refusals
+E0312: 1, 1
+
+# expected:
+// Option.ck in Game/Net is the module Game::Net::Option, which the code in Game/Net reaches as `Option`, and the
+// stdlib's `Option` already means its data type there: a name means one thing. The module is refused at its `mod`
+// line, line 1, column 1.
+check `Option` names `Game::Net::Option` to the code in `Game::Net`, and it already means the name declared at

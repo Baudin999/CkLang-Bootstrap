@@ -65,6 +65,8 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitModule(ModuleSymbol symbol) => $"module {symbol.Name}";
 
+    public string VisitNamespace(NamespaceSymbol symbol) => $"namespace {symbol.Name}";
+
     public string VisitFunction(FunctionSymbol symbol) => Declared("function", symbol, symbol.Function.Name.Text);
 
     public string VisitOperation(OperationSymbol symbol) => Declared("operation", symbol, $"{symbol.Effect.Name.Text}::{symbol.Operation.Name.Text}");

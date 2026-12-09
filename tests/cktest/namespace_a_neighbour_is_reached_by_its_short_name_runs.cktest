@@ -1,0 +1,55 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_neighbour_is_reached_by_its_short_name_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Game::Net::Client::connect()
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Game/Net/Client.ck
+mod Client
+
+fn connect() -> Int = Socket::open() + Game::Net::Socket::open() + Socket::Buffer::size()
+
+# page: /Game/Net/Client.ckh
+mod Client
+
+fn connect() -> Int
+
+# page: /Game/Net/Socket/Socket.ck
+mod Socket
+
+fn open() -> Int = Buffer::size() + 1
+
+# page: /Game/Net/Socket/Socket.ckh
+mod Socket
+
+fn open() -> Int
+
+# page: /Game/Net/Socket/Buffer.ck
+mod Buffer
+
+fn size() -> Int = 10
+
+# page: /Game/Net/Socket/Buffer.ckh
+mod Buffer
+
+fn size() -> Int
+
+# expected:
+// Code in a folder reaches its neighbours by their short names. Client.ck stands in Game/Net, so `Socket` there is
+// Game::Net::Socket, the folder Game/Net/Socket's own module, and `Socket::Buffer` the module Buffer.ck in it; the
+// full path reaches the same module. Socket.ck stands in Game/Net/Socket beside Buffer.ck, so `Buffer` there is
+// Game::Net::Socket::Buffer. open is 10 + 1, and connect is 11 + 11 + 10, 32.
+check clean
+hir --symbols Client.ck:3:23 Socket -> module Game::Net::Socket
+hir --symbols Client.ck:3:76 Buffer -> module Game::Net::Socket::Buffer
+hir --symbols Socket.ck:3:20 Buffer -> module Game::Net::Socket::Buffer
+returns: 32

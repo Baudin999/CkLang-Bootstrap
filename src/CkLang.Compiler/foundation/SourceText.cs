@@ -14,8 +14,9 @@ public sealed class SourceText
 
     private readonly string? _shown;
 
-    internal SourceText(SourceMap map, int order, string path, string text, string? shown)
+    internal SourceText(SourceMap map, int order, string path, string text, string? shown, IReadOnlyList<string> folders)
     {
+        Folders = folders;
         _map = map;
         Order = order;
         Path = path;
@@ -40,6 +41,12 @@ public sealed class SourceText
 
     /// <summary>Where the file stands among the files of its map, in the order they were read: the order diagnostics sort by.</summary>
     public int Order { get; }
+
+    /// <summary>
+    /// The folders between the root of the tree it was read from and the file, outermost first: `Game`, `Net` of
+    /// `Game/Net/Bla.ck`. None for a file directly in its root, and for one read alone.
+    /// </summary>
+    public IReadOnlyList<string> Folders { get; }
 
     /// <summary>The file's identity: where it was read from.</summary>
     public string Path { get; }

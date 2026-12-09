@@ -246,7 +246,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         var written = binding.Type!;
         var data = state.Program.Records.DataOf(type);
         Unshadowed(binding, type);
-        if (written is HirNamedType { Arguments: null, Module: null } named && data?.Variant(named.Name.Text) is { } variant)
+        if (written is HirNamedType { Arguments: null, Through: [] } named && data?.Variant(named.Name.Text) is { } variant)
         {
             var matched = Named(binding, variant, top);
             return (Every(variant), [(binding, matched.Type)]);

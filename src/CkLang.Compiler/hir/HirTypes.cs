@@ -20,7 +20,7 @@ public static class HirTypes
     {
         NamedTypeRef { Function: { } function } => new HirFnType(Spans.Of(type), [.. function.Parameters.Select(parameter => Type(parameter.Type!))],
             Type(function.Result)),
-        NamedTypeRef named => new HirNamedType(Spans.Of(type), named.Name, Arguments(named.Arguments), named.Module),
+        NamedTypeRef named => new HirNamedType(Spans.Of(type), named.Name, Arguments(named.Arguments), [.. named.Through.Select(step => step.Name)]),
         UnionTypeRef union => new HirUnionType(Spans.Of(type), [.. union.Sides.Select(Type)]),
         GroupedTypeRef grouped => Type(grouped.Inner),
         _ => throw new InvalidOperationException($"compiler bug: `{type}` is a type of no kind the HIR knows"),

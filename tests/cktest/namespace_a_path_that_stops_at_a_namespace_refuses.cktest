@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "namespace_a_path_that_stops_at_a_namespace_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Game::Net::start()
+
+# page: /Game/Net/Client.ck
+mod Client
+
+fn start() -> Int = 1
+
+# page: /Game/Net/Client.ckh
+mod Client
+
+fn start() -> Int
+
+# refusals
+E0302: 3, 31
+
+# expected:
+// The folder Game/Net holds no module of its own, Net.ck, so `Game::Net` is a namespace alone and declares no
+// function: `start` is a function of Game::Net::Client. The path is refused at the name after the namespace, line 3,
+// column 31, which names no module in it.
+check the namespace `Game::Net` holds no module `start`

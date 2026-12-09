@@ -51,15 +51,22 @@ public sealed class PathReader(TokenCursor cursor)
         return new PathSegment(cursor.File, separator, name, arguments());
     }
 
-    /// <summary>The `::` and the type name that follow a module in a type written through it, `Todo::Task`.</summary>
-    public (Token Separator, Token Name)? QualifiedTypeName()
+    /// <summary>
+    /// A type written through the names before it, from <paramref name="first"/>, the name read already: each name with
+    /// the `::` after it, as `Todo` of `Todo::Task` or `Game`, `Net` and `Socket` of `Game::Net::Socket::Conn`, and the
+    /// type's own name last. No name is written before it when no `::` follows <paramref name="first"/>.
+    /// </summary>
+    public (IReadOnlyList<(Token Name, Token Separator)> Through, Token Name) QualifiedTypeName(Token first)
     {
-        if (cursor.TakeIf(PathSeparator) is not { } separator)
+        var through = new List<(Token Name, Token Separator)>();
+        var name = first;
+        while (cursor.TakeIf(PathSeparator) is { } separator)
         {
-            return null;
+            through.Add((name, separator));
+            name = cursor.ExpectName(Expectations.TypeName);
         }
 
-        return (separator, cursor.ExpectName(Expectations.TypeName));
+        return (through, name);
     }
 
     /// <summary>
@@ -107,14 +114,15 @@ public sealed class PathReader(TokenCursor cursor)
     public static bool Continues(Token next) => next.Is(PathSeparator) || next.Is(CoercionOpen);
 
     /// <summary>
-    /// The place of the name of the type argument <paramref name="at"/> tokens ahead, which a module may qualify as
-    /// `Todo::Task`: <paramref name="at"/> itself, or two tokens on when a `::` and a name follow. It only peeks.
+    /// The place of the name of the type argument <paramref name="at"/> tokens ahead, which modules may qualify as
+    /// `Todo::Task` or `Game::Net::Socket::Conn`: <paramref name="at"/> itself, or two tokens on for each `::` and name
+    /// that follow. It only peeks.
     /// </summary>
     public int NameEnd(int at)
     {
-        if (cursor.PeekClosing(at + 1).Is(PathSeparator) && TokenCursor.IsName(cursor.PeekClosing(at + 2)))
+        while (cursor.PeekClosing(at + 1).Is(PathSeparator) && TokenCursor.IsName(cursor.PeekClosing(at + 2)))
         {
-            return at + 2;
+            at += 2;
         }
 
         return at;

@@ -5,12 +5,15 @@ namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
 /// `Int` or `List&lt;Person, 12&gt;`: a type by its name, with the arguments it carries; `Todo::Task` names it through
-/// the module that declares it.
+/// the module that declares it, and `Game::Net::Socket::Conn` through the module's full name.
 /// </summary>
-public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirTypeArgument>? arguments, Token? module = null) : HirType(span)
+public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirTypeArgument>? arguments, IReadOnlyList<Token>? through = null) : HirType(span)
 {
-    /// <summary>The module its name is written through, or null when it stands alone.</summary>
-    public Token? Module { get; } = module;
+    /// <summary>
+    /// The names its name is written through, in order: a module's full name, or a data type whose variant a value
+    /// argument names; none when it stands alone.
+    /// </summary>
+    public IReadOnlyList<Token> Through { get; } = through ?? [];
 
     public Token Name { get; } = name;
 
