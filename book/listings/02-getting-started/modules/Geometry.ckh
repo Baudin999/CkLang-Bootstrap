@@ -1,0 +1,4 @@
+mod Geometry
+
+// The area of a rectangle, its width times its height.
+fn area(width: Int, height: Int) -> Int

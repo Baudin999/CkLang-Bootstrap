@@ -3,7 +3,8 @@
 The bootstrap compiler `ckc` for CkLang, written in C#. master holds it. The
 Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is, and they govern here.
 
-- Spec: tests/cktest (compiler tests), tests/corpus (canonical programs), tests/examples (little apps) and the stdlib
+- Spec: tests/cktest (compiler tests), tests/corpus (canonical programs), book/listings (the book's programs),
+  tests/examples (little apps) and the stdlib
   tests/stdlib (what the compiler delivers, and where the new, correct stdlib grows). The compiler answers to them.
   tests/stdlib_parked is a leftover from the old compiler, not a spec. Nothing answers to it.
 - Code: `src/CkLang.Compiler`, `src/CkLang.CLI`. The code is the only record of where the compiler stands.

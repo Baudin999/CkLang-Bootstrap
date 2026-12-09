@@ -6,16 +6,17 @@
 # It builds src/CkLang.slnx, holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh), holds each concept
 # to its one owner (scripts/check-owners.sh), checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, holds every compiler test to its expectations, runs every `test fn` of every program
-# of tests/corpus, runs each of them with `ckc run` and holds its exit status to the Int its main pins and its stdout to
-# the lines it pins, and builds every program of tests/corpus and tests/examples and holds its HIR to the invariants. A
-# compiler test is a `.cktest` file anywhere under tests/cktest, in the format tests/cktest/README.md defines. Every one
-# of them must pass, and every program must build: a test or a program the compiler does not deliver yet waits in
-# tests/cktest_parked, tests/corpus_parked or tests/examples_parked, which the gate does not run. Any failure exits 1
-# and names what failed.
+# of tests/corpus and of book/listings, runs each of them with `ckc run` and holds its exit status to the Int its main
+# pins and its stdout to the lines it pins, and builds every program of tests/corpus, tests/examples and book/listings
+# and holds its HIR to the invariants. A listing of the book that pins refusals instead is held to exactly them, as a
+# compiler test is. Then it holds the book's markdown to its listings, as book/README.md defines. A compiler test is a
+# `.cktest` file anywhere under tests/cktest, in the format tests/cktest/README.md defines. Every one of them must pass,
+# and every program must build: a test or a program the compiler does not deliver yet waits in tests/cktest_parked,
+# tests/corpus_parked or tests/examples_parked, which the gate does not run. Any failure exits 1 and names what failed.
 #
-# The compiler tests and the corpus's tests and runs go in one throwaway container of scripts/cktest.Dockerfile, so the
-# test programs' memory, linking and execution stay off the host. Without docker or the image the gate refuses: no test
-# runs on the host.
+# The compiler tests, the programs' tests and runs and the commands the book shows go in one throwaway container of
+# scripts/cktest.Dockerfile, so the test programs' memory, linking and execution stay off the host. Without docker or
+# the image the gate refuses: no test runs on the host.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -64,11 +65,58 @@ for file in "$STDLIB"/*; do
 done
 
 echo "== tests"
+# The programs that run are every program of tests/corpus and every listing of book/listings that pins no refusal, each
+# by its path under the root. A listing that pins refusals, one line `// refuses: <code>: <line>, <column>` each in its
+# Main.ck, becomes a compiler test of its own pages whose `# refusals` lines are those pins, so `ckc test` holds it to
+# exactly those refusals as it holds every compiler test.
+programs=()
+for dir in "$root"/tests/corpus/*/; do
+    programs+=("tests/corpus/$(basename "$dir")")
+done
+mkdir -p "$scratch/refusals"
+for dir in "$root"/book/listings/*/*/; do
+    [[ -d "$dir" ]] || continue
+    listing="${dir#"$root/book/listings/"}"
+    listing="${listing%/}"
+    if ! grep -q '^// refuses: ' "$dir/Main.ck" 2>/dev/null; then
+        programs+=("book/listings/$listing")
+        continue
+    fi
+    mkdir -p "$scratch/refusals/$(dirname "$listing")"
+    {
+        for file in "$dir"*; do
+            echo "# page: /$(basename "$file")"
+            cat "$file"
+        done
+        echo "# refusals"
+        grep '^// refuses: ' "$dir/Main.ck" | sed 's|^// refuses: ||'
+    } >"$scratch/refusals/$listing.cktest"
+done
+printf '%s\n' "${programs[@]}" >"$scratch/programs"
+
+# Each fenced block of the book's chapters, its body written to a file of its own and its place and info string listed;
+# a fence still open at the end of its file is listed as `unclosed`. Each `output` block names a command the container
+# runs, as book/README.md says.
+mkdir -p "$scratch/fences"
+(cd "$root" && awk -v out="$scratch/fences" '
+    FNR == 1 && inside { print "unclosed\t" place "\t"; inside = 0 }
+    !inside && /^```/ { inside = 1; n++; body = out "/" n; place = FILENAME ":" FNR; printf "" >body; print n "\t" place "\t" substr($0, 4); next }
+    inside && /^```$/ { inside = 0; close(body); next }
+    inside { print >body }
+    END { if (inside) print "unclosed\t" place "\t" }
+' book/src/*.md) >"$scratch/fences.tsv"
+while IFS=$'\t' read -r n _ info; do
+    read -r kind target verb args <<<"$info"
+    [[ "$kind" == output && "$target" == */* && -n "$verb" ]] || continue
+    echo "$n ${target%%/*} ${target#*/} $verb $args"
+done <"$scratch/fences.tsv" >"$scratch/shown"
+
 # `ckc test` reads every compiler test in memory and holds it to its
-# expectations, and runs each `test fn` of every corpus program as a run of its
-# own, in one process, against a stdlib it parses once. Then `ckc run` runs each
-# corpus program from main, and its exit status and its stdout, in base64, are
-# marked by the program's name.
+# expectations, and runs each `test fn` of every program as a run of its own,
+# in one process, against a stdlib it parses once. Then `ckc run` runs each
+# program from main, and its exit status and its stdout, in base64, are marked
+# by the program's path. Then each command the book shows runs in its listing's
+# chapter directory, and its output, in base64, is marked by its block.
 # It runs in one container: no network, a read-only root and read-only mounts,
 # its scratch in a tmpfs that may execute the binaries it links. dockerd starts
 # the container, so taskset does not reach it; --cpuset-cpus keeps it on the
@@ -84,21 +132,30 @@ out="$(docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
     --memory 2g --pids-limit 256 --user "$(id -u):$(id -g)" \
     --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m \
     -e DOTNET_EnableDiagnostics=0 \
-    -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" "$IMAGE" \
+    -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" -v "$root/book:/book:ro" -v "$scratch:/scratch:ro" "$IMAGE" \
     sh -c 'echo "@@ $(cut -d" " -f1 /proc/uptime) $(grep Cpus_allowed_list /proc/self/status | cut -f2)"
-        dotnet /ckc/ckc.dll test /tests/cktest /tests/corpus/*/ --stdlib /tests/stdlib 2>&1
+        dotnet /ckc/ckc.dll test /tests/cktest /scratch/refusals $(sed "s|^|/|" /scratch/programs) --stdlib /tests/stdlib 2>&1
         status=$?
         echo "@@ $(cut -d" " -f1 /proc/uptime)"
-        for dir in /tests/corpus/*/; do
-            dotnet /ckc/ckc.dll run "$dir" --stdlib /tests/stdlib >/tmp/stdout 2>/dev/null
-            echo "@run $(basename "$dir") $?"
-            echo "@out $(basename "$dir") $(base64 -w0 /tmp/stdout)"
-        done
+        while read -r program; do
+            dotnet /ckc/ckc.dll run "/$program" --stdlib /tests/stdlib >/tmp/stdout 2>/dev/null
+            echo "@run $program $?"
+            echo "@out $program $(base64 -w0 /tmp/stdout)"
+        done </scratch/programs
+        while read -r block chapter listing verb args; do
+            cd "/book/listings/$chapter" || continue
+            if [ "$verb" = run ]; then
+                dotnet /ckc/ckc.dll run "$listing" $args --stdlib /tests/stdlib >/tmp/shown 2>/dev/null
+            else
+                dotnet /ckc/ckc.dll "$verb" "$listing" $args --stdlib /tests/stdlib >/tmp/shown 2>&1
+            fi
+            echo "@show $block $(base64 -w0 /tmp/shown)"
+        done </scratch/shown
         echo "@@ $(cut -d" " -f1 /proc/uptime)"
         exit $status')" || status=$?
 ended="$(uptime_now)"
 # Every failure prints, each with its detail.
-grep -vE '^(@@ |@run |@out |ok    )' <<<"$out" || true
+grep -vE '^(@@ |@run |@out |@show |ok    )' <<<"$out" || true
 read -r -a marks <<<"$(grep '^@@ ' <<<"$out" | cut -d' ' -f2- | paste -sd' ')"
 if [[ "${#marks[@]}" -ne 4 ]]; then
     fail "tests: the container did not run ckc test, status $status"
@@ -120,15 +177,15 @@ fi
 
 echo "== runs"
 # `ckc run` hands the Int main returns to exit_group, which keeps its low 8 bits
-# as the run's exit status. Each corpus program pins that Int in its Main.ck,
+# as the run's exit status. Each program pins that Int in its Main.ck,
 # one line `// returns: <Int>` after the comment that derives it from the
 # language's rules, never from a run; the run above must exit with its low 8
 # bits. It pins each line it writes on stdout the same way, in order, one line
 # `// prints: <line>` each, and the run's stdout must be exactly those lines,
 # each ended by a line break: a program that pins none writes nothing.
 ran=0
-for dir in "$root"/tests/corpus/*/; do
-    name="$(basename "$dir")"
+for name in "${programs[@]}"; do
+    dir="$root/$name"
     mapfile -t pins < <(grep -E '^// returns: -?[0-9]+$' "$dir/Main.ck" || true)
     if [[ "${#pins[@]}" -ne 1 ]]; then
         fail "runs: $name/Main.ck pins main's Int in ${#pins[@]} \`// returns:\` lines, not one"
@@ -155,15 +212,16 @@ done
 echo "runs: $ran exited with the low 8 bits of main's Int and wrote the lines they pin"
 
 echo "== programs"
-# Every program of tests/corpus and tests/examples builds through the whole
-# pipeline to a binary, and its HIR holds the invariants every compiler test
-# holds (`ckc invariants`). A refusal fails, as a crash does: a program the
-# compiler does not build yet waits in tests/corpus_parked or
+# Every program that runs and every program of tests/examples builds through
+# the whole pipeline to a binary, and its HIR holds the invariants every
+# compiler test holds (`ckc invariants`). A refusal fails, as a crash does: a
+# program the compiler does not build yet waits in tests/corpus_parked or
 # tests/examples_parked.
 built=0
-for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
+for dir in "${programs[@]/#/$root/}" "$root"/tests/examples/*/; do
     [[ -d "$dir" ]] || continue
-    name="$(basename "$(dirname "$dir")")/$(basename "$dir")"
+    name="${dir#"$root/"}"
+    name="${name%/}"
     status=0
     refusal="$(run "$CKC" build "$dir" --stdlib "$STDLIB" -o "$scratch/program" 2>&1 >/dev/null)" || status=$?
     if [[ "$status" -ne 0 ]]; then
@@ -174,6 +232,75 @@ for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
     run "$CKC" invariants "$dir" --stdlib "$STDLIB" || fail "programs: $name breaks an invariant"
 done
 echo "programs: $built built and held to the invariants"
+
+echo "== book"
+# The chapters say only what a listing the gate runs shows, as book/README.md
+# defines. A `ck` block names its listing's file, and its body is that file, or
+# the region between `// ANCHOR: <name>` and `// ANCHOR_END: <name>`, with
+# every anchor line left out. An `output` block names a listing and a ckc verb,
+# and its body is what that command printed in the container above. An `sh` or
+# `text` block is not checked, and any other block, an untagged one included,
+# fails. SUMMARY.md links every chapter file, and every link names a file.
+listings="$root/book/listings"
+shown=0
+while IFS=$'\t' read -r n place info; do
+    read -r kind target verb _ <<<"$info"
+    if [[ "$n" == unclosed ]]; then
+        fail "book: $place opens a block it never closes"
+        continue
+    fi
+
+    case "$kind" in
+    ck)
+        file="${target%%#*}"
+        region=""
+        [[ "$target" == *"#"* ]] && region="${target#*#}"
+        if [[ -z "$file" || ! -f "$listings/$file" ]]; then
+            fail "book: $place shows CkLang that names no listing file, \`${target:-nothing}\`"
+            continue
+        fi
+        status=0
+        awk -v name="$region" '
+            name != "" && $0 ~ "^[ \t]*// ANCHOR_END: " name "$" { inside = 0; next }
+            name != "" && $0 ~ "^[ \t]*// ANCHOR: " name "$" { inside = 1; found = 1; next }
+            /^[ \t]*\/\/ ANCHOR(_END)?: / { next }
+            name == "" || inside { print }
+            END { exit name != "" && !found }
+        ' "$listings/$file" >"$scratch/want" || status=$?
+        if [[ "$status" -ne 0 ]]; then
+            fail "book: $place shows the region \`$region\`, which $file does not mark"
+            continue
+        fi
+        cmp -s "$scratch/want" "$scratch/fences/$n" ||
+            fail "book: $place does not show $target as it stands: $(diff "$scratch/fences/$n" "$scratch/want" | head -3 | paste -sd' ')"
+        ;;
+    output)
+        if [[ "$target" != */* || -z "$verb" || ! -e "$listings/$target" ]]; then
+            fail "book: $place shows output of \`${target:-nothing}\`, which is no listing with a verb"
+            continue
+        fi
+        printed="$(grep "^@show $n " <<<"$out" | cut -d' ' -f3)"
+        if [[ "$printed" != "$(base64 -w0 "$scratch/fences/$n")" ]]; then
+            fail "book: $place does not show what \`ckc $verb\` prints for $target: $(base64 -d <<<"$printed" | head -3 | paste -sd' ')"
+            continue
+        fi
+        shown=$((shown + 1))
+        ;;
+    sh | text) ;;
+    *) fail "book: $place opens a block of \`${kind:-no kind}\`, not ck, output, sh or text" ;;
+    esac
+done <"$scratch/fences.tsv"
+summary="$root/book/src/SUMMARY.md"
+mapfile -t linked < <(grep -oE '\]\([^)]+\)' "$summary" | sed -E 's/^\]\(|\)$//g')
+for chapter in "${linked[@]}"; do
+    [[ -f "$root/book/src/$chapter" ]] || fail "book: SUMMARY.md links $chapter, which is no file"
+done
+for file in "$root"/book/src/*.md; do
+    chapter="$(basename "$file")"
+    [[ "$chapter" == SUMMARY.md ]] && continue
+    printf '%s\n' "${linked[@]}" | grep -qxF "$chapter" || fail "book: SUMMARY.md does not link $chapter"
+done
+echo "book: $(wc -l <"$scratch/fences.tsv") blocks read, $shown outputs shown as their commands print them"
 
 echo
 if [[ "$failures" -gt 0 ]]; then

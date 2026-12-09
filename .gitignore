@@ -46,3 +46,6 @@ Thumbs.db
 
 # .NET build output of the C# rewrite. `bin/` above already matches at any depth.
 obj/
+
+# The book, as mdbook builds it from book/.
+/book/book/
