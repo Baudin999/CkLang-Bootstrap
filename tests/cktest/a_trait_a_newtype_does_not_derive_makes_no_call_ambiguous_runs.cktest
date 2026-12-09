@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_a_newtype_does_not_derive_makes_no_call_ambiguous_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Int answers `grown` through two traits, Grown and Raised. Meters derives Grown alone, so `m.grown()` has one answer,
+// Grown's, and Raised's never makes it ambiguous.
+newtype Meters = Int derive(Grown)
+
+fn main() -> Int {
+   let m: Meters = 4::<Meters>;
+   m.grown()::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /stdlib/Growing.ck
+mod Growing
+
+trait Grown<T> {
+   fn grown(x: T) -> T
+}
+
+trait Raised<T> {
+   fn grown(x: T) -> T
+}
+
+impl Grown<Int> {
+   fn grown(x: Int) -> Int = x + 1
+}
+
+impl Raised<Int> {
+   fn grown(x: Int) -> Int = x + 10
+}
+
+# expected:
+// Grown's `grown` adds 1 to 4.
+check clean
+returns: 5

@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_that_derives_no_widen_does_not_widen_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Price derives nothing of its Decimal, Widen among it: it does not widen into a Price of more places, as its
+// Decimal would.
+newtype Price<p: Size> = Decimal<places: p>
+
+fn main() -> Int {
+   let tenths: Decimal<1> = 1.5;
+   let price: Price<1> = tenths::<Price<1>>;
+   let wide: Price<3> = price::<Price<3>>;
+   0
+}
+
+# refusals
+E1013: 10, 25
+
+# expected:
+check this is Price<p: 1>, which does not widen into Price<p: 3>: `Price` derives no `Widen` of its representation

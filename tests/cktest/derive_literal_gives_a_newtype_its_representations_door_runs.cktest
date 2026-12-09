@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "derive_literal_gives_a_newtype_its_representations_door_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Percent has a door, and Score, over Percent, derives it: a literal written where a Score is expected goes through
+// Percent's `from`, read at Score.
+newtype Percent = u8
+
+record PercentTooLarge { by: Int }
+
+impl Literal<Percent> {
+   fn from(n: Int) -> Percent or PercentTooLarge {
+      if n < 0 || n > 100 { PercentTooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+newtype Score = Percent derive(Literal)
+
+record Card { score: Score, count: Int }
+
+fn main() -> Int {
+   let card: Card = Card { score: 42, count: 1 };
+   card.score::<Percent>::<u8>::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// The door answers the Percent 42 for `42`, read as a Score.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary: a Score is laid out as its Percent, a u8, @0, and the Int
+// @8.
+frame fn main at return: card Card @0 (16) = u8 @0 42, i64 @8 1

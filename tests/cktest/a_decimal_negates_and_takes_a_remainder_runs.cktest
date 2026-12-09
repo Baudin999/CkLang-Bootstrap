@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_negates_and_takes_a_remainder_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Decimal derives the i64's Neg and Rem, read at Decimal: `rem` of 7.5 by 2.0 is 1.5, and `-` of it is -1.5.
+record Pair { left: Decimal<places: 1>, negated: Decimal<places: 1> }
+
+fn main() -> Int {
+   let a: Decimal<1> = 7.5;
+   let b: Decimal<1> = 2.0;
+   let left: Decimal<1> = a rem b;
+   let pair: Pair = Pair { left: left, negated: -left };
+   if pair.negated == -1.5 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0802: 11, 39
+
+# expected:
+// a, b and each answer of them are known when compiling, so the proofs see that the `else` never runs.
+check clean
+returns: 1
+// The frame at main's return, read from the running binary: a Decimal<1> is its count of tenths, an i64, 15 and -15.
+frame fn main at return: pair Pair @0 (16) = i64 @0 15, i64 @8 -15

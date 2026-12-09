@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "derive_every_beside_an_own_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters derives every impl of Int, Mul among them, and declares its own Mul, by an Int: one source answers each
+// trait, so the `derive(*)` is refused, and it derives nothing.
+newtype Meters = Int derive(*)
+
+impl Mul<Meters, Int, Meters> {
+   fn mul(a: Meters, n: Int) -> Meters = (a::<Int> * n)::<Meters>
+}
+
+fn main() -> Int = 0
+
+# refusals
+E1011: 5, 22
+
+# expected:
+check `Meters` derives every trait of its representation and declares an impl of `Mul`, which it has; one source answers each trait

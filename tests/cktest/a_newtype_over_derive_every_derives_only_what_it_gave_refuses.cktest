@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_derive_every_derives_only_what_it_gave_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A derives every impl of Int, and Int has no Not: B, over A, has none to derive either.
+newtype A = Int derive(*)
+
+newtype B = A derive(Not)
+
+fn main() -> Int = 0
+
+# refusals
+E1010: 6, 22
+
+# expected:
+check `B` derives `Not`, and its representation A has no impl of it

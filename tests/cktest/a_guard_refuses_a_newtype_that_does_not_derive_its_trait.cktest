@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_guard_refuses_a_newtype_that_does_not_derive_its_trait";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters derives Int's Add, not its Ord: the guard `T is Ord` does not admit it.
+newtype Meters = Int derive(Add)
+
+fn larger(a: T, b: T) where T is Ord -> T = if a.gt(b) { a } else { b }
+
+fn main() -> Int {
+   let short: Meters = 19::<Meters>;
+   let long: Meters = 42::<Meters>;
+   larger(short, long)::<Int>
+}
+
+# refusals
+E0702: 11, 11
+
+# expected:
+check this argument pins `T` to Meters, which has no impl `Ord<Meters>`, and `larger` takes `T` as Ord

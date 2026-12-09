@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A Price is a type of its own over a Decimal, Cost is another name for a Decimal, and Fine another name for a Price.
-newtype Price<p: Size> = Decimal<places: p>
+// A Price is a type of its own over a Decimal, deriving its Widen, Cost another name for a Decimal, Fine for a Price.
+newtype Price<p: Size> = Decimal<places: p> derive(Widen)
 
 type Cost<p: Size> = Decimal<places: p>
 
@@ -40,8 +40,8 @@ E0795: 22, 35
 E0802: 24, 32
 
 # expected:
-// A Price derives no Widen, so it converts by its representation, through its Decimal's `widen`, and a Decimal's
-// representation is a count of units of 10^-places: a Price widens as its Decimal does, 1.5 is 15 tenths, 1500 thousandths and 150 hundredths, the same
+// A Price derives its Decimal's Widen, read at Price, and a Decimal's representation is a count of units of
+// 10^-places: a Price widens as its Decimal does, 1.5 is 15 tenths, 1500 thousandths and 150 hundredths, the same
 // number. The coercion between the program's Price and the stdlib's Decimal is the program's own, since Price is the
 // newtype it crosses. Every `::<T>` of a Decimal of more places multiplies its units, and only the list's slots, an
 // element the proofs do not follow, may overflow: the proofs warn there and nowhere else. back is known when compiling,

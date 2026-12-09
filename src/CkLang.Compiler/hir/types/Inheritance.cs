@@ -67,6 +67,9 @@ public sealed record Inheritance(IReadOnlyList<DistinctType> Steps)
         return down;
     }
 
+    /// <summary>Each of <paramref name="types"/> as <see cref="Read(CkType)"/> reads it.</summary>
+    public IReadOnlyList<CkType> Read(IReadOnlyList<CkType> types) => [.. types.Select(Read)];
+
     /// <summary>
     /// <paramref name="type"/>, a type the impl names at its representation, read at the newtype: each step from the
     /// innermost out sets its newtype wherever its representation stands, as `List&lt;i64, size: 2&gt;` is

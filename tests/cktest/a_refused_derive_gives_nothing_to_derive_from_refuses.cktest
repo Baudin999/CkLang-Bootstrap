@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_refused_derive_gives_nothing_to_derive_from_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A's `derive(*)` stands beside A's own Mul, so it is refused and A derives nothing: B, over A, finds no Add in A to
+// derive.
+newtype A = Int derive(*)
+
+impl Mul<A, Int, A> {
+   fn mul(a: A, n: Int) -> A = (a::<Int> * n)::<A>
+}
+
+newtype B = A derive(Add)
+
+fn main() -> Int = 0
+
+# refusals
+E1011: 5, 17
+E1010: 11, 22
+
+# expected:
+check `B` derives `Add`, and its representation A has no impl of it

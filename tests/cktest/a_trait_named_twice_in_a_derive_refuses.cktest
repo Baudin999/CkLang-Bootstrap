@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_named_twice_in_a_derive_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters names Add twice: a derive names each trait once.
+newtype Meters = Int derive(Add, Add)
+
+fn main() -> Int = 0
+
+# refusals
+E1012: 4, 34
+
+# expected:
+check `Meters` derives `Add` twice

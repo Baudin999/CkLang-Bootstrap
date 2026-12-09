@@ -14,7 +14,7 @@ type Label<n: Size> = String<size: n>
 
 newtype Tag<n: Size> = Label<n: n>
 
-newtype Price<p: Size> = Decimal<places: p>
+newtype Price<p: Size> = Decimal<places: p> derive(Widen)
 
 // A call pins a value parameter through a newtype as it does through a String or a record: Name<n> takes a Name<2>,
 // so n is 2, and `n + m` and `n + 2` are the sizes each instance computes.

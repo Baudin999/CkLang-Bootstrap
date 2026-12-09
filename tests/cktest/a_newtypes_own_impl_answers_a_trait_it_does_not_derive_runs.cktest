@@ -1,15 +1,15 @@
 # page: /project.ck
 mod Project
 
-const name: String = "a_newtypes_own_impl_wins_over_the_one_it_inherits_runs";
+const name: String = "a_newtypes_own_impl_answers_a_trait_it_does_not_derive_runs";
 const deps: List<String> = [];
 
 # page: /Main.ck
 mod Main
 
-// Meters derives every impl of Int, and declares its own Mul, which wins over i64's: `*` of two Meters answers a
-// SquareMeters, never a Meters. It declares no Add, so `+` of two Meters goes through i64's and answers a Meters.
-newtype Meters = Int derive(*)
+// Meters derives Int's Add, so `+` of two Meters goes through i64's and answers a Meters. It derives no Mul and
+// declares its own, the one source of its Mul: `*` of two Meters answers a SquareMeters, never a Meters.
+newtype Meters = Int derive(Add)
 
 newtype SquareMeters = Int
 impl Mul<Meters, Meters, SquareMeters> {

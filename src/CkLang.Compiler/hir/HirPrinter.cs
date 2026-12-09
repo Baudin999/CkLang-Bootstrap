@@ -104,20 +104,13 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitDistinct(HirDistinct distinct) => $"newtype {Head(distinct.Head)} = {Type(distinct.Representation)}{Derive(distinct)}";
 
     /// <summary>The `derive` of <paramref name="distinct"/> after a space, `derive(*)` or each trait it names; nothing when it writes none.</summary>
-    private string Derive(HirDistinct distinct)
+    private string Derive(HirDistinct distinct) => distinct.Derive switch
     {
-        if (distinct.DerivesAll)
-        {
-            return $" {Syntax.DeriveAll}";
-        }
-
-        if (distinct.Derived.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        return $" {Syntax.Derive}({string.Join(Separator, distinct.Derived.Select(Type))})";
-    }
+        null => string.Empty,
+        HirDeriveEvery every => Space + Mark(every, Syntax.DeriveAll),
+        HirDeriveTraits listed => Space + Mark(listed, $"{Syntax.Derive}({Traits(listed.Traits)})"),
+        _ => throw new InvalidOperationException($"compiler bug: a derive of the kind {distinct.Derive.GetType().Name}"),
+    };
 
     public string VisitNewtype(HirNewtype newtype) => $"newtype {Head(newtype.Head)}";
 
@@ -406,8 +399,11 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string Guard(HirGuard guard) =>
         Mark(guard, $"{guard.Name.Text} is {Type(guard.First)}" + string.Concat(guard.Joined.Select(joined => Space + Mark(joined, $"{joined.Joiner.Text} {Type(joined.Type)}"))));
 
-    private string Composes(HirComposes? composes) =>
-        composes is null ? string.Empty : Space + Mark(composes, $"composes {string.Join(Separator, composes.Traits.Select(Type))}");
+    private string Composes(HirTraitList? composes) =>
+        composes is null ? string.Empty : Space + Mark(composes, $"composes {Traits(composes)}");
+
+    /// <summary>The traits of <paramref name="traits"/>, joined.</summary>
+    private string Traits(HirTraitList traits) => string.Join(Separator, traits.Traits.Select(Type));
 
     private string Arguments(IReadOnlyList<HirTypeArgument>? arguments) =>
         arguments is null ? string.Empty : $"<{string.Join(Separator, arguments.Select(argument => argument.Accept(this)))}>";

@@ -232,12 +232,15 @@ fn next_year(age: Age) -> u8 = age + 1
 ```
 
 A newtype is a type of its own. Its `derive` lists the traits of its representation it inherits, each impl read at the
-newtype, so two `Meters` add up through `Int`'s `+`, the sum is a `Meters`, and two `Meters` compare through `Int`'s
-order:
+newtype, so two `Meters` add up through `Int`'s `+` and subtract through its `-`, each answer a `Meters`, and two
+`Meters` compare through `Int`'s order:
 
 ```ck 04-values-and-types/alias-newtype/Main.ck#newtype
 // Two Meters add up through Int's `+`, and the sum is a Meters.
 fn there_and_back(way: Meters) -> Meters = way + way
+
+// One Meters less another is a Meters, through Int's `-`.
+fn shortfall(need: Meters, have: Meters) -> Meters = need - have
 
 // Two Meters compare through Int's order.
 fn longer(a: Meters, b: Meters) -> Meters = if a > b { a } else { b }
@@ -262,6 +265,22 @@ fn main() -> Int {
 newtype-underived/Main.ck:9:10: error[E0728]: `*` goes through `Mul`, and no impl of `Mul` takes Meters and Meters
 ```
 
+A newtype derives only what its representation has. `Int` has no `Not`, so a `Meters` has none to derive:
+
+```ck 04-values-and-types/newtype-unheld/Main.ck
+mod Main
+
+// Int has no Not, so a Meters has none to derive: a newtype derives only what its representation has.
+// refuses: E1010: 5, 29
+newtype Meters = Int derive(Not)
+
+fn main() -> Int = 0
+```
+
+```output 04-values-and-types/newtype-unheld check
+newtype-unheld/Main.ck:5:29: error[E1010]: `Meters` derives `Not`, and its representation Int as i64 has no impl of it
+```
+
 A newtype says the rest with impls of its own. Two `Meters` multiplied make a `SquareMeters`, not a `Meters`:
 
 ```ck 04-values-and-types/alias-newtype/Main.ck#own
@@ -275,6 +294,28 @@ impl Mul<Meters, Meters, SquareMeters> {
 fn floor_area(width: Meters, depth: Meters) -> SquareMeters = width * depth
 ```
 
+Each trait comes from one source. A newtype that declares an impl of a trait does not derive it too:
+
+```ck 04-values-and-types/newtype-beside/Main.ck
+mod Main
+
+// Meters derives Int's Mul and declares a Mul of its own too: one source answers each trait.
+// refuses: E1011: 5, 34
+newtype Meters = Int derive(Add, Mul)
+
+newtype SquareMeters = Int
+
+impl Mul<Meters, Meters, SquareMeters> {
+    fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>
+}
+
+fn main() -> Int = 0
+```
+
+```output 04-values-and-types/newtype-beside check
+newtype-beside/Main.ck:5:34: error[E1011]: `Meters` derives `Mul` and declares an impl of it too; one source answers each trait
+```
+
 A newtype that only wraps its representation under a name of its own writes `derive(*)` and inherits every impl it
 has:
 
@@ -284,6 +325,47 @@ has:
 newtype Line = String<size: 16> derive(*)
 
 fn length(line: Line) -> Int = line.pos()
+```
+
+`derive(*)` beside an impl of a trait the representation has is refused just the same: one source answers each trait.
+
+A newtype over a newtype derives from what its representation has, its own impls and the ones it derives. A `Leg`
+over `Meters` derives `Meters`' `Add`, which `Meters` derives from `Int`:
+
+```ck 04-values-and-types/newtype-over-newtype/Main.ck
+mod Main
+
+newtype Meters = Int derive(Add, Ord)
+
+// A Leg is a newtype over Meters, and derives Meters' Add, which is Int's, read at Leg. It derives no Ord: two Legs
+// do not compare.
+newtype Leg = Meters derive(Add)
+
+fn walked(out: Leg, back: Leg) -> Leg = out + back
+
+// 20 meters out and 22 back is 42.
+// returns: 42
+fn main() -> Int {
+    let total: Leg = walked(20::<Meters>::<Leg>, 22::<Meters>::<Leg>);
+    total::<Meters>::<Int>
+}
+```
+
+Only a newtype over a representation derives. An alias is the type it names, and a machine leaf or a type the layout
+layer stores has no representation, so none of them derives:
+
+```ck 04-values-and-types/newtype-alias-derive/Main.ck
+mod Main
+
+// An alias is the type it names, so it has no representation of its own to derive from.
+// refuses: E1008: 5, 15
+type Age = u8 derive(Add)
+
+fn main() -> Int = 0
+```
+
+```output 04-values-and-types/newtype-alias-derive check
+newtype-alias-derive/Main.ck:5:15: error[E1008]: `Age` is an alias, the type it names, so it derives nothing: only a newtype over a representation derives
 ```
 
 `::<T>` moves a value into a newtype and out of it again:

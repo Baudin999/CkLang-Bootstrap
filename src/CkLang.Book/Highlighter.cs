@@ -41,6 +41,7 @@ public static class Highlighter
         switch (token.Kind)
         {
             case TokenKind.Identifier when Syntax.Keywords.Contains(token.Text):
+            case TokenKind.DeriveAll:
                 return "kw";
             case TokenKind.Identifier when char.IsAsciiLetterUpper(token.Text[0]):
                 return "ty";

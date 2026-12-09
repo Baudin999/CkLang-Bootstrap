@@ -16,4 +16,4 @@ fn main() -> Int = 0
 E1008: 4, 54
 
 # expected:
-check `tiny` has no representation, so it derives nothing
+check `tiny` is a machine leaf, so it derives nothing: only a newtype over a representation derives

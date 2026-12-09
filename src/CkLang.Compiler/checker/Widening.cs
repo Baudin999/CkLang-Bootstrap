@@ -30,9 +30,10 @@ public sealed record Widener(HirImpl Impl, HirFn Method, IReadOnlyList<CkType> T
 /// into none would be lost. A value that is no union converts into a union as the one side it is. A list, a string
 /// among them, takes a bound at least its own, and its elements follow this rule. A value converts into another
 /// instance of its type as the type says through the stdlib's trait `Widen` where it has an impl of it, its own or the
-/// one a newtype inherits from its representation, whose `widen` the conversion calls, as a `Decimal&lt;places: 1&gt;`
+/// one a newtype derives from its representation, whose `widen` the conversion calls, as a `Decimal&lt;places: 1&gt;`
 /// converts into a `Decimal&lt;places: 3&gt;` with its units, 15 for 1.5, turned into 1500. Else a record converts
-/// field by field, a data type variant by variant and field by field, and a newtype by its representation. Two
+/// field by field, a data type variant by variant and field by field, and a newtype by its representation, unless its
+/// representation would widen through a `widen`, which a newtype does only when it derives `Widen`. Two
 /// instances whose every part is the same type differ in a number no part holds, whose encoding only the type knows, so
 /// a type with no `widen` that answers the other does not convert in such a number. The compiler knows the trait by its
 /// name, and no type by its name.
@@ -227,10 +228,9 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     /// instance of its type, where the type says how through `Widen`: the one of the impl of `Widen` at
     /// <paramref name="from"/>, its own or the one it derives from its representation, at the instance whose answer is
     /// <paramref name="into"/>, as a `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;
-    /// derive(Widen)` widens into a `Price&lt;3&gt;` through the `widen` of its Decimal. A newtype with no impl of it
-    /// converts by its representation, so it calls the `widen` its representation calls: a Price that derives no `Widen`
-    /// widens through its Decimal's all the same. Null where they are no such pair, the stdlib declares no `Widen`, no
-    /// impl of it holds there, or its `widen` answers no <paramref name="into"/>.
+    /// derive(Widen)` widens into a `Price&lt;3&gt;` through the `widen` of its Decimal. Null where they are no such
+    /// pair, the stdlib declares no `Widen`, the type has no impl of it, or its `widen` answers no
+    /// <paramref name="into"/>.
     /// </summary>
     public Widener? Encoding(CkType from, CkType into)
     {
@@ -241,7 +241,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
 
         if (roster.Impl(widen, from) is not { } held)
         {
-            return Represented(from, into);
+            return null;
         }
 
         var impl = held.Impl;
@@ -262,20 +262,6 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
         }
 
         return new Widener(impl, method, types);
-    }
-
-    /// <summary>
-    /// The `widen` the representation of <paramref name="from"/>, a newtype, calls as it converts into the representation
-    /// of <paramref name="into"/>, another instance of it, as <see cref="Encoding"/> says; null for any other type.
-    /// </summary>
-    private Widener? Represented(CkType from, CkType into)
-    {
-        if (from is not DistinctType newtype || into is not DistinctType wider)
-        {
-            return null;
-        }
-
-        return Encoding(newtype.Representation, wider.Representation);
     }
 
     /// <summary>
@@ -329,6 +315,11 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
         {
             calls.Add(widener);
             return null;
+        }
+
+        if (Underived(from, into, field) is { } underived)
+        {
+            return underived;
         }
 
         var parts = Parts(from, into);
@@ -403,6 +394,28 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
         new($"{Named(field)} {from}, which does not convert into {into}: no part of it holds the number they differ in, and {Unwidened(from, into)}",
             $"A number no field and no list holds is encoded as the type says: implement `{LanguageNames.Widen}` for it to say how its value is kept there, or convert it by a named function.",
             ErrorCodes.Mismatch);
+
+    /// <summary>
+    /// The refusal of <paramref name="from"/>, an instance of a newtype that derives no `Widen`, converting into
+    /// <paramref name="into"/>, another instance, where its representation widens through a `widen`: a newtype widens
+    /// through its representation's `Widen` only when it derives it. Null for any other pair.
+    /// </summary>
+    private Refusal? Underived(CkType from, CkType into, string? field)
+    {
+        if (from is not DistinctType newtype || into is not DistinctType wider)
+        {
+            return null;
+        }
+
+        if (Encoding(newtype.Representation, wider.Representation) is null)
+        {
+            return null;
+        }
+
+        return new Refusal($"{Named(field)} {from}, which does not widen into {into}: `{newtype.Name}` derives no `{LanguageNames.Widen}` of its representation",
+            $"Derive `{LanguageNames.Widen}` after the representation, as in `newtype {newtype.Name} = … derive({LanguageNames.Widen})`, to widen as {newtype.Representation} does.",
+            ErrorCodes.WidenUnderived);
+    }
 
     /// <summary>Why no `widen` converts a value of <paramref name="from"/> into <paramref name="into"/>.</summary>
     private string Unwidened(CkType from, CkType into)

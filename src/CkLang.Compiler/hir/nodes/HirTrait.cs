@@ -10,12 +10,12 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// guards its type parameters, as `C is Collection` of `trait Cut&lt;C&gt; where C is Collection`: each method takes them
 /// so guarded, and each impl gives it types that meet the guards.
 /// </summary>
-public sealed class HirTrait(HirSpan span, HirTypeHead<HirTypeParameter> head, HirComposes? composes, HirWhere? @where, IReadOnlyList<HirTypeParameter> fields,
+public sealed class HirTrait(HirSpan span, HirTypeHead<HirTypeParameter> head, HirTraitList? composes, HirWhere? @where, IReadOnlyList<HirTypeParameter> fields,
     IReadOnlyList<HirFn> methods) : HirItem(span)
 {
     public HirTypeHead<HirTypeParameter> Head { get; } = head;
 
-    public HirComposes? Composes { get; } = composes;
+    public HirTraitList? Composes { get; } = composes;
 
     /// <summary>Its `where` clause, which guards its type parameters, or null.</summary>
     public HirWhere? Where { get; } = @where;

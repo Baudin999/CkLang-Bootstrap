@@ -16,4 +16,4 @@ fn main() -> Int = 0
 E1008: 4, 28
 
 # expected:
-check `Bag` has no representation, so it derives nothing
+check `Bag` is a newtype the layout layer stores, with no representation, so it derives nothing: only a newtype over a representation derives

@@ -18,6 +18,9 @@ fn next_year(age: Age) -> u8 = age + 1
 // Two Meters add up through Int's `+`, and the sum is a Meters.
 fn there_and_back(way: Meters) -> Meters = way + way
 
+// One Meters less another is a Meters, through Int's `-`.
+fn shortfall(need: Meters, have: Meters) -> Meters = need - have
+
 // Two Meters compare through Int's order.
 fn longer(a: Meters, b: Meters) -> Meters = if a > b { a } else { b }
 // ANCHOR_END: newtype
@@ -42,6 +45,8 @@ fn length(line: Line) -> Int = line.pos()
 // ANCHOR_END: wrapper
 
 test fn a_room_of_3_by_4() -> Unit = Assert::that(floor_area(3::<Meters>, 4::<Meters>)::<Int> == 12)
+
+test fn a_shortfall_of_3_from_7() -> Unit = Assert::that(shortfall(7::<Meters>, 3::<Meters>)::<Int> == 4)
 
 test fn the_longer_of_3_and_4() -> Unit = Assert::that(longer(3::<Meters>, 4::<Meters>)::<Int> == 4)
 

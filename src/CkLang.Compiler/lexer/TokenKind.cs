@@ -25,5 +25,11 @@ public enum TokenKind
 
     /// <summary>A glyph, structural or an operator's, or a word an operator is written as, `rem`.</summary>
     Punctuation,
+
+    /// <summary>
+    /// `derive(*)`, read whole: a newtype inherits every impl of its representation. It is no word and no glyph, so no
+    /// `*` of it reaches the parser, and `*` keeps its one meaning.
+    /// </summary>
+    DeriveAll,
     EndOfFile,
 }

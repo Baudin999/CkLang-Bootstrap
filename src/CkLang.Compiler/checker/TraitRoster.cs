@@ -38,6 +38,12 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// <summary>Each impl <see cref="Hold"/> refused, whose key it keeps so no other impl takes it, and which answers no lookup.</summary>
     private readonly HashSet<HirImpl> _refused = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Each newtype whose derive <see cref="HoldDerives"/> held.</summary>
+    private readonly HashSet<HirDistinct> _derivesHeld = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Each trait of a derive, or each `derive(*)`, <see cref="HoldDerives"/> refused, which derives nothing.</summary>
+    private readonly HashSet<HirNode> _refusedDerives = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// The roster of a project's check, with <paramref name="projectPhase"/>, its files <paramref name="projectFiles"/>
     /// and <paramref name="projectSink"/>, holding every impl this one, the stdlib's, holds: the project adds its own
@@ -57,6 +63,8 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         }
 
         extended._refused.UnionWith(_refused);
+        extended._derivesHeld.UnionWith(_derivesHeld);
+        extended._refusedDerives.UnionWith(_refusedDerives);
         return extended;
     }
 
@@ -114,7 +122,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             return new HeldImpl(own, Inheritance.None);
         }
 
-        if (Inheritance.Over(key) is not { } step || !Inherits(trait, step.Outer.Declaration))
+        if (Inheritance.Over(key) is not { } step || !Inherits(trait, step.Outer))
         {
             return null;
         }
@@ -129,21 +137,26 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>
     /// Whether <paramref name="newtype"/> inherits <paramref name="trait"/> from its representation: it derives the
-    /// trait and declares no impl of it itself, which would win.
+    /// trait, by a derive no refusal took away, and declares no impl of it itself, which would answer.
     /// </summary>
-    private bool Inherits(HirTrait trait, HirDistinct newtype) => Derives(newtype, trait) && !Declares(trait, newtype);
+    private bool Inherits(HirTrait trait, DistinctType newtype) => Derives(newtype.Declaration, trait) && !Declares(trait, newtype);
 
-    /// <summary>Whether <paramref name="newtype"/> derives <paramref name="trait"/>: by `derive(*)`, or by naming it.</summary>
-    private static bool Derives(HirDistinct newtype, HirTrait trait)
+    /// <summary>Whether <paramref name="newtype"/> derives <paramref name="trait"/>, by `derive(*)` or by naming it, in a derive not refused.</summary>
+    private bool Derives(HirDistinct newtype, HirTrait trait)
     {
-        if (newtype.DerivesAll)
+        if (newtype.Derive is HirDeriveEvery every)
         {
-            return true;
+            return !_refusedDerives.Contains(every);
         }
 
-        foreach (var derived in newtype.Derived)
+        if (newtype.Derive is not HirDeriveTraits listed)
         {
-            if (derived.Symbol.Value is TraitSymbol named && named.Trait == trait)
+            return false;
+        }
+
+        foreach (var derived in listed.Traits.Traits)
+        {
+            if (Named(derived) == trait && !_refusedDerives.Contains(derived))
             {
                 return true;
             }
@@ -152,68 +165,172 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         return false;
     }
 
-    /// <summary>
-    /// Whether <paramref name="newtype"/> declares an impl of <paramref name="trait"/> itself, one whose key holds it,
-    /// which wins over every one it would inherit.
-    /// </summary>
-    private bool Declares(HirTrait trait, HirDistinct newtype)
+    /// <summary>The trait <paramref name="derived"/>, a trait a derive names, resolved to; null where the resolver refused it.</summary>
+    private static HirTrait? Named(HirType derived)
     {
-        foreach (var key in Keys(trait))
+        if (derived is not HirNamedType { Symbol.Value: TraitSymbol named })
         {
-            if (key.OfType<DistinctType>().Any(type => type.Declaration == newtype))
-            {
-                return true;
-            }
+            return null;
         }
 
-        return false;
+        return named.Trait;
     }
 
     /// <summary>
-    /// Holds <paramref name="derived"/>, a trait <paramref name="newtype"/> derives over <paramref name="standing"/>, its
-    /// representation where each value parameter stands for itself, to what a derive may name: a trait the
-    /// representation has, and one the newtype declares no impl of, since one source answers each trait.
+    /// Whether <paramref name="newtype"/> declares an impl of <paramref name="trait"/> itself: an impl whose key holds
+    /// it at some place.
     /// </summary>
-    public void Derive(HirDistinct newtype, HirNamedType derived, CkType standing)
+    private bool Declares(HirTrait trait, DistinctType newtype)
     {
-        if (Refuse.Resolved(derived.Symbol.Value) is not TraitSymbol { Trait: var trait })
+        if (_byTrait.GetValueOrDefault(trait) is not { } impls)
         {
-            throw new InvalidOperationException($"compiler bug: `{derived.Name.Text}` of a derive names no trait, which the resolver refuses");
+            return false;
         }
 
+        return impls.At(newtype).Any();
+    }
+
+    /// <summary>
+    /// Holds the derive of <paramref name="distinct"/> to its representation, once its representation's own derive is
+    /// held, as <see cref="Hold"/> holds an impl to its trait: each trait it names, once, is one the representation
+    /// has, as <see cref="Has"/> asks, and one it declares no impl of, and a `derive(*)` stands beside no impl of a trait
+    /// the representation has, since one source answers each trait. A trait refused, or a `derive(*)` refused, derives
+    /// nothing. <paramref name="resolver"/> reads the newtype where each value parameter stands for itself.
+    /// </summary>
+    public void HoldDerives(HirDistinct distinct, TypeResolver resolver)
+    {
+        if (distinct.Derive is not { } derive || !_derivesHeld.Add(distinct))
+        {
+            return;
+        }
+
+        var newtype = resolver.Itself(distinct);
+        if (newtype.Representation is DistinctType inner)
+        {
+            HoldDerives(inner.Declaration, resolver);
+        }
+
+        if (derive is HirDeriveEvery every)
+        {
+            HoldEvery(newtype, every);
+            return;
+        }
+
+        if (derive is not HirDeriveTraits listed)
+        {
+            return;
+        }
+
+        var named = new List<HirTrait>();
+        foreach (var derived in listed.Traits.Traits)
+        {
+            if (!Holds(newtype, derived, named))
+            {
+                _refusedDerives.Add(derived);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="every"/>, the `derive(*)` of <paramref name="newtype"/>, beside each impl the newtype
+    /// declares of a trait its representation has.
+    /// </summary>
+    private void HoldEvery(DistinctType newtype, HirDeriveEvery every)
+    {
+        var owner = newtype.Declaration.Name.Text;
+        foreach (var trait in _byTrait.Keys)
+        {
+            if (!Declares(trait, newtype) || !Has(trait, newtype))
+            {
+                continue;
+            }
+
+            var name = trait.Head.Name.Text;
+            Refuse.At(sink, every.Span, $"`{owner}` derives every trait of its representation and declares an impl of `{name}`, which it has; one source answers each trait",
+                $"List the traits `{owner}` derives, leaving out `{name}`, or remove the impl.", ErrorCodes.DeriveBesideImpl);
+            _refusedDerives.Add(every);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="derived"/>, a trait <paramref name="newtype"/> derives after <paramref name="named"/>, the
+    /// traits named before it, holds. It does not, and is reported, where it is named twice, its representation does not
+    /// have it or the newtype declares an impl of it; nor where the resolver refused its name, which it reported.
+    /// </summary>
+    private bool Holds(DistinctType newtype, HirType derived, List<HirTrait> named)
+    {
+        if (Named(derived) is not { } trait)
+        {
+            return false;
+        }
+
+        var at = ((HirNamedType)derived).Name;
+        var owner = newtype.Declaration.Name.Text;
         var name = trait.Head.Name.Text;
-        if (!Has(standing, trait))
+        if (named.Contains(trait))
         {
-            throw Refuse.At(sink, derived.Span, derived.Name, $"`{newtype.Name.Text}` derives `{name}`, and its representation {standing} has no impl of it",
-                $"Derive a trait {standing} has, or implement `{name}` for `{newtype.Name.Text}` itself.", ErrorCodes.DeriveUnheld);
+            Refuse.At(sink, derived.Span, at, $"`{owner}` derives `{name}` twice", "Name each trait once.", ErrorCodes.DeriveTwice);
+            return false;
+        }
+
+        named.Add(trait);
+        if (!Has(trait, newtype))
+        {
+            Refuse.At(sink, derived.Span, at, $"`{owner}` derives `{name}`, and its representation {newtype.Representation} has no impl of it",
+                $"Derive a trait {newtype.Representation} has, or implement `{name}` for `{owner}` itself.", ErrorCodes.DeriveUnheld);
+            return false;
         }
 
         if (Declares(trait, newtype))
         {
-            throw Refuse.At(sink, derived.Span, derived.Name, $"`{newtype.Name.Text}` derives `{name}` and declares an impl of it too; one source answers each trait",
+            Refuse.At(sink, derived.Span, at, $"`{owner}` derives `{name}` and declares an impl of it too; one source answers each trait",
                 $"Leave `{name}` out of the derive, or remove the impl.", ErrorCodes.DeriveBesideImpl);
+            return false;
         }
+
+        return true;
     }
 
     /// <summary>
-    /// Whether <paramref name="type"/>, a newtype's representation, has <paramref name="trait"/>: an impl of it names the
-    /// type where it names a type of its own, as `impl Add&lt;i64, i64, i64&gt;` names i64 and
-    /// `impl Show&lt;List&lt;T, size: n&gt;&gt;` every list; or the type is a newtype that inherits it.
+    /// Whether the representation of <paramref name="newtype"/> has <paramref name="trait"/> for it: an impl of the trait
+    /// at a key the representation stands in, its own or one it inherits, read at the newtype, is a lookup at the
+    /// newtype, and <see cref="Impl"/> answers it at the representation, its guards and refusals held. `impl Mul&lt;Meters,
+    /// Meters, SquareMeters&gt;` gives a newtype over SquareMeters no Mul: a lookup at it holds Meters first.
     /// </summary>
-    private bool Has(CkType type, HirTrait trait)
+    private bool Has(HirTrait trait, DistinctType newtype)
     {
-        foreach (var key in Keys(trait))
+        var step = new Inheritance([newtype]);
+        foreach (var key in Reaching(trait, newtype.Representation))
         {
-            foreach (var part in key)
+            var read = step.Read(key);
+            if (Inheritance.Over(read) is not { } over || over.Outer.Declaration != newtype.Declaration)
             {
-                if (part is not TypeParameter && Substitution.Unified([(part, type)]) is not null)
-                {
-                    return true;
-                }
+                continue;
+            }
+
+            if (Impl(trait, over.Down(read)) is not null)
+            {
+                return true;
             }
         }
 
-        return type is DistinctType newtype && Inherits(trait, newtype.Declaration);
+        return false;
+    }
+
+    /// <summary>
+    /// The key of each impl of <paramref name="trait"/> that <paramref name="type"/> stands in, as <see cref="Impls.At"/>
+    /// reads it, and, where the type is a newtype, each its representation stands in, read at the newtype.
+    /// </summary>
+    private IEnumerable<IReadOnlyList<CkType>> Reaching(HirTrait trait, CkType type)
+    {
+        var own = _byTrait.GetValueOrDefault(trait)?.At(type) ?? [];
+        if (type is not DistinctType newtype)
+        {
+            return own;
+        }
+
+        var step = new Inheritance([newtype]);
+        return own.Concat(Reaching(trait, newtype.Representation).Select(step.Read));
     }
 
     /// <summary>
@@ -334,17 +451,21 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// holds a newtype, the method its representation has answers, read at it, where the newtype inherits that
     /// method's trait.
     /// </summary>
-    public ImplMethod? Method(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
+    public ImplMethod? Method(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name) =>
+        Method(candidate => trait is null || candidate == trait, method, arity, takes, at, name);
+
+    /// <summary><see cref="Method"/> among the methods of the traits <paramref name="answers"/> admits.</summary>
+    private ImplMethod? Method(Func<HirTrait, bool> answers, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
-        var found = Found(trait, method, arity, takes);
-        if (found.Count == 0 && _byMethod.GetValueOrDefault((method, arity))?.Leaves(trait, takes) == true)
+        var found = Found(answers, method, arity, takes);
+        if (found.Count == 0 && _byMethod.GetValueOrDefault((method, arity))?.Leaves(answers, takes) == true)
         {
             throw new ReportedRefusal();
         }
 
         if (found.Count == 0)
         {
-            return Inherited(trait, method, arity, takes, at, name);
+            return Inherited(answers, method, arity, takes, at, name);
         }
 
         if (found.Count == 1)
@@ -359,21 +480,18 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>
     /// The method <see cref="Method"/> answers at the representation of the first newtype <paramref name="takes"/>
-    /// holds, read at the newtype, or null: none answers there, or the newtype does not inherit its trait.
+    /// holds, among the traits <paramref name="answers"/> admits that the newtype inherits, read at the newtype, or
+    /// null: none answers there. A trait the newtype does not inherit is never searched, so it makes no call ambiguous.
     /// </summary>
-    private ImplMethod? Inherited(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
+    private ImplMethod? Inherited(Func<HirTrait, bool> answers, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
         if (Inheritance.Over(takes) is not { } step)
         {
             return null;
         }
 
-        if (Method(trait, method, arity, step.Down(takes), at, name) is not { Held: var held } answer)
-        {
-            return null;
-        }
-
-        if (!Inherits(TraitOf(held.Impl), step.Outer.Declaration))
+        bool Derived(HirTrait trait) => answers(trait) && Inherits(trait, step.Outer);
+        if (Method(Derived, method, arity, step.Down(takes), at, name) is not { Held: var held } answer)
         {
             return null;
         }
@@ -390,13 +508,13 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// <summary>Every impl method named <paramref name="method"/> that takes <paramref name="arity"/> parameters, of any trait and any receiver.</summary>
     public IReadOnlyList<HirFn> Methods(string method, int arity) => [.. _byMethod.GetValueOrDefault((method, arity))?.All ?? []];
 
-    /// <summary>Each impl method named <paramref name="method"/> of <paramref name="arity"/> parameters, of <paramref name="trait"/> or of any trait when it is null, whose leading parameters take <paramref name="takes"/>.</summary>
-    private List<(HirImpl Impl, HirFn Method)> Found(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes)
+    /// <summary>Each impl method named <paramref name="method"/> of <paramref name="arity"/> parameters, of a trait <paramref name="answers"/> admits, whose leading parameters take <paramref name="takes"/>.</summary>
+    private List<(HirImpl Impl, HirFn Method)> Found(Func<HirTrait, bool> answers, string method, int arity, IReadOnlyList<CkType> takes)
     {
         var found = new List<(HirImpl Impl, HirFn Method)>();
         foreach (var answer in _byMethod.GetValueOrDefault((method, arity))?.Taking(takes) ?? [])
         {
-            if ((trait is null || answer.Trait == trait) && answer.Takes(takes, Admits))
+            if (answers(answer.Trait) && answer.Takes(takes, Admits))
             {
                 found.Add((answer.Impl, answer.Method));
             }
@@ -645,6 +763,32 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             return copy;
         }
 
+        /// <summary>
+        /// The key of each impl at which <paramref name="type"/> stands at some place, read at it: a generic key with its
+        /// type parameters set so that the place is the type, as `Equals&lt;List&lt;T, size: n&gt;&gt;` at a
+        /// `List&lt;Opaque, size: 2&gt;` is `Equals&lt;List&lt;Opaque, size: 2&gt;&gt;`. A bare type parameter is no
+        /// place a type stands in.
+        /// </summary>
+        public IEnumerable<IReadOnlyList<CkType>> At(CkType type)
+        {
+            foreach (var held in _all)
+            {
+                for (var place = 0; place < held.Key.Count; place++)
+                {
+                    if (held.Key[place] is TypeParameter)
+                    {
+                        continue;
+                    }
+
+                    var pairs = held.Key.Select((part, at) => at == place ? (part, type) : (part, part)).ToList();
+                    if (Substitution.Unified(pairs) is { } read)
+                    {
+                        yield return read;
+                    }
+                }
+            }
+        }
+
         /// <summary>The key of each impl added before <paramref name="impl"/>, in the order they were added.</summary>
         public IEnumerable<IReadOnlyList<CkType>> Before(HirImpl impl) => _all.TakeWhile(held => held.Impl != impl).Select(held => held.Key);
 
@@ -760,11 +904,11 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         public void Leave(HirTrait trait, IReadOnlyList<CkType> parameters) => _left.Add((trait, parameters));
 
         /// <summary>
-        /// Whether a method of <paramref name="trait"/>, or of any trait when it is null, was left out whose leading
-        /// parameters would take <paramref name="takes"/>, as <see cref="Answer.Takes"/> holds an answer.
+        /// Whether a method of a trait <paramref name="answers"/> admits was left out whose leading parameters would take
+        /// <paramref name="takes"/>, as <see cref="Answer.Takes"/> holds an answer.
         /// </summary>
-        public bool Leaves(HirTrait? trait, IReadOnlyList<CkType> takes) =>
-            _left.Any(left => (trait is null || left.Trait == trait) && Answer.Taking(left.Parameters, takes));
+        public bool Leaves(Func<HirTrait, bool> answers, IReadOnlyList<CkType> takes) =>
+            _left.Any(left => answers(left.Trait) && Answer.Taking(left.Parameters, takes));
 
         /// <summary>Every method of the name, whatever it takes.</summary>
         public IEnumerable<HirFn> All => _all.Select(answer => answer.Method);

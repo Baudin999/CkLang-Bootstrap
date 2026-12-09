@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_door_newtype_without_derive_takes_no_literal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Percent has a door, and Score, over Percent, derives nothing: a literal does not go through Percent's door into a
+// Score.
+newtype Percent = u8
+
+record PercentTooLarge { by: Int }
+
+impl Literal<Percent> {
+   fn from(n: Int) -> Percent or PercentTooLarge {
+      if n < 0 || n > 100 { PercentTooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+newtype Score = Percent
+
+fn main() -> Int {
+   let score: Score = 42;
+   0
+}
+
+# refusals
+E0702: 18, 23
+
+# expected:
+check this is Int as i64, but Score is expected here

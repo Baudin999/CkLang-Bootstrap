@@ -353,9 +353,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var scope = _file.Inner();
         Declare(distinct.Head.Generics, distinct.Name, scope);
         _types.Value(distinct.Representation, scope, TypePlace.Naming);
-        foreach (var derived in distinct.Derived)
+        if (distinct.Derive is HirDeriveTraits derived)
         {
-            _types.Trait(derived, _file, TypePlace.Naming, trait => _state.Refusals.Refuse(trait.Span, trait.Name,
+            Traits(derived.Traits, _file, trait => _state.Refusals.Refuse(trait.Span, trait.Name,
                 $"`{distinct.Name.Text}` derives `{trait.Name.Text}`, which is no trait",
                 "Derive a trait the program or the stdlib declares and the representation has.", ErrorCodes.DeriveOfNoTrait));
         }
@@ -867,12 +867,23 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     }
 
     /// <summary>The traits a trait composes.</summary>
-    private void Composes(HirComposes? composes, Token owner, Scope scope)
+    private void Composes(HirTraitList? composes, Token owner, Scope scope)
     {
-        foreach (var trait in composes?.Traits ?? [])
+        if (composes is null)
         {
-            _types.Trait(trait, scope, TypePlace.Naming, named => _state.Refusals.Refuse(named.Span, named.Name,
-                $"`{owner.Text}` composes `{named.Name.Text}`, which no stdlib unit declares", "Compose a declared trait.", ErrorCodes.UnknownComposedTrait));
+            return;
+        }
+
+        Traits(composes, scope, named => _state.Refusals.Refuse(named.Span, named.Name,
+            $"`{owner.Text}` composes `{named.Name.Text}`, which no stdlib unit declares", "Compose a declared trait.", ErrorCodes.UnknownComposedTrait));
+    }
+
+    /// <summary>Each trait of <paramref name="traits"/>, read in <paramref name="scope"/>, refused by <paramref name="unknown"/> when its name is no trait.</summary>
+    private void Traits(HirTraitList traits, Scope scope, Func<HirNamedType, UnresolvedSymbol> unknown)
+    {
+        foreach (var trait in traits.Traits)
+        {
+            _types.Trait(trait, scope, TypePlace.Naming, unknown);
         }
     }
 

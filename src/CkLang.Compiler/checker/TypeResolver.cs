@@ -1762,7 +1762,7 @@ public sealed class TypeResolver
     /// another, is refused: it has no values. A declaration refused holds none, so each newtype of a cycle, as
     /// `newtype Ahead = Behind` and `newtype Behind = Ahead`, is resolved again where it is named, and refused at itself.
     /// </summary>
-    public CkType Standing(HirDistinct distinct)
+    private CkType Standing(HirDistinct distinct)
     {
         if (distinct.Standing.Holds(_phase) && distinct.Standing.Written(_phase) is { } resolved)
         {
@@ -1993,6 +1993,12 @@ public sealed class TypeResolver
 
         return new DistinctType(distinct.Name.Text, representation, arguments) { Declaration = distinct, Standing = standing };
     }
+
+    /// <summary>
+    /// The distinct type <paramref name="distinct"/> declares where each value parameter stands for itself, as
+    /// `Price&lt;p&gt;` over `Decimal&lt;places: p&gt;`: every instance of it, which a derive is held at.
+    /// </summary>
+    public DistinctType Itself(HirDistinct distinct) => Distinct(distinct, StandingParameters(distinct));
 
     /// <summary>The representation of <paramref name="distinct"/> where each value parameter stands for its number among <paramref name="arguments"/>.</summary>
     private CkType Representation(HirDistinct distinct, IReadOnlyList<CkType> arguments)

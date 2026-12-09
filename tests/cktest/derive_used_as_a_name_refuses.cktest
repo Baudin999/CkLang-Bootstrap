@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "derive_used_as_a_name_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `derive` is a reserved word: it names nothing a program declares.
+fn main() -> Int {
+   let derive: Int = 1;
+   derive
+}
+
+# refusals
+E0156: 5, 8
+
+# expected:
+check expected a binding name, found `derive`

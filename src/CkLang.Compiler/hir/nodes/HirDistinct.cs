@@ -7,9 +7,9 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// <summary>
 /// `newtype Meters = Int derive(Add, Ord)` or `newtype Decimal&lt;places: Size&gt; = i64`, a distinct type with the
 /// representation of the type it names, the value parameters its head declares, and the traits of its representation
-/// it inherits: each of <see cref="Derived"/>, or every one when it <see cref="DerivesAll"/>, `derive(*)`.
+/// it inherits, <see cref="Derive"/>.
 /// </summary>
-public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head, HirType representation, IReadOnlyList<HirNamedType> derived, bool derivesAll) : HirItem(span)
+public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head, HirType representation, HirDerive? derive) : HirItem(span)
 {
     public HirTypeHead<HirTypeParameter> Head { get; } = head;
 
@@ -17,11 +17,8 @@ public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head
 
     public HirType Representation { get; } = representation;
 
-    /// <summary>Each trait its `derive(…)` names, whose symbol the resolver writes; none for `derive(*)` or no `derive`.</summary>
-    public IReadOnlyList<HirNamedType> Derived { get; } = derived;
-
-    /// <summary>Whether it writes `derive(*)`, which inherits every impl its representation has.</summary>
-    public bool DerivesAll { get; } = derivesAll;
+    /// <summary>What it inherits of its representation, or null when it writes no `derive` and inherits nothing.</summary>
+    public HirDerive? Derive { get; } = derive;
 
     /// <summary>The distinct type it declares. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
@@ -34,7 +31,7 @@ public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head
     /// </summary>
     public Slot<CkType?> Standing { get; } = new(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Head, Representation, .. Derived];
+    protected override IEnumerable<HirNode?> Parts() => [Head, Representation, Derive];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 

@@ -246,12 +246,12 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitAlias(AliasDecl alias) =>
         _items.Add(new HirAlias(Spans.Of(alias), HirTypes.Head(alias, alias.Name, alias.Generics, TypeParameter), HirTypes.Type(alias.Target)));
 
-    void IItemVisitor.VisitDistinct(DistinctDecl distinct) =>
-        _items.Add(new HirDistinct(Spans.Of(distinct), HirTypes.Head(distinct, distinct.Name, distinct.Generics, TypeParameter),
-            HirTypes.Type(distinct.Representation), [.. distinct.Derive?.Traits?.Select(Derived) ?? []], distinct.Derive is { Traits: null }));
-
-    /// <summary>A trait a `derive(…)` names, as a type of no arguments, which the resolver reads as a trait.</summary>
-    private static HirNamedType Derived(DerivedTrait derived) => new(Spans.Of(derived), derived.Name, arguments: null);
+    void IItemVisitor.VisitDistinct(DistinctDecl distinct)
+    {
+        var head = HirTypes.Head(distinct, distinct.Name, distinct.Generics, TypeParameter);
+        var representation = HirTypes.Type(distinct.Representation);
+        _items.Add(new HirDistinct(Spans.Of(distinct), head, representation, HirTypes.Derive(distinct.Derive)));
+    }
 
     void IItemVisitor.VisitNewtype(NewtypeDecl newtype) =>
         _items.Add(new HirNewtype(Spans.Of(newtype), HirTypes.Head(newtype, newtype.Name, newtype.Generics, TypeParameter)));

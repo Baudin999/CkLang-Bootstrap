@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_field_through_an_underived_trait_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Name derives nothing of its String, Collection among it: `Collection<size: n>` reads no size of a Name.
+newtype Name = String<size: 8>
+
+fn total(c: Collection<size: n>) -> Int { n }
+
+fn main() -> Int {
+   let name: Name = "ada"::<Name>;
+   total(name)
+}
+
+# refusals
+E0702: 10, 10
+
+# expected:
+check this argument pins `Collection` to Name, which has no impl `Collection<Name>`, and `total` takes `Collection` as Collection

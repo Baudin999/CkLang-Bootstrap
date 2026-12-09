@@ -376,7 +376,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0152 | A write spelled `x with mut v`, which is `mut x with v`. | `write_in_the_old_word_order_refuses` |
 | E0153 | `target = value` outside an imperative region, `mut { … }`. | `assign_outside_a_region_refuses` |
 | E0154 | `mut if`, which no form of mutation is: a region is `mut { … }`, `mut p { … }` or `mut for`. | `mut_if_refuses` |
-| E0155 | `composes` written after a type's declaration, as `newtype Meters = Int composes Show`. A type gets each trait through an `impl`. | `composes_on_a_type_refuses` |
+| E0155 | `composes` written after a type's declaration, as `newtype Meters = Int composes Show`. A type gets each trait through an `impl`, and a newtype also through `derive`. | `composes_on_a_type_refuses` |
 | E0156 | A token the parser did not expect at its place, as `expected an item, found `)``. | `a_token_where_another_is_expected_refuses` |
 | E0157 | A type test that binds a variant's values, as `o is Some(v)`. | `is_test_binding_values_refuses` |
 | E0158 | `not` opening an expression, where it negates only a type test after `is`. | `is_not_on_a_value_refuses` |
@@ -590,10 +590,12 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E1005 | A guard of a name no parameter's type and no impl's head names, as `U` of `fn f(x: T) where U is i32`: a pattern defines a name, and a guard only guards it. | `a_guard_of_a_name_no_parameter_binds_refuses` |
 | E1006 | A generic function passed by its name whose type parameter nothing it is passed for pins, as `A` of `fn make(x: Int) -> A` passed where a parameter takes `Fn(Int) -> U`. | `a_generic_function_passed_with_nothing_to_pin_refuses` |
 | E1007 | A `*` inside a `derive(...)` list, as `derive( * )` or `derive(*, Add)`: every trait is `derive(*)`, one token written whole. | `a_star_inside_a_derive_list_refuses` |
-| E1008 | A `derive` after a machine leaf, `newtype i8 { ... }`, or a stored newtype, `newtype List<T, size: Size>`, which has no representation to inherit from. | `derive_on_a_machine_leaf_refuses` |
+| E1008 | A `derive` after a machine leaf, `newtype i8 { ... }`, a stored newtype, `newtype List<T, size: Size>`, or an alias, `type Age = u8`: none is a newtype over a representation to inherit from. | `derive_on_a_machine_leaf_refuses` |
 | E1009 | A name in a `derive(...)` list that is no trait. | `a_derive_of_a_name_that_is_no_trait_refuses` |
 | E1010 | A trait in a `derive(...)` list the newtype's representation has no impl of, its own or one it derives. | `deriving_a_trait_the_representation_lacks_refuses` |
-| E1011 | A trait a newtype both derives and declares an impl of: one source answers each trait. | `an_own_impl_beside_a_derive_of_its_trait_refuses` |
+| E1011 | A trait a newtype both derives and declares an impl of, or a `derive(*)` beside an impl of a trait the representation has: one source answers each trait. | `an_own_impl_beside_a_derive_of_its_trait_refuses` |
+| E1012 | A trait a `derive(...)` list names twice. | `a_trait_named_twice_in_a_derive_refuses` |
+| E1013 | A `::<T>` between two instances of a newtype that derives no `Widen`, where its representation widens through a `widen`. | `a_newtype_that_derives_no_widen_does_not_widen_refuses` |
 
 
 ## The tool's own codes

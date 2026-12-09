@@ -69,7 +69,19 @@ public static class HirTypes
         new(Spans.Of(comparison), Argument(comparison.Left), comparison.Written, Argument(comparison.Right));
 
     /// <summary>The traits a trait composes, each a type.</summary>
-    public static HirComposes Composes(ComposesClause composes) => new(Spans.Of(composes), [.. composes.Traits.Select(trait => Type(trait.Type!))]);
+    public static HirTraitList Composes(ComposesClause composes) => new(Spans.Of(composes), [.. composes.Traits.Select(trait => Type(trait.Type!))]);
+
+    /// <summary>What a newtype's `derive` says it inherits, each trait a `derive(…)` names as a type of no arguments; null for none.</summary>
+    public static HirDerive? Derive(DeriveClause? derive) => derive switch
+    {
+        null => null,
+        DeriveEvery every => new HirDeriveEvery(Spans.Of(every)),
+        DeriveTraits listed => new HirDeriveTraits(new HirTraitList(Spans.Of(listed), [.. listed.Traits.Select(Derived)])),
+        _ => throw new InvalidOperationException($"compiler bug: a derive of the kind {derive.GetType().Name}"),
+    };
+
+    /// <summary>A trait a `derive(…)` names, as a type of no arguments, which the resolver reads as a trait.</summary>
+    private static HirNamedType Derived(DerivedTrait derived) => new(Spans.Of(derived), derived.Name, arguments: null);
 
     /// <summary>A guard: its first type, then each later one with the `or` or `and` the parser reads before it.</summary>
     private static HirGuard Guard(Guard guard) => new(Spans.Of(guard), guard.Name, Type(guard.Types[0].Type),

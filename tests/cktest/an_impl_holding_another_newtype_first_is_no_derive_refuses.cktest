@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_holding_another_newtype_first_is_no_derive_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The Mul that answers a SquareMeters takes two Meters: a newtype over SquareMeters reads it as `Mul<Meters, Meters,
+// Area>`, which takes no Area, so Area has no Mul of its representation to derive.
+newtype Meters = Int
+
+newtype SquareMeters = Int
+
+impl Mul<Meters, Meters, SquareMeters> {
+   fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>
+}
+
+newtype Area = SquareMeters derive(Mul)
+
+fn main() -> Int = 0
+
+# refusals
+E1010: 13, 36
+
+# expected:
+check `Area` derives `Mul`, and its representation SquareMeters has no impl of it

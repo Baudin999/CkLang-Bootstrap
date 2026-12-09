@@ -59,10 +59,7 @@ public static class Syntax
     /// </summary>
     public const string Derive = "derive";
 
-    /// <summary>
-    /// `derive(*)`, one token the lexer reads whole: the newtype inherits every impl its representation has. No `*` of it
-    /// reaches the parser, so `*` keeps its one meaning.
-    /// </summary>
+    /// <summary>`derive(*)`, the spelling of the one token of <see cref="TokenKind.DeriveAll"/>.</summary>
     public const string DeriveAll = "derive(*)";
     public const string Precedence = "precedence";
     public const string Infix = "infix";
@@ -174,7 +171,7 @@ public static class Syntax
     public static IReadOnlySet<string> Keywords { get; } = new HashSet<string>(
     [
         Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Mock, ActorWord, Trait, Impl,
-        TypeWord, Newtype, Operator, Composes, Derive, DeriveAll, Where, Is, Or, If, Else, True, False, Match, For, In, Await,
+        TypeWord, Newtype, Operator, Composes, Derive, Where, Is, Or, If, Else, True, False, Match, For, In, Await,
     ], StringComparer.Ordinal);
 
     public static IReadOnlyList<string> Punctuation { get; } =

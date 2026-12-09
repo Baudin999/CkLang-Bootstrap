@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_generic_newtype_derives_only_what_its_representation_has";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Decimal has no Not, so a Price over it, at every number of places, has none to derive.
+newtype Price<p: Size> = Decimal<places: p> derive(Not)
+
+fn main() -> Int = 0
+
+# refusals
+E1010: 4, 52
+
+# expected:
+check `Price` derives `Not`, and its representation Decimal<places: p> has no impl of it

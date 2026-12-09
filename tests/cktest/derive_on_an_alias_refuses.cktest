@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "derive_on_an_alias_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An alias is the type it names, no newtype over a representation: it derives nothing.
+type Count = Int derive(Add)
+
+fn main() -> Int = 0
+
+# refusals
+E1008: 4, 18
+
+# expected:
+check `Count` is an alias, the type it names, so it derives nothing: only a newtype over a representation derives

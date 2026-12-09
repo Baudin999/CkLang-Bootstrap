@@ -34,8 +34,7 @@ public sealed class DeclarationParser
             [Data] = ParseData,
             [EffectWord] = ParseEffect,
             [Newtype] = ParseNewtype,
-            [TypeWord] = () => new AliasDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.TypeName), ParseGenerics(),
-                _cursor.Expect(EqualsSign), _types.ParseType()),
+            [TypeWord] = ParseAlias,
             [Trait] = ParseTrait,
             [Impl] = () => new ImplDecl(File, _cursor.Take(), _types.ParseType(), _types.ParseWhere(), _cursor.Expect(OpenBrace),
                 ParseMembers(_types.ParsePart), _cursor.Expect(CloseBrace)),
@@ -237,6 +236,18 @@ public sealed class DeclarationParser
     /// </summary>
     private RowEntry ParseRowEntry() => new(File, _expressions.ParseEffectName(), _cursor.TakeIf(Comma));
 
+    /// <summary>`type Size = Int`: another name for a type, which derives nothing, since it is the type it names.</summary>
+    private AliasDecl ParseAlias()
+    {
+        var keyword = _cursor.Take();
+        var name = _cursor.ExpectName(Expectations.TypeName);
+        var generics = ParseGenerics();
+        var equalsSign = _cursor.Expect(EqualsSign);
+        var alias = new AliasDecl(File, keyword, name, generics, equalsSign, _types.ParseType());
+        RefuseDerive(name, "an alias, the type it names");
+        return alias;
+    }
+
     /// <summary>
     /// A machine leaf, `newtype i8 { size: 8, … }`, a distinct type over a representation, `newtype Meters = Int` or
     /// `newtype Decimal&lt;places: Size&gt; = i64`, with the traits it derives, or a type the layout layer stores,
@@ -249,26 +260,27 @@ public sealed class DeclarationParser
         if (_cursor.Current.Is(OpenBrace))
         {
             var leaf = new LeafDecl(File, keyword, name, ParseAttributes());
-            RefuseDerive(name);
+            RefuseDerive(name, "a machine leaf");
             return leaf;
         }
 
         var generics = ParseGenerics();
         if (_cursor.TakeIf(EqualsSign) is not { } equalsSign)
         {
-            RefuseDerive(name);
+            RefuseDerive(name, "a newtype the layout layer stores, with no representation");
             return new NewtypeDecl(File, keyword, name, generics);
         }
 
-        return new DistinctDecl(File, keyword, name, generics, equalsSign, _types.ParseType(), ParseDerive());
+        var representation = _types.ParseType();
+        return new DistinctDecl(File, keyword, name, generics, equalsSign, representation, ParseDerive());
     }
 
-    /// <summary>`derive(Add, Sub)` or `derive(*)` after a representation, or null when neither follows.</summary>
+    /// <summary>`derive(*)` or `derive(Add, Sub)` after a representation, or null when neither follows.</summary>
     private DeriveClause? ParseDerive()
     {
-        if (_cursor.Current.Is(DeriveAll))
+        if (_cursor.Current.Kind == TokenKind.DeriveAll)
         {
-            return new DeriveClause(File, _cursor.Take(), null, null, null);
+            return new DeriveEvery(File, _cursor.Take());
         }
 
         if (!_cursor.Current.Is(Derive))
@@ -276,7 +288,11 @@ public sealed class DeclarationParser
             return null;
         }
 
-        return new DeriveClause(File, _cursor.Take(), _cursor.Expect(OpenParen), _cursor.Separated(ParseDerived), _cursor.Expect(CloseParen));
+        var keyword = _cursor.Take();
+        var open = _cursor.Expect(OpenParen);
+        var traits = _cursor.Separated(ParseDerived);
+        var close = _cursor.Expect(CloseParen);
+        return new DeriveTraits(File, keyword, open, traits, close);
     }
 
     /// <summary>
@@ -291,31 +307,33 @@ public sealed class DeclarationParser
                 $"Write `{DeriveAll}` alone, with no space and no other trait, or name each trait, as `{Derive}(Add, Ord)`.", ErrorCodes.DeriveStar);
         }
 
-        return new DerivedTrait(File, _cursor.ExpectName(Expectations.TraitName), _cursor.TakeIf(Comma));
+        var name = _cursor.ExpectName(Expectations.TraitName);
+        return new DerivedTrait(File, name, _cursor.TakeIf(Comma));
     }
 
     /// <summary>
-    /// Refuses a `derive` after the newtype <paramref name="name"/>, a machine leaf or a stored newtype: it has no
-    /// representation to inherit from.
+    /// Refuses a `derive` after <paramref name="name"/>, which is <paramref name="what"/>: only a newtype over a
+    /// representation has one to inherit from.
     /// </summary>
-    private void RefuseDerive(Token name)
+    private void RefuseDerive(Token name, string what)
     {
-        if (!_cursor.Current.Is(Derive) && !_cursor.Current.Is(DeriveAll))
+        if (!_cursor.Current.Is(Derive) && _cursor.Current.Kind != TokenKind.DeriveAll)
         {
             return;
         }
 
-        throw _cursor.Refuse(_cursor.Current.Span, $"`{name.Text}` has no representation, so it derives nothing",
-            $"Only a newtype over a representation derives, after it, as in `newtype Meters = Int {Derive}(Add)`.", ErrorCodes.DeriveWithoutRepresentation);
+        throw _cursor.Refuse(_cursor.Current.Span, $"`{name.Text}` is {what}, so it derives nothing: only a newtype over a representation derives",
+            $"Derive after the representation of a newtype, as in `newtype Meters = Int {Derive}(Add)`.", ErrorCodes.DeriveWithoutRepresentation);
     }
 
     /// <summary>
-    /// `composes` where an item starts, as after `newtype Meters = Int`: a type gets a trait only through an
-    /// `impl` with its bodies. Only a trait's head reads `composes`.
+    /// `composes` where an item starts, as after `newtype Meters = Int`: a type gets a trait through an `impl` with its
+    /// bodies, and a newtype also through `derive`, which inherits its representation's. Only a trait's head reads
+    /// `composes`.
     /// </summary>
     private Item RefuseComposes() =>
-        throw _cursor.Refuse(_cursor.Current.Span, "a type gets a trait through an `impl`, never through `composes`",
-            "Write one `impl` per trait, as in `impl Show<Meters> { fn show(x: Meters) -> String = … }`.",
+        throw _cursor.Refuse(_cursor.Current.Span, "a type gets a trait through an `impl`, and a newtype also through `derive`; never through `composes`",
+            "Write one `impl` per trait, as in `impl Show<Meters> { fn show(x: Meters) -> String = … }`, or derive a trait of a newtype's representation, as in `newtype Meters = Int derive(Show)`.",
             ErrorCodes.ComposesOnAType);
 
     private TraitDecl ParseTrait()

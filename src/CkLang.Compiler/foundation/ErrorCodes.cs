@@ -740,9 +740,10 @@ public static class ErrorCodes
     public const string DeriveStar = "E1007";
 
     /// <summary>
-    /// tests/cktest/derive_on_a_machine_leaf_refuses.cktest: a `derive` after a machine leaf, `newtype i8 { … }`, and
+    /// tests/cktest/derive_on_a_machine_leaf_refuses.cktest: a `derive` after a machine leaf, `newtype i8 { … }`;
     /// tests/cktest/derive_on_a_stored_newtype_refuses.cktest, after a stored newtype, `newtype List&lt;T, size:
-    /// Size&gt;`: neither has a representation to inherit from.
+    /// Size&gt;`; and tests/cktest/derive_on_an_alias_refuses.cktest, after an alias, `type Size = Int`: none is a
+    /// newtype over a representation to inherit from.
     /// </summary>
     public const string DeriveWithoutRepresentation = "E1008";
 
@@ -757,9 +758,19 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/an_own_impl_beside_a_derive_of_its_trait_refuses.cktest: a trait a newtype both derives and declares
-    /// an impl of: one source answers each trait.
+    /// an impl of, and tests/cktest/derive_every_beside_an_own_impl_refuses.cktest, a `derive(*)` beside an impl of a
+    /// trait the representation has: one source answers each trait.
     /// </summary>
     public const string DeriveBesideImpl = "E1011";
+
+    /// <summary>tests/cktest/a_trait_named_twice_in_a_derive_refuses.cktest: a trait a `derive(…)` list names twice.</summary>
+    public const string DeriveTwice = "E1012";
+
+    /// <summary>
+    /// tests/cktest/a_newtype_that_derives_no_widen_does_not_widen_refuses.cktest: a `::&lt;T&gt;` between two instances
+    /// of a newtype that derives no `Widen`, whose representation widens through a `widen`.
+    /// </summary>
+    public const string WidenUnderived = "E1013";
 
     /// <summary>
     /// tests/cktest/a_trait_field_of_a_type_with_no_impl_refuses.cktest: a parameter's type that reads a field of a trait

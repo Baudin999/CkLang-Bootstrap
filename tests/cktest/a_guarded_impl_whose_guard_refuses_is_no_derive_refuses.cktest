@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_guarded_impl_whose_guard_refuses_is_no_derive_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A list equals another only where its elements do: `impl Equals<List<T, size: n>> where T is Equals`. An Opaque has
+// no Equals, so the list of them has none for Bag to derive.
+record Opaque { n: Int }
+
+newtype Bag = List<Opaque, size: 2> derive(Equals)
+
+fn main() -> Int = 0
+
+# refusals
+E1010: 7, 44
+
+# expected:
+check `Bag` derives `Equals`, and its representation List<Opaque, size: 2> has no impl of it
