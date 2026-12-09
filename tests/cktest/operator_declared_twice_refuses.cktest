@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /stdlib/Operators.ck
+// An operator of one fixity is declared once; the second declaration is refused.
+mod Operators
+
+operator prefix ! {
+   precedence: 1,
+   trait: Not<T>,
+} (a: T) -> T = trait.not(a)
+
+operator prefix ! {
+   precedence: 2,
+   trait: Not<T>,
+} (a: T) -> T = trait.not(a)
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# refusals
+E0160: 9, 17
+
+# expected:
+check the prefix operator `!` is declared twice

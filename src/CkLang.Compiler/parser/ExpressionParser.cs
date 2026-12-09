@@ -408,12 +408,15 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     private Token EffectSegmentName()
     {
         var name = cursor.ExpectName(Expectations.PathName);
-        return cursor.Current.Is(Less)
-            ? throw cursor.Refuse(cursor.Current.Span,
+        if (cursor.Current.Is(Less))
+        {
+            throw cursor.Refuse(cursor.Current.Span,
                 $"a row names an effect, never a type, so `{name.Text}` takes no type arguments",
                 $"Name the effect alone, as in `effect {name.Text}`.",
-                ErrorCodes.EffectRowTakesTypeArguments)
-            : name;
+                ErrorCodes.EffectRowTakesTypeArguments);
+        }
+
+        return name;
     }
 
     private Expression Named(List<PathSegment> segments) =>

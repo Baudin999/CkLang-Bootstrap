@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_without_a_precedence_refuses";
+const deps: List<String> = [];
+
+# page: /stdlib/Operators.ck
+// An operator declares its precedence.
+mod Operators
+
+operator prefix ! {
+   trait: Not<T>,
+} (a: T) -> T = trait.not(a)
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# refusals
+E0161: 4, 17
+
+# expected:
+check the operator `!` declares no precedence

@@ -19,7 +19,7 @@ mod Main
 fn main() -> Int = 0
 
 # refusals
-error: 5, 16
+E0162: 5, 16
 
 # expected:
 check is above the most this compiler holds

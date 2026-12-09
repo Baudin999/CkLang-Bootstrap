@@ -33,7 +33,8 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
             if (!declared.TryAdd((declaration.Infix, declaration.Glyph), (declaration, precedence)))
             {
                 sink.Report(declaration.File.Place(declaration.GlyphTokens[0].Span),
-                    $"the {declaration.Fixity.Text} operator `{declaration.Glyph}` is declared twice", "Declare each operator once.");
+                    $"the {declaration.Fixity.Text} operator `{declaration.Glyph}` is declared twice", "Declare each operator once.",
+                    ErrorCodes.OperatorDeclaredTwice);
                 return null;
             }
         }
@@ -85,7 +86,8 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
         if (declaration.Precedence is not { } token)
         {
             sink.Report(declaration.File.Place(declaration.GlyphTokens[0].Span),
-                $"the operator `{declaration.Glyph}` declares no precedence", "Declare one, as in `precedence: 9,`.");
+                $"the operator `{declaration.Glyph}` declares no precedence", "Declare one, as in `precedence: 9,`.",
+                ErrorCodes.OperatorWithoutPrecedence);
             return null;
         }
 
@@ -96,7 +98,8 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
 
         sink.Report(declaration.File.Place(token.Span),
             $"the precedence {token.Text} of the operator `{declaration.Glyph}` is above the most this compiler holds, {int.MaxValue}",
-            "Declare a smaller precedence; only the order between operators matters.");
+            "Declare a smaller precedence; only the order between operators matters.",
+            ErrorCodes.PrecedenceTooLarge);
         return null;
     }
 }

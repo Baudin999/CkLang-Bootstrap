@@ -151,11 +151,16 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed, Err
     }
 
     /// <summary>Reports that the current token is not <paramref name="expected"/>, and answers the parser's stop.</summary>
-    public ReportedRefusal Unexpected(string expected) =>
-        Refuse(Current.Span,
-            $"expected {expected}, found {(Current.Kind == TokenKind.EndOfFile ? Expectations.EndOfFile : $"`{Current.Text}`")}",
-            PlacementHelp,
-            ErrorCodes.UnexpectedToken);
+    public ReportedRefusal Unexpected(string expected)
+    {
+        var found = $"`{Current.Text}`";
+        if (Current.Kind == TokenKind.EndOfFile)
+        {
+            found = Expectations.EndOfFile;
+        }
+
+        return Refuse(Current.Span, $"expected {expected}, found {found}", PlacementHelp, ErrorCodes.UnexpectedToken);
+    }
 
     /// <summary>Reports a refusal at <paramref name="span"/> of the file, and answers the parser's stop.</summary>
     public ReportedRefusal Refuse(TextSpan span, string message, string help, string code) => sink.Refuse(File.Place(span), message, help, code);

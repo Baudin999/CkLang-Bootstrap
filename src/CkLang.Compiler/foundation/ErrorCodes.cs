@@ -42,6 +42,15 @@ public static class ErrorCodes
     /// <summary>tests/cktest/effect_row_entry_path_takes_no_type_arguments_refuses.cktest: an effect a row names, written with type arguments.</summary>
     public const string EffectRowTakesTypeArguments = "E0159";
 
+    /// <summary>tests/cktest/operator_declared_twice_refuses.cktest: an operator of one fixity and glyph declared a second time.</summary>
+    public const string OperatorDeclaredTwice = "E0160";
+
+    /// <summary>tests/cktest/operator_without_a_precedence_refuses.cktest: an operator declaration with no `precedence`.</summary>
+    public const string OperatorWithoutPrecedence = "E0161";
+
+    /// <summary>tests/cktest/operator_precedence_past_int128_refuses.cktest: a precedence above the most the compiler holds.</summary>
+    public const string PrecedenceTooLarge = "E0162";
+
     /// <summary>tests/cktest/coherence.cktest: a second impl for a key another impl already holds.</summary>
     public const string DuplicateImpl = "E0709";
 
