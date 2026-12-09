@@ -54,7 +54,11 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    unit, and it needs a unit of `mod Operators`, which declares the
                                    operators, and one of `mod Types`, which declares the primitive types;
                                    the compiler holds none
-          --verbose                explain errors with the source line and help, instead of one line each
+          --verbose                explain errors with the source line and help, instead of one line each;
+                                   with `build` and `run`, then the time of each phase of the compile, cold
+                                   and warm; with `test` and `batch`, then lines that start with `time`:
+                                   the stdlib's compile, the 10 slowest tests or commands, and for `test`
+                                   each phase summed over every test given
           --spans                  with `hir`: mark every node with its span, synthetic and grouped, and
                                    print the fields the plain HIR leaves out
           --symbols                with `hir`: one line per name, with what the resolver resolved it to,

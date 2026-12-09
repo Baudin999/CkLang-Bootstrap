@@ -59,7 +59,7 @@ public static class Verbs
                 return options.Symbols ? Symbols(load, here.Output) : Hir(load, options.Spans, here.Output);
             }),
             [RoundTripVerb] = (options, _, here) => options.Paths.Select(path => Guard(options, here, sink => RoundTrips(here, path, options.Stdlib, sink))).Max(),
-            [TestVerb] = (options, _, here) => Tests.Run(options, here),
+            [TestVerb] = Tests.Run,
             [BatchVerb] = Batch.Run,
             [FlowVerb] = (options, _, here) =>
                 Guard(options, here, sink => Flow(Loader(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured), here.Output)),

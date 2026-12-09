@@ -55,7 +55,7 @@ internal sealed class Pool<TItem, TResult>
         }
 
         var pool = new Pool<TItem, TResult>(items, starts);
-        var workers = Math.Min(Environment.ProcessorCount, items.Count);
+        var workers = Workers(items.Count);
         for (var number = 0; number < workers; number++)
         {
             var own = number;
@@ -65,6 +65,9 @@ internal sealed class Pool<TItem, TResult>
 
         return [.. pool._results.Select(result => result.Task)];
     }
+
+    /// <summary>How many workers run <paramref name="items"/> items: one per CPU the process may use, and no more than the items.</summary>
+    public static int Workers(int items) => Math.Min(Environment.ProcessorCount, items);
 
     /// <summary>One worker: runs the next item no worker took until none is left, then closes what it holds.</summary>
     private void Work(PoolWorker<TItem, TResult>? worker)

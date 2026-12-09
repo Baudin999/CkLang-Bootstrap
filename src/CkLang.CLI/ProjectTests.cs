@@ -14,9 +14,10 @@ namespace CkLang.CLI;
 /// run touches no more of its stack than the binary reserves. The project's HIR holds the one set of invariants every
 /// compiler test holds. Given a directory for <paramref name="binaries"/>, the binary `main` starts at is linked from
 /// the same program, under that directory at the project's full path, as `ckc build` links it. A relative
-/// <paramref name="directory"/> is read from <paramref name="here"/>.
+/// <paramref name="directory"/> is read from <paramref name="here"/>. The compile, each link and each inspected run is
+/// a phase of <paramref name="clock"/>.
 /// </summary>
-public sealed class ProjectTests(string directory, Invocation here, CompiledStdlib stdlib, Toolchain toolchain, string? binaries)
+public sealed class ProjectTests(string directory, Invocation here, CompiledStdlib stdlib, Toolchain toolchain, string? binaries, PhaseClock clock)
 {
     private const string Separator = "::";
 
@@ -37,7 +38,7 @@ public sealed class ProjectTests(string directory, Invocation here, CompiledStdl
         IrProgram? lir = null;
         var status = Failures.Guard(false, output, sink, () =>
         {
-            if (Project.Load(directory, here.Here, stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+            if (Project.Load(directory, here.Here, stdlib, sink, clock) is not { } loaded)
             {
                 return null;
             }
@@ -114,7 +115,7 @@ public sealed class ProjectTests(string directory, Invocation here, CompiledStdl
                 return null;
             }
 
-            inspection = StackInspector.Inspect(binary, toolchain.Scratch, [], null);
+            inspection = clock.Measure(StackInspector.Phase, () => StackInspector.Inspect(binary, toolchain.Scratch, [], null));
             return 0;
         });
         if (status != 0 || inspection is null)

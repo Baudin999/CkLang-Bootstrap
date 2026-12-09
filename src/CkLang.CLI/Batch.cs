@@ -11,11 +11,14 @@ namespace CkLang.CLI;
 /// run it there. The commands run at once, one worker per CPU the process may use, each with writers of its own, so
 /// what one prints is what it prints alone. What the n-th command prints, stdout and stderr together, counted from 1,
 /// goes to the file n of the directory -o names, and its exit status to a line of the batch's stdout, in order. A
-/// command runs no program, since a program's stdout is its own and not the command's: the batch refuses `run`.
+/// command runs no program, since a program's stdout is its own and not the command's: the batch refuses `run`. With
+/// `--verbose`, the lines of <see cref="PhaseReport.Many"/> follow on stderr: the stdlib's compile and the slowest
+/// commands, each named by its line.
 /// </summary>
 public sealed class Batch
 {
     private const char Separator = ' ';
+    private const string Nouns = "commands";
 
     private readonly IReadOnlyList<string> _commands;
     private readonly string _here;
@@ -60,7 +63,8 @@ public sealed class Batch
         var commands = File.ReadAllLines(here.Read(file));
         var sink = here.Sink();
         var directory = here.Read(options.Stdlib);
-        if (here.Compiled(directory, sink, PhaseClock.Unmeasured) is not { } stdlib)
+        var setup = PhaseClock.For(options.Verbose);
+        if (here.Compiled(directory, sink, setup) is not { } stdlib)
         {
             Failures.Print(options.Verbose, here.Errors, sink, _ => true);
             return 1;
@@ -68,14 +72,43 @@ public sealed class Batch
 
         var batch = new Batch(commands, here.Here, printedTo, directory, stdlib, startup);
         IReadOnlyList<int> indices = [.. Enumerable.Range(0, commands.Length)];
-        var worker = new PoolWorker<int, int>(batch.Command, null);
-        var statuses = Pool<int, int>.Started(indices, _ => false, _ => worker);
-        foreach (var status in statuses)
+        var worker = new PoolWorker<int, Ran>(batch.Timed, null);
+        var statuses = Pool<int, Ran>.Started(indices, _ => false, _ => worker);
+        var (ran, pooled) = setup.Timed(() => Printed(statuses, here));
+        if (options.Verbose)
         {
-            here.Output.WriteLine(status.GetAwaiter().GetResult());
+            var workers = Pool<int, Ran>.Workers(commands.Length);
+            foreach (var line in PhaseReport.Many(Verbs.BatchVerb, Nouns, startup, setup.Phases, pooled, workers, ran))
+            {
+                here.Errors.WriteLine(line);
+            }
         }
 
         return 0;
+    }
+
+    /// <summary>One command, run: its status and its time.</summary>
+    private sealed record Ran(int Status, TimedItem Time);
+
+    /// <summary>The time of each of <paramref name="statuses"/>, in order, once its command completes, its status printed as it comes.</summary>
+    private static IReadOnlyList<TimedItem> Printed(IReadOnlyList<Task<Ran>> statuses, Invocation here)
+    {
+        var ran = new List<TimedItem>();
+        foreach (var pending in statuses)
+        {
+            var (status, time) = pending.GetAwaiter().GetResult();
+            here.Output.WriteLine(status);
+            ran.Add(time);
+        }
+
+        return ran;
+    }
+
+    /// <summary>The <paramref name="index"/>-th command, run as <see cref="Command"/> runs it, its status and its time, named by its line.</summary>
+    private Ran Timed(int index)
+    {
+        var (status, took) = PhaseClock.Unmeasured.Timed(() => Command(index));
+        return new Ran(status, new TimedItem(_commands[index].Trim(), took, []));
     }
 
     /// <summary>

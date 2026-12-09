@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The gate for ckc, the C# bootstrap compiler.
 #
-#   scripts/test.sh
+#   scripts/test.sh [--verbose]
 #
 # It builds src/CkLang.slnx, holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh), holds each concept
 # to its one owner (scripts/check-owners.sh), checks the parse round trip of every stdlib unit and of every page of a
@@ -19,8 +19,22 @@
 # scripts/cktest.Dockerfile, so the test programs' memory, linking and execution stay off the host. Without docker or
 # the image the gate refuses: no test runs on the host.
 #
-# Everything after the build is timed, and the gate prints that time before its verdict, so a slowdown shows.
+# Everything after the build is timed, and the gate prints that time before its verdict, so a slowdown shows. With
+# --verbose it also prints, under `== time`, the load average it started at, the wall time of each of its steps, and
+# what `ckc test --verbose` and `ckc batch --verbose` print of where their time went: each compile phase summed over
+# every test, and the slowest tests and commands. The flag changes no check and no verdict.
 set -euo pipefail
+
+verbose=""
+case "${1-}" in
+"") ;;
+--verbose) verbose="--verbose" ;;
+*)
+    echo "usage: scripts/test.sh [--verbose]" >&2
+    exit 2
+    ;;
+esac
+read -r load _ </proc/loadavg
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
@@ -60,16 +74,26 @@ since() {
 }
 
 echo "== build"
+building="$EPOCHREALTIME"
 CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" build "$root/src/CkLang.slnx" -c Release -warnaserror -v:q -nologo ||
     { echo "test.sh: the build is red" >&2; exit 1; }
 [[ -x "$CKC" ]] || { echo "test.sh: no ckc at $CKC after the build" >&2; exit 1; }
 built="$EPOCHREALTIME"
+since "$building" build_took
 
-# The layers and the owners only read the sources, so they run beside the container, and print once it is done.
+# The layers and the owners only read the sources, so they run beside the container, and print once it is done. Each
+# writes its own wall time to <name>.ms.
 mkdir -p "$scratch/checks"
-run "$here/check-layers.sh" >"$scratch/checks/layers.out" 2>"$scratch/checks/layers.err" &
+check() {
+    local started="$EPOCHREALTIME" status=0 took
+    run "$here/check-$1.sh" >"$scratch/checks/$1.out" 2>"$scratch/checks/$1.err" || status=$?
+    since "$started" took
+    echo "$took" >"$scratch/checks/$1.ms"
+    return "$status"
+}
+check layers &
 layers=$!
-run "$here/check-owners.sh" >"$scratch/checks/owners.out" 2>"$scratch/checks/owners.err" &
+check owners &
 owners=$!
 
 # The programs that run are every program of tests/corpus and every listing of book/listings that pins no refusal, each
@@ -215,9 +239,9 @@ cat >"$scratch/inside.sh" <<'INSIDE'
 mark() { cut -d' ' -f1 /proc/uptime >>/out/marks; }
 mark
 grep Cpus_allowed_list /proc/self/status | cut -f2 >/out/cpus
-dotnet /ckc/ckc.dll batch /scratch/commands -o /out/shown --stdlib /tests/stdlib >/out/batch 2>&1 &
+dotnet /ckc/ckc.dll batch /scratch/commands -o /out/shown --stdlib /tests/stdlib "$@" >/out/batch 2>&1 &
 batch=$!
-dotnet /ckc/ckc.dll test /tests/cktest /scratch/refusals $(cat /scratch/compiled) -o /tmp/bin --stdlib /tests/stdlib >/out/tests 2>&1
+dotnet /ckc/ckc.dll test /tests/cktest /scratch/refusals $(cat /scratch/compiled) -o /tmp/bin --stdlib /tests/stdlib "$@" >/out/tests 2>&1
 echo $? >/out/tests.status
 mark
 mkdir /out/runs
@@ -228,6 +252,7 @@ echo $? >/out/batch.status
 mark
 INSIDE
 mkdir -p "$scratch/out"
+since "$built" prepare_took
 started="$(cut -d' ' -f1 /proc/uptime)"
 status=0
 docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
@@ -235,22 +260,29 @@ docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
     --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m \
     -e DOTNET_EnableDiagnostics=0 -e DOTNET_TieredCompilation=0 \
     -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" -v "$root/book:/book:ro" -v "$scratch:/scratch:ro" \
-    -v "$scratch/out:/out" "$IMAGE" sh /scratch/inside.sh || status=$?
+    -v "$scratch/out:/out" "$IMAGE" sh /scratch/inside.sh $verbose || status=$?
 ended="$(cut -d' ' -f1 /proc/uptime)"
+reading="$EPOCHREALTIME"
 out="$scratch/out"
 ms() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%d", (b - a) * 1000 }'; }
 cpus() { tr , '\n' <<<"$1" | awk -F- '{ for (c = $1; c <= ($2 == "" ? $1 : $2); c++) print c }' | sort -n | paste -sd,; }
 # Every failure prints, each with its detail. The warnings `ckc test` prints are read under `== corpus`.
-grep -v '^ok    ' "$out/tests" 2>/dev/null | grep -v '^tests: [0-9]* passed, [0-9]* failed$' | grep -v ': warning\[' || true
+# The lines that start with `time  ` say where the time went, which `== time` prints under --verbose.
+grep -v -e '^ok    ' -e '^time  ' "$out/tests" 2>/dev/null | grep -v '^tests: [0-9]* passed, [0-9]* failed$' |
+    grep -v ': warning\[' || true
 mapfile -t marks <"$out/marks" 2>/dev/null || marks=()
 if [[ "${#marks[@]}" -ne 4 || ! -s "$out/tests.status" ]]; then
     fail "tests: the container did not run ckc test to its end, status $status"
 else
     read -r tested <"$out/tests.status"
     read -r allowed <"$out/cpus"
-    echo "tests: CPUs $allowed, container start $(ms "$started" "${marks[0]}") ms," \
-        "tests $(ms "${marks[0]}" "${marks[1]}") ms, runs $(ms "${marks[1]}" "${marks[2]}") ms," \
-        "batch $(ms "${marks[0]}" "${marks[3]}") ms, teardown $(ms "${marks[3]}" "$ended") ms"
+    container_took="$(ms "$started" "${marks[0]}")"
+    tests_took="$(ms "${marks[0]}" "${marks[1]}")"
+    runs_took="$(ms "${marks[1]}" "${marks[2]}")"
+    batch_took="$(ms "${marks[0]}" "${marks[3]}")"
+    teardown_took="$(ms "${marks[3]}" "$ended")"
+    echo "tests: CPUs $allowed, container start $container_took ms, tests $tests_took ms, runs $runs_took ms," \
+        "batch $batch_took ms, teardown $teardown_took ms"
     [[ "$(cpus "$allowed")" == "$(cpus "$cpu_list")" ]] ||
         fail "tests: the container may run on CPUs $allowed, not $cpu_list"
     # The summary reads N passed, 0 failed: every test passed.
@@ -285,6 +317,7 @@ if [[ "$batch" != 0 ]]; then
     cat "$out/batch" >&2 2>/dev/null || true
     fail "batch: ckc batch exits ${batch:-nothing}, so no command of it is read"
 else
+    # The statuses come first, one per command, and the lines that start with `time  ` after them.
     mapfile -t batched <"$out/batch"
 fi
 # Every stdlib unit prints back to its exact bytes through the one parser.
@@ -354,6 +387,8 @@ done
 echo "corpus: ${#allowed[@]} warnings allowed by scripts/corpus-warnings.allow, every other one fails"
 
 echo "== book"
+since "$reading" reading_took
+book="$EPOCHREALTIME"
 # The chapters say only what a listing the gate runs shows, as book/README.md
 # defines. A `ck` block names its listing's file, and its body is that file, or
 # the region between `// ANCHOR: <name>` and `// ANCHOR_END: <name>`, with
@@ -522,6 +557,7 @@ while read -r _; do
 done <"$scratch/fences.tsv"
 echo "book: $blocks blocks read, $shown outputs shown as their commands print them"
 
+since "$book" book_took
 echo "== layers"
 wait "$layers" || fail "layers: a layer names a later layer"
 cat "$scratch/checks/layers.out"
@@ -531,6 +567,23 @@ echo "== owners"
 wait "$owners" || fail "owners: a concept is implemented outside its one owner"
 cat "$scratch/checks/owners.out"
 cat "$scratch/checks/owners.err" >&2
+
+if [[ -n "$verbose" ]]; then
+    echo "== time"
+    echo "load average at the start: $load"
+    printf '%8s ms  %s\n' "$build_took" "build" \
+        "$prepare_took" "listing the programs, the pins and the book's blocks" \
+        "${container_took-?}" "container start" \
+        "${tests_took-?}" "ckc test, to its end" \
+        "${runs_took-?}" "the runs, after ckc test" \
+        "${batch_took-?}" "ckc batch, from the container's start to its end, which waits on the runs" \
+        "${teardown_took-?}" "container teardown" \
+        "$reading_took" "reading the tests, the round trip, the runs and the corpus" \
+        "$book_took" "the book check" \
+        "$(cat "$scratch/checks/layers.ms" 2>/dev/null || echo ?)" "layers, beside the container" \
+        "$(cat "$scratch/checks/owners.ms" 2>/dev/null || echo ?)" "owners, beside the container"
+    grep -h '^time  ' "$out/tests" "$out/batch" 2>/dev/null | cut -c7- || true
+fi
 
 echo
 since "$built" took

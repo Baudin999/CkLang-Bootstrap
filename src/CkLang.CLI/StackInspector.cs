@@ -60,6 +60,9 @@ public static class StackInspector
     /// <summary>The crt's label on the instruction in `_start` that calls `ck_entry`, on the committed stack.</summary>
     public const string EnterSymbol = "ck_enter";
 
+    /// <summary>The phase a test's clock records an inspection as, beside the compile's own phases.</summary>
+    public const string Phase = "inspected run";
+
     private const string Shell = "/bin/sh";
     private const string StartOnALine = "read -r start && exec \"$0\"";
     private const string Discard = "/dev/null";

@@ -9,6 +9,7 @@ public static class PhaseNames
     public const string BuildHir = "hir";
     public const string Resolve = "resolve";
     public const string Check = "check";
+    public const string Invariants = "invariants";
     public const string Mir = "mir and its passes";
     public const string Proofs = "proofs";
     public const string Decide = "decided branches";

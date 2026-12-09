@@ -26,6 +26,17 @@ public sealed class PhaseClock
     /// <summary>A clock that records no phase: what a compile runs on when nobody asked to see its time.</summary>
     public static PhaseClock Unmeasured { get; } = new(TimeProvider.System, false);
 
+    /// <summary>A clock of its own that records each phase when <paramref name="measures"/>, and else <see cref="Unmeasured"/>.</summary>
+    public static PhaseClock For(bool measures)
+    {
+        if (measures)
+        {
+            return new PhaseClock(TimeProvider.System);
+        }
+
+        return Unmeasured;
+    }
+
     /// <summary>The phases that ran, in order.</summary>
     public IReadOnlyList<PhaseTime> Phases => _phases;
 

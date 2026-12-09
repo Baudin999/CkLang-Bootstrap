@@ -44,12 +44,14 @@ public static class Invariants
 
     /// <summary>
     /// Each invariant the project breaks, the stdlib's units it extends among it, in the order above, with its
-    /// violations, each held on its own. What one threw is reported into the project's sink, a defect of the compiler
-    /// with no place: an invariant holds the whole HIR, so no one node was being worked on.
+    /// violations, each held on its own, the project's own a phase of its clock. What one threw is reported into the
+    /// project's sink, a defect of the compiler with no place: an invariant holds the whole HIR, so no one node was
+    /// being worked on.
     /// </summary>
     public static IReadOnlyList<Held> Broken(Project project)
     {
-        List<Held> held = [.. project.Stdlib.Broken, .. Hold(project.Hir, () => IdentityRule.Of(project.Hir), project.Stdlib.Declared, project.Sink)];
+        var own = project.Clock.Measure(PhaseNames.Invariants, () => Hold(project.Hir, () => IdentityRule.Of(project.Hir), project.Stdlib.Declared, project.Sink));
+        List<Held> held = [.. project.Stdlib.Broken, .. own];
         foreach (var thrown in held.Select(rule => rule.Thrown).OfType<Exception>())
         {
             project.Sink.Report(thrown, null);

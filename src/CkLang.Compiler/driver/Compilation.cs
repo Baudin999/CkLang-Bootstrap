@@ -153,7 +153,7 @@ public static class Compilation
             return false;
         }
 
-        return toolchain.Link(assembly.Text, output, project.Sink) is not null;
+        return toolchain.Link(assembly.Text, output, project.Sink, project.Clock) is not null;
     }
 
     /// <summary>

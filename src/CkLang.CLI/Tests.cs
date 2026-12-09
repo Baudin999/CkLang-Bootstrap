@@ -13,22 +13,28 @@ namespace CkLang.CLI;
 /// share a file; they share the one source map the stdlib's places are in. Prints, in the order given, the warnings of
 /// each project's compile on stderr, as every verb prints its warnings, and `ok` or `FAIL` per test; then `tests: N
 /// passed, M failed`. A warning fails no test: a compiler test holds its own warnings to its `# warnings` lines. Exits 1
-/// when any test fails.
+/// when any test fails. With `--verbose`, each test given runs on a clock of its own, and the lines of
+/// <see cref="PhaseReport.Many"/> and <see cref="PhaseReport.Phases"/> print on stdout before the summary: what came
+/// before the first test, the slowest tests given, and each phase summed over every test given.
 /// </summary>
 public static class Tests
 {
     private const string Pass = "ok    ";
     private const string Fail = "FAIL  ";
     private const string Detail = "      ";
+    private const string Nouns = "tests given";
 
     /// <summary>One test given: a project's directory, or a compiler test by file and name.</summary>
     private abstract record Given
     {
+        /// <summary>What the test given is called where its time is reported.</summary>
+        public abstract string Label { get; }
+
         /// <summary>
-        /// Its run against <paramref name="worker"/>'s stdlib and toolchain: its warnings and each of its tests, with
-        /// why each failed, empty when it passed.
+        /// Its run against <paramref name="worker"/>'s stdlib and toolchain, each phase of it a phase of
+        /// <paramref name="clock"/>: its warnings and each of its tests, with why each failed, empty when it passed.
         /// </summary>
-        public abstract TestsRun Run(Worker worker, string? binaries);
+        public abstract TestsRun Run(Worker worker, string? binaries, PhaseClock clock);
     }
 
     /// <summary>
@@ -37,16 +43,20 @@ public static class Tests
     /// </summary>
     private sealed record GivenProject(string Directory, Invocation Here) : Given
     {
-        public override TestsRun Run(Worker worker, string? binaries) =>
-            new ProjectTests(Directory, Here, worker.Stdlib, worker.Toolchain, binaries).Run();
+        public override string Label => Directory;
+
+        public override TestsRun Run(Worker worker, string? binaries, PhaseClock clock) =>
+            new ProjectTests(Directory, Here, worker.Stdlib, worker.Toolchain, binaries, clock).Run();
     }
 
     /// <summary>A compiler test, by its file and its name, held to its expectations.</summary>
     private sealed record GivenTest(string File, string Name) : Given
     {
-        public override TestsRun Run(Worker worker, string? binaries)
+        public override string Label => Name;
+
+        public override TestsRun Run(Worker worker, string? binaries, PhaseClock clock)
         {
-            var failures = new TestRun(CkTest.Read(File, Name), worker.Stdlib, worker.Toolchain).Failed();
+            var failures = new TestRun(CkTest.Read(File, Name), worker.Stdlib, worker.Toolchain, clock).Failed();
             return new TestsRun(string.Empty, [new TestResult(Name, failures)]);
         }
     }
@@ -54,8 +64,11 @@ public static class Tests
     /// <summary>What one worker compiles against: the stdlib every worker shares, and its own toolchain.</summary>
     private sealed record Worker(CompiledStdlib Stdlib, Toolchain Toolchain);
 
-    /// <summary>Runs the tests <paramref name="options"/> gives, each path read where <paramref name="here"/> says, and prints to its writers.</summary>
-    public static int Run(Options options, Invocation here)
+    /// <summary>
+    /// Runs the tests <paramref name="options"/> gives, each path read where <paramref name="here"/> says, and prints to
+    /// its writers; <paramref name="startup"/> is how long the process took to reach Main.
+    /// </summary>
+    public static int Run(Options options, TimeSpan startup, Invocation here)
     {
         var given = new List<Given>();
         foreach (var path in options.Paths)
@@ -88,7 +101,8 @@ public static class Tests
                 return null;
             }
 
-            if (Opened(here, options.Stdlib, sink) is not { } first)
+            var setup = PhaseClock.For(options.Verbose);
+            if (Opened(here, options.Stdlib, sink, setup) is not { } first)
             {
                 return null;
             }
@@ -101,23 +115,15 @@ public static class Tests
 
             // A project compiles a whole program and runs each of its tests, the longest items a run holds, so each
             // starts before every compiler test and none trails the rest.
-            var runs = Pool<Given, TestsRun>.Started(given, item => item is GivenProject, number => Working(number, first, binaries));
-            var passed = 0;
-            var failed = 0;
-            foreach (var pending in runs)
+            var runs = Pool<Given, Timed>.Started(given, item => item is GivenProject,
+                number => Working(number, first, binaries, options.Verbose));
+            var (ran, pooled) = setup.Timed(() => Reported(runs, here));
+            var tests = ran.SelectMany(each => each.Run.Tests).ToList();
+            var failed = tests.Count(test => test.Failures.Count > 0);
+            var passed = tests.Count - failed;
+            if (options.Verbose)
             {
-                var run = pending.GetAwaiter().GetResult();
-                here.Errors.Write(run.Warnings);
-                foreach (var test in run.Tests)
-                {
-                    if (Report(test, here))
-                    {
-                        passed++;
-                        continue;
-                    }
-
-                    failed++;
-                }
+                PrintTimes(startup, setup, pooled, ran, here);
             }
 
             here.Output.WriteLine($"tests: {passed} passed, {failed} failed");
@@ -125,19 +131,64 @@ public static class Tests
         });
     }
 
+    /// <summary>One test given, run: what it came to, and its time.</summary>
+    private sealed record Timed(TestsRun Run, TimedItem Time);
+
+    /// <summary>
+    /// Prints where the time went: <paramref name="startup"/> and the phases of <paramref name="setup"/> before the
+    /// first test given, <paramref name="pooled"/> from the first to the last, the slowest of <paramref name="ran"/> and
+    /// each phase summed over them all.
+    /// </summary>
+    private static void PrintTimes(TimeSpan startup, PhaseClock setup, TimeSpan pooled, IReadOnlyList<Timed> ran, Invocation here)
+    {
+        var timed = ran.Select(each => each.Time).ToList();
+        var workers = Pool<Given, Timed>.Workers(ran.Count);
+        IReadOnlyList<string> report =
+        [
+            .. PhaseReport.Many(Verbs.TestVerb, Nouns, startup, setup.Phases, pooled, workers, timed),
+            .. PhaseReport.Phases(Verbs.TestVerb, Nouns, timed),
+        ];
+        foreach (var line in report)
+        {
+            here.Output.WriteLine(line);
+        }
+    }
+
+    /// <summary>
+    /// Each of <paramref name="runs"/>, in the order given, once it completes, its warnings and each of its tests
+    /// printed as it comes.
+    /// </summary>
+    private static IReadOnlyList<Timed> Reported(IReadOnlyList<Task<Timed>> runs, Invocation here)
+    {
+        var ran = new List<Timed>();
+        foreach (var pending in runs)
+        {
+            var run = pending.GetAwaiter().GetResult();
+            here.Errors.Write(run.Run.Warnings);
+            foreach (var test in run.Run.Tests)
+            {
+                Report(test, here);
+            }
+
+            ran.Add(run);
+        }
+
+        return ran;
+    }
+
     /// <summary>
     /// A worker over the stdlib in <paramref name="directory"/>, compiled as <paramref name="here"/> says, into the map
-    /// of <paramref name="sink"/> unless a batch compiled it already, which every worker then shares; null when the
-    /// stdlib is refused or the crt does not assemble, and why is in the sink.
+    /// of <paramref name="sink"/> unless a batch compiled it already, which every worker then shares, each step a phase
+    /// of <paramref name="clock"/>; null when the stdlib is refused or the crt does not assemble, and why is in the sink.
     /// </summary>
-    private static Worker? Opened(Invocation here, string directory, ErrorSink sink)
+    private static Worker? Opened(Invocation here, string directory, ErrorSink sink, PhaseClock clock)
     {
-        if (here.Compiled(directory, sink, PhaseClock.Unmeasured) is not { } stdlib)
+        if (here.Compiled(directory, sink, clock) is not { } stdlib)
         {
             return null;
         }
 
-        if (Toolchain.Open(Verbs.CrtSource, sink, PhaseClock.Unmeasured) is not { } toolchain)
+        if (Toolchain.Open(Verbs.CrtSource, sink, clock) is not { } toolchain)
         {
             return null;
         }
@@ -148,10 +199,11 @@ public static class Tests
     /// <summary>
     /// The worker numbered <paramref name="number"/>: <paramref name="first"/>, opened by the caller, or another over its
     /// stdlib with a toolchain of its own, which runs each test it takes, a project's main linked under
-    /// <paramref name="binaries"/> when given, and closes its toolchain once none is left. Null when the crt does not
-    /// assemble again: the first worker assembled the same crt, so the others run every test.
+    /// <paramref name="binaries"/> when given, each on a clock of its own that records its phases when
+    /// <paramref name="measures"/>, and closes its toolchain once none is left. Null when the crt does not assemble
+    /// again: the first worker assembled the same crt, so the others run every test.
     /// </summary>
-    private static PoolWorker<Given, TestsRun>? Working(int number, Worker first, string? binaries)
+    private static PoolWorker<Given, Timed>? Working(int number, Worker first, string? binaries, bool measures)
     {
         var worker = number == 0 ? first : Reopened(first.Stdlib);
         if (worker is null)
@@ -159,7 +211,15 @@ public static class Tests
             return null;
         }
 
-        return new PoolWorker<Given, TestsRun>(given => given.Run(worker, binaries), worker.Toolchain);
+        return new PoolWorker<Given, Timed>(given => Ran(given, worker, binaries, measures), worker.Toolchain);
+    }
+
+    /// <summary><paramref name="given"/>, run on <paramref name="worker"/> on a clock of its own, which records its phases when <paramref name="measures"/>.</summary>
+    private static Timed Ran(Given given, Worker worker, string? binaries, bool measures)
+    {
+        var clock = PhaseClock.For(measures);
+        var (run, took) = clock.Timed(() => given.Run(worker, binaries, clock));
+        return new Timed(run, new TimedItem(given.Label, took, clock.Phases));
     }
 
     /// <summary>
@@ -179,13 +239,13 @@ public static class Tests
         }
     }
 
-    /// <summary>Prints the test <paramref name="test"/>: `ok`, or `FAIL` with each of its failures; answers whether it passed.</summary>
-    private static bool Report(TestResult test, Invocation here)
+    /// <summary>Prints the test <paramref name="test"/>: `ok`, or `FAIL` with each of its failures.</summary>
+    private static void Report(TestResult test, Invocation here)
     {
         if (test.Failures.Count == 0)
         {
             here.Output.WriteLine(Pass + test.Name);
-            return true;
+            return;
         }
 
         foreach (var failure in test.Failures)
@@ -197,7 +257,5 @@ public static class Tests
                 here.Errors.WriteLine(Detail + line);
             }
         }
-
-        return false;
     }
 }

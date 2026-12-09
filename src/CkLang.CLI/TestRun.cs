@@ -10,9 +10,9 @@ namespace CkLang.CLI;
 /// Each verb a line names runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb
 /// prints and what it reports, together. A defect the verb hits is output too, so one test cannot stop the others, and
 /// a defect of the compiler in the sink fails the test whatever its lines say. Every verb of one test reports into the
-/// test's one sink, as one compile does.
+/// test's one sink, as one compile does, and each phase it runs is a phase of <paramref name="clock"/>.
 /// </summary>
-public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolchain)
+public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolchain, PhaseClock clock)
 {
     private const string CheckClean = "check clean";
     private const string Clean = "clean";
@@ -390,9 +390,10 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
             (status, report, _) = Verbs.Run(Load, toolchain, binary =>
             {
                 var rooted = Load()!;
-                inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses(), rooted.Project.MainLabel(rooted.Root));
+                var label = rooted.Project.MainLabel(rooted.Root);
+                inspection = clock.Measure(StackInspector.Phase, () => StackInspector.Inspect(binary, toolchain.Scratch, Pauses(), label));
                 return inspection.Status;
-            }, new PhaseClock(TimeProvider.System));
+            }, clock);
             return status;
         });
         output.WriteLine(report);
@@ -443,11 +444,11 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     /// The stdlib the test compiles against, compiled once for every test, or for this test alone when its pages
     /// replace units; null when one of its pages is refused.
     /// </summary>
-    private CompiledStdlib? Compiled() => (_compiled ??= new(() => Over() is { } over ? stdlib.For(over, _sink, PhaseClock.Unmeasured) : null)).Value;
+    private CompiledStdlib? Compiled() => (_compiled ??= new(() => Over() is { } over ? stdlib.For(over, _sink, clock) : null)).Value;
 
     /// <summary>The test's project, parsed with its HIR once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
     private Project? Parsed() =>
-        (_parsed ??= new(() => Compiled() is { } compiled ? Project.Load(test.Project(_sink.Map), compiled, _sink, PhaseClock.Unmeasured) : null)).Value;
+        (_parsed ??= new(() => Compiled() is { } compiled ? Project.Load(test.Project(_sink.Map), compiled, _sink, clock) : null)).Value;
 
     /// <summary>
     /// The test's project, checked once for every verb and started at its `test fn`; a refusal stays in the sink, which
