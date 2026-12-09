@@ -91,7 +91,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     public bool VisitCallStatement(HirCallStatement statement)
     {
-        statement.Call.Accept(this);
+        statement.Performed.Accept(this);
         return true;
     }
 

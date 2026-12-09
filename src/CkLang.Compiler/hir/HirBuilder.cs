@@ -401,10 +401,10 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     }
 
     /// <summary>A call written as a statement, whatever its callee, or a pipe: the call or the pipe as a statement of its own.</summary>
-    public void VisitCall(CallStatement call) => Add(Statement(call.Call));
+    public void VisitCall(CallStatement call) => Add(Statement(call.Performed));
 
-    /// <summary><paramref name="written"/>, a call or a pipe, as a statement of its own.</summary>
-    private HirCallStatement Statement(Expression written) => new(Spans.Of(written), Expression(written));
+    /// <summary><paramref name="performed"/>, a call or a pipe, as a statement of its own, which the statement refuses anything else as.</summary>
+    private HirCallStatement Statement(Expression performed) => new(Spans.Of(performed), Expression(performed));
 
     public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region),
         region.Name is { } name ? new HirName(Spans.Written(region.File, name.Span), name) : null, Block(region.Body, valueless: true)));

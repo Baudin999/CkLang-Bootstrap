@@ -1054,4 +1054,11 @@ public static class ErrorCodes
     /// data.
     /// </summary>
     public const string StateCallNotLiteral = "E0994";
+
+    /// <summary>
+    /// tests/cktest/pipe_mut_step_taking_several_sides_of_more_refuses.cktest: a pipe's first step whose mut parameter
+    /// takes several sides of a union of more, which do not lie in the chain's first value as a value of the smaller
+    /// union, so no place holds what the step would write.
+    /// </summary>
+    public const string PipeMutSidesApart = "E0995";
 }

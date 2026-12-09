@@ -130,8 +130,8 @@ public sealed class Lending(CheckerState state, Writes writes)
 
     /// <summary>
     /// The place <paramref name="value"/>, passed to a mut parameter, lends: itself, or for the value coming down a pipe
-    /// into a step the chain's first value, where the step is the first and takes it whole or one side of it, as the
-    /// direct call lends it.
+    /// into its first step the chain's first value, whole or the one side of it the step takes, as the direct call lends
+    /// it. Several sides of a union of more lie in it as no value of their own, so that lend is refused.
     /// </summary>
     private HirExpression Lent(HirExpression value)
     {
@@ -146,7 +146,23 @@ public sealed class Lending(CheckerState state, Writes writes)
             return value;
         }
 
+        if (state.Read(piped.Apart))
+        {
+            throw Apart(piped, source);
+        }
+
         return source;
+    }
+
+    /// <summary>The refusal of <paramref name="piped"/>, several sides of the union <paramref name="source"/> holds, lent to a mut parameter.</summary>
+    private ReportedRefusal Apart(HirPiped piped, HirExpression source)
+    {
+        var takes = state.Program.TypeOf(piped);
+        var union = state.Program.TypeOf(source);
+        var text = Spans.Text(source);
+        return Refuse.At(state.Sink, piped,
+            $"this step's mut parameter takes {takes}, sides of `{text}`'s {union}, which do not lie in `{text}` as a {takes}, so no place holds what the step would write",
+            $"Match `{text}` first and pass the step the side it writes, or take one side, or the whole {union}.", ErrorCodes.PipeMutSidesApart);
     }
 
     /// <summary>The declaration a write of <paramref name="place"/> writes, or null for a name of no local and no field.</summary>

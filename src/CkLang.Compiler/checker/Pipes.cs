@@ -44,12 +44,12 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
             var takes = state.Write(step.Takes, Takes(parameter, coming));
             Skip(coming, takes, skipped);
             HirExpression? source = null;
-            if (step == first && Lies(takes, coming))
+            if (step == first)
             {
                 source = pipe.Operand;
             }
 
-            coming = state.Write(step.Answers, Answer(step, parameter.Type, takes, source));
+            coming = state.Write(step.Answers, Answer(step, parameter.Type, takes, source, Apart(takes, coming)));
         }
 
         return state.Typed(pipe, UnionType.Joined([.. UnionType.SidesOf(coming), .. skipped]));
@@ -77,10 +77,11 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
     }
 
     /// <summary>
-    /// Whether what a step <paramref name="takes"/> of a value of <paramref name="coming"/> lies in that value as it is:
-    /// the whole value, or one side of it, in its payload. Several sides of more are retagged into a value of their own.
+    /// Whether what a step <paramref name="takes"/> of a value of <paramref name="coming"/> is several sides of more,
+    /// which do not lie in that value as a value of the smaller union: they are retagged into a value of their own. The
+    /// whole value lies where it is, and one side lies in its payload.
     /// </summary>
-    private static bool Lies(CkType takes, CkType coming) => takes == coming || takes is not UnionType;
+    private static bool Apart(CkType takes, CkType coming) => takes != coming && takes is UnionType;
 
     /// <summary>Adds to <paramref name="skipped"/> each side of <paramref name="coming"/> a step that <paramref name="takes"/> leaves, once.</summary>
     private static void Skip(CkType coming, CkType takes, List<CkType> skipped)
@@ -239,15 +240,17 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
 
     /// <summary>
     /// What <paramref name="step"/> answers on what it <paramref name="takes"/>: the call of the function by its name on
-    /// the value coming down, which lies in <paramref name="source"/>, the chain's first value, where it is one; or a
-    /// lambda step's body, its parameter of <paramref name="declared"/>, the type it writes.
+    /// the value coming down, which comes out of <paramref name="source"/>, the chain's first value, where it is one,
+    /// retagged when <paramref name="apart"/>; or a lambda step's body, its parameter of <paramref name="declared"/>,
+    /// the type it writes.
     /// </summary>
-    private CkType Answer(HirPipeStep step, CkType? declared, CkType takes, HirExpression? source)
+    private CkType Answer(HirPipeStep step, CkType? declared, CkType takes, HirExpression? source, bool apart)
     {
         if (step is HirNamedStep named)
         {
             state.Typed(named.Piped, takes);
             state.Write(named.Piped.Source, source);
+            state.Write(named.Piped.Apart, apart);
             return Refuse.Usable(named.Call.Accept(checker));
         }
 

@@ -254,7 +254,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   (E0989), is generic (E0990), takes no parameter or several (E0991), or is a lambda whose parameter writes no type
   (E0992) is refused. A step by its name or a `Fn` parameter is checked as its call, so it lends as the call would:
   the first step's mut parameter lends the chain's first value, or the one side of it the step takes, where it lies,
-  and a later step's lends a call's answer, which is refused (E0944). A pipe stands as a statement where it answers
+  and a later step's lends a call's answer, which is refused (E0944); several sides of a union of more lie in it as no
+  value of their own, refused (E0995). A pipe stands as a statement where it answers
   Unit, as a call does (E0863).
 - Rules it owns: effect rows (`EffectRows`), traits and coherence, the dead-branch rule (`KnownValues`), the table of
   Floor leaves (`FloorLeaves`) and the call graph with its instances (`FunctionInstance`). A branch the dead-branch rule

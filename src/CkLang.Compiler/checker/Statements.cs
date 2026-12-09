@@ -56,26 +56,33 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     /// </summary>
     public bool CallStatement(HirCallStatement statement)
     {
-        var type = Refuse.Usable(statement.Call.Accept(checker));
+        var performed = statement.Performed;
+        var type = Refuse.Usable(performed.Accept(checker));
         if (type is UnitType)
         {
             return true;
         }
 
-        var text = Spans.Text(statement.Call);
-        throw Refuse.At(state.Sink, statement.Call, $"`{text};` answers {type}, and a call stands as a statement only where it answers Unit",
-            DroppedHelp(statement.Call, type, text), ErrorCodes.CallStatementDropsValue);
+        var text = Spans.Text(performed);
+        throw Refuse.At(state.Sink, performed, $"`{text};` answers {type}, and a call stands as a statement only where it answers Unit",
+            DroppedHelp(performed, type, text), ErrorCodes.CallStatementDropsValue);
     }
 
     /// <summary>
-    /// How to keep the <paramref name="type"/> that <paramref name="call"/>, written <paramref name="text"/>, answers where
-    /// a statement would drop it: bind it, and when it is a call of a method of a `let mut` name and the type that name's,
-    /// write it into that name, as `mut xs with xs.m(..);` does, whichever the method.
+    /// How to keep the <paramref name="type"/> that <paramref name="performed"/>, a call or a pipe written
+    /// <paramref name="text"/>, answers where a statement would drop it: bind it, and when it is a call of a method of a
+    /// `let mut` name and the type that name's, write it into that name, as `mut xs with xs.m(..);` does, whichever the
+    /// method.
     /// </summary>
-    private string DroppedHelp(HirExpression call, CkType type, string text)
+    private string DroppedHelp(HirExpression performed, CkType type, string text)
     {
         var bound = $"Bind the value with `let result: {type.Source} = {text};`, or use it.";
-        if (call is not HirCall { Callee: HirField { Target: HirName receiver } } || !Named.Mutable(Named.Of(receiver, state.Phase)))
+        if (performed is not HirCall { Callee: HirField { Target: HirName receiver } })
+        {
+            return bound;
+        }
+
+        if (!Named.Mutable(Named.Of(receiver, state.Phase)))
         {
             return bound;
         }

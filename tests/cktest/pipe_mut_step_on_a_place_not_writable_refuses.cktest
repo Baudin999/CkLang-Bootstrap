@@ -9,6 +9,8 @@ mod Main
 
 record Counter { count: Int, step: Int }
 record NoPath { to: Int }
+record Holder { id: Int, slot: Counter or NoPath }
+record Box { id: Int, c: Counter }
 
 fn bump(mut c: Counter) -> Int {
    mut c.count with c.count + c.step;
@@ -53,17 +55,32 @@ fn laterDirectly() -> Int {
    bump(keep(c))
 }
 
+// A field of a `let` without `mut` is no place the code may write either.
+fn field() -> Int or NoPath {
+   let holder: Holder = Holder { id: 1, slot: find(3) };
+   holder.slot |> bump
+}
+
+fn fieldDirectly() -> Int {
+   let kept: Box = Box { id: 1, c: fresh() };
+   bump(kept.c)
+}
+
 # refusals
-E0788: 21, 30
-E0788: 27, 9
-E0787: 30, 51
-E0787: 32, 38
-E0944: 34, 30
-E0944: 36, 33
-E0944: 41, 4
-E0944: 46, 9
+E0788: 23, 30
+E0788: 29, 9
+E0787: 32, 51
+E0787: 34, 38
+E0944: 36, 30
+E0944: 38, 33
+E0944: 43, 4
+E0944: 48, 9
+E0788: 54, 4
+E0788: 59, 9
 
 # expected:
 check `slot` is not declared `mut`, so no write changes it
+check `holder` is not declared `mut`, so no write changes it
+check `kept` is not declared `mut`, so no write changes it
 check `d` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
 check a write changes a place: a name, a field or a list slot

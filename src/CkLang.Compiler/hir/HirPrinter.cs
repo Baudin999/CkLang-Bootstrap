@@ -117,7 +117,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitWrite(HirWrite write) => $"mut {Expression(write.Target)} with {Expression(write.Value)}";
 
-    public string VisitCallStatement(HirCallStatement statement) => Expression(statement.Call);
+    public string VisitCallStatement(HirCallStatement statement) => Expression(statement.Performed);
 
     public string VisitUpdate(HirUpdate update) =>
         $"mut {Expression(update.Target)} with {FieldValues(update.Fields)}";

@@ -10,6 +10,7 @@ mod Main
 record Counter { count: Int, step: Int }
 record NoPath { to: Int }
 record Lost { at: Int }
+record Holder { id: Int, slot: Counter or NoPath }
 
 // bump writes the Counter it takes where it lies.
 fn bump(mut c: Counter) -> Int {
@@ -71,6 +72,13 @@ fn counted(dst: Int) -> Int or NoPath {
    seen
 }
 
+// A field of a `let mut` is a place the code may write as well: bump writes the Counter inside holder's field.
+fn held(key: Int) -> Int or NoPath {
+   let mut holder: Holder = Holder { id: 1, slot: find(key) };
+   let seen: Int or NoPath = holder.slot |> bump;
+   seen
+}
+
 fn read(d: Int or NoPath) -> Int = match d {
 | n: Int => n
 | p: NoPath => p.to
@@ -87,7 +95,8 @@ fn main() -> Int {
    let c: Int = at(three(4));
    let d: Int = at(lost(9));
    let e: Int = read(counted(2));
-   if a == 13 && b == 7 && c == 14 && d == 9 && e == 3 { 1 } else { 0 }
+   let f: Int = read(held(5));
+   if a == 13 && b == 7 && c == 14 && d == 9 && e == 3 && f == 15 { 1 } else { 0 }
 }
 
 test fn runs() -> Unit {
@@ -95,8 +104,8 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 9, 21
-E0795: 14, 15
+E0795: 10, 21
+E0795: 15, 15
 
 # expected:
 // The proofs bound no field of a record a mut parameter writes, nor a word it writes, so the arithmetic on one may
@@ -105,7 +114,8 @@ check clean
 // a: find(3) is the Counter { count: 3, step: 10 }; bump writes its count 13 inside slot and answers 13. b: find(7) is
 // NoPath { to: 7 }, which skips bump, 7. c: locate(4) is the Counter { count: 4, step: 10 }; bump writes 14 and
 // describe answers Lost { at: 14 }. d: locate(9) is Lost { at: 9 }, which skips both steps. e: distance(2) is 2; inc
-// writes 3 inside slot and answers it. main answers 1 when all five hold.
+// writes 3 inside slot and answers it. f: find(5) is the Counter { count: 5, step: 10 } in holder's field; bump writes
+// 15 there and answers it. main answers 1 when all six hold.
 returns: 1
 
 // `Counter or NoPath` orders its sides by how each spells its identity, Counter 0 and NoPath 1. Its payload, a
@@ -126,3 +136,7 @@ frame fn lost at return: seen Lost or NoPath @24 (16) = u8 @0 0, i64 @8 9
 // A word side: slot holds the Int 3.
 frame fn counted at return: slot Int as i64 or NoPath @0 (16) = u8 @0 1, i64 @8 3
 frame fn counted at return: seen Int as i64 or NoPath @16 (16) = u8 @0 1, i64 @8 3
+// Holder lays out its fields in source order: id, an Int @0, then slot, a `Counter or NoPath` of 24 bytes aligned to 8,
+// @8: its tag @8 and its Counter's count @16 and step @24, 32 bytes. holder lies @0 and seen @32.
+frame fn held at return: holder Holder @0 (32) = i64 @0 1, u8 @8 0, i64 @16 15, i64 @24 10
+frame fn held at return: seen Int as i64 or NoPath @32 (16) = u8 @0 1, i64 @8 15

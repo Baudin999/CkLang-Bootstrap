@@ -265,10 +265,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    /// <summary>A call written as a statement answers Unit, which takes no byte: it runs for its work alone.</summary>
+    /// <summary>A call or a pipe written as a statement answers Unit, which takes no byte: it runs for its work alone.</summary>
     public bool VisitCallStatement(HirCallStatement statement)
     {
-        Perform(statement.Call);
+        Perform(statement.Performed);
         return true;
     }
 
