@@ -1,0 +1,58 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_reaches_only_what_a_header_declares_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Counter { restartOnCrash: Util::secret } ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  Util::first() + Counting::ticks()
+}
+
+# page: /Util.ckh
+mod Util
+
+fn first() -> Int
+
+# page: /Util.ck
+mod Util
+
+const secret: Bool = false;
+
+fn first() -> Int = 1
+
+# page: /Counting.ckh
+mod Counting
+
+fn ticks() -> Int
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+fn ticks() -> Int = 0
+
+# refusals
+E0313: 3, 45
+
+# expected:
+// The config file is the project's own code, so a name it writes reaches another module only through that module's
+// header: `Util::secret` is no item of Util's header, and is refused. The roster the compiler makes of the listed actors
+// starts `Counter`, which no header declares, as the config names an actor by its name alone.
+check config.dev.ck:3:45: error[E0313]: `Util::secret` is not in the header of `Util`, so only `Util` reaches it

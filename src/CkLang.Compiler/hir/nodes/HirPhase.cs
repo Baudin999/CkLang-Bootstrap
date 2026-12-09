@@ -20,7 +20,20 @@ public sealed class HirPhase
     public HirPhase? Base { get; }
 
     /// <summary>Whether a reader that holds this phase reads what <paramref name="written"/> wrote: its own, or its sealed base's.</summary>
-    internal bool Reads(HirPhase? written) => written is not null && (written == this || (written == Base && written.Sealed));
+    internal bool Reads(HirPhase? written)
+    {
+        if (written is null)
+        {
+            return false;
+        }
+
+        if (written == this)
+        {
+            return true;
+        }
+
+        return written == Base && written.Sealed;
+    }
 
     /// <summary>The program the phase runs over.</summary>
     internal HirProgram Program { get; }

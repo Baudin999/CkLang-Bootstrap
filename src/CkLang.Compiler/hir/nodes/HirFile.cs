@@ -5,7 +5,7 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// source order. A header is a project's `.ckh` file, its module's public surface: what another module reaches through
 /// the module's path is exactly what a header of it declares, each function by its signature alone.
 /// </summary>
-public sealed class HirFile(HirSpan span, HirSide side, bool header, HirModule module, IReadOnlyList<HirItem> items, bool environment = false)
+public sealed class HirFile(HirSpan span, HirSide side, bool header, HirModule module, IReadOnlyList<HirItem> items, bool roster = false)
     : HirNode(span)
 {
     /// <summary>Whether it is a unit of the stdlib or a file of the project, whose paths name the modules of its own side.</summary>
@@ -15,10 +15,11 @@ public sealed class HirFile(HirSpan span, HirSide side, bool header, HirModule m
     public bool Header { get; } = header;
 
     /// <summary>
-    /// Whether it is the project's environment, the module `config` the compiler makes from the config file: it reaches
-    /// every item of the project, as the config names any actor and any provider.
+    /// Whether it is the roster the compiler makes in the module `config`, `impl Roster&lt;Listed&gt;` of the actors
+    /// the config lists: it reaches every actor of the project, which the config names by its name alone. No name a
+    /// user writes stands in it, so no user code reaches past a header through it.
     /// </summary>
-    public bool Environment { get; } = environment;
+    public bool Roster { get; } = roster;
 
     public HirModule Module { get; } = module;
 

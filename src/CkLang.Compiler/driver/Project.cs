@@ -128,12 +128,11 @@ public sealed class Project
 
         var parsed = stdlib.Parsed;
         var parsing = clock.Measure(PhaseNames.ParseProject, () => ParseFiles(tree, parsed, sink));
-        if (parsing is not var (headers, sources))
+        if (parsing is not var (headers, sources, manifest))
         {
             return null;
         }
 
-        var manifest = sources.First(file => file.File.Folders.Count == 0 && System.IO.Path.GetFileName(file.File.Path) == Manifest);
         var read = tree.Read(ConfigName);
         var config = read is null ? null : clock.Measure(PhaseNames.ParseProject, () => parsed.ParseConfig(read, sink));
         if (read is not null && config is null)
@@ -164,16 +163,19 @@ public sealed class Project
 
     /// <summary>
     /// The files of <paramref name="tree"/> that are programs, parsed by the one parser: the headers, and the `.ck`
-    /// files but the config file, which stands at the root. Null when one is refused, which stops at the first.
+    /// files but the config file, which stands at the root, the manifest among them, which stands at the root too and
+    /// which the caller found the tree holds. Null when one is refused, which stops at the first.
     /// </summary>
-    private static (List<SourceFile> Headers, List<SourceFile> Sources)? ParseFiles(SourceTree tree, Stdlib stdlib, ErrorSink sink)
+    private static (List<SourceFile> Headers, List<SourceFile> Sources, SourceFile Manifest)? ParseFiles(SourceTree tree, Stdlib stdlib, ErrorSink sink)
     {
         var headers = new List<SourceFile>();
         var sources = new List<SourceFile>();
+        SourceFile? manifest = null;
         foreach (var file in tree.Files)
         {
             var header = file.Path.EndsWith(HeaderExtension, StringComparison.Ordinal);
             var config = file.Folders.Count == 0 && IsConfig(file.Path);
+            var manifests = file.Folders.Count == 0 && System.IO.Path.GetFileName(file.Path) == Manifest;
             var source = file.Path.EndsWith(SourceExtension, StringComparison.Ordinal) && !config;
             if (!header && !source)
             {
@@ -183,6 +185,11 @@ public sealed class Project
             if (stdlib.Parse(file, sink) is not { } parsed)
             {
                 return null;
+            }
+
+            if (manifests)
+            {
+                manifest = parsed;
             }
 
             if (header)
@@ -195,7 +202,12 @@ public sealed class Project
             }
         }
 
-        return (headers, sources);
+        if (manifest is null)
+        {
+            throw new InvalidOperationException($"the project holds {Manifest}, and its files hold none at the root");
+        }
+
+        return (headers, sources, manifest);
     }
 
     /// <summary>Reports <paramref name="message"/>, an error with no place in a source file known by <paramref name="code"/>, and answers no project.</summary>

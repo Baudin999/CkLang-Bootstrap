@@ -52,18 +52,26 @@ public sealed class Slot<T> : IHirSlot
     /// </summary>
     public T Written(HirPhase phase)
     {
-        if (phase == _phase && !phase.Sealed)
+        if (phase == _phase)
         {
+            if (phase.Sealed)
+            {
+                throw NotReadBack();
+            }
+
             return _value!;
         }
 
-        if (_phase is not null && _phase != phase && phase.Reads(_phase))
+        if (!phase.Reads(_phase))
         {
-            return _value!;
+            throw NotReadBack();
         }
 
-        throw new InvalidOperationException($"a slot of the {_pass.Name} pass is read back by a phase that did not write it");
+        return _value!;
     }
+
+    private InvalidOperationException NotReadBack() =>
+        new($"a slot of the {_pass.Name} pass is read back by a phase that did not write it");
 
     /// <summary>
     /// What the pass wrote, read by a reader that holds <paramref name="phase"/>, the phase of its pass: read back while

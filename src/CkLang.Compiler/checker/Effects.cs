@@ -38,6 +38,14 @@ public sealed class Effects
     }
 
     /// <summary>
+    /// The effects the stdlib's shared units, <paramref name="units"/>, declare, checked once for every project: none
+    /// of them provides one, as each project builds the stdlib's providers itself, so no config chooses between them,
+    /// and an operation a shared unit calls has no provider. Each refusal is reported into <paramref name="sink"/>.
+    /// </summary>
+    public static Effects Unprovided(IReadOnlyList<HirFile> units, ErrorSink sink) =>
+        new(units, new Providers([]), string.Empty, new Dictionary<string, string>(), sink);
+
+    /// <summary>
     /// Each module that provides an effect and holds a mock, with that effect and its mock, which stands in for the
     /// module's operations in a test's run.
     /// </summary>

@@ -65,38 +65,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
 
     private static CheckedProgram? Checked(CheckedStdlib stdlib, Project project, IReadOnlyList<HirFn> roots)
     {
-        var checking = Checking.Project(stdlib, project.Hir, project.Rules, Project.ConfigName, roots, project.Sink);
-        return Check(checking, project.Sink);
-    }
-
-    /// <summary>
-    /// Runs every step of <paramref name="checking"/>, each marked as worked on at the tree it reads. A step that stops
-    /// on a refusal is abandoned, and the pass goes on with the next. A step that stops on a refusal reported already,
-    /// while the sink holds none, is a defect of the checker. Answers what a project's pass settled, or null when a
-    /// fatal step refused or the pass is the stdlib's, whose <see cref="Checking.Settled"/> answers what it settled.
-    /// </summary>
-    public static CheckedProgram? Check(Checking checking, ErrorSink sink)
-    {
-        foreach (var step in checking.Steps())
-        {
-            var outer = sink.Working;
-            try
-            {
-                sink.Within(step.Tree?.Id, step.Run);
-            }
-            catch (ReportedRefusal stopped)
-            {
-                sink.Restore(outer);
-                if (!sink.Failed)
-                {
-                    throw new InvalidOperationException("a step stopped on a refusal reported already, and none is reported", stopped);
-                }
-
-                checking.Refused(step);
-            }
-        }
-
-        return checking.End();
+        var check = new ProjectCheck(stdlib, project.Hir, Project.ConfigName, roots, project.Sink);
+        CheckSteps.Run(check.Pass, check.Steps(), project.Sink);
+        return check.Settled();
     }
 
     /// <summary>

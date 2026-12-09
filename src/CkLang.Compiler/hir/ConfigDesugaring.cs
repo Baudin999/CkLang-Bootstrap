@@ -62,38 +62,37 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
     }
 
     /// <summary>
-    /// The environment the project builds in, the module `config`: the types the value of <paramref name="config"/> is
-    /// of, then <paramref name="value"/>, when the project has a config file, and the roster of <paramref name="listed"/>,
-    /// `impl Roster&lt;Listed&gt;`, when the stdlib declares the type it is implemented at. The environment reaches
-    /// every actor of the project, as the config's `actors: [ … ]` names any of them. Without a config file the roster
-    /// is made at the `mod` line of <paramref name="manifest"/>. Null when it holds nothing.
+    /// The environment the project builds in, the module `config`, as its config file writes it: the types the value
+    /// of the file is of, then that value. Null without a config file. Its names reach the project's items as any
+    /// project file's do.
     /// </summary>
-    public HirFile? Environment(ConfigFile? config, HirConfig? value, IReadOnlyList<string>? listed, SourceFile manifest)
+    public HirFile? Environment((ConfigFile File, HirConfig Value)? config)
     {
-        var items = new List<HirItem>();
-        var make = new Synthesis(manifest.File, manifest.Module.Span);
-        var span = make.Span;
-        var name = make.Word(Syntax.ConfigWord);
-        if (config is not null)
-        {
-            make = new Synthesis(config.File, config.Span);
-            span = Spans.Of(config);
-            name = config.Keyword;
-            items.AddRange(Types(make));
-            items.Add(value!);
-        }
-
-        if (listed is not null)
-        {
-            items.Add(ActorDesugaring.Roster(make, listed));
-        }
-
-        if (items.Count == 0)
+        if (config is not var (file, value))
         {
             return null;
         }
 
-        return new HirFile(span, HirSide.Project, header: false, new HirModule(make.Span, name, effect: null), items, environment: true);
+        var make = new Synthesis(file.File, file.Span);
+        List<HirItem> items = [.. Types(make), value];
+        return new HirFile(Spans.Of(file), HirSide.Project, header: false, new HirModule(make.Span, file.Keyword, effect: null), items);
+    }
+
+    /// <summary>
+    /// The roster of <paramref name="listed"/>, `impl Roster&lt;Listed&gt;`, in a file of the module `config` of its
+    /// own, made at <paramref name="config"/>, or, without a config file, at the `mod` line of <paramref
+    /// name="manifest"/>. It reaches every actor of the project, as the config's `actors: [ … ]` names any of them.
+    /// </summary>
+    public static HirFile Roster(IReadOnlyList<string> listed, ConfigFile? config, SourceFile manifest)
+    {
+        var make = new Synthesis(manifest.File, manifest.Module.Span);
+        if (config is not null)
+        {
+            make = new Synthesis(config.File, config.Span);
+        }
+
+        var module = new HirModule(make.Span, make.Word(Syntax.ConfigWord), effect: null);
+        return new HirFile(make.Span, HirSide.Project, header: false, module, [ActorDesugaring.Roster(make, listed)], roster: true);
     }
 
     /// <summary>

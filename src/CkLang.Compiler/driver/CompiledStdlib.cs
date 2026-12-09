@@ -99,12 +99,17 @@ public sealed class CompiledStdlib
 
         compiled.Declared = IdentityRule.Declared(hir);
         compiled.Broken = Invariants.Hold(hir, new Dictionary<Token, Symbol>(), sink);
-        var checking = Checking.Stdlib(hir, types, stdlib.Rules, sink);
         var reported = sink.Count;
-        clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => CheckedProject.Check(checking, sink)));
-        compiled.Checked = checking.Settled();
+        var check = new StdlibCheck(hir, types, stdlib.Rules, sink);
+        compiled.Checked = clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Run(check, sink)));
         compiled.Reported = sink.Since(reported);
         return compiled;
+    }
+
+    private static CheckedStdlib? Run(StdlibCheck check, ErrorSink sink)
+    {
+        CheckSteps.Run(check.Pass, check.Steps(), sink);
+        return check.Settled();
     }
 
     /// <summary>Reports into <paramref name="sink"/> what building and resolving the stdlib reported, unless it reported into that very sink.</summary>

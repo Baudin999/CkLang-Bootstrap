@@ -87,12 +87,12 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>
     /// A project's program over <paramref name="stdlib"/>, the program of the stdlib's <paramref name="units"/>: the
-    /// units that provide an effect, then its config file, then its <paramref name="headers"/> and
-    /// <paramref name="sources"/>, whose operators
-    /// <paramref name="operators"/> declares. The config file comes first, so a project type that takes the name of one
-    /// of its types is the one refused. The roster of the actors the config lists is the project's, in its environment,
-    /// made at the config file or, without one, at its <paramref name="manifest"/>: the stdlib is the same for every
-    /// project. A refusal is reported into <paramref name="sink"/>, and the build goes on without what it refused.
+    /// units that provide an effect, then its config file, then its <paramref name="headers"/> and <paramref
+    /// name="sources"/>, whose operators <paramref name="operators"/> declares. The config file comes first, so a
+    /// project type that takes the name of one of its types is the one refused. The roster of the actors the config
+    /// lists is the project's, a file of the module `config` the compiler makes at the config file or, without one, at
+    /// its <paramref name="manifest"/>: the stdlib is the same for every project. A refusal is reported into <paramref
+    /// name="sink"/>, and the build goes on without what it refused.
     /// </summary>
     public static HirProgram Project(HirProgram stdlib, IReadOnlyList<SourceFile> units, IReadOnlyList<SourceFile> headers,
         IReadOnlyList<SourceFile> sources, SourceFile manifest, OperatorTable operators, ConfigFile? config, ErrorSink sink)
@@ -103,19 +103,23 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             var providers = new Providers([.. units, .. project]);
             var desugaring = new ConfigDesugaring(sink, project, providers, ActorDesugaring.Mailboxes(units));
             HirConfig? value = null;
+            (ConfigFile, HirConfig)? environment = null;
             if (config is not null)
             {
                 value = sink.Within(config.Id, () => desugaring.Value(config, [.. config.Fields.Select(builder.Field)]));
                 builder._listed = value.Actors;
+                environment = (config, value);
             }
 
-            var started = desugaring.Started(value);
-            IReadOnlyList<string>? roster = Rosters(units) ? started : null;
-            var environment = desugaring.Environment(config, value, roster, manifest);
             List<HirFile> files = [];
-            if (environment is not null)
+            if (desugaring.Environment(environment) is { } written)
             {
-                files.Add(environment);
+                files.Add(written);
+            }
+
+            if (Rosters(units))
+            {
+                files.Add(ConfigDesugaring.Roster(desugaring.Started(value), config, manifest));
             }
 
             files.AddRange(headers.Select(file => builder.File(file, HirSide.Project, header: true)));

@@ -245,11 +245,11 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     }
 
     /// <summary>
-    /// Whether <paramref name="reader"/> reaches <paramref name="item"/>: anything that is no module's item, as a local,
-    /// a type parameter or a refusal; a stdlib item, which every program reaches; anything from the project's environment, whose roster names every
-    /// actor the config lists; an item a header declares, its module's
-    /// public surface; and from a `.ck` file, any item of its own module. A header, being that surface, reaches only what
-    /// is public. A stdlib unit has no header and names no project module, so the surface binds only the project's files.
+    /// Whether <paramref name="reader"/> reaches <paramref name="item"/>: anything that is no module's item, as a
+    /// local, a type parameter or a refusal; a stdlib item, which every program reaches; anything from the roster the
+    /// compiler makes, which names every actor the config lists; an item a header declares, its module's public
+    /// surface; and from a `.ck` file, any item of its own module. A header, being that surface, reaches only what is
+    /// public. A stdlib unit has no header and names no project module, so the surface binds only the project's files.
     /// </summary>
     public bool Reaches(HirFile reader, Symbol item)
     {
@@ -263,7 +263,7 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
             return true;
         }
 
-        if (reader.Environment)
+        if (reader.Roster)
         {
             return true;
         }
