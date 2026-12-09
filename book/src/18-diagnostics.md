@@ -369,7 +369,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 
 | Code | What it means | The compiler test that shows it |
 |---|---|---|
-| E0008 | A decimal number token that runs straight into letters, as `123abc`. | `integer_literal_runs_into_a_name_refuses` |
+| E0008 | A fractional literal whose digits run straight into letters, as `2.5x`. | `a_fractional_literal_runs_into_a_name_refuses` |
 | E0011 | A number token with a stray `_`, a digit its base lacks or no digit after `0x` or `0b`. | `integer_literal_double_separator_refuses` |
 | E0123 | A `while` without its `<N>` bound. | `while_without_a_bound_refuses` |
 | E0146 | A comparison or equality operator chained with another of its precedence. | `comparisons_never_chain` |
@@ -580,6 +580,9 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0993 | A step of a pipe written as a call, `\|> scale(2)`: the pipe has no partial application. | `pipe_step_written_as_a_call_refuses` |
 | E0994 | A field of state whose value calls anything but a method of a stdlib impl whose body is one literal value, which has no bytes to keep in static data. | `a_state_field_that_calls_more_than_a_literal_refuses` |
 | E0995 | The first step of a pipe whose mut parameter takes several sides of a union with more sides. The chain's first value holds the whole union, not a value of the smaller one, so there is no place for the step to write to. | `pipe_mut_step_taking_several_sides_of_more_refuses` |
+| E0998 | A marked literal, as `12#`, whose marker no claim of the stdlib's `Literal` owns. | `a_marked_literal_no_claim_owns_refuses` |
+| E0999 | A claim of the stdlib's `Literal` on a marker an earlier claim already owns: a marker has one owner. | `a_marker_claimed_twice_refuses` |
+| E1000 | A claim of the stdlib's `Literal` on a marker the lexer never reads after a literal's digits, as `"x+"`, whose `+` is an operator's glyph. | `a_claim_on_a_marker_no_literal_is_written_with_refuses` |
 
 
 ## The tool's own codes
