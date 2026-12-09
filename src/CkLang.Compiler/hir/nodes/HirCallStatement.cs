@@ -9,7 +9,7 @@ public sealed class HirCallStatement(HirSpan span, HirExpression performed) : Hi
     /// <summary>What the statement performs: a call, a <see cref="HirCall"/>, or a pipe, a <see cref="HirPipe"/>.</summary>
     public HirExpression Performed { get; } = Performs(performed);
 
-    protected override IEnumerable<HirNode?> Parts() => [Performed];
+    protected override HirNode?[] Parts() => [Performed];
 
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitCallStatement(this);
 

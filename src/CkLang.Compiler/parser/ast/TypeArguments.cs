@@ -13,5 +13,5 @@ public sealed class TypeArguments(SourceText file, Token open, IReadOnlyList<Typ
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, .. Arguments, Close];
+    public override object?[] Parts() => [Open, .. Arguments, Close];
 }

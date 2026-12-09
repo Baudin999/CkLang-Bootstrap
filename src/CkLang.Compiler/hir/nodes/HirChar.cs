@@ -13,7 +13,7 @@ public sealed class HirChar(HirSpan span, Token literal) : HirExpression(span)
     /// <summary>The Unicode scalar value it writes.</summary>
     public uint Value => Literal.Scalar!.Value;
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitChar(this);
 }

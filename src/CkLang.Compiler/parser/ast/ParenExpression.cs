@@ -12,7 +12,7 @@ public sealed class ParenExpression(SourceText file, Token open, Expression inne
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, Inner, Close];
+    public override object?[] Parts() => [Open, Inner, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitParen(this);
 }

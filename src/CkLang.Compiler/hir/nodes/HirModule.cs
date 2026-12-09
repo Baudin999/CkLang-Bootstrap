@@ -23,10 +23,10 @@ public sealed class HirModule(HirSpan span, Token name, Token? effect) : HirNode
     /// </summary>
     public Slot<HirMock?> Mock { get; } = new(HirPass.Resolve, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() =>
         [(Name, Declares.Value), .. Effect is { } effect && Provides.Value is { } provided ? [(effect, provided)] : Array.Empty<(Token, Symbol)>()];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Provides, Mock];
+    protected override IHirSlot[] Slots() => [Declares, Provides, Mock];
 }

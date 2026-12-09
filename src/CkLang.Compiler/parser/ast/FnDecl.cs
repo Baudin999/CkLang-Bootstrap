@@ -20,5 +20,5 @@ public sealed class FnDecl(SourceText file, Token? test, FnSignature signature, 
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitFn(this);
 
-    public override IEnumerable<object?> Parts() => [Test, Signature, Body];
+    public override object?[] Parts() => [Test, Signature, Body];
 }

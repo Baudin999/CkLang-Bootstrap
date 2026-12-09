@@ -13,7 +13,7 @@ public sealed class HirMock(HirSpan span, HirState state, IReadOnlyList<HirFn> f
     /// <summary>Its functions, one for each operation of its module's effect, in source order.</summary>
     public IReadOnlyList<HirFn> Functions { get; } = functions;
 
-    protected override IEnumerable<HirNode?> Parts() => [State, .. Functions];
+    protected override HirNode?[] Parts() => [State, .. Functions];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitMock(this);
 }

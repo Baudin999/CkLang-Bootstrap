@@ -37,5 +37,5 @@ public sealed class MatchPattern(SourceText file, Expression? literal, IReadOnly
     /// </summary>
     public bool Binds { get; } = binds;
 
-    public override IEnumerable<object?> Parts() => [Literal, .. Path ?? [], Values, Bare, .. Joined];
+    public override object?[] Parts() => [Literal, .. Path ?? [], Values, Bare, .. Joined];
 }

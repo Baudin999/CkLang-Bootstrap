@@ -18,7 +18,7 @@ public sealed class FieldExpression(SourceText file, Expression target, Token do
     /// <summary>The type arguments a method's call writes after its name, or null when it writes none.</summary>
     public TypeArguments? Arguments { get; } = arguments;
 
-    public override IEnumerable<object?> Parts() => [Target, Dot, Name, Arguments];
+    public override object?[] Parts() => [Target, Dot, Name, Arguments];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitField(this);
 }

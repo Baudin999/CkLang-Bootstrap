@@ -16,5 +16,5 @@ public sealed class ParameterList(SourceText file, Token open, IReadOnlyList<Par
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, .. Parameters, Close];
+    public override object?[] Parts() => [Open, .. Parameters, Close];
 }

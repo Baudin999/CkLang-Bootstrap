@@ -23,11 +23,11 @@ public sealed class HirField(HirSpan span, HirExpression target, Token name, IRe
     /// <summary>The one variant a data value is read through, which the tests around leave it, or null. The checker writes it.</summary>
     public Slot<CheckedRecord?> Through { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Target, .. Arguments ?? []];
+    protected override HirNode?[] Parts() => [Target, .. Arguments ?? []];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol, Through];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Symbol, Through];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitField(this);
 }

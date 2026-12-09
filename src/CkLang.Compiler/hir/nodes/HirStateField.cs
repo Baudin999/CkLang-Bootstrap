@@ -39,9 +39,9 @@ public sealed class HirStateField(HirSpan span, Token? mut, Token name, HirType 
     /// </summary>
     public Slot<HirExpression?> Built { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Value];
+    protected override HirNode?[] Parts() => [Value];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Stored, Built];
+    protected override IHirSlot[] Slots() => [Declares, Stored, Built];
 }

@@ -28,7 +28,7 @@ public abstract class HirDoorLiteral(HirSpan span, Token? sign, Token literal) :
     /// <summary>Its value, once the checker sealed it.</summary>
     public Int128 Known => Value.Value ?? throw new InvalidOperationException($"the literal `{Literal.Text}` lies in a tree the checker did not read");
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Value, Door];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Value, Door];
 }

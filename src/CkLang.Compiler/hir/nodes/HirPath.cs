@@ -10,9 +10,9 @@ public sealed class HirPath(HirSpan span, IReadOnlyList<HirPathSegment> segments
     /// <inheritdoc/>
     public Slot<CheckedRecord?> Builds { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Segments];
+    protected override HirNode?[] Parts() => [.. Segments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Builds];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitPath(this);
 }

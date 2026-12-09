@@ -12,7 +12,7 @@ public sealed class HirVariantPattern(HirSpan span, IReadOnlyList<HirPathSegment
     /// <summary>`(p)` or `{ a, b: p }`, the patterns of its value or its fields, or null.</summary>
     public HirPatternList? Values { get; } = values;
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Path, Values];
+    protected override HirNode?[] Parts() => [.. Path, Values];
 
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitVariant(this);
 }

@@ -7,7 +7,7 @@ public sealed class HirCoercion(HirSpan span, HirExpression value, HirType targe
 
     public HirType Target { get; } = target;
 
-    protected override IEnumerable<HirNode?> Parts() => [Value, Target];
+    protected override HirNode?[] Parts() => [Value, Target];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCoercion(this);
 }

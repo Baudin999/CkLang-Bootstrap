@@ -23,5 +23,5 @@ public abstract class HirExpression(HirSpan span) : HirNode(span)
 
     public abstract T Accept<T>(IHirExpressionVisitor<T> visitor);
 
-    protected override IEnumerable<IHirSlot> Slots() => [Parens, Type, Passes];
+    protected override IHirSlot[] Slots() => [Parens, Type, Passes];
 }

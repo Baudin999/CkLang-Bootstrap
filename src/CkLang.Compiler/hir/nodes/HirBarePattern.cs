@@ -14,5 +14,5 @@ public abstract class HirBarePattern(HirSpan span, Token name, IReadOnlyList<Hir
     /// <summary>Each name after the first, with its joiner.</summary>
     public IReadOnlyList<HirJoinedName> Joined { get; } = joined;
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Joined];
+    protected override HirNode?[] Parts() => [.. Joined];
 }

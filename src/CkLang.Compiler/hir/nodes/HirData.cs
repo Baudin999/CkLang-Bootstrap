@@ -15,11 +15,11 @@ public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IR
     /// <summary>The data type it declares, with its variants. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [Head, .. Variants];
+    protected override HirNode?[] Parts() => [Head, .. Variants];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Head.Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares];
+    protected override IHirSlot[] Slots() => [Declares];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitData(this);
 }

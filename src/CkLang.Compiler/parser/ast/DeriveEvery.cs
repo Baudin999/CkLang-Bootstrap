@@ -8,5 +8,5 @@ public sealed class DeriveEvery(SourceText file, Token token) : DeriveClause(fil
 {
     public Token Token { get; } = token;
 
-    public override IEnumerable<object?> Parts() => [Token];
+    public override object?[] Parts() => [Token];
 }

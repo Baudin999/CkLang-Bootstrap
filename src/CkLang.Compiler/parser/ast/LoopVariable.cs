@@ -8,5 +8,5 @@ public sealed class LoopVariable(SourceText file, Token name) : Node(file)
 {
     public Token Name { get; } = name;
 
-    public override IEnumerable<object?> Parts() => [Name];
+    public override object?[] Parts() => [Name];
 }

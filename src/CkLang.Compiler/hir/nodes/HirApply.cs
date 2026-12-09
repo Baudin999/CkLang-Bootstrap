@@ -31,11 +31,11 @@ public sealed class HirApply(HirSpan span, Token @operator, HirExpression first,
     /// </summary>
     public Slot<ResolvedOperator?> Resolved { get; } = Slot<ResolvedOperator?>.Abandonable(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [First, Second];
+    protected override HirNode?[] Parts() => [First, Second];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Operator, Declaration.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Declaration, Resolved];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Declaration, Resolved];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitApply(this);
 }

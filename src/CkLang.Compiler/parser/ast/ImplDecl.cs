@@ -38,5 +38,5 @@ public sealed class ImplDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitImpl(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Trait, Where, Open, .. Members, Close];
+    public override object?[] Parts() => [Keyword, Trait, Where, Open, .. Members, Close];
 }

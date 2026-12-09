@@ -19,7 +19,7 @@ public sealed class HirConfig(HirSpan span, HirType type, HirRecord value, IRead
     /// <summary>The module it chooses for each effect it lists, by the effect's name, each a provider of it.</summary>
     public IReadOnlyDictionary<string, string> Providers { get; } = providers;
 
-    protected override IEnumerable<HirNode?> Parts() => [Type, Value];
+    protected override HirNode?[] Parts() => [Type, Value];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitConfig(this);
 }

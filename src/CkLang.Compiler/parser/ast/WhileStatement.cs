@@ -25,7 +25,7 @@ public sealed class WhileStatement(
 
     public Block Body { get; } = body;
 
-    public override IEnumerable<object?> Parts() => [Keyword, BoundOpen, Bound, BoundClose, Condition, Body];
+    public override object?[] Parts() => [Keyword, BoundOpen, Bound, BoundClose, Condition, Body];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitWhile(this);
 }

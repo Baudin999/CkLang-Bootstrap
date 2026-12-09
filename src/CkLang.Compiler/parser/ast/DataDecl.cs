@@ -32,5 +32,5 @@ public sealed class DataDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitData(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Open, .. Variants, Close];
+    public override object?[] Parts() => [Keyword, Name, Generics, Open, .. Variants, Close];
 }

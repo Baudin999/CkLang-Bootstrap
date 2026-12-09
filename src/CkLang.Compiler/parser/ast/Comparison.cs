@@ -15,5 +15,5 @@ public sealed class Comparison(SourceText file, ArgumentRef left, IReadOnlyList<
 
     public ArgumentRef Right { get; } = right;
 
-    public override IEnumerable<object?> Parts() => [Left, .. Glyph, Right];
+    public override object?[] Parts() => [Left, .. Glyph, Right];
 }

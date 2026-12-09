@@ -17,5 +17,5 @@ public sealed class HirParameterList<TParameter>(HirSpan span, Token open, IRead
     /// <summary>The <paramref name="arguments"/> of a call that its mut parameters take, in order: the places it lends.</summary>
     public IReadOnlyList<HirExpression> Lent(IReadOnlyList<HirExpression> arguments) => [.. arguments.Where((_, index) => Lends(index))];
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Parameters];
+    protected override HirNode?[] Parts() => [.. Parameters];
 }

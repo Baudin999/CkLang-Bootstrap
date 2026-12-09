@@ -16,5 +16,5 @@ public sealed class PatternList(SourceText file, Token open, IReadOnlyList<Patte
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, .. Fields, Close];
+    public override object?[] Parts() => [Open, .. Fields, Close];
 }

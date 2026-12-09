@@ -15,5 +15,5 @@ public sealed class DeriveTraits(SourceText file, Token keyword, Token open, IRe
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Keyword, Open, .. Traits, Close];
+    public override object?[] Parts() => [Keyword, Open, .. Traits, Close];
 }

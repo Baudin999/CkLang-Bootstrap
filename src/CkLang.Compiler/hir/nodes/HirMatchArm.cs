@@ -16,5 +16,5 @@ public sealed class HirMatchArm(HirSpan span, HirPattern pattern, HirWhere? @whe
     public HirBindingPattern? Slot =>
         Pattern is HirVariantPattern { Values.Fields: [{ Pattern: HirBindingPattern { Type: null } slot }] } ? slot : null;
 
-    protected override IEnumerable<HirNode?> Parts() => [Pattern, Where, Body];
+    protected override HirNode?[] Parts() => [Pattern, Where, Body];
 }

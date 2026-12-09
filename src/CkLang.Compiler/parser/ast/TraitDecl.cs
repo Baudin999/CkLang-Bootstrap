@@ -43,5 +43,5 @@ public sealed class TraitDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitTrait(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Composes, Where, Open, .. Members, Close];
+    public override object?[] Parts() => [Keyword, Name, Generics, Composes, Where, Open, .. Members, Close];
 }

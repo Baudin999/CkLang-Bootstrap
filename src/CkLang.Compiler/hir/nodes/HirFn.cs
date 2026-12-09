@@ -60,11 +60,11 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
     /// <summary>What owns the type parameters it takes: itself, and the impl of a method of an impl, whose type parameters it takes first.</summary>
     public IReadOnlyList<HirNode> TypeOwners => Declares.Value is ImplMethodSymbol { Impl: var impl } ? [this, impl] : [this];
 
-    protected override IEnumerable<HirNode?> Parts() => [Rec, Signature, Body];
+    protected override HirNode?[] Parts() => [Rec, Signature, Body];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Bound, Generics, Reads, Levels];
+    protected override IHirSlot[] Slots() => [Declares, Bound, Generics, Reads, Levels];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }

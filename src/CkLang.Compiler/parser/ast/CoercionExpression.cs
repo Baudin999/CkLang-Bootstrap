@@ -15,7 +15,7 @@ public sealed class CoercionExpression(SourceText file, Expression value, Token 
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Value, Open, Target, Close];
+    public override object?[] Parts() => [Value, Open, Target, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitCoercion(this);
 }

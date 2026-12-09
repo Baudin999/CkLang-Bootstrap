@@ -14,5 +14,5 @@ public sealed class HirTypeHead<TParameter>(HirSpan span, Token name, HirParamet
     /// <summary>The type parameters, or null when none are written.</summary>
     public HirParameterList<TParameter>? Generics { get; } = generics;
 
-    protected override IEnumerable<HirNode?> Parts() => [Generics];
+    protected override HirNode?[] Parts() => [Generics];
 }

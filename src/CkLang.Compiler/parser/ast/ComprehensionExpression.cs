@@ -29,7 +29,7 @@ public sealed class ComprehensionExpression(
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, Clause, Filter, Yields, Body, Close];
+    public override object?[] Parts() => [Open, Clause, Filter, Yields, Body, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitComprehension(this);
 }

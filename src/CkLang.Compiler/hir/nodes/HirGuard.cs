@@ -16,9 +16,9 @@ public sealed class HirGuard(HirSpan span, Token name, HirType first, IReadOnlyL
     /// <summary>The type parameter it guards. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [First, .. Joined];
+    protected override HirNode?[] Parts() => [First, .. Joined];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 }

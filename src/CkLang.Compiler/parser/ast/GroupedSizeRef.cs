@@ -12,5 +12,5 @@ public sealed class GroupedSizeRef(SourceText file, Token open, ArgumentRef inne
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, Inner, Close];
+    public override object?[] Parts() => [Open, Inner, Close];
 }

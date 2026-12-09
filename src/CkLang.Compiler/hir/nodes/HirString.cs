@@ -10,9 +10,9 @@ public sealed class HirString(HirSpan span, Token literal) : HirExpression(span)
     /// <summary>Its bytes, decoded once where it fills a list of byte, or null. The checker writes it.</summary>
     public Slot<byte[]?> Bytes { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Bytes];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Bytes];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitString(this);
 }

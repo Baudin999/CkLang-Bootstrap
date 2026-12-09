@@ -16,9 +16,9 @@ public sealed class HirIndex(HirSpan span, HirExpression target, HirExpression i
     /// </summary>
     public Slot<bool> Reads { get; } = new(HirPass.Check, empty: false);
 
-    protected override IEnumerable<HirNode?> Parts() => [Target, Index];
+    protected override HirNode?[] Parts() => [Target, Index];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Reads];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Reads];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitIndex(this);
 }

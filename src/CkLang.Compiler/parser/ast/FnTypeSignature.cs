@@ -22,5 +22,5 @@ public sealed class FnTypeSignature(
 
     public TypeRef Result { get; } = result;
 
-    public override IEnumerable<object?> Parts() => [Open, .. Parameters, Close, Arrow, Result];
+    public override object?[] Parts() => [Open, .. Parameters, Close, Arrow, Result];
 }

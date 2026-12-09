@@ -16,7 +16,7 @@ public sealed class RegionStatement(SourceText file, Token mut, Token? name, Blo
 
     public Block Body { get; } = body;
 
-    public override IEnumerable<object?> Parts() => [Mut, Name, Body];
+    public override object?[] Parts() => [Mut, Name, Body];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitRegion(this);
 }

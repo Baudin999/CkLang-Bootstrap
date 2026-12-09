@@ -26,7 +26,7 @@ public sealed class IfExpression(
     /// <summary>The else branch, or null when there is none.</summary>
     public Block? Otherwise { get; } = otherwise;
 
-    public override IEnumerable<object?> Parts() => [IfWord, Condition, Then, ElseWord, Otherwise];
+    public override object?[] Parts() => [IfWord, Condition, Then, ElseWord, Otherwise];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitIf(this);
 }

@@ -14,5 +14,5 @@ public sealed class ModuleDecl(SourceText file, Token mod, Token name, Token? pr
 
     public Token? Effect { get; } = effect;
 
-    public override IEnumerable<object?> Parts() => [Mod, Name, Provides, Effect];
+    public override object?[] Parts() => [Mod, Name, Provides, Effect];
 }

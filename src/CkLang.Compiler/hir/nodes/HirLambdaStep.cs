@@ -20,7 +20,7 @@ public sealed class HirLambdaStep(HirSpan span, IReadOnlyList<HirLambdaParameter
     /// </summary>
     public Slot<IReadOnlyList<Symbol>> Captures { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Parameters, Body];
+    protected override HirNode?[] Parts() => [.. Parameters, Body];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Captures];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Captures];
 }

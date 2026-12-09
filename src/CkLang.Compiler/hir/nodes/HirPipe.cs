@@ -12,7 +12,7 @@ public sealed class HirPipe(HirSpan span, HirExpression operand, IReadOnlyList<H
 
     public IReadOnlyList<HirPipeStep> Steps { get; } = steps;
 
-    protected override IEnumerable<HirNode?> Parts() => [Operand, .. Steps];
+    protected override HirNode?[] Parts() => [Operand, .. Steps];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitPipe(this);
 }

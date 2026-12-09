@@ -23,5 +23,5 @@ public abstract class HirPattern(HirSpan span) : HirNode(span)
 
     public abstract T Accept<T>(IHirPatternVisitor<T> visitor);
 
-    protected override IEnumerable<IHirSlot> Slots() => [Narrower, Variant, Side];
+    protected override IHirSlot[] Slots() => [Narrower, Variant, Side];
 }

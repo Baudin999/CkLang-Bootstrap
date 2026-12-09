@@ -21,5 +21,5 @@ public sealed class ConfigFile(SourceText file, Token keyword, Token open, IRead
 
     public Token EndOfFile { get; } = endOfFile;
 
-    public override IEnumerable<object?> Parts() => [Keyword, Open, .. Fields, Close, EndOfFile];
+    public override object?[] Parts() => [Keyword, Open, .. Fields, Close, EndOfFile];
 }

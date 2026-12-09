@@ -19,9 +19,9 @@ public sealed class HirWhile(HirSpan span, HirExpression bound, HirExpression co
     /// </summary>
     public Slot<CkType?> Most { get; } = Slot<CkType?>.Abandonable(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Bound, Condition];
+    protected override HirNode?[] Parts() => [Bound, Condition];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Most];
+    protected override IHirSlot[] Slots() => [Most];
 
     public override T Accept<T>(IHirLoopHeadVisitor<T> visitor) => visitor.VisitWhile(this);
 }

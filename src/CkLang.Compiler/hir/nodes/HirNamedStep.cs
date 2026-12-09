@@ -13,5 +13,5 @@ public sealed class HirNamedStep(HirSpan span, HirCall call) : HirPipeStep(span)
     /// <summary>The value coming down, the call's one argument.</summary>
     public HirPiped Piped => (HirPiped)Call.Arguments[0];
 
-    protected override IEnumerable<HirNode?> Parts() => [Call];
+    protected override HirNode?[] Parts() => [Call];
 }

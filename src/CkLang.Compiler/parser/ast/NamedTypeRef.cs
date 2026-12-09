@@ -20,5 +20,5 @@ public sealed class NamedTypeRef(SourceText file, Token name, TypeArguments? arg
 
     public FnTypeSignature? Function { get; } = function;
 
-    public override IEnumerable<object?> Parts() => [.. Through.SelectMany(step => new[] { step.Name, step.Separator }), Name, Arguments, Function];
+    public override object?[] Parts() => [.. Through.SelectMany(step => new[] { step.Name, step.Separator }), Name, Arguments, Function];
 }

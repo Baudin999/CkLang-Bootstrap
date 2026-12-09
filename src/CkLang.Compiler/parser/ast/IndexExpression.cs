@@ -15,7 +15,7 @@ public sealed class IndexExpression(SourceText file, Expression target, Token op
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Target, Open, Index, Close];
+    public override object?[] Parts() => [Target, Open, Index, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitIndex(this);
 }

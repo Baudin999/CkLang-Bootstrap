@@ -11,7 +11,7 @@ public sealed class HirUpdate(HirSpan span, Token? assigned, HirExpression targe
 {
     public IReadOnlyList<HirFieldValue> Fields { get; } = fields;
 
-    protected override IEnumerable<HirNode?> Parts() => [Target, .. Fields];
+    protected override HirNode?[] Parts() => [Target, .. Fields];
 
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitUpdate(this);
 }

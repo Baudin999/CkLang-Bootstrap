@@ -13,5 +13,5 @@ public sealed class SourceFile(SourceText file, ModuleDecl module, IReadOnlyList
 
     public Token EndOfFile { get; } = endOfFile;
 
-    public override IEnumerable<object?> Parts() => [Module, .. Items, EndOfFile];
+    public override object?[] Parts() => [Module, .. Items, EndOfFile];
 }

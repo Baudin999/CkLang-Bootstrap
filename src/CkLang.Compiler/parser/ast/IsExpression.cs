@@ -23,7 +23,7 @@ public sealed class IsExpression(SourceText file, Expression subject, Token isWo
     /// <summary>Whether `not` negates the test, so it holds when the subject is not the case.</summary>
     public bool Negated => NotWord is not null;
 
-    public override IEnumerable<object?> Parts() => [Subject, IsWord, NotWord, Pattern];
+    public override object?[] Parts() => [Subject, IsWord, NotWord, Pattern];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitIs(this);
 }

@@ -23,7 +23,7 @@ public sealed class RecordExpression(
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [.. Name, Open, .. Fields, Close];
+    public override object?[] Parts() => [.. Name, Open, .. Fields, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitRecord(this);
 }

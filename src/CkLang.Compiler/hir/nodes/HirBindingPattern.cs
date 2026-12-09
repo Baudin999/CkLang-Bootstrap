@@ -34,13 +34,13 @@ public sealed class HirBindingPattern(HirSpan span, Token name, HirType? type) :
     /// </summary>
     public Slot<HirName?> LiesIn { get; } = Slot<HirName?>.Abandonable(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Type];
+    protected override HirNode?[] Parts() => [Type];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol, Owner, Stored, LiesIn];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Symbol, Owner, Stored, LiesIn];
 
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitBinding(this);
 }

@@ -26,9 +26,9 @@ public sealed class HirOver(HirSpan span, Token? mut, HirLoopVariable value, Hir
     /// </summary>
     public Slot<CkType?> Most { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Value, Index, Iterable];
+    protected override HirNode?[] Parts() => [Value, Index, Iterable];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Most];
+    protected override IHirSlot[] Slots() => [Most];
 
     public override T Accept<T>(IHirLoopHeadVisitor<T> visitor) => visitor.VisitOver(this);
 }

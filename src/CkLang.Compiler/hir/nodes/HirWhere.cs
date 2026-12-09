@@ -21,7 +21,7 @@ public sealed class HirWhere(HirSpan span, Token keyword, IReadOnlyList<HirGuard
     /// <summary>The test an arm's `where` is, or null for a function's. The checker writes it.</summary>
     public Slot<TypeTest?> Test { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Guards, .. Bounds];
+    protected override HirNode?[] Parts() => [.. Guards, .. Bounds];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Narrower, Test];
+    protected override IHirSlot[] Slots() => [Narrower, Test];
 }

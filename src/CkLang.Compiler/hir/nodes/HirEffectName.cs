@@ -6,5 +6,5 @@ public sealed class HirEffectName(HirSpan span, IReadOnlyList<HirEffectSegment> 
     /// <summary>Its names, one for a bare name.</summary>
     public IReadOnlyList<HirEffectSegment> Segments { get; } = segments;
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Segments];
+    protected override HirNode?[] Parts() => [.. Segments];
 }

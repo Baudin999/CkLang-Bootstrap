@@ -6,7 +6,7 @@ public sealed class HirLiteralPattern(HirSpan span, HirExpression literal) : Hir
     /// <summary>The literal it matches: a <see cref="HirInteger"/>, a <see cref="HirChar"/> or a <see cref="HirBool"/>.</summary>
     public HirExpression Literal { get; } = literal;
 
-    protected override IEnumerable<HirNode?> Parts() => [Literal];
+    protected override HirNode?[] Parts() => [Literal];
 
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitLiteral(this);
 }

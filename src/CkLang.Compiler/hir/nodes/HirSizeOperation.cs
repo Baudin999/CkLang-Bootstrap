@@ -16,7 +16,7 @@ public sealed class HirSizeOperation(HirSpan span, HirTypeArgument left, Token @
 
     public HirTypeArgument Right { get; } = right;
 
-    protected override IEnumerable<HirNode?> Parts() => [Left, Right];
+    protected override HirNode?[] Parts() => [Left, Right];
 
     public override T Accept<T>(IHirTypeArgumentVisitor<T> visitor) => visitor.VisitOperation(this);
 }

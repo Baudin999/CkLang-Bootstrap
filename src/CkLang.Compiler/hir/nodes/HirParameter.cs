@@ -15,5 +15,5 @@ public abstract class HirParameter(HirSpan span, Token name) : HirNode(span)
     /// <summary>Its type, or null where its kind lets it leave the type out; a kind that requires one answers it non-null.</summary>
     public abstract HirType? Type { get; }
 
-    protected override IEnumerable<HirNode?> Parts() => [Type];
+    protected override HirNode?[] Parts() => [Type];
 }

@@ -13,9 +13,9 @@ public sealed class HirJoinedName(HirSpan span, Token joiner, Token name) : HirN
     /// <summary>The case it names, open. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 }

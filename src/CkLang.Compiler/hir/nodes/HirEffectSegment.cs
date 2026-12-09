@@ -11,9 +11,9 @@ public sealed class HirEffectSegment(HirSpan span, Token name) : HirNode(span)
     /// <summary>What this name refers to. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 }

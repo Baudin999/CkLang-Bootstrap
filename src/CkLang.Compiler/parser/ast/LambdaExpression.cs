@@ -23,7 +23,7 @@ public sealed class LambdaExpression(SourceText file, ParameterList? list, Param
 
     public Block Body { get; } = body;
 
-    public override IEnumerable<object?> Parts() => [List, Bare, Arrow, Body];
+    public override object?[] Parts() => [List, Bare, Arrow, Body];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitLambda(this);
 }

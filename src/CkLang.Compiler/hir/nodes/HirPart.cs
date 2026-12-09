@@ -33,11 +33,11 @@ public sealed class HirPart(HirSpan span, Token? trait, Token name, HirTypeArgum
 
     public override HirTypeArgument Given => Value;
 
-    protected override IEnumerable<HirNode?> Parts() => [Value];
+    protected override HirNode?[] Parts() => [Value];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 
     public override T Accept<T>(IHirTypeArgumentVisitor<T> visitor) => visitor.VisitPart(this);
 }

@@ -14,5 +14,5 @@ public sealed class FieldInit(SourceText file, Token name, Token colon, Expressi
 
     public Token? Comma { get; } = comma;
 
-    public override IEnumerable<object?> Parts() => [Name, Colon, Value, Comma];
+    public override object?[] Parts() => [Name, Colon, Value, Comma];
 }

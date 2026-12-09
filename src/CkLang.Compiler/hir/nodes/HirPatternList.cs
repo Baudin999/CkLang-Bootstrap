@@ -13,5 +13,5 @@ public sealed class HirPatternList(HirSpan span, Token open, IReadOnlyList<HirPa
     /// <summary>Whether it is `{ … }`, fields matched by their names, rather than `(p)`, a variant's one value.</summary>
     public bool Braced => Open.Is(Syntax.OpenBrace);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Fields];
+    protected override HirNode?[] Parts() => [.. Fields];
 }

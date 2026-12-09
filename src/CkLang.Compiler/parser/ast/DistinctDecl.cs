@@ -27,5 +27,5 @@ public sealed class DistinctDecl(SourceText file, Token keyword, Token name, Par
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitDistinct(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, EqualsSign, Representation, Derive];
+    public override object?[] Parts() => [Keyword, Name, Generics, EqualsSign, Representation, Derive];
 }

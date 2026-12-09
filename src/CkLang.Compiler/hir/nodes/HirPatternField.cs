@@ -23,7 +23,7 @@ public sealed class HirPatternField(HirSpan span, Token? name, bool alone, HirPa
     /// </summary>
     public Slot<UnresolvedSymbol?> Refusal { get; } = new(HirPass.Resolve, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Pattern];
+    protected override HirNode?[] Parts() => [Pattern];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Refusal];
+    protected override IHirSlot[] Slots() => [Refusal];
 }

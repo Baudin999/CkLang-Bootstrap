@@ -25,5 +25,5 @@ public sealed class HirFile(HirSpan span, HirSide side, bool header, HirModule m
 
     public IReadOnlyList<HirItem> Items { get; } = items;
 
-    protected override IEnumerable<HirNode?> Parts() => [Module, .. Items];
+    protected override HirNode?[] Parts() => [Module, .. Items];
 }

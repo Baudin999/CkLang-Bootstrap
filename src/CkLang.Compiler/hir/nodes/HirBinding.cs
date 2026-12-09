@@ -26,11 +26,11 @@ public sealed class HirBinding(HirSpan span, Token name, HirType? type, HirExpre
     /// <summary>The type of the value it binds. The checker writes it; a tree it refused holds <see cref="ErrorType"/>.</summary>
     public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
-    protected override IEnumerable<HirNode?> Parts() => [Type, Value];
+    protected override HirNode?[] Parts() => [Type, Value];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored];
+    protected override IHirSlot[] Slots() => [Symbol, Owner, Stored];
 }

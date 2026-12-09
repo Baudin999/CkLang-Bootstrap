@@ -29,5 +29,5 @@ public sealed class Block(
     /// <summary>A block without braces of one statement and no value, as a match arm's write.</summary>
     public static Block Braceless(Statement statement) => new(statement.File, null, [statement], null, null);
 
-    public override IEnumerable<object?> Parts() => [Open, .. Statements, Tail, Close];
+    public override object?[] Parts() => [Open, .. Statements, Tail, Close];
 }

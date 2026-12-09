@@ -32,5 +32,5 @@ public sealed class Parameter(SourceText file, Token? mut, Token name, Token? co
     /// <summary>Whether it is `_`, which binds a value no code reads.</summary>
     public bool Discarded => Name.Text == Syntax.Discard;
 
-    public override IEnumerable<object?> Parts() => [Mut, Name, Colon, Type, Assign, Default, Comma];
+    public override object?[] Parts() => [Mut, Name, Colon, Type, Assign, Default, Comma];
 }

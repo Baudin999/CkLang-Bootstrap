@@ -20,9 +20,9 @@ public sealed class HirPiped(HirSpan span) : HirExpression(span)
     /// </summary>
     public Slot<bool> Apart { get; } = new(HirPass.Check, empty: false);
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Source, Apart];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Source, Apart];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitPiped(this);
 }

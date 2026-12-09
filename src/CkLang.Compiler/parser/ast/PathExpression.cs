@@ -10,7 +10,7 @@ public sealed class PathExpression(SourceText file, IReadOnlyList<PathSegment> s
 {
     public IReadOnlyList<PathSegment> Segments { get; } = segments;
 
-    public override IEnumerable<object?> Parts() => Segments;
+    public override object?[] Parts() => [.. Segments];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitPath(this);
 }

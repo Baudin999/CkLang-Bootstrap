@@ -11,5 +11,5 @@ public sealed class ComposesClause(SourceText file, Token keyword, IReadOnlyList
     /// <summary>Each trait as a type, with the comma after it.</summary>
     public IReadOnlyList<TypeArgument> Traits { get; } = traits;
 
-    public override IEnumerable<object?> Parts() => [Keyword, .. Traits];
+    public override object?[] Parts() => [Keyword, .. Traits];
 }

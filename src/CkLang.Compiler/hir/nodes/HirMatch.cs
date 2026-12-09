@@ -15,7 +15,7 @@ public sealed class HirMatch(HirSpan span, Token? mut, HirExpression subject, IR
 
     public IReadOnlyList<HirMatchArm> Arms { get; } = arms;
 
-    protected override IEnumerable<HirNode?> Parts() => [Subject, .. Arms];
+    protected override HirNode?[] Parts() => [Subject, .. Arms];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitMatch(this);
 }

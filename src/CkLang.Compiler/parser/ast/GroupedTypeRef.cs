@@ -12,5 +12,5 @@ public sealed class GroupedTypeRef(SourceText file, Token open, TypeRef inner, T
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, Inner, Close];
+    public override object?[] Parts() => [Open, Inner, Close];
 }

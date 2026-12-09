@@ -10,5 +10,5 @@ public sealed class JoinedName(SourceText file, Token joiner, Token name) : Node
 
     public Token Name { get; } = name;
 
-    public override IEnumerable<object?> Parts() => [Joiner, Name];
+    public override object?[] Parts() => [Joiner, Name];
 }

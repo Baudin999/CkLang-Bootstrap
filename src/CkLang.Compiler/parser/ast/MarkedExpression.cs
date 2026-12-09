@@ -21,7 +21,7 @@ public sealed class MarkedExpression(SourceText file, Token? sign, Token? prefix
     /// <summary>The marker glued after its body, `%` of `12%`, or null.</summary>
     public Token? Suffix { get; } = suffix;
 
-    public override IEnumerable<object?> Parts() => [Sign, Prefix, Body, Suffix];
+    public override object?[] Parts() => [Sign, Prefix, Body, Suffix];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitMarked(this);
 }

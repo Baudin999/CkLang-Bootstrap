@@ -17,5 +17,5 @@ public sealed class RecursionBound(SourceText file, Token rec, Token open, Expre
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Rec, Open, Bound, Close];
+    public override object?[] Parts() => [Rec, Open, Bound, Close];
 }

@@ -23,7 +23,7 @@ public sealed class HirDiscardPattern(HirSpan span, Token name, IReadOnlyList<Hi
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol, Owner, Stored];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Symbol, Owner, Stored];
 
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitDiscard(this);
 }

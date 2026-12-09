@@ -38,9 +38,9 @@ public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTy
     public static HirSpan SpanOf(IReadOnlyList<HirPathSegment> path) =>
         Spans.Written(path[0].Span.File, TextSpan.Cover(path[0].Span.Span, path[^1].Span.Span));
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Arguments ?? []];
+    protected override HirNode?[] Parts() => [.. Arguments ?? []];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 }

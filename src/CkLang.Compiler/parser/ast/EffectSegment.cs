@@ -10,5 +10,5 @@ public sealed class EffectSegment(SourceText file, Token? separator, Token name)
 
     public Token Name { get; } = name;
 
-    public override IEnumerable<object?> Parts() => [Separator, Name];
+    public override object?[] Parts() => [Separator, Name];
 }

@@ -12,7 +12,7 @@ public sealed class HirRegion(HirSpan span, HirName? limit, HirBlock body) : Hir
 
     public HirBlock Body { get; } = body;
 
-    protected override IEnumerable<HirNode?> Parts() => [Limit, Body];
+    protected override HirNode?[] Parts() => [Limit, Body];
 
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitRegion(this);
 }

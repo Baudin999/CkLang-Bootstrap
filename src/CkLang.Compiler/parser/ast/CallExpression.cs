@@ -19,7 +19,7 @@ public sealed class CallExpression(
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Callee, Open, .. Arguments, Close];
+    public override object?[] Parts() => [Callee, Open, .. Arguments, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

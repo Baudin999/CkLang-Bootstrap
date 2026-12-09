@@ -27,5 +27,5 @@ public sealed class MockBlock(SourceText file, Token keyword, Token open, IReadO
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitMock(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Open, .. Members, Close];
+    public override object?[] Parts() => [Keyword, Open, .. Members, Close];
 }

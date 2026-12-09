@@ -10,5 +10,5 @@ public sealed class DerivedTrait(SourceText file, Token name, Token? comma) : No
 
     public Token? Comma { get; } = comma;
 
-    public override IEnumerable<object?> Parts() => [Name, Comma];
+    public override object?[] Parts() => [Name, Comma];
 }

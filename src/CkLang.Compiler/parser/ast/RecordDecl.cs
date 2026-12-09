@@ -31,5 +31,5 @@ public sealed class RecordDecl(SourceText file, Token keyword, Token name, Param
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitRecord(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, FieldList];
+    public override object?[] Parts() => [Keyword, Name, Generics, FieldList];
 }

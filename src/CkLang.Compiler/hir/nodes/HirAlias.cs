@@ -15,11 +15,11 @@ public sealed class HirAlias(HirSpan span, HirTypeHead<HirTypeParameter> head, H
     /// <summary>The alias it declares. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [Head, Target];
+    protected override HirNode?[] Parts() => [Head, Target];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares];
+    protected override IHirSlot[] Slots() => [Declares];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitAlias(this);
 }

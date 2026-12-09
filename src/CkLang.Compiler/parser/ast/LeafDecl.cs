@@ -14,5 +14,5 @@ public sealed class LeafDecl(SourceText file, Token keyword, Token name, Attribu
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitLeaf(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Attributes];
+    public override object?[] Parts() => [Keyword, Name, Attributes];
 }

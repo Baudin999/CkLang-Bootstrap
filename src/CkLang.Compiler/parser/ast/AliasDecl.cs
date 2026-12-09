@@ -22,5 +22,5 @@ public sealed class AliasDecl(SourceText file, Token keyword, Token name, Parame
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitAlias(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, EqualsSign, Target];
+    public override object?[] Parts() => [Keyword, Name, Generics, EqualsSign, Target];
 }

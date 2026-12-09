@@ -19,7 +19,7 @@ public sealed class HirBlock(HirSpan span, IReadOnlyList<HirStatement> statement
     /// </summary>
     public Slot<IReadOnlyList<TypeTest>> Under { get; } = new(HirPass.Check, empty: []);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Statements, Tail];
+    protected override HirNode?[] Parts() => [.. Statements, Tail];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Under];
+    protected override IHirSlot[] Slots() => [Under];
 }

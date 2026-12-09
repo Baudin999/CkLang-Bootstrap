@@ -20,7 +20,7 @@ public sealed class HirState(HirSpan span, Token name, IReadOnlyList<HirStateFie
     /// <summary>The record it is one object of, one field for each of <see cref="Fields"/>, in their order.</summary>
     public HirRecordDecl Record { get; } = record;
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Fields];
+    protected override HirNode?[] Parts() => [.. Fields];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitState(this);
 }

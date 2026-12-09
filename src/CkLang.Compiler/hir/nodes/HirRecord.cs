@@ -13,9 +13,9 @@ public sealed class HirRecord(HirSpan span, IReadOnlyList<HirPathSegment> name, 
     /// <inheritdoc/>
     public Slot<CheckedRecord?> Builds { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Name, .. Fields];
+    protected override HirNode?[] Parts() => [.. Name, .. Fields];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Builds];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitRecord(this);
 }

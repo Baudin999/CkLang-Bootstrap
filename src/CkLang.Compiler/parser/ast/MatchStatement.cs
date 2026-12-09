@@ -7,7 +7,7 @@ public sealed class MatchStatement(SourceText file, MatchExpression match) : Sta
 {
     public MatchExpression Match { get; } = match;
 
-    public override IEnumerable<object?> Parts() => [Match];
+    public override object?[] Parts() => [Match];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitMatch(this);
 }

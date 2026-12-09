@@ -19,7 +19,7 @@ public sealed class HirAwait(HirSpan span, HirLet ticket, HirCall answer, int po
 
     public int Point { get; } = point;
 
-    protected override IEnumerable<HirNode?> Parts() => [Ticket, Answer];
+    protected override HirNode?[] Parts() => [Ticket, Answer];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitAwait(this);
 }

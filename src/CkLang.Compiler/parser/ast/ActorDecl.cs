@@ -29,5 +29,5 @@ public sealed class ActorDecl(SourceText file, Token keyword, Token name, Token 
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitActor(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Open, .. Members, Close];
+    public override object?[] Parts() => [Keyword, Name, Open, .. Members, Close];
 }

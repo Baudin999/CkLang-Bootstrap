@@ -10,5 +10,5 @@ public sealed class EffectRow(SourceText file, Token keyword, IReadOnlyList<RowE
 
     public IReadOnlyList<RowEntry> Effects { get; } = effects;
 
-    public override IEnumerable<object?> Parts() => [Keyword, .. Effects];
+    public override object?[] Parts() => [Keyword, .. Effects];
 }

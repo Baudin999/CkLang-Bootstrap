@@ -32,7 +32,7 @@ public sealed class LetStatement(
 
     public Token Semicolon { get; } = semicolon;
 
-    public override IEnumerable<object?> Parts() => [Let, Mut, Name, Colon, Type, EqualsSign, Value, Semicolon];
+    public override object?[] Parts() => [Let, Mut, Name, Colon, Type, EqualsSign, Value, Semicolon];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitLet(this);
 }

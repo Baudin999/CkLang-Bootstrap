@@ -11,5 +11,5 @@ public sealed class PipeStep(SourceText file, Token pipe, Expression step) : Nod
     /// <summary>The function by its name or its path, or the lambda.</summary>
     public Expression Step { get; } = step;
 
-    public override IEnumerable<object?> Parts() => [Pipe, Step];
+    public override object?[] Parts() => [Pipe, Step];
 }

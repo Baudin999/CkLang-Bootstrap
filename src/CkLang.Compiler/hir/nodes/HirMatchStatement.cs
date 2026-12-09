@@ -12,7 +12,7 @@ public sealed class HirMatchStatement(HirMatch match, bool ends) : HirStatement(
     /// <summary>Whether the source writes it as the tail of its block rather than as a statement.</summary>
     public bool Ends { get; } = ends;
 
-    protected override IEnumerable<HirNode?> Parts() => [Match];
+    protected override HirNode?[] Parts() => [Match];
 
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitMatchStatement(this);
 }

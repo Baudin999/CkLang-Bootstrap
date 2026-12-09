@@ -8,5 +8,5 @@ public sealed class HirTraitList(HirSpan span, IReadOnlyList<HirType> traits) : 
 {
     public IReadOnlyList<HirType> Traits { get; } = traits;
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Traits];
+    protected override HirNode?[] Parts() => [.. Traits];
 }

@@ -13,7 +13,7 @@ public sealed class PipeExpression(SourceText file, Expression operand, IReadOnl
 
     public IReadOnlyList<PipeStep> Steps { get; } = steps;
 
-    public override IEnumerable<object?> Parts() => [Operand, .. Steps];
+    public override object?[] Parts() => [Operand, .. Steps];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitPipe(this);
 }

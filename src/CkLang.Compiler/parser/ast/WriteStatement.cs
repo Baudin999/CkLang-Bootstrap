@@ -33,7 +33,7 @@ public sealed class WriteStatement(
 
     public Token? Semicolon { get; } = semicolon;
 
-    public override IEnumerable<object?> Parts() => [Mut, Target, Separator, Value, Fields, Semicolon];
+    public override object?[] Parts() => [Mut, Target, Separator, Value, Fields, Semicolon];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitWrite(this);
 }

@@ -28,11 +28,11 @@ public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span), I
     /// </summary>
     public Slot<HirName?> LiesIn { get; } = Slot<HirName?>.Abandonable(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored, LiesIn];
+    protected override IHirSlot[] Slots() => [Symbol, Owner, Stored, LiesIn];
 }

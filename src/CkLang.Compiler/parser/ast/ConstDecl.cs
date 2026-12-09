@@ -30,5 +30,5 @@ public sealed class ConstDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitConst(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Colon, Type, EqualsSign, Value, Semicolon];
+    public override object?[] Parts() => [Keyword, Name, Colon, Type, EqualsSign, Value, Semicolon];
 }

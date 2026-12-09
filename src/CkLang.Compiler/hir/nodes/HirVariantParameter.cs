@@ -21,5 +21,5 @@ public sealed class HirVariantParameter(HirSpan span, Token name, HirType? type)
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() =>
         [(Name, Symbol.Value), .. Declares.Value is { } field ? [(Name, field)] : Array.Empty<(Token, Symbol)>()];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Declares];
+    protected override IHirSlot[] Slots() => [Symbol, Declares];
 }

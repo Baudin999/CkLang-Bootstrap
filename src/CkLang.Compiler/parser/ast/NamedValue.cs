@@ -24,5 +24,5 @@ public sealed class NamedValue(SourceText file, Token name, Token colon, Express
     /// <summary>The value's one token when it is a lone integer without a sign or a name, such as `8`; else null.</summary>
     public Token? Word => Value is IntegerExpression { Sign: null } or NameExpression ? Value.Tokens().Single() : null;
 
-    public override IEnumerable<object?> Parts() => [Name, Colon, Value, Type, Comma];
+    public override object?[] Parts() => [Name, Colon, Value, Type, Comma];
 }

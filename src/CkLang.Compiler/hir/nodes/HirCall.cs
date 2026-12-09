@@ -38,9 +38,9 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// </summary>
     public Slot<Deferral?> Deferred { get; } = new(HirPass.Check, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
+    protected override HirNode?[] Parts() => [Callee, .. Arguments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Floor, Checked, Cuts, Deferred];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Builds, OfList, Floor, Checked, Cuts, Deferred];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

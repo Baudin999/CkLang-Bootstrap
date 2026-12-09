@@ -27,5 +27,5 @@ public sealed class EffectDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitEffect(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Open, .. Operations, Close];
+    public override object?[] Parts() => [Keyword, Name, Open, .. Operations, Close];
 }

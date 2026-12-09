@@ -7,7 +7,7 @@ public sealed class IfStatement(SourceText file, IfExpression conditional) : Sta
 {
     public IfExpression If { get; } = conditional;
 
-    public override IEnumerable<object?> Parts() => [If];
+    public override object?[] Parts() => [If];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitIf(this);
 }

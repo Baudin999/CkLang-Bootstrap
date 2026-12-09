@@ -28,11 +28,11 @@ public sealed class HirTrait(HirSpan span, HirTypeHead<HirTypeParameter> head, H
     /// <summary>The trait it declares, with its methods. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [Head, Composes, Where, .. Fields, .. Methods];
+    protected override HirNode?[] Parts() => [Head, Composes, Where, .. Fields, .. Methods];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Head.Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares];
+    protected override IHirSlot[] Slots() => [Declares];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitTrait(this);
 }

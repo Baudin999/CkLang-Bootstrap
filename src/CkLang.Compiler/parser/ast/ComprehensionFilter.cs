@@ -10,5 +10,5 @@ public sealed class ComprehensionFilter(SourceText file, Token ifWord, Expressio
 
     public Expression Condition { get; } = condition;
 
-    public override IEnumerable<object?> Parts() => [IfWord, Condition];
+    public override object?[] Parts() => [IfWord, Condition];
 }

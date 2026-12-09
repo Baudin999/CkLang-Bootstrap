@@ -25,11 +25,11 @@ public sealed class HirIf(HirSpan span, Token word, HirExpression condition, Hir
     /// <summary>The declaration of the operator it stands for, or null for an `if` the source writes. The resolver writes it.</summary>
     public Slot<OperatorSymbol?> Declaration { get; } = new(HirPass.Resolve, empty: null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Condition, Then, Otherwise];
+    protected override HirNode?[] Parts() => [Condition, Then, Otherwise];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => Declaration.Value is { } declaration ? [(Word, declaration)] : [];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Declaration];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Declaration];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitIf(this);
 }

@@ -13,7 +13,7 @@ public sealed class ListExpression(SourceText file, Token open, IReadOnlyList<Li
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Open, .. Elements, Close];
+    public override object?[] Parts() => [Open, .. Elements, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitList(this);
 }

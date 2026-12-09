@@ -23,11 +23,11 @@ public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirType
     /// <summary>The type, trait or type parameter its name refers to. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Arguments ?? []];
+    protected override HirNode?[] Parts() => [.. Arguments ?? []];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 
     public override T Accept<T>(IHirTypeVisitor<T> visitor) => visitor.VisitNamed(this);
 }

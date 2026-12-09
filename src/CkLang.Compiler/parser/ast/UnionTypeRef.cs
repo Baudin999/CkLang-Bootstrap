@@ -13,5 +13,5 @@ public sealed class UnionTypeRef(SourceText file, TypeRef first, IReadOnlyList<(
     /// <summary>Every side as written, the first among them.</summary>
     public IEnumerable<TypeRef> Sides => Later.Select(side => side.Side).Prepend(First);
 
-    public override IEnumerable<object?> Parts() => [First, .. Later.SelectMany(side => new object?[] { side.Or, side.Side })];
+    public override object?[] Parts() => [First, .. Later.SelectMany(side => new object?[] { side.Or, side.Side })];
 }

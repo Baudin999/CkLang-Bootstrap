@@ -20,5 +20,5 @@ public abstract class HirWriting(HirSpan span, Token? assigned, HirExpression ta
     /// </summary>
     public Slot<HirName> Root { get; } = Slot<HirName>.Abandonable(HirPass.Check, null!);
 
-    protected override IEnumerable<IHirSlot> Slots() => [Root];
+    protected override IHirSlot[] Slots() => [Root];
 }

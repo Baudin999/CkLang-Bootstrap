@@ -35,5 +35,5 @@ public sealed class ForClause(
 
     public Expression Iterable { get; } = iterable;
 
-    public override IEnumerable<object?> Parts() => [ForWord, Open, Value, Comma, Index, Close, InWord, Iterable];
+    public override object?[] Parts() => [ForWord, Open, Value, Comma, Index, Close, InWord, Iterable];
 }

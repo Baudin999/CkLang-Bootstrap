@@ -8,7 +8,7 @@ public sealed class BoolExpression(SourceText file, Token word) : Expression(fil
 {
     public Token Word { get; } = word;
 
-    public override IEnumerable<object?> Parts() => [Word];
+    public override object?[] Parts() => [Word];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitBool(this);
 }

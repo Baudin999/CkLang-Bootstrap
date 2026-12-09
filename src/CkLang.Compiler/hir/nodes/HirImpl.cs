@@ -53,9 +53,9 @@ public sealed class HirImpl(HirSpan span, HirType trait, HirWhere? @where, IRead
     /// </summary>
     public Slot<IReadOnlyList<CkType>?> Values { get; } = new(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Trait, Where, .. Fields, .. Methods];
+    protected override HirNode?[] Parts() => [Trait, Where, .. Fields, .. Methods];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Bound, TypeParameters, Arguments, Values];
+    protected override IHirSlot[] Slots() => [Bound, TypeParameters, Arguments, Values];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitImpl(this);
 }

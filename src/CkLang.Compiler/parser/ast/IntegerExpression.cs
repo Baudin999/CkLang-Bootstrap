@@ -10,7 +10,7 @@ public sealed class IntegerExpression(SourceText file, Token? sign, Token litera
 
     public Token Literal { get; } = literal;
 
-    public override IEnumerable<object?> Parts() => [Sign, Literal];
+    public override object?[] Parts() => [Sign, Literal];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitInteger(this);
 }

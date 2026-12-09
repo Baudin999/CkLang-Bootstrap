@@ -5,7 +5,7 @@ public sealed class HirUnionType(HirSpan span, IReadOnlyList<HirType> sides) : H
 {
     public IReadOnlyList<HirType> Sides { get; } = sides;
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Sides];
+    protected override HirNode?[] Parts() => [.. Sides];
 
     public override T Accept<T>(IHirTypeVisitor<T> visitor) => visitor.VisitUnion(this);
 }

@@ -44,20 +44,29 @@ public static class Invariants
 
     /// <summary>
     /// Each invariant the project breaks, the stdlib's units it extends among it, in the order above, with its
-    /// violations, each held on its own, the project's own a phase of its clock. What one threw is reported into the
-    /// project's sink, a defect of the compiler with no place: an invariant holds the whole HIR, so no one node was
-    /// being worked on.
+    /// violations, each held on its own, a phase of the project's clock: the stdlib's too, held here the first time a
+    /// project asks. What one threw is reported into the project's sink, a defect of the compiler with no place: an
+    /// invariant holds the whole HIR, so no one node was being worked on.
     /// </summary>
     public static IReadOnlyList<Held> Broken(Project project)
     {
-        var own = project.Clock.Measure(PhaseNames.Invariants, () => Hold(project.Hir, () => IdentityRule.Of(project.Hir), project.Stdlib.Declared, project.Sink));
-        List<Held> held = [.. project.Stdlib.Broken, .. own];
+        var held = project.Clock.Measure(PhaseNames.Invariants, () => Every(project));
         foreach (var thrown in held.Select(rule => rule.Thrown).OfType<Exception>())
         {
             project.Sink.Report(thrown, null);
         }
 
         return [.. held.Where(rule => rule.Violations.Count > 0)];
+    }
+
+    /// <summary>
+    /// Each invariant the stdlib's units and then <paramref name="project"/>'s own trees break or throw on.
+    /// </summary>
+    private static List<Held> Every(Project project)
+    {
+        var stdlib = project.Stdlib.Broken;
+        var own = Hold(project.Hir, () => IdentityRule.Of(project.Hir), project.Stdlib.Declared, project.Sink);
+        return [.. stdlib, .. own];
     }
 
     private static Held Of(string invariant, Func<IEnumerable<string>> violations)

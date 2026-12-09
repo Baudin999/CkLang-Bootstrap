@@ -10,5 +10,5 @@ public sealed class ListElement(SourceText file, Expression value, Token? comma)
 
     public Token? Comma { get; } = comma;
 
-    public override IEnumerable<object?> Parts() => [Value, Comma];
+    public override object?[] Parts() => [Value, Comma];
 }

@@ -33,5 +33,5 @@ public abstract class HirLocalParameter(HirSpan span, Token name) : HirParameter
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored];
+    protected override IHirSlot[] Slots() => [Symbol, Owner, Stored];
 }

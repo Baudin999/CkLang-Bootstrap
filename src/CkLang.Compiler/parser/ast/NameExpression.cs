@@ -8,7 +8,7 @@ public sealed class NameExpression(SourceText file, Token name) : Expression(fil
 {
     public Token Name { get; } = name;
 
-    public override IEnumerable<object?> Parts() => [Name];
+    public override object?[] Parts() => [Name];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitName(this);
 }

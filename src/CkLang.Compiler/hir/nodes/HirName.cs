@@ -25,11 +25,11 @@ public sealed class HirName(HirSpan span, Token name) : HirExpression(span), IHi
     /// <summary>The literal the resolver left it open with, a part of the tree once the resolver's phase is sealed.</summary>
     private HirMarked? Opened => Symbol.Settled is OpenLiteralSymbol open ? open.Literal : null;
 
-    protected override IEnumerable<HirNode?> Parts() => [Opened];
+    protected override HirNode?[] Parts() => [Opened];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol, Builds];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Symbol, Builds];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitName(this);
 }

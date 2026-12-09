@@ -17,5 +17,5 @@ public abstract class HirCalling(HirSpan span) : HirExpression(span)
     /// <summary>Whether it lends a place to a mut parameter, which the callee writes where it lies. The checker writes it.</summary>
     public Slot<bool> Lends { get; } = new(HirPass.Check, empty: false);
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Site, Lends];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Site, Lends];
 }

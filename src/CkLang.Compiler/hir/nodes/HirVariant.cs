@@ -16,9 +16,9 @@ public sealed class HirVariant(HirSpan span, HirTypeHead<HirVariantParameter> he
     /// <summary>The variant of its data type it declares, with its fields. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [Head, Fields];
+    protected override HirNode?[] Parts() => [Head, Fields];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Head.Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares];
+    protected override IHirSlot[] Slots() => [Declares];
 }

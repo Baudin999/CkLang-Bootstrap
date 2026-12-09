@@ -10,5 +10,5 @@ public sealed class HirJoinedType(HirSpan span, Token joiner, HirType type) : Hi
 
     public HirType Type { get; } = type;
 
-    protected override IEnumerable<HirNode?> Parts() => [Type];
+    protected override HirNode?[] Parts() => [Type];
 }

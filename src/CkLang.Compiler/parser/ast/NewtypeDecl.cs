@@ -21,5 +21,5 @@ public sealed class NewtypeDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitNewtype(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics];
+    public override object?[] Parts() => [Keyword, Name, Generics];
 }

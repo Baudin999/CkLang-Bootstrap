@@ -11,12 +11,12 @@ using CkLang.Compiler.ToMir;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// The stdlib compiled once, for every project a run compiles: its units built into their own HIR, resolved, held to
-/// the invariants and checked whole, its providers among them, so every fault in it is reported, also in code no
-/// program reaches: a project's config only chooses which provider an effect uses. A project's compile extends it and never
-/// writes it, so many compiles read one, each on its own thread. What compiling it reported stays with it, and a
-/// compile that takes it into another sink reports it there too, so a compile reports what it reported when it built
-/// the stdlib itself.
+/// The stdlib compiled once, for every project a run compiles: its units built into their own HIR, resolved and checked
+/// whole, its providers among them, so every fault in it is reported, also in code no program reaches: a project's
+/// config only chooses which provider an effect uses. It is held to the invariants once a command holds a project to
+/// them. A project's compile extends it and never writes it, so many compiles read one, each on its own thread. What
+/// compiling it reported stays with it, and a compile that takes it into another sink reports it there too, so a
+/// compile reports what it reported when it built the stdlib itself.
 /// </summary>
 public sealed class CompiledStdlib
 {
@@ -55,11 +55,23 @@ public sealed class CompiledStdlib
     /// <summary>What compiling the stdlib reported, from building its HIR to checking it, which a compile that takes it reports too.</summary>
     public IReadOnlyList<Diagnostic> Reported { get; private set; } = [];
 
-    /// <summary>The symbol each declaring name of the stdlib's units holds, by that name, which a project's names may point at.</summary>
-    public IReadOnlyDictionary<Token, Symbol> Declared { get; private set; } = new Dictionary<Token, Symbol>();
+    /// <summary>
+    /// The symbol each declaring name of the stdlib's units holds, by that name, which a project's names may point at.
+    /// Found once, the first time a command holds a project to the invariants; none when the resolver refused the
+    /// stdlib.
+    /// </summary>
+    public IReadOnlyDictionary<Token, Symbol> Declared => _declared.Value;
 
-    /// <summary>Each invariant the stdlib's HIR breaks, or threw on, held once as it was resolved; none when it holds them all.</summary>
-    public IReadOnlyList<Invariants.Held> Broken { get; private set; } = [];
+    /// <summary>
+    /// Each invariant the stdlib's resolved HIR breaks, or threw on; none when it holds them all or the resolver
+    /// refused it. Held once, the first time a command holds a project to the invariants: a compile nobody holds to
+    /// them does not pay for them.
+    /// </summary>
+    public IReadOnlyList<Invariants.Held> Broken => _broken.Value;
+
+    private Lazy<IReadOnlyDictionary<Token, Symbol>> _declared = new(() => new Dictionary<Token, Symbol>());
+
+    private Lazy<IReadOnlyList<Invariants.Held>> _broken = new(() => []);
 
     /// <summary>
     /// Reads and parses the stdlib in <paramref name="directory"/>, read from <paramref name="within"/> when it is
@@ -77,7 +89,7 @@ public sealed class CompiledStdlib
     }
 
     /// <summary>
-    /// Compiles <paramref name="stdlib"/>: builds its HIR, resolves it, holds it to the invariants and checks it, each
+    /// Compiles <paramref name="stdlib"/>: builds its HIR, resolves it and checks it, each
     /// refusal reported into <paramref name="sink"/>, each step a phase of <paramref name="clock"/>. Null when its HIR
     /// is refused, which no project is built over; a stdlib the resolver or the check refuses is answered, its refusals
     /// with it.
@@ -105,9 +117,9 @@ public sealed class CompiledStdlib
 
         compiled.Resolved = new ResolvedStdlib(resolved, FunctionNames.Stdlib(hir));
 
-        var names = clock.Measure(PhaseNames.Invariants, () => IdentityRule.Of(hir));
-        compiled.Declared = names.Declared;
-        compiled.Broken = clock.Measure(PhaseNames.Invariants, () => Invariants.Hold(hir, () => names, new Dictionary<Token, Symbol>(), sink));
+        var names = new Lazy<IdentityRule.Names>(() => IdentityRule.Of(hir));
+        compiled._declared = new(() => names.Value.Declared);
+        compiled._broken = new(() => Invariants.Hold(hir, () => names.Value, new Dictionary<Token, Symbol>(), sink));
         var check = new StdlibCheck(hir, types, stdlib.Rules, sink);
         compiled.Checked = clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Run(check, sink)));
         compiled.Reported = sink.Since(before);

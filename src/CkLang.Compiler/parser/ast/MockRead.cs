@@ -16,7 +16,7 @@ public sealed class MockRead(SourceText file, Token module, Token separator, Tok
 
     public Token Field { get; } = field;
 
-    public override IEnumerable<object?> Parts() => [Module, Separator, Mock, Dot, Field];
+    public override object?[] Parts() => [Module, Separator, Mock, Dot, Field];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitMockRead(this);
 }

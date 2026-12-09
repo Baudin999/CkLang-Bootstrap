@@ -16,5 +16,5 @@ public sealed class AttributeBlock(SourceText file, Token open, IReadOnlyList<Na
     /// <summary>The attribute named <paramref name="name"/>, or null when the block does not declare it.</summary>
     public NamedValue? Find(string name) => Attributes.FirstOrDefault(attribute => attribute.Name.Text == name);
 
-    public override IEnumerable<object?> Parts() => [Open, .. Attributes, Close];
+    public override object?[] Parts() => [Open, .. Attributes, Close];
 }

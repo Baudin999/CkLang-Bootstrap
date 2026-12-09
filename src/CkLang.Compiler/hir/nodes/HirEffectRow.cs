@@ -6,5 +6,5 @@ public sealed class HirEffectRow(HirSpan span, IReadOnlyList<HirEffectName> effe
     /// <summary>Each effect the row names, in source order: a bare name, or a path.</summary>
     public IReadOnlyList<HirEffectName> Effects { get; } = effects;
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Effects];
+    protected override HirNode?[] Parts() => [.. Effects];
 }

@@ -90,6 +90,6 @@ public sealed class OperatorDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitOperator(this);
 
-    public override IEnumerable<object?> Parts() =>
+    public override object?[] Parts() =>
         [Keyword, Fixity, .. GlyphTokens, Attributes, Parameters, Arrow, Returns, Body];
 }

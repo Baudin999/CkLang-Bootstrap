@@ -14,5 +14,5 @@ public sealed class HirFieldDecl(HirSpan span, Token name, HirType type) : HirPa
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 }

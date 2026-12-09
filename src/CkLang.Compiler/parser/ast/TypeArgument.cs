@@ -30,5 +30,5 @@ public sealed class TypeArgument(SourceText file, Token? trait, Token? separator
 
     public Token? Comma { get; } = comma;
 
-    public override IEnumerable<object?> Parts() => [Trait, Separator, Part, Colon, Value, Comma];
+    public override object?[] Parts() => [Trait, Separator, Part, Colon, Value, Comma];
 }

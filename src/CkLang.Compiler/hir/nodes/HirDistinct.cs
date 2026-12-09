@@ -31,11 +31,11 @@ public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head
     /// </summary>
     public Slot<CkType?> Standing { get; } = new(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Head, Representation, Derive];
+    protected override HirNode?[] Parts() => [Head, Representation, Derive];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Standing];
+    protected override IHirSlot[] Slots() => [Declares, Standing];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitDistinct(this);
 }

@@ -20,6 +20,9 @@ public abstract class HirNode(HirSpan span)
     /// <summary>The place the node stands for, which a diagnostic and every later layer name it by.</summary>
     public SourceId Id { get; } = span.Id;
 
+    /// <summary>The slots a pass writes on it, listed once.</summary>
+    private IHirSlot[]? _slots;
+
     /// <summary>Every node it holds, in source order: one walk reaches the whole tree, whatever kind each node is.</summary>
     public IEnumerable<HirNode> Children
     {
@@ -35,14 +38,36 @@ public abstract class HirNode(HirSpan span)
         }
     }
 
-    /// <summary>This node and every node under it, in source order, each as the walk reaches it.</summary>
-    public IEnumerable<HirNode> Nodes => Walk<object?>(null, (_, _) => null).Select(visit => visit.Node);
+    /// <summary>
+    /// This node and every node under it, in source order, each as the walk reaches it. The walk keeps the nodes still
+    /// to visit on a stack of its own, each node's children pushed last first, so a node costs the same at any depth.
+    /// </summary>
+    public IEnumerable<HirNode> Nodes
+    {
+        get
+        {
+            var pending = new Stack<HirNode>();
+            pending.Push(this);
+            while (pending.TryPop(out var node))
+            {
+                yield return node;
+                var parts = node.Parts();
+                for (var index = parts.Length - 1; index >= 0; index--)
+                {
+                    if (parts[index] is { } part)
+                    {
+                        pending.Push(part);
+                    }
+                }
+            }
+        }
+    }
 
     /// <summary>
     /// This node and every node under it, in source order, each as the walk reaches it, with what lies around it: this
     /// node with <paramref name="around"/>, and each child with what <paramref name="inner"/> answers of its parent and
     /// what lies around that parent, asked once the parent is yielded. The walk keeps the nodes still to visit on a
-    /// stack of its own, each node's children pushed last first, so a node costs the same at any depth.
+    /// stack of its own, as <see cref="Nodes"/> does.
     /// </summary>
     public IEnumerable<(HirNode Node, T Around)> Walk<T>(T around, Func<HirNode, T, T> inner)
     {
@@ -52,16 +77,19 @@ public abstract class HirNode(HirSpan span)
         {
             yield return visit;
             var within = inner(visit.Node, visit.Around);
-            var children = visit.Node.Children.ToList();
-            for (var index = children.Count - 1; index >= 0; index--)
+            var parts = visit.Node.Parts();
+            for (var index = parts.Length - 1; index >= 0; index--)
             {
-                pending.Push((children[index], within));
+                if (parts[index] is { } part)
+                {
+                    pending.Push((part, within));
+                }
             }
         }
     }
 
     /// <summary>The nodes it holds in source order, null where an optional one is absent. Each node lists all of them.</summary>
-    protected abstract IEnumerable<HirNode?> Parts();
+    protected abstract HirNode?[] Parts();
 
     /// <summary>Each name it bears, with the symbol the resolver wrote for it; read once the resolver's phase is sealed.</summary>
     public virtual IEnumerable<(Token Name, Symbol Symbol)> Names() => [];
@@ -79,10 +107,13 @@ public abstract class HirNode(HirSpan span)
         : null;
 
     /// <summary>The slots a pass writes on it, each of them.</summary>
-    protected virtual IEnumerable<IHirSlot> Slots() => [];
+    protected virtual IHirSlot[] Slots() => [];
 
-    /// <summary>The slots it lists to the phases that seal them, which <see cref="SlotRule"/> holds to every slot it holds.</summary>
-    internal IEnumerable<IHirSlot> Listed => Slots();
+    /// <summary>
+    /// The slots it lists to the phases that seal them, listed once, which <see cref="SlotRule"/> holds to every
+    /// slot it holds.
+    /// </summary>
+    internal IHirSlot[] Listed => _slots ??= Slots();
 
     /// <summary>
     /// Abandons this tree in <paramref name="phase"/>: every slot of that pass in it that is still unwritten takes the
@@ -91,28 +122,24 @@ public abstract class HirNode(HirSpan span)
     /// </summary>
     internal void Abandon(HirPhase phase)
     {
-        foreach (var slot in Slots())
+        foreach (var node in Nodes)
         {
-            slot.Abandon(phase);
-        }
-
-        foreach (var part in Parts())
-        {
-            part?.Abandon(phase);
+            foreach (var slot in node.Listed)
+            {
+                slot.Abandon(phase);
+            }
         }
     }
 
     /// <summary>Ends <paramref name="phase"/> for every slot of this tree.</summary>
     internal void Seal(HirPhase phase)
     {
-        foreach (var slot in Slots())
+        foreach (var node in Nodes)
         {
-            slot.Close(phase);
-        }
-
-        foreach (var part in Parts())
-        {
-            part?.Seal(phase);
+            foreach (var slot in node.Listed)
+            {
+                slot.Close(phase);
+            }
         }
     }
 }

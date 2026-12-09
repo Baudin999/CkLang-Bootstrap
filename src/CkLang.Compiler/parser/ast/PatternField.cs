@@ -25,5 +25,5 @@ public sealed class PatternField(SourceText file, Token? name, Token? colon, Mat
     public Token? Comma { get; } = comma;
 
     /// <summary>A field alone is written once, as its binding, which holds the name's token.</summary>
-    public override IEnumerable<object?> Parts() => Alone ? [Pattern, Comma] : [Name, Colon, Pattern, Comma];
+    public override object?[] Parts() => Alone ? [Pattern, Comma] : [Name, Colon, Pattern, Comma];
 }

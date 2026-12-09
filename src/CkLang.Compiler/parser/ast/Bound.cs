@@ -16,5 +16,5 @@ public sealed class Bound(SourceText file, Comparison first, IReadOnlyList<(Toke
 
     public Token? Comma { get; } = comma;
 
-    public override IEnumerable<object?> Parts() => [First, .. Joined.SelectMany(each => new object?[] { each.And, each.Comparison }), Comma];
+    public override object?[] Parts() => [First, .. Joined.SelectMany(each => new object?[] { each.And, each.Comparison }), Comma];
 }

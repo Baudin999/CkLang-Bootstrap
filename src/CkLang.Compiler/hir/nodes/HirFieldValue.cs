@@ -13,9 +13,9 @@ public sealed class HirFieldValue(HirSpan span, Token name, HirExpression value)
     /// <summary>The field it writes. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [Value];
+    protected override HirNode?[] Parts() => [Value];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 }

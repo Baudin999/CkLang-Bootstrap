@@ -16,5 +16,5 @@ public sealed class HirComparison(HirSpan span, HirTypeArgument left, string gly
 
     public HirTypeArgument Right { get; } = right;
 
-    protected override IEnumerable<HirNode?> Parts() => [Left, Right];
+    protected override HirNode?[] Parts() => [Left, Right];
 }

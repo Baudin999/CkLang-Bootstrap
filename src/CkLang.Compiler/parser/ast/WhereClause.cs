@@ -19,5 +19,5 @@ public sealed class WhereClause(SourceText file, Token keyword, IReadOnlyList<IS
     /// <summary>The bounds on value parameters.</summary>
     public IReadOnlyList<Bound> Bounds => [.. Items.OfType<Bound>()];
 
-    public override IEnumerable<object?> Parts() => [Keyword, .. Items];
+    public override object?[] Parts() => [Keyword, .. Items];
 }

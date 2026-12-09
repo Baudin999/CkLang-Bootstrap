@@ -10,7 +10,7 @@ public sealed class AwaitExpression(SourceText file, Token word, Expression oper
 
     public Expression Operand { get; } = operand;
 
-    public override IEnumerable<object?> Parts() => [Word, Operand];
+    public override object?[] Parts() => [Word, Operand];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitAwait(this);
 }

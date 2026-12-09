@@ -8,5 +8,5 @@ public sealed class TextRef(SourceText file, Token literal) : ArgumentRef(file)
 {
     public Token Literal { get; } = literal;
 
-    public override IEnumerable<object?> Parts() => [Literal];
+    public override object?[] Parts() => [Literal];
 }

@@ -13,5 +13,5 @@ public sealed class PrefixExpression(SourceText file, Token op, Expression opera
 
     public override IReadOnlyList<Expression> Operands => [Operand];
 
-    public override IEnumerable<object?> Parts() => [Operator, Operand];
+    public override object?[] Parts() => [Operator, Operand];
 }

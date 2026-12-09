@@ -12,6 +12,12 @@ public abstract class Node(SourceText file)
 {
     private SourceId? _id;
 
+    /// <summary>The node's first token once <see cref="First"/> found it.</summary>
+    private Token? _first;
+
+    /// <summary>The node's last token once <see cref="Last"/> found it.</summary>
+    private Token? _last;
+
     public SourceText File { get; } = file;
 
     /// <summary>The place of <see cref="Span"/>, which a diagnostic and every later layer name it by.</summary>
@@ -31,41 +37,63 @@ public abstract class Node(SourceText file)
     public override string ToString() => string.Concat(Tokens().Select(token => token.ToString()));
 
     /// <summary>The node's tokens and child nodes in source order. A missing optional part is null.</summary>
-    public abstract IEnumerable<object?> Parts();
+    public abstract object?[] Parts();
 
     /// <summary>The node's first token, found down the first part that has one, without walking the rest.</summary>
-    private Token FirstToken() => EdgeToken(this, first: true, skipped: null) ?? throw NoTokens();
+    private Token FirstToken() => First() ?? throw NoTokens();
 
     /// <summary>The node's last token, found down the last part that has one, without walking the rest.</summary>
-    private Token LastToken() => EdgeToken(this, first: false, skipped: null) ?? throw NoTokens();
+    private Token LastToken() => Last() ?? throw NoTokens();
+
+    /// <summary>
+    /// The node's first token, or null when it holds none. A node never changes, so it is found once, and a parent
+    /// finds its own through it.
+    /// </summary>
+    private Token? First() => _first ??= EdgeToken(first: true, skipped: null);
+
+    /// <summary>The node's last token, or null when it holds none, found once as <see cref="First"/> is.</summary>
+    private Token? Last() => _last ??= EdgeToken(first: false, skipped: null);
 
     /// <summary>
     /// The node's last token other than <paramref name="skipped"/>, as the comma after an item of a list, wherever under
     /// the node it stands: found down the last part that has another, without walking the rest.
     /// </summary>
-    public Token LastTokenOtherThan(Token skipped) => EdgeToken(this, first: false, skipped) ?? throw NoTokens();
+    public Token LastTokenOtherThan(Token skipped) => Edge(first: false, skipped) ?? throw NoTokens();
 
     /// <summary>
-    /// The first token under <paramref name="node"/>, or its last when not <paramref name="first"/>, other than
-    /// <paramref name="skipped"/>; null when it has none.
+    /// The first token under the node, or its last when not <paramref name="first"/>, other than
+    /// <paramref name="skipped"/>; null when it has none. The edge found once answers unless it is the one skipped.
     /// </summary>
-    private static Token? EdgeToken(Node node, bool first, Token? skipped)
+    private Token? Edge(bool first, Token? skipped)
     {
-        var parts = first ? node.Parts() : node.Parts().Reverse();
-        foreach (var part in parts)
+        var edge = first ? First() : Last();
+        if (edge is null || edge != skipped)
         {
-            if (part is Token token && token != skipped)
+            return edge;
+        }
+
+        return EdgeToken(first, skipped);
+    }
+
+    /// <summary>
+    /// The first token of the node's parts, or its last when not <paramref name="first"/>, other than
+    /// <paramref name="skipped"/>, each part that is a node answering through its own <see cref="Edge"/>; null when it
+    /// has none.
+    /// </summary>
+    private Token? EdgeToken(bool first, Token? skipped)
+    {
+        var parts = Parts();
+        for (var seen = 0; seen < parts.Length; seen++)
+        {
+            var index = first ? seen : parts.Length - 1 - seen;
+            if (parts[index] is Token token && token != skipped)
             {
                 return token;
             }
 
-            if (part is Node child)
+            if (parts[index] is Node child && child.Edge(first, skipped) is { } found)
             {
-                var found = EdgeToken(child, first, skipped);
-                if (found is not null)
-                {
-                    return found;
-                }
+                return found;
             }
         }
 

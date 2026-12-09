@@ -22,5 +22,5 @@ public sealed class Guard(
 
     public Token? Comma { get; } = comma;
 
-    public override IEnumerable<object?> Parts() => [Name, IsWord, .. Types.SelectMany(type => new object?[] { type.Joiner, type.Type }), Comma];
+    public override object?[] Parts() => [Name, IsWord, .. Types.SelectMany(type => new object?[] { type.Joiner, type.Type }), Comma];
 }

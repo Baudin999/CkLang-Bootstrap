@@ -10,5 +10,5 @@ public sealed class HirLeafAttribute(HirSpan span, Token name, Token literal) : 
     /// <summary>The literal's one token.</summary>
     public Token Literal { get; } = literal;
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 }

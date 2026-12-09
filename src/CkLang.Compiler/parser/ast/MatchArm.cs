@@ -20,5 +20,5 @@ public sealed class MatchArm(SourceText file, Token bar, MatchPattern pattern, W
 
     public Block Body { get; } = body;
 
-    public override IEnumerable<object?> Parts() => [Bar, Pattern, Where, Arrow, Body];
+    public override object?[] Parts() => [Bar, Pattern, Where, Arrow, Body];
 }

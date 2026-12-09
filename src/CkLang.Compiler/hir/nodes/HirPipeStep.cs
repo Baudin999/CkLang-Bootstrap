@@ -17,5 +17,5 @@ public abstract class HirPipeStep(HirSpan span) : HirNode(span)
     /// <summary>What it answers, which comes down to the next step, or out of the chain after the last. The checker writes it.</summary>
     public Slot<CkType> Answers { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
-    protected override IEnumerable<IHirSlot> Slots() => [Takes, Answers];
+    protected override IHirSlot[] Slots() => [Takes, Answers];
 }

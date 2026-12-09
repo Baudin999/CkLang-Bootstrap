@@ -8,7 +8,7 @@ public sealed class StringExpression(SourceText file, Token literal) : Expressio
 {
     public Token Literal { get; } = literal;
 
-    public override IEnumerable<object?> Parts() => [Literal];
+    public override object?[] Parts() => [Literal];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitString(this);
 }

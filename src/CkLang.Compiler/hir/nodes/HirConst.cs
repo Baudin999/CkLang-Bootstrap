@@ -19,11 +19,11 @@ public sealed class HirConst(HirSpan span, Token name, HirType type, HirExpressi
     /// <summary>The type of the value it holds. The checker writes it; a tree it refused holds <see cref="ErrorType"/>.</summary>
     public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
-    protected override IEnumerable<HirNode?> Parts() => [Type, Value];
+    protected override HirNode?[] Parts() => [Type, Value];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Stored];
+    protected override IHirSlot[] Slots() => [Declares, Stored];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitConst(this);
 }

@@ -15,5 +15,5 @@ public sealed class BinaryExpression(SourceText file, Expression left, Token op,
 
     public override IReadOnlyList<Expression> Operands => [Left, Right];
 
-    public override IEnumerable<object?> Parts() => [Left, Operator, Right];
+    public override object?[] Parts() => [Left, Operator, Right];
 }

@@ -16,7 +16,7 @@ public sealed class ForStatement(SourceText file, Token? mut, ForClause clause, 
 
     public Block Body { get; } = body;
 
-    public override IEnumerable<object?> Parts() => [Mut, Clause, Body];
+    public override object?[] Parts() => [Mut, Clause, Body];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitFor(this);
 }

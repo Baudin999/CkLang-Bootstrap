@@ -8,5 +8,5 @@ public sealed class SizeRef(SourceText file, Token integer) : ArgumentRef(file)
 {
     public Token Integer { get; } = integer;
 
-    public override IEnumerable<object?> Parts() => [Integer];
+    public override object?[] Parts() => [Integer];
 }

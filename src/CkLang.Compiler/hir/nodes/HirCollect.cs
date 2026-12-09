@@ -19,7 +19,7 @@ public sealed class HirCollect : HirExpression
     /// </summary>
     public HirIf? Filter { get; }
 
-    protected override IEnumerable<HirNode?> Parts() => [Loop];
+    protected override HirNode?[] Parts() => [Loop];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCollect(this);
 }

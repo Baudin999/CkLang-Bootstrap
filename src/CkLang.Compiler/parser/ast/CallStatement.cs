@@ -14,7 +14,7 @@ public sealed class CallStatement(SourceText file, Expression performed, Token s
 
     public Token Semicolon { get; } = semicolon;
 
-    public override IEnumerable<object?> Parts() => [Performed, Semicolon];
+    public override object?[] Parts() => [Performed, Semicolon];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitCall(this);
 

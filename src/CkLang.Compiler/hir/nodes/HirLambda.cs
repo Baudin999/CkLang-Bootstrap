@@ -21,9 +21,9 @@ public sealed class HirLambda(HirSpan span, IReadOnlyList<HirLambdaParameter> pa
     /// </summary>
     public Slot<IReadOnlyList<Symbol>> Captures { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Parameters, Body];
+    protected override HirNode?[] Parts() => [.. Parameters, Body];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Owner, Captures];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Owner, Captures];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitLambda(this);
 }

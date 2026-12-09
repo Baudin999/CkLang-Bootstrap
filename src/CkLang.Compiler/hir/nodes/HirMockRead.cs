@@ -18,11 +18,11 @@ public sealed class HirMockRead(HirSpan span, Token module, Token field) : HirEx
     /// <summary>The field it reads. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [];
+    protected override HirNode?[] Parts() => [];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Field, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Symbol];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitMockRead(this);
 }

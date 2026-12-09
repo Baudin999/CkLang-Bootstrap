@@ -16,9 +16,9 @@ public sealed class HirLet(HirSpan span, Token? mut, HirBinding binding) : HirSt
     /// </summary>
     public Slot<bool> Lent { get; } = new(HirPass.Check, empty: false);
 
-    protected override IEnumerable<HirNode?> Parts() => [Binding];
+    protected override HirNode?[] Parts() => [Binding];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Lent];
+    protected override IHirSlot[] Slots() => [Lent];
 
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitLet(this);
 }

@@ -12,5 +12,5 @@ public sealed class SizeOperationRef(SourceText file, ArgumentRef left, Token @o
 
     public ArgumentRef Right { get; } = right;
 
-    public override IEnumerable<object?> Parts() => [Left, Operator, Right];
+    public override object?[] Parts() => [Left, Operator, Right];
 }

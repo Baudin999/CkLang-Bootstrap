@@ -13,5 +13,5 @@ public sealed class RowEntry(SourceText file, IReadOnlyList<EffectSegment> segme
     /// <summary>The span of the effect's names, without the comma.</summary>
     public TextSpan Named => TextSpan.Cover(Segments[0].Span, Segments[^1].Span);
 
-    public override IEnumerable<object?> Parts() => [.. Segments, Comma];
+    public override object?[] Parts() => [.. Segments, Comma];
 }

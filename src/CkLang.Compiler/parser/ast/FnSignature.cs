@@ -44,5 +44,5 @@ public sealed class FnSignature(
 
     public TypeRef Returns { get; } = returns;
 
-    public override IEnumerable<object?> Parts() => [Fn, Rec, Name, Generics, Takes, Parameters, Where, Row, Arrow, Returns];
+    public override object?[] Parts() => [Fn, Rec, Name, Generics, Takes, Parameters, Where, Row, Arrow, Returns];
 }

@@ -49,7 +49,7 @@ public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type, Hi
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<HirNode?> Parts() => [Type, Default];
+    protected override HirNode?[] Parts() => [Type, Default];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IHirSlot[] Slots() => [Symbol];
 }

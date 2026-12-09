@@ -13,11 +13,11 @@ public sealed class HirEffect(HirSpan span, Token name, IReadOnlyList<HirFn> ope
     /// <summary>The effect it declares, with its operations. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [.. Operations];
+    protected override HirNode?[] Parts() => [.. Operations];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares];
+    protected override IHirSlot[] Slots() => [Declares];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitEffect(this);
 }

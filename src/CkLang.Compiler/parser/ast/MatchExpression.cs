@@ -29,7 +29,7 @@ public sealed class MatchExpression(
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Mut, MatchWord, Subject, Open, .. Arms, Close];
+    public override object?[] Parts() => [Mut, MatchWord, Subject, Open, .. Arms, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitMatch(this);
 }

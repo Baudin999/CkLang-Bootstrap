@@ -22,7 +22,7 @@ public sealed class HirSignature(HirSpan span, HirParameterList<HirTypeParameter
     /// </summary>
     public Slot<CkType> Result { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
-    protected override IEnumerable<HirNode?> Parts() => [Generics, Parameters, Where, Row, Returns];
+    protected override HirNode?[] Parts() => [Generics, Parameters, Where, Row, Returns];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Result];
+    protected override IHirSlot[] Slots() => [Result];
 }
