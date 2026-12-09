@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "send_to_a_receive_that_answers_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Store {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+record Go { key: Int }
+record Get { key: Int }
+
+actor Store {
+  fn start() -> Unit {
+  }
+
+  fn receive<Get, 1>(get: Get) -> Int {
+    get.key
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
+    Supervisor::SendMessage<Store>(Get { key: go.key });
+  }
+}
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# refusals
+E0925: 21, 5
+
+# expected:
+// The Store's receive answers an Int: a send to it is awaited, and a plain send would drop the answer.
+check Main.ck:21:5: error[E0925]: `Supervisor::SendMessage<Store>(Get { key: go.key })` sends to the receive of `Store` for a `Get` without awaiting its answer `Int as i64`

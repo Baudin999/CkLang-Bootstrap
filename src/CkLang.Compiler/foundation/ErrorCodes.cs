@@ -713,4 +713,10 @@ public static class ErrorCodes
     /// which is fire and forget, so no call awaits it.
     /// </summary>
     public const string AwaitOfFireAndForget = "E0924";
+
+    /// <summary>
+    /// tests/cktest/send_to_a_receive_that_answers_refuses.cktest: a send that is not awaited to a receive that answers
+    /// a value, which only an await takes.
+    /// </summary>
+    public const string SendToAnsweringReceive = "E0925";
 }

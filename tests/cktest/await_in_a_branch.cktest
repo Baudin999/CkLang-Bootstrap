@@ -69,8 +69,8 @@ check clean
 returns: 0
 
 // The Store never awaits and answers an Int, so its slot is the plex of a call that answers: the Get, 8 bytes at 0;
-// whether a call awaits its answer at 8; whether it ended at 9; its answer at 16: 24 bytes.
-memory Store.slot0  size 24  align 8   message Get @0 (8), awaited Bool @8, ended Bool @9, answer Int as i64 @16
+// whether it ended at 8; its answer at 16: 24 bytes.
+memory Store.slot0  size 24  align 8   message Get @0 (8), ended Bool @8, answer Int as i64 @16
 memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
 
 // Nothing but the ticket of the send, which lies in the slot, is read once the call goes on: the branch's answer is

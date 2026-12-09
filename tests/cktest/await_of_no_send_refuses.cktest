@@ -17,8 +17,7 @@ record Get { key: Int }
 fn twice(n: Int) -> Int = n
 
 actor Store {
-  fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Store>(Get { key: 1 });
+  fn start() -> Unit {
   }
 
   fn receive<Get, 1>(get: Get) -> Int {
@@ -32,8 +31,8 @@ fn main() effect Supervisor -> Int {
 }
 
 # refusals
-E0923: 13, 11
+E0923: 12, 11
 
 # expected:
 // Only the answer of a send to an actor fills the slot a call waits on; `twice` is a function, called without `await`.
-check Main.ck:13:11: error[E0923]: `await` waits for the answer of a send to an actor, and `twice(get.key)` is no send
+check Main.ck:12:11: error[E0923]: `await` waits for the answer of a send to an actor, and `twice(get.key)` is no send

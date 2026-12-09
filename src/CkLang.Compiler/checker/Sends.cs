@@ -47,12 +47,35 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
         var (actor, message) = (types[0], types[1]);
         if (roster.Impl(_mailbox!, [actor, message]) is not null)
         {
+            RequireAwaited(call, resolved, actor, message);
             return;
         }
 
         throw Refuse.At(sink, call, $"`{actor}` has no receive for a message of type `{message}`",
             $"Declare `fn receive<{message}, N>(message: {message}) -> …` in the actor `{actor}`, or send it a message one of its receives takes.",
             ErrorCodes.NoReceiveForMessage);
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="call"/>, a plain `SendMessage` to a receive that answers a value: such a send is awaited,
+    /// and only a receive that answers Unit is fire and forget.
+    /// </summary>
+    private void RequireAwaited(HirCalling call, ResolvedCall resolved, CkType actor, CkType message)
+    {
+        if (!IsSend(resolved))
+        {
+            return;
+        }
+
+        var answer = Answer(actor, message);
+        if (answer is UnitType)
+        {
+            return;
+        }
+
+        throw Refuse.At(sink, call, $"`{Spans.Text(call)}` sends to the receive of `{actor}` for a `{message}` without awaiting its answer `{answer}`",
+            $"A receive that answers a value is awaited: write `await Supervisor::SendMessage<{actor}>(…)` in a receive, or let the receive answer Unit.",
+            ErrorCodes.SendToAnsweringReceive);
     }
 
     /// <summary>Whether <paramref name="resolved"/> is the Supervisor's `SendMessage`, which the stdlib's Actors unit declares with its `Mailbox`.</summary>

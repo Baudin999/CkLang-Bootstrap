@@ -4,11 +4,12 @@
 // the Supervisor, its `halt`, its `serve` and its `waits`; a `Receive` and a `Mailbox` for each `receive<M, N>`, whose
 // ring of N slots holds the calls of it, and an `Answered` for each receive that answers, which takes the answer of a
 // call. A ring starts its calls in the order they were sent, a queue through its slots. A slot is one plex of what its
-// receive needs: the message; the slot of the call sent after it, in a ring of more than one slot; whether a call
-// awaits it, whether it ended and its answer, for a receive that answers; the ticket of the call it waits on and its
+// receive needs: the message; the slot of the call sent after it, in a ring of more than one slot; whether it
+// ended and its answer, for a receive that answers; the ticket of the call it waits on and its
 // frame, for a receive that awaits, whose frame's tag is its await point. A `MailTicket` names a slot of a ring of an
-// actor, the shared slot a call awaits. A `SendMessage` that is not awaited may go to a receive that answers: no call
-// awaits the answer, so the call's end drops it and frees the slot. The config's `actors: [ … ]` is the impl of
+// actor, the shared slot a call awaits. A send takes one of two paths, and the answer type of the receive picks it: a receive
+// that answers Unit is fire and forget, and awaiting it is refused; one that answers a value is awaited, and a plain
+// `SendMessage` to it is refused. The config's `actors: [ … ]` is the impl of
 // `Roster` at `Listed`: it starts each listed actor and serves each once, in the order the config lists them. Every
 // stopping, starting, sending, waiting and answering goes through the Supervisor, an effect, so a test can answer it
 // with a mock. Its operations take the actor A written after the name; the message's type M and the answer's type R are
@@ -32,7 +33,7 @@ trait Receive<A, M, R, S, slots: Size> {
 
 trait Mailbox<A, M> {
    fn room() -> Bool
-   fn post(message: M, awaited: Bool) -> MailTicket
+   fn post(message: M) -> MailTicket
 }
 
 trait Answered<A, M, R> {
