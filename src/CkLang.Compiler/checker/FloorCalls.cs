@@ -53,7 +53,7 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
 
         throw Refuse.At(sink, call.Span, leaf.Name,
             $"`Floor::{leaf.Name.Text}` takes {Plural.Of(takes, "type argument")}, and this call gives it {given}",
-            "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.");
+            "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.", ErrorCodes.TypeArity);
     }
 
     /// <summary>
@@ -82,7 +82,7 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
         if (call.Arguments.Count != parameters.Count)
         {
             throw Refuse.At(sink, call.Span, $"`Floor::{name}` takes {parameters.Count} values, and the call gives {call.Arguments.Count}",
-                "Call a Floor leaf as Floor.ckh declares it, as in `Floor::iadd<i64>(a, b)`.");
+                "Call a Floor leaf as Floor.ckh declares it, as in `Floor::iadd<i64>(a, b)`.", ErrorCodes.Arity);
         }
 
         foreach (var (argument, parameter) in call.Arguments.Zip(parameters))

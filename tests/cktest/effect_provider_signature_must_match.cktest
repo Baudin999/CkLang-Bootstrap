@@ -22,8 +22,8 @@ effect Meter {
 }
 
 # refusals
-error: 3, 4
+E0965: 3, 4
 
 # expected:
 // A provider's function takes and answers exactly the operation's types.
-check Gauge.ck:3:4: error: `Gauge::reading` is `(i8) -> Int as i64`, but the operation `Meter::reading` is `(Int as i64) -> Int as i64`
+check Gauge.ck:3:4: error[E0965]: `Gauge::reading` is `(i8) -> Int as i64`, but the operation `Meter::reading` is `(Int as i64) -> Int as i64`

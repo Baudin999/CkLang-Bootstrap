@@ -530,7 +530,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         {
             throw Refuse.At(state.Sink, pattern.Span, or,
                 $"`or` between traits in {Reader} is not delivered yet: {Reader} proves each trait it names",
-                match is null ? "Test one trait, or join traits with `and`." : "Write an arm per trait, as in `| Area => … | Sides => …`, or join them with `and`.");
+                match is null ? "Test one trait, or join traits with `and`." : "Write an arm per trait, as in `| Area => … | Sides => …`, or join them with `and`.", ErrorCodes.NotDelivered);
         }
 
         var named = new List<HirTrait>();
@@ -572,7 +572,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         {
             throw Refuse.At(state.Sink, pattern.Span, name,
                 $"`{name.Text}` takes {Plural.Of(parameters, "type parameter")}, and a test names a trait of one alone so far: not delivered yet",
-                "Test a trait of one type parameter, as `Area` in `trait Area<T>`.");
+                "Test a trait of one type parameter, as `Area` in `trait Area<T>`.", ErrorCodes.NotDelivered);
         }
 
         return trait;

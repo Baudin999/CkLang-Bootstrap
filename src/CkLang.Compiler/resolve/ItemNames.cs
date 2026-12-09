@@ -320,7 +320,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 Implicit(witness.Type, scope);
                 _types.Trait(witness.Type, scope, trait => _state.Refusals.Refuse(trait.Span, trait.Name,
                     $"the operator `{glyph}` names the trait `{trait.Name.Text}`, which no stdlib unit declares",
-                    "Declare the trait in Prelude.ck, or name a declared one."));
+                    "Declare the trait in Prelude.ck, or name a declared one.", ErrorCodes.OperatorTraitUnknown));
             }
             else
             {
@@ -514,7 +514,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             if (guarded is TypeParameterSymbol && !seen.Add(name.Text))
             {
                 _state.Refusals.Refuse(guard.Span, name, $"{(owner is null ? "the impl" : $"`{owner}`")} guards `{name.Text}` twice",
-                    $"Join every type `{name.Text}` may take in one guard with `or`.");
+                    $"Join every type `{name.Text}` may take in one guard with `or`.", ErrorCodes.GuardTwice);
             }
             _types.Guard(guard.First, scope);
             foreach (var joined in guard.Joined)
@@ -585,7 +585,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
             var refused = _state.Refusals.Refuse(entry.Span,
                 $"a row names each effect by its bare name, and `{entry.Span.File.Slice(entry.Span.Span)}` is not one",
-                "A qualified effect is not delivered yet; write `effect Log`.");
+                "A qualified effect is not delivered yet; write `effect Log`.", ErrorCodes.NotDelivered);
             foreach (var segment in entry.Segments)
             {
                 _state.Write(segment.Symbol, refused);

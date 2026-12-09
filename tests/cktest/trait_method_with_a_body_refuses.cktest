@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_with_a_body_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Shape<T> {
+   fn area(s: T) -> Int = 0
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0945: 4, 25
+
+# expected:
+// A trait declares each method's signature alone; its impls write the bodies.
+check the trait method `area` has a body

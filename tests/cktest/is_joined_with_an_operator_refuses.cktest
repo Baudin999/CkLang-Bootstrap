@@ -15,7 +15,7 @@ fn score(s: S, t: S) -> Int = if (s is P) == (t is Q) { 1 } else { 0 }
 fn main() -> Int = score(S::P, S::Q)
 
 # refusals
-error: 6, 35
+E0933: 6, 35
 
 # expected:
-check Main.ck:6:35: error: `s is P` is a type test, and joining it with `==` is a later vertical
+check Main.ck:6:35: error[E0933]: `s is P` is a type test, and joining it with `==` is a later vertical

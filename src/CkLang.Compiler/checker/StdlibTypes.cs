@@ -90,7 +90,7 @@ public sealed class StdlibTypes
         var width = IntegerLiterals.TryReadWidth(size.Literal, out var parsed)
             ? parsed
             : throw Refuse.At(_sink, leaf.Span, size.Literal, $"the leaf `{leaf.Name.Text}` has no positive size",
-                "Declare its width in bits, as in `size: 8`.");
+                "Declare its width in bits, as in `size: 8`.", ErrorCodes.LeafAttribute);
         if (Holds(leaf, FloatAttribute))
         {
             return FloatFormat.Of(width) is { } format ? new FloatType(leaf.Name.Text, format)
@@ -116,5 +116,5 @@ public sealed class StdlibTypes
 
     private HirLeafAttribute Attribute(HirLeaf leaf, string name) =>
         leaf.Attributes.FirstOrDefault(attribute => attribute.Name.Text == name) ?? throw Refuse.At(_sink, leaf.Span, leaf.Name,
-            $"the leaf `{leaf.Name.Text}` does not declare `{name}`", "A Floor leaf declares `size`, `signed` and `float`.");
+            $"the leaf `{leaf.Name.Text}` does not declare `{name}`", "A Floor leaf declares `size`, `signed` and `float`.", ErrorCodes.LeafAttribute);
 }

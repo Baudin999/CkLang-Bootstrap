@@ -28,7 +28,7 @@ fn measure<T>(t: T) where T is i32 or Area -> Int = 0
 fn main() -> Int = measure(1::<i32>)
 
 # refusals
-error: 19, 39
+E0933: 19, 39
 
 # expected:
-check Main.ck:19:39: error: the guard of `T` mixes floor types and traits, and `Area` is a trait: not delivered yet
+check Main.ck:19:39: error[E0933]: the guard of `T` mixes floor types and traits, and `Area` is a trait: not delivered yet

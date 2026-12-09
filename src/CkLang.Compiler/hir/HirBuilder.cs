@@ -231,7 +231,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     private Token? NoLiteral(LeafDecl leaf, NamedValue attribute)
     {
         _sink.Report(((Node?)attribute.Value ?? attribute.Type!).Id, $"the leaf `{leaf.Name.Text}` sets `{attribute.Name.Text}` to other than a literal",
-            "A leaf's attribute is an integer, `true` or `false`, as in `size: 8, signed: true`.");
+            "A leaf's attribute is an integer, `true` or `false`, as in `size: 8, signed: true`.", ErrorCodes.LeafAttribute);
         return null;
     }
 

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_call_without_an_argument_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Shape<T> {
+   fn area(s: T) -> Int
+}
+
+fn main() -> Int = Shape::area()
+
+# refusals
+E0952: 7, 20
+
+# expected:
+// `Shape::area()` takes the impl from its first argument, and a call with none has no impl to take.
+check `Shape::area` takes the impl from its first argument, and has none

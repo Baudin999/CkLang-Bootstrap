@@ -17,7 +17,7 @@ fn pick(o: Option<Int>) -> Int =
 fn main() -> Int = pick(None)
 
 # refusals
-error: 6, 17
+E0953: 6, 17
 
 # expected:
 check `_` binds a value no code reads

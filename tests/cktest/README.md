@@ -52,8 +52,7 @@ the next header. Text before the first header is ignored.
 - `# page: /<path>` holds one file of the project at `<path>`. Trailing blank lines are dropped. `/project.ck` is the
   project file. A page ending in `.ckh`, such as `/Util.ckh`, is a header of its module, its public surface. A page
   under `/stdlib/`, such as `/stdlib/Types.ck`, replaces that unit of `tests/stdlib` for this test alone.
-- `# refusals` holds one line per refusal, `<code>: <line>, <column>`, with `error` as the code of a refusal that has
-  none. `ckc check` must report exactly these refusals, in this order, and no other, so a spurious refusal fails the
+- `# refusals` holds one line per refusal, `<code>: <line>, <column>`. `ckc check` must report exactly these refusals, in this order, and no other, so a spurious refusal fails the
   test. Every test is held to it: a test without the section holds only when its program checks with no refusal.
 - `# warnings` holds one line per warning, `<code>: <line>, <column>`. `ckc check`, which proves the program, must
   report exactly these warnings, in this order, and no other. Every test is held to it: a test without the section holds

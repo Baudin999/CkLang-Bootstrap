@@ -18,7 +18,7 @@ impl Double<Int> {
 fn main() -> Int = 0
 
 # refusals
-error: 8, 7
+E0941: 8, 7
 
 # expected:
 check `Double<Int>::twice` is `(i8) -> Int as i64`, but its trait declares it as `(Int as i64) -> Int as i64`

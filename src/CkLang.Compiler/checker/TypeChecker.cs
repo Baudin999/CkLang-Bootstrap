@@ -162,7 +162,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (tail is null && _choices.Unit(returns) is null)
         {
             throw Refuse.At(_sink, body.Span, $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
-                "End the body with an expression of the return type, without a `;`.");
+                "End the body with an expression of the return type, without a `;`.", ErrorCodes.BlockWithoutValue);
         }
 
         _calls.Enter();
@@ -243,12 +243,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             throw Refuse.At(_sink, name.Span,
                 $"`{name.Name.Text}` is a function, which is a value only when it is called or passed to a parameter of type `Fn(…) -> …`",
-                $"Call it, as in `{name.Name.Text}(…)`.");
+                $"Call it, as in `{name.Name.Text}(…)`.", ErrorCodes.FnStored);
         }
 
         if (name.Name.Is(Syntax.Discard))
         {
-            throw Refuse.At(_sink, name.Span, "`_` binds a value no code reads", "Bind the value to a name, as in `| n =>`, to read it.");
+            throw Refuse.At(_sink, name.Span, "`_` binds a value no code reads", "Bind the value to a name, as in `| n =>`, to read it.", ErrorCodes.UnderscoreRead);
         }
 
         if (Named.StateField(symbol) is { } field)
@@ -493,11 +493,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             if (application.Infix)
             {
                 throw Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
-                    "Test alone, as in `if s is P { … }`, or join the test with `&&` or `||`, as in `s is P && n > 0`.");
+                    "Test alone, as in `if s is P { … }`, or join the test with `&&` or `||`, as in `s is P && n > 0`.", ErrorCodes.NotDelivered);
             }
 
             throw Refuse.At(_sink, test.Span, $"`{Spans.Text(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
-                "Negate a type test with the type operator `not`, as in `s is not P`.");
+                "Negate a type test with the type operator `not`, as in `s is not P`.", ErrorCodes.TypeTestNegated);
         }
 
         _operators.RequireTrait(application);
@@ -634,7 +634,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (test.Subject is HirName name && NamesType(name.Symbol.Value))
         {
             throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical",
-                "Test a value, as in `t is i32`; the left of `is` is a value.");
+                "Test a value, as in `t is i32`; the left of `is` is a value.", ErrorCodes.NotDelivered);
         }
 
         var subject = Refuse.Usable(test.Subject.Accept(this));
@@ -687,7 +687,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             var named = $"{Spans.Text(path.Span)}<{Spans.Text(coercion.Target.Span)}>";
             throw Refuse.At(_sink, coercion.Span, $"`{Spans.Text(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
-                "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
+                "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.", ErrorCodes.PathCoercion);
         }
 
         if (FloorCalls.Reaches(call) is { } leaf && !_program.Roster.InProgram(call))
@@ -778,7 +778,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw lacking;
         }
 
-        throw Refuse.At(_sink, field.Span, field.Name, $"{record?.Type ?? type} has no field `{field.Name.Text}`", "Read a field the record declares.");
+        throw Refuse.At(_sink, field.Span, field.Name, $"{record?.Type ?? type} has no field `{field.Name.Text}`", "Read a field the record declares.", ErrorCodes.NoField);
     }
 
     public CkType VisitIndex(HirIndex index)
@@ -792,7 +792,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 throw lacking;
             }
 
-            throw Refuse.At(_sink, index.Target, "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
+            throw Refuse.At(_sink, index.Target, "only a List is read by `[index]` so far", "Index a value of type List<T, N>.", ErrorCodes.NotDelivered);
         }
 
         Expect(index.Index, _program.Items.Int);

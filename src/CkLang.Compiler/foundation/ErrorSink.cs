@@ -78,8 +78,8 @@ public sealed class ErrorSink(SourceMap map)
         _reported.Add(diagnostic);
     }
 
-    /// <summary>Reports a refusal of the program at <paramref name="at"/>, and <paramref name="code"/> only where the book names one.</summary>
-    public void Report(SourceId at, string message, string help, string? code = null) => Report(Diagnostic.Refusal(at, message, help, code));
+    /// <summary>Reports a refusal of the program at <paramref name="at"/>, known by <paramref name="code"/>.</summary>
+    public void Report(SourceId at, string message, string help, string code) => Report(Diagnostic.Refusal(at, message, help, code));
 
     /// <summary>Reports an error of the program with no place in a source file: a missing project or stdlib, a failing assembler or linker.</summary>
     public void Report(string message) => Report(new Diagnostic(DiagnosticKind.Program, null, null, message, string.Empty));
@@ -89,7 +89,7 @@ public sealed class ErrorSink(SourceMap map)
         Report(new Diagnostic(DiagnosticKind.Warning, at, code, message, help));
 
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the stop of the phase that cannot go on from it.</summary>
-    public ReportedRefusal Refuse(SourceId at, string message, string help, string? code = null)
+    public ReportedRefusal Refuse(SourceId at, string message, string help, string code)
     {
         Report(at, message, help, code);
         return new ReportedRefusal();

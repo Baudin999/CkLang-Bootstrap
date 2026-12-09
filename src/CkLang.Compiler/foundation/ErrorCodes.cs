@@ -1,6 +1,6 @@
 namespace CkLang.Compiler.Foundation;
 
-/// <summary>The error codes the examples pin. An error no example pins has no code yet.</summary>
+/// <summary>The error codes the examples pin. Every refusal of the program carries one, and each names the cktest that pins it.</summary>
 public static class ErrorCodes
 {
     /// <summary>tests/cktest/while_without_a_bound_refuses.cktest: a `while` without its `&lt;N&gt;` bound.</summary>
@@ -142,7 +142,7 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/types/arity_mismatch.cktest: a call that passes another number of arguments than its callee declares.</summary>
     public const string Arity = "E0701";
 
-    /// <summary>tests/cktest/data_generic_type_arity_refuses.cktest and actor_send_writing_too_many_types_refuses.cktest: a generic data type or an impl's trait written with another number of type arguments than it declares, or a call that writes more types after its function's name than the function takes.</summary>
+    /// <summary>tests/cktest/data_generic_type_arity_refuses.cktest, actor_send_writing_too_many_types_refuses.cktest and floor_leaf_type_argument_count_refuses.cktest: a generic data type or an impl's trait written with another number of type arguments than it declares, or a call that writes more types after its function's name than the function takes.</summary>
     public const string TypeArity = "E0708";
 
     /// <summary>tests/cktest/impl_trait_argument_size_where_a_type_is_wanted_refuses.cktest: a size given for a type parameter, or a type for a size.</summary>
@@ -418,7 +418,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/record_literal_unknown_field_refuses_once.cktest and tests/cktest/pattern_unknown_field_refuses_once.cktest:
-    /// a record literal that writes, or a pattern that binds, a field its record or variant does not declare.
+    /// a record literal that writes, or a pattern that binds, a field its record or variant does not declare; and
+    /// tests/cktest/hir_symbols_field_nothing_declares_refuses.cktest: a read of a field no record or variant declares.
     /// </summary>
     public const string NoField = "E0814";
 
@@ -505,7 +506,7 @@ public static class ErrorCodes
     /// tests/cktest/list_clear_given_by_an_impl_reads_the_slot.cktest: a method no impl gives the receiver's type, as
     /// `rows[0].clear()` where the read of the slot answers an Option, or none gives at the arity the call has, as
     /// `xs.clear(1, 2)`: tests/cktest/a_method_called_at_an_arity_it_lacks_refuses.cktest; and
-    /// tests/cktest/hir_symbols_trait_path_names_no_method_refuses.cktest: a method the trait a path names does not declare.
+    /// tests/cktest/hir_symbols_trait_path_names_no_method_refuses.cktest and tests/cktest/hir_symbols_method_nothing_declares_refuses.cktest: a method the trait a path names, or no trait, declares.
     /// </summary>
     public const string NoMethod = "E0846";
 
@@ -799,4 +800,109 @@ public static class ErrorCodes
     /// answers one of its errors, raises, or cannot run.
     /// </summary>
     public const string DoorRefused = "E0932";
+
+    /// <summary>
+    /// tests/cktest/is_type_on_the_left_refuses.cktest, tests/cktest/trait_guard_and_with_or_refuses.cktest and
+    /// tests/cktest/trait_generic_impl_blanket_refuses.cktest: a form the language has and the compiler does not
+    /// deliver yet, refused where it is written: a type on the left of `is`, a guard that mixes `and` with `or`, a
+    /// blanket impl, a trait that composes another, a qualified effect in a row, an operator written in a program.
+    /// Nothing is accepted in its place; the code goes when the form is delivered.
+    /// </summary>
+    public const string NotDelivered = "E0933";
+
+    /// <summary>tests/cktest/a_call_of_a_constant_refuses.cktest: a call through a name that is no function.</summary>
+    public const string NotAFunction = "E0934";
+
+    /// <summary>tests/cktest/match_braceless_write_answers_no_value_refuses.cktest: a block that must answer a value, a function's body or an arm's, and ends with a statement.</summary>
+    public const string BlockWithoutValue = "E0935";
+
+    /// <summary>tests/cktest/a_for_body_ends_with_no_expression_refuses.cktest: a block whose value is unused, a loop body or a branch, that ends with an expression.</summary>
+    public const string BlockHasValue = "E0936";
+
+    /// <summary>tests/cktest/an_arm_where_tests_one_parameter_refuses.cktest: an arm's `where` that tests more than one type parameter.</summary>
+    public const string ArmGuardParameters = "E0937";
+
+    /// <summary>tests/cktest/hir_prints_every_kind_of_item.cktest: a provider module that declares no function for an operation of the effect it provides.</summary>
+    public const string ProviderMissesOperation = "E0938";
+
+    /// <summary>tests/cktest/trait_impl_writes_a_method_its_trait_lacks_refuses.cktest: an impl that writes a method its trait does not declare.</summary>
+    public const string ImplExtraMethod = "E0939";
+
+    /// <summary>tests/cktest/trait_impl_missing_a_method_refuses.cktest: an impl that writes a method its trait declares not once, but never or several times.</summary>
+    public const string ImplMethodCount = "E0940";
+
+    /// <summary>tests/cktest/trait_impl_signature_must_match.cktest: an impl's method whose types are not its trait's, with the impl's type arguments in place of the trait's parameters.</summary>
+    public const string ImplMethodSignature = "E0941";
+
+    /// <summary>tests/cktest/lambda_stored_in_a_let_refuses.cktest, tests/cktest/lambda_fn_parameter_stored_in_a_let_refuses.cktest and tests/cktest/fn_stored_in_a_let_refuses.cktest: a lambda, a function or a parameter of type `Fn(…) -> …` stored in a `let`, which is passed straight into a call and never stored.</summary>
+    public const string FnStored = "E0942";
+
+    /// <summary>tests/cktest/operator_body_calls_no_trait_method_refuses.cktest: an operator of the stdlib whose body does not call the method of the trait it names.</summary>
+    public const string OperatorBodyNoCall = "E0943";
+
+    /// <summary>tests/cktest/mut_with_writes_into_a_place_refuses.cktest: a `mut … with` whose target is no name, field or list slot.</summary>
+    public const string WriteNotAPlace = "E0944";
+
+    /// <summary>tests/cktest/trait_method_with_a_body_refuses.cktest: a trait method written with a body, where a trait declares signatures alone.</summary>
+    public const string TraitMethodBody = "E0945";
+
+    /// <summary>tests/cktest/trait_generic_impl_guarded_refuses.cktest: an impl that takes a `where`.</summary>
+    public const string ImplWhere = "E0946";
+
+    /// <summary>tests/cktest/fn_without_a_body_refuses.cktest: a function of a program written without a body, which only a header or a Floor leaf declares.</summary>
+    public const string FnWithoutBody = "E0947";
+
+    /// <summary>tests/cktest/variant_of_two_type_parameters_writes_its_fields_refuses.cktest: a variant written `Both<A, B>` with several type parameters, whose fields are written out.</summary>
+    public const string VariantFieldsUnwritten = "E0948";
+
+    /// <summary>tests/cktest/an_alias_shows_its_root_in_a_refusal_and_alone_in_a_help.cktest: a variant built or matched by parentheses that is not written `Some<T>`, the form of one value.</summary>
+    public const string VariantNoOneValue = "E0949";
+
+    /// <summary>tests/cktest/record_literal_missing_field_refuses.cktest and tests/cktest/data_variant_writes_every_field.cktest: a record literal that leaves out a field its record declares.</summary>
+    public const string RecordFieldMissing = "E0950";
+
+    /// <summary>tests/cktest/hir_leaf_attribute_is_a_literal.cktest: an attribute of a Floor leaf that is no integer or Bool literal, or a leaf missing one it needs.</summary>
+    public const string LeafAttribute = "E0951";
+
+    /// <summary>tests/cktest/trait_call_without_an_argument_refuses.cktest: a call `Trait::method()` of no arguments, which takes its impl from the first.</summary>
+    public const string TraitCallWithoutImpl = "E0952";
+
+    /// <summary>tests/cktest/match_underscore_is_never_read.cktest: a read of `_`, which binds a value no code reads.</summary>
+    public const string UnderscoreRead = "E0953";
+
+    /// <summary>tests/cktest/bool_not_of_a_type_test_refuses.cktest: a type test negated by an operator, where `not` after `is` negates it.</summary>
+    public const string TypeTestNegated = "E0954";
+
+    /// <summary>tests/cktest/path_to_a_type_is_no_coercion.cktest and tests/cktest/type_arguments_sit_on_the_name.cktest: a path to a type used as a coercion, or a coercion `::<T>` of a path whose type arguments belong on its name.</summary>
+    public const string PathCoercion = "E0955";
+
+    /// <summary>tests/cktest/trait_guard_method_without_t_first_refuses.cktest: a method called on a guarded type parameter whose trait declares it without the trait's type parameter first.</summary>
+    public const string GuardMethodShape = "E0956";
+
+    /// <summary>tests/cktest/generic_fn_method_on_bare_type_refuses.cktest and tests/cktest/trait_guard_method_not_given_refuses.cktest: an operator, a field or a method read on a type parameter whose guard gives none of it.</summary>
+    public const string ParameterLacks = "E0957";
+
+    /// <summary>tests/cktest/generic_guard_and_joins_traits_alone_refuses.cktest: a guard that joins floor types with `and`, where `or` lists the types a parameter may take.</summary>
+    public const string GuardAndOfFloorTypes = "E0958";
+
+    /// <summary>tests/cktest/generic_guard_member_listed_twice_refuses.cktest: a guard that lists a type or a trait twice.</summary>
+    public const string GuardMemberTwice = "E0959";
+
+    /// <summary>tests/cktest/generic_guard_twice_refuses.cktest: a type parameter guarded twice by one `where`.</summary>
+    public const string GuardTwice = "E0960";
+
+    /// <summary>tests/cktest/record_literal_field_named_twice_refuses.cktest, tests/cktest/data_pattern_field_named_twice_refuses.cktest and tests/cktest/config_writes_a_field_twice_refuses.cktest: a record literal that writes, or a pattern that binds, one field twice.</summary>
+    public const string FieldTwice = "E0961";
+
+    /// <summary>tests/cktest/operator_names_no_trait_refuses.cktest: an operator's `trait:` that names a trait no stdlib unit declares.</summary>
+    public const string OperatorTraitUnknown = "E0962";
+
+    /// <summary>tests/cktest/effect_declares_no_operation_refuses.cktest: a path `Effect::name` that names no operation of the effect.</summary>
+    public const string NoOperation = "E0963";
+
+    /// <summary>tests/cktest/module_path_names_nothing.cktest: a path `Module::name` that names no function of the module.</summary>
+    public const string NoFunction = "E0964";
+
+    /// <summary>tests/cktest/effect_provider_signature_must_match.cktest: a provider's function whose types are not its operation's.</summary>
+    public const string ProviderSignature = "E0965";
 }

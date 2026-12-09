@@ -26,10 +26,10 @@ fn describe<T>(t: T)
 fn main() -> Int = describe(Rect { width: 3, height: 4 })
 
 # refusals
-error: 17, 12
+E0957: 17, 12
 
 # expected:
 // A T under `Area or Sides` may lack either impl: the body gets nothing from
 // the guard until an arm or a test proves a trait.
-check Main.ck:17:12: error:
+check Main.ck:17:12: error[E0957]:
 check `t` is a `T`, which is Area or Sides, at least one of them, and has no method `area` where no arm or test proves the trait that declares it

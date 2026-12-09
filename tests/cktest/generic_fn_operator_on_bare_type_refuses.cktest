@@ -12,9 +12,9 @@ fn twice<T>(t: T) -> T = t + t
 fn main() -> Int = twice(21)
 
 # refusals
-error: 3, 26
+E0957: 3, 26
 
 # expected:
 // An unguarded T gets nothing for free: an operator on it is refused where the
 // function is declared, whatever its calls pass.
-check Main.ck:3:26: error: `t` is a `T`, an unguarded type parameter, which has no operator `+`: it gets nothing for free
+check Main.ck:3:26: error[E0957]: `t` is a `T`, an unguarded type parameter, which has no operator `+`: it gets nothing for free

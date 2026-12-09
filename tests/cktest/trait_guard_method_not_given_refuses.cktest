@@ -28,9 +28,9 @@ fn measure<T>(t: T) where T is Area -> Int = t.area() + t.sides()
 fn main() -> Int = measure(Rect { width: 3, height: 4 })
 
 # refusals
-error: 19, 57
+E0957: 19, 57
 
 # expected:
 // The guard gives Area's methods alone, though every type it admits here
 // also has Sides: the body is checked once, against the guard.
-check Main.ck:19:57: error: `t` is a `T`, which is Area and has no method `sides`: its guard gives the methods of Area alone
+check Main.ck:19:57: error[E0957]: `t` is a `T`, which is Area and has no method `sides`: its guard gives the methods of Area alone

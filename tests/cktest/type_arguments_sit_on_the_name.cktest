@@ -42,7 +42,7 @@ impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
 }
 
 # refusals
-error: 11, 59
+E0955: 11, 59
 
 # expected:
-check Prelude.ck:11:59: error: `Floor::iadd::<i64>` converts a path; type arguments sit on the name, as in `Floor::iadd<i64>(…)`
+check Prelude.ck:11:59: error[E0955]: `Floor::iadd::<i64>` converts a path; type arguments sit on the name, as in `Floor::iadd<i64>(…)`

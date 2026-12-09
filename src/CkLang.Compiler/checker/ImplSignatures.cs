@@ -61,7 +61,7 @@ public static class ImplSignatures
         if (impl.Methods.FirstOrDefault(method => trait.Methods.All(declared => !Answers(declared, method))) is { } extra)
         {
             return Refuse.At(sink, extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}` of {Plural.Of(extra.Signature.Parameters.Parameters.Count, "parameter")}",
-                "An impl writes exactly the methods its trait declares.");
+                "An impl writes exactly the methods its trait declares.", ErrorCodes.ImplExtraMethod);
         }
 
         foreach (var declared in trait.Methods)
@@ -73,7 +73,7 @@ public static class ImplSignatures
                     found.Count == 0
                         ? $"`{written}` is missing the method `{declared.Name.Text}`, which `{trait.Head.Name.Text}` declares"
                         : $"`{written}` writes the method `{declared.Name.Text}` {found.Count} times",
-                    "An impl writes each method its trait declares exactly once.");
+                    "An impl writes each method its trait declares exactly once.", ErrorCodes.ImplMethodCount);
             }
         }
 
@@ -98,7 +98,7 @@ public static class ImplSignatures
             {
                 return Refuse.At(sink, found.Span, found.Name,
                     $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
-                    "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.");
+                    "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.", ErrorCodes.ImplMethodSignature);
             }
         }
 

@@ -23,8 +23,8 @@ impl<T> Describe<Option<T>> {
 fn main() -> Int = 0
 
 # refusals
-error: 10, 20
+E0957: 10, 20
 
 # expected:
 // T gets nothing for free outside the arm that tests it.
-check Main.ck:10:20: error: `t` is a `T`, an unguarded type parameter, which has no operator `+`: it gets nothing for free
+check Main.ck:10:20: error[E0957]: `t` is a `T`, an unguarded type parameter, which has no operator `+`: it gets nothing for free

@@ -55,7 +55,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public static string Refusal(Diagnostic refusal, ErrorSink sink)
     {
         var place = sink.Resolve(refusal.At ?? throw new InvalidOperationException("a refused name has a place"));
-        return $"refusal {(refusal.Code is { } code ? $"error[{code}]" : "error")} at {place.File.At(place.Span.Start)}: {refusal.Message}";
+        return $"refusal error[{refusal.Code}] at {place.File.At(place.Span.Start)}: {refusal.Message}";
     }
 
     /// <summary><paramref name="symbol"/>, a refused name's refusal resolved by <paramref name="sink"/>.</summary>

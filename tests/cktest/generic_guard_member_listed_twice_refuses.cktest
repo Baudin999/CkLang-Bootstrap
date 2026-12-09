@@ -12,8 +12,8 @@ fn keep<T>(t: T) where T is i64 or i32 or Int -> T = t
 fn main() -> Int = keep(1)
 
 # refusals
-error: 3, 43
+E0959: 3, 43
 
 # expected:
 // `Int` is the i64 under another name, so the guard lists it twice.
-check Main.ck:3:43: error: the guard of `T` lists `Int as i64` twice
+check Main.ck:3:43: error[E0959]: the guard of `T` lists `Int as i64` twice

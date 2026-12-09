@@ -14,9 +14,9 @@ fn twice<T>(t: T)
 fn main() -> Int = twice(1)
 
 # refusals
-error: 5, 10
+E0957: 5, 10
 
 # expected:
 // A guarded T still gets nothing for free: the body narrows t with a match
 // before it adds.
-check Main.ck:5:10: error: `t` is a `T`, which is i32 or i64 and has no operator `+` until a `match` narrows it
+check Main.ck:5:10: error[E0957]: `t` is a `T`, which is i32 or i64 and has no operator `+` until a `match` narrows it

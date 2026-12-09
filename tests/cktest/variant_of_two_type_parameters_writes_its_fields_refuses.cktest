@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "variant_of_two_type_parameters_writes_its_fields_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Pair<A, B> {
+   | Both<A, B>
+}
+
+fn main() -> Int {
+   let p: Pair<Int, Int> = Pair::Both;
+   0
+}
+
+# refusals
+E0948: 4, 10
+
+# expected:
+// A variant written `Both<A, B>` is the one-value form of one type parameter; two write their fields out.
+check `Both` uses 2 type parameters, so its fields are written out

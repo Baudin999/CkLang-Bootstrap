@@ -29,9 +29,9 @@ actor Counter {
 }
 
 # refusals
-error: 1, 1
+E0950: 1, 1
 
 # expected:
 // A record literal writes every field of its record, and the config's value is one: it writes its `effects`, even when
 // it lists none.
-check config.dev.ck:1:1: error: this Config does not write its field `effects`
+check config.dev.ck:1:1: error[E0950]: this Config does not write its field `effects`

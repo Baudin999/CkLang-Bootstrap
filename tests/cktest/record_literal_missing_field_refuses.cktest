@@ -15,7 +15,7 @@ fn main() -> Int {
 }
 
 # refusals
-error: 6, 19
+E0950: 6, 19
 
 # expected:
 // A record literal writes every field.

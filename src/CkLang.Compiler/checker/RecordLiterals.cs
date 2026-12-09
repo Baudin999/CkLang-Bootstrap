@@ -293,7 +293,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         var missing = declared.Fields.FirstOrDefault(field => !written.Contains(field.Name));
         if (missing is not null)
         {
-            throw Refuse.At(state.Sink, literal, $"this {VariantFields.Named(declared, named)} does not write its field `{missing.Name}`", "A record literal writes every field.");
+            throw Refuse.At(state.Sink, literal, $"this {VariantFields.Named(declared, named)} does not write its field `{missing.Name}`", "A record literal writes every field.", ErrorCodes.RecordFieldMissing);
         }
     }
 }

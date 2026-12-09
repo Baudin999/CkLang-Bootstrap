@@ -32,7 +32,7 @@ public static class VariantFields
             var named = Named(declared, type);
             throw Refuse.At(sink, at,
                 $"`{named}` is not written `{declared.Name}<T>`, so it holds no one value in parentheses",
-                $"Write its fields in braces, or its name alone when it has none, as in `{named.Source}`.");
+                $"Write its fields in braces, or its name alone when it has none, as in `{named.Source}`.", ErrorCodes.VariantNoOneValue);
         }
     }
 

@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_with_writes_into_a_place_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn made() -> Int = 1
+
+fn main() -> Int {
+   mut {
+      mut made() with 2;
+   }
+   0
+}
+
+# refusals
+E0944: 7, 11
+
+# expected:
+// `mut … with` writes into a name, a field or a list slot, never into the answer of a call.
+check `mut … with` writes into a place

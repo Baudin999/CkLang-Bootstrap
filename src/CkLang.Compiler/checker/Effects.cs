@@ -165,12 +165,12 @@ public sealed class Effects
         var answer = Functions(provider.Name.Text).FirstOrDefault(fn => fn.Name.Text == name)
             ?? throw Refuse.At(_sink, provider.Span, provider.Effect!,
                 $"`{provider.Name.Text}` provides `{effect.Name.Text}` but declares no function `{name}`, its operation",
-                $"Write `fn {name}` with the operation's parameter and result types.");
+                $"Write `fn {name}` with the operation's parameter and result types.", ErrorCodes.ProviderMissesOperation);
         if (ImplSignatures.Mismatch(operation, answer, [], phase) is var (found, wanted))
         {
             throw Refuse.At(_sink, answer.Span, answer.Name,
                 $"`{provider.Name.Text}::{name}` is `{found}`, but the operation `{effect.Name.Text}::{name}` is `{wanted}`",
-                "A provider's function takes and answers exactly the operation's types.");
+                "A provider's function takes and answers exactly the operation's types.", ErrorCodes.ProviderSignature);
         }
     }
 }

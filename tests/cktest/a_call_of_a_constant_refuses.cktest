@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_of_a_constant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const limit: Int = 3;
+
+fn main() -> Int = limit(2)
+
+# refusals
+E0934: 5, 20
+
+# expected:
+// A constant is a value, never a function: a call through its name is refused where the name is written.
+check `limit` is not a function

@@ -21,7 +21,7 @@ impl Shape<Square> {
 fn main() -> Int = 0
 
 # refusals
-error: 10, 6
+E0940: 10, 6
 
 # expected:
 check `Shape<Square>` is missing the method `sides`

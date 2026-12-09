@@ -336,7 +336,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         if (call.Callee is not HirName callee)
         {
             throw Refuse.At(state.Sink, call.Callee, $"a call is not delivered in programs yet through `{Spans.Text(call.Callee)}`",
-                "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
+                "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.", ErrorCodes.NotDelivered);
         }
 
         return new ResolvedCall(Function(callee.Symbol.Value, callee.Name, callee.Span), null, arguments, 0);
@@ -351,7 +351,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             symbol = open.Scoped ?? throw Refuse.At(state.Sink, at, $"`{name.Text}` is not bound here", "Bind it with `let` before this use.", ErrorCodes.UnboundName);
         }
 
-        return Named.Function(symbol) ?? throw Refuse.At(state.Sink, at, $"`{name.Text}` is not a function", "Call a function this module declares.");
+        return Named.Function(symbol) ?? throw Refuse.At(state.Sink, at, $"`{name.Text}` is not a function", "Call a function this module declares.", ErrorCodes.NotAFunction);
     }
 
     /// <summary>

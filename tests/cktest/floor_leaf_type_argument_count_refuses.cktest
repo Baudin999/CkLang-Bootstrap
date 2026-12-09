@@ -42,10 +42,10 @@ impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
 }
 
 # refusals
-error: 9, 64
+E0708: 9, 64
 
 # expected:
 // Floor.ckh declares `iadd<T>`, one type parameter. An impl body that gives
 // the leaf two is refused once, where the body gives them, and not again
 // where an operator resolves to it.
-check Prelude.ck:9:64: error: `Floor::iadd` takes 1 type argument, and this call gives it 2
+check Prelude.ck:9:64: error[E0708]: `Floor::iadd` takes 1 type argument, and this call gives it 2

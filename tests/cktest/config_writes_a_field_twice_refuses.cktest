@@ -32,9 +32,9 @@ actor Counter {
 
 
 # refusals
-error: 4, 3
+E0961: 4, 3
 
 # expected:
 // The config writes its `actors` twice, so which list the Supervisor starts would hang on which one it read: its value
 // is a record literal, which names each field once.
-check config.dev.ck:4:3: error: the field `actors` is named twice
+check config.dev.ck:4:3: error[E0961]: the field `actors` is named twice

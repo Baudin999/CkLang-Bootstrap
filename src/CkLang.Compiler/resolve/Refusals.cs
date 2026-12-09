@@ -20,7 +20,7 @@ public sealed class Refusals(ErrorSink sink)
         _placed.Any(at => files.Any(file => file.Span.File == sink.Resolve(at).File));
 
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the symbol of the name it refuses.</summary>
-    public UnresolvedSymbol Refuse(SourceId at, string message, string help, string? code = null)
+    public UnresolvedSymbol Refuse(SourceId at, string message, string help, string code)
     {
         var diagnostic = Diagnostic.Refusal(at, message, help, code);
         sink.Report(diagnostic);
@@ -28,7 +28,7 @@ public sealed class Refusals(ErrorSink sink)
         return new UnresolvedSymbol(diagnostic);
     }
 
-    public UnresolvedSymbol Refuse(HirSpan at, string message, string help, string? code = null) => Refuse(at.Id, message, help, code);
+    public UnresolvedSymbol Refuse(HirSpan at, string message, string help, string code) => Refuse(at.Id, message, help, code);
 
     /// <summary>The refusal of <paramref name="twice"/>, the second parameter of its name that <paramref name="owner"/> declares, a function or a lambda.</summary>
     public UnresolvedSymbol Parameter(HirParameter twice, string owner) => Refuse(twice.Span, twice.Name,
@@ -53,7 +53,7 @@ public sealed class Refusals(ErrorSink sink)
 
     /// <summary>The refusal of <paramref name="name"/>, the second field of its name a literal writes or a pattern binds.</summary>
     public UnresolvedSymbol Field(HirSpan at, Token name) =>
-        Refuse(at, name, $"the field `{name.Text}` is named twice", "Name each field once.");
+        Refuse(at, name, $"the field `{name.Text}` is named twice", "Name each field once.", ErrorCodes.FieldTwice);
 
     /// <summary>The refusal of <paramref name="name"/>, written at <paramref name="at"/>, a method <paramref name="trait"/> does not declare.</summary>
     public UnresolvedSymbol Method(HirSpan at, Token name, TraitSymbol trait) =>
@@ -74,6 +74,6 @@ public sealed class Refusals(ErrorSink sink)
     }
 
     /// <summary>A refusal at the token <paramref name="name"/> of the node at <paramref name="at"/>.</summary>
-    public UnresolvedSymbol Refuse(HirSpan at, Token name, string message, string help, string? code = null) =>
+    public UnresolvedSymbol Refuse(HirSpan at, Token name, string message, string help, string code) =>
         Refuse(at.File.Place(name.Span), message, help, code);
 }

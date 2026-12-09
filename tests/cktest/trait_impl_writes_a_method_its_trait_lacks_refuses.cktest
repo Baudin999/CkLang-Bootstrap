@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_impl_writes_a_method_its_trait_lacks_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Shape<T> {
+   fn area(s: T) -> Int
+}
+
+record Square { side: Int }
+
+impl Shape<Square> {
+   fn area(s: Square) -> Int = s.side * s.side
+   fn sides(s: Square) -> Int = 4
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0939: 11, 7
+
+# expected:
+// An impl writes the methods its trait declares and no other: `sides` is refused at its name.
+check the trait `Shape` declares no method `sides` of 1 parameter

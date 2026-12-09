@@ -17,8 +17,8 @@ fn main() -> Int = use(g => {
 })
 
 # refusals
-error: 8, 11
+E0942: 8, 11
 
 # expected:
 // A lambda's parameter of type `Fn` is passed straight into a call, as a function's is; nothing stores it.
-check Main.ck:8:11: error: `Fn(Int) -> Int` is the type of a lambda, which is passed straight into a call and never stored
+check Main.ck:8:11: error[E0942]: `Fn(Int) -> Int` is the type of a lambda, which is passed straight into a call and never stored

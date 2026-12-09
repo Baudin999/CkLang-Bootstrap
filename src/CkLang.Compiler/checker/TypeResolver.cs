@@ -101,7 +101,7 @@ public sealed class TypeResolver
         HirNamedType named => Named(named),
         HirUnionType union => Union(union),
         _ => throw Refuse.At(_sink, type.Span, $"`{Spans.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
-            "Only a parameter, of a function or of a lambda, has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`."),
+            "Only a parameter, of a function or of a lambda, has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`.", ErrorCodes.FnStored),
     };
 
     /// <summary>
@@ -960,11 +960,11 @@ public sealed class TypeResolver
                 if (trait)
                 {
                     throw Refuse.At(_sink, guard.Span, joiner, $"this guard joins its traits with `{word}`, and `and` and `or` in one guard are not delivered yet",
-                        $"Join every trait of the guard with one word, as in `where T is Area {word} Sides`.");
+                        $"Join every trait of the guard with one word, as in `where T is Area {word} Sides`.", ErrorCodes.NotDelivered);
                 }
 
                 throw Refuse.At(_sink, guard.Span, joiner, $"`and` joins traits in a guard, and `{Spans.Text(written.Span)}` is no trait: a type is never two floor types at once",
-                    "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.");
+                    "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.", ErrorCodes.GuardAndOfFloorTypes);
             }
 
             if (trait)
@@ -1074,7 +1074,7 @@ public sealed class TypeResolver
 
         if (members.Contains(member))
         {
-            throw Refuse.At(_sink, written.Span, $"the guard of `{guard.Name.Text}` lists `{member}` twice", "List each type once; an alias is the type it names.");
+            throw Refuse.At(_sink, written.Span, $"the guard of `{guard.Name.Text}` lists `{member}` twice", "List each type once; an alias is the type it names.", ErrorCodes.GuardMemberTwice);
         }
 
         return member;
@@ -1093,19 +1093,19 @@ public sealed class TypeResolver
             var arguments = new HirSpan(written.Span.File, new TextSpan(written.Name.Span.End, written.Span.Span.End - written.Name.Span.End), false);
             throw Refuse.At(_sink, arguments,
                 $"a guard of the application `{Spans.Text(written.Span)}` is not delivered yet: a guard names a trait of one type parameter bare so far",
-                $"Guard with a trait of one type parameter, as in `where {guard.Name.Text} is {(arity == 1 ? trait.Head.Name.Text : "Area")}`.");
+                $"Guard with a trait of one type parameter, as in `where {guard.Name.Text} is {(arity == 1 ? trait.Head.Name.Text : "Area")}`.", ErrorCodes.NotDelivered);
         }
 
         if (arity != 1)
         {
             throw Refuse.At(_sink, written.Span,
                 $"`{trait.Head.Name.Text}` takes {Plural.Of(arity, "type parameter")}, and a guard names a trait of one alone so far: not delivered yet",
-                "Guard with a trait of one type parameter, as `Area` in `trait Area<T>`.");
+                "Guard with a trait of one type parameter, as `Area` in `trait Area<T>`.", ErrorCodes.NotDelivered);
         }
 
         if (traits.Contains(trait))
         {
-            throw Refuse.At(_sink, written.Span, $"the guard of `{guard.Name.Text}` names `{trait.Head.Name.Text}` twice", "Name each trait once.");
+            throw Refuse.At(_sink, written.Span, $"the guard of `{guard.Name.Text}` names `{trait.Head.Name.Text}` twice", "Name each trait once.", ErrorCodes.GuardMemberTwice);
         }
 
         return trait;
@@ -1121,7 +1121,7 @@ public sealed class TypeResolver
         {
             throw Refuse.At(_sink, written.Span,
                 $"the guard of `{guard.Name.Text}` mixes floor types and traits, and `{Spans.Text(written.Span)}` is {(named is not null ? "a trait" : "no trait")}: not delivered yet",
-                "Guard with floor types joined by `or`, as in `where T is i32 or i64`, or with traits joined by `and`, as in `where T is Area and Sides`.");
+                "Guard with floor types joined by `or`, as in `where T is i32 or i64`, or with traits joined by `and`, as in `where T is Area and Sides`.", ErrorCodes.NotDelivered);
         }
     }
 

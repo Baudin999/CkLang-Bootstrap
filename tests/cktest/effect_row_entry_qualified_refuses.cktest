@@ -17,11 +17,11 @@ effect Meter {
 }
 
 # refusals
-error: 3, 18
+E0933: 3, 18
 
 # expected:
 // A row names each effect by its bare name. A qualified one is not delivered yet: the checker refuses it, and the
 // resolver refuses the whole entry, each of its names.
-check Main.ck:3:18: error: a row names each effect by its bare name, and `Meter::Meter` is not one
-hir --symbols Main.ck:3:18 Meter -> refusal error at Main.ck:3:18: a row names each effect by its bare name, and `Meter::Meter` is not one
-hir --symbols Main.ck:3:25 Meter -> refusal error at Main.ck:3:18: a row names each effect by its bare name, and `Meter::Meter` is not one
+check Main.ck:3:18: error[E0933]: a row names each effect by its bare name, and `Meter::Meter` is not one
+hir --symbols Main.ck:3:18 Meter -> refusal error[E0933] at Main.ck:3:18: a row names each effect by its bare name, and `Meter::Meter` is not one
+hir --symbols Main.ck:3:25 Meter -> refusal error[E0933] at Main.ck:3:18: a row names each effect by its bare name, and `Meter::Meter` is not one

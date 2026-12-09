@@ -11,7 +11,7 @@ mod Main
 fn main() -> Int = if Int is i64 { 1 } else { 0 }
 
 # refusals
-error: 4, 23
+E0933: 4, 23
 
 # expected:
-check Main.ck:4:23: error: `Int` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical
+check Main.ck:4:23: error[E0933]: `Int` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical

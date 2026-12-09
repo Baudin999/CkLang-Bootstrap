@@ -13,10 +13,10 @@ fn main() -> Int {
 }
 
 # refusals
-error: 5, 7
+E0846: 5, 7
 
 # expected:
 // A method called on a value is open among every method of its name a trait declares. Where no trait declares one,
 // the resolver refuses it, and the checker, which stops there, does not refuse it a second time.
 check no trait declares a method `nothing`
-hir --symbols Main.ck:5:7 nothing -> refusal error at Main.ck:5:7: no trait declares a method `nothing`
+hir --symbols Main.ck:5:7 nothing -> refusal error[E0846] at Main.ck:5:7: no trait declares a method `nothing`

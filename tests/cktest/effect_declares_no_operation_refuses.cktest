@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_declares_no_operation_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   Console::nothing("x");
+   0
+}
+
+# refusals
+E0963: 4, 13
+
+# expected:
+// A path that starts at an effect names one of its operations.
+check the effect `Console` declares no operation `nothing`

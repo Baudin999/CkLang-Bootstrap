@@ -43,7 +43,7 @@ E0702: 17, 24
 E0863: 20, 4
 E0702: 23, 34
 E0728: 25, 41
-error: 28, 6
+E0949: 28, 6
 
 # expected:
 // A refusal shows a type written through an alias as the alias and the type its chain ends at: Steps ends at i64

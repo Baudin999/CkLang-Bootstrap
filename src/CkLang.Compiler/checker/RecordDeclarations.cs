@@ -40,7 +40,7 @@ public static class RecordDeclarations
                 ? new CheckedRecord(type, variant, [new RecordField(ValueField, resolver.Parameter(only))])
                 : throw Refuse.At(sink, generics.Span,
                     $"`{variant.Name.Text}` uses {generics.Parameters.Count} type parameters, so its fields are written out",
-                    $"Write its fields, as in `{variant.Name.Text}{Spans.Text(generics.Span)} {{ a: …, b: … }}`.");
+                    $"Write its fields, as in `{variant.Name.Text}{Spans.Text(generics.Span)} {{ a: …, b: … }}`.", ErrorCodes.VariantFieldsUnwritten);
         }
 
         return new CheckedRecord(type, variant, variant.Fields is { } fields ? Fields(fields, resolver) : []);

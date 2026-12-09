@@ -18,7 +18,7 @@ operator infix + {
 fn main() -> Int = 0
 
 # refusals
-error: 3, 1
+E0933: 3, 1
 
 # expected:
 // An operator owns its parameters and the locals of its body, as a function does; its witness `trait` is no local. A

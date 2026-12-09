@@ -234,7 +234,7 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
         var yielding = _yields.Peek();
         if (yield.Value is not { } value)
         {
-            throw Refuse.At(state.Sink, yield.Span, BodyWithoutValue, "End it with an expression, without a `;`.");
+            throw Refuse.At(state.Sink, yield.Span, BodyWithoutValue, "End it with an expression, without a `;`.", ErrorCodes.BlockWithoutValue);
         }
 
         if (yielding.Element is { } element)

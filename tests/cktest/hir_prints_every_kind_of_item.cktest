@@ -39,13 +39,13 @@ type Words<n: Size> = List<u16, n>
 config { effects: [ Quad { provider: Main } ] }
 
 # refusals
-error: 1, 19
+E0938: 1, 19
 E0301: 5, 31
-error: 7, 15
-error: 9, 25
-error: 13, 1
-error: 15, 1
-error: 17, 1
+E0933: 7, 15
+E0946: 9, 25
+E0933: 13, 1
+E0933: 15, 1
+E0933: 17, 1
 
 # expected:
 // The HIR prints before the checker refuses. The checker then refuses each item a program may not hold: Main provides

@@ -29,7 +29,7 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
         {
             return Refuse.At(state.Sink, lambda.Span,
                 "a lambda is passed straight into a call, to a parameter of type `Fn(…) -> …`, and is no value to store",
-                "Pass it to such a parameter, as in `count(n => n > 2, xs)`.");
+                "Pass it to such a parameter, as in `count(n => n > 2, xs)`.", ErrorCodes.FnStored);
         }
 
         return Refuse.At(state.Sink, untyped.Span, untyped.Name,

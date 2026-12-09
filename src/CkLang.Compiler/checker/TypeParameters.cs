@@ -66,7 +66,7 @@ public static class TypeParameters
             .SelectMany(declared => declared.Methods.Where(candidate => candidate.Name.Text == method && candidate.Signature.Parameters.Parameters.Count == arity)
                 .Select(candidate => ResolvedCall.Bare(declared, candidate, 0) ? (declared, candidate) : throw Refuse.At(sink, receiver,
                     $"`{Spans.Text(receiver)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{declared.Head.Name.Text}::{method}` takes no `{declared.Head.Generics!.Parameters[0].Name.Text}` first, so `{Spans.Text(receiver)}` cannot reach its impl",
-                    $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {declared.Head.Generics!.Parameters[0].Name.Text}, …)`.")))];
+                    $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {declared.Head.Generics!.Parameters[0].Name.Text}, …)`.", ErrorCodes.GuardMethodShape)))];
 
     /// <summary>
     /// The refusal of <paramref name="missing"/>, an operator, a field or a method, on <paramref name="value"/> when
@@ -81,7 +81,7 @@ public static class TypeParameters
 
         var slice = Spans.Text(value);
         var (message, help) = parameter.Guard.Accept(new Lack(parameter, slice, missing));
-        return Refuse.At(sink, value, message, help);
+        return Refuse.At(sink, value, message, help, ErrorCodes.ParameterLacks);
     }
 
     /// <summary>

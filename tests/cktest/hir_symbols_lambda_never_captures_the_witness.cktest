@@ -17,7 +17,7 @@ operator infix + {
 fn main() -> Int = 0
 
 # refusals
-error: 5, 1
+E0933: 5, 1
 
 # expected:
 // `trait` names the impl each application of the operator settles, never a value, so a lambda in the operator's body

@@ -18,9 +18,9 @@ impl<T> Firsts<T> {
 fn main() -> Int = 0
 
 # refusals
-error: 7, 9
+E0933: 7, 9
 
 # expected:
 // An impl at a bare type parameter would give its trait to every type: a
 // blanket impl is not delivered. A generic impl names a generic type.
-check Main.ck:7:9: error: `Firsts<T>` is at the bare type parameter `T`, which would give `Firsts` to every type: a blanket impl is not delivered
+check Main.ck:7:9: error[E0933]: `Firsts<T>` is at the bare type parameter `T`, which would give `Firsts` to every type: a blanket impl is not delivered

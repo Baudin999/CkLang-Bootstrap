@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_for_body_ends_with_no_expression_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<Int, 2> = [1, 2];
+   for x in xs {
+      x
+   }
+   0
+}
+
+# refusals
+E0936: 6, 7
+
+# expected:
+// A `for` body's value is unused, so it ends with statements: an expression at its end is refused.
+check this block has no value, so it cannot end with an expression

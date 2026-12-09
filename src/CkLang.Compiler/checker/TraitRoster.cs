@@ -473,7 +473,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         {
             return Refuse.At(sink, impl.Trait.Span,
                 $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
-                $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
+                $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.", ErrorCodes.NotDelivered);
         }
 
         if (impls.Clash(key, generic) is not ({ } earlier, var at))

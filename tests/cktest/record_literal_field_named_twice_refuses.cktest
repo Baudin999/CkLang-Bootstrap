@@ -16,10 +16,10 @@ fn main() -> Int {
 }
 
 # refusals
-error: 7, 33
+E0961: 7, 33
 
 # expected:
 check the field `x` is named twice
 hir --symbols Main.ck:7:27 x -> field Point.x Main.ck:4:16
 hir --symbols Main.ck:7:33 x -> field Point.x Main.ck:4:16
-hir --symbols refusal error at Main.ck:7:33: the field `x` is named twice
+hir --symbols refusal error[E0961] at Main.ck:7:33: the field `x` is named twice

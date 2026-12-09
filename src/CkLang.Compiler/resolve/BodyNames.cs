@@ -451,7 +451,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     {
         var fields = Declarations.Fields(name.Text);
         return fields.Count > 0 ? new OpenFieldSymbol(fields) : _state.Refusals.Refuse(at, name,
-            $"no record or variant declares a field `{name.Text}`", "Read a field the record declares.");
+            $"no record or variant declares a field `{name.Text}`", "Read a field the record declares.", ErrorCodes.NoField);
     }
 
     /// <summary>Every method of the name <paramref name="method"/> calls on a value, open; refused when no trait declares one.</summary>
@@ -462,7 +462,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         if (methods.Count == 0)
         {
             return _state.Refusals.Refuse(method.Span, method.Name, $"no trait declares a method `{name}`",
-                "Call a method an impl gives the value's type, or read a field without `()`.");
+                "Call a method an impl gives the value's type, or read a field without `()`.", ErrorCodes.NoMethod);
         }
 
         if (method.Arguments is not null && !_types.Agrees(methods))

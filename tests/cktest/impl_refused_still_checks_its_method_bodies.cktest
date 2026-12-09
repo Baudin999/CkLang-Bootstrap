@@ -27,8 +27,8 @@ fn main() -> Int {
 }
 
 # refusals
-error: 13, 6
-error: 14, 29
+E0940: 13, 6
+E0814: 14, 29
 
 # expected:
 check no record or variant declares a field `b`

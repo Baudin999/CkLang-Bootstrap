@@ -22,7 +22,7 @@ fn main() -> Int {
 }
 
 # refusals
-error: 7, 16
+E0957: 7, 16
 
 # expected:
-check Main.ck:7:16: error: `x` is a `U`, an unguarded type parameter, which has no operator `+`: it gets nothing for free
+check Main.ck:7:16: error[E0957]: `x` is a `U`, an unguarded type parameter, which has no operator `+`: it gets nothing for free

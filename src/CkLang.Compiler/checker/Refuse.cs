@@ -14,15 +14,15 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public static class Refuse
 {
-    public static ReportedRefusal At(ErrorSink sink, HirSpan at, string message, string help, string? code = null) =>
+    public static ReportedRefusal At(ErrorSink sink, HirSpan at, string message, string help, string code) =>
         sink.Refuse(at.Id, message, help, code);
 
     /// <summary>A refusal at <paramref name="token"/>, which the node at <paramref name="node"/> holds.</summary>
-    public static ReportedRefusal At(ErrorSink sink, HirSpan node, Token token, string message, string help, string? code = null) =>
+    public static ReportedRefusal At(ErrorSink sink, HirSpan node, Token token, string message, string help, string code) =>
         sink.Refuse(node.File.Place(token.Span), message, help, code);
 
     /// <summary>A refusal at <paramref name="expression"/> as it is written, its outermost parentheses included.</summary>
-    public static ReportedRefusal At(ErrorSink sink, HirExpression expression, string message, string help, string? code = null) =>
+    public static ReportedRefusal At(ErrorSink sink, HirExpression expression, string message, string help, string code) =>
         At(sink, Spans.Written(expression), message, help, code);
 
     /// <summary>

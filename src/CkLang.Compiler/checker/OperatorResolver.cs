@@ -36,7 +36,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         if (written.Declaration.Value is not { Operator: var declaration } || !OverTruth(declaration, truth))
         {
             throw Refuse.At(sink, written.Span, written.Word,
-                $"`{written.Word.Text}` has its body written out in Operators.ck, and this compiler does not lower that body", WrittenHelp);
+                $"`{written.Word.Text}` has its body written out in Operators.ck, and this compiler does not lower that body", WrittenHelp, ErrorCodes.NotDelivered);
         }
     }
 
@@ -46,7 +46,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         if (Trait(Declaration(application)) is null)
         {
             throw Refuse.At(sink, application.Span, application.Operator,
-                $"`{application.Operator.Text}` has its body written out in Operators.ck, and this compiler does not lower that body", WrittenHelp);
+                $"`{application.Operator.Text}` has its body written out in Operators.ck, and this compiler does not lower that body", WrittenHelp, ErrorCodes.NotDelivered);
         }
     }
 
@@ -99,7 +99,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         {
             throw Refuse.At(sink, application.Span, application.Operator,
                 $"`{glyph}` names a trait in Operators.ck, and its body does not call that trait's method",
-                "Write the body as the trait's method over the parameters, as in `= trait.add(a, b)`.");
+                "Write the body as the trait's method over the parameters, as in `= trait.add(a, b)`.", ErrorCodes.OperatorBodyNoCall);
         }
 
         return Impl(application, operands)

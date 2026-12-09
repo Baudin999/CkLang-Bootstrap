@@ -18,7 +18,7 @@ fn main() -> Int {
 }
 
 # refusals
-error: 7, 11
+E0935: 7, 11
 
 # expected:
-check Main.ck:7:11: error: this arm ends without a value, and the `match` answers one
+check Main.ck:7:11: error[E0935]: this arm ends without a value, and the `match` answers one

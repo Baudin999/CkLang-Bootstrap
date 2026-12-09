@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_without_a_body_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn area(side: Int) -> Int
+
+fn main() -> Int = 0
+
+# refusals
+E0947: 3, 4
+
+# expected:
+// A function without a body is a signature, which only a module's header declares.
+check `area` has no body; a function without one is a signature its module's header declares, or a Floor leaf, which only Floor.ckh declares

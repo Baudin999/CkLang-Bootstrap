@@ -18,11 +18,11 @@ fn radius(s: Shape) -> Int = match s {
 fn main() -> Int = radius(Shape::Circle { r: 3 })
 
 # refusals
-error: 7, 18
+E0961: 7, 18
 
 # expected:
 check the field `r` is named twice
 hir --symbols Main.ck:7:15 r -> binding r Main.ck:7:15
 hir --symbols Main.ck:7:18 r -> binding r Main.ck:7:18
-hir --symbols refusal error at Main.ck:7:18: the field `r` is named twice
+hir --symbols refusal error[E0961] at Main.ck:7:18: the field `r` is named twice
 hir --symbols Main.ck:7:25 r -> binding r Main.ck:7:15

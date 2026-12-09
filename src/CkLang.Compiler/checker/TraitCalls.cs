@@ -33,7 +33,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var (owner, member) = Method(path);
         return call.Arguments.FirstOrDefault() ?? throw Refuse.At(sink, call,
             $"`{Spans.Text(path)}` takes the impl from its first argument, and has none",
-            $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
+            $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.", ErrorCodes.TraitCallWithoutImpl);
     }
 
     /// <summary>

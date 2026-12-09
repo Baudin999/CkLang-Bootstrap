@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_arm_where_tests_one_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(t: T) -> Int }
+
+trait Sides<T> { fn sides(t: T) -> Int }
+
+fn pick<T, U>(o: Option<T>, u: U) -> Int {
+   match o {
+   | Some(t) where T is Area, U is Sides => 1
+   | _ => 0
+   }
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0937: 9, 31
+
+# expected:
+// An arm's `where` tests one type parameter; the second guard is refused where it starts.
+check an arm's `where` tests one type parameter

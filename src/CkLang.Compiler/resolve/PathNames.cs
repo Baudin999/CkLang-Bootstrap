@@ -58,13 +58,13 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         if (last.Arguments is not null || types.Of(last.Name.Text, generic: false, scope) is null)
         {
             return state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` is a path, which is not delivered in programs yet",
-                "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.");
+                "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.", ErrorCodes.NotDelivered);
         }
 
         var converted = HirPathSegment.SpanOf(path.Segments.SkipLast(1).ToList());
         return state.Refusals.Refuse(path.Span,
             $"`{Text(path.Span)}` is a path, and `{last.Name.Text}` is a type; a coercion is `{Text(converted)}::<{last.Name.Text}>`",
-            "`a::b` is always a path, and `::<T>` always a coercion.");
+            "`a::b` is always a path, and `::<T>` always a coercion.", ErrorCodes.PathCoercion);
     }
 
     /// <summary>The module <paramref name="owner"/> names as the first name of a value's path, when no data type bears that name.</summary>
@@ -290,7 +290,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         if (path.Segments is not [_, var named])
         {
             return state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no method",
-                "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument, and either may name the method's own types, as `Cut::cut<2>(xs)`.");
+                "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument, and either may name the method's own types, as `Cut::cut<2>(xs)`.", ErrorCodes.NoMethod);
         }
 
         var declared = trait.Methods.FirstOrDefault(method => method.Method.Name.Text == named.Name.Text);
@@ -345,7 +345,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         if (segments is not [_, var member])
         {
             var refused = named is UnresolvedSymbol ? named : state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no function",
-                "A call's path is `Module::function` or `Effect::operation`.");
+                "A call's path is `Module::function` or `Effect::operation`.", ErrorCodes.NoFunction);
             foreach (var segment in segments.Skip(1))
             {
                 Write(segment, refused, scope);
@@ -380,7 +380,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         }
 
         return state.Refusals.Refuse(member.Span, member.Name, $"the effect `{effect.Effect.Name.Text}` declares no operation `{text}`",
-            "Call an operation the effect declares.");
+            "Call an operation the effect declares.", ErrorCodes.NoOperation);
     }
 
     /// <summary>The function <paramref name="member"/> names through <paramref name="module"/>, which must declare it and, for another module, publish it.</summary>
@@ -390,7 +390,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         if (_modules.Function(module.Name, text) is not { } function)
         {
             return state.Refusals.Refuse(member.Span, member.Name, $"the module `{module.Name}` declares no function `{text}`",
-                "Call a function the module declares.");
+                "Call a function the module declares.", ErrorCodes.NoFunction);
         }
 
         return state.Reach(file, member.Span, member.Name, function);

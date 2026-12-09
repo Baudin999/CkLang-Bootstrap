@@ -103,7 +103,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         if (block.Tail is { } tail)
         {
             throw Refuse.At(state.Sink, tail, "this block has no value, so it cannot end with an expression",
-                "Write the expression as a statement, or move it out of the block.");
+                "Write the expression as a statement, or move it out of the block.", ErrorCodes.BlockHasValue);
         }
 
         state.Scopes.Pop();
@@ -377,7 +377,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         if (where.Guards is not [var guard])
         {
             throw Refuse.At(state.Sink, where.Guards[1].Span, "an arm's `where` tests one type parameter",
-                "Test one type parameter per arm, joining its traits with `and`, as in `where T is Area and Sides`.");
+                "Test one type parameter per arm, joining its traits with `and`, as in `where T is Area and Sides`.", ErrorCodes.ArmGuardParameters);
         }
 
         var (parameter, narrower) = checker.Written.Test(guard);
@@ -395,10 +395,10 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
 
         if (block.Close is { } close)
         {
-            throw Refuse.At(state.Sink, block.Span, close, missing, "End it with an expression, without a `;`.");
+            throw Refuse.At(state.Sink, block.Span, close, missing, "End it with an expression, without a `;`.", ErrorCodes.BlockWithoutValue);
         }
 
-        throw Refuse.At(state.Sink, block.Span, missing, "End it with an expression, without a `;`.");
+        throw Refuse.At(state.Sink, block.Span, missing, "End it with an expression, without a `;`.", ErrorCodes.BlockWithoutValue);
     }
 
     /// <summary>

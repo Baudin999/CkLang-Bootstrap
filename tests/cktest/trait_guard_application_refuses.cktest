@@ -14,9 +14,9 @@ fn total<T>(t: T)
 fn main() -> Int = total(1)
 
 # refusals
-error: 4, 17
+E0933: 4, 17
 
 # expected:
 // A trait of several type parameters is guarded by its application, which is
 // the next slice.
-check Main.ck:4:17: error: a guard of the application `Add<T, T, T>` is not delivered yet: a guard names a trait of one type parameter bare so far
+check Main.ck:4:17: error[E0933]: a guard of the application `Add<T, T, T>` is not delivered yet: a guard names a trait of one type parameter bare so far

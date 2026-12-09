@@ -95,7 +95,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
     /// <summary>A kind only a stdlib unit declares, <paramref name="what"/>, refused at the keyword it starts with.</summary>
     private bool Undelivered(HirItem item, string keyword, string what) =>
         throw Refuse.At(_sink, Keyword(item, keyword),
-            $"{what} is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp);
+            $"{what} is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp, ErrorCodes.NotDelivered);
 
     /// <summary>A trait composes none, and declares each method's signature alone: no generics and no body.</summary>
     private bool RequireTrait(HirTrait trait)
@@ -103,7 +103,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
         if (trait.Composes is { } composes)
         {
             throw Refuse.At(_sink, composes.Span, "a trait that composes another is not delivered in programs yet",
-                "Declare the trait's methods in the trait itself.");
+                "Declare the trait's methods in the trait itself.", ErrorCodes.NotDelivered);
         }
 
         foreach (var method in trait.Methods)
@@ -112,7 +112,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
             if (method.Body is { } body)
             {
                 throw Refuse.At(_sink, body.Span, $"the trait method `{method.Name.Text}` has a body",
-                    "A trait declares each method's signature; its impls write the bodies.");
+                    "A trait declares each method's signature; its impls write the bodies.", ErrorCodes.TraitMethodBody);
             }
         }
 
@@ -130,7 +130,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
         {
             throw Refuse.At(_sink, where.Span, where.Keyword,
                 "an impl takes no `where`: one impl answers each trait at each type, and a type test on an arm specialises it",
-                "Remove the `where`, and test the type where it matters, as in `| Some(t) where T is Area => …`.");
+                "Remove the `where`, and test the type where it matters, as in `| Some(t) where T is Area => …`.", ErrorCodes.ImplWhere);
         }
 
         foreach (var method in impl.Methods)
@@ -149,7 +149,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
         {
             throw Refuse.At(_sink, fn.Span, first,
                 $"`{fn.Name.Text}` declares generics or a `where` clause, which are not delivered in programs yet",
-                "Write a function over named types, as in `fn add(a: Int, b: Int) -> Int = a + b`.");
+                "Write a function over named types, as in `fn add(a: Int, b: Int) -> Int = a + b`.", ErrorCodes.NotDelivered);
         }
 
         return true;
@@ -157,7 +157,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
 
     private bool RequireBody(HirFn fn) => fn.Body is not null ? true : throw Refuse.At(_sink, fn.Span, fn.Name,
         $"`{fn.Name.Text}` has no body; a function without one is a signature its module's header declares, or a Floor leaf, which only Floor.ckh declares",
-        "Give it a body: a block, or `=` and an expression.");
+        "Give it a body: a block, or `=` and an expression.", ErrorCodes.FnWithoutBody);
 
     /// <summary>A header's function is a signature alone: no test, and no body.</summary>
     private bool RequireSignature(HirFn fn)

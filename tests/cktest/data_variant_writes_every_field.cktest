@@ -18,7 +18,7 @@ fn main() -> Int {
 }
 
 # refusals
-error: 9, 19
+E0950: 9, 19
 
 # expected:
 // A variant is a record: built without braces it writes no field, which only an
