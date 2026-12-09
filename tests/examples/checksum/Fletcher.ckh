@@ -1,5 +1,5 @@
 mod Fletcher
 
 // Fletcher's 16-bit checksum of the text: two sums over its bytes, each kept below 255, the second a sum of the
-// first. The second sum is the high byte and the first the low byte, so a byte changed or two bytes swapped change it.
+// first. The second sum is the high byte and the first the low byte.
 fn checksum(text: String) -> Int

@@ -149,6 +149,53 @@ ok    accounts::balance_of_a_number_no_account_has_is_an_error
 tests: 2 passed, 0 failed
 ```
 
+### When to write the module's name
+
+`Main` writes `Ledger::balance` and `Ledger::Accounts` with the module's name, but `Account { ... }` and
+`UnknownAccount` without it. The compiler applies two rules.
+
+A function or a constant belongs to its module, and another module reaches it through the module's path:
+`Ledger::balance`, `Ledger::holders`. Written bare, the name is bound to nothing:
+
+```ck 16-writing-an-application/bare_function/Main.ck
+mod Main
+
+// `balance` is a function of Ledger, and Main calls it without its module's path.
+// refuses: E0852: 7, 11
+fn main() -> Int {
+    let accounts: Ledger::Accounts = [Account { id: 1, balance: 500 }];
+    match balance(accounts, 1) {
+    | cents: Int => cents
+    | UnknownAccount => 0
+    }
+}
+```
+
+```output 16-writing-an-application/bare_function check
+bare_function/Main.ck:7:11: error[E0852]: `balance` is not bound here
+```
+
+A type is one name for the whole program. A record, a `data` type, a `type` or a `newtype` that a header declares may
+be written bare in any module, or through its module's path: `Ledger::Accounts` and `Accounts` name the same type. So
+no two modules declare a type of the same name:
+
+```ck 16-writing-an-application/one_name/Main.ck
+mod Main
+
+// Ledger's header declares the type `Account`, and Main declares a second type of that name.
+// refuses: E0312: 5, 8
+record Account { owner: Int }
+
+fn main() -> Int = 0
+```
+
+```output 16-writing-an-application/one_name check
+one_name/Main.ck:5:8: error[E0312]: `Account` would shadow the name it already means, declared at Ledger.ckh:7:8
+```
+
+A variant of a `data` type is written through its type, as `Mode::Heating`, or bare in a match arm and after `is`,
+where the type is already known. The thermostat and the calculator of [Examples](17-examples.md) write each form.
+
 ## Step 3: transfers, and the errors they meet
 
 A transfer moves cents from one account to another. It meets two errors: an account it names does not exist, or the
@@ -505,13 +552,25 @@ moved
 closed: the books balance
 ```
 
-The `Ledger` and `Journal` modules did not change: the actors use them as `main` did. The finished project:
+The `Ledger` and `Journal` modules did not change: the actors use them as `main` did, and in the book's listings each
+later step's copy is a link to the file of the step that wrote it. `Bank` has a header, as every module but `Main` has,
+and its header declares nothing:
+
+```ck 16-writing-an-application/teller/Bank.ckh
+mod Bank
+
+// Bank holds the Teller and the Clerk. The config lists them, and the Supervisor starts them and carries their messages,
+// so no other module names anything of Bank.
+```
+
+The finished project:
 
 ```text
 teller/
   project.ck
   config.dev.ck
   Main.ck
+  Bank.ckh
   Bank.ck
   Journal.ckh
   Journal.ck

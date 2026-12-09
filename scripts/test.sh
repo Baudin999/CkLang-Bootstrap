@@ -9,8 +9,9 @@
 # of tests/corpus and of book/listings, runs each of them with `ckc run` and holds its exit status to the Int its main
 # pins and its stdout to the lines it pins, and builds every program of tests/corpus, tests/examples and book/listings
 # and holds its HIR to the invariants. A listing of the book that pins refusals instead is held to exactly them, as a
-# compiler test is. Then it holds the book's markdown to its listings, as book/README.md defines. A compiler test is a
-# `.cktest` file anywhere under tests/cktest, in the format tests/cktest/README.md defines. Every one of them must pass,
+# compiler test is. Then it holds the book's markdown to its listings, as book/README.md defines, and its appendix of
+# diagnostics to the codes ErrorCodes.cs declares. A compiler test is a `.cktest` file anywhere under tests/cktest, in
+# the format tests/cktest/README.md defines. Every one of them must pass,
 # and every program must build: a test or a program the compiler does not deliver yet waits in tests/cktest_parked,
 # tests/corpus_parked or tests/examples_parked, which the gate does not run. Any failure exits 1 and names what failed.
 #
@@ -76,8 +77,12 @@ for dir in "$root"/tests/corpus/*/; do
     programs+=("tests/corpus/$(basename "$dir")")
 done
 mkdir -p "$scratch/refusals"
+# A listing that links to a program of tests/corpus quotes it, and that program runs above already, so it is not run
+# again. A listing that links to an app of tests/examples is how that app's tests and runs are gated, so it runs.
+corpus="$(realpath "$root/tests/corpus")"
 for dir in "$root"/book/listings/*/*/; do
     [[ -d "$dir" ]] || continue
+    [[ "$(realpath "$dir")" == "$corpus"/* ]] && continue
     listing="${dir#"$root/book/listings/"}"
     listing="${listing%/}"
     if ! grep -q '^// refuses: ' "$dir/Main.ck" 2>/dev/null; then
@@ -298,6 +303,32 @@ while IFS=$'\t' read -r n place info; do
     *) fail "book: $place opens a block of \`${kind:-no kind}\`, not ck, output, sh or text" ;;
     esac
 done <"$scratch/fences.tsv"
+# The appendix of diagnostics lists every code ErrorCodes.cs declares and no other, once each, in its two tables: the
+# codes a program's source triggers under `## Every code`, each with a compiler test of tests/cktest that pins it in its
+# `# refusals` or `# warnings`, and ckc's own codes under `## The tool's own codes`.
+appendix="$root/book/src/18-diagnostics.md"
+declared="$(grep -oE '= "E[0-9]{4}";' "$root/src/CkLang.Compiler/foundation/ErrorCodes.cs" | grep -oE 'E[0-9]{4}' | sort)"
+listed="$(grep -oE '^\| E[0-9]{4} \|' "$appendix" | grep -oE 'E[0-9]{4}' | sort)"
+missing="$(comm -23 <(echo "$declared") <(echo "$listed") | paste -sd' ')"
+extra="$(comm -13 <(echo "$declared") <(echo "$listed") | paste -sd' ')"
+twice="$(uniq -d <<<"$listed" | paste -sd' ')"
+[[ -z "$missing" ]] || fail "book: 18-diagnostics.md lists no row for $missing, which ErrorCodes.cs declares"
+[[ -z "$extra" ]] || fail "book: 18-diagnostics.md lists $extra, which ErrorCodes.cs does not declare"
+[[ -z "$twice" ]] || fail "book: 18-diagnostics.md lists $twice more than once"
+while IFS= read -r row; do
+    code="$(grep -oE 'E[0-9]{4}' <<<"$row" | head -1)"
+    test="$(grep -oE '`[a-z0-9_]+` \|$' <<<"$row" | tr -d '` |')"
+    file="$(find "$root/tests/cktest" -name "$test.cktest" 2>/dev/null | head -1)"
+    if [[ -z "$test" || -z "$file" ]]; then
+        fail "book: 18-diagnostics.md names for $code no compiler test of tests/cktest"
+        continue
+    fi
+    awk -v code="$code" '
+        /^# / { pinning = ($0 == "# refusals" || $0 == "# warnings"); next }
+        pinning && index($0, code ": ") == 1 { found = 1 }
+        END { exit !found }
+    ' "$file" || fail "book: 18-diagnostics.md says $test triggers $code, which it does not pin"
+done < <(awk '/^## Every code$/ { inside = 1; next } /^## / { inside = 0 } inside && /^\| E[0-9]{4} \|/' "$appendix")
 summary="$root/book/src/SUMMARY.md"
 mapfile -t linked < <(grep -oE '\]\([^)]+\)' "$summary" | sed -E 's/^\]\(|\)$//g')
 for chapter in "${linked[@]}"; do

@@ -1,0 +1,4 @@
+mod Bank
+
+// Bank holds the Teller and the Clerk. The config lists them, and the Supervisor starts them and carries their messages,
+// so no other module names anything of Bank.

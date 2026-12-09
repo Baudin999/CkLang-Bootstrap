@@ -1,0 +1,3 @@
+mod Rig
+
+// Rig provides Probe. A program reaches it through the effect, by `Probe::read`, so its header declares nothing more.

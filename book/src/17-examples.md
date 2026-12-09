@@ -118,8 +118,9 @@ fn primes_below(limit: Int) -> Int {
 ```
 
 A slot of a list is filled or empty, so reading one answers an `Option`: `Some(taken)` for a filled slot, `None` for
-an empty one. The sieve never stores `false`: an empty slot is a number not yet marked. `while<sieve>` says the loop
-takes at most `sieve` passes, which is how the compiler knows how long the function runs.
+an empty one. The sieve never stores `false`: an empty slot is a number not yet marked. `while<sieve>` names the most
+passes the loop may take: a `while` without its bound is refused, as the appendix [Diagnostics](18-diagnostics.md)
+shows.
 
 **Try:** raise `sieve` to 1000 and pin the 168 primes below 1000 in `Main.ck`.
 
@@ -944,8 +945,8 @@ test fn the_checksum_matches_the_published_values() -> Unit {
     Assert::that(checksum("abcdef") == 8279)
 }
 
-// Swapping two bytes keeps the first sum and changes the second.
-test fn two_bytes_swapped_change_the_checksum() -> Unit {
+// Swapping "a" and "b" keeps the first sum, 195, and changes the second: 97 + 195 against 98 + 195.
+test fn swapping_two_bytes_can_change_the_checksum() -> Unit {
     Assert::that(checksum("ab") != checksum("ba"))
 }
 ```
@@ -958,7 +959,8 @@ mod Main
 fn main() -> Int = Fletcher::checksum("abcdefgh")
 ```
 
-**Try:** check that swapping any two different bytes of a text changes the checksum, with a test of your own.
+**Try:** Fletcher's sums count modulo 255, so the bytes 0 and 255 count the same. Write a test that finds two
+different texts with one checksum.
 
 ## Actors that ask: quotes
 

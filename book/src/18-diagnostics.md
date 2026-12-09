@@ -9,8 +9,8 @@ A diagnostic is one line: the file, the line and the column, `error` or `warning
 `ckc check --verbose` adds the source line, a caret under the place and a line of help. The chapter
 [The ckc tool](03-the-ckc-tool.md) shows both.
 
-An error stops the build: the program does not run. A warning does not stop it: it names something the compiler could
-not prove, and the binary checks it at run time.
+An error stops the build: the program does not run. A warning does not stop it. It names arithmetic the compiler could
+not prove safe, which the binary checks at run time, or a branch the compiler proved never runs.
 
 ## The first errors you meet
 
@@ -363,7 +363,8 @@ claim.
 
 Each row names a compiler test in `tests/cktest/` that triggers the code: the file of that name, with `.cktest` after
 it, holds a program and the exact line and column where `ckc check` reports it. Read it when the meaning alone does
-not tell you what went wrong. The table is sorted by code.
+not tell you what went wrong. The table is sorted by code. The book's build holds this table and the table of the
+tool's own codes to the codes the compiler declares, so no code is missing.
 
 
 | Code | What it means | The compiler test that shows it |
@@ -410,7 +411,7 @@ not tell you what went wrong. The table is sorted by code.
 | E0516 | A write of a mock's state outside its functions. | `mock_state_written_from_outside_the_mock_refuses` |
 | E0517 | `M::mock.f` in a function that is no test. | `mock_state_read_outside_a_test_refuses` |
 | E0701 | A call that passes another number of arguments than its callee declares. | `call_arity_is_exact` |
-| E0702 | A value of one type where a conversion into another is refused. | `if_branch_types_must_match` |
+| E0702 | A value of one type where a conversion into another is refused. | `match_arm_types_must_match` |
 | E0706 | A type argument nothing gives, as of a generic data type's variant, or of a function at a call whose values pin it nowhere, as `w * h` against 12 pins neither, and that does not write it after the name. | `data_generic_none_needs_its_type_refuses` |
 | E0708 | A generic data type or an impl's trait written with another number of type arguments than it declares, or a call that writes more types after its function's name than the function takes. | `data_generic_type_arity_refuses` |
 | E0709 | A second impl for a key another impl already holds. | `coherence` |
@@ -458,7 +459,7 @@ not tell you what went wrong. The table is sorted by code.
 | E0807 | `'ab'`, a char literal that holds more than one Unicode scalar value. | `char_literal_with_two_characters_refuses` |
 | E0808 | A string or char literal whose closing quote is missing before the line ends. | `char_literal_never_closes_refuses` |
 | E0809 | A string or char literal with an escape such as `\q` that names no character. | `char_literal_unknown_escape_refuses` |
-| E0810 | A `::<Char>` from any other type, which waits for the open narrowing question. | `a_coercion_into_char_is_refused` |
+| E0810 | A `::<Char>` from any other type. Write the `Char` as a char literal, such as `'a'`. | `a_coercion_into_char_is_refused` |
 | E0811 | A character no glyph and no literal starts, as `@`. | `a_character_that_starts_no_token_refuses` |
 | E0812 | A `for` over a value that is neither a sized list nor a positive integer known at compile time. | `for_over_a_char_refuses` |
 | E0813 | A name one list of type parameters declares twice, a function's, a type's or a trait's. | `generic_fn_type_parameter_twice_refuses` |
@@ -468,7 +469,7 @@ not tell you what went wrong. The table is sorted by code.
 | E0822 | A value parameter of one type, as `p: Size`, written where a number of another type is taken. | `a_value_parameter_of_two_types_refuses` |
 | E0823 | A fractional literal that writes more digits after its point than the places of the `Decimal` it takes, which would lose the last of them. | `a_decimal_literal_past_its_places_refuses` |
 | E0824 | A `::<T>` between a newtype and its representation written outside the package that declares the newtype, as a program's `d::<i64>` of a Decimal. | `a_stdlib_newtype_coerces_only_inside_the_stdlib` |
-| E0825 | A size expression written in a parameter's type that a call would have to solve from its argument, as `a + b` where no other parameter pins `a`, of a value parameter no call names: an impl's, its trait's or one a parameter's type binds. A size is matched only where one value parameter is left, added or subtracted; a function's own value parameter a call leaves so is refused at the call, with <see cref="CannotInfer"/>. | `a_size_that_would_have_to_be_solved_refuses` |
+| E0825 | A size expression written in a parameter's type that a call would have to solve from its argument, as `a + b` where no other parameter pins `a`, of a value parameter no call names: an impl's, its trait's or one a parameter's type binds. A size is matched only where one value parameter is left, added or subtracted; a function's own value parameter a call leaves so is refused at the call, with E0706. | `a_size_that_would_have_to_be_solved_refuses` |
 | E0826 | A size expression whose instance reduces to a number past what the value parameter's type holds, as places past what `Size` holds. | `a_sum_past_its_type_refuses` |
 | E0827 | An arm on a closed type, a data type, that names no variant, as `_` or a binding of the whole value, where the arms name each variant. | `match_on_a_data_type_names_its_variants_never_a_catch_all` |
 | E0840 | An integer or a Char `::<T>` narrows to a smaller integer type that the proofs cannot show fits it, which no coercion holds. | `a_narrowing_the_proofs_cannot_place_is_refused` |
@@ -520,7 +521,7 @@ not tell you what went wrong. The table is sorted by code.
 | E0917 | `Floor::repeat` passed a lambda, where it calls a function named by its name round after round. | `floor_repeat_takes_a_function_by_its_name_refuses` |
 | E0918 | A trait called by the types its path names, `Area<Point>::area(p)`, at types it has no impl at, written or pinned by a specialisation. | `trait_called_at_a_type_with_no_impl_refuses` |
 | E0919 | An actor's `start` that writes `<…>`, which takes no message. | `actor_start_with_a_message_type_refuses` |
-| E0920 | An actor that declares its `start` twice, or two receives of one message type, so a message would have two receives and two rings. | `actor_declares_start_twice_refuses` |
+| E0920 | An actor that declares its `start` twice, or two receives of one message type. An actor has one `start` and one `receive` for each type of message it takes. | `actor_declares_start_twice_refuses` |
 | E0921 | A receive whose one parameter is not written as the message type it names, as `receive<Tick, 1>(tock: Tock)`. | `actor_receive_takes_another_type_than_its_message_refuses` |
 | E0922 | An `await` outside the body of an actor's receive, whose slot alone holds a frame that waits. | `await_outside_a_receive_refuses` |
 | E0923 | An `await` of anything but a send to an actor, a call that resolves to the Supervisor's `SendMessage<A>(m)`, whose answer alone fills the slot it waits on. | `await_of_no_send_refuses` |
@@ -533,7 +534,7 @@ not tell you what went wrong. The table is sorted by code.
 | E0930 | An impl of the stdlib's `Literal` whose head names no newtype, or whose `from` declares a type parameter of its own, takes no integer, or answers no union of the newtype and its errors. | `an_impl_of_literal_that_is_no_door_refuses` |
 | E0931 | An integer literal where a newtype of another package is expected, which names no door for it to go through. | `a_doorless_newtype_takes_a_literal_only_by_coercion_inside` |
 | E0932 | A literal whose door, run while compiling, answers one of its errors, raises, or cannot run. | `a_literal_its_door_refuses_is_refused_at_the_literal` |
-| E0933 | A form the language has and the compiler does not deliver yet, refused where it is written: a type on the left of `is`, a guard that mixes `and` with `or`, a blanket impl, a trait that composes another, a qualified effect in a row, an operator written in a program. Nothing is accepted in its place; the code goes when the form is delivered. | `is_type_on_the_left_refuses` |
+| E0933 | A form the compiler does not take yet, refused where it is written: a type on the left of `is`, a guard that mixes `and` with `or`, a blanket impl, a trait that composes another, a qualified effect in a row, an operator written in a program. Write the program without it. | `is_type_on_the_left_refuses` |
 | E0934 | A call through a name that is no function. | `a_call_of_a_constant_refuses` |
 | E0935 | A block that must answer a value, a function's body or an arm's, and ends with a statement. | `match_braceless_write_answers_no_value_refuses` |
 | E0936 | A block whose value is unused, a loop body or a branch, that ends with an expression. | `a_for_body_ends_with_no_expression_refuses` |
@@ -570,6 +571,13 @@ not tell you what went wrong. The table is sorted by code.
 | E0985 | A place passed to a mut parameter whose path names a list slot, `xs[i]`, which may be empty; a `mut match` binds a filled one. | `mut_parameter_slot_passed_refuses` |
 | E0986 | A mut parameter of type `Fn` or `Unit`, which no place a call lends holds. | `mut_parameter_of_fn_or_unit_refuses` |
 | E0987 | A function with a mut parameter passed by its name as a `Fn` value, whose type has no mut parameter, so a call of it would lend no place. | `mut_parameter_function_passed_as_fn_refuses` |
+| E0988 | A step of a pipe whose parameter names none of the sides coming down, so it would never run. | `pipe_step_taking_no_side_refuses` |
+| E0989 | A step of a pipe whose parameter names a side that does not come down the chain, so the parameter is wider than what reaches it. | `pipe_step_naming_a_side_not_coming_in_refuses` |
+| E0990 | A step of a pipe that is a generic function, whose parameter names no side to take. | `pipe_step_generic_refuses` |
+| E0991 | A step of a pipe, a function or a lambda, that takes no parameter or more than one: a step takes the one value coming down. | `pipe_step_of_zero_or_several_parameters_refuses` |
+| E0992 | A lambda step whose parameter writes no type, which is what picks the side it takes. | `pipe_lambda_step_without_a_type_refuses` |
+| E0993 | A step of a pipe written as a call, `\|> scale(2)`: the pipe has no partial application. | `pipe_step_written_as_a_call_refuses` |
+| E0994 | A field of state whose value calls anything but a method of a stdlib impl whose body is one literal value, which has no bytes to keep in static data. | `a_state_field_that_calls_more_than_a_literal_refuses` |
 
 
 ## The tool's own codes

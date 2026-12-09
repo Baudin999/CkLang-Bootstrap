@@ -1,5 +1,1 @@
-mod Journal
-
-// Applies the transfer to the accounts and writes one line that says what came of it. A refused transfer leaves the
-// accounts as they were.
-fn post(accounts: Ledger::Accounts, order: Ledger::Transfer) effect Console -> Ledger::Accounts
+../journal/Journal.ckh

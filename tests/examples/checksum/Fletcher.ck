@@ -19,7 +19,7 @@ test fn the_checksum_matches_the_published_values() -> Unit {
     Assert::that(checksum("abcdef") == 8279)
 }
 
-// Swapping two bytes keeps the first sum and changes the second.
-test fn two_bytes_swapped_change_the_checksum() -> Unit {
+// Swapping "a" and "b" keeps the first sum, 195, and changes the second: 97 + 195 against 98 + 195.
+test fn swapping_two_bytes_can_change_the_checksum() -> Unit {
     Assert::that(checksum("ab") != checksum("ba"))
 }

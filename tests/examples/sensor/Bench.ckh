@@ -1,0 +1,4 @@
+mod Bench
+
+// Bench provides Probe. A program reaches it through the effect, by `Probe::read`, and a test reads its mock as
+// `Bench::mock.reads`, so its header declares nothing more.
