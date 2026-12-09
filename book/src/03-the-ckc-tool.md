@@ -186,9 +186,12 @@ overflow/Main.ck:7:22: warning[E0795]: `sum + x` may overflow `i64`, and the pro
 ## hir
 
 `ckc hir` prints the project as the checker reads it: one line per module header and per item, with the sugar removed
-and every grouping in parentheses.
+and every grouping in parentheses. It starts with the project's environment, the module `config` the compiler makes:
+the roster of the actors the config lists, which the Supervisor starts and serves, empty here.
 
 ```output 03-the-ckc-tool/square hir
+mod config
+impl Roster<Listed> { fn start() -> Unit { } fn serve() -> Bool { false } }
 mod Main
 record Point { x: Int, y: Int }
 const origin: Point = Point { x: 0, y: 0 };

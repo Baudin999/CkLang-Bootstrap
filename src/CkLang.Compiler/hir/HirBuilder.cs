@@ -67,11 +67,13 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>
     /// The HIR of one compile: the <paramref name="stdlib"/> units, and a project's config file, then its
     /// <paramref name="headers"/> and <paramref name="sources"/>, whose operators <paramref name="operators"/> declares.
-    /// The config file comes first, so a project type that takes the name of one of its types is the one refused. A
-    /// refusal is reported into <paramref name="sink"/>, and the build goes on without what it refused.
+    /// The config file comes first, so a project type that takes the name of one of its types is the one refused. The
+    /// roster of the actors the config lists is the project's, in its environment, made at the config file or, without
+    /// one, at its <paramref name="manifest"/>: the stdlib is the same for every project. A refusal is reported into
+    /// <paramref name="sink"/>, and the build goes on without what it refused.
     /// </summary>
     public static HirProgram Build(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> headers, IReadOnlyList<SourceFile> sources,
-        OperatorTable operators, ConfigFile? config, ErrorSink sink)
+        SourceFile manifest, OperatorTable operators, ConfigFile? config, ErrorSink sink)
         => HirProgram.Build(phase =>
         {
             var builder = new HirBuilder(operators, sink, phase);
@@ -79,16 +81,16 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             var providers = new Providers([.. stdlib, .. project]);
             var desugaring = new ConfigDesugaring(sink, project, providers, ActorDesugaring.Mailboxes(stdlib));
             HirConfig? value = null;
-            HirFile? environment = null;
             if (config is not null)
             {
                 value = sink.Within(config.Id, () => desugaring.Value(config, [.. config.Fields.Select(builder.Field)]));
-                environment = desugaring.File(config, value);
                 builder._listed = value.Actors;
             }
 
             var started = desugaring.Started(value);
-            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false, Roster(unit, started)))];
+            IReadOnlyList<string>? roster = Rosters(stdlib) ? started : null;
+            var environment = desugaring.Environment(config, value, roster, manifest);
+            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false))];
             List<HirFile> files = [];
             if (environment is not null)
             {
@@ -100,10 +102,10 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             return (units, files, providers);
         });
 
-    private HirFile File(SourceFile file, HirSide side, bool header, HirImpl? roster = null) =>
-        _sink.Within(file.Id, () => Items(file, side, header, roster));
+    private HirFile File(SourceFile file, HirSide side, bool header) =>
+        _sink.Within(file.Id, () => Items(file, side, header));
 
-    private HirFile Items(SourceFile file, HirSide side, bool header, HirImpl? roster)
+    private HirFile Items(SourceFile file, HirSide side, bool header)
     {
         _items.Clear();
         _module = file.Module.Name.Text;
@@ -112,33 +114,20 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             item.Accept(this);
         }
 
-        if (roster is not null)
-        {
-            _items.Add(roster);
-        }
-
         var module = file.Module;
         return new HirFile(Spans.Of(file), side, header, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
     }
 
-    /// <summary>
-    /// The roster of <paramref name="listed"/>, `impl Roster&lt;Listed&gt;`, when <paramref name="unit"/> is the stdlib's
-    /// `mod Actors`, made inside its `newtype Listed = Unit`; null for any other unit.
-    /// </summary>
-    private static HirImpl? Roster(SourceFile unit, IReadOnlyList<string> listed)
+    /// <summary>Whether the stdlib's `mod Actors` declares `newtype Listed`, the type every project implements its roster at.</summary>
+    private static bool Rosters(IReadOnlyList<SourceFile> stdlib)
     {
-        if (!unit.Module.Name.Is(ActorDesugaring.ActorsModule))
+        var actors = stdlib.FirstOrDefault(unit => unit.Module.Name.Is(ActorDesugaring.ActorsModule));
+        if (actors is null)
         {
-            return null;
+            return false;
         }
 
-        var type = unit.Items.OfType<DistinctDecl>().FirstOrDefault(distinct => distinct.Name.Is(ActorDesugaring.ListedType));
-        if (type is null)
-        {
-            return null;
-        }
-
-        return ActorDesugaring.Roster(new Synthesis(unit.File, type.Span), listed);
+        return actors.Items.OfType<DistinctDecl>().Any(distinct => distinct.Name.Is(ActorDesugaring.ListedType));
     }
 
     void IItemVisitor.VisitFn(FnDecl fn) => _items.Add(Fn(fn));

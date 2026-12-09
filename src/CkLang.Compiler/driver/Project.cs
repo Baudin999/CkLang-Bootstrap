@@ -126,6 +126,8 @@ public sealed class Project
             return null;
         }
 
+        var manifest = sources.First(file => file.File.Folders.Count == 0 && System.IO.Path.GetFileName(file.File.Path) == Manifest);
+
         var read = tree.Read(ConfigName);
         var config = read is null ? null : clock.Measure(PhaseNames.ParseProject, () => stdlib.ParseConfig(read, sink));
         if (read is not null && config is null)
@@ -133,7 +135,7 @@ public sealed class Project
             return null;
         }
 
-        var hir = clock.Measure(PhaseNames.BuildHir, () => HirBuilder.Build(stdlib.Units, headers, sources, stdlib.OperatorTable, config, sink));
+        var hir = clock.Measure(PhaseNames.BuildHir, () => HirBuilder.Build(stdlib.Units, headers, sources, manifest, stdlib.OperatorTable, config, sink));
         if (sink.Failed)
         {
             return null;

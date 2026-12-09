@@ -12,10 +12,11 @@
 //
 // A send takes one of two paths, and the answer type of the receive picks it: a receive that answers Unit is fire and
 // forget, and awaiting it is refused; one that answers a value is awaited, and a plain `SendMessage` to it is refused.
-// The config's `actors: [ … ]` is the impl of `Roster` at `Listed`: it starts each listed actor and serves each once,
-// in the order the config lists them. Every stopping, starting, sending, waiting, answering and releasing goes through
-// the Supervisor, an effect, so a test can answer it with a mock. Its operations take the actor A written after the
-// name; the message's type M and the answer's type R are pinned by the values and by the receive.
+// The config's `actors: [ … ]` is the impl of `Roster` at `Listed`, which each project makes in its environment, the
+// module `config`: it starts each listed actor and serves each once, in the order the config lists them. Every
+// stopping, starting, sending, waiting, answering and releasing goes through the Supervisor, an effect, so a test can
+// answer it with a mock. Its operations take the actor A written after the name; the message's type M and the answer's
+// type R are pinned by the values and by the receive.
 
 mod Actors
 

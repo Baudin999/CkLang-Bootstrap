@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Hir;
@@ -60,13 +61,39 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
         return new HirConfig(Spans.Of(config), make.Type(ConfigType), value, listed, chosen);
     }
 
-    /// <summary>The file of <paramref name="config"/>, the module `config`: the types its value is of, then <paramref name="value"/>.</summary>
-    public HirFile File(ConfigFile config, HirConfig value)
+    /// <summary>
+    /// The environment the project builds in, the module `config`: the types the value of <paramref name="config"/> is
+    /// of, then <paramref name="value"/>, when the project has a config file, and the roster of <paramref name="listed"/>,
+    /// `impl Roster&lt;Listed&gt;`, when the stdlib declares the type it is implemented at. The environment reaches
+    /// every actor of the project, as the config's `actors: [ … ]` names any of them. Without a config file the roster
+    /// is made at the `mod` line of <paramref name="manifest"/>. Null when it holds nothing.
+    /// </summary>
+    public HirFile? Environment(ConfigFile? config, HirConfig? value, IReadOnlyList<string>? listed, SourceFile manifest)
     {
-        var make = new Synthesis(config.File, config.Span);
-        var items = Types(make);
-        items.Add(value);
-        return new HirFile(Spans.Of(config), HirSide.Project, header: false, new HirModule(make.Span, config.Keyword, effect: null), items);
+        var items = new List<HirItem>();
+        var make = new Synthesis(manifest.File, manifest.Module.Span);
+        var span = make.Span;
+        var name = make.Word(Syntax.ConfigWord);
+        if (config is not null)
+        {
+            make = new Synthesis(config.File, config.Span);
+            span = Spans.Of(config);
+            name = config.Keyword;
+            items.AddRange(Types(make));
+            items.Add(value!);
+        }
+
+        if (listed is not null)
+        {
+            items.Add(ActorDesugaring.Roster(make, listed));
+        }
+
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        return new HirFile(span, HirSide.Project, header: false, new HirModule(make.Span, name, effect: null), items, environment: true);
     }
 
     /// <summary>
