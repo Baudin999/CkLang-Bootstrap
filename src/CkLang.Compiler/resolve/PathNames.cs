@@ -87,7 +87,17 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return [];
         }
 
-        var names = path.Take(path.Count - 1).TakeWhile(segment => segment.Arguments is null).Select(segment => segment.Name.Text).ToList();
+        var names = new List<string>();
+        foreach (var segment in path.Take(path.Count - 1))
+        {
+            if (segment.Arguments is not null)
+            {
+                break;
+            }
+
+            names.Add(segment.Name.Text);
+        }
+
         if (names.Count == 0)
         {
             return [];

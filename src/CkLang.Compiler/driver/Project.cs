@@ -12,8 +12,8 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// A project directory: `project.ck` and every other `.ck` file beside it or in its folders, and every `.ckh` file, a
 /// module's header, parsed, and the HIR of this compile, built from the parse of the stdlib's units and of these files
-/// before anything is checked. The entry is `fn main` in `mod Main`. A `config.&lt;env&gt;.ck` file is no module: it chooses the providers
-/// of one environment, and the build reads the one of <see cref="Environment"/>.
+/// before anything is checked. The entry is `fn main` in `mod Main`. A `config.&lt;env&gt;.ck` file is no module: it
+/// chooses the providers of one environment, and the build reads the one of <see cref="Environment"/>.
 /// </summary>
 public sealed class Project
 {

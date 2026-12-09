@@ -277,8 +277,6 @@ public sealed class ModuleTable
     /// <summary>Each item of kind <typeparamref name="T"/> that <paramref name="files"/> hold.</summary>
     private static IEnumerable<T> Items<T>(IEnumerable<HirFile> files) => files.SelectMany(file => file.Items).OfType<T>();
 
-
-
     /// <summary>
     /// The function <paramref name="name"/> the module <paramref name="module"/> declares, the refusal of a header's
     /// signature of that name that no body answers, or null.
