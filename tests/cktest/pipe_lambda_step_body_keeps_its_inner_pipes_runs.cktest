@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_lambda_step_body_keeps_its_inner_pipes_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { left: Int, right: Int }
+
+fn double(n: Int) -> Int = n * 2
+
+fn inc(n: Int) -> Int = n + 1
+
+fn sum(p: Pair) -> Int = p.left * 100 + p.right
+
+// `|>` binds looser than `=>`: a lambda's body without braces ends at the next `|>`, so the steps after it are the
+// chain's. A `|>` inside parentheses, brackets or a block stays in the body.
+fn parens(n: Int) -> Int = n |> (m: Int) => (m |> double |> inc) * 10 |> inc
+
+fn block(n: Int) -> Int = n |> (m: Int) => {
+   let d: Int = m |> double;
+   d + 1
+} |> double
+
+fn fields(n: Int) -> Int = n |> (m: Int) => Pair { left: m |> inc, right: m |> double } |> sum
+
+fn main() -> Int = (parens(3) * 1000000) + (block(4) * 10000) + fields(5)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// The lambda's body in parentheses holds its own chain, and the outer chain goes on after the lambda.
+hir fn parens(n: Int) -> Int { (n |> (m: Int) => { ((m |> double(_) |> inc(_)) * 10) } |> inc(_)) }
+// parens(3): (3 * 2 + 1) * 10 = 70, then 71. block(4): 4 * 2 + 1 = 9, then 18. fields(5): Pair { left: 6, right: 10 },
+// 610. main answers 71 * 1000000 + 18 * 10000 + 610 = 71180610.
+returns: 71180610

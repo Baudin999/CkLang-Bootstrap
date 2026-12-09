@@ -169,8 +169,11 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   Hands on: a `HirProgram`.
 - Decides: how each sugar becomes a core form. Parentheses go. `for`, `while` and comprehensions become one `HirLoop`
   and `HirCollect`. `target = value` becomes the write `mut target with value` is. `a && b` and `a || b` become the
-  `if` that `Operators.ck` writes for them. A function body written as `= value` becomes a block. A node the source
-  never wrote, such as a desugared loop, gets a synthetic span inside what it came from.
+  `if` that `Operators.ck` writes for them. A function body written as `= value` becomes a block. A pipe
+  `a |> f |> (n: Int) => e` becomes a `HirPipe` of `HirPipeStep`s: a step by its name the call `f(_)` on a `HirPiped`,
+  the value coming down, and a lambda step a `HirLambda` marked a step, which is code of the function it is written in
+  and no instance of its own. A node the source never wrote, such as a desugared loop, gets a synthetic span inside
+  what it came from.
 - The config file is one value of the record `Config`, which `ConfigDesugaring` declares for the project:
 
   ```
@@ -240,6 +243,11 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   11. the call graph, `Calls.Reach` (fatal): the instances every call reaches;
   12. each function's recursion bound, the sums of value parameters its instances take, its known values;
   13. that no type holds itself (`FiniteTypes`).
+- The pipe (`Pipes`): each step takes the sides of the value coming down that its one parameter names, and every other
+  side skips the rest of the chain. The chain's type is the last step's answer and every side that skipped, as one flat
+  union, a type from two places one side. A step that takes no side coming down (E0988), names one that does not come
+  (E0989), is generic (E0990), takes no parameter or several (E0991), or is a lambda whose parameter writes no type
+  (E0992) is refused. A step by its name is checked as its call, so it lends as the call would.
 - Rules it owns: effect rows (`EffectRows`), traits and coherence, the dead-branch rule (`KnownValues`), the table of
   Floor leaves (`FloorLeaves`) and the call graph with its instances (`FunctionInstance`). A branch the dead-branch rule
   leaves dead is no code in the language: its calls are no call sites, and it adds no effect, cycle, instance, stack or
@@ -284,7 +292,9 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   type takes an id in the type table. `rec<N>` becomes level counts passed as hidden arguments (`MirRecursion`,
   `RecursionTranslation`). A self-call the checker marked in place becomes a jump back to the start; the one rule of
   what a tail position is lives in `hir/TailPositions.cs`, which the checker marks by and the translation reads. A
-  constant or a mock's state field stored in bytes becomes a `MirStatic`.
+  constant or a mock's state field stored in bytes becomes a `MirStatic`. A pipe (`PipeTranslation`) tests the tag of
+  the value coming down once for each step that takes only some of its sides: a side that skips is written at once into
+  the chain's value with its tag there and leaves for the join, so no later step tests it.
 - Never does: place anything in bytes. A `MirPlace` is a local and steps (`MirField`, `MirIndex`, `MirTag`,
   `MirVariant`, `MirDeref`), with no offset, stride or address mode. It reads what the checker settled and decides no
   type or effect itself.

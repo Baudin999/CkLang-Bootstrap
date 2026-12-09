@@ -99,7 +99,10 @@ public sealed class FunctionNames
         }
     }
 
-    /// <summary>The lambdas <paramref name="node"/> holds, in source order, each before those inside it.</summary>
+    /// <summary>
+    /// The lambdas <paramref name="node"/> holds that are instances of their own, in source order, each before those
+    /// inside it: a step of a pipe is code of the function around it.
+    /// </summary>
     private static IEnumerable<HirLambda> Lambdas(HirNode node) =>
-        node.Children.SelectMany(child => child is HirLambda lambda ? Lambdas(lambda).Prepend(lambda) : Lambdas(child));
+        node.Children.SelectMany(child => child is HirLambda { Step: false } lambda ? Lambdas(lambda).Prepend(lambda) : Lambdas(child));
 }

@@ -1008,4 +1008,40 @@ public static class ErrorCodes
     /// name as a `Fn` value, whose type has no mut parameter, so a call of it would lend no place.
     /// </summary>
     public const string MutParameterAsFn = "E0987";
+
+    /// <summary>
+    /// tests/cktest/pipe_step_taking_no_side_refuses.cktest: a step of a pipe whose parameter names none of the sides
+    /// coming down, so it would never run.
+    /// </summary>
+    public const string PipeStepTakesNoSide = "E0988";
+
+    /// <summary>
+    /// tests/cktest/pipe_step_naming_a_side_not_coming_in_refuses.cktest: a step of a pipe whose parameter names a side
+    /// that does not come down the chain, so the parameter is wider than what reaches it.
+    /// </summary>
+    public const string PipeStepTakesAbsentSide = "E0989";
+
+    /// <summary>
+    /// tests/cktest/pipe_step_generic_refuses.cktest: a step of a pipe that is a generic function, whose parameter names
+    /// no side to take.
+    /// </summary>
+    public const string PipeStepGeneric = "E0990";
+
+    /// <summary>
+    /// tests/cktest/pipe_step_of_zero_or_several_parameters_refuses.cktest: a step of a pipe, a function or a lambda,
+    /// that takes no parameter or more than one: a step takes the one value coming down.
+    /// </summary>
+    public const string PipeStepArity = "E0991";
+
+    /// <summary>
+    /// tests/cktest/pipe_lambda_step_without_a_type_refuses.cktest: a lambda step whose parameter writes no type, which
+    /// is what picks the side it takes.
+    /// </summary>
+    public const string PipeLambdaUntyped = "E0992";
+
+    /// <summary>
+    /// tests/cktest/pipe_step_written_as_a_call_refuses.cktest: a step of a pipe written as a call, `|&gt; scale(2)`:
+    /// the pipe has no partial application.
+    /// </summary>
+    public const string PipeStepCall = "E0993";
 }

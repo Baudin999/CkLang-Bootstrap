@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_taking_no_side_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst }
+
+fn half(n: i32) -> i32 = n / 2
+
+fn flag(b: Bool) -> Int = 1
+
+// half takes an i32, and no i32 comes down: the step would never run.
+fn first(dst: Int) -> i32 or NoPath = distance(dst) |> half
+
+// On a value that is no union, a step must take that one side.
+fn second() -> Int = 5 |> flag
+
+fn double(n: Int) -> Int = n * 2
+
+// A refused step answers nothing the steps after it are checked against, so the chain is refused once.
+fn third() -> Int = 5 |> flag |> double
+
+fn main() -> Int = 0
+
+# refusals
+E0988: 12, 56
+E0988: 15, 27
+E0988: 20, 26
+
+# expected:
+// Each step is refused once, at the step.
+check this step takes i32, which is no side of

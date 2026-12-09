@@ -173,6 +173,14 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitName(HirName name) => name.Name.Text;
 
+    /// <summary>
+    /// A pipe in parentheses, as an applied operator is: its first value, then each step after its `|&gt;`. A step by its
+    /// name is its call on the value coming down, which prints as `_`.
+    /// </summary>
+    public string VisitPipe(HirPipe pipe) => $"({Expression(pipe.Operand)}{string.Concat(pipe.Steps.Select(step => $" |> {Mark(step, Expression(step.Step))}"))})";
+
+    public string VisitPiped(HirPiped piped) => "_";
+
     public string VisitApply(HirApply apply) => apply.Second is { } second
         ? $"({Expression(apply.First)} {apply.Operator.Text} {Expression(second)})"
         : $"({apply.Operator.Text}{Expression(apply.First)})";

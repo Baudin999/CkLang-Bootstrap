@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_lambda_step_checks_as_the_code_around_it_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A lambda step is code of the function it is written in, never a function of its own, so inside `checked` its
+// arithmetic answers as the code around it does: `n * 2 + 1` past i32 answers Overflow.
+fn grow(a: i32) -> i32 or IntegerBound = i32::checked(a |> (n: i32) => n * 2 + 1)
+
+fn main() -> Int {
+   let over: i32 or IntegerBound = grow(2147483647 / 2 + 1);
+   let fine: i32 or IntegerBound = grow(1000);
+   let l: Int = match over { | i32 => 0 | IntegerBound => 1 };
+   let f: Int = match fine { | v: i32 => v::<Int> | IntegerBound => 0 };
+   if l == 1 && f == 2001 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 1
+// An `i32 or IntegerBound` is a u8 tag and its payload @4, 8 bytes. The IntegerBound side is tag 0 and the integer's 1;
+// Overflow is IntegerBound's variant 0. 2^30 doubled is 2^31, past i32: Overflow. 1000 doubled is 2000, and 1 more
+// 2001.
+frame fn main at return: over i32 or IntegerBound @0 (8) = u8 @0 0, u8 @4 0
+frame fn main at return: fine i32 or IntegerBound @8 (8) = u8 @0 1, i32 @4 2001

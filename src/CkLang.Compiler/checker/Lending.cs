@@ -44,7 +44,7 @@ public sealed class Lending(CheckerState state, Writes writes)
     {
         foreach (var place in lent)
         {
-            Lend(place);
+            Lend(Lent(place));
         }
 
         if (lent.Count > 0)
@@ -110,7 +110,7 @@ public sealed class Lending(CheckerState state, Writes writes)
     {
         foreach (var place in lent)
         {
-            var written = Written(place);
+            var written = Written(Lent(place));
             foreach (var other in arguments)
             {
                 if (other == place)
@@ -127,6 +127,12 @@ public sealed class Lending(CheckerState state, Writes writes)
             }
         }
     }
+
+    /// <summary>
+    /// The place <paramref name="value"/>, passed to a mut parameter, lends: itself, or for the value coming down a pipe
+    /// into a step the chain's first value, where the step is the first and takes it whole, as the direct call lends it.
+    /// </summary>
+    private HirExpression Lent(HirExpression value) => value is HirPiped piped && state.Read(piped.Whole) is { } whole ? whole : value;
 
     /// <summary>The declaration a write of <paramref name="place"/> writes, or null for a name of no local and no field.</summary>
     private HirNode? Written(HirExpression place) => Named.Declaring(Named.Of(writes.WrittenName(place), state.Phase));

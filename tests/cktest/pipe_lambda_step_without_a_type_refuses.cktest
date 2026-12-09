@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_lambda_step_without_a_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The parameter's type picks the side a lambda step takes, so a lambda step writes it.
+fn first() -> Int = 5 |> n => n + 1
+
+fn second() -> Int = 5 |> (n) => n + 1
+
+fn main() -> Int = 0
+
+# refusals
+E0992: 4, 26
+E0992: 6, 28
+
+# expected:
+// Each lambda step is refused once, at its parameter.
+check the lambda step's parameter `n` writes no type, which picks the sides it takes

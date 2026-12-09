@@ -1,0 +1,68 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_side_that_skips_leaves_the_chain_at_once_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Seat { row: Int }
+record Pass { gate: Int, row: Int }
+record Full { seats: Int }
+
+fn reserve(flight: Int) -> Seat or Full = if flight > 100 { Full { seats: flight } } else { Seat { row: flight } }
+
+fn board(s: Seat) -> Pass or Full = if s.row > 50 { Full { seats: s.row } } else { Pass { gate: 7, row: s.row } }
+
+// The last step takes both of board's sides. The Full reserve answers leaves the chain at once: it never reaches the
+// last step, which sees only the Full board answers. Were it passed along, `rescue` would turn it into an Int.
+fn rescue(p: Pass or Full) -> Int =
+   match p {
+   | s: Pass => s.gate * 100 + s.row
+   | f: Full => 1000 + f.seats
+   }
+
+// The chain is rescue's Int and the Full that skipped board, which skipped rescue too: `Int or Full`.
+fn fly(flight: Int) -> Int or Full = reserve(flight) |> board |> rescue
+
+fn main() -> Int {
+   let ok: Int or Full = fly(12);
+   let late: Int or Full = fly(60);
+   let sold: Int or Full = fly(200);
+   let a: Int = match ok {
+   | n: Int => n
+   | Full => 0
+   };
+   let b: Int = match late {
+   | n: Int => n
+   | Full => 0
+   };
+   let c: Int = match sold {
+   | Int => 0
+   | f: Full => f.seats
+   };
+   if a == 712 && b == 1060 && c == 200 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 15, 17
+E0795: 15, 17
+E0795: 16, 17
+
+# expected:
+// The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
+// match, so the arithmetic on one may overflow: each such warning is pinned once.
+check clean
+// fly(12) is rescue's 712. fly(60): board answers Full { seats: 60 }, which rescue takes, 1060. fly(200): reserve
+// answers Full { seats: 200 }, which leaves the chain at once and is the chain's answer. main answers 1 when all three
+// hold.
+returns: 1
+// `Int or Full` tags Full 0 and Int 1. The Full from reserve is the chain's answer as it was, never 1200.
+frame fn main at return: ok Int as i64 or Full @0 (16) = u8 @0 1, i64 @8 712
+frame fn main at return: late Int as i64 or Full @16 (16) = u8 @0 1, i64 @8 1060
+frame fn main at return: sold Int as i64 or Full @32 (16) = u8 @0 0, i64 @8 200

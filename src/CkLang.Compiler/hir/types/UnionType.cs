@@ -47,6 +47,24 @@ public sealed record UnionType : CkType
         return new UnionType(sides);
     }
 
+    /// <summary>The sides of <paramref name="type"/>: a union's, or a type that is no union as its one side.</summary>
+    public static IReadOnlyList<CkType> SidesOf(CkType type) => type is UnionType union ? union.Sides : [type];
+
+    /// <summary>
+    /// The type of <paramref name="sides"/> gathered from several places, as a pipe gathers them: a type that comes twice
+    /// is one side, and one side alone is that type.
+    /// </summary>
+    public static CkType Joined(IReadOnlyList<CkType> sides)
+    {
+        var distinct = sides.SelectMany(SidesOf).Distinct().ToList();
+        if (distinct.Count == 1)
+        {
+            return distinct[0];
+        }
+
+        return new UnionType(distinct);
+    }
+
     /// <summary>The tag of <paramref name="side"/>, its place among <see cref="Cases"/>.</summary>
     public int Tag(CkType side)
     {

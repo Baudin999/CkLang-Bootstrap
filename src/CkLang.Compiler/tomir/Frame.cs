@@ -36,8 +36,11 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     public MirLocal NewLocal(LocalName? name, CkType type) =>
         type.Scalar ? Builder.NewLocal(name, type) : throw new InvalidOperationException($"compiler bug: a word local of `{type}`, which is stored in bytes");
 
-    /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> declares and names from here on.</summary>
-    public MirLocal Bind(HirNode binding, CkType type) => Remember(binding, NewLocal(LocalName.Of(binding), type));
+    /// <summary>
+    /// A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on: the local it declares,
+    /// or a temporary for the value coming down a pipe, which no name declares.
+    /// </summary>
+    public MirLocal Bind(HirNode binding, CkType type) => Remember(binding, NewLocal(binding is HirPiped ? null : LocalName.Of(binding), type));
 
     /// <summary>
     /// The value stored in bytes at <paramref name="at"/>, which <paramref name="binding"/> names from here on where it
@@ -163,6 +166,11 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
         if (place is HirMockRead read)
         {
             return Held(state.Field(read));
+        }
+
+        if (place is HirPiped piped)
+        {
+            return Placed(piped) ?? throw Unbound();
         }
 
         if (place is not HirName name)

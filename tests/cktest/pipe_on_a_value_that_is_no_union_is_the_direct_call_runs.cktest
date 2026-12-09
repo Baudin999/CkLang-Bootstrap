@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_on_a_value_that_is_no_union_is_the_direct_call_runs";
+const deps: List<String> = [];
+
+# page: /Util.ckh
+mod Util
+
+fn triple(n: Int) -> Int
+
+# page: /Util.ck
+mod Util
+
+fn triple(n: Int) -> Int = n * 3
+
+# page: /Main.ck
+mod Main
+
+fn double(n: Int) -> Int = n * 2
+
+fn inc(n: Int) -> Int = n + 1
+
+// A value that is no union is one side: each step takes it whole, untested, so `5 |> double` is `double(5)`.
+fn one() -> Int = 5 |> double
+
+fn two() -> Int = 5 |> double |> inc
+
+// Many steps, by name, by path through a module, and a lambda among them.
+fn many() -> Int = 1 |> inc |> double |> Util::triple |> (n: Int) => n - 2 |> inc |> double
+
+fn main() -> Int {
+   let a: Int = one();
+   let b: Int = two();
+   let c: Int = many();
+   (a * 10000) + (b * 100) + c
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// The HIR writes each step by its name as its call on the value coming down, `_`, and keeps a lambda step a lambda.
+hir fn one() -> Int { (5 |> double(_)) }
+hir fn many() -> Int { (1 |> inc(_) |> double(_) |> Util::triple(_) |> (n: Int) => { (n - 2) } |> inc(_) |> double(_)) }
+// one is double(5) = 10. two is inc(double(5)) = 11. many: 1 + 1 = 2, 2 * 2 = 4, 4 * 3 = 12, 12 - 2 = 10, 10 + 1 = 11,
+// 11 * 2 = 22. main answers 10 * 10000 + 11 * 100 + 22 = 101122. The proofs follow each value down the chain, so
+// no sum may overflow.
+returns: 101122

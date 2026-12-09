@@ -1,0 +1,53 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_with_a_mut_parameter_lends_as_the_direct_call_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { count: Int, step: Int }
+
+// A step is a plain call, never a `Fn` value: `c |> bump` lends c as `bump(c)` does, and bump writes it where it lies.
+fn bump(mut c: Counter) -> Int {
+   mut c.count with c.count + c.step;
+   c.count
+}
+
+fn tick(mut n: Int) -> Int {
+   mut n with n + 1;
+   n * 10
+}
+
+fn double(n: Int) -> Int = n * 2
+
+fn main() -> Int {
+   let mut c: Counter = Counter { count: 1, step: 4 };
+   let mut n: Int = 7;
+   let first: Int = c |> bump |> double;
+   let second: Int = c |> bump;
+   let third: Int = n |> tick;
+   if first == 10 && second == 9 && third == 80 && n == 8 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 7, 21
+E0795: 12, 15
+E0795: 13, 4
+E0795: 21, 21
+
+# expected:
+// The proofs bound no value a mut parameter or a record's field holds, so the arithmetic on one may overflow: each
+// such warning is pinned once.
+check clean
+// first: c.count becomes 5, doubled 10. second: c.count becomes 9. third: n becomes 8, answered 80. main answers 1
+// when all four hold.
+returns: 1
+// c lies in its own bytes, written where it lies: its count is 9.
+frame fn main at return: c Counter @0 (16) = i64 @0 9, i64 @8 4
+frame fn main at return: n Int as i64 @16 (8) = i64 @0 8

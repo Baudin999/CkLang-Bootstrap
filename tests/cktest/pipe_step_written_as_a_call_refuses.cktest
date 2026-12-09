@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_written_as_a_call_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn scale(k: Int, n: Int) -> Int = k * n
+
+// The pipe has no partial application: a step is a function by its name, never a call.
+fn first() -> Int = 5 |> scale(2)
+
+fn main() -> Int = 0
+
+# refusals
+E0993: 6, 31
+
+# expected:
+// The call is refused once, at its parentheses.
+check a step is a function by its name, never a call: the pipe calls it on the value coming down

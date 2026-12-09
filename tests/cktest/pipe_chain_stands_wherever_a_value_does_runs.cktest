@@ -1,0 +1,73 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_chain_stands_wherever_a_value_does_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+record Trip { km: Int, legs: Int }
+record Leg { route: Trip or NoPath, id: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst * 3 }
+
+fn double(n: Int) -> Int = n * 2
+
+fn plan(n: Int) -> Trip = Trip { km: n, legs: 1 }
+
+fn km(r: Trip or NoPath) -> Int =
+   match r {
+   | t: Trip => t.km
+   | p: NoPath => 0 - p.to
+   }
+
+// A chain is returned from a function that declares its type.
+fn route(dst: Int) -> Trip or NoPath = distance(dst) |> double |> plan
+
+// A chain is the subject of a match, which names each side by its type.
+fn label(dst: Int) -> Int =
+   match distance(dst) |> double |> plan {
+   | t: Trip => t.km
+   | NoPath => 0
+   }
+
+// A chain is the value of a record's field.
+fn leg(dst: Int, id: Int) -> Leg = Leg { route: distance(dst) |> double |> plan, id: id }
+
+fn main() -> Int {
+   // A chain is the value of a let, and an argument.
+   let held: Trip or NoPath = distance(1) |> double |> plan;
+   let passed: Int = km(distance(2) |> double |> plan);
+   let returned: Int = km(route(3));
+   let matched: Int = label(4) + label(8);
+   let stored: Leg = leg(9, 5);
+   let far: Int = km(stored.route);
+   if km(held) == 6 && passed == 12 && returned == 18 && matched == 24 && far == -9 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 16, 19
+E0795: 20, 40
+E0795: 24, 10
+E0795: 30, 49
+E0795: 34, 31
+E0795: 35, 25
+E0795: 37, 23
+
+# expected:
+// The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
+// match, so the arithmetic on one may overflow: each such warning is pinned once.
+check clean
+// held is Trip { km: 6, legs: 1 }, passed 12, returned 18, matched 24 + 0, and far the -9 of the NoPath the Leg holds.
+// main answers 1 when all five hold.
+returns: 1
+// The Leg holds its union @0, 24 bytes, NoPath's tag 0 and Trip's 1, then its id @24: 32 bytes. held lies @0, the
+// union the argument's chain writes @24, and stored @48.
+frame fn main at return: held Trip or NoPath @0 (24) = u8 @0 1, i64 @8 6, i64 @16 1
+frame fn main at return: stored Leg @48 (32) = u8 @0 0, i64 @8 1, i64 @16 9, i64 @24 5

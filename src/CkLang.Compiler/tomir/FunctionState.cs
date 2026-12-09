@@ -186,6 +186,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The leaf of every list <paramref name="call"/> is, as `xs.len()` is in place, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 
+    /// <summary>The sides of the value coming down that <paramref name="step"/> of a pipe takes, as they are in this instance.</summary>
+    public CkType Takes(HirPipeStep step) => instance.Concrete(program.Read(step.Takes));
+
     /// <summary>Whether <paramref name="call"/> lends a place to a mut parameter, which the checker found.</summary>
     public bool Lends(HirCalling call) => program.Read(call.Lends);
 

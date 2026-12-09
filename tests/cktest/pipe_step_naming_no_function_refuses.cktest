@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_naming_no_function_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(n: Int) -> Int = n * 2
+
+// A step names a function the way a call does, and a name that means nothing is refused once, as the call's would be.
+fn first() -> Int = 5 |> missing |> double
+
+fn main() -> Int = 0
+
+# refusals
+E0852: 6, 26
+
+# expected:
+check `missing` is not bound here

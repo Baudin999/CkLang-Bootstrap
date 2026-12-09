@@ -23,6 +23,7 @@ public static class Expectations
     public const string AfterResult = "`=`, a block or the next item: a `where` and an effect row come before `->`";
     public const string Bound = "a bound: a number, or a constant as `steps` or `Life::steps`";
     public const string Expression = "an expression";
+    public const string Step = "a step: a function by its name or its path, or a lambda of one typed parameter, as `(n: Int) => n * 2`";
     public const string PathName = "a name: a path is written `a::b`, and a coercion `(n)::<i8>`";
     public const string Fixity = "`infix` or `prefix`";
     public const string Glyph = "an operator glyph";

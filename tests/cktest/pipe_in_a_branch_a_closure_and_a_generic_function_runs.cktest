@@ -1,0 +1,77 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_in_a_branch_a_closure_and_a_generic_function_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst }
+
+fn half(n: Int) -> Int = n / 2
+
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int = f(x)
+
+// A chain is a branch's value: the union it answers is written where the `if` writes its value.
+fn branch(dst: Int) -> Int or NoPath = if dst > 3 { distance(dst) |> half } else { distance(1) }
+
+// `|>` binds looser than `=>`, so a lambda whose body is a chain holds it in parentheses. The chain runs inside the
+// lambda's own function, and its lambda step reads `k`, which the outer lambda captures.
+fn closure(k: Int) -> Int = apply(x => (x |> (n: Int) => n / 2 + k / 4 |> half), 8)
+
+// A `Fn` parameter is a step by its name too: its one parameter type picks the sides it takes, and the step calls it.
+fn through(f: Fn(Int) -> Int or NoPath, x: Int) -> Int or NoPath = x |> f |> half
+
+// A lambda step's parameter may name a type parameter: each instance takes the side its type argument makes.
+fn keep<T>(x: T) -> T = x |> (y: T) => y
+
+fn main() -> Int {
+   let near: Int or NoPath = branch(4);
+   let far: Int or NoPath = branch(9);
+   let low: Int or NoPath = branch(2);
+   let a: Int = closure(40);
+   let b: Int = keep(7);
+   let c: Bool = keep(false);
+   let g: Int or NoPath = through(distance, 4);
+   let h: Int or NoPath = through(distance, 7);
+   let d: Int = match near {
+   | n: Int => n
+   | NoPath => 0
+   };
+   let e: Int = match far {
+   | Int => 0
+   | p: NoPath => p.to
+   };
+   let f: Int = match low {
+   | n: Int => n
+   | NoPath => 0
+   };
+   let i: Int = match g {
+   | n: Int => n
+   | NoPath => 0
+   };
+   let j: Int = match h {
+   | Int => 0
+   | p: NoPath => p.to
+   };
+   if d == 2 && e == 9 && f == 1 && a == 7 && b == 7 && !c && i == 2 && j == 7 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// branch(4) is half(4), 2; branch(9) the NoPath { from: 1, to: 9 } that skipped half; branch(2) distance(1), 1.
+// closure(40): 8 / 2 + 40 / 4 = 14, halved 7. keep(7) is 7 and keep(false) false. through(distance, 4) is
+// half(4), 2, and through(distance, 7) the NoPath { from: 1, to: 7 } that skipped half. main answers 1 when all eight
+// hold.
+returns: 1
+// `Int or NoPath` tags NoPath 0 and Int 1, its payload @8: 24 bytes. near lies @0, far @24 and low @48.
+frame fn main at return: near Int as i64 or NoPath @0 (24) = u8 @0 1, i64 @8 2
+frame fn main at return: far Int as i64 or NoPath @24 (24) = u8 @0 0, i64 @8 1, i64 @16 9
+frame fn main at return: low Int as i64 or NoPath @48 (24) = u8 @0 1, i64 @8 1

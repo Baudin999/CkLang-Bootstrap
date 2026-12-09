@@ -44,4 +44,8 @@ public interface IHirExpressionVisitor<out T>
     T VisitCollect(HirCollect collect);
 
     T VisitAwait(HirAwait awaited);
+
+    T VisitPipe(HirPipe pipe);
+
+    T VisitPiped(HirPiped piped);
 }

@@ -19,7 +19,8 @@ namespace CkLang.Compiler.Hir;
 /// <item>an `if` or a `match` at the end of a block that answers no value, a loop body or a branch or arm of an `if`
 /// or `match` statement, is a statement;</item>
 /// <item>`a &amp;&amp; b` and `a || b` are the `if` Operators.ck writes for them;</item>
-/// <item>a function's `= value`, a lambda's or an arm's body without braces, and `else if` are blocks.</item>
+/// <item>a function's `= value`, a lambda's or an arm's body without braces, and `else if` are blocks;</item>
+/// <item>a step of a pipe by its name is its call on the value coming down, a <see cref="HirPiped"/>.</item>
 /// </list>
 /// Every name stays as written, for the resolver to resolve. Every node's span covers its children's, and a node the
 /// source does not write as it stands, a desugared loop or `if`, a yield, or a branch of an operator's `if`, has a
@@ -465,8 +466,35 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private HirFieldValue Field(FieldInit field) => new(Spans.Of(field), field.Name, Expression(field.Value));
 
-    public HirExpression VisitLambda(LambdaExpression lambda) =>
-        new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false));
+    public HirExpression VisitLambda(LambdaExpression lambda) => Lambda(lambda, step: false);
+
+    /// <summary>A lambda, which a pipe calls in place when it is a <paramref name="step"/>.</summary>
+    private HirLambda Lambda(LambdaExpression lambda, bool step) =>
+        new(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false), step);
+
+    /// <summary>
+    /// A pipe: its first value, then each step, a lambda, or a function by its name written as its call on the value
+    /// coming down, a <see cref="HirPiped"/> whose span is the chain up to the step. Each step's span is synthetic and runs
+    /// from the chain's start to the step's end, so it holds that value.
+    /// </summary>
+    public HirExpression VisitPipe(PipeExpression pipe)
+    {
+        var operand = Expression(pipe.Operand);
+        var start = pipe.Operand.Span.Start;
+        var coming = pipe.Operand.Span.End;
+        var steps = new List<HirPipeStep>();
+        foreach (var step in pipe.Steps)
+        {
+            var span = Spans.Synthetic(pipe.File, new TextSpan(start, step.Span.End));
+            HirExpression built = step.Step is LambdaExpression lambda
+                ? Lambda(lambda, step: true)
+                : new HirCall(span, Expression(step.Step), [new HirPiped(Spans.Synthetic(pipe.File, new TextSpan(start, coming)))]);
+            steps.Add(new HirPipeStep(span, built));
+            coming = step.Span.End;
+        }
+
+        return new HirPipe(Spans.Of(pipe), operand, steps);
+    }
 
     public HirExpression VisitIf(IfExpression conditional) => If(conditional, valueless: false);
 

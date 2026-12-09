@@ -1,0 +1,75 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_lambda_step_builds_a_record_and_reads_locals_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+record Trip { km: Int, legs: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst * 3 }
+
+fn describe(t: Trip) -> Int = t.km * 10 + t.legs
+
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int = f(x)
+
+// The lambda takes the Int side and turns it into the Trip describe takes; NoPath skips both, as it skips any step.
+fn plan(dst: Int) -> Int or NoPath =
+   distance(dst)
+   |> (n: Int) => Trip { km: n * 2, legs: 1 }
+   |> describe
+
+// A lambda step reads the locals and the parameters around it, and a lambda in its body reads its parameter.
+fn priced(dst: Int, rate: Int) -> Trip or NoPath {
+   let base: Int = 100;
+   let legs: Int = 3;
+   distance(dst)
+   |> (n: Int) => apply(m => m + n * rate, base)
+   |> (cost: Int) => Trip { km: cost, legs: legs }
+}
+
+fn main() -> Int {
+   let a: Int or NoPath = plan(4);
+   let b: Trip or NoPath = priced(2, 5);
+   let c: Trip or NoPath = priced(6, 5);
+   let first: Int = match a {
+   | n: Int => n
+   | NoPath => 0
+   };
+   let second: Int = match b {
+   | t: Trip => t.km + t.legs
+   | NoPath => 0
+   };
+   let third: Int = match c {
+   | Trip => 0
+   | p: NoPath => p.to
+   };
+   if first == 241 && second == 133 && third == 6 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 14, 4
+E0795: 14, 4
+E0795: 15, 30
+E0795: 23, 19
+E0795: 23, 19
+E0795: 36, 17
+
+# expected:
+// The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
+// match, so the arithmetic on one may overflow: each such warning is pinned once.
+check clean
+// plan(4): 12, the Trip { km: 24, legs: 1 }, described as 241. priced(2, 5): 6, then 100 + 6 * 5 = 130, the
+// Trip { km: 130, legs: 3 }, 133. priced(6, 5): NoPath { from: 1, to: 6 }, which skips both lambdas. main answers
+// 1 when all three hold.
+returns: 1
+// `Trip or NoPath` tags NoPath 0 and Trip 1, its payload @8: 24 bytes. a lies @0, b @24 and c @48.
+frame fn main at return: b Trip or NoPath @24 (24) = u8 @0 1, i64 @8 130, i64 @16 3
+frame fn main at return: c Trip or NoPath @48 (24) = u8 @0 0, i64 @8 1, i64 @16 6

@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_generic_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// make is generic in a value parameter its parameter does not pin, so its one parameter picks no side.
+fn make<n: Size>(x: Int) -> Int = x
+
+fn first() -> Int = 5 |> make
+
+fn main() -> Int = 0
+
+# refusals
+E0990: 6, 26
+
+# expected:
+// The generic step is refused once, at its name.
+check is generic, so its parameter names no side for the step to take

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_of_zero_or_several_parameters_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn scale(k: Int, n: Int) -> Int = k * n
+
+fn seven() -> Int = 7
+
+// A step takes one value, the one coming down: a function of two parameters, or of none, is no step.
+fn first() -> Int = 5 |> scale
+
+fn second() -> Int = 5 |> seven
+
+// A lambda of two parameters, or of none, is no step either.
+fn third() -> Int = 5 |> (a: Int, b: Int) => a + b
+
+fn fourth() -> Int = 5 |> () => 1
+
+// Through a lambda, a function of two parameters becomes a step.
+fn fifth() -> Int = 5 |> (n: Int) => scale(2, n)
+
+fn main() -> Int = fifth()
+
+# refusals
+E0991: 8, 26
+E0991: 10, 27
+E0991: 13, 26
+E0991: 15, 27
+
+# expected:
+// Each step is refused once, where it is written.
+check this step takes 2 parameters, and a step takes one, the value coming down
+check this step takes 0 parameters, and a step takes one, the value coming down

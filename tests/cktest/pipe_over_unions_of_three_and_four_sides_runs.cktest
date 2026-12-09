@@ -1,0 +1,76 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_over_unions_of_three_and_four_sides_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+record Closed { gate: Int }
+record Trip { km: Int, legs: Int }
+
+fn classify(n: Int) -> Int or NoPath or Bool =
+   if n > 10 { NoPath { from: 0, to: n } } else { if n > 5 { true } else { n } }
+
+fn survey(n: Int) -> Int or NoPath or Bool or Closed =
+   if n > 20 { Closed { gate: n } } else { classify(n)::<Int or NoPath or Bool or Closed> }
+
+fn double(n: Int) -> Int = n * 2
+
+fn plan(n: Int) -> Trip = Trip { km: n, legs: 2 }
+
+// Three sides: double takes Int, and NoPath and Bool skip; plan takes double's Int.
+fn three(n: Int) -> Trip or NoPath or Bool = classify(n) |> double |> plan
+
+// Four sides: Bool, NoPath and Closed skip each step the same way, by no rule written for two.
+fn four(n: Int) -> Trip or NoPath or Bool or Closed = survey(n) |> double |> plan
+
+fn score(r: Trip or NoPath or Bool or Closed) -> Int =
+   match r {
+   | t: Trip => t.km
+   | p: NoPath => 100 + p.to
+   | Bool => 1000
+   | c: Closed => 10000 + c.gate
+   }
+
+fn main() -> Int {
+   let a: Trip or NoPath or Bool = three(4);
+   let b: Trip or NoPath or Bool = three(7);
+   let c: Trip or NoPath or Bool = three(12);
+   let d: Trip or NoPath or Bool or Closed = four(3);
+   let e: Trip or NoPath or Bool or Closed = four(30);
+   let f: Trip or NoPath or Bool or Closed = four(15);
+   let wide: Bool = score(a::<Trip or NoPath or Bool or Closed>) == 8 && score(b::<Trip or NoPath or Bool or Closed>) == 1000
+      && score(c::<Trip or NoPath or Bool or Closed>) == 112;
+   if wide && score(d) == 6 && score(e) == 10030 && score(f) == 115 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 18, 46
+E0795: 21, 55
+E0795: 26, 19
+E0795: 28, 19
+
+# expected:
+// The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
+// match, so the arithmetic on one may overflow: each such warning is pinned once.
+check clean
+// three(4) is Trip { km: 8, legs: 2 }, three(7) the true that skipped, three(12) NoPath { from: 0, to: 12 }. four(3)
+// is Trip { km: 6, legs: 2 }, four(30) Closed { gate: 30 }, four(15) NoPath { from: 0, to: 15 }. The scores are 8,
+// 1000, 112, 6, 10030 and 115, and main answers 1 when all six hold.
+returns: 1
+// `Trip or NoPath or Bool` tags its sides by how each spells its identity: Bool 0, NoPath 1, Trip 2. A tag is a u8 @0,
+// and the payload lies @8, room for 16 bytes: 24 in all. With Closed, Bool 0, Closed 1, NoPath 2, Trip 3; Closed takes
+// 8 bytes of the 16.
+frame fn main at return: a Trip or NoPath or Bool @0 (24) = u8 @0 2, i64 @8 8, i64 @16 2
+frame fn main at return: b Trip or NoPath or Bool @24 (24) = u8 @0 0, u8 @8 1
+frame fn main at return: c Trip or NoPath or Bool @48 (24) = u8 @0 1, i64 @8 0, i64 @16 12
+frame fn main at return: d Trip or NoPath or Bool or Closed @72 (24) = u8 @0 3, i64 @8 6, i64 @16 2
+frame fn main at return: e Trip or NoPath or Bool or Closed @96 (24) = u8 @0 1, i64 @8 30
+frame fn main at return: f Trip or NoPath or Bool or Closed @120 (24) = u8 @0 2, i64 @8 0, i64 @16 15

@@ -14,7 +14,9 @@ namespace CkLang.Compiler.Parser;
 /// a type test, `s is P`. `a::b` is always a path. A `for` clause heads a `for` loop and a comprehension alike. A
 /// lambda, `n =&gt; n &gt; 2`, is a primary expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
 /// or one write, ends at the `|` of the next arm. `target = value` reads as a write wherever a statement may stand; the
-/// checker holds it to an imperative region.
+/// checker holds it to an imperative region. A pipe, `a |&gt; f |&gt; (n: Int) =&gt; n * 2`, binds looser than every
+/// operator and than `=&gt;`: a lambda's body without braces is one expression without a pipe, so a lambda step ends at
+/// the next `|&gt;`, and a `|&gt;` inside parentheses, brackets or a block stays in it.
 /// </summary>
 public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathReader paths, OperatorTable operators)
 {
@@ -44,7 +46,44 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     /// opens no lambda, and `|` in a match arm's body without braces, where it is no operator. A block, a list, a
     /// call's arguments, an index and parentheses each read what they hold with no stop.
     /// </summary>
-    public Expression Parse(string? stop = null) => ParseBinary(0, stop);
+    public Expression Parse(string? stop = null)
+    {
+        var operand = ParseBinary(0, stop);
+        if (!cursor.Current.Is(Pipe))
+        {
+            return operand;
+        }
+
+        var steps = new List<PipeStep>();
+        while (cursor.Current.Is(Pipe))
+        {
+            steps.Add(new PipeStep(File, cursor.Take(), ParseStep(stop)));
+        }
+
+        return new PipeExpression(File, operand, steps);
+    }
+
+    /// <summary>
+    /// A step of a pipe, after its `|&gt;`: a lambda, or a function by its name or its path. A step is never a call: the
+    /// pipe calls it on the value coming down, and a function of more parameters becomes a step through a lambda.
+    /// </summary>
+    private Expression ParseStep(string? stop)
+    {
+        if (StartsLambda(stop))
+        {
+            return ParseLambda(stop);
+        }
+
+        var step = Named(ParseSegments(Expectations.Step));
+        if (cursor.Current.Is(OpenParen))
+        {
+            throw cursor.Refuse(cursor.Current.Span,
+                "a step is a function by its name, never a call: the pipe calls it on the value coming down",
+                "A function of more parameters becomes a step through a lambda, as in `|> (n: Int) => scale(2, n)`.", ErrorCodes.PipeStepCall);
+        }
+
+        return step;
+    }
 
     private Expression ParseBinary(int minimum, string? stop)
     {
@@ -341,18 +380,23 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         return stop != Yields && after > 0 && cursor.Peek(after).Is(Yields);
     }
 
-    /// <summary>`n =&gt; body`, or `(a: Arc, b) =&gt; body`, whose parameters may leave out their types.</summary>
+    /// <summary>
+    /// `n =&gt; body`, or `(a: Arc, b) =&gt; body`, whose parameters may leave out their types. A body without braces is
+    /// one expression without a pipe, since `|&gt;` binds looser than `=&gt;`.
+    /// </summary>
     private LambdaExpression ParseLambda(string? stop)
     {
         var list = cursor.Current.Is(OpenParen)
             ? types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: false, empty: true)
             : null;
         var bare = list is null ? new Parameter(File, null, cursor.Take(), null, null, null) : null;
-        return new LambdaExpression(File, list, bare, cursor.Expect(Yields), ParseBody(stop));
+        var arrow = cursor.Expect(Yields);
+        var body = cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(ParseBinary(0, stop));
+        return new LambdaExpression(File, list, bare, arrow, body);
     }
 
-    /// <summary>The body after `=&gt;` of a lambda or a comprehension: a block, or one expression without braces.</summary>
-    private Block ParseBody(string? stop) => cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse(stop));
+    /// <summary>The body after `=&gt;` of a comprehension: a block, or one expression without braces.</summary>
+    private Block ParseBody() => cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse());
 
     /// <summary>`5`, or `-5`, the literal minus five, read where <see cref="StartsInteger"/> holds.</summary>
     private IntegerExpression ParseInteger() => new(File, cursor.TakeIf(Minus), cursor.Take());
@@ -512,7 +556,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         var head = ParseFor(Yields);
         var filter = cursor.Current.Is(If) ? new ComprehensionFilter(File, cursor.Take(), Parse(Yields)) : null;
         return new ComprehensionExpression(File, open, head, filter, cursor.Expect(Yields),
-            ParseBody(null), cursor.Expect(CloseBracket));
+            ParseBody(), cursor.Expect(CloseBracket));
     }
 
     /// <summary>The elements of a list literal or the arguments of a call, none or more before <paramref name="close"/>.</summary>

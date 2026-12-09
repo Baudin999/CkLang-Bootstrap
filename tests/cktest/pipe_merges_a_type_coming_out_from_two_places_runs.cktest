@@ -1,0 +1,80 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_merges_a_type_coming_out_from_two_places_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Seat { row: Int }
+record Pass { gate: Int, row: Int }
+record Full { seats: Int }
+record NoPath { from: Int, to: Int }
+
+fn reserve(flight: Int) -> Seat or Full = if flight > 100 { Full { seats: flight } } else { Seat { row: flight } }
+
+fn board(s: Seat) -> Pass or Full = if s.row > 50 { Full { seats: s.row } } else { Pass { gate: 7, row: s.row } }
+
+// Both steps can answer Full: the chain's type is `Pass or Full`, Full once, from either place.
+fn fly(flight: Int) -> Pass or Full = reserve(flight) |> board
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst * 3 }
+
+fn cap(n: Int) -> Int or NoPath = if n > 10 { NoPath { from: 0, to: n } } else { n }
+
+// The NoPath that skips cap and the NoPath cap answers are one side: the chain is `Int or NoPath`.
+fn bounded(dst: Int) -> Int or NoPath = distance(dst) |> cap
+
+fn gate(p: Pass or Full) -> Int =
+   match p {
+   | s: Pass => s.gate * 100 + s.row
+   | f: Full => 0 - f.seats
+   }
+
+fn main() -> Int {
+   let ok: Pass or Full = fly(12);
+   let late: Pass or Full = fly(60);
+   let sold: Pass or Full = fly(200);
+   let near: Int or NoPath = bounded(3);
+   let over: Int or NoPath = bounded(4);
+   let far: Int or NoPath = bounded(9);
+   let n: Int = match near {
+   | n: Int => n
+   | NoPath => 0
+   };
+   let o: Int = match over {
+   | Int => 0
+   | p: NoPath => p.to
+   };
+   let f: Int = match far {
+   | Int => 0
+   | p: NoPath => p.to
+   };
+   if gate(ok) == 712 && gate(late) == -60 && gate(sold) == -200 && n == 9 && o == 12 && f == 9 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 24, 17
+E0795: 24, 17
+E0795: 25, 17
+
+# expected:
+// The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
+// match, so the arithmetic on one may overflow: each such warning is pinned once.
+check clean
+// fly(12) is Pass { gate: 7, row: 12 }, 712. fly(60) is the Full board answers, -60; fly(200) the Full reserve
+// answers, which skipped board, -200. bounded(3) is 9, bounded(4) the NoPath { from: 0, to: 12 } cap answers,
+// and bounded(9) the NoPath { from: 1, to: 9 } that skipped cap. main answers 1 when all six hold.
+returns: 1
+// `Pass or Full` tags Full 0 and Pass 1, the payload @8, room for Pass's 16 bytes: 24 in all. The Full from either
+// place takes the one tag 0.
+frame fn main at return: ok Pass or Full @0 (24) = u8 @0 1, i64 @8 7, i64 @16 12
+frame fn main at return: late Pass or Full @24 (24) = u8 @0 0, i64 @8 60
+frame fn main at return: sold Pass or Full @48 (24) = u8 @0 0, i64 @8 200
+frame fn main at return: over Int as i64 or NoPath @96 (24) = u8 @0 0, i64 @8 0, i64 @16 12
+frame fn main at return: far Int as i64 or NoPath @120 (24) = u8 @0 0, i64 @8 1, i64 @16 9

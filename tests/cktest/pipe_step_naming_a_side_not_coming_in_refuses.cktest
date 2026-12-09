@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_naming_a_side_not_coming_in_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+record Closed { gate: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst }
+
+fn wide(r: Int or NoPath or Closed) -> Int = 0
+
+// The parameter names Closed, which does not come down: a parameter wider than what reaches it is inexact.
+fn first(dst: Int) -> Int = distance(dst) |> wide
+
+// A lambda names its sides the same way.
+fn second(dst: Int) -> Int = distance(dst) |> (r: Int or Closed) => 0
+
+// On a value that is no union, the one side comes down alone.
+fn third() -> Int = 5 |> (r: Int or NoPath) => 0
+
+fn main() -> Int = 0
+
+# refusals
+E0989: 11, 46
+E0989: 14, 47
+E0989: 17, 26
+
+# expected:
+// Each step is refused once, at the step, naming the side that does not come down.
+check and Closed is no side of

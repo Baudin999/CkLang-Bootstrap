@@ -42,6 +42,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly Calls _calls;
     private readonly Sends _sends;
     private readonly Lambdas _lambdas;
+    private readonly Pipes _pipes;
     private readonly Bounds _bounds;
     private readonly Statements _statements;
     private readonly Coercions _coercions;
@@ -78,6 +79,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _sends = new Sends(program.Roster, traits, sink);
         _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, _lending, _sends);
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
+        _pipes = new Pipes(_state, this, _choices);
         _bounds = new Bounds(_state, this);
         _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
         _coercions = new Coercions(_state, this);
@@ -480,6 +482,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>A lambda typed by itself, which no parameter of type `Fn` takes, is refused.</summary>
     public CkType VisitLambda(HirLambda lambda) => throw _lambdas.Unpassed(lambda);
+
+    /// <summary>A pipe, whose steps <see cref="Pipes"/> checks.</summary>
+    public CkType VisitPipe(HirPipe pipe) => _pipes.Check(pipe);
+
+    /// <summary>The value coming down a pipe into a step by its name: the sides the step takes, which the pipe typed it as.</summary>
+    public CkType VisitPiped(HirPiped piped) => _program.TypeOf(piped);
 
     /// <summary>`true` and `false` are each a Bool.</summary>
     public CkType VisitBool(HirBool literal) => _state.Typed(literal, _program.Items.Bool);

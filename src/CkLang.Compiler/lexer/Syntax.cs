@@ -120,6 +120,12 @@ public static class Syntax
 
     /// <summary>`|` starts each variant of a `data` declaration, and each arm of a `match`.</summary>
     public const string Bar = "|";
+
+    /// <summary>
+    /// `a |&gt; f |&gt; (n: Int) =&gt; n * 2`, the pipe: each step takes the sides of the value coming down that its
+    /// parameter names, and the other sides skip the rest of the chain. It binds looser than any operator and than `=&gt;`.
+    /// </summary>
+    public const string Pipe = "|>";
     public const string EqualsSign = "=";
 
     /// <summary>
@@ -158,6 +164,6 @@ public static class Syntax
     public static IReadOnlyList<string> Punctuation { get; } =
     [
         Arrow, Yields, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
-        Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, EqualsSign, Plus, Minus, Times, Divide,
+        Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, Pipe, EqualsSign, Plus, Minus, Times, Divide,
     ];
 }

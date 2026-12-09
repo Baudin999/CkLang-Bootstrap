@@ -48,4 +48,6 @@ public interface IExpressionVisitor<out T>
     T VisitComprehension(ComprehensionExpression comprehension);
 
     T VisitAwait(AwaitExpression awaited);
+
+    T VisitPipe(PipeExpression pipe);
 }

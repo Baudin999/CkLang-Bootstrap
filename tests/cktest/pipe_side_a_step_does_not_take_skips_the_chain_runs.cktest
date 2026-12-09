@@ -1,0 +1,71 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_side_a_step_does_not_take_skips_the_chain_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+record Trip { km: Int, legs: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst * 3 }
+
+fn double(n: Int) -> Int = n * 2
+
+fn plan(n: Int) -> Trip = Trip { km: n, legs: 1 }
+
+// double takes the Int side, and NoPath skips double and plan untouched: the chain is the last answer, a Trip, and
+// every side that skipped, `Trip or NoPath`.
+fn route(dst: Int) -> Trip or NoPath = distance(dst) |> double |> plan
+
+// One step: the chain is double's Int and the NoPath that skipped it.
+fn hops(dst: Int) -> Int or NoPath = distance(dst) |> double
+
+fn km(r: Trip or NoPath) -> Int =
+   match r {
+   | t: Trip => t.km
+   | p: NoPath => 0 - p.to
+   }
+
+fn main() -> Int {
+   let near: Trip or NoPath = route(2);
+   let far: Trip or NoPath = route(9);
+   let short: Int or NoPath = hops(1);
+   let long: Int or NoPath = hops(7);
+   let counted: Int = match short {
+   | n: Int => n
+   | NoPath => 0
+   };
+   let missed: Int = match long {
+   | Int => 0
+   | p: NoPath => p.to
+   };
+   if km(near) == 12 && km(far) == -9 && counted == 6 && missed == 7 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 14, 40
+E0795: 17, 38
+E0795: 22, 19
+
+# expected:
+// The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
+// match, so the arithmetic on one may overflow: each such warning is pinned once.
+check clean
+// route(2): distance answers 2 * 3 = 6, double 12, plan Trip { km: 12, legs: 1 }. route(9): distance answers
+// NoPath { from: 1, to: 9 }, which skips double and plan. hops(1) is 6, and hops(7) the NoPath { from: 1, to: 7 }.
+// km(near) is 12 and km(far) -9. main answers 1 when all four hold.
+returns: 1
+// `Trip or NoPath` tags its sides by how each spells its identity, `NoPath` before `Trip`: NoPath 0, Trip 1. The tag is
+// a u8 @0, and the payload lies @8, room for 16 bytes of either record: 24 in all. In `Int or NoPath`, NoPath is 0 and
+// Int, `i64`, is 1. The lets lie in source order, 24 bytes each.
+frame fn main at return: near Trip or NoPath @0 (24) = u8 @0 1, i64 @8 12, i64 @16 1
+frame fn main at return: far Trip or NoPath @24 (24) = u8 @0 0, i64 @8 1, i64 @16 9
+frame fn main at return: short Int as i64 or NoPath @48 (24) = u8 @0 1, i64 @8 6
+frame fn main at return: long Int as i64 or NoPath @72 (24) = u8 @0 0, i64 @8 1, i64 @16 7

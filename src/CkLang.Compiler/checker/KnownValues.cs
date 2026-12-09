@@ -356,6 +356,11 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
     public Int128? VisitAwait(HirAwait awaited) => null;
 
+    /// <summary>A pipe's value comes out of a step, or skips it; no word of it is known.</summary>
+    public Int128? VisitPipe(HirPipe pipe) => null;
+
+    public Int128? VisitPiped(HirPiped piped) => null;
+
     public Int128? VisitBool(HirBool literal) => ConcreteBool.Truth(literal.Value);
 
     /// <summary>The value the literal of <paramref name="pattern"/> matches: its integer, or the integer its truth is.</summary>

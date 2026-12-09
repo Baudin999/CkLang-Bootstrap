@@ -197,11 +197,17 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// a smaller union a value is written as proved the tag names. A coercion into a larger union widens each side as
     /// <see cref="Widened(UnionType, UnionType, MirPlace, MirPlace, HirSpan)"/> says.
     /// </summary>
-    public void Retag(MirPlace from, UnionType source, UnionType union, MirPlace to)
-    {
-        var moved = source.Cases.Where(union.Sides.Contains).ToList();
-        ByTag(from, moved, source.Tag, side => stored.Moved(side, Side(from, source, side), Sided(to, union, side)));
-    }
+    public void Retag(MirPlace from, UnionType source, UnionType union, MirPlace to) =>
+        Retag(from, source, source.Sides.Where(union.Sides.Contains).ToList(), union, to);
+
+    /// <summary>
+    /// The value of <paramref name="source"/> at <paramref name="from"/>, whose tag names one of <paramref name="moved"/>,
+    /// written at <paramref name="to"/> as a value of <paramref name="union"/>, which holds each of them: the side its
+    /// tag names, tested in the order of its tags, the last untested, takes its tag in the other union and is moved into
+    /// its payload there.
+    /// </summary>
+    public void Retag(MirPlace from, UnionType source, IReadOnlyList<CkType> moved, UnionType union, MirPlace to) =>
+        ByTag(from, [.. source.Cases.Where(moved.Contains)], source.Tag, side => stored.Moved(side, Side(from, source, side), Sided(to, union, side)));
 
     /// <summary>
     /// The union value of <paramref name="from"/> at <paramref name="source"/> written at <paramref name="target"/> as a

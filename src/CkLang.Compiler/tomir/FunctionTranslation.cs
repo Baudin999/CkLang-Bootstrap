@@ -23,6 +23,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly LoopTranslation _loops;
     private readonly BranchTranslation _branches;
     private readonly MatchTranslation _matches;
+    private readonly PipeTranslation _pipes;
     private readonly CallTranslation _calls;
     private readonly RecursionTranslation _recursion;
     private readonly StoredTranslation _stored;
@@ -44,6 +45,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _loops = new LoopTranslation(_frame, _stored.Lists);
         _branches = new BranchTranslation(_frame);
         _matches = new MatchTranslation(_stored);
+        _pipes = new PipeTranslation(_stored);
         _recursion = new RecursionTranslation(_frame, _stored);
         _calls = new CallTranslation(_frame, callee, _stored, _recursion);
         _awaits = new AwaitTranslation(_stored, _calls);
@@ -455,6 +457,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitMatch(HirMatch match) => Chosen(match);
 
+    /// <summary>A pipe whose value is a word, which no side skips: its last step's answer, held in one temporary.</summary>
+    public Translated VisitPipe(HirPipe pipe) => Chosen(pipe);
+
+    /// <summary>The value coming down a pipe into a step by its name, a word: read where it lies, or the word it was read into.</summary>
+    public Translated VisitPiped(HirPiped piped)
+    {
+        var type = _state.TypeOf(piped);
+        return _frame.Placed(piped) is { } at
+            ? new Translated.Assigned(_stored.Loaded(type, at))
+            : new Translated.Held(new MirRead(_frame.Local(piped)));
+    }
+
     public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
     /// <summary>
@@ -707,7 +721,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
     }
 
-    /// <summary>An `if` or a `match` whose value is used and is a word: each branch or arm writes its value into one temporary, which holds the choice.</summary>
+    /// <summary>An `if`, a `match` or a pipe whose value is used and is a word: each branch, arm or last step writes its value into one temporary, which holds the choice.</summary>
     private Translated.Held Chosen(HirExpression choice)
     {
         var type = _state.TypeOf(choice);
@@ -718,10 +732,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm, then hands on its
-    /// tail, null for a block that ends without a value and answers Unit; else null.
+    /// tail, null for a block that ends without a value and answers Unit; or how a pipe no side skips runs its steps,
+    /// then hands on its last step's answer; else null. A pipe a side skips is written where its value lies, as
+    /// <see cref="Store"/> writes it.
     /// </summary>
     private Action<Action<HirExpression?>>? Choose(HirExpression value)
     {
+        if (value is HirPipe pipe)
+        {
+            return tail => _pipes.Run(pipe, tail);
+        }
+
         Action<Action<HirBlock>>? choose = value is HirIf conditional ? each => _branches.Branch(conditional, each)
             : value is HirMatch match ? each => _matches.Match(match, each)
             : null;
@@ -741,7 +762,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through
-    /// the pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among
+    /// the pointer it passes and each branch or arm its own tail. A pipe writes its last step's answer there, and each
+    /// side that skips a step with its tag in the chain's union, as <see cref="PipeTranslation"/> says. Any other value, a call that builds a variant among
     /// them, is filled in by its type. A value coerced into its own type, or a newtype's into or out of its
     /// representation, is that value, written as its own type in the same bytes. A call is an operator application that
     /// calls a program's impl method too. `T::checked(e)` writes its value or its error, as
@@ -785,6 +807,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (stored && value is HirCalling call && _state.Built(call) is null)
         {
             _calls.Into(call, at);
+        }
+        else if (value is HirPipe pipe)
+        {
+            _pipes.Run(pipe, tail => Store(tail, type, at), at, type as UnionType);
         }
         else if (stored && Choose(value) is { } choose)
         {

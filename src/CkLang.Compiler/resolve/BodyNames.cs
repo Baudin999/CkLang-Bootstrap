@@ -510,6 +510,21 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
+    /// <summary>A pipe: its first value, then each step, a lambda or the call of a function by its name.</summary>
+    public Symbol? VisitPipe(HirPipe pipe)
+    {
+        pipe.Operand.Accept(this);
+        foreach (var step in pipe.Steps)
+        {
+            step.Step.Accept(this);
+        }
+
+        return null;
+    }
+
+    /// <summary>The value coming down a pipe names nothing.</summary>
+    public Symbol? VisitPiped(HirPiped piped) => null;
+
     /// <summary>An await binds its ticket where it stands, and its polls read it.</summary>
     public Symbol? VisitAwait(HirAwait awaited)
     {

@@ -1,0 +1,76 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_taking_several_sides_recovers_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+record Closed { gate: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst * 3 }
+
+fn survey(n: Int) -> Int or NoPath or Closed =
+   if n > 20 { Closed { gate: n } } else { distance(n)::<Int or NoPath or Closed> }
+
+// A step whose parameter names both sides receives both: recovering from the error is one more step.
+fn recover(r: Int or NoPath) -> Int =
+   match r {
+   | n: Int => n
+   | p: NoPath => 0 - p.to
+   }
+
+fn double(n: Int) -> Int = n * 2
+
+// recover takes every side coming down, so nothing skips, and the chain is an Int.
+fn whole(n: Int) -> Int = distance(n) |> recover |> double
+
+// Of three sides, the lambda takes two, and Closed skips it: the chain is `Int or Closed`.
+fn part(n: Int) -> Int or Closed =
+   survey(n) |> (r: Int or NoPath) => match r {
+   | m: Int => m + 1
+   | NoPath => 0
+   }
+
+fn main() -> Int {
+   let a: Int = whole(2);
+   let b: Int = whole(8);
+   let c: Int or Closed = part(4);
+   let d: Int or Closed = part(9);
+   let e: Int or Closed = part(25);
+   let rest: Int = match e {
+   | Int => 0
+   | g: Closed => g.gate
+   };
+   let first: Int = match c {
+   | n: Int => n
+   | Closed => 0
+   };
+   let second: Int = match d {
+   | n: Int => n
+   | Closed => 99
+   };
+   if a == 12 && b == -16 && first == 13 && second == 0 && rest == 25 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 15, 19
+E0795: 21, 27
+E0795: 26, 16
+
+# expected:
+// The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
+// match, so the arithmetic on one may overflow: each such warning is pinned once.
+check clean
+// whole(2): 6, recovered 6, doubled 12. whole(8): NoPath { to: 8 }, recovered -8, doubled -16. part(4): 12 + 1 = 13;
+// part(9): the NoPath, recovered 0; part(25): Closed { gate: 25 }, which skipped. main answers 1 when all five hold.
+returns: 1
+// `Int or Closed` tags Closed 0 and Int 1, its payload @8: 16 bytes.
+frame fn main at return: c Int as i64 or Closed @0 (16) = u8 @0 1, i64 @8 13
+frame fn main at return: e Int as i64 or Closed @32 (16) = u8 @0 0, i64 @8 25
