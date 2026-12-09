@@ -12,6 +12,11 @@ The claim decides the literal's type: `let x = 12%` makes `x` a `Percent` with n
 the impl's head as value parameters known while compiling, `impl Literal<Percent, suffix: "%">`. A literal never holds a
 space.
 
+A type that claims a marker is written with it: `let p: Percent = 30` is refused, and the type that also wants plain
+numbers claims them with a markerless `impl Literal<Percent>`. Each claim's `from` names its own error in its own
+signature, `fn from(body: Int) -> Percent or TooLarge`, bound like every fresh name in a pattern; the caller never picks
+it.
+
 A marker has one owner: the first claim on it wins, and a second claim on the same marker is refused where it is
 declared. A marker is never also an operator: `%` is a literal marker, so the remainder becomes the word operator `rem`: `17 rem 5` is 2.
 

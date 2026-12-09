@@ -1,13 +1,13 @@
 ---
 kind: information
-subjects: [types-and-generics]
+subjects: [syntax, types-and-generics]
 named-by: user
 born: 2026-12-08
 session: 6c53acd8-b21a-42aa-a924-adbe49a42435
 ---
 # A literal is coerced into the type an operation or parameter needs, through that type's door, and refused at compile time when it cannot fit
 
-A literal has a default type: `3` is an Int, `3.4` a float, `$12.99` and `EUR 23.44` are Money. Where an operation or a
+A literal has a default type: `3` is an Int, `3.4` a `Decimal<places: 1>`, exact, `$12.99` and `EUR 23.44` are Money. Where an operation or a
 parameter needs another type, the literal is coerced into it when its value fits exactly, and the compilation fails when
 it does not:
 

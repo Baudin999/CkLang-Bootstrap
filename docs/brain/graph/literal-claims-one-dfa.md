@@ -8,7 +8,11 @@ born: 2026-10-29
 
 A literal never holds a space: that is a hard rule. So the lexer needs no claims to know where a literal ends. A glued run
 that starts with a digit or a symbol, such as `12%`, `$12.99` or `52°22'N`, is one raw literal token, read by a fixed
-rule. Plain numbers, strings and chars keep their own readers. Once every file is parsed, every claim is known, and the
+rule. A glyph is a marker or an operator, never both, so a run ends at whitespace, a bracket or separator
+(`) ] } , ;`), or a glyph declared as an operator; anything else belongs to the literal, `.` and `'` included. So
+`$12.99` and `52°22'N` are one token each, and `1+2` and `x*2` stay what they are. What a marker may be is exactly what
+that boundary lets through, and a claim on anything else is refused where it is declared. Plain numbers, strings and
+chars keep their own readers. Once every file is parsed, every claim is known, and the
 checker matches each raw literal against them: the claim whose marker and pattern fit decides the literal's type, and
 its `from_literal` runs while compiling. A literal no claim fits is refused at the literal, with the type information
 the checker has there.
