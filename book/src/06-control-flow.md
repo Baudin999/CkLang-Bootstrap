@@ -228,6 +228,10 @@ fn triangle() -> Int {
 ```
 
 ```output 06-control-flow/for test
+for/Main.ck:9:24: warning[E0795]: `total + x` may overflow `i64`, and the program crashes at run time if it does
+for/Main.ck:20:24: warning[E0795]: `total + x * i` may overflow `i64`, and the program crashes at run time if it does
+for/Main.ck:20:32: warning[E0795]: `x * i` may overflow `i64`, and the program crashes at run time if it does
+for/Main.ck:48:20: warning[E0795]: `triangle() + sum([1, 2, 3, 4, 5, 6])` may overflow `i64`, and the program crashes at run time if it does
 ok    for::sums
 ok    for::weights_by_index
 ok    for::counts
@@ -431,6 +435,8 @@ fn solid(s: Shape) -> Bool = s is not Dot
 ```
 
 ```output 06-control-flow/is test
+is/Main.ck:19:27: warning[E0795]: `2 * r` may overflow `i64`, and the program crashes at run time if it does
+is/Main.ck:39:20: warning[E0795]: `width(Shape::Circle { r: 20 }) + width(Shape::Square { side: 2 })` may overflow `i64`, and the program crashes at run time if it does
 ok    is::radii
 ok    is::widths
 ok    is::solids

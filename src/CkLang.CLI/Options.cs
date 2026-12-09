@@ -15,8 +15,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc test <dir|file>...   run every test given, on one worker per CPU: each `test fn` of a project
                                    directory, each a run of its own that passes when it returns, with its
                                    HIR held to the invariants, and every compiler test given, or under a
-                                   directory that is no project, held to its expectations; one line per
-                                   test, in the order given, then `tests: N passed, M failed`. With -o
+                                   directory that is no project, held to its expectations; each project's
+                                   warnings on stderr, which fail no test, and one line per test, in the
+                                   order given, then `tests: N passed, M failed`. With -o
                                    <dir>, each project's main is linked too, from the same compile, under
                                    <dir> at the project's full path. Exits 1 when any test fails
           ckc memory <dir|file.cktest> [name]

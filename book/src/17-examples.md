@@ -175,10 +175,7 @@ test fn fib_of_ten_is_fifty_five() -> Unit {
 prints it:
 
 ```output 17-examples/fib binary
-stack     8079 B   ck_stack_bytes, absolute
-fib/Fib.ck:3:57: warning[E0795]: `fib(n - 1) + fib(n - 2)` may overflow `i64`, and the program crashes at run time if it does
-fib/Fib.ck:12:35: warning[E0795]: `a + b` may overflow `i64`, and the program crashes at run time if it does
-fib/Main.ck:11:39: warning[E0802]: this branch never runs: no value that reaches its `if` or `match` takes it
+stack     15351 B   ck_stack_bytes, absolute
 ```
 
 Each sum is `Int::checked`: a number past the Int answers `Overflow`, a value each caller matches and hands on, so no

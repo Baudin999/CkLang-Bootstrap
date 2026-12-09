@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Ledger
 
 // The slots of a list of accounts, which holds holders of them.
-type Slots = List<Account, holders>
+type Slots = List<Account, size: holders>
 
 fn find(accounts: Accounts, id: Int) -> Option<Account> {
     let mut found: Option<Account> = None;
@@ -90,7 +90,7 @@ record Account { id: Int, balance: u32 }
 record Transfer { from: Int, to: Int, amount: u32 }
 
 // The accounts of a ledger, up to holders of them.
-newtype Accounts = List<Account, holders>
+newtype Accounts = List<Account, size: holders>
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
 // short by that much, and nothing moved; it found the receiving account Full, as the amount would take its balance

@@ -154,6 +154,12 @@ ckc test shop
 ```
 
 ```output 10-modules-and-headers/shop test
+shop/Main.ck:10:5: warning[E0795]: `Prices::total(items) + Prices::surcharge(pay)` may overflow `i64`, and the program crashes at run time if it does
+shop/Main.ck:10:5: warning[E0795]: `Prices::total(items) + Prices::surcharge(pay) + Prices::tax` may overflow `i64`, and the program crashes at run time if it does
+shop/Main.ck:10:5: warning[E0795]: `Prices::total(items) + Prices::surcharge(pay) + Prices::tax + bread.price()` may overflow `i64`, and the program crashes at run time if it does
+shop/Prices.ck:14:22: warning[E0795]: `sum + item.price()` may overflow `i64`, and the program crashes at run time if it does
+shop/Prices.ck:14:28: warning[E0795]: `cents * tax` in `Prices::taxed` may overflow `i64` by the values `item.price()` passes, and the program crashes at run time if it does
+shop/Prices.ck:14:28: warning[E0795]: `cents + cents * tax / 100` in `Prices::taxed` may overflow `i64` by the values `item.price()` passes, and the program crashes at run time if it does
 ok    shop::the_tax_adds_a_fifth
 tests: 1 passed, 0 failed
 ```

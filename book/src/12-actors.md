@@ -713,6 +713,7 @@ test fn the_third_order_finds_the_shelf_empty() -> Unit {
 ```
 
 ```output 12-actors/shop test
+shop/Shop.ck:43:28: warning[E0795]: `shelf - reserve.apples` may overflow `i64`, and the program crashes at run time if it does
 ok    shop::the_third_order_finds_the_shelf_empty
 tests: 1 passed, 0 failed
 ```

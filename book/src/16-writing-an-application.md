@@ -497,6 +497,10 @@ test fn each_transfer_writes_one_line() -> Unit {
 ```
 
 ```output 16-writing-an-application/journal test
+journal/Ledger.ck:19:42: warning[E0795]: `account.balance - order.amount` may overflow `i64`, and the program crashes at run time if it does
+journal/Ledger.ck:21:42: warning[E0795]: `account.balance + order.amount` may overflow `i64`, and the program crashes at run time if it does
+journal/Ledger.ck:32:32: warning[E0795]: `order.amount - paying` may overflow `i64`, and the program crashes at run time if it does
+journal/Ledger.ck:48:22: warning[E0795]: `sum + account.balance` may overflow `i64`, and the program crashes at run time if it does
 ok    journal::joined_keeps_a_text_too_full_for_more
 ok    journal::each_transfer_writes_one_line
 ok    journal::a_transfer_moves_its_amount

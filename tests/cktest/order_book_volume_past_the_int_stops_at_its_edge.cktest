@@ -132,7 +132,7 @@ data Side {
 record Order { id: Int, price: Int, qty: Int }
 
 // The resting orders of one side.
-type Orders = List<Order, depth>
+type Orders = List<Order, size: depth>
 
 // The resting orders of each side and the volume traded so far, which stops at the Int's largest.
 record Book { bids: Orders, asks: Orders, filled: Int }
