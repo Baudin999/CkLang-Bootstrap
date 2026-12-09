@@ -14,14 +14,17 @@ namespace CkLang.Compiler.Hir;
 /// data ConsoleProvider { | StdioConsole }
 /// data MeterProvider { | Gauge | Doubled }
 /// data EffectConfig { | Console { provider: ConsoleProvider } | Meter { provider: MeterProvider } }
-/// data ActorConfig { | Counter }
+/// data ActorConfig { | Counter { restartOnCrash: Bool } }
 /// </code>
 /// `ActorConfig` has a variant for each actor of the project, and `EffectConfig` one for each effect a module provides,
-/// whose `provider` has a variant for each module that provides it. A list holds each variant once at most, so its
-/// capacity is the number of its variants; a project of no actor has no `actors`. The value is data: a record or a list
-/// of data, a variant by its name or its path, or a literal. What it says is read from it as written: the actors the Supervisor starts, in the order it lists
-/// them, and the provider it chooses for each effect. An actor or an effect it lists twice, and an actor it does not
-/// list, are its own refusals; a name that is no variant of its place is the language's.
+/// whose `provider` has a variant for each module that provides it. An actor's `restartOnCrash` says whether the
+/// Supervisor restarts it when it crashes, or stops it; an entry that writes the actor's name alone, `Counter`, is
+/// `Counter { restartOnCrash: true }`. A list holds each variant once at most, so its capacity is the number of its
+/// variants; a project of no actor has no `actors`. The value is data: a record or a list of data, a variant by its
+/// name or its path, or a literal. What it says is read from it as written: the actors the Supervisor starts, in the
+/// order it lists them, with the crash policy of each, and the provider it chooses for each effect. An actor or an
+/// effect it lists twice, and an actor it does not list, are its own refusals; a name that is no variant of its place
+/// is the language's.
 /// </summary>
 public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> project, Providers providers)
 {
@@ -29,6 +32,7 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
     public const string EffectsField = "effects";
     public const string ActorsField = "actors";
     public const string ProviderField = "provider";
+    public const string RestartOnCrashField = "restartOnCrash";
     private const string EffectConfigType = "EffectConfig";
     private const string ActorConfigType = "ActorConfig";
 
@@ -45,7 +49,7 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
     public HirConfig Value(ConfigFile config, IReadOnlyList<HirFieldValue> fields)
     {
         var make = new Synthesis(config.File, config.Span);
-        var value = new HirRecord(Spans.Of(config), [make.Segment(ConfigType)], fields);
+        var value = new HirRecord(Spans.Of(config), [make.Segment(ConfigType)], [.. fields.Select(Defaulted)]);
         RequireData(value);
         var listed = Listed(value);
         var chosen = Chosen(value);
@@ -67,7 +71,7 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
     /// </summary>
     public IReadOnlyList<string> Started(HirConfig? config)
     {
-        var listed = config?.Actors ?? [];
+        List<string> listed = [.. (config?.Actors ?? []).Select(actor => actor.Name)];
         foreach (var actor in _actors.Where(actor => !listed.Contains(actor.Name.Text)))
         {
             sink.Report(actor.Id, $"the config does not list the actor `{actor.Name.Text}`, so the Supervisor never starts it",
@@ -101,7 +105,12 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
 
         if (_actors.Count > 0)
         {
-            var entries = _actors.Select(actor => make.DataVariant(actor.Name.Text)).ToList();
+            var entries = new List<HirVariant>();
+            foreach (var actor in _actors)
+            {
+                entries.Add(make.DataVariant(actor.Name.Text, [make.FieldDecl(RestartOnCrashField, make.Type(LanguageNames.Bool))]));
+            }
+
             fields.Add(make.FieldDecl(ActorsField, List(make, ActorConfigType, entries.Count)));
             types.Add(make.Data(ActorConfigType, entries));
         }
@@ -148,12 +157,71 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
             "The config is data: write records, lists, variants by their names and literals.", ErrorCodes.ConfigNotData);
     }
 
-    /// <summary>The actors <paramref name="value"/> lists, in its order; one it lists again is refused at the entry and left out.</summary>
-    private List<string> Listed(HirRecord value)
+    /// <summary>
+    /// <paramref name="field"/> of the config, its entries written in full when it is `actors`: an entry that writes an
+    /// actor's name alone, `Counter`, is `Counter { restartOnCrash: true }`, the policy of an actor the config writes no
+    /// other for. An entry that names no actor stays as written, for the checker to refuse.
+    /// </summary>
+    private HirFieldValue Defaulted(HirFieldValue field)
+    {
+        if (field.Name.Text != ActorsField || field.Value is not HirList list)
+        {
+            return field;
+        }
+
+        var entries = new List<HirExpression>();
+        foreach (var entry in list.Elements)
+        {
+            entries.Add(Defaulted(entry));
+        }
+
+        return new HirFieldValue(field.Span, field.Name, new HirList(list.Span, entries));
+    }
+
+    /// <summary>The entry <paramref name="entry"/> of `actors` written in full, `Counter { restartOnCrash: true }` for an actor named alone.</summary>
+    private HirExpression Defaulted(HirExpression entry)
+    {
+        if (!_actors.Any(actor => actor.Name.Text == Variant(entry)))
+        {
+            return entry;
+        }
+
+        var make = new Synthesis(entry.Span.File, entry.Span.Span);
+        var restarts = new HirFieldValue(make.Span, make.Word(RestartOnCrashField), make.Bool(true));
+        if (entry is HirName name)
+        {
+            return new HirRecord(name.Span, [new HirPathSegment(name.Span, name.Name, arguments: null)], [restarts]);
+        }
+
+        if (entry is HirPath path)
+        {
+            return new HirRecord(path.Span, path.Segments, [restarts]);
+        }
+
+        return entry;
+    }
+
+    /// <summary>The actors <paramref name="value"/> lists, in its order, each with its crash policy; one it lists again is refused at the entry and left out.</summary>
+    private List<ListedActor> Listed(HirRecord value)
     {
         var declared = _actors.Select(actor => actor.Name.Text).ToList();
         var listed = Once(value, ActorsField, declared, "An actor runs once: list it once.", ErrorCodes.ActorListedTwice);
-        return [.. listed.Select(each => each.Name)];
+        return [.. listed.Select(each => new ListedActor(each.Name, RestartsOnCrash(each.Entry)))];
+    }
+
+    /// <summary>
+    /// Whether the entry <paramref name="entry"/> restarts its actor when it crashes: the `restartOnCrash` it writes, or
+    /// true when it writes no literal there, which the checker refuses.
+    /// </summary>
+    private static bool RestartsOnCrash(HirExpression entry)
+    {
+        var written = (entry as HirRecord)?.Fields.FirstOrDefault(field => field.Name.Text == RestartOnCrashField);
+        if (written?.Value is HirBool policy)
+        {
+            return policy.Value;
+        }
+
+        return true;
     }
 
     /// <summary>

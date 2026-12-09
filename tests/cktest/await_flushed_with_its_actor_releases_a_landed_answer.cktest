@@ -86,10 +86,10 @@ returns: 0
 // answer at 24: 32 bytes. Its object is `stopped` at 0, the ring at 8, its bits at 8 and its two slots from 16 to 80.
 memory Store.slot0  size 32  align 8   message Get @0 (8), next Int as i64 @8, ended Bool @16, released Bool @17, answer Int as i64 @24
 
-// When the Asker's halt begins, the answer of the Get of key 1 has landed in slot 0: bit 0 set, ended, not released,
+// When the Asker's flush begins, the answer of the Get of key 1 has landed in slot 0: bit 0 set, ended, not released,
 // the answer 1 at 40.
-state Store (128) at entry of fn Asking::Actor<Asker>::halt: u8 @0 0, bits @8 10, i64 @16 1, u8 @32 1, u8 @33 0, i64 @40 1
+state Store (128) at entry of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 10, i64 @16 1, u8 @32 1, u8 @33 0, i64 @40 1
 // When it returns, the Supervisor has released that slot, and the slot is free: both bits are clear.
-state Store (128) at return of fn Asking::Actor<Asker>::halt: u8 @0 0, bits @8 00
+state Store (128) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 00
 // When the run ends, the Store has stopped with every slot free.
 state Store (128) at exit: u8 @0 1, bits @8 00

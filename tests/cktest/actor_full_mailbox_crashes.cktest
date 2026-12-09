@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /config.dev.ck
 config {
   effects: [ ],
-  actors: [ Counter ]
+  actors: [ Feeder, Counter ]
 }
 
 # page: /Main.ck
@@ -20,32 +20,51 @@ fn main() effect Supervisor -> Int {
 
 test fn runs() -> Unit {
   let returned: Int = main();
-  Assert::that(StdioConsole::mock.lines == ["start"]);
+  Assert::that(StdioConsole::mock.lines == ["tick 100", "tick 1", "tick 2", "tick 3", "tick 4"]);
 }
 
 # page: /Counting.ck
 mod Counting
 
+record Go { n: Int }
 record Tick { n: Int }
 
-// The Counter sends its five ticks to itself from start, and its ring holds four: the fifth finds it full
-// before any round serves it, and the run crashes.
+// The Feeder sends the Counter a tick of 100 in one round, and five ticks in the next, which its ring of four cannot
+// hold.
+actor Feeder {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Feeder>(Go { n: 1 });
+  }
+
+  fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
+    if go.n == 1 {
+      Supervisor::SendMessage<Counter>(Tick { n: 100 });
+      Supervisor::SendMessage<Feeder>(Go { n: 2 });
+    } else {
+      Supervisor::SendMessage<Counter>(Tick { n: 1 });
+      Supervisor::SendMessage<Counter>(Tick { n: 2 });
+      Supervisor::SendMessage<Counter>(Tick { n: 3 });
+      Supervisor::SendMessage<Counter>(Tick { n: 4 });
+      Supervisor::SendMessage<Counter>(Tick { n: 5 });
+      Supervisor::stop<Feeder>();
+    }
+  }
+}
+
 actor Counter {
   let mut received: Int = 0;
 
-  fn start() effect Supervisor, Console -> Unit {
-    Console::line("start");
-    Supervisor::SendMessage<Counter>(Tick { n: 1 });
-    Supervisor::SendMessage<Counter>(Tick { n: 2 });
-    Supervisor::SendMessage<Counter>(Tick { n: 3 });
-    Supervisor::SendMessage<Counter>(Tick { n: 4 });
-    Supervisor::SendMessage<Counter>(Tick { n: 5 });
-  }
-
   fn receive<Tick, 4>(tick: Tick) effect Supervisor, Console -> Unit {
-    mut received with received + 1;
-    Console::line("tick");
-    if received == 5 {
+    mut received with received + tick.n;
+    match tick.n {
+      | 100 => Console::line("tick 100")
+      | 1 => Console::line("tick 1")
+      | 2 => Console::line("tick 2")
+      | 3 => Console::line("tick 3")
+      | 4 => Console::line("tick 4")
+      | _ => Console::line("tick 5")
+    }
+    if tick.n == 4 {
       Supervisor::stop<Counter>();
     } else {
     }
@@ -53,22 +72,25 @@ actor Counter {
 }
 
 # warnings
-E0795: 20, 23
+E0795: 32, 23
 
 # expected:
-// start copies four ticks into the four slots; the fifth send finds no empty slot, and the Supervisor's assert that
-// the mailbox had room fails, so the run crashes before main returns.
+// Round 1: the Feeder's Go 1 sends the Counter a tick of 100, which it runs in the same round: `received` is 100.
+// Round 2: the Feeder's Go 2 copies ticks 1 to 4 into the Counter's four slots; the fifth send finds no free slot, so
+// the Supervisor crashes the Counter, not the Feeder, and the run goes on. The config writes the Counter by its name
+// alone, so it restarts: its fields go back to their declared values, `received` to 0, and its ring survives. Tick 5
+// is not delivered. The Counter then replays the four ticks that wait, on its fresh fields, in the order they were
+// sent, and the fourth stops it: `received` is 1 + 2 + 3 + 4, 10, not 110.
 check clean
-crashes: 101
-stderr RoundRobin.ck:28:4: Floor::assert<Bool>(mailbox_had_room) failed
+returns: 0
 
 // A slot is the plex of a call, and the receive neither answers nor awaits, so it is the Tick and `next`, the slot of
 // the call sent after it, 16 bytes. Four slots of 16 bytes from 24 end the ring at 88; the queue's ends, `actor.head0`
 // and `actor.tail0`, follow at 88 and 96, to 104, so 24 bytes fill the actor's second cache line.
 memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
 
-// The run ends in the fifth send, so the Counter is what start left: four ticks in the four slots, in the order sent,
-// every occupancy bit set, slot i holding the tick of n = i + 1 and, but the last, the slot of the call after it, which
-// has none, -1; the queue runs from slot 0 to slot 3. No receive ran, so `received` is 0, and the fifth tick found no
-// slot and was copied nowhere.
-state Counter (128) at exit: i64 @0 0, u8 @8 0, bits @16 1111, i64 @24 1, i64 @32 1, i64 @40 2, i64 @48 2, i64 @56 3, i64 @64 3, i64 @72 4, i64 @80 -1, i64 @88 0, i64 @96 3
+// When the Counter's reset returns, `received` is back at 0, and its ring holds ticks 1 to 4 in its four slots, each
+// but the last naming the slot of the call after it, the queue running from slot 0 to slot 3: no fifth tick.
+state Counter (128) at return of fn Counting::Actor<Counter>::reset: i64 @0 0, u8 @8 0, bits @16 1111, i64 @24 1, i64 @32 1, i64 @40 2, i64 @48 2, i64 @56 3, i64 @64 3, i64 @72 4, i64 @80 -1, i64 @88 0, i64 @96 3
+// When the run ends, the Counter has run the four ticks on its fresh fields and stopped, with every slot free.
+state Counter (128) at exit: i64 @0 10, u8 @8 1, bits @16 0000

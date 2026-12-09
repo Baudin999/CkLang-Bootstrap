@@ -32,21 +32,20 @@ namespace CkLang.Compiler.Hir;
 /// goes on. The program holds the state once, as one object; and these impls, each of whose methods reads and writes
 /// that state by its bare names. Its `serve` keeps `actor.freed0`, the slots of the calls that ended whose answer
 /// nobody takes, and clears them before the starts and once the turn is done, so no call that ended in the turn starts
-/// again. Its `halt` flushes every call, so each call stopped at an await of an actor has the Supervisor release the
-/// slot its ticket names, whose answer it will never take. The call that runs while its actor halts is at no await,
-/// `await.0`: one that went on from an await took its answer, and its entry wrote the tag back where the slot lies, so
-/// the walk finds no ticket for it:
+/// again. The Supervisor stops an actor by its `flush` and then its `halt`, and restarts it by its `flush` and then its
+/// `reset`; its `crash` is the one of the two the config chooses for it, which the Supervisor follows when a send finds
+/// a ring of it full. Its `flush` flushes each call stopped at an await of an actor, as <see cref="Flushes"/> says: the
+/// Supervisor releases the slot its ticket names, whose answer it will never take, and the call ends with no answer.
+/// Its `reset` writes each field its functions write back to its declared value, and leaves the rings as they are, so
+/// the calls still to start run on the fresh fields, in the order they were sent:
 /// <code>
 /// impl Actor&lt;Asker&gt; {
 ///   fn start() … { … }                                         // the actor's own, or one that does nothing
 ///   fn stop() effect Supervisor -> Unit = Supervisor::stop&lt;Asker&gt;()
-///   fn halt() -> Unit {
-///     mut actor.stopped with true;
-///     for (actor.slot, actor.at) in actor.mail0 {
-///       match actor.slot.frame { | Asker.frame0::await.1 => Supervisor::Release&lt;Store&gt;(actor.slot.ticket) | … => { } }
-///     }
-///     mut actor.mail0 with []; mut actor.head0 with -1; mut actor.tail0 with -1;
-///   }
+///   fn crash() effect Supervisor -> Unit = Supervisor::restart&lt;Asker&gt;()   // or stop, as the config writes it
+///   fn flush() effect Supervisor -> Unit { … }
+///   fn halt() -> Unit { mut actor.stopped with true; mut actor.mail0 with []; mut actor.head0 with -1; mut actor.tail0 with -1; }
+///   fn reset() -> Unit { mut seen with 0; }
 ///   fn serve() -> Bool {
 ///     mut for (actor.slot, actor.at) in actor.mail0 {
 ///       if actor.stopped { } else {
@@ -60,26 +59,24 @@ namespace CkLang.Compiler.Hir;
 ///     starts                                                   // each call sent before the turn, in send order
 ///     if actor.stopped { false } else { true }
 ///   }
-///   fn waits(actor.ticket: MailTicket) -> Bool = if actor.stopped { false } else {
+///   fn waits(actor.ticket: MailTicket) -> Bool =
 ///     if actor.ticket.ring == 0 { match actor.mail0[actor.ticket.slot] { | Some(actor.call) => if actor.call.ended { false } else { true } | None => false } } else { false }
-///   }
-///   fn release(actor.ticket: MailTicket) -> Unit = if actor.stopped { } else {
+///   fn release(actor.ticket: MailTicket) -> Unit =
 ///     if actor.ticket.ring == 0 { match actor.mail0[actor.ticket.slot] {
 ///       | Some(actor.call) => if actor.call.ended { mut actor.mail0 with actor.mail0.clear(actor.ticket.slot); } else { mut actor.mail0[actor.ticket.slot].released with true; }
 ///       | None => { } } } else { }
-///   }
 /// }
 /// </code>
 /// where `runs` is the call of the receive on the slot, and once it returns, unless the actor stopped or the call
 /// stopped at an await, the call's end: `mut actor.slot.ended with true;` and its answer written, or the slot freed
 /// when the Supervisor released it. When the actor stopped during the call, the call is flushed, and a call that
-/// stopped at an await after that has the Supervisor release the slot its ticket names, as `halt` does. A receive that
+/// stopped at an await after that has the Supervisor release the slot its ticket names, as `flush` does. A receive that
 /// does not answer has no `ended` to read, and frees the slot of a call that ended; one that does not await runs each
 /// call it holds. Then:
 /// <code>
 /// impl Receive&lt;Asker, Go, Int, Asker.slot0, 8&gt; { fn receive(go: Go, actor.slot: Asker.slot0) … { … } }
 /// impl Mailbox&lt;Asker, Go&gt; {
-///   fn room() -> Bool = if actor.stopped { true } else { actor.mail0.pos() &lt; 8 }
+///   fn room() -> Bool = actor.mail0.pos() &lt; 8
 ///   fn post(actor.message: Go) -> MailTicket {
 ///     if actor.stopped { MailTicket { ring: 0, slot: -1 } } else {
 ///       let actor.at: Int = actor.mail0.pos();
@@ -89,9 +86,9 @@ namespace CkLang.Compiler.Hir;
 ///   }
 /// }
 /// impl Answered&lt;Asker, Go, Int&gt; {
-///   fn take(actor.at: Int) -> Option&lt;Int&gt; = if actor.stopped { None } else { match actor.mail0[actor.at] {
+///   fn take(actor.at: Int) -> Option&lt;Int&gt; = match actor.mail0[actor.at] {
 ///     | Some(actor.call) => { mut actor.mail0 with actor.mail0.clear(actor.at); match actor.call.frame { | Asker.frame0::await.flushed => None | … => Some(actor.call.answer) } }
-///     | None => None } }
+///     | None => None }
 /// }
 /// </code>
 /// the `Answered` of a receive that answers alone. A send is the copy of the message into the first free slot of its
@@ -101,7 +98,8 @@ namespace CkLang.Compiler.Hir;
 /// during the turn starts in the next. A call that ended frees its slot, but a receive that answers keeps its slot
 /// until the awaiting call takes the answer, or until the Supervisor releases it because the awaiting call was flushed
 /// with its actor: an answer already there is dropped then, and one still to come when its call ends. A halted actor's
-/// rings and queues are flushed, and a message sent to it is dropped. A send to a receive that answers is awaited, and
+/// rings and queues are emptied, and a message sent to it is dropped. A ticket the Supervisor answers for a message it
+/// did not deliver names slot -1, which it reads as flushed and passes to none of these methods. A send to a receive that answers is awaited, and
 /// a plain send to it is refused: the answer type of a receive says which of the two a send is, Unit for fire and
 /// forget. The receive's slot is its home, where its frame waits: nothing after the HIR knows an actor.
 /// </summary>
@@ -127,7 +125,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
     public const string Start = "start";
     public const string Stop = "stop";
+    public const string Flush = "flush";
     public const string Halt = "halt";
+    public const string Reset = "reset";
     public const string Serve = "serve";
     public const string Receive = "receive";
     public const string Room = "room";
@@ -135,6 +135,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     public const string Waits = "waits";
     public const string Take = "take";
     public const string Release = "release";
+    public const string Restart = "restart";
+    public const string Crash = "crash";
 
     /// <summary>The field of a slot that holds the ticket of the send its call waits on, in a receive that awaits.</summary>
     public const string TicketField = "ticket";
@@ -220,10 +222,11 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
     /// <summary>
     /// The items <paramref name="actor"/> is: its type, its state, the slot and the frame of each receive and its
-    /// impls. A function other than `start` and `receive`, and a receive that does not write its message's type, are
-    /// refused into the sink and left out.
+    /// impls. <paramref name="restartsOnCrash"/> is its crash policy, as the config writes it. A function other than
+    /// `start` and `receive`, and a receive that does not write its message's type, are refused into the sink and left
+    /// out.
     /// </summary>
-    public IReadOnlyList<HirItem> Items(ActorDecl actor)
+    public IReadOnlyList<HirItem> Items(ActorDecl actor, bool restartsOnCrash)
     {
         var make = new Synthesis(actor.File, actor.Span);
         var name = actor.Name.Text;
@@ -259,7 +262,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         }
 
         var state = make.State(Spans.Written(actor.File, actor.Name.Span), actor.Name, fields);
-        List<HirItem> items = [state.Record, state, Lifecycle(make, name, start, receives, state)];
+        List<HirItem> items = [state.Record, state, Lifecycle(make, name, start, restartsOnCrash, actor.Fields, receives, state)];
         foreach (var receive in receives)
         {
             if (receive.Awaits)
@@ -309,27 +312,31 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     }
 
     /// <summary>
-    /// `impl Actor&lt;A&gt;`: the actor's start, or one that does nothing, its stop, its halt, its turn, its waits and its
-    /// release. The halt walks each ring whose receive awaits an actor and has the Supervisor release the slot each call
-    /// stopped at an await waits on. A call that runs, the one that stopped its own actor, is at no await: one that went
-    /// on from an await took its answer, which freed the slot it waited on, and its entry wrote the frame's tag back to
-    /// its first variant in the slot where it lies. So the walk releases only the slots of calls that never go on.
+    /// `impl Actor&lt;A&gt;`: the actor's start, or one that does nothing, its stop, its crash, its flush, its halt, its
+    /// reset, its turn, its waits and its release. Its crash is the policy the Supervisor follows when a send finds a
+    /// ring of the actor full, as the config writes it in <paramref name="restartsOnCrash"/>: `Supervisor::restart&lt;A&gt;()`,
+    /// or `Supervisor::stop&lt;A&gt;()` for an actor the config does not restart. The Supervisor stops an actor by its
+    /// flush and then its halt, and restarts it by its flush and then its reset.
     /// </summary>
-    private HirImpl Lifecycle(Synthesis make, string name, FnDecl? start, IReadOnlyList<Receiving> receives, HirState state)
+    private HirImpl Lifecycle(Synthesis make, string name, FnDecl? start, bool restartsOnCrash, IEnumerable<LetStatement> fields,
+        IReadOnlyList<Receiving> receives, HirState state)
     {
         var started = start is null ? make.Fn(Start, [], effect: null, make.Type(Unit), make.Block([])) : function(start).Fn;
-        var stop = make.Fn(Stop, [], SupervisorEffect, make.Type(Unit),
-            make.Block([], make.Call(make.Segment(SupervisorEffect), make.Segment(Stop, [make.Type(name)]), [])));
+        var stop = make.Fn(Stop, [], SupervisorEffect, make.Type(Unit), make.Block([], Operation(make, Stop, name)));
+        var policy = Stop;
+        if (restartsOnCrash)
+        {
+            policy = Restart;
+        }
+
+        var crash = make.Fn(Crash, [], SupervisorEffect, make.Type(Unit), make.Block([], Operation(make, policy, name)));
 
         var halts = new List<HirStatement> { make.Write(make.Name(Stopped), make.Bool(true)) };
+        var flushes = new List<HirStatement>();
         var serves = new List<HirStatement>();
         foreach (var receive in receives)
         {
-            if (receive.AwaitsActor)
-            {
-                halts.Add(make.For(Slot, At, make.Name(Mail + receive.Index), make.Block(Abandoned(make, name, receive))));
-            }
-
+            flushes.AddRange(Flushes(make, name, receive));
             halts.Add(make.Write(make.Name(Mail + receive.Index), new HirList(make.Span, [])));
             if (receive.Queues)
             {
@@ -339,17 +346,80 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             serves.AddRange(Turn(make, name, receive));
         }
 
-        // A receive that awaits an actor reaches the Supervisor from halt, which releases, and from serve, which waits.
+        // A receive that awaits an actor reaches the Supervisor from flush, which releases, and from serve, which waits.
         string? supervised = null;
         if (receives.Any(receive => receive.AwaitsActor))
         {
             supervised = SupervisorEffect;
         }
 
-        var halt = make.Fn(Halt, [], supervised, make.Type(Unit), make.Block(halts));
+        var flush = make.Fn(Flush, [], supervised, make.Type(Unit), make.Block(flushes));
+        var halt = make.Fn(Halt, [], effect: null, make.Type(Unit), make.Block(halts));
+        var reset = make.Fn(Reset, [], effect: null, make.Type(Unit), make.Block(Resets(make, fields)));
         var runs = make.If(make.Name(Stopped), make.Block([], make.Bool(false)), make.Block([], make.Bool(true)));
         var serve = make.Fn(Serve, [], supervised, make.Type(Bool), make.Block(serves, runs));
-        return make.Impl(make.Type(ActorTrait, [make.Type(name)]), [started, stop, halt, serve, WaitsOn(make, receives), ReleaseOf(make, receives)], state);
+        return make.Impl(make.Type(ActorTrait, [make.Type(name)]),
+            [started, stop, crash, flush, halt, reset, serve, WaitsOn(make, receives), ReleaseOf(make, receives)], state);
+    }
+
+    /// <summary>`Supervisor::operation&lt;A&gt;()`: the Supervisor's <paramref name="operation"/> at the actor <paramref name="name"/>.</summary>
+    private static HirCall Operation(Synthesis make, string operation, string name) =>
+        make.Call(make.Segment(SupervisorEffect), make.Segment(operation, [make.Type(name)]), []);
+
+    /// <summary>
+    /// The flush of the ring of <paramref name="receive"/>, for a receive that awaits an actor: each call stopped at an
+    /// await is flushed and never goes on. The Supervisor releases the slot its ticket names, whose answer it will never
+    /// take, and the call ends flushed, with no answer. A call that runs, the one whose actor the Supervisor stops or
+    /// restarts, is at no await: one that went on from an await took its answer, which freed the slot it waited on, and
+    /// its entry wrote the frame's tag back to its first variant in the slot where it lies. So the walk flushes only the
+    /// calls that never go on, and a call still to start stays, for a restarted actor to run:
+    /// <code>
+    /// let mut actor.freedI: List&lt;Int, N&gt; = [];
+    /// mut for (actor.slot, actor.at) in actor.mailI {
+    ///   match actor.slot.frame {
+    ///     | A.frameI::await.1 => { Supervisor::Release&lt;B&gt;(actor.slot.ticket); mut actor.slot.frame with A.frameI::await.flushed; ends }
+    ///     | … => { }
+    ///   }
+    /// }
+    /// frees
+    /// </code>
+    /// </summary>
+    private static IReadOnlyList<HirStatement> Flushes(Synthesis make, string name, Receiving receive)
+    {
+        if (!receive.AwaitsActor)
+        {
+            return [];
+        }
+
+        IReadOnlyList<HirStatement> Flushing(TypeRef actor)
+        {
+            var frame = make.Write(make.Field(make.Name(Slot), FrameField), make.Variant(FrameOf(name, receive), Flushed));
+            return [make.Statement(Supervised(make, ReleaseOperation, actor)), frame, .. Ended(make, receive, answered: false)];
+        }
+
+        var walk = make.MutFor(Slot, At, make.Name(Mail + receive.Index), make.Block([AtAwait(make, name, receive, Flushing)]));
+        return [Freeing(make, receive), walk, .. Frees(make, receive)];
+    }
+
+    /// <summary>
+    /// Each field of the actor that its functions write, written back to the value its source declares, which a
+    /// restarted actor starts with, as `mut seen with 0;`. A field no function writes holds that value still.
+    /// </summary>
+    private IReadOnlyList<HirStatement> Resets(Synthesis make, IEnumerable<LetStatement> fields)
+    {
+        var resets = new List<HirStatement>();
+        foreach (var field in fields)
+        {
+            if (field.Mut is null)
+            {
+                continue;
+            }
+
+            var declared = written(field);
+            resets.Add(make.Write(make.Name(declared.Name.Text), declared.Value));
+        }
+
+        return resets;
     }
 
     /// <summary>
@@ -364,9 +434,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private static IReadOnlyList<HirStatement> Turn(Synthesis make, string name, Receiving receive)
     {
         var mail = Mail + receive.Index;
-        var freed = Freed + receive.Index;
-        var freedType = make.Type(List, [make.Type(Int), make.Size(receive.Slots)]);
-        var turn = new List<HirStatement> { make.MutLet(freed, freedType, new HirList(make.Span, [])) };
+        var turn = new List<HirStatement> { Freeing(make, receive) };
         if (receive.AwaitsActor)
         {
             var resumes = make.When(make.Name(Stopped), make.Block([]), make.Block(Due(make, name, receive)));
@@ -377,6 +445,13 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         turn.AddRange(Starts(make, name, receive));
         turn.AddRange(Frees(make, receive));
         return turn;
+    }
+
+    /// <summary>`let mut actor.freedI: List&lt;Int, N&gt; = [];`, the slots of the calls of <paramref name="receive"/> that end, none yet.</summary>
+    private static HirLet Freeing(Synthesis make, Receiving receive)
+    {
+        var freedType = make.Type(List, [make.Type(Int), make.Size(receive.Slots)]);
+        return make.MutLet(Freed + receive.Index, freedType, new HirList(make.Span, []));
     }
 
     /// <summary>
@@ -598,23 +673,28 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private static HirCall Supervised(Synthesis make, string operation, TypeRef actor) =>
         make.Call(make.Segment(SupervisorEffect), make.Segment(operation, [HirTypes.Type(actor)]), [make.Field(make.Name(Slot), TicketField)]);
 
-    /// <summary>The end of a call that returned: its end, unless it stopped at an await point, where its frame waits.</summary>
+    /// <summary>
+    /// The end of a call that returned: its end with its answer, unless it stopped at an await point, where its frame
+    /// waits, or it was flushed, which ends it with none.
+    /// </summary>
     private static IReadOnlyList<HirStatement> After(Synthesis make, string name, Receiving receive)
     {
         if (!receive.Awaits)
         {
-            return Ended(make, receive);
+            return Ended(make, receive, answered: true);
         }
 
-        return [FrameMatch(make, name, receive, make.Block(Ended(make, receive)), _ => make.Block([]), make.Block(Ended(make, receive)))];
+        var flushed = make.Block(Ended(make, receive, answered: false));
+        return [FrameMatch(make, name, receive, make.Block(Ended(make, receive, answered: true)), _ => make.Block([]), flushed)];
     }
 
     /// <summary>
     /// The end of a call: its slot freed, unless the receive answers and the call that awaits it still holds its
-    /// ticket: then the call is marked ended and its answer written, which that call takes. A slot the Supervisor
+    /// ticket: then the call is marked ended, which that call sees, and, when <paramref name="answered"/>, its answer is
+    /// written, which that call takes. A flushed call has no answer, and its frame says so. A slot the Supervisor
     /// released has no awaiter, so its answer is dropped and the slot freed.
     /// </summary>
-    private static IReadOnlyList<HirStatement> Ended(Synthesis make, Receiving receive)
+    private static IReadOnlyList<HirStatement> Ended(Synthesis make, Receiving receive, bool answered)
     {
         var freed = Freed + receive.Index;
         var free = make.Write(make.Index(make.Name(freed), make.Method(make.Name(freed), Pos)), make.Name(At));
@@ -623,19 +703,21 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             return [free];
         }
 
-        var answered = make.Block([
-            make.Write(make.Field(make.Name(Slot), EndedField), make.Bool(true)),
-            make.Write(make.Field(make.Name(Slot), AnswerField), make.Name(Answer)),
-        ]);
-        return [make.When(make.Field(make.Name(Slot), ReleasedField), make.Block([free]), answered)];
+        var ends = new List<HirStatement> { make.Write(make.Field(make.Name(Slot), EndedField), make.Bool(true)) };
+        if (answered)
+        {
+            ends.Add(make.Write(make.Field(make.Name(Slot), AnswerField), make.Name(Answer)));
+        }
+
+        return [make.When(make.Field(make.Name(Slot), ReleasedField), make.Block([free]), make.Block(ends))];
     }
 
     /// <summary>`actor.mailN.clear(slot)`, the ring with the slot <paramref name="slot"/> names freed.</summary>
     private static HirCall Cleared(Synthesis make, string mail, HirExpression slot) => new(make.Span, make.Field(make.Name(mail), Clear), [slot]);
 
     /// <summary>
-    /// `Actor&lt;A&gt;::waits`: whether the call in the slot a ticket names is still to end; none is once the actor
-    /// stopped, which flushed it, nor once its slot is empty.
+    /// `Actor&lt;A&gt;::waits`: whether the call in the slot a ticket names is still to end; none is once its slot is
+    /// empty, as every slot is once the actor stopped.
     /// </summary>
     private static HirFn WaitsOn(Synthesis make, IReadOnlyList<Receiving> receives)
     {
@@ -652,7 +734,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// <summary>
     /// `Actor&lt;A&gt;::release`: the slot a ticket names let go by the call that awaited it, which was flushed. A call
     /// that ended frees its slot now; one still to end is marked released, so that its end drops its answer and frees
-    /// its slot. A stopped actor flushed every slot already, and an empty slot holds nothing to let go.
+    /// its slot. An empty slot holds nothing to let go, as none does once the actor stopped.
     /// </summary>
     private static HirFn ReleaseOf(Synthesis make, IReadOnlyList<Receiving> receives)
     {
@@ -671,7 +753,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// <summary>
     /// The body of a method of `actor.ticket`: <paramref name="held"/> of the receive whose ring the ticket names, with
     /// the call in the slot it names bound as `actor.call`, which only a receive that answers holds for a ticket; and
-    /// <paramref name="otherwise"/> once the actor stopped, which flushed every slot, or once the slot is empty.
+    /// <paramref name="otherwise"/> once the slot is empty. The Supervisor passes no ticket of a flushed message, whose
+    /// slot is -1.
     /// </summary>
     private static HirBlock OnTicket(Synthesis make, IReadOnlyList<Receiving> receives, Func<Receiving, HirBlock> held, Func<HirBlock> otherwise)
     {
@@ -684,7 +767,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             rings = make.Block([], make.If(ring, make.Block([], slot), rings));
         }
 
-        return make.Block([], make.If(make.Name(Stopped), otherwise(), rings));
+        return rings;
     }
 
     /// <summary>
@@ -708,12 +791,11 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         return new HirFn(built.Span, built.Test, built.Name, built.Rec, homed, built.Body) { Home = waits };
     }
 
-    /// <summary>`Mailbox&lt;A, M&gt;::room`: whether a send finds a free slot, as it always does once the actor stopped, which flushes it.</summary>
+    /// <summary>`Mailbox&lt;A, M&gt;::room`: whether a send finds a free slot, as it always does once the actor stopped, which emptied its rings.</summary>
     private static HirFn RoomOf(Synthesis make, Receiving receive)
     {
         var free = make.Apply(Less, make.Method(make.Name(Mail + receive.Index), Pos), make.Integer(receive.Slots));
-        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], make.Bool(true)), make.Block([], free)));
-        return make.Fn(Room, [], effect: null, make.Type(Bool), body);
+        return make.Fn(Room, [], effect: null, make.Type(Bool), make.Block([], free));
     }
 
     /// <summary>
@@ -762,7 +844,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
     /// <summary>
     /// `Answered&lt;A, M, R&gt;::take`: the answer of the call in a slot, `Some` answer, which frees the slot, or
-    /// `None` when the call was flushed, as every call is once the actor stopped.
+    /// `None` when the call was flushed or its slot is empty, as every slot is once the actor stopped.
     /// </summary>
     private static HirFn TakeFrom(Synthesis make, string name, Receiving receive)
     {
@@ -771,7 +853,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         var taken = make.Block([make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)))], answer);
         var slot = make.Match(make.Index(make.Name(mail), make.Name(At)),
             [make.Arm(Some, Call, taken), make.Arm(None, null, make.Block([], make.Name(None)))]);
-        var body = make.Block([], make.If(make.Name(Stopped), make.Block([], make.Name(None)), make.Block([], slot)));
+        var body = make.Block([], slot);
         var answers = make.Type(Option, [HirTypes.Type(receive.Returns)]);
         return make.Fn(Take, [make.Parameter(At, make.Type(Int))], effect: null, answers, body);
     }

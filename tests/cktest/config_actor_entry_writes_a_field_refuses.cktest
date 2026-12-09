@@ -33,6 +33,6 @@ actor Counter {
 E0814: 3, 23
 
 # expected:
-// The compiler gives an actor's entry no field yet, so `instances` would be read by nothing: it is refused, never
-// ignored, by the rule that refuses a field a variant does not declare.
+// The compiler gives an actor's entry one field, `restartOnCrash`, and no `instances`, which would be read by nothing:
+// it is refused, never ignored, by the rule that refuses a field a variant does not declare.
 check config.dev.ck:3:23: error[E0814]: no variant named `Counter` has a field `instances`

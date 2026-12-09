@@ -96,10 +96,10 @@ returns: 0
 memory Middle.slot0  size 48  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16, ticket MailTicket @24 (16), frame Middle.frame0 @40 (1), 7 B tail padding
 memory actor Middle  size 64  align 64   stopped Bool @0, ring Get @8 (56: 1 slot x 48 @16, bits @8 (1))
 
-// When the Asker's halt returns, the Middle's slot is filled, bit 0 set, with the Get of key 1 at 16, not ended at 24,
+// When the Asker's flush returns, the Middle's slot is filled, bit 0 set, with the Get of key 1 at 16, not ended at 24,
 // released at 25, and the ticket of the Store's slot 0 of its ring 0 at 40 and 48; its frame's tag at 56 is 1, the
 // await point its call stopped at.
-state Middle (64) at return of fn Asking::Actor<Asker>::halt: u8 @0 0, bits @8 1, i64 @16 1, u8 @24 0, u8 @25 1, i64 @40 0, i64 @48 0, u8 @56 1
+state Middle (64) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, u8 @24 0, u8 @25 1, i64 @40 0, i64 @48 0, u8 @56 1
 // When the Prober's Probe starts, the Middle's call has ended and its released slot is free.
 state Middle (64) at entry of fn Asking::Receive<Prober, Probe, Unit, Prober.slot0, 1>::receive.mocked: u8 @0 0, bits @8 0
 // When the run ends, the Middle has stopped with its slot free.

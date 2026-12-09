@@ -41,6 +41,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>The name of the module of the file built now.</summary>
     private string _module = string.Empty;
 
+    /// <summary>The actors the config lists, with the crash policy of each, once its value is read; none without one.</summary>
+    private IReadOnlyList<ListedActor> _listed = [];
+
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
     private readonly Stack<List<HirStatement>> _blocks = new();
 
@@ -80,6 +83,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             {
                 value = sink.Within(config.Id, () => desugaring.Value(config, [.. config.Fields.Select(builder.Field)]));
                 environment = desugaring.File(config, value);
+                builder._listed = value.Actors;
             }
 
             var started = desugaring.Started(value);
@@ -186,7 +190,22 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         new(Spans.Of(field), field.Mut, field.Name, HirTypes.Type(field.Type), Expression(field.Value));
 
     /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
-    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Awaiting, StateField).Items(actor));
+    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Awaiting, StateField).Items(actor, RestartsOnCrash(actor)));
+
+    /// <summary>
+    /// Whether the Supervisor restarts <paramref name="actor"/> when it crashes, as the config writes it. An actor the
+    /// config does not list, which is refused, restarts, as an actor the config writes no policy for does.
+    /// </summary>
+    private bool RestartsOnCrash(ActorDecl actor)
+    {
+        var listed = _listed.FirstOrDefault(each => each.Name == actor.Name.Text);
+        if (listed is null)
+        {
+            return true;
+        }
+
+        return listed.RestartsOnCrash;
+    }
 
     /// <summary>The function <paramref name="fn"/> declares, and the actor each of its awaits sends to, in the order of their await points.</summary>
     private (HirFn Fn, IReadOnlyList<TypeRef?> Awaited) Awaiting(FnDecl fn)

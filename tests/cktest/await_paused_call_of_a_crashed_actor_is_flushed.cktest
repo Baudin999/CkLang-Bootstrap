@@ -1,0 +1,121 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_paused_call_of_a_crashed_actor_is_flushed";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Caller, Asker, Store, Flooder, Closer ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get"]);
+}
+
+# page: /Waiting.ck
+mod Waiting
+
+record Go { key: Int }
+record Query { key: Int }
+record Get { key: Int }
+record Wait { left: Int }
+
+actor Store {
+  fn receive<Get, 1>(get: Get) effect Console -> Int {
+    Console::line("get");
+    get.key
+  }
+}
+
+actor Asker {
+  let mut asked: Bool = false;
+
+  fn receive<Query, 1>(query: Query) effect Supervisor, Console -> Int {
+    mut asked with true;
+    let got: Int = await Supervisor::SendMessage<Store>(Get { key: query.key });
+    Console::line("asker answered");
+    got
+  }
+}
+
+actor Caller {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Caller>(Go { key: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let answer: Int = await Supervisor::SendMessage<Asker>(Query { key: go.key });
+    Console::line("caller answered");
+  }
+}
+
+actor Flooder {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Flooder>(Go { key: 2 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let answer: Int = await Supervisor::SendMessage<Asker>(Query { key: go.key });
+    Console::line("flooder answered");
+  }
+}
+
+// The Closer waits two rounds, then stops every actor.
+actor Closer {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Closer>(Wait { left: 2 });
+  }
+
+  fn receive<Wait, 2>(wait: Wait) effect Supervisor -> Unit {
+    match wait.left {
+      | 2 => Supervisor::SendMessage<Closer>(Wait { left: 1 })
+      | 1 => Supervisor::SendMessage<Closer>(Wait { left: 0 })
+      | _ => {
+        Supervisor::stop<Caller>();
+        Supervisor::stop<Asker>();
+        Supervisor::stop<Store>();
+        Supervisor::stop<Flooder>();
+        Supervisor::stop<Closer>();
+      }
+    }
+  }
+}
+
+# expected:
+// Round 1: the Caller's Go sends the Asker a Query into its ring of one slot and waits on it. The Asker starts the
+// Query, marks `asked` and waits on a Get it sends the Store, which the Store answers in the same round, writing `get`.
+// The Flooder's Go then sends the Asker a second Query, which finds its one slot held by the paused call: the
+// Supervisor crashes the Asker, which restarts. Its paused call is flushed: the Supervisor releases the Store's slot,
+// whose answer it will never take, and the call ends with no answer; `asked` goes back to false. The Query that found
+// no room is not delivered, so the Flooder's await is flushed. Round 2: the Caller sees the Asker's call ended and
+// takes no answer, so its await is flushed in turn and its call never goes on; the Flooder's call never goes on
+// either. No one writes `asker answered`, `caller answered` or `flooder answered`. Round 3: the Closer stops every
+// actor.
+check clean
+returns: 0
+
+// The Asker's receive answers and awaits, so its slot is the Query at 0, whether it ended at 8, whether its awaiter
+// released it at 9, the answer at 16, the ticket of the Get it waits on at 24 and its frame's tag at 40, whose await
+// points are 0 for none, 1 for the Get and 2 for flushed. The Asker's object holds `asked` at 0, `stopped` at 1, the
+// ring's bit at 8 and its one slot from 16.
+memory actor Asker  size 64  align 64   asked Bool @0, stopped Bool @1, ring Query @8 (56: 1 slot x 48 @16, bits @8 (1))
+
+// When the Asker's reset returns, `asked` is false again and its one slot still holds the call the Caller awaits,
+// ended and flushed, which the Supervisor did not release.
+state Asker (64) at return of fn Waiting::Actor<Asker>::reset: u8 @0 0, u8 @1 0, bits @8 1, u8 @24 1, u8 @25 0, u8 @56 2
+// When the Closer stops each actor, no call waits anywhere: the Caller and the Flooder freed the slots of their
+// flushed calls, and the Caller took the Asker's flushed call, which freed its slot.
+state Caller (64) at entry of fn Waiting::Actor<Caller>::halt: u8 @0 0, bits @8 0
+state Asker (64) at entry of fn Waiting::Actor<Asker>::halt: u8 @0 0, u8 @1 0, bits @8 0
+state Flooder (64) at entry of fn Waiting::Actor<Flooder>::halt: u8 @0 0, bits @8 0

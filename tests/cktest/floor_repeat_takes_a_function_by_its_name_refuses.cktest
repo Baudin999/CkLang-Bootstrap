@@ -37,23 +37,47 @@ fn start() -> Unit {
    Floor::repeat<Bool>(() => Roster<Listed>::serve())
 }
 
-fn stop<A>() where A is Actor -> Unit = Actor<A>::halt()
+fn stop<A>() where A is Actor -> Unit {
+   Actor<A>::flush();
+   Actor<A>::halt()
+}
+
+fn restart<A>() where A is Actor -> Unit {
+   Actor<A>::flush();
+   Actor<A>::reset()
+}
 
 fn SendMessage<A, M>(message: M) where A is Actor -> Unit {
    let ticket: MailTicket = Ask<A, M>(message);
 }
 
 fn Ask<A, M>(message: M) where A is Actor -> MailTicket {
-   let mailbox_had_room: Bool = Mailbox<A, M>::room();
-   Floor::assert<Bool>(mailbox_had_room);
-   Mailbox<A, M>::post(message)
+   if Mailbox<A, M>::room() {
+      Mailbox<A, M>::post(message)
+   } else {
+      Actor<A>::crash();
+      MailTicket { ring: -1, slot: -1 }
+   }
 }
 
-fn Waits<A>(ticket: MailTicket) where A is Actor -> Bool = Actor<A>::waits(ticket)
+fn flushed(ticket: MailTicket) -> Bool {
+   match ticket.slot {
+      | -1 => true
+      | _ => false
+   }
+}
 
-fn TakeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> = Answered<A, M, R>::take(ticket.slot)
+fn Waits<A>(ticket: MailTicket) where A is Actor -> Bool = if flushed(ticket) { false } else { Actor<A>::waits(ticket) }
 
-fn Release<A>(ticket: MailTicket) where A is Actor -> Unit = Actor<A>::release(ticket)
+fn TakeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> {
+   if flushed(ticket) {
+      None
+   } else {
+      Answered<A, M, R>::take(ticket.slot)
+   }
+}
+
+fn Release<A>(ticket: MailTicket) where A is Actor -> Unit = if flushed(ticket) { } else { Actor<A>::release(ticket) }
 
 # refusals
 E0917: 5, 24
