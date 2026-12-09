@@ -27,7 +27,7 @@ trait Widen<T> {
 }
 
 impl<p: Size> Widen<Decimal<places: p>> {
-    fn widen<q: Size>(x: Decimal<places: p>) -> Decimal<places: q> where q >= p and q - p <= 18 { ... }
+    fn widen<q: Size>(x: Decimal<places: p>) where q >= p and q - p <= 18 -> Decimal<places: q> { ... }
 }
 
 impl<p: u8> Widen<Reading<precision: p>> {
@@ -39,7 +39,7 @@ The compiler checks that an impl's result differs from its input only in the par
 that part's kind. A value parameter of any kind and any name can widen this way. A type that does not implement `Widen`
 does not widen in a number its parts do not hold.
 
-Where a widening keeps only some values, the impl says so with a bound on its value parameters after `where`, and the
+Where a widening keeps only some values, the impl says so with a bound on its value parameters in its `where`, which stands before the result type as every `where` does, and the
 compiler checks it when the conversion is written, without running anything and without knowing the value: `Decimal<0>`
 into `Decimal<20>` is refused because `q - p <= 18` fails, and `Decimal<3>` into `Decimal<2>` because `q >= p` fails.
 The refusal names the bound at the user's line.
