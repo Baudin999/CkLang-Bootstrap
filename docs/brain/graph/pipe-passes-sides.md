@@ -15,6 +15,23 @@ A step whose parameter names more than one side receives exactly those sides, an
 `Int or NoPath` gets both, so recovering from an error is just another step in the chain. A parameter names whole
 sides, never part of one.
 
+When a type comes out of the chain from more than one place, it is one side of the chain's flat union. With
+`fn reserve(f: Flight) -> Seat or CollectionFull` and `fn board(s: Seat) -> Pass or CollectionFull`, both steps of
+`reserve(f) |> board` can answer `CollectionFull`, and the chain's type is `Pass or CollectionFull`, never
+`CollectionFull` twice. Within a chain the sides merge; the refusal of a
+type on two sides holds for a union written or instantiated, not for what a chain gathers.
+
+A side that skips leaves the chain at once. When `reserve` answers `CollectionFull`, the chain answers it straight
+away: no later step tests it or passes it along.
+
+A step takes one argument, the value coming down the chain. A function of more parameters becomes a step through a
+lambda, `|> (n: Int) => scale(2, n)`, so the pipe needs no partial application.
+
+A value that is not a union is one side: `5 |> double` is `double(5)`. A step whose parameter names none of the sides
+coming in, or names a side that is not coming in, is refused: a step that never runs and a parameter wider than what
+reaches it are both inexact. A generic step, `|> id` over `fn id(t: T) -> T`, is refused too, since its parameter
+names no side to pick.
+
 A lambda is a step like any named function, and its parameter type picks the side the same way. Here it turns the
 distance into the record the next function takes:
 
@@ -61,3 +78,4 @@ scope would give `.` two meanings and let an import change what a line calls.
 - relates-to -> union-any-number-of-sides
 - relates-to -> subject-decides-the-arm
 - relates-to -> arm-body-stops-at-bar
+- relates-to -> union-is-flat-adhoc-data
