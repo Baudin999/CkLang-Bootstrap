@@ -325,7 +325,10 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
             return null;
         }
 
-        return door with { Types = [.. door.Types.Select(instance.Concrete)], Answers = (UnionType)instance.Concrete(door.Answers), Side = instance.Concrete(door.Side) };
+        IReadOnlyList<CkType> types = [.. door.Types.Select(instance.Concrete)];
+        var answers = (UnionType)instance.Concrete(door.Answers);
+        var side = instance.Concrete(door.Side);
+        return door with { Types = types, Answers = answers, Side = side };
     }
 
     /// <summary>The instance of the `from` of <paramref name="door"/> that a literal in this instance goes through.</summary>

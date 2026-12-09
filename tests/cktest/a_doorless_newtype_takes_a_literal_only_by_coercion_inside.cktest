@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "a_newtype_without_a_door_takes_literals_inside_its_package_alone";
+const name: String = "a_doorless_newtype_takes_a_literal_only_by_coercion_inside";
 const deps: List<String> = [];
 
 # page: /Main.ck

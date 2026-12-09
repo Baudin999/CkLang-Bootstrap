@@ -347,7 +347,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private bool Through(HirInteger literal, DistinctType newtype)
     {
-        if (_decimals.Places(newtype) is not null || _doors.Into(literal, newtype) is not { } door)
+        if (_decimals.Places(newtype) is not null)
+        {
+            return false;
+        }
+
+        var door = _doors.Into(literal, newtype);
+        if (door is null)
         {
             return false;
         }

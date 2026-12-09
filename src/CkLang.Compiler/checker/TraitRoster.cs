@@ -35,6 +35,9 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// <summary>Each impl <see cref="Add"/> refused, whose methods <see cref="LeaveClashed"/> leaves out once signatures are read.</summary>
     private readonly List<HirImpl> _clashed = [];
 
+    /// <summary>Each impl <see cref="Hold"/> refused, whose key it keeps so no other impl takes it, and which answers no lookup.</summary>
+    private readonly HashSet<HirImpl> _refused = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Whether a program file holds <paramref name="node"/>, as an impl whose methods' bodies the checker read: the
     /// program is one package, and the stdlib's units another.
@@ -71,12 +74,18 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>
     /// The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null: its own, or, where the
-    /// key holds a newtype that declares no impl of the trait, the one at its representation, read at it.
+    /// key holds a newtype that declares no impl of the trait, the one at its representation, read at it. An impl
+    /// <see cref="Hold"/> refused answers none, and keeps out the one the newtype would inherit.
     /// </summary>
     public HeldImpl? Impl(HirTrait trait, IReadOnlyList<CkType> key)
     {
         if (_byTrait.GetValueOrDefault(trait)?.Held(key, Admits) is { } own)
         {
+            if (_refused.Contains(own))
+            {
+                return null;
+            }
+
             return new HeldImpl(own, Inheritance.None);
         }
 
@@ -330,6 +339,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         if (Unheld(impl, trait, resolver) is { } refused)
         {
             LeaveAll(impl, trait);
+            _refused.Add(impl);
             throw refused;
         }
 

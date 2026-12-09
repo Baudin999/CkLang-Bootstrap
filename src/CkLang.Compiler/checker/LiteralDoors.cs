@@ -87,28 +87,17 @@ public sealed class LiteralDoors(CheckerState state, HirTrait? literal)
             return null;
         }
 
-        // An impl the roster refused as no door, which is reported already, opens nothing.
         var impl = held.Impl;
-        if (impl.Methods is not [{ Signature.Parameters.Parameters: [var taken] } from])
-        {
-            return null;
-        }
-
+        var from = impl.Methods.Single();
         var types = state.Program.Roster.Pinned(held, [newtype]);
-        var takes = Substitution.Of(state.Read(taken.Stored), from, types);
-        var answers = Substitution.Of(state.Read(from.Signature.Result), from, types);
-        var side = held.Inherited.Down(newtype);
-        if (takes is not IntegerType integer || answers is not UnionType union || !union.Sides.Contains(side))
-        {
-            return null;
-        }
-
-        return new Door(impl, from, types, integer, union, side);
+        var takes = (IntegerType)Substitution.Of(state.Read(from.Signature.Parameters.Parameters[0].Stored), from, types);
+        var answers = (UnionType)Substitution.Of(state.Read(from.Signature.Result), from, types);
+        return new Door(impl, from, types, takes, answers, held.Inherited.Down(newtype));
     }
 
     /// <summary>
     /// Why <paramref name="impl"/>, an impl of <paramref name="trait"/>, the stdlib's `Literal`, is no door: its head
-    /// names no newtype, or its `from` declares a type parameter of its own, takes no integer, or answers no union of the
+    /// names no newtype or one stored in bytes, or its `from` declares a type parameter of its own, takes no integer, or answers no union of the
     /// newtype and the errors a literal may meet. Null when it is one.
     /// </summary>
     public static ReportedRefusal? Unheld(HirImpl impl, HirTrait trait, HirPhase phase, ErrorSink sink)
@@ -118,6 +107,12 @@ public sealed class LiteralDoors(CheckerState state, HirTrait? literal)
         {
             return Refuse.At(sink, impl.Trait.Span, $"`{impl.Written}` names {head}, and a door is a newtype's: a literal goes through it into the newtype",
                 $"Declare a newtype, as `newtype Percent = u8`, and implement `{LanguageNames.Literal}<Percent>` for it.", ErrorCodes.DoorImpl);
+        }
+
+        if (!newtype.Scalar)
+        {
+            return Refuse.At(sink, impl.Trait.Span, $"`{impl.Written}` names {newtype}, which is stored in bytes, and a door into a value stored in bytes is not delivered yet",
+                "Name a newtype over one word, as `newtype Percent = u8`.", ErrorCodes.DoorImpl);
         }
 
         var from = ImplSignatures.Answer(impl, trait.Methods.Single());

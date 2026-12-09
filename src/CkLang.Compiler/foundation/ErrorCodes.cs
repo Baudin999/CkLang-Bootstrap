@@ -768,7 +768,7 @@ public static class ErrorCodes
     public const string DoorImpl = "E0930";
 
     /// <summary>
-    /// tests/cktest/a_newtype_without_a_door_takes_literals_inside_its_package_alone.cktest: an integer literal where a
+    /// tests/cktest/a_doorless_newtype_takes_a_literal_only_by_coercion_inside.cktest: an integer literal where a
     /// newtype of another package is expected, which names no door for it to go through.
     /// </summary>
     public const string LiteralWithoutDoor = "E0931";

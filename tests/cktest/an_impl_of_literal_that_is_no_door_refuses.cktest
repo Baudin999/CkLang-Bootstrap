@@ -9,7 +9,7 @@ mod Main
 
 record Wrong { n: Int }
 
-newtype Name = String<8>
+newtype Flag = u8
 
 newtype Grade = u8
 
@@ -20,9 +20,9 @@ impl Literal<Wrong> {
    fn from(n: Int) -> Wrong or Grade { Wrong { n: n } }
 }
 
-// A door takes an integer literal: a string literal through a door is not delivered yet.
-impl Literal<Name> {
-   fn from(s: String<8>) -> Name or Wrong { s::<Name> }
+// A door takes an integer literal: a literal of another kind through a door is not delivered yet.
+impl Literal<Flag> {
+   fn from(b: Bool) -> Flag or Wrong { Wrong { n: 0 } }
 }
 
 // A door answers its newtype or the errors a literal may meet.
@@ -33,6 +33,15 @@ impl Literal<Grade> {
 // A door answers its newtype or the errors a literal may meet.
 impl Literal<Rank> {
    fn from(n: Int) -> Rank { n::<u8>::<Rank> }
+}
+
+record Pt { x: Int, y: Int }
+
+newtype P = Pt
+
+// A door into a value stored in bytes is not delivered yet.
+impl Literal<P> {
+   fn from(n: Int) -> P or Wrong { Pt { x: n, y: n }::<P> }
 }
 
 fn main() -> Int = 0
@@ -55,10 +64,12 @@ E0930: 12, 6
 E0930: 18, 7
 E0930: 23, 7
 E0930: 28, 7
+E0930: 36, 6
 
 # expected:
 check `Literal<Wrong>` names Wrong, and a door is a newtype's: a literal goes through it into the newtype
-check `Literal<Name>::from` takes String<8> as List<byte, 8>, and a door takes an integer literal: a literal of any other kind through a door is not delivered yet
+check `Literal<Flag>::from` takes Bool, and a door takes an integer literal: a literal of any other kind through a door is not delivered yet
 check `Literal<Grade>::from` answers Wrong, and a door answers Grade or the errors a literal may meet
 check `Literal<Level>::from` declares type parameters of its own, and a door runs on one literal at one type
 check `Literal<Rank>::from` answers Rank, and a door answers Rank or the errors a literal may meet
+check `Literal<P>` names P, which is stored in bytes, and a door into a value stored in bytes is not delivered yet

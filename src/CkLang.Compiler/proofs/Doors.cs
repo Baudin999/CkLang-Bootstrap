@@ -89,7 +89,13 @@ public static class Doors
     {
         var literal = ProofText.Text(call.Source, sink);
         var arguments = call.Arguments.OfType<MirConstant>().Select(constant => constant.Value).ToList();
-        if (arguments.Count != call.Arguments.Count || Runs.Into(from, types, arguments) is not { } stored)
+        if (arguments.Count != call.Arguments.Count)
+        {
+            Refuse(sink, call, $"`{literal}` goes into `{newtype.Name}` through its door, which cannot run while compiling: it counts levels its caller counts as it runs");
+            return null;
+        }
+
+        if (Runs.Into(from, types, arguments) is not { } stored)
         {
             Refuse(sink, call, $"`{literal}` goes into `{newtype.Name}` through its door, which cannot run while compiling: it reads memory or a float, or calls");
             return null;

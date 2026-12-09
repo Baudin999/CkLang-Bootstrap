@@ -234,7 +234,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
         }
 
         var impl = held.Impl;
-        var method = impl.Methods.Single(each => each.Name.Text == MethodName);
+        var method = impl.Methods.Single();
         var taken = Refuse.Usable(method.Signature.Parameters.Parameters[0].Stored.Read(phase));
         var answered = Refuse.Usable(method.Signature.Result.Read(phase));
         var pinned = new CkType?[method.Generics.Read(phase)!.Count];
