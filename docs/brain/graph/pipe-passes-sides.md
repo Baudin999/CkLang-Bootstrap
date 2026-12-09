@@ -15,6 +15,23 @@ A step whose parameter names more than one side receives exactly those sides, an
 `Int or NoPath` gets both, so recovering from an error is just another step in the chain. A parameter names whole
 sides, never part of one.
 
+A lambda is a step like any named function, and its parameter type picks the side the same way. Here it turns the
+distance into the record the next function takes:
+
+```
+record Trip { km: Int, legs: Int }
+
+fn describe(t: Trip) -> String = ...
+
+fn plan(g: Graph) -> String or NoPath =
+   distance(g, 1, 6)
+   |> ((n: Int) => Trip { km: n * 2, legs: 1 })
+   |> describe
+```
+
+The lambda receives the `Int` side; `NoPath` skips it and `describe` as it skips any step. Its parameter carries its type,
+since that type is what picks the side. The parentheses close the lambda, so its body does not swallow the next `|>`.
+
 That union is a real type like any other. A caller matches over it, with an arm per side named by its type:
 
 ```
