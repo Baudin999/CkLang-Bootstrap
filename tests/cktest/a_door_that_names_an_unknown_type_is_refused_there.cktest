@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_door_that_names_an_unknown_type_is_refused_there";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Percent = u8
+
+newtype Grade = u8
+
+record TooLarge { by: Int }
+
+// The door takes a type no one declared: the name is refused, and the impl with it.
+impl Literal<Percent> {
+   fn from(n: Nope) -> Percent or TooLarge { TooLarge { by: 0 } }
+}
+
+// The door answers a type no one declared: the name is refused, and the impl with it.
+impl Literal<Grade> {
+   fn from(n: Int) -> Grade or Nope { n::<u8>::<Grade> }
+}
+
+fn main() -> Int {
+   let p: Percent = 3;
+   let g: Grade = 4;
+   0
+}
+
+# refusals
+E0301: 11, 15
+E0301: 16, 32
+
+# expected:
+check the type `Nope` is not known here

@@ -26,10 +26,15 @@ public sealed class LiteralDoors(CheckerState state, HirTrait? literal)
     /// <summary>
     /// The door <paramref name="written"/>, an integer literal, goes through into <paramref name="newtype"/>, where it
     /// is expected; null where the newtype has none and the literal lies in the package that declares it. Outside that
-    /// package a newtype with no door is refused.
+    /// package a newtype with no door is refused. A door that was refused stops the literal, reported once already.
     /// </summary>
     public Door? Into(HirInteger written, DistinctType newtype)
     {
+        if (Refused(newtype))
+        {
+            throw new ReportedRefusal();
+        }
+
         if (Of(newtype) is { } door)
         {
             return door;
@@ -73,6 +78,17 @@ public sealed class LiteralDoors(CheckerState state, HirTrait? literal)
     {
         state.Write(written.Door, door);
         state.Program.Calls.Door(written, door, state.Scopes);
+    }
+
+    /// <summary>Whether <paramref name="newtype"/> declares a door that was refused.</summary>
+    private bool Refused(DistinctType newtype)
+    {
+        if (literal is null)
+        {
+            return false;
+        }
+
+        return state.Program.Roster.Refused(literal, newtype);
     }
 
     /// <summary>

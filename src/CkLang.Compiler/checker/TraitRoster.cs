@@ -136,6 +136,20 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     public HeldImpl? Impl(HirTrait trait, CkType at) => Impl(trait, [at]);
 
     /// <summary>
+    /// Whether <paramref name="at"/> declares an impl of <paramref name="trait"/>, a trait of one type parameter, that
+    /// <see cref="Hold"/> refused.
+    /// </summary>
+    public bool Refused(HirTrait trait, CkType at)
+    {
+        if (_byTrait.GetValueOrDefault(trait)?.Held([at], Admits) is not { } own)
+        {
+            return false;
+        }
+
+        return _refused.Contains(own);
+    }
+
+    /// <summary>
     /// The value the impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, a
     /// concrete type, fixes for <paramref name="field"/>: what its body writes, at the types its key pins its type
     /// parameters to, as `size: n` of `impl&lt;E, n: Size&gt; Collection&lt;List&lt;E, n&gt;&gt;` is 4 at a
@@ -330,8 +344,8 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>
     /// Holds <paramref name="impl"/>, whose key <see cref="Add"/> added, to its trait, as <see cref="Unheld"/> says: a
-    /// method of it then answers its trait's method of its name at every receiver its key covers. A method whose
-    /// signature was refused answers none, and an impl refused answers no method of its trait.
+    /// method of it then answers its trait's method of its name at every receiver its key covers. An impl refused answers
+    /// no method of its trait, and <see cref="Impl"/> answers it nowhere.
     /// </summary>
     public void Hold(HirImpl impl, TypeResolver resolver)
     {
@@ -346,28 +360,51 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         foreach (var method in impl.Methods)
         {
             IReadOnlyList<CkType> parameters = [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase))];
-            if (parameters.Any(type => type.Refused()) || method.Signature.Result.Read(phase).Refused())
-            {
-                Leave(impl, trait, ImplSignatures.Declared(trait, method));
-            }
-            else
-            {
-                Named(method.Name.Text, parameters.Count).Add(Answer.Of(impl, trait, method, parameters));
-            }
+            Named(method.Name.Text, parameters.Count).Add(Answer.Of(impl, trait, method, parameters));
         }
     }
 
     /// <summary>
+    /// Whether a method of <paramref name="impl"/> takes or answers a type that was refused, reported where it was named.
+    /// </summary>
+    private bool SignatureRefused(HirImpl impl)
+    {
+        foreach (var method in impl.Methods)
+        {
+            if (method.Signature.Result.Read(phase).Refused())
+            {
+                return true;
+            }
+
+            foreach (var parameter in method.Signature.Parameters.Parameters)
+            {
+                if (parameter.Stored.Read(phase).Refused())
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Why <paramref name="impl"/> does not hold to <paramref name="trait"/>: its methods are not the trait's, as
-    /// <see cref="ImplSignatures.Refusal"/> says, or a type it gives a type parameter the guard of the trait's `where`
-    /// does not admit, as `Cut&lt;Point&gt;` where `Cut&lt;C&gt;` asks `C is Collection` and Point has no impl of it,
-    /// which <paramref name="resolver"/> reads. Null when it holds.
+    /// <see cref="ImplSignatures.Refusal"/> says, a method of it names a type that was refused, reported already, or a
+    /// type it gives a type parameter the guard of the trait's `where` does not admit, as `Cut&lt;Point&gt;` where
+    /// `Cut&lt;C&gt;` asks `C is Collection` and Point has no impl of it, which <paramref name="resolver"/> reads. Null
+    /// when it holds.
     /// </summary>
     private ReportedRefusal? Unheld(HirImpl impl, HirTrait trait, TypeResolver resolver)
     {
         if (ImplSignatures.Unwritten(impl, trait, sink) is { } unwritten)
         {
             return unwritten;
+        }
+
+        if (SignatureRefused(impl))
+        {
+            return new ReportedRefusal();
         }
 
         if (trait == widen)
