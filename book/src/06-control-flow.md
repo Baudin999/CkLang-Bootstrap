@@ -209,7 +209,8 @@ fn weighted(xs: List<Int, 8>) -> Int {
 }
 ```
 
-`for i in n` counts `i` from 0 to n - 1, where n is a number known when the program is compiled, such as a constant:
+`for i in n` counts `i` from 0 to n - 1. n is a positive integer known when the program is compiled, such as a
+constant:
 
 ```ck 06-control-flow/for/Main.ck#count
 // The rows of a triangle of stacked coins.
@@ -232,7 +233,20 @@ ok    for::counts
 tests: 3 passed, 0 failed
 ```
 
-A count known only at run time would leave the loop without a bound, so it is refused:
+n may also be an integer value parameter, such as the size `n` of a `List<Int, n>`. Each call pins it, so each call
+counts to its own list's size. [Traits and generics](09-traits-and-generics.md) covers value parameters:
+
+```ck 06-control-flow/for-size/Main.ck#fill
+// `n` is the size of the list, a value parameter each call pins, so `for i in n` counts to the size of the list passed:
+// 3 rounds for a List<Int, 3>, 5 for a List<Int, 5>.
+fn fill<n: Size>(mut xs: List<Int, n>) -> Unit {
+    for i in n {
+        mut xs[i] with i::<Int> * 10;
+    }
+}
+```
+
+A plain `Int` parameter is known only at run time and would leave the loop without a bound, so it is refused:
 
 ```ck 06-control-flow/for-unknown/Main.ck
 mod Main
@@ -251,7 +265,7 @@ fn main() -> Int = triangle(6)
 ```
 
 ```output 06-control-flow/for-unknown check
-for-unknown/Main.ck:7:14: error[E0812]: this is Int as i64, and a `for` iterates a sized list or a positive integer known at compile time
+for-unknown/Main.ck:7:14: error[E0812]: this is Int as i64, and a `for` iterates a sized list, a positive integer known at compile time or an integer value parameter
 ```
 
 A plain `for` reads the list it walks and never writes it:
