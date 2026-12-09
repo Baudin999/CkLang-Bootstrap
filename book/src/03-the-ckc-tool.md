@@ -153,6 +153,65 @@ stack     127 B   ck_stack_bytes, absolute
 
 The stack is a number the compiler computed, and the binary carries it.
 
+## assembly
+
+`ckc assembly` prints the x86 assembly `build` links, the whole program as the emitter wrote it. Name a function after
+the project to print only its text:
+
+```sh
+ckc assembly square main
+```
+
+```output 03-the-ckc-tool/square assembly main
+	.type "ck_Main.main", @function
+"ck_Main.main":
+	push %rbx
+	push %rbp
+	push %r12
+	push %r13
+	push %r14
+	push %r15
+	sub $32, %rsp
+".Lck_Main.main_entry":
+".Lck_Main.main_block0":
+	lea ".Lck_static_0"(%rip), %r12
+	lea 0(%r12), %r13
+	lea ".Lck_static_1"(%rip), %r14
+	lea 0(%r14), %r15
+	mov %r13, %rbx
+	mov %r15, %rbp
+	jmp ".Lck_Main.main_block2"
+".Lck_Main.main_block1":
+	mov 0(%rsp), %rax
+".Lck_Main.main_return1":
+	add $32, %rsp
+	pop %r15
+	pop %r14
+	pop %r13
+	pop %r12
+	pop %rbp
+	pop %rbx
+	ret
+".Lck_Main.main_block2":
+	movq 0(%rbp), %rax
+	sub 0(%rbx), %rax
+	mov %rax, 8(%rsp)
+	movq 8(%rbp), %rax
+	sub 8(%rbx), %rax
+	mov %rax, 16(%rsp)
+	mov 8(%rsp), %rax
+	imul 16(%rsp), %rax
+	mov %rax, 24(%rsp)
+	mov 24(%rsp), %rax
+	mov %rax, 0(%rsp)
+	jmp ".Lck_Main.main_block1"
+	.size "ck_Main.main", .-"ck_Main.main"
+```
+
+`main` holds the whole of the program. `area` is inlined into it, so its two subtractions and its multiplication sit
+here, and no function of its own is left: `ckc assembly square area` answers E0981, because the binary holds no code
+for it.
+
 ## flow
 
 Every operation that could fail at run time, an overflow, a division by zero, an index past the end, is a claim. `ckc
