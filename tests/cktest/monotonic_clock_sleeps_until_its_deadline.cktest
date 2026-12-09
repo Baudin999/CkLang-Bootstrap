@@ -49,7 +49,6 @@ E0795: 10, 23
 // `now` reads the clock by clock_gettime into a Timespec and answers its nanoseconds, and `sleepUntil` waits by
 // clock_nanosleep until the Timespec of the deadline on the same clock. The sleep returns only once the clock has
 // reached the deadline, and the clock never steps back, so the second read is at least the deadline, and main returns
-// 1. MonotonicClock's `now` multiplies the seconds the kernel writes by 10^9 and adds the nanoseconds, at 28:4 of
-// MonotonicClock.ck, which the proofs know only by their type, i64, so both may overflow; so may `start + pause`.
+// 1. `start + pause` adds a reading the proofs know only by its type, i64, so it may overflow.
 check clean
 returns: 1

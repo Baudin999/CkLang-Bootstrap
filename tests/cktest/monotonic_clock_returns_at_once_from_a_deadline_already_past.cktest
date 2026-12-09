@@ -47,8 +47,7 @@ E0795: 12, 6
 # expected:
 // Stopwatch holds no mock, so the test's run calls MonotonicClock's own functions. The deadline lies a second before
 // the clock's time when main first reads it, and clock_nanosleep until a time the clock has passed returns at once, so
-// the second read lies within a second of the first, and main returns 1. MonotonicClock's `now` multiplies the seconds
-// the kernel writes by 10^9 and adds the nanoseconds, at 28:4 of MonotonicClock.ck, which the proofs know only by their
-// type, i64, so both may overflow; so may `start - second` and `woke - start`.
+// the second read lies within a second of the first, and main returns 1. `start - second` and `woke - start` read the
+// clock's readings, which the proofs know only by their type, i64, so both may overflow.
 check clean
 returns: 1

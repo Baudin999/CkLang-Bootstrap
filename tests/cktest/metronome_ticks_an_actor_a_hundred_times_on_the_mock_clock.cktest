@@ -48,10 +48,10 @@ actor Metronome {
   }
 
   fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
-    mut deadline with deadline + period;
+    mut deadline with Int::clamp(deadline + period);
     Clock::sleepUntil(deadline);
     Supervisor::SendMessage<Counter>(tick);
-    Supervisor::SendMessage<Metronome>(Tick { n: tick.n + 1 });
+    Supervisor::SendMessage<Metronome>(Tick { n: Int::wrap(tick.n + 1) });
   }
 }
 
@@ -61,7 +61,7 @@ actor Counter {
   let mut last: Int = 0;
 
   fn receive<Tick, 1>(tick: Tick) effect Supervisor -> Unit {
-    mut counted with counted + 1;
+    mut counted with Int::wrap(counted + 1);
     mut last with tick.n;
     if tick.n == ticks {
       Supervisor::stop<Metronome>();
@@ -71,11 +71,6 @@ actor Counter {
   }
 }
 
-# warnings
-E0795: 24, 23
-E0795: 27, 50
-E0795: 37, 22
-
 # expected:
 // The test's run calls the mock of MonotonicClock, whose time starts at 0 and never sleeps. The Metronome's start
 // reads 0 as its deadline and sends itself Tick 1. Each round serves the Metronome, then the Counter, in the config's
@@ -83,9 +78,9 @@ E0795: 37, 22
 // and sends Tick n to the Counter and Tick n + 1 to itself; the Counter counts Tick n in the same round. On Tick 100
 // the Counter stops the Metronome, which flushes its Tick 101, and itself, so no actor is left running, start returns,
 // and main returns its 0. The mock slept 100 times and its time is 100 periods, 3_000_000_000 ns: both asserts hold.
-// The mock adds 1 to its sleeps, at 19:23 of MonotonicClock.ck, and the real `now` main's run calls multiplies the
-// seconds the kernel writes by 10^9 and adds the nanoseconds, at 28:4, which the proofs know only by their type, so
-// each may overflow; so may the Metronome's deadline and its next tick's number, and the Counter's count.
+// Nothing warns. A deadline past the Int clamps to its greatest value, so the Metronome sleeps at the latest time there
+// is. The next tick's number, the Counter's count and the mock's count of sleeps roll over past the Int. The real `now`
+// clamps a reading past the Int.
 check clean
 returns: 0
 
