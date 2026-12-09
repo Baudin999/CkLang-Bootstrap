@@ -49,3 +49,7 @@ obj/
 
 # The book, as mdbook builds it from book/.
 /book/book/
+
+# Agent scratch: builder and validator briefs and draft graph nodes the open
+# agent writes while it works. Never repo content.
+/tmp/
