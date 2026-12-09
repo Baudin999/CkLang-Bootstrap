@@ -144,12 +144,30 @@ public static class Edges
     /// The values of <paramref name="range"/> that may differ from <paramref name="other"/>: when the other is one
     /// value, an end that is that value cut off, or 0 left out from between the ends.
     /// </summary>
-    private static Interval Apart(Interval range, Interval other) =>
-        other.Lo != other.Hi ? range
-        : range.Lo == other.Lo ? range.Meet(Interval.Any with { Lo = other.Lo + 1 })
-        : range.Hi == other.Lo ? range.Meet(Interval.Any with { Hi = other.Lo - 1 })
-        : other.Lo == 0 ? range.WithoutZero
-        : range;
+    private static Interval Apart(Interval range, Interval other)
+    {
+        if (other.One is not { } value)
+        {
+            return range;
+        }
+
+        if (range.Lo == value)
+        {
+            return range.Meet(Interval.Any with { Lo = value + 1 });
+        }
+
+        if (range.Hi == value)
+        {
+            return range.Meet(Interval.Any with { Hi = value - 1 });
+        }
+
+        if (value == 0)
+        {
+            return range.WithoutZero;
+        }
+
+        return range;
+    }
 
     /// <summary>
     /// The comparison that holds when <paramref name="operation"/> fails; of floats, the one that holds of the numbers

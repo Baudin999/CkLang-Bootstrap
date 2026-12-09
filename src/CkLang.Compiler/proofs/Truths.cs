@@ -11,12 +11,11 @@ public static class Truths
     /// <summary>The truth a Bool known as <paramref name="known"/> holds when it holds one value, or null when it may hold either.</summary>
     public static bool? Held(Known known)
     {
-        var range = known.Integer.Range;
-        if (range.Lo != range.Hi)
+        if (known.Integer.Range.One is not { } value)
         {
             return null;
         }
 
-        return range.Lo == ConcreteBool.True;
+        return value == ConcreteBool.True;
     }
 }

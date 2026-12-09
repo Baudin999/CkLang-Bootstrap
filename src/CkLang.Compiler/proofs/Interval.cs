@@ -46,8 +46,22 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
 
     public bool Empty => Lo > Hi;
 
+    /// <summary>The one value it holds, or null where it holds none or more than one.</summary>
+    public Int128? One
+    {
+        get
+        {
+            if (Lo != Hi)
+            {
+                return null;
+            }
+
+            return Lo;
+        }
+    }
+
     /// <summary>Whether 0 is its one value, as of a move by nothing.</summary>
-    public bool OnlyZero => Lo == 0 && Hi == 0;
+    public bool OnlyZero => One == 0;
 
     /// <summary>The values as a message reads them: `0 to 5`, and `but 0` after them when 0 is left out.</summary>
     public override string ToString()
@@ -189,9 +203,9 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
             return new(1, 0);
         }
 
-        if (dividend.Lo == dividend.Hi && divisors.Lo == divisors.Hi)
+        if (dividend.One is { } one && divisors.One is { } by)
         {
-            return Exactly(dividend.Lo % divisors.Lo);
+            return Exactly(one % by);
         }
 
         var reach = Int128.Max(Int128.Abs(divisors.Lo), Int128.Abs(divisors.Hi)) - 1;

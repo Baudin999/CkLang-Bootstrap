@@ -164,10 +164,38 @@ public static class ProofText
         fits.Raises == RaiseKind.DivideByZero ? $"{Text(fits.Claim, sink)} is not 0"
         : $"{(fits.Count ? Count : string.Empty)}{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}";
 
-    private static string Bounded(string what, KnownInteger known, ErrorSink sink) =>
-        $"the {what} {(known.Range.Lo == known.Range.Hi ? $"is {known.Range.Lo}" : $"lies in {known.Range.Lo} to {known.Range.Hi}")}"
-        + (known.Range.NoZero ? ButZero : string.Empty)
-        + (known.By.Count == 0 ? string.Empty : " by " + string.Join(FactSeparator, known.By.Select(reason => Words(reason, sink))));
+    private static string Bounded(string what, KnownInteger known, ErrorSink sink)
+    {
+        var range = known.Range;
+        var text = $"the {what} lies in {range.Lo} to {range.Hi}";
+        if (range.One is { } value)
+        {
+            text = $"the {what} is {value}";
+        }
+
+        if (range.NoZero)
+        {
+            text += ButZero;
+        }
+
+        if (known.By.Count > 0)
+        {
+            text += " by " + string.Join(FactSeparator, known.By.Select(reason => Words(reason, sink)));
+        }
+
+        return text;
+    }
+
+    /// <summary>What a loop moves a value by on each pass: its one value, or its values from one end to the other.</summary>
+    private static string Each(Interval each)
+    {
+        if (each.One is { } value)
+        {
+            return $"{value}";
+        }
+
+        return $"{each.Lo} to {each.Hi}";
+    }
 
     private static string Words(Reason reason, ErrorSink sink) => reason switch
     {
@@ -179,7 +207,7 @@ public static class ProofText
         Reason.Tested { Said: { } said } => $"the test {Text(said, sink)} at {Place(said, sink)}",
         Reason.Passed passed => $"the check of {Text(passed.Claim, sink)} at {Place(passed.Claim, sink)}",
         Reason.Moved moved => $"a loop moves {moved.Name ?? $"{(moved.Counts ? Count : ValueOf)}{Text(moved.Of, sink)}"} by "
-            + (moved.Each.Lo == moved.Each.Hi ? $"{moved.Each.Lo}" : $"{moved.Each.Lo} to {moved.Each.Hi}")
+            + Each(moved.Each)
             + (moved.Most is { } most ? $" on each of at most {most} passes" : " on each pass"),
         _ => throw new InvalidOperationException($"compiler bug: no words for the reason {reason}"),
     };

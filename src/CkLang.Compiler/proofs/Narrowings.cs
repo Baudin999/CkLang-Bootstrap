@@ -83,5 +83,13 @@ public static class Narrowings
         sink.Report(meeting.Call, message, "Pass values the function keeps within its types, or call one that says what happens past them.", ErrorCodes.KnownValueDoesNotFit);
     }
 
-    private static string Lying(Interval known) => known.Lo == known.Hi ? $"at {known.Lo}" : $"from {known.Lo} to {known.Hi}";
+    private static string Lying(Interval known)
+    {
+        if (known.One is { } value)
+        {
+            return $"at {value}";
+        }
+
+        return $"from {known.Lo} to {known.Hi}";
+    }
 }

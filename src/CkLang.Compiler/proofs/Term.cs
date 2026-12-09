@@ -212,11 +212,12 @@ public abstract record Term
     }
 
     /// <summary>
-    /// What <see cref="Function"/>, one of <see cref="Program"/>, computes as it runs on <see cref="Arguments"/>, one per parameter: the word it
-    /// returns where <see cref="Check"/> is null, else every value its claim <see cref="Check"/> checks, as a loop
-    /// computes them, which no other term writes. A call whose every argument is one known word knows it through the
-    /// body, which <see cref="Runs"/> runs on them: no value where the run raises before it returns or never reaches
-    /// the claim. Any other call knows of it what <see cref="Within"/> says, the facts at the claim or at the returns.
+    /// What <see cref="Function"/>, one of <see cref="Program"/>, computes as it runs on <see cref="Arguments"/>, one
+    /// per parameter: the word it returns where <see cref="Check"/> is null, else every value its claim
+    /// <see cref="Check"/> checks, as a loop computes them, which no other term writes. A call whose every argument is
+    /// one known word knows it through the body, which <see cref="Runs"/> runs on them: no value where the run raises
+    /// before it returns or never reaches the claim. Any other call knows of it what <see cref="Within"/> says, the
+    /// facts at the claim or at the returns.
     /// </summary>
     public sealed record Run(MirProgram Program, MirFunction Function, MirStatement? Check, IReadOnlyList<Term> Arguments, Known Within)
         : Term
@@ -283,12 +284,12 @@ public abstract record Term
             var words = new List<Int128>();
             foreach (var argument in Arguments)
             {
-                if (argument.Of(passing) is not KnownInteger { Range: { Empty: false } range } || range.Lo != range.Hi)
+                if (argument.Of(passing) is not KnownInteger { Range.One: { } word })
                 {
                     return null;
                 }
 
-                words.Add(range.Lo);
+                words.Add(word);
             }
 
             return words;

@@ -6,14 +6,14 @@ namespace CkLang.Compiler.Proofs;
 /// Judges what each function requires of its callers at every call of it, from a summary of the callee: the term of
 /// each value it requires, over its parameters, the fields of those it takes by address, the locals that choose between
 /// such terms and the results of the calls it makes over them, read with what the facts at the call know of each
-/// argument and of each field it passes. A call
-/// whose facts prove a requirement meets it. A call that does not, in a function that takes requirements itself, whose
-/// arguments for it come from that function's own parameters, passes it on to that function's callers, as a term over
-/// those parameters. Any other call is reported, where the unknown value comes in, and the claim's check stays in its
-/// function, which no instance splits per call; but where the call knows every value but the counts of levels its
-/// callers count as the program runs, no value it passes is to blame, and the claim is reported where it is. A claim every call that reaches it proves loses its check. A function
-/// takes requirements of its callers when a call reaches it and it is no root, where a run starts and which takes none,
-/// nor on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
+/// argument and of each field it passes. A call whose facts prove a requirement meets it. A call that does not, in a
+/// function that takes requirements itself, whose arguments for it come from that function's own parameters, passes it
+/// on to that function's callers, as a term over those parameters. Any other call is reported, where the unknown value
+/// comes in, and the claim's check stays in its function, which no instance splits per call; but where the call knows
+/// every value but the counts of levels its callers count as the program runs, no value it passes is to blame, and the
+/// claim is reported where it is. A claim every call that reaches it proves loses its check. A function takes
+/// requirements of its callers when a call reaches it and it is no root, where a run starts and which takes none, nor
+/// on a call cycle, whose callers include itself: the claims of any other are judged from its parameters' types.
 /// </summary>
 public sealed class Requirements
 {
@@ -231,7 +231,7 @@ public sealed class Requirements
         var counted = false;
         for (var index = 0; index < callee.Parameters.Count; index++)
         {
-            if (site.Passing.Of(index) is KnownInteger { Range: { Empty: false } range } && range.Lo == range.Hi)
+            if (site.Passing.Of(index) is KnownInteger { Range.One: not null })
             {
                 continue;
             }
