@@ -39,8 +39,9 @@ public static class FunctionProofs
         var types = program.Types;
         var terms = new Terms(function);
         var constants = new Constants(function, terms, program.Statics);
-        var starts = Starts.Of(function, callees, terms, constants, types);
-        var proven = function.Blocks.Select((block, index) => Block(function, index, starts[index], callees.Functions, types, terms, constants)).ToList();
+        var entry = Facts.Entry(function, types, constants);
+        var starts = Starts.Of(function, callees, terms, constants, types, entry);
+        var proven = function.Blocks.Select((block, index) => Block(function, index, starts[index] ?? entry, callees.Functions, types, terms, constants)).ToList();
         Returned(proven, callees, terms);
         var kept = function with { Blocks = [.. proven.Select(each => each.Block)] };
         var reached = ReachedBlocks.Reached(Deciding.Decided(kept));
@@ -298,11 +299,11 @@ public static class FunctionProofs
     /// runs, so it proves nothing, makes no call and returns nothing, and <see cref="Deciding"/> ends the block at the
     /// claim with a jump to the block that answers it.
     /// </summary>
-    private static ProvenBlock Block(MirFunction function, int index, Facts? start, IReadOnlyList<MirFunction> functions, TypeTable types,
+    private static ProvenBlock Block(MirFunction function, int index, Facts start, IReadOnlyList<MirFunction> functions, TypeTable types,
         Terms terms, Constants constants)
     {
         var block = function.Blocks[index];
-        var facts = start?.Copy() ?? Facts.Entry(function, types, constants);
+        var facts = start.Copy();
         var kept = new List<MirStatement>();
         var proofs = new List<Proof>();
         var open = new List<OpenClaim>();

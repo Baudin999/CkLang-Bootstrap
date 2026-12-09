@@ -33,19 +33,21 @@ public sealed class Starts
     private readonly Terms _terms;
     private readonly Constants _constants;
     private readonly TypeTable _types;
+    private readonly Facts _entry;
     private readonly IReadOnlyList<MirBlockId>[] _successors;
     private readonly List<int>[] _predecessors;
     private readonly List<int> _order = [];
     private readonly HashSet<(int From, int To)> _back = [];
     private readonly HashSet<int> _heads = [];
 
-    private Starts(MirFunction function, Callees callees, Terms terms, Constants constants, TypeTable types)
+    private Starts(MirFunction function, Callees callees, Terms terms, Constants constants, TypeTable types, Facts entry)
     {
         _function = function;
         _callees = callees;
         _terms = terms;
         _constants = constants;
         _types = types;
+        _entry = entry;
         _successors = [.. function.Blocks.Select(MirExits.Of)];
         _predecessors = [.. function.Blocks.Select(_ => new List<int>())];
         Walk();
@@ -54,11 +56,12 @@ public sealed class Starts
     /// <summary>
     /// The facts at the start of each block of <paramref name="function"/>, what each callee proves read from
     /// <paramref name="callees"/>, what each call passes from <paramref name="terms"/>, the constant data it reads from
-    /// <paramref name="constants"/>, and each type from <paramref name="types"/>.
+    /// <paramref name="constants"/>, and each type from <paramref name="types"/>. The function starts at
+    /// <paramref name="entry"/>, which it copies and never changes.
     /// </summary>
-    public static Facts?[] Of(MirFunction function, Callees callees, Terms terms, Constants constants, TypeTable types)
+    public static Facts?[] Of(MirFunction function, Callees callees, Terms terms, Constants constants, TypeTable types, Facts entry)
     {
-        var starts = new Starts(function, callees, terms, constants, types);
+        var starts = new Starts(function, callees, terms, constants, types, entry);
         return starts.Explain(starts.Climb());
     }
 
@@ -107,7 +110,7 @@ public sealed class Starts
         var (starts, visits) = (new Facts?[count], new int[count]);
         var (entering, returning) = (new Facts?[count], new Facts?[count]);
         var pending = new Queue<int>();
-        Arrive(0, null, Facts.Entry(_function, _types, _constants));
+        Arrive(0, null, _entry.Copy());
         while (pending.TryDequeue(out var index))
         {
             visits[index]++;
@@ -194,7 +197,7 @@ public sealed class Starts
         Facts? Start(int index, Facts? before)
         {
             var arriving = _predecessors[index].Distinct().Where(from => handed.ContainsKey((from, index)));
-            var entering = Joined([.. index == 0 ? [Facts.Entry(_function, _types, _constants)] : Array.Empty<Facts>(),
+            var entering = Joined([.. index == 0 ? [_entry.Copy()] : Array.Empty<Facts>(),
                 .. arriving.Where(from => !_back.Contains((from, index))).Select(from => handed[(from, index)])]);
             if (!_heads.Contains(index) || entering is null || before is null)
             {

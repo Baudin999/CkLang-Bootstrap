@@ -235,7 +235,8 @@ public sealed class Implications
         {
             foreach (var local in source)
             {
-                if (seen.Add(local) && here.Bool(local))
+                var first = seen.Add(local);
+                if (first && here.Bool(local))
                 {
                     bools.Add(local);
                 }
