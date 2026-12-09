@@ -97,7 +97,7 @@ namespace CkLang.Compiler.Hir;
 /// the `Answered` of a receive that answers alone. A send is the copy of the message into the first free slot of its
 /// ring, behind the tail of its queue. A turn of `serve`, while the actor runs, first runs on each call stopped at an
 /// await once the Supervisor sees the slot it waits on filled, and not before; then starts each call sent before the
-/// turn, in the order they were sent, whichever slot each lies in, as <see cref="Starts"/> walks the queue. A call sent
+/// turn, in the order they were sent, whichever slot each lies in, as <see cref="Starts"/> follows the queue. A call sent
 /// during the turn starts in the next. A call that ended frees its slot, but a receive that answers keeps its slot
 /// until the awaiting call takes the answer, or until the Supervisor releases it because the awaiting call was flushed
 /// with its actor: an answer already there is dropped then, and one still to come when its call ends. A halted actor's
@@ -158,8 +158,6 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private const string Head = "actor.head";
     private const string Tail = "actor.tail";
     private const string Last = "actor.last";
-    private const string Passed = "actor.passed";
-    private const string Goes = "actor.goes";
     private const string Served = "actor.served";
     private const string Slot = "actor.slot";
     private const string At = "actor.at";
@@ -392,27 +390,26 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
     /// <summary>
     /// The start of each call of <paramref name="receive"/> sent before the turn, in the order they were sent. A ring of
-    /// one slot holds one call, so the walk starts it when it is still to start. In a longer ring the queue
-    /// runs from `actor.headI`, the first call still to start, through the `next` of each slot, to `actor.lastI`, the
-    /// tail when the starts began. Each walk of the ring starts the head when it reaches it, and the next head with it
-    /// when that lies further on, so a walk starts one call at least while one is due, and N walks start them all:
+    /// one slot holds one call, so the walk starts it when it is still to start. In a longer ring the queue runs from
+    /// `actor.headI`, the first call still to start, through the `next` of each slot, to `actor.lastI`, the tail when the
+    /// starts began, which names no call once that call started. Each pass reaches the head's slot by its index and
+    /// starts its call, so a pass starts one call, and N passes start them all:
     /// <code>
-    /// let actor.lastI: Int = actor.tailI;
-    /// let mut actor.passedI: Bool = false;
-    /// let mut actor.goesI: Bool = if actor.headI == -1 { false } else { true };
-    /// while&lt;N&gt; actor.goesI {
-    ///   mut actor.goesI with false;
-    ///   for (actor.slot, actor.at) in actor.mailI {
-    ///     if actor.at == actor.headI { if actor.passedI { } else {
-    ///       if actor.headI == actor.lastI { mut actor.passedI with true; } else { }
+    /// let mut actor.lastI: Int = actor.tailI;
+    /// while&lt;N&gt; if actor.lastI == -1 { false } else { if actor.headI == -1 { false } else { true } } {
+    ///   let actor.at: Int = actor.headI;
+    ///   mut match actor.mailI[actor.at] {
+    ///     | Some(actor.slot) => {
+    ///       if actor.at == actor.lastI { mut actor.lastI with -1; } else { }
     ///       mut actor.headI with actor.slot.next;
     ///       if actor.headI == -1 { mut actor.tailI with -1; } else { }
     ///       if actor.stopped { } else { runs }
-    ///       mut actor.goesI with if actor.passedI { false } else { if actor.headI == -1 { false } else { true } };
-    ///     } }
+    ///     }
+    ///     | None => { mut actor.lastI with -1; }
     ///   }
     /// }
     /// </code>
+    /// The head names a filled slot while the queue holds a call, so the `None` arm only ends the starts.
     /// </summary>
     private static IReadOnlyList<HirStatement> Starts(Synthesis make, string name, Receiving receive)
     {
@@ -423,29 +420,38 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         }
 
         var (head, tail, last) = (Head + receive.Index, Tail + receive.Index, Last + receive.Index);
-        var (passed, goes) = (Passed + receive.Index, Goes + receive.Index);
-        var passes = make.Write(make.Name(passed), make.Bool(true));
+        HirWrite Ends() => make.Write(make.Name(last), NoSlot(make));
         var emptied = make.Write(make.Name(tail), NoSlot(make));
-        var goesOn = make.If(make.Name(passed), make.Block([], make.Bool(false)), make.Block([], Holds(make, head)));
         var started = new List<HirStatement>
         {
-            make.When(make.Equal(make.Name(head), make.Name(last)), make.Block([passes]), make.Block([])),
+            make.When(make.Equal(make.Name(At), make.Name(last)), make.Block([Ends()]), make.Block([])),
             make.Write(make.Name(head), make.Field(make.Name(Slot), NextField)),
             make.When(Empty(make, head), make.Block([emptied]), make.Block([])),
             make.When(make.Name(Stopped), make.Block([]), make.Block(Runs(make, name, receive))),
-            make.Write(make.Name(goes), goesOn),
         };
-        var reached = make.When(make.Name(passed), make.Block([]), make.Block(started));
-        var atHead = make.When(make.Equal(make.Name(At), make.Name(head)), make.Block([reached]), make.Block([]));
-        var body = make.Block([atHead]);
-        var walk = Walk(make, receive, body);
-        var walks = make.While(make.Integer(receive.Slots), make.Name(goes), make.Block([make.Write(make.Name(goes), make.Bool(false)), walk]));
+        var arms = new List<HirMatchArm> { make.Arm(Some, Slot, make.Block(started)), make.Arm(None, null, make.Block([Ends()])) };
+        var reached = new HirMatchStatement(Reach(make, receive, make.Index(make.Name(Mail + receive.Index), make.Name(At)), arms), ends: false);
+        var due = make.If(Empty(make, last), make.Block([], make.Bool(false)), make.Block([], Holds(make, head)));
+        var pass = make.Block([make.Let(At, make.Type(Int), make.Name(head)), reached]);
         return [
-            make.Let(last, make.Type(Int), make.Name(tail)),
-            make.MutLet(passed, make.Type(Bool), make.Bool(false)),
-            make.MutLet(goes, make.Type(Bool), Holds(make, head)),
-            walks,
+            make.MutLet(last, make.Type(Int), make.Name(tail)),
+            make.While(make.Integer(receive.Slots), due, pass),
         ];
+    }
+
+    /// <summary>
+    /// The match on the slot of the ring of <paramref name="receive"/> at <paramref name="slot"/>, whose
+    /// <paramref name="arms"/> bind it as `actor.slot`: a `mut match`, which writes the slot where it lies, for a receive
+    /// that answers or awaits; the slot of any other holds what a call only reads, so a plain match copies it.
+    /// </summary>
+    private static HirMatch Reach(Synthesis make, Receiving receive, HirIndex slot, IReadOnlyList<HirMatchArm> arms)
+    {
+        if (receive.Answers || receive.Awaits)
+        {
+            return make.MutMatch(slot, arms);
+        }
+
+        return make.Match(slot, arms);
     }
 
     /// <summary>

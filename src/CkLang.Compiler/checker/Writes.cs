@@ -11,12 +11,14 @@ namespace CkLang.Compiler.Checker;
 /// Checks the place a `mut … with` writes. Its root must be a `let mut` of the scope read now: not a name a lambda
 /// captures, which it reads and never writes, and not a parameter, which is read only. The write may not move a place
 /// a construct around it holds. A `for` visits exactly the slots filled when it starts, so its body may not write the
-/// list it walks: a plain `for` reads it, and a `mut for` changes it only through its element. A write of one slot,
+/// list it walks: a plain `for` reads it, and a `mut for` changes it only through its element. A `mut match` binds the
+/// filled slot of a list where it lies, so the list is a place its block may write, and its arms change it only through
+/// that slot. A write of one slot,
 /// `mut xs[i] with v`, holds xs while v runs, and an append holds xs while its elements run: a write of the held list
 /// whole, or of anything holding it, would change its shape while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. A write spelled `target = value`
-/// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. A region and a `mut for`
-/// that write nothing are refused, as a `let mut` no write changes is. <see cref="Writing"/> checks the name a write
+/// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. A region, a `mut for` and a
+/// `mut match` that write nothing are refused, as a `let mut` no write changes is. <see cref="Writing"/> checks the name a write
 /// writes and notes each slot on its path as a place, which answers its element and no Option; the checker then types
 /// the place, and <see cref="RequireUnheld"/> checks it, so the refusals fire in one order.
 /// </summary>
@@ -31,8 +33,11 @@ public sealed class Writes(CheckerState state)
     /// <summary>Each slot a write names, which is a place and no read: it answers its element, never an Option.</summary>
     private readonly HashSet<HirIndex> _places = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Each `mut for` some write in its body writes through its element, so its `mut` changes something.</summary>
-    private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// The element of each `mut for` and the slot of each `mut match` some write writes through, so its `mut` changes
+    /// something.
+    /// </summary>
+    private readonly HashSet<HirNode> _elementsChanged = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Each region some write in its body changes, so its `mut` changes something: any write for `mut { … }`, and a
@@ -67,13 +72,41 @@ public sealed class Writes(CheckerState state)
     public bool IsPlace(HirIndex slot) => _places.Contains(slot);
 
     /// <summary>
-    /// The name a write of <paramref name="place"/> writes: its root, or, when the root is the element a `mut for` walks,
-    /// the name the list it walks is rooted in, since the element is written where it lies, whole or by a path.
+    /// The name a write of <paramref name="place"/> writes: its root, or, when the root is the element a `mut for` walks
+    /// or the slot a `mut match` binds, the name the list it lies in is rooted in, since it is written where it lies,
+    /// whole or by a path.
     /// </summary>
     public HirName WrittenName(HirExpression place)
     {
         var root = Places.Root(place, state.Sink);
-        return Named.LoopVariable(Named.Of(root, state.Phase)) is { } element && state.Read(element.Walks) is { } list ? list : root;
+        if (Named.Element(Named.Of(root, state.Phase)) is { } element && state.Read(element.LiesIn) is { } list)
+        {
+            return list;
+        }
+
+        return root;
+    }
+
+    /// <summary>
+    /// The name a write of the slot <paramref name="match"/>, a `mut match`, binds writes, once its subject, typed
+    /// already, is a slot of a list a write may write, `xs[i]` of a `let mut` list or a path of one, which its block may
+    /// write and no construct around holds: the arm binds the filled slot where it lies, so it writes that list.
+    /// </summary>
+    public HirName MatchedSlot(HirMatch match)
+    {
+        if (match.Subject is not HirIndex slot || Places.Chain(slot).Last() is not HirName)
+        {
+            throw Refuse.At(state.Sink, match.Subject,
+                $"a `mut match` binds the filled slot of a list where it lies, and `{Spans.Text(match.Subject)}` is no slot of a list a write may write",
+                "Match a slot of a `let mut` list or of a path of one, as in `mut match xs[i] { … }`, or drop the `mut`.",
+                ErrorCodes.MutMatchNoSlot);
+        }
+
+        var root = WrittenName(slot);
+        Writable(root);
+        RequireLimited(root);
+        RequireUnheld(slot, root);
+        return root;
     }
 
     /// <summary>Refuses <paramref name="root"/> unless it is a `let mut` of this scope, which a write may write.</summary>
@@ -98,8 +131,8 @@ public sealed class Writes(CheckerState state)
 
     /// <summary>
     /// Notes that a write of <paramref name="place"/> writes <paramref name="root"/> or a path of it, and so changes each
-    /// free region around, each region `mut p { … }` around whose p it writes, and each `mut for` around whose element
-    /// the place lies inside.
+    /// free region around, each region `mut p { … }` around whose p it writes, and each `mut for` around whose element,
+    /// and each `mut match` around whose slot, the place lies inside.
     /// </summary>
     private void Changed(HirName root, HirExpression place)
     {
@@ -112,37 +145,77 @@ public sealed class Writes(CheckerState state)
             }
         }
 
-        var element = Element(place);
-        foreach (var over in state.Scopes.Walks)
+        foreach (var (element, _) in state.Scopes.Elements)
         {
-            if (Inside(element, over))
+            if (Inside(place, element))
             {
-                _walksChanged.Add(over);
+                _elementsChanged.Add(element);
             }
         }
     }
 
-    /// <summary>The element of a `mut for` around that <paramref name="place"/> is rooted in, or null.</summary>
-    private HirOver? Element(HirExpression place) =>
-        Named.LoopVariable(Named.Of(Places.Root(place, state.Sink), state.Phase)) is { } variable
-            ? state.Scopes.Walks.FirstOrDefault(over => over.Value == variable)
-            : null;
+    /// <summary>
+    /// The list the root of <paramref name="place"/> lies in, when the root is the element of a `for` around or the slot
+    /// a `mut match` around binds; else null.
+    /// </summary>
+    private HirExpression? LyingIn(HirExpression place)
+    {
+        var root = Rooted(place);
+        foreach (var (element, list) in state.Scopes.Elements)
+        {
+            if (element == root)
+            {
+                return list;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
-    /// Whether <paramref name="element"/>, the `mut for` whose element a place is rooted in, is <paramref name="over"/>
-    /// or walks a list inside over's element, so a write of the place writes inside one slot of the list over walks.
+    /// Whether <paramref name="place"/> lies inside <paramref name="element"/>, the element of a `for` or the slot of a
+    /// `mut match`: it is rooted in element, or in one that lies in a list inside element, so a write of the place writes
+    /// inside the one slot element names.
     /// </summary>
-    private bool Inside(HirOver? element, HirOver over) => element is not null && (element == over || Inside(Element(element.Iterable), over));
+    private bool Inside(HirExpression place, HirNode element)
+    {
+        if (Rooted(place) == element)
+        {
+            return true;
+        }
+
+        return LyingIn(place) is { } list && Inside(list, element);
+    }
+
+    /// <summary>The declaration of the name <paramref name="place"/> is rooted in, or null for a name of no local and no field.</summary>
+    private HirNode? Rooted(HirExpression place) => Named.Declaring(Named.Of(Places.Root(place, state.Sink), state.Phase));
 
     /// <summary>Refuses <paramref name="over"/>, a `mut for` whose body is read whole, when no write in it changes its element.</summary>
     public void RequireChanged(HirOver over)
     {
-        if (!_walksChanged.Contains(over))
+        if (!_elementsChanged.Contains(over.Value))
         {
             var (element, list) = (over.Value.Name.Text, Spans.Text(over.Iterable));
             throw Refuse.At(state.Sink, over.Span, over.Mut!, $"this `mut for` is marked mut but never changes `{element}`",
                 $"Drop the `mut`, as in `for {element} in {list} {{ … }}`, or write `{element}` where it should change.", ErrorCodes.MutNeverChanged);
         }
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="match"/>, a `mut match` whose arms are read whole, when no write in them changes the slot
+    /// <paramref name="slot"/> binds, or when no arm binds one.
+    /// </summary>
+    public void RequireChanged(HirMatch match, HirBindingPattern? slot)
+    {
+        if (slot is not null && _elementsChanged.Contains(slot))
+        {
+            return;
+        }
+
+        var subject = Spans.Text(match.Subject);
+        throw Refuse.At(state.Sink, match.Span, match.Mut!, $"this `mut match` is marked mut but never changes the slot `{subject}`",
+            $"Drop the `mut`, as in `match {subject} {{ … }}`, or write the name `Some(…)` binds where the slot should change.",
+            ErrorCodes.MutNeverChanged);
     }
 
     /// <summary>
@@ -332,7 +405,7 @@ public sealed class Writes(CheckerState state)
     {
         RequireNotWalked(place);
         RequireNotHeld(place);
-        RequireNotMatched(root);
+        RequireNotMatched(place, root);
     }
 
     /// <summary>
@@ -344,8 +417,7 @@ public sealed class Writes(CheckerState state)
     /// </summary>
     private void RequireNotWalked(HirExpression place)
     {
-        var element = Element(place);
-        if (state.Scopes.Walks.FirstOrDefault(over => !Inside(element, over) && Overlaps(place, over.Iterable)) is not { } walking)
+        if (state.Scopes.Walks.FirstOrDefault(over => !Inside(place, over.Value) && Overlaps(place, over.Iterable)) is not { } walking)
         {
             return;
         }
@@ -369,8 +441,8 @@ public sealed class Writes(CheckerState state)
 
     /// <summary>
     /// Whether a write of <paramref name="place"/> may write <paramref name="list"/>: the place is the list, holds it or
-    /// lies in it, or lies inside the element of a `mut for` whose list may. A slot at an index the compiler does not
-    /// know may be any slot.
+    /// lies in it, or lies inside the element of a `for` or the slot of a `mut match` whose list may. A slot at an index
+    /// the compiler does not know may be any slot.
     /// </summary>
     private bool Overlaps(HirExpression place, HirExpression list)
     {
@@ -379,7 +451,7 @@ public sealed class Writes(CheckerState state)
             return true;
         }
 
-        return Element(place) is { } walking && Overlaps(walking.Iterable, list);
+        return LyingIn(place) is { } lying && Overlaps(lying, list);
     }
 
     /// <summary>Refuses a write of the whole of a list a write of one of its slots or an append holds, or of anything holding it.</summary>
@@ -395,13 +467,24 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>
-    /// Refuses a write of <paramref name="root"/> where it is a name a match subject reads and an arm's names bind
-    /// that subject's place: an arm binds the place, not a copy, so the write would move what they read.
+    /// Refuses a write of <paramref name="place"/>, whose root is <paramref name="root"/>, where root is a name a match
+    /// subject reads and an arm's names bind that subject's place: an arm binds the place, not a copy, so the write
+    /// would move what they read. An arm of a `mut match` writes its list through the slot it binds, and only so.
     /// </summary>
-    private void RequireNotMatched(HirName root)
+    private void RequireNotMatched(HirExpression place, HirName root)
     {
-        if (state.Scopes.Matched.Any(read => Places.Same(state.Phase, read, root)))
+        foreach (var (read, slot) in state.Scopes.Matched)
         {
+            if (!Places.Same(state.Phase, read, root))
+            {
+                continue;
+            }
+
+            if (slot is not null && Inside(place, slot))
+            {
+                continue;
+            }
+
             throw Refuse.At(state.Sink, root,
                 $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
                 $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",

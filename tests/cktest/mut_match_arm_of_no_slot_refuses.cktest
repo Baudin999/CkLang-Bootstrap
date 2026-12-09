@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_match_arm_of_no_slot_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Person { age: Int }
+
+// The arms of a `mut match` bind the filled slot whole, `Some(slot)`, or take the empty one, `None`: a pattern that
+// tests the slot's value, or binds a part of it, is refused; the arm matches the slot's value inside.
+fn main() -> Int {
+   let mut xs: List<Int, 2> = [1];
+   mut match xs[0] {
+      | Some(1) => { }
+      | Some(n) => { n = 2; }
+      | None => { }
+   }
+   0
+}
+
+fn aged() -> Int {
+   let mut people: List<Person, 2> = [Person { age: 1 }];
+   mut match people[0] {
+      | Some(Person { age }) => { }
+      | None => { }
+   }
+   0
+}
+
+# refusals
+E0929: 10, 9
+E0929: 20, 9
+
+# expected:
+check error[E0929]: an arm of a `mut match` binds the filled slot whole, as `Some(slot)`, or takes the empty one, `None`, and `Some(1)` is neither
+check error[E0929]: an arm of a `mut match` binds the filled slot whole, as `Some(slot)`, or takes the empty one, `None`, and `Some(Person { age })` is neither

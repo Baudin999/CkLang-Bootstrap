@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_match_arm_writing_its_list_another_way_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The arm `Some(n)` of a `mut match` changes the list only through n, the slot it binds where it lies: a write of
+// another slot of the list, or of the list whole, would move what n names, so it is refused, even of a slot the
+// compiler knows is another.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut match xs[0] {
+      | Some(n) => {
+         n = 5;
+         xs[1] = n;
+      }
+      | None => { }
+   }
+   xs.pos()
+}
+
+fn replaced() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut match xs[2] {
+      | Some(n) => {
+         n = 5;
+         mut xs with [n];
+      }
+      | None => { }
+   }
+   xs.pos()
+}
+
+# refusals
+E0773: 11, 10
+E0773: 23, 14
+
+# expected:
+check `xs` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it

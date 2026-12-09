@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_match_on_a_list_the_block_may_not_write_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut match` writes the list whose slot it binds, so the list is one the block may write: a `let` without `mut`, a
+// parameter, and the list a `for` around walks are refused, as a write of them is.
+fn main() -> Int {
+   let xs: List<Int, 2> = [1, 2];
+   mut match xs[0] {
+      | Some(n) => { n = 3; }
+      | None => { }
+   }
+   0
+}
+
+fn bump(xs: List<Int, 2>) -> Int {
+   mut match xs[0] {
+      | Some(n) => { n = 3; }
+      | None => { }
+   }
+   0
+}
+
+fn walked() -> Int {
+   let mut xs: List<Int, 2> = [1, 2];
+   for n in xs {
+      mut match xs[1] {
+         | Some(m) => { m = n; }
+         | None => { }
+      }
+   }
+   0
+}
+
+# refusals
+E0788: 7, 14
+E0787: 15, 14
+E0772: 25, 17
+
+# expected:
+check `xs` is not declared `mut`
+check `xs` is a parameter
+check `xs` is the list this `for` walks, which reads it and never writes it, so its body cannot write `xs[1]`

@@ -747,4 +747,16 @@ public static class ErrorCodes
     /// the call or the conversion that makes it is written.
     /// </summary>
     public const string BoundUnmet = "E0886";
+
+    /// <summary>
+    /// tests/cktest/mut_match_on_no_slot_refuses.cktest: a `mut match` whose subject is no slot `xs[i]` of a list a write
+    /// may write, such as a name or a slot of the list a call answers.
+    /// </summary>
+    public const string MutMatchNoSlot = "E0928";
+
+    /// <summary>
+    /// tests/cktest/mut_match_arm_of_no_slot_refuses.cktest: an arm of a `mut match` that neither binds the filled slot
+    /// whole, `Some(slot)`, nor takes the empty one, `None`, or that tests a type with `where`.
+    /// </summary>
+    public const string MutMatchArm = "E0929";
 }

@@ -5,7 +5,7 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>A name a loop binds for each iteration, the element or its index. It is read only.</summary>
-public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span)
+public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span), IHirElement
 {
     public Token Name { get; } = name;
 
@@ -26,7 +26,7 @@ public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span)
     /// write of the element writes, since the element lies in that list. Null for any other loop variable. The checker
     /// writes it.
     /// </summary>
-    public Slot<HirName?> Walks { get; } = Slot<HirName?>.Abandonable(HirPass.Check, null);
+    public Slot<HirName?> LiesIn { get; } = Slot<HirName?>.Abandonable(HirPass.Check, null);
 
     protected override IEnumerable<HirNode?> Parts() => [];
 
@@ -34,5 +34,5 @@ public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span)
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored, Walks];
+    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored, LiesIn];
 }

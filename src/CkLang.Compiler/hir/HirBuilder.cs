@@ -478,6 +478,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>A `match`; one whose value is unused has arms that answer none.</summary>
     private HirMatch Match(MatchExpression match, bool valueless) => new(
         Spans.Of(match),
+        match.Mut,
         Expression(match.Subject),
         [.. match.Arms.Select(arm => new HirMatchArm(Spans.Of(arm), Pattern(arm.Pattern), HirTypes.Where(arm.Where), Block(arm.Body, valueless)))]);
 

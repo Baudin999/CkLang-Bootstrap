@@ -13,7 +13,7 @@ namespace CkLang.Compiler.Checker;
 /// scope narrowed by what its condition or its pattern proves, by the <see cref="NarrowingRule"/>, and a branch a known
 /// condition or subject rules out is dead, so a call in it is no call site.
 /// </summary>
-public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRule rule, IReadOnlyList<HirTrait> traits)
+public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRule rule, Writes writes, IReadOnlyList<HirTrait> traits)
 {
     private const string BranchWithoutValue = "this branch ends without a value, and the `if` answers one";
     private const string ArmWithoutValue = "this arm ends without a value, and the `match` answers one";
@@ -166,11 +166,19 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
     /// write, except a name the subject reads while its names bind the subject's place. A known subject leaves every arm
     /// but the one it takes dead, and a call there is no call site. An arm with a `where` also assumes its test, and
     /// since the test may fail, it covers nothing and rules nothing out of the arms after it; an arm after it that it
-    /// <see cref="MatchPatterns.Covers"/> assumes its test failed.
+    /// <see cref="MatchPatterns.Covers"/> assumes its test failed. A `mut match` binds the filled slot of a list where it
+    /// lies, as a `mut for` binds its element: its subject is a slot <see cref="Writes.MatchedSlot"/> lets it write, its
+    /// arms are `Some(slot)` and `None`, each an imperative region, and a write of `slot` writes the list.
     /// </summary>
     private void Arms(HirMatch match, Action<HirBlock, bool> body)
     {
         var subject = Refuse.Usable(match.Subject.Accept(checker));
+        HirName? list = null;
+        if (match.Mut is not null)
+        {
+            list = writes.MatchedSlot(match);
+        }
+
         var narrowed = rule.Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, state, checker.Written, rule.RuledOut(narrowed), traits, Literal);
         var binds = new List<IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>>();
@@ -184,6 +192,10 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
             }
 
             binds.Add(patterns.Binds(arm.Pattern, testsType));
+            if (list is not null)
+            {
+                RequireSlotArm(arm);
+            }
         }
 
         patterns.Complete();
@@ -192,7 +204,11 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
-            if (names.Count == 0)
+            if (list is not null)
+            {
+                state.Scopes.MatchSlot(match, list, arm.Slot);
+            }
+            else if (names.Count == 0)
             {
                 state.Scopes.Push();
             }
@@ -217,11 +233,50 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
             {
                 // The pattern checked the type its own binding writes, which may name a variant rather than a type.
                 state.Write(binding.Stored, type);
+                if (binding is HirBindingPattern bound)
+                {
+                    state.Write(bound.LiesIn, bound == arm.Slot ? list : null);
+                }
             }
 
             body(arm.Body, code.Contains(arm));
             state.Scopes.Pop();
         }
+
+        if (match.Mut is not null)
+        {
+            writes.RequireChanged(match, match.Arms.Select(arm => arm.Slot).FirstOrDefault(slot => slot is not null));
+        }
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="arm"/>, an arm of a `mut match` whose pattern is read, unless it binds the filled slot
+    /// whole, `Some(slot)`, or takes the empty one, `None`, and tests no type: the slot is bound where it lies, so no
+    /// pattern looks inside it.
+    /// </summary>
+    private void RequireSlotArm(HirMatchArm arm)
+    {
+        var variant = state.Program.Read(arm.Pattern.Variant);
+        if (arm.Where is null && variant is { HoldsOneValue: true } && arm.Slot is not null)
+        {
+            return;
+        }
+
+        if (arm.Where is null && variant is { HoldsOneValue: false })
+        {
+            return;
+        }
+
+        var written = Spans.Text(arm.Pattern.Span);
+        if (arm.Where is not null)
+        {
+            written += " where …";
+        }
+
+        throw Refuse.At(state.Sink, arm.Pattern.Span,
+            $"an arm of a `mut match` binds the filled slot whole, as `Some(slot)`, or takes the empty one, `None`, and `{written}` is neither",
+            "Write `| Some(slot) => …` and `| None => …`, and match the slot's value inside the arm, or drop the `mut`.",
+            ErrorCodes.MutMatchArm);
     }
 
     /// <summary>

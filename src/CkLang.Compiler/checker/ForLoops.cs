@@ -26,11 +26,11 @@ public sealed class ForLoops(CheckerState state)
         var (element, bound) = iterable.Accept(new Iteration(over, state.Known, state.Sink));
         state.Scopes.Iterate(over);
         state.Write(over.Value.Stored, element);
-        state.Write(over.Value.Walks, walks);
+        state.Write(over.Value.LiesIn, walks);
         if (over.Index is { } index)
         {
             state.Write(index.Stored, iterable is IntegerType ? iterable : state.Program.Items.Int);
-            state.Write(index.Walks, null);
+            state.Write(index.LiesIn, null);
         }
 
         if (iterable is IntegerType)

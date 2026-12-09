@@ -168,7 +168,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     }
 
     public string VisitMatch(HirMatch match) =>
-        $"match {Expression(match.Subject)} {{ {string.Join(Space, match.Arms.Select(arm =>
+        $"{(match.Mut is null ? string.Empty : "mut ")}match {Expression(match.Subject)} {{ {string.Join(Space, match.Arms.Select(arm =>
             Mark(arm, $"| {Pattern(arm.Pattern)}{Where(arm.Where)} => {Block(arm.Body)}")))} }}";
 
     public string VisitName(HirName name) => name.Name.Text;

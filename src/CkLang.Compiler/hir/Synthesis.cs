@@ -87,7 +87,10 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     }
 
     /// <summary>`match subject { arms }`.</summary>
-    public HirMatch Match(HirExpression subject, IReadOnlyList<HirMatchArm> arms) => new(Span, subject, arms);
+    public HirMatch Match(HirExpression subject, IReadOnlyList<HirMatchArm> arms) => new(Span, mut: null, subject, arms);
+
+    /// <summary>`mut match slot { arms }`, whose `Some(binding)` arm writes the filled slot where it lies.</summary>
+    public HirMatch MutMatch(HirIndex slot, IReadOnlyList<HirMatchArm> arms) => new(Span, Word(MutWord), slot, arms);
 
     /// <summary>`| Variant(binding) =&gt; body`, or `| Variant =&gt; body` when <paramref name="binding"/> is null.</summary>
     public HirMatchArm Arm(string variant, string? binding, HirBlock body)

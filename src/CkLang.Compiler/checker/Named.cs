@@ -34,6 +34,12 @@ public static class Named
     /// <summary>The loop variable <paramref name="symbol"/> declares, of a `for`, or null.</summary>
     public static HirLoopVariable? LoopVariable(Symbol? symbol) => (symbol as LoopVariableSymbol)?.Variable;
 
+    /// <summary>
+    /// The name <paramref name="symbol"/> declares when a construct may bind it to a slot of a list where it lies, a
+    /// `for`'s element or a pattern's binding, or null.
+    /// </summary>
+    public static IHirElement? Element(Symbol? symbol) => Local(symbol) as IHirElement;
+
     /// <summary>The field of a mock's state <paramref name="symbol"/> declares, or null.</summary>
     public static HirStateField? StateField(Symbol? symbol) => (symbol as StateFieldSymbol)?.Field;
 

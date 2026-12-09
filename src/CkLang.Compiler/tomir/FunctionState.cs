@@ -363,13 +363,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// The local a write of <paramref name="name"/> writes, which the checker resolved: its binding, or, for the element a
-    /// `mut for` walks, the local the list it walks is rooted in, or the field of a state it names. Null for a
-    /// name of no local and no field.
+    /// `mut for` walks or the slot a `mut match` binds, the local the list it lies in is rooted in, or the field of a
+    /// state it names. Null for a name of no local and no field.
     /// </summary>
     public HirNode? Written(HirName name)
     {
         var declaring = Named.Declaring(Named.Of(name, program.Phase));
-        if (declaring is HirLoopVariable variable && program.Read(variable.Walks) is { } list)
+        if (declaring is IHirElement element && program.Read(element.LiesIn) is { } list)
         {
             return Binding(list);
         }

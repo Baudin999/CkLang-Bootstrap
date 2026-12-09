@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_match_on_no_slot_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut match` binds the filled slot of a list where it lies, so its subject is a slot `xs[i]` of a list a write may
+// write: a whole value, or a slot of the list a call answers, is refused.
+fn main() -> Int {
+   let mut n: Option<Int> = Some(1);
+   mut match n {
+      | Some(v) => { v = 2; }
+      | None => { }
+   }
+   0
+}
+
+fn pairs() -> List<Int, 2> {
+   [1, 2]
+}
+
+fn first() -> Int {
+   mut match pairs()[0] {
+      | Some(v) => { v = 0; }
+      | None => { }
+   }
+   0
+}
+
+# refusals
+E0928: 7, 14
+E0928: 19, 14
+
+# expected:
+check error[E0928]: a `mut match` binds the filled slot of a list where it lies, and `n` is no slot of a list a write may write
+check error[E0928]: a `mut match` binds the filled slot of a list where it lies, and `pairs()[0]` is no slot of a list a write may write

@@ -31,7 +31,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         (TokenCursor.IsName, (parser, stop) => parser.ParseNamed(stop)),
         (token => token.Is(Trait), (parser, _) => parser.ParseWitness()),
         (token => token.Is(If), (parser, stop) => parser.ParseIf(stop)),
-        (token => token.Is(Match), (parser, stop) => parser.ParseMatch(stop)),
+        (token => token.Is(Match), (parser, stop) => parser.ParseMatch(stop, mut: null)),
         (token => token.Is(Await), (parser, stop) => parser.ParseAwait(stop)),
         (token => token.Is(OpenParen), (parser, _) => parser.ParseParen()),
         (token => token.Is(OpenBracket), (parser, _) => parser.ParseList()),
@@ -173,9 +173,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
     /// <summary>
     /// `match subject { | pattern =&gt; body … }`, one arm or more, each opened by `|`, and each pattern may be followed by
-    /// a test of a type parameter, as in `| Some(t) where T is Area =&gt;`.
+    /// a test of a type parameter, as in `| Some(t) where T is Area =&gt;`. <paramref name="mut"/> is the `mut` of a
+    /// `mut match`, which the block read before it, or null.
     /// </summary>
-    private MatchExpression ParseMatch(string? stop)
+    private MatchExpression ParseMatch(string? stop, Token? mut)
     {
         var matchWord = cursor.Take();
         var subject = Parse(stop);
@@ -187,7 +188,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         }
         while (!cursor.Current.Is(CloseBrace));
 
-        return new MatchExpression(File, matchWord, subject, open, arms, cursor.Expect(CloseBrace));
+        return new MatchExpression(File, mut, matchWord, subject, open, arms, cursor.Expect(CloseBrace));
     }
 
     /// <summary>
@@ -538,7 +539,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             }
             else if (cursor.Current.Is(Match))
             {
-                tail = ParseBranching(statements, () => ParseMatch(null), match => new MatchStatement(File, match));
+                tail = ParseBranching(statements, () => ParseMatch(null, mut: null), match => new MatchStatement(File, match));
+            }
+            else if (cursor.Current.Is(Mut) && cursor.Peek(1).Is(Match))
+            {
+                var mut = cursor.Take();
+                tail = ParseBranching(statements, () => ParseMatch(null, mut), match => new MatchStatement(File, match));
             }
             else if (cursor.Current.Is(Mut) && cursor.Peek(1).Is(For))
             {

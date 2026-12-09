@@ -71,7 +71,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), (value, type) => Expect(value, type), sink);
         _narrowing = new NarrowingRule(_state);
-        _choices = new Choices(_state, this, _narrowing, traits);
+        _choices = new Choices(_state, this, _narrowing, _writes, traits);
         _sends = new Sends(program.Roster, traits, sink);
         _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _writes, _sends);
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);

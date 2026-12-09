@@ -152,6 +152,22 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
+    /// `mut match xs[i]`, once i, kept so an arm that writes it leaves the slot where it was, is checked to lie inside
+    /// the capacity: the slot's bit runs <paramref name="filled"/>, handed where the element lies, which names it there
+    /// as a `mut for` names its element, or <paramref name="empty"/>. No Option is built and no element is copied.
+    /// </summary>
+    public void Matched(HirIndex slot, Action<MirPlace> filled, Action empty)
+    {
+        var list = List(slot.Target);
+        var index = Frame.Kept(Frame.Body.Translate(slot.Index));
+        var step = Step(list, index);
+        Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.ReadOutsideBounds, slot.Span.Id));
+        var bit = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
+        Frame.Builder.Chain([bit], (tested, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tested, 0, negated: true), holds, fails)),
+            _ => filled(list.At.Index(step)), empty);
+    }
+
+    /// <summary>
     /// Where the element <paramref name="slot"/>, a slot a write names, lies in the list at <paramref name="list"/>, once
     /// its index, kept from the expressions after it on the <paramref name="write"/>'s path, is checked to lie inside the
     /// capacity; the slot joins the path.

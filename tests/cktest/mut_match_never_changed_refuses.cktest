@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_match_never_changed_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// No arm of this `mut match` writes `n`, so its `mut` changes nothing and is refused: a plain `match` reads the slot.
+fn main() -> Int {
+   let mut xs: List<Int, 2> = [1];
+   let mut total: Int = 0;
+   mut match xs[0] {
+      | Some(n) => { total = n; }
+      | None => { }
+   }
+   mut xs with [4];
+   total
+}
+
+# refusals
+E0784: 7, 4
+
+# expected:
+check this `mut match` is marked mut but never changes the slot `xs[0]`

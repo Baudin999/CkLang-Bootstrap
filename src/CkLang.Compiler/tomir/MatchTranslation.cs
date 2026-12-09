@@ -12,7 +12,8 @@ namespace CkLang.Compiler.ToMir;
 /// its arm here, and every other arm translates to nothing. The subject is evaluated once, before any test: a word, or
 /// the place of a value stored in bytes, which each arm's bindings name where they lie. An arm's test is every compare
 /// its pattern makes, left to right, outer before inner: one tag compare for each variant or side it names, at each
-/// depth, and one compare for each literal; the first that fails goes on to the next arm's test.
+/// depth, and one compare for each literal; the first that fails goes on to the next arm's test. A `mut match xs[i]`
+/// builds no Option: the slot's bit takes the arm, and its `Some` arm names the slot where it lies.
 /// </summary>
 public sealed class MatchTranslation(StoredTranslation stored)
 {
@@ -26,12 +27,48 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// </summary>
     public void Match(HirMatch match, Action<HirBlock> each)
     {
+        if (match.Mut is not null)
+        {
+            Slot(match, each);
+            return;
+        }
+
         var subject = Subject(match.Subject);
         var arms = State.Arms(match);
         var tested = arms.Count > 1;
         Frame.Builder.Chain(arms.SkipLast(1), (arm, holds, fails) => Test(arm.Pattern, subject, holds, fails),
             arm => Arm(arm, subject, tested, each),
             () => Arm(arms[^1], subject, tested, each));
+    }
+
+    /// <summary>
+    /// A `mut match xs[i]`, whose arms the checker holds to `Some(slot)` and `None`: the slot's bit takes the arm, and
+    /// `slot` names the element where it lies, as a `mut for` names its element, so a write of it writes the slot. An
+    /// arm that is no code in this instance lowers to nothing.
+    /// </summary>
+    private void Slot(HirMatch match, Action<HirBlock> each)
+    {
+        var arms = State.Arms(match);
+        var filled = arms.FirstOrDefault(arm => arm.Slot is not null);
+        var empty = arms.FirstOrDefault(arm => arm.Slot is null);
+        stored.Lists.Matched((HirIndex)match.Subject,
+            at =>
+            {
+                if (filled is not null)
+                {
+                    Frame.Builder.Arm(filled.Id);
+                    Frame.BindAt(filled.Slot!, at);
+                    each(filled.Body);
+                }
+            },
+            () =>
+            {
+                if (empty is not null)
+                {
+                    Frame.Builder.Arm(empty.Id);
+                    each(empty.Body);
+                }
+            });
     }
 
     /// <summary>The subject's value: a word, or where a value stored in bytes lies.</summary>
