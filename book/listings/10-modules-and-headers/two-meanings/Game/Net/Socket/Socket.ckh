@@ -1,0 +1,7 @@
+mod Socket
+
+// The bytes a socket holds.
+record Buffer { bytes: Int }
+
+// Opens the socket.
+fn open() -> Int

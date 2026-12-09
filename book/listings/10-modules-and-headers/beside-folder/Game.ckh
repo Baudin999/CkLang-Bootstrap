@@ -1,0 +1,4 @@
+mod Game
+
+// Starts the game.
+fn start() -> Int

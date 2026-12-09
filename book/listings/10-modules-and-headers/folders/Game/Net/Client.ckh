@@ -1,0 +1,4 @@
+mod Client
+
+// Opens a socket twice, once by its short name and once by its full path, and adds the buffer's size.
+fn connect() -> Int

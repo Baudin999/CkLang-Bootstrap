@@ -1,0 +1,4 @@
+mod Buffer
+
+// How many bytes a buffer holds.
+fn size() -> Int

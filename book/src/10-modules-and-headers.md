@@ -7,7 +7,7 @@ module is its own.
 ## A project
 
 A project is a directory: a `project.ck`, a `Main.ck` with `fn main`, and the other modules beside them. `ckc` reads
-every `.ck` and `.ckh` file of the directory. This chapter's project is a small shop:
+every `.ck` and `.ckh` file of the directory and of the folders under it. This chapter's project is a small shop:
 
 ```text
 shop/
@@ -225,6 +225,131 @@ fn open(s: Secret) -> Int = s.code
 
 ```output 10-modules-and-headers/hidden-name check
 hidden-name/Util.ckh:4:12: error[E0317]: the header of `Util` names `Util::Secret`, which is not in the header of `Util`
+```
+
+## Folders
+
+A project's modules may live in folders. The folders a file stands in are its namespace, and they are part of the
+module's name. The file declares only its short name: `Game/Net/Client.ck` starts with `mod Client`, and the rest of
+the program reaches it as `Game::Net::Client`. The `project.ck` stays at the project's root.
+
+```text
+folders/
+  project.ck
+  Main.ck
+  Game/
+    Net/
+      Client.ck
+      Client.ckh
+      Socket/
+        Socket.ck
+        Socket.ckh
+        Buffer.ck
+        Buffer.ckh
+```
+
+A file named like its folder is that folder's own module. `Game/Net/Socket/Socket.ck` is `Game::Net::Socket`, and its
+function `open` is `Game::Net::Socket::open`. Any other file of the folder takes the full path:
+`Game/Net/Socket/Buffer.ck` is `Game::Net::Socket::Buffer`. A folder with no such file is a namespace alone: it holds
+modules and declares nothing itself. A module's header stands beside its `.ck` file, in the same folder.
+
+```ck 10-modules-and-headers/folders/Game/Net/Socket/Socket.ck
+mod Socket
+
+// Buffer stands in the same folder, so Socket reaches it by its short name.
+fn open() -> Int = Buffer::size() + 1
+```
+
+```ck 10-modules-and-headers/folders/Game/Net/Socket/Socket.ckh
+mod Socket
+
+// The first port a socket opens on.
+const base: Int = 80;
+
+// Opens a socket and returns the size of its buffer plus one.
+fn open() -> Int
+```
+
+```ck 10-modules-and-headers/folders/Game/Net/Socket/Buffer.ck
+mod Buffer
+
+fn size() -> Int = 10
+```
+
+```ck 10-modules-and-headers/folders/Game/Net/Socket/Buffer.ckh
+mod Buffer
+
+// How many bytes a buffer holds.
+fn size() -> Int
+```
+
+Inside a namespace a module reaches its neighbours of the same folder by their short name. `Socket` reaches `Buffer`
+as `Buffer`, and `Client`, in `Game/Net`, reaches the folder `Socket` as `Socket` and the file in it as
+`Socket::Buffer`. The full path always works too. Another module, `Main` here, reaches a header's consts and types
+through the full path, `Game::Net::Socket::base`:
+
+```ck 10-modules-and-headers/folders/Game/Net/Client.ck
+mod Client
+
+// Client stands in Game/Net, so its neighbour Socket is reached by its short name.
+// The full path reaches the same module.
+fn connect() -> Int = Socket::open() + Game::Net::Socket::open() + Socket::Buffer::size()
+```
+
+```ck 10-modules-and-headers/folders/Main.ck
+mod Main
+
+// connect is 10 + 1 for Socket::open, 11 for the full path to it, and 10 for the buffer: 32. The socket's base port is
+// read through the full path of its header, 80. 32 + 80 is 112.
+// returns: 112
+fn main() -> Int = Game::Net::Client::connect() + Game::Net::Socket::base
+```
+
+A path that stops at a namespace names nothing to call: `Game::Net` is a folder without a module of its own.
+`start` is in the module `Game::Net::Client`, so `Game::Net::Client::start()` is the path that names it.
+
+```ck 10-modules-and-headers/stops-at-namespace/Main.ck
+mod Main
+
+// Game::Net is a folder with no module of its own, so a path that stops there names no function.
+// refuses: E0302: 5, 31
+fn main() -> Int = Game::Net::start()
+```
+
+```output 10-modules-and-headers/stops-at-namespace check
+stops-at-namespace/Main.ck:5:31: error[E0302]: the namespace `Game::Net` holds no module `start`
+```
+
+Two names never collide quietly: each collision is a compile error. A root `Game.ck` beside a `Game/` folder is
+refused, because `Game` would name both. The file `Game/Game.ck`, the folder's own module, is the place for it:
+
+```ck 10-modules-and-headers/beside-folder/Main.ck
+mod Main
+
+// The root Game.ck sits beside the folder Game, so Game would name two modules. Its header is refused as well.
+// refuses: E0319: 1, 5
+// refuses: E0319: 1, 5
+fn main() -> Int = 0
+```
+
+```output 10-modules-and-headers/beside-folder check
+beside-folder/Game.ck:1:5: error[E0319]: `mod Game` stands beside the folder `Game`, so `Game` would name both
+beside-folder/Game.ckh:1:5: error[E0319]: `mod Game` stands beside the folder `Game`, so `Game` would name both
+```
+
+A name that would mean two things is refused too, with no shadowing. Here `Socket.ckh` declares a record `Buffer`, and
+`Buffer.ck` beside it is the module `Buffer` of the same folder:
+
+```ck 10-modules-and-headers/two-meanings/Main.ck
+mod Main
+
+// Socket.ckh declares a record Buffer and Buffer.ck is a module Buffer, so Buffer would mean two things.
+// refuses: E0312: 1, 1
+fn main() -> Int = 0
+```
+
+```output 10-modules-and-headers/two-meanings check
+two-meanings/Game/Net/Socket/Buffer.ckh:1:1: error[E0312]: `Buffer` names `Game::Net::Socket::Buffer` to the code in `Game::Net::Socket`, and it already means the name declared at Socket.ckh:4:8
 ```
 
 ## How the stdlib is found

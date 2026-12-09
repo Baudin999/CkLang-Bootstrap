@@ -73,10 +73,10 @@ owners=$!
 
 # The programs that run are every program of tests/corpus and every listing of book/listings that pins no refusal, each
 # by its path under the root. A listing that pins refusals, one line `// refuses: <code>: <line>, <column>` each in its
-# Main.ck, becomes a compiler test of its own pages whose `# refusals` lines are those pins, so `ckc test` holds it to
-# exactly those refusals as it holds every compiler test. A listing that links to a program of tests/corpus quotes it,
-# and that program runs already, so it is not run again. A listing that links to an app of tests/examples is how that
-# app's tests and runs are gated, so it runs.
+# Main.ck, becomes a compiler test of its own pages, folders included, whose `# refusals` lines are those pins, so
+# `ckc test` holds it to exactly those refusals as it holds every compiler test. A listing that links to a program of
+# tests/corpus quotes it, and that program runs already, so it is not run again. A listing that links to an app of
+# tests/examples is how that app's tests and runs are gated, so it runs.
 programs=()
 for dir in "$root"/tests/corpus/*/; do
     dir="${dir%/}"
@@ -109,9 +109,11 @@ for i in "${!folders[@]}"; do
         continue
     fi
     mkdir -p "$scratch/refusals/${listing%/*}"
-    pages+=("@$scratch/refusals/$listing.cktest" "${folders[$i]}"/*)
+    mapfile -t files < <(find -L "${folders[$i]}" -type f | sort)
+    pages+=("@$scratch/refusals/$listing.cktest" "%${folders[$i]}/" "${files[@]}")
 done
-# Each refusing listing's compiler test: every file of the listing as a page, then its pins as the `# refusals` lines.
+# Each refusing listing's compiler test: every file of the listing, folders and links followed, as a page named by its
+# path in the listing, then its pins as the `# refusals` lines.
 LC_ALL=C awk '
     function flush() {
         if (test == "") return
@@ -128,8 +130,11 @@ LC_ALL=C awk '
                 printf "" >test
                 continue
             }
-            name = ARGV[n]
-            sub(/.*\//, "", name)
+            if (substr(ARGV[n], 1, 1) == "%") {
+                dir = substr(ARGV[n], 2)
+                continue
+            }
+            name = substr(ARGV[n], length(dir) + 1)
             print "# page: /" name >test
             while ((getline line <ARGV[n]) > 0) {
                 print line >test

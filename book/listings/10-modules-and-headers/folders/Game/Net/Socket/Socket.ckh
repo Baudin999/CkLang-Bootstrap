@@ -1,0 +1,7 @@
+mod Socket
+
+// The first port a socket opens on.
+const base: Int = 80;
+
+// Opens a socket and returns the size of its buffer plus one.
+fn open() -> Int
