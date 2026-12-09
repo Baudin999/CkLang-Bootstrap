@@ -15,7 +15,7 @@ namespace CkLang.CLI;
 /// compiler test holds. Given a directory for <paramref name="binaries"/>, the binary `main` starts at is linked from
 /// the same program, under that directory at the project's full path, as `ckc build` links it.
 /// </summary>
-public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain toolchain, string? binaries)
+public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolchain toolchain, string? binaries)
 {
     private const string Separator = "::";
 
@@ -29,7 +29,7 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
     {
         var project = Path.TrimEndingDirectorySeparator(directory);
         var output = new StringWriter();
-        var sink = new ErrorSink(stdlib.Tree.Map);
+        var sink = new ErrorSink(stdlib.Sink.Map);
         IReadOnlyList<string> broken = [];
         CheckedProject? checkedProject = null;
         IrProgram? lir = null;

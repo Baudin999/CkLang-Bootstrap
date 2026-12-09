@@ -39,6 +39,28 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     private readonly HashSet<HirImpl> _refused = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// The roster of a project's check, with <paramref name="projectPhase"/>, its files <paramref name="projectFiles"/>
+    /// and <paramref name="projectSink"/>, holding every impl this one, the stdlib's, holds: the project adds its own
+    /// impls to it, and the stdlib's stays as it is.
+    /// </summary>
+    public TraitRoster Extend(HirPhase projectPhase, IReadOnlySet<SourceText> projectFiles, ErrorSink projectSink)
+    {
+        var extended = new TraitRoster(projectPhase, projectFiles, widen, literal, rules, projectSink);
+        foreach (var (trait, impls) in _byTrait)
+        {
+            extended._byTrait.Add(trait, impls.Copy());
+        }
+
+        foreach (var (method, answers) in _byMethod)
+        {
+            extended._byMethod.Add(method, answers.Copy());
+        }
+
+        extended._refused.UnionWith(_refused);
+        return extended;
+    }
+
+    /// <summary>
     /// Whether a program file holds <paramref name="node"/>, as an impl whose methods' bodies the checker read: the
     /// program is one package, and the stdlib's units another.
     /// </summary>
@@ -539,6 +561,18 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
         public IEnumerable<IReadOnlyList<CkType>> Keys => _all.Select(held => held.Key);
 
+        /// <summary>These impls in a list of their own, which a later add leaves as they are.</summary>
+        public Impls Copy()
+        {
+            var copy = new Impls();
+            foreach (var held in _all)
+            {
+                copy.Add(held);
+            }
+
+            return copy;
+        }
+
         /// <summary>The key of each impl added before <paramref name="impl"/>, in the order they were added.</summary>
         public IEnumerable<IReadOnlyList<CkType>> Before(HirImpl impl) => _all.TakeWhile(held => held.Impl != impl).Select(held => held.Key);
 
@@ -636,6 +670,19 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         private readonly List<Answer> _open = [];
         private readonly Dictionary<CkType, List<Answer>> _byFirst = [];
         private readonly List<(HirTrait Trait, IReadOnlyList<CkType> Parameters)> _left = [];
+
+        /// <summary>These answers in lists of their own, which a later add leaves as they are.</summary>
+        public Answers Copy()
+        {
+            var copy = new Answers();
+            foreach (var answer in _all)
+            {
+                copy.Add(answer);
+            }
+
+            copy._left.AddRange(_left);
+            return copy;
+        }
 
         /// <summary>Leaves out a method of <paramref name="trait"/> that would take <paramref name="parameters"/>.</summary>
         public void Leave(HirTrait trait, IReadOnlyList<CkType> parameters) => _left.Add((trait, parameters));

@@ -28,6 +28,26 @@ public sealed class Constants(ConstantReads reads, ErrorSink sink)
     private Begun? _begun;
 
     /// <summary>
+    /// The constants of a project's check, which read <paramref name="projectReads"/> and report into <paramref
+    /// name="projectSink"/>, holding what this one, the stdlib's, settled: each stdlib constant is checked once.
+    /// </summary>
+    public Constants Extend(ConstantReads projectReads, ErrorSink projectSink)
+    {
+        if (_checking.Count > 0)
+        {
+            throw new InvalidOperationException("a project's check extends the stdlib's constants while one of them is checked");
+        }
+
+        var extended = new Constants(projectReads, projectSink);
+        foreach (var (constant, held) in _settled)
+        {
+            extended._settled.Add(constant, held);
+        }
+
+        return extended;
+    }
+
+    /// <summary>
     /// Checks with <paramref name="checker"/> over <paramref name="program"/>, which are made with <paramref name="types"/>,
     /// the resolver that reads sizes here. The resolver is made first, so they are given here, before any step runs.
     /// </summary>

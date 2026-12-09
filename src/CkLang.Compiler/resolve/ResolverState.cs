@@ -30,6 +30,33 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
     /// <summary>The type parameters of functions, which hold a value parameter for each field of their traits.</summary>
     private readonly HashSet<TypeParameterSymbol> _holding = [];
 
+    /// <summary>
+    /// The state of the resolution of a project's program, with <paramref name="phase"/>, its own
+    /// <paramref name="declarations"/> and <paramref name="refusals"/>, over what this one, the stdlib's, settled: each
+    /// impl's head, each guard and each value parameter a guard holds, which the project's names read as they are.
+    /// </summary>
+    public ResolverState Extend(HirPhase phase, Declarations declarations, Refusals refusals)
+    {
+        var extended = new ResolverState(phase, declarations, refusals);
+        foreach (var (impl, head) in _heads)
+        {
+            extended._heads.Add(impl, head);
+        }
+
+        foreach (var (parameter, traits) in _guards)
+        {
+            extended._guards.Add(parameter, traits);
+        }
+
+        foreach (var (key, field) in _fields)
+        {
+            extended._fields.Add(key, field);
+        }
+
+        extended._holding.UnionWith(_holding);
+        return extended;
+    }
+
     /// <summary>What this resolution wrote into <paramref name="slot"/>, read back before it seals.</summary>
     public T Read<T>(Slot<T> slot) => slot.Written(phase);
 

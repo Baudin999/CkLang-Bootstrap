@@ -70,6 +70,23 @@ public sealed class TypeResolver
     {
     }
 
+    /// <summary>
+    /// The resolver of a project's check, with <paramref name="phase"/>, <paramref name="constants"/>,
+    /// <paramref name="roster"/> and <paramref name="sink"/>, its own, which holds every record and data type this one,
+    /// the stdlib's, made: the project makes its own beside them, and the stdlib's stays as it is.
+    /// </summary>
+    public TypeResolver Extend(HirPhase phase, Constants constants, TraitRoster roster, ErrorSink sink)
+    {
+        if (_bound.Count > 0 || _instantiation is not null)
+        {
+            throw new InvalidOperationException("a project's check extends the stdlib's root resolver, which binds no type parameter");
+        }
+
+        return new TypeResolver(_stdlib, phase, constants, roster, sink, new Dictionary<HirNode, CkType>(),
+            new HashSet<HirItem>(ReferenceEqualityComparer.Instance), [.. _instances], new(_instanced), new(_making, StringComparer.Ordinal),
+            null, reading: false);
+    }
+
     private TypeResolver(StdlibTypes stdlib, HirPhase phase, Constants constants, TraitRoster roster, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound,
         HashSet<HirItem> expanding, List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making,
         Instantiation? instantiation, bool reading)

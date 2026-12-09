@@ -37,6 +37,15 @@ public sealed class ErrorSink(SourceMap map)
             .Select(entry => entry.diagnostic),
     ];
 
+    /// <summary>How many diagnostics it holds, a mark <see cref="Since"/> reads from.</summary>
+    public int Count => _reported.Count;
+
+    /// <summary>Whether a diagnostic that fails the compile was reported since the sink held <paramref name="mark"/> of them.</summary>
+    public bool FailedSince(int mark) => _reported.Skip(mark).Any(diagnostic => diagnostic.Kind != DiagnosticKind.Warning);
+
+    /// <summary>Each diagnostic reported since the sink held <paramref name="mark"/> of them, in the order reported.</summary>
+    public IReadOnlyList<Diagnostic> Since(int mark) => [.. _reported.Skip(mark)];
+
     /// <summary>The map every file of the compile is read into, so each id the sink holds resolves through it.</summary>
     public SourceMap Map => map;
 

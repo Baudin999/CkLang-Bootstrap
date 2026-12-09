@@ -54,7 +54,7 @@ public static class Verbs
             }),
             [HirVerb] = (options, _) => Guard(options, sink =>
             {
-                Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;
+                Func<Project?> load = () => CompiledStdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;
                 return options.Symbols ? Symbols(load, Console.Out) : Hir(load, options.Spans, Console.Out);
             }),
             [RoundTripVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
@@ -112,7 +112,7 @@ public static class Verbs
     }
 
     /// <summary>The project in <paramref name="project"/>, parsed against <paramref name="stdlib"/> and checked.</summary>
-    private static CheckedProject? Checked(SourceTree project, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
+    private static CheckedProject? Checked(SourceTree project, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock) =>
         Project.Load(project, stdlib, sink, clock) is { } loaded ? CheckedProject.Load(loaded) : null;
 
     /// <summary>
@@ -234,7 +234,7 @@ public static class Verbs
     /// </summary>
     private static int? Hold(string directory, string stdlib, ErrorSink sink, TextWriter output)
     {
-        if (Stdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+        if (CompiledStdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
         {
             return null;
         }
@@ -485,7 +485,7 @@ public static class Verbs
     /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called, started at `main`.</summary>
     private static Func<Rooted?> Disk(string directory, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
     {
-        if (Stdlib.Load(stdlib, sink, clock) is not { } loaded)
+        if (CompiledStdlib.Load(stdlib, sink, clock) is not { } loaded)
         {
             return null;
         }
@@ -511,7 +511,12 @@ public static class Verbs
             return null;
         }
 
-        return Checked(test.Project(sink.Map), over, sink, clock) is { } project ? test.Started(project, sink) : null;
+        if (CompiledStdlib.Compile(over, sink, clock) is not { } compiled)
+        {
+            return null;
+        }
+
+        return Checked(test.Project(sink.Map), compiled, sink, clock) is { } project ? test.Started(project, sink) : null;
     };
 
     public static string ProjectName(string directory) =>

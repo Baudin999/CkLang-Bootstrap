@@ -38,21 +38,9 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// </summary>
     public Slot<Deferral?> Deferred { get; } = new(HirPass.Check, empty: null);
 
-    /// <summary>
-    /// The site of a call of a method a guard gives at each impl it reaches, by the concrete type of its receiver; null
-    /// for any other call. The checker writes it once the call graph is whole.
-    /// </summary>
-    public Slot<IReadOnlyDictionary<DispatchKey, CallSite>?> Reached { get; } = new(HirPass.Check, empty: null);
-
-    /// <summary>
-    /// Whether it is a self-call replaced in place: its answer is its function's answer and nothing waits on it, so it
-    /// overwrites the parameters and runs the body again in the same frame. The call graph writes it.
-    /// </summary>
-    public Slot<bool> InPlace { get; } = new(HirPass.Check, empty: false);
-
     protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Floor, Checked, Cuts, Deferred, Reached, InPlace];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Floor, Checked, Cuts, Deferred];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

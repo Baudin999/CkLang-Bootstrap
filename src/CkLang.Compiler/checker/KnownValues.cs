@@ -43,6 +43,22 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     private readonly Dictionary<HirFn, List<(HirExpression Index, ListType List, Int128 Known, IReadOnlyList<TypeTest> Under)>> _byInstance =
         new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// The known values of a project's check, with <paramref name="projectPhase"/>, <paramref name="projectRoster"/>,
+    /// <paramref name="projectWidening"/> and <paramref name="projectSink"/>, holding each known index this one, the
+    /// stdlib's, met in the stdlib's bodies: each instance the project's call graph reaches holds it to its capacity.
+    /// </summary>
+    public KnownValues Extend(HirPhase projectPhase, TraitRoster projectRoster, Widening projectWidening, ErrorSink projectSink)
+    {
+        var extended = new KnownValues(projectPhase, projectRoster, projectWidening, projectSink, runs);
+        foreach (var (function, indexes) in _byInstance)
+        {
+            extended._byInstance.Add(function, [.. indexes]);
+        }
+
+        return extended;
+    }
+
     /// <summary>The known values of dead code: the same values, but a raise there is no refusal and has no value.</summary>
     public KnownValues Dead
     {

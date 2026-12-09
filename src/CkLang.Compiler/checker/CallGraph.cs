@@ -48,6 +48,49 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private readonly HashSet<FunctionInstance> _instantiated = [];
     private readonly Dictionary<HirCoercion, IReadOnlyList<Widener>> _held = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// The site of each call of a method a guard gives, or of a trait its caller names by its own type parameters, at
+    /// each impl it reaches, by the concrete types that find it, once <see cref="Reach"/> made the graph whole. It is
+    /// the program's, not the call's: a stdlib call reaches the impls of each program's own instances.
+    /// </summary>
+    private readonly Dictionary<HirCall, IReadOnlyDictionary<DispatchKey, CallSite>> _reached = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Each self-call <see cref="Reach"/> marked in place, as <see cref="InPlace"/> says.</summary>
+    private readonly HashSet<HirCall> _inPlace = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The call graph of a project's check, with <paramref name="projectPhase"/> and <paramref name="projectSink"/>,
+    /// holding every call this one, the stdlib's, read in the stdlib's bodies: the project adds its own calls, and
+    /// <see cref="Reach"/> makes the whole program's graph from both. The stdlib's stays as it is.
+    /// </summary>
+    public CallGraph Extend(HirPhase projectPhase, ErrorSink projectSink)
+    {
+        if (_graph.Count > 0)
+        {
+            throw new InvalidOperationException("a project's check extends the stdlib's call graph, which no root reached");
+        }
+
+        var extended = new CallGraph(projectPhase, projectSink);
+        extended._sites.AddRange(_sites);
+        foreach (var (caller, sites) in _from)
+        {
+            extended._from.Add(caller, [.. sites]);
+        }
+
+        foreach (var (callee, sites) in _to)
+        {
+            extended._to.Add(callee, [.. sites]);
+        }
+
+        extended._deferrals.AddRange(_deferrals);
+        foreach (var (coercion, widens) in _held)
+        {
+            extended._held.Add(coercion, widens);
+        }
+
+        return extended;
+    }
+
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
 
@@ -78,7 +121,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         [.. site.Types.Select(type => Substitution.Of(type, site.Caller, pinned))];
 
     /// <summary>The site of <paramref name="call"/>, the method a guard gives, at <paramref name="receives"/>, the concrete type of its receiver.</summary>
-    private CallSite Site(HirCall call, DispatchKey receives) => call.Reached.Read(phase)?.GetValueOrDefault(receives) ?? throw new InvalidOperationException(
+    private CallSite Site(HirCall call, DispatchKey receives) => _reached.GetValueOrDefault(call)?.GetValueOrDefault(receives) ?? throw new InvalidOperationException(
         $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Spans.Text(call)}` at `{receives}`, "
         + "which Reach resolved no site for: Explore reached fewer instances than lowering walks");
 
@@ -452,7 +495,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
         foreach (var (call, _) in _deferrals.Where(deferred => deferred.Deferral.Given is not null))
         {
-            call.Reached.Write(phase, _resolved.Where(entry => entry.Key.Call == call).ToDictionary(entry => (DispatchKey)entry.Key.Key, entry => entry.Value));
+            _reached[call] = _resolved.Where(entry => entry.Key.Call == call).ToDictionary(entry => (DispatchKey)entry.Key.Key, entry => entry.Value);
         }
     }
 
@@ -986,20 +1029,14 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>Whether the call graph marked <paramref name="call"/> in place.</summary>
-    private bool Replaced(HirExpression call)
-    {
-        if (call is not HirCall replaced)
-        {
-            return false;
-        }
+    private bool Replaced(HirExpression call) => call is HirCall replaced && InPlace(replaced);
 
-        if (!phase.Sealed && !replaced.InPlace.Holds(phase))
-        {
-            return false;
-        }
-
-        return replaced.InPlace.Read(phase);
-    }
+    /// <summary>
+    /// Whether <paramref name="call"/> is a self-call replaced in place: its answer is its function's answer and
+    /// nothing waits on it, so it overwrites the parameters and runs the body again in the same frame. <see
+    /// cref="Reach"/> marks it, the program's mark: which instances recurse is each program's own.
+    /// </summary>
+    public bool InPlace(HirCall call) => _inPlace.Contains(call);
 
     /// <summary>
     /// Refuses `rec&lt;N&gt;` on <paramref name="function"/> when no instance of it lies on a cycle of instances: a
@@ -1026,7 +1063,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         {
             if (SelfCall(tail, function) is { } call)
             {
-                call.InPlace.Write(phase, true);
+                _inPlace.Add(call);
             }
         }
     }

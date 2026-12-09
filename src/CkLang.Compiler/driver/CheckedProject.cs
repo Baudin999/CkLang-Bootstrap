@@ -33,14 +33,21 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     public PhaseClock Clock => Project.Clock;
 
     /// <summary>
-    /// Type-checks <paramref name="project"/>, every refusal reported into its sink after the resolver's. Null when the
-    /// resolver or the check refused.
+    /// Type-checks <paramref name="project"/> over the stdlib's check, every refusal reported into its sink after the
+    /// resolver's, what checking the stdlib reported first. Null when the resolver or the check refused, and when the
+    /// stdlib's check stopped on a fatal refusal: no program is checked over it.
     /// </summary>
     public static CheckedProject? Load(Project project)
     {
         var sink = project.Sink;
+        project.Stdlib.ReportChecked(sink);
+        if (project.Stdlib.Checked is not { } stdlib)
+        {
+            return null;
+        }
+
         var roots = RootsOf(project);
-        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(project, roots)));
+        var program = project.Clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Checked(stdlib, project, roots)));
         if (program is null || sink.Failed)
         {
             return null;
@@ -56,19 +63,19 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
         return [project.Main, .. tests];
     }
 
-    private static CheckedProgram? Checked(Project project, IReadOnlyList<HirFn> roots)
+    private static CheckedProgram? Checked(CheckedStdlib stdlib, Project project, IReadOnlyList<HirFn> roots)
     {
-        var hir = project.Hir;
-        var checking = Checking.Begin(hir, project.Types, project.Rules, Project.ConfigName, roots, project.Sink);
+        var checking = Checking.Project(stdlib, project.Hir, project.Rules, Project.ConfigName, roots, project.Sink);
         return Check(checking, project.Sink);
     }
 
     /// <summary>
     /// Runs every step of <paramref name="checking"/>, each marked as worked on at the tree it reads. A step that stops
     /// on a refusal is abandoned, and the pass goes on with the next. A step that stops on a refusal reported already,
-    /// while the sink holds none, is a defect of the checker. Answers what the pass settled, or null when a fatal step refused.
+    /// while the sink holds none, is a defect of the checker. Answers what a project's pass settled, or null when a
+    /// fatal step refused or the pass is the stdlib's, whose <see cref="Checking.Settled"/> answers what it settled.
     /// </summary>
-    private static CheckedProgram? Check(Checking checking, ErrorSink sink)
+    public static CheckedProgram? Check(Checking checking, ErrorSink sink)
     {
         foreach (var step in checking.Steps())
         {

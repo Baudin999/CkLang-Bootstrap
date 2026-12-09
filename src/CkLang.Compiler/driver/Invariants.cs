@@ -1,5 +1,8 @@
 using CkLang.Compiler.Hir;
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Driver;
 
@@ -18,22 +21,34 @@ public static class Invariants
     /// </summary>
     public sealed record Held(string Invariant, IReadOnlyList<string> Violations, Exception? Thrown);
 
-    private static readonly (string Invariant, Func<Project, IEnumerable<string>> Violations)[] Rules =
+    private static readonly (string Invariant, Func<HirProgram, IReadOnlyDictionary<Token, Symbol>, ErrorSink, IEnumerable<string>> Violations)[] Rules =
     [
-        ("the HIR breaks its span rule", project => SpanRule.Violations(project.Hir)),
-        ("the HIR breaks its slot rule", project => SlotRule.Violations(project.Hir)),
-        ("the HIR breaks its identity rule", project => IdentityRule.Violations(project.Hir, project.Sink)),
-        ("the HIR breaks its owner rule", project => OwnerRule.Violations(project.Hir, project.Sink)),
+        ("the HIR breaks its span rule", (program, _, _) => SpanRule.Violations(program)),
+        ("the HIR breaks its slot rule", (program, _, _) => SlotRule.Violations(program)),
+        ("the HIR breaks its identity rule", IdentityRule.Violations),
+        ("the HIR breaks its owner rule", (program, _, sink) => OwnerRule.Violations(program, sink)),
     ];
 
     /// <summary>
-    /// Each invariant the project breaks, in the order above, with its violations, each held on its own. What one
-    /// threw is reported into the project's sink, a defect of the compiler with no place: an invariant holds the whole
-    /// HIR, so no one node was being worked on.
+    /// Each invariant the trees <paramref name="program"/> holds itself break or throw on, in the order above, each
+    /// held on its own, its symbols printed through <paramref name="sink"/>: the stdlib's units once, for every
+    /// project, and each project's own files, whose names may point at <paramref name="under"/>, the stdlib's
+    /// declarations.
+    /// </summary>
+    public static IReadOnlyList<Held> Hold(HirProgram program, IReadOnlyDictionary<Token, Symbol> under, ErrorSink sink)
+    {
+        var held = Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(program, under, sink)));
+        return [.. held.Where(rule => rule.Violations.Count > 0 || rule.Thrown is not null)];
+    }
+
+    /// <summary>
+    /// Each invariant the project breaks, the stdlib's units it extends among it, in the order above, with its
+    /// violations, each held on its own. What one threw is reported into the project's sink, a defect of the compiler
+    /// with no place: an invariant holds the whole HIR, so no one node was being worked on.
     /// </summary>
     public static IReadOnlyList<Held> Broken(Project project)
     {
-        var held = Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project))).ToList();
+        List<Held> held = [.. project.Stdlib.Broken, .. Hold(project.Hir, project.Stdlib.Declared, project.Sink)];
         foreach (var thrown in held.Select(rule => rule.Thrown).OfType<Exception>())
         {
             project.Sink.Report(thrown, null);

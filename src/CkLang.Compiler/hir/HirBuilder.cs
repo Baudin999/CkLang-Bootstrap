@@ -65,21 +65,43 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     }
 
     /// <summary>
-    /// The HIR of one compile: the <paramref name="stdlib"/> units, and a project's config file, then its
-    /// <paramref name="headers"/> and <paramref name="sources"/>, whose operators <paramref name="operators"/> declares.
-    /// The config file comes first, so a project type that takes the name of one of its types is the one refused. The
-    /// roster of the actors the config lists is the project's, in its environment, made at the config file or, without
-    /// one, at its <paramref name="manifest"/>: the stdlib is the same for every project. A refusal is reported into
-    /// <paramref name="sink"/>, and the build goes on without what it refused.
+    /// The stdlib's program: its <paramref name="units"/>, whose operators <paramref name="operators"/> declares, built
+    /// once for every project. A refusal is reported into <paramref name="sink"/>, and the build goes on without what
+    /// it refused.
     /// </summary>
-    public static HirProgram Build(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> headers, IReadOnlyList<SourceFile> sources,
-        SourceFile manifest, OperatorTable operators, ConfigFile? config, ErrorSink sink)
+    public static HirProgram Stdlib(IReadOnlyList<SourceFile> units, OperatorTable operators, ErrorSink sink)
         => HirProgram.Build(phase =>
         {
             var builder = new HirBuilder(operators, sink, phase);
+            var shared = units.Where(unit => !Provides(unit)).ToList();
+            IReadOnlyList<HirFile> built = [.. shared.Select(unit => builder.File(unit, HirSide.Stdlib, header: false))];
+            return (built, new Providers(shared));
+        });
+
+    /// <summary>
+    /// Whether <paramref name="unit"/>, a stdlib unit, provides an effect. A provider depends on the project: the
+    /// config chooses it, and the roster it starts is the project's. So each project builds the stdlib's providers
+    /// itself, and the stdlib's program holds the rest.
+    /// </summary>
+    private static bool Provides(SourceFile unit) => unit.Module.Effect is not null;
+
+    /// <summary>
+    /// A project's program over <paramref name="stdlib"/>, the program of the stdlib's <paramref name="units"/>: the
+    /// units that provide an effect, then its config file, then its <paramref name="headers"/> and
+    /// <paramref name="sources"/>, whose operators
+    /// <paramref name="operators"/> declares. The config file comes first, so a project type that takes the name of one
+    /// of its types is the one refused. The roster of the actors the config lists is the project's, in its environment,
+    /// made at the config file or, without one, at its <paramref name="manifest"/>: the stdlib is the same for every
+    /// project. A refusal is reported into <paramref name="sink"/>, and the build goes on without what it refused.
+    /// </summary>
+    public static HirProgram Project(HirProgram stdlib, IReadOnlyList<SourceFile> units, IReadOnlyList<SourceFile> headers,
+        IReadOnlyList<SourceFile> sources, SourceFile manifest, OperatorTable operators, ConfigFile? config, ErrorSink sink)
+        => HirProgram.Extend(stdlib, phase =>
+        {
+            var builder = new HirBuilder(operators, sink, phase);
             List<SourceFile> project = [.. headers, .. sources];
-            var providers = new Providers([.. stdlib, .. project]);
-            var desugaring = new ConfigDesugaring(sink, project, providers, ActorDesugaring.Mailboxes(stdlib));
+            var providers = new Providers([.. units, .. project]);
+            var desugaring = new ConfigDesugaring(sink, project, providers, ActorDesugaring.Mailboxes(units));
             HirConfig? value = null;
             if (config is not null)
             {
@@ -88,9 +110,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             }
 
             var started = desugaring.Started(value);
-            IReadOnlyList<string>? roster = Rosters(stdlib) ? started : null;
+            IReadOnlyList<string>? roster = Rosters(units) ? started : null;
             var environment = desugaring.Environment(config, value, roster, manifest);
-            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false))];
             List<HirFile> files = [];
             if (environment is not null)
             {
@@ -99,7 +120,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
             files.AddRange(headers.Select(file => builder.File(file, HirSide.Project, header: true)));
             files.AddRange(sources.Select(file => builder.File(file, HirSide.Project, header: false)));
-            return (units, files, providers);
+            IReadOnlyList<HirFile> built = [.. units.Where(Provides).Select(unit => builder.File(unit, HirSide.Stdlib, header: false))];
+            return (built, files, providers);
         });
 
     private HirFile File(SourceFile file, HirSide side, bool header) =>

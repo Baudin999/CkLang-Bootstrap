@@ -52,15 +52,49 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private readonly Refusals _refusals;
     private HirFile? _declaring;
 
+    /// <summary>The names of the stdlib's program, <paramref name="program"/>: its modules and every item its units declare.</summary>
     private Declarations(HirProgram program, HirPhase phase, Refusals refusals)
     {
         _phase = phase;
         _refusals = refusals;
-        Stdlib = new ModuleTable(program.Stdlib, phase, refusals);
-        Project = new ModuleTable(program.Files, phase, refusals);
+        Stdlib = new ModuleTable(program.Units, phase, refusals);
+        Project = new ModuleTable([], phase, refusals);
         foreach (var module in Stdlib.Roots)
         {
             Claim(module, HirSide.Stdlib);
+        }
+
+        Declare(program);
+    }
+
+    /// <summary>
+    /// The names of <paramref name="program"/>, a project's: every name <paramref name="stdlib"/> holds, the stdlib's,
+    /// each symbol its declaration holds, then the modules of the stdlib's units the project builds itself, its
+    /// providers, the project's modules, and every item they declare.
+    /// </summary>
+    private Declarations(Declarations stdlib, HirProgram program, HirPhase phase, Refusals refusals)
+    {
+        _phase = phase;
+        _refusals = refusals;
+        Stdlib = stdlib.Stdlib.Extend(program.Units, phase, refusals);
+        Project = new ModuleTable(program.Files, phase, refusals);
+        Copy(stdlib._types, _types);
+        Copy(stdlib._variants, _variants);
+        Copy(stdlib._fields, _fields);
+        Copy(stdlib._methods, _methods);
+        _traits = new(stdlib._traits, StringComparer.Ordinal);
+        _effects = new(stdlib._effects, StringComparer.Ordinal);
+        _operators = new(stdlib._operators);
+        _impls = [.. stdlib._impls];
+        _mocks = new(stdlib._mocks, StringComparer.Ordinal);
+        _claimed = new(stdlib._claimed, StringComparer.Ordinal);
+        _moduleValues = new(stdlib._moduleValues);
+        _owners = new(stdlib._owners, ReferenceEqualityComparer.Instance);
+        _public = new(stdlib._public, ReferenceEqualityComparer.Instance);
+        var held = stdlib.Stdlib.Roots.ToHashSet(ReferenceEqualityComparer.Instance);
+        foreach (var unit in Stdlib.Roots.Where(root => !held.Contains(root)))
+        {
+            Claim(unit, HirSide.Stdlib);
         }
 
         foreach (var root in Project.Roots)
@@ -75,7 +109,17 @@ public sealed class Declarations : IHirItemVisitor<bool>
             }
         }
 
-        foreach (var file in program.Stdlib.Concat(program.Files))
+        Declare(program);
+        foreach (var folder in Project.FolderNames)
+        {
+            RequireNeighbours(folder);
+        }
+    }
+
+    /// <summary>Declares every item of the trees <paramref name="program"/> holds itself, then refuses a variant or a field one declares twice.</summary>
+    private void Declare(HirProgram program)
+    {
+        foreach (var file in program.Roots)
         {
             _declaring = file;
             foreach (var item in file.Items)
@@ -85,9 +129,14 @@ public sealed class Declarations : IHirItemVisitor<bool>
         }
 
         RequireOnce(program);
-        foreach (var folder in Project.FolderNames)
+    }
+
+    /// <summary>Copies each list of <paramref name="from"/> into <paramref name="into"/>, so what this table adds leaves the stdlib's as it is.</summary>
+    private static void Copy<T>(Dictionary<string, List<T>> from, Dictionary<string, List<T>> into)
+    {
+        foreach (var (name, listed) in from)
         {
-            RequireNeighbours(folder);
+            into.Add(name, [.. listed]);
         }
     }
 
@@ -114,6 +163,12 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// operation. A table that holds a name twice refuses the second into <paramref name="refusals"/>.
     /// </summary>
     public static Declarations Of(HirProgram program, HirPhase phase, Refusals refusals) => new(program, phase, refusals);
+
+    /// <summary>
+    /// The names every file of <paramref name="program"/>, a project's, sees: those of <paramref name="stdlib"/>, the
+    /// names of the stdlib it extends, and its own, each declaration's symbol written with <paramref name="phase"/>.
+    /// </summary>
+    public static Declarations Extend(Declarations stdlib, HirProgram program, HirPhase phase, Refusals refusals) => new(stdlib, program, phase, refusals);
 
     /// <summary>Every type of this name, a record, a data type, a leaf, an alias or a newtype: two only where the stdlib names a newtype's default alike.</summary>
     public IReadOnlyList<Symbol> Types(string name) => _types.GetValueOrDefault(name) ?? [];
@@ -504,7 +559,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// <summary>Refuses a variant or a field a data type or a record declares twice.</summary>
     private void RequireOnce(HirProgram program)
     {
-        var data = program.Stdlib.Concat(program.Files).SelectMany(file => file.Items).OfType<HirData>().ToList();
+        var data = program.Roots.SelectMany(file => file.Items).OfType<HirData>().ToList();
         foreach (var union in data)
         {
             foreach (var variant in union.Variants.Where((variant, index) => union.Variants.Take(index).Any(earlier => earlier.Head.Name.Text == variant.Head.Name.Text)))
@@ -513,7 +568,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
             }
         }
 
-        foreach (var (record, named) in program.Stdlib.Concat(program.Files).SelectMany(file => file.Items)
+        foreach (var (record, named) in program.Roots.SelectMany(file => file.Items)
                      .SelectMany<HirItem, (IHirRecord Record, string Named)>(item => item is HirData union
                          ? union.Variants.Select(variant => ((IHirRecord)variant, $"{union.Head.Name.Text}::{variant.Name.Text}"))
                          : item is HirRecordDecl record ? [(record, record.Name.Text)] : []))

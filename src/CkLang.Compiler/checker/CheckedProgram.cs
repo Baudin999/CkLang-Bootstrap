@@ -1,4 +1,3 @@
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
@@ -11,7 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// the call graph, what the compiler knows before the program runs, and the stdlib's language items, with the phase
 /// whose slots every later phase reads.
 /// </summary>
-public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, Widening widening, HirTrait? literal, LanguageItems items, ErrorSink sink)
+public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, Widening widening, HirTrait? literal, LanguageItems items,
+    CallGraph calls, KnownValues known)
 {
     public HirProgram Hir { get; } = hir;
 
@@ -28,9 +28,10 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// <summary>The stdlib's `Literal`, by which a newtype names the door a literal goes through, or null when it declares none.</summary>
     public HirTrait? Literal { get; } = literal;
 
-    public CallGraph Calls { get; } = new(phase, sink);
+    /// <summary>The call graph: the stdlib's calls and, in a project's check, the project's beside them.</summary>
+    public CallGraph Calls { get; } = calls;
 
-    public KnownValues Known { get; } = new(phase, roster, widening, sink);
+    public KnownValues Known { get; } = known;
 
     /// <summary>The stdlib's `Int`, `Bool`, `Char` and `Unit`.</summary>
     public LanguageItems Items { get; } = items;

@@ -10,6 +10,12 @@ public sealed class SourceMap
 {
     private readonly List<SourcePlace> _places = [];
     private readonly Dictionary<SourcePlace, SourceId> _ids = [];
+
+    /// <summary>
+    /// Guards every read and write of the map: the stdlib compiled once is read by many compiles at once, each on its
+    /// own thread, and each adds its files and places to the one map the stdlib's ids name.
+    /// </summary>
+    private readonly Lock _lock = new();
     private int _files;
 
     /// <summary>
@@ -17,8 +23,16 @@ public sealed class SourceMap
     /// shown by <paramref name="shown"/> when that is given, and else by its path. It stands in
     /// <paramref name="folders"/>, the folders between its tree's root and it, outermost first; in none when not given.
     /// </summary>
-    public SourceText Add(string path, string text, string? shown = null, IReadOnlyList<string>? folders = null) =>
-        new(this, _files++, path, text, shown, folders ?? []);
+    public SourceText Add(string path, string text, string? shown = null, IReadOnlyList<string>? folders = null)
+    {
+        int order;
+        lock (_lock)
+        {
+            order = _files++;
+        }
+
+        return new(this, order, path, text, shown, folders ?? []);
+    }
 
     /// <summary>The file at <paramref name="path"/>, read from disk.</summary>
     public SourceText Load(string path) => Add(path, File.ReadAllText(path));
@@ -27,19 +41,38 @@ public sealed class SourceMap
     internal SourceId Place(SourceText file, TextSpan span)
     {
         var place = new SourcePlace(file, span);
-        if (!_ids.TryGetValue(place, out var id))
+        lock (_lock)
         {
-            _places.Add(place);
-            id = _ids[place] = new SourceId(_places.Count);
-        }
+            if (!_ids.TryGetValue(place, out var id))
+            {
+                _places.Add(place);
+                id = _ids[place] = new SourceId(_places.Count);
+            }
 
-        return id;
+            return id;
+        }
     }
 
     /// <summary>Whether <paramref name="id"/> names a place of this map.</summary>
-    public bool Holds(SourceId id) => id.Index > 0 && id.Index <= _places.Count;
+    public bool Holds(SourceId id)
+    {
+        lock (_lock)
+        {
+            return id.Index > 0 && id.Index <= _places.Count;
+        }
+    }
 
     /// <summary>The place <paramref name="id"/> names.</summary>
-    public SourcePlace Resolve(SourceId id) =>
-        id.Index > 0 ? _places[id.Index - 1] : throw new InvalidOperationException("a node was never given a source id");
+    public SourcePlace Resolve(SourceId id)
+    {
+        if (id.Index <= 0)
+        {
+            throw new InvalidOperationException("a node was never given a source id");
+        }
+
+        lock (_lock)
+        {
+            return _places[id.Index - 1];
+        }
+    }
 }

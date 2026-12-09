@@ -6,11 +6,12 @@ namespace CkLang.CLI;
 /// <summary>
 /// `ckc test`: runs every test given, in one process. A project directory's tests are its `test fn`s, each the root of
 /// a run of its own, as <see cref="ProjectTests"/> runs them. A `.cktest` file is a compiler test held to its
-/// expectations, the run of its one `test fn` among them, and a directory that is no project holds compiler tests.
-/// The tests run on one worker per CPU the process may use. Each worker reads and parses the stdlib once and assembles
-/// the crt once, and writes a binary only to its own toolchain's scratch directory, so no two workers share a source
-/// map or a file. Prints `ok` or `FAIL` per test in the order given, then `tests: N passed, M failed`, and exits 1
-/// when any test fails.
+/// expectations, the run of its one `test fn` among them, and a directory that is no project holds compiler tests. The
+/// tests run on one worker per CPU the process may use. The stdlib is read, parsed and compiled once, and every test
+/// compiles over it, but a test whose `/stdlib/` pages replace units, which compiles that stdlib for itself. Each
+/// worker assembles the crt once, and writes a binary only to its own toolchain's scratch directory, so no two workers
+/// share a file; they share the one source map the stdlib's places are in. Prints `ok` or `FAIL` per test in the order
+/// given, then `tests: N passed, M failed`, and exits 1 when any test fails.
 /// </summary>
 public static class Tests
 {
@@ -48,8 +49,8 @@ public static class Tests
         }
     }
 
-    /// <summary>What one worker compiles against: its own stdlib, read into its own map, and its own toolchain.</summary>
-    private sealed record Worker(Stdlib Stdlib, Toolchain Toolchain);
+    /// <summary>What one worker compiles against: the stdlib every worker shares, and its own toolchain.</summary>
+    private sealed record Worker(CompiledStdlib Stdlib, Toolchain Toolchain);
 
     /// <summary>The tests given, which the workers take one at a time, and each one's results, in the order given.</summary>
     private sealed class Queue(IReadOnlyList<Given> given)
@@ -111,7 +112,7 @@ public static class Tests
                 return null;
             }
 
-            var queue = Started(given, first, options);
+            var queue = Started(given, first, options.Output);
             var passed = 0;
             var failed = 0;
             foreach (var result in queue.Results)
@@ -134,12 +135,13 @@ public static class Tests
     }
 
     /// <summary>
-    /// A worker over the stdlib in <paramref name="directory"/>, read into the map of <paramref name="sink"/>; null when
-    /// the stdlib is refused or the crt does not assemble, and why is in the sink.
+    /// A worker over the stdlib in <paramref name="directory"/>, read and compiled into the map of
+    /// <paramref name="sink"/>, which every worker then shares; null when the stdlib is refused or the crt does not
+    /// assemble, and why is in the sink.
     /// </summary>
     private static Worker? Opened(string directory, ErrorSink sink)
     {
-        if (Stdlib.Load(directory, sink, PhaseClock.Unmeasured) is not { } stdlib)
+        if (CompiledStdlib.Load(directory, sink, PhaseClock.Unmeasured) is not { } stdlib)
         {
             return null;
         }
@@ -153,17 +155,19 @@ public static class Tests
     }
 
     /// <summary>
-    /// Starts the workers: <paramref name="first"/>, opened by the caller, and one more per further CPU, each taking the
-    /// next test given until none is left. Answers each test's results, in the order given, as it completes.
+    /// Starts the workers: <paramref name="first"/>, opened by the caller, and one more per further CPU, each over the
+    /// first's stdlib with a toolchain of its own, each taking the next test given until none is left, a project's main
+    /// linked under <paramref name="binaries"/> when given. Answers each test's results, in the order given, as it
+    /// completes.
     /// </summary>
-    private static Queue Started(IReadOnlyList<Given> given, Worker first, Options options)
+    private static Queue Started(IReadOnlyList<Given> given, Worker first, string? binaries)
     {
         var queue = new Queue(given);
         var workers = Math.Min(Environment.ProcessorCount, given.Count);
         for (var index = 0; index < workers; index++)
         {
             var own = index == 0 ? first : null;
-            var thread = new Thread(() => Work(own, queue, options), WorkerStack) { IsBackground = true };
+            var thread = new Thread(() => Work(own, first.Stdlib, queue, binaries), WorkerStack) { IsBackground = true };
             thread.Start();
         }
 
@@ -171,13 +175,13 @@ public static class Tests
     }
 
     /// <summary>
-    /// One worker: opens its stdlib and toolchain unless it was given them, then runs the next test given that no
-    /// worker took, until none is left, and closes its toolchain. A worker that cannot open takes no test: the first
-    /// worker opened the same stdlib and crt, so the others run every test. What a test throws ends that test alone.
+    /// One worker: opens its toolchain unless it was given one, then runs the next test given that no worker took,
+    /// until none is left, and closes its toolchain. A worker that cannot open takes no test: the first worker opened
+    /// the same crt, so the others run every test. What a test throws ends that test alone.
     /// </summary>
-    private static void Work(Worker? own, Queue queue, Options options)
+    private static void Work(Worker? own, CompiledStdlib stdlib, Queue queue, string? binaries)
     {
-        var worker = own ?? Reopened(options.Stdlib);
+        var worker = own ?? Reopened(stdlib);
         if (worker is null)
         {
             return;
@@ -189,7 +193,7 @@ public static class Tests
             var result = queue.Results[index];
             try
             {
-                result.SetResult(queue.Given[index].Results(worker, options.Output));
+                result.SetResult(queue.Given[index].Results(worker, binaries));
             }
             catch (Exception thrown)
             {
@@ -199,14 +203,15 @@ public static class Tests
     }
 
     /// <summary>
-    /// Another worker over the stdlib in <paramref name="directory"/>, which the first worker opened already; null when
-    /// it cannot be opened again, and why is no test's.
+    /// Another worker over <paramref name="stdlib"/>, with a toolchain of its own; null when the crt cannot be
+    /// assembled again, and why is no test's.
     /// </summary>
-    private static Worker? Reopened(string directory)
+    private static Worker? Reopened(CompiledStdlib stdlib)
     {
         try
         {
-            return Opened(directory, new ErrorSink(new SourceMap()));
+            var sink = new ErrorSink(stdlib.Sink.Map);
+            return Toolchain.Open(Verbs.CrtSource, sink, PhaseClock.Unmeasured) is { } toolchain ? new Worker(stdlib, toolchain) : null;
         }
         catch (IOException)
         {

@@ -12,7 +12,7 @@ namespace CkLang.CLI;
 /// a defect of the compiler in the sink fails the test whatever its lines say. Every verb of one test reports into the
 /// test's one sink, as one compile does.
 /// </summary>
-public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
+public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolchain)
 {
     private const string CheckClean = "check clean";
     private const string Clean = "clean";
@@ -66,8 +66,9 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true, false),
         };
 
-    private readonly ErrorSink _sink = new(stdlib.Tree.Map);
+    private readonly ErrorSink _sink = new(stdlib.Sink.Map);
     private Lazy<Stdlib?>? _stdlib;
+    private Lazy<CompiledStdlib?>? _compiled;
     private Lazy<Project?>? _parsed;
     private Lazy<Rooted?>? _checked;
     private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
@@ -435,11 +436,18 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     /// <summary>The toolchain a verb that builds links the test's binary with, into its scratch directory.</summary>
     private Toolchain Toolchain => toolchain;
 
-    /// <summary>The stdlib the test checks against, read once; null when one of its pages is refused.</summary>
-    private Stdlib? Over() => (_stdlib ??= new(() => test.Over(stdlib, _sink))).Value;
+    /// <summary>The stdlib the test's pages parse against, read once; null when one of its pages is refused.</summary>
+    private Stdlib? Over() => (_stdlib ??= new(() => test.Over(stdlib.Parsed, _sink))).Value;
+
+    /// <summary>
+    /// The stdlib the test compiles against, compiled once for every test, or for this test alone when its pages
+    /// replace units; null when one of its pages is refused.
+    /// </summary>
+    private CompiledStdlib? Compiled() => (_compiled ??= new(() => Over() is { } over ? test.Compiled(stdlib, over, _sink) : null)).Value;
 
     /// <summary>The test's project, parsed with its HIR once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
-    private Project? Parsed() => (_parsed ??= new(() => Over() is { } over ? Project.Load(test.Project(_sink.Map), over, _sink, PhaseClock.Unmeasured) : null)).Value;
+    private Project? Parsed() =>
+        (_parsed ??= new(() => Compiled() is { } compiled ? Project.Load(test.Project(_sink.Map), compiled, _sink, PhaseClock.Unmeasured) : null)).Value;
 
     /// <summary>
     /// The test's project, checked once for every verb and started at its `test fn`; a refusal stays in the sink, which

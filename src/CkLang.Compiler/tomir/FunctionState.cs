@@ -328,7 +328,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// </summary>
     public bool InPlace(HirCall call)
     {
-        if (!program.Read(call.InPlace))
+        if (!program.Calls.InPlace(call))
         {
             return false;
         }

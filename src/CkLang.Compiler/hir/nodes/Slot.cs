@@ -46,10 +46,24 @@ public sealed class Slot<T> : IHirSlot
         ? _value!
         : throw new InvalidOperationException($"a slot of the {_pass.Name} pass is read before that pass sealed it");
 
-    /// <summary>What <paramref name="phase"/> wrote here, read back by the pass that wrote it while its phase runs.</summary>
-    public T Written(HirPhase phase) => phase == _phase && !phase.Sealed
-        ? _value!
-        : throw new InvalidOperationException($"a slot of the {_pass.Name} pass is read back by a phase that did not write it");
+    /// <summary>
+    /// What <paramref name="phase"/> wrote here, read back by the pass that wrote it while its phase runs, or what the
+    /// sealed base of <paramref name="phase"/> wrote, the stdlib's compile its program extends.
+    /// </summary>
+    public T Written(HirPhase phase)
+    {
+        if (phase == _phase && !phase.Sealed)
+        {
+            return _value!;
+        }
+
+        if (_phase is not null && _phase != phase && phase.Reads(_phase))
+        {
+            return _value!;
+        }
+
+        throw new InvalidOperationException($"a slot of the {_pass.Name} pass is read back by a phase that did not write it");
+    }
 
     /// <summary>
     /// What the pass wrote, read by a reader that holds <paramref name="phase"/>, the phase of its pass: read back while
@@ -59,8 +73,19 @@ public sealed class Slot<T> : IHirSlot
     /// </summary>
     public T Read(HirPhase phase) => phase.Sealed && phase == _phase ? Value : Written(phase);
 
-    /// <summary>Whether <paramref name="phase"/>, still running, wrote it, so its pass reads back what it settled once.</summary>
-    public bool Holds(HirPhase phase) => phase == _phase && !phase.Sealed;
+    /// <summary>
+    /// Whether <paramref name="phase"/>, still running, wrote it, or its sealed base did, so its pass reads back what
+    /// it settled once.
+    /// </summary>
+    public bool Holds(HirPhase phase)
+    {
+        if (phase == _phase)
+        {
+            return !phase.Sealed;
+        }
+
+        return phase.Reads(_phase);
+    }
 
     public void Write(HirPhase phase, T value)
     {

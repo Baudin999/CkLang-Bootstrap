@@ -39,13 +39,12 @@ public sealed class Project
         return path.EndsWith(SourceExtension, StringComparison.Ordinal);
     }
 
-    private Project(string directory, HirProgram hir, HirFn main, HirFile types, LexerRules rules, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
+    private Project(string directory, CompiledStdlib stdlib, HirProgram hir, HirFn main, ErrorSink sink, PhaseClock clock, IReadOnlyList<Diagnostic> refusals)
     {
         Directory = directory;
+        Stdlib = stdlib;
         Hir = hir;
         Main = main;
-        Types = types;
-        Rules = rules;
         Sink = sink;
         Clock = clock;
         Refusals = refusals;
@@ -55,8 +54,11 @@ public sealed class Project
 
     public string Directory { get; }
 
+    /// <summary>The stdlib compiled once, which this compile's HIR extends.</summary>
+    public CompiledStdlib Stdlib { get; }
+
     /// <summary>
-    /// The HIR of this compile: the stdlib's units, the project's files and its config file, built for it alone, with
+    /// The HIR of this compile: the project's files and its environment, built for it alone over the stdlib's, with
     /// every name resolved.
     /// </summary>
     public HirProgram Hir { get; }
@@ -64,11 +66,8 @@ public sealed class Project
     /// <summary>The entry, `fn main` of `mod Main`, as <see cref="Hir"/> holds it, found once by <see cref="EntryPoint"/>.</summary>
     public HirFn Main { get; }
 
-    /// <summary>Types.ck as <see cref="Hir"/> holds it, the unit that declares the types every program needs.</summary>
-    public HirFile Types { get; }
-
     /// <summary>How every file but Operators.ck was lexed: the structural glyphs and the operators the stdlib declares.</summary>
-    public LexerRules Rules { get; }
+    public LexerRules Rules => Stdlib.Parsed.Rules;
 
     /// <summary>The sink every phase of this compile reports into.</summary>
     public ErrorSink Sink { get; }
@@ -88,10 +87,10 @@ public sealed class Project
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
     /// <summary>Loads and parses the project in <paramref name="directory"/>, its files read into the map of <paramref name="sink"/>. Null when it is refused.</summary>
-    public static Project? Load(string directory, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
+    public static Project? Load(string directory, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock) =>
         Boundary.Run(sink, () => LoadDirectory(directory, stdlib, sink, clock));
 
-    private static Project? LoadDirectory(string directory, Stdlib stdlib, ErrorSink sink, PhaseClock clock)
+    private static Project? LoadDirectory(string directory, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock)
     {
         var tree = SourceTree.Disk(directory, sink.Map, SearchOption.AllDirectories);
         if (tree is null)
@@ -103,16 +102,17 @@ public sealed class Project
     }
 
     /// <summary>
-    /// Loads and parses a project with the operators the stdlib declares, builds its HIR and resolves its names, each
-    /// refusal reported into <paramref name="sink"/>. Null when a file does not parse, which stops the load at its
-    /// first refusal, or when the HIR builder refuses: no HIR is resolved then. Null too when the resolver refuses the
-    /// stdlib: no program is read over it. A project the resolver refuses names of is loaded, for the check to go on
-    /// from. A tree with no manifest or no entry is no project, reported so.
+    /// Loads and parses a project with the operators the stdlib declares, builds its HIR over the stdlib's and resolves
+    /// its names, each refusal reported into <paramref name="sink"/>, what building and resolving the stdlib reported
+    /// first. Null when a file does not parse, which stops the load at its first refusal, or when the HIR builder
+    /// refuses: no HIR is resolved then. Null too when the resolver refused the stdlib: no program is read over it. A
+    /// project the resolver refuses names of is loaded, for the check to go on from. A tree with no manifest or no
+    /// entry is no project, reported so.
     /// </summary>
-    public static Project? Load(SourceTree tree, Stdlib stdlib, ErrorSink sink, PhaseClock clock) =>
+    public static Project? Load(SourceTree tree, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock) =>
         Boundary.Run(sink, () => Loaded(tree, stdlib, sink, clock));
 
-    private static Project? Loaded(SourceTree tree, Stdlib stdlib, ErrorSink sink, PhaseClock clock)
+    private static Project? Loaded(SourceTree tree, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock)
     {
         var directory = tree.Root;
         if (!tree.Holds(Manifest))
@@ -120,29 +120,36 @@ public sealed class Project
             return Missing(sink, $"{directory} has no {Manifest}, so it is not a project", ErrorCodes.ProjectManifestMissing);
         }
 
-        var parsing = clock.Measure(PhaseNames.ParseProject, () => ParseFiles(tree, stdlib, sink));
+        stdlib.ReportLoaded(sink);
+        if (stdlib.Resolved is not { } resolved)
+        {
+            return null;
+        }
+
+        var parsed = stdlib.Parsed;
+        var parsing = clock.Measure(PhaseNames.ParseProject, () => ParseFiles(tree, parsed, sink));
         if (parsing is not var (headers, sources))
         {
             return null;
         }
 
         var manifest = sources.First(file => file.File.Folders.Count == 0 && System.IO.Path.GetFileName(file.File.Path) == Manifest);
-
         var read = tree.Read(ConfigName);
-        var config = read is null ? null : clock.Measure(PhaseNames.ParseProject, () => stdlib.ParseConfig(read, sink));
+        var config = read is null ? null : clock.Measure(PhaseNames.ParseProject, () => parsed.ParseConfig(read, sink));
         if (read is not null && config is null)
         {
             return null;
         }
 
-        var hir = clock.Measure(PhaseNames.BuildHir, () => HirBuilder.Build(stdlib.Units, headers, sources, manifest, stdlib.OperatorTable, config, sink));
-        if (sink.Failed)
+        var built = sink.Count;
+        var hir = clock.Measure(PhaseNames.BuildHir,
+            () => HirBuilder.Project(stdlib.Hir, parsed.Units, headers, sources, manifest, parsed.OperatorTable, config, sink));
+        if (sink.FailedSince(built))
         {
             return null;
         }
 
-        var types = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
-        if (!clock.Measure(PhaseNames.Resolve, () => NameResolver.Resolve(hir, types, sink)))
+        if (!clock.Measure(PhaseNames.Resolve, () => NameResolver.Project(hir, resolved, sink)))
         {
             return null;
         }
@@ -152,7 +159,7 @@ public sealed class Project
             return Missing(sink, $"{directory} has no `fn {EntryPoint.Function}` in `mod {EntryPoint.Module}`, so it has no entry", ErrorCodes.ProjectEntryMissing);
         }
 
-        return new Project(directory, hir, main, types, stdlib.Rules, sink, clock, sink.Diagnostics);
+        return new Project(directory, stdlib, hir, main, sink, clock, sink.Diagnostics);
     }
 
     /// <summary>

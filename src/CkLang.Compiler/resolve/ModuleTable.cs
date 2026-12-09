@@ -43,8 +43,51 @@ public sealed class ModuleTable
     /// module's `.ck` files declare, and declares that function's symbol: <see cref="Sign"/>. A module that stands
     /// beside a folder of its name is refused: <see cref="RequireApart"/>.
     /// </summary>
-    public ModuleTable(IReadOnlyList<HirFile> files, HirPhase phase, Refusals refusals)
+    public ModuleTable(IReadOnlyList<HirFile> files, HirPhase phase, Refusals refusals) => Add(files, phase, refusals);
+
+    private ModuleTable()
     {
+    }
+
+    /// <summary>
+    /// The modules of this table and of <paramref name="files"/>, as the constructor makes them, in a table of their
+    /// own, so what it adds leaves this one as it is: the stdlib's units a project's compile builds over the stdlib's.
+    /// </summary>
+    public ModuleTable Extend(IReadOnlyList<HirFile> files, HirPhase phase, Refusals refusals)
+    {
+        var table = new ModuleTable();
+        foreach (var (name, entry) in _modules)
+        {
+            table._modules.Add(name, entry);
+        }
+
+        foreach (var (name, folder) in _folders)
+        {
+            table._folders.Add(name, folder);
+        }
+
+        foreach (var (name, inside) in _inside)
+        {
+            table._inside.Add(name, [.. inside]);
+        }
+
+        foreach (var (name, standing) in _standing)
+        {
+            table._standing.Add(name, [.. standing]);
+        }
+
+        foreach (var (name, space) in _namespaces)
+        {
+            table._namespaces.Add(name, space);
+        }
+
+        table.Add(files, phase, refusals);
+        return table;
+    }
+
+    private void Add(IReadOnlyList<HirFile> files, HirPhase phase, Refusals refusals)
+    {
+        var added = new List<Entry>();
         foreach (var named in files.GroupBy(file => Syntax.Path(Names(file)), StringComparer.Ordinal))
         {
             Place(Names(named.First()));
@@ -74,6 +117,7 @@ public sealed class ModuleTable
             }
 
             _modules[named.Key] = entry;
+            added.Add(entry);
         }
 
         foreach (var file in files)
@@ -81,7 +125,7 @@ public sealed class ModuleTable
             Folders(file);
         }
 
-        foreach (var entry in _modules.Values)
+        foreach (var entry in added)
         {
             RequireApart(entry.Module, refusals);
         }
