@@ -182,6 +182,26 @@ divide/Main.ck:13:8: warning[E0796]: the divisor `parts` in `share` of `i64` may
 The warning lands at the call that cannot prove the claim, and names the claim and its function. `share_safely`
 proves it with its own test, so its call needs nothing.
 
+`ckc flow` shows the whole trail:
+
+```output 14-proofs-and-bounds/divide flow
+share 4:43 total / parts fits -9223372036854775808 to 9223372036854775807  proven at every call
+share 4:51 parts is not 0  checked at run time
+share_safely 7:66 total / parts fits -9223372036854775808 to 9223372036854775807  proven at every call
+share_safely 7:74 parts is not 0  proven: the value lies in -9223372036854775808 to 9223372036854775807 but 0 by parts holds -9223372036854775808 to 9223372036854775807 by its type; the test parts != 0 at 7:53
+share requires parts is not 0
+share requires total / parts fits i64
+share_safely requires total / parts fits i64
+main 13:8 share(42, parts) for share requires parts is not 0  checked at run time
+main 13:8 share(42, parts) for share requires total / parts fits i64  proven: the value lies in -42 to 42 by parts holds -9223372036854775808 to 9223372036854775807 by its type; the check of parts at 4:51
+main 13:28 share_safely(42, parts) for share_safely requires total / parts fits i64  proven: the value lies in -42 to 42 by parts holds -9223372036854775808 to 9223372036854775807 by its type; the test parts != 0 at 7:53
+divide/Main.ck:13:8: warning[E0796]: the divisor `parts` in `share` of `i64` may be 0 by the values `share(42, parts)` passes, and the program crashes at run time if it is
+```
+
+A division makes two claims: that the divisor is not 0, and that the quotient fits its type. Both functions pass the second to their callers, `proven at every call`, and `main` proves it with
+the 42 it passes: the quotient lies in -42 to 42. `share` passes the first on too, `share requires parts is not 0`,
+and `main` cannot prove it, so the check runs. In `share_safely` the test `parts != 0` proves it where it stands.
+
 ## List bounds
 
 A read `xs[i]` claims that `i` lies inside the list's capacity. A known index past it is refused, as the chapter on
@@ -268,23 +288,46 @@ stack     5663 B   ck_stack_bytes, absolute
 stacked/Main.ck:4:62: warning[E0795]: `n + sum_down(n - 1)` may overflow `i64`, and the program crashes at run time if it does
 ```
 
-Both spell the bound the same way, `rec<N>`, and the difference shows in the stack: 111 bytes against 5663, which is
-100 frames of 56 bytes and the rest of the chain. Write the in-place form when you can.
+Both spell the bound the same way, `rec<N>`, and the difference shows in the stack: 111 bytes against 5663. Write the
+in-place form when you can.
 
 Each warning is a sum over the recursion's levels, which the proofs do not bound, so the addition keeps its check.
 
-A call past the bound raises the exceeded bound, which crashes the run. This compiler test, beside the listing, calls
-`sum_down(200)`, which asks for 201 levels; the [testing](15-testing.md) chapter explains the format:
+A call past the bound raises the exceeded bound, which crashes the run. A listing cannot pin a crash, so this
+compiler test, `too-deep.cktest`, holds the same `sum_down` and a `main` that calls `sum_down(200)`, which asks for
+201 levels. The [testing](15-testing.md) chapter explains the format.
 
-```text
-stacked/
-  project.ck
-  Main.ck
-  too-deep.cktest
+```ck 14-proofs-and-bounds/too-deep.cktest
+# page: /project.ck
+mod Project
+
+const name: String = "too-deep";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The sum of 1 to n. Each level waits for the level below to add n to its answer.
+fn rec<100> sum_down(n: Int) -> Int = if n <= 0 { 0 } else { n + sum_down(n - 1) }
+
+// 200 asks for 201 levels, 200 down to 0, and the bound allows 100.
+fn main() -> Int = sum_down(200)
+
+test fn runs() -> Unit {
+    let returned: Int = main();
+}
+
+# warnings
+E0795: 4, 62
+
+# expected:
+// The call that would begin level 101 raises the exceeded bound instead, and a raise ends the run with 101.
+check clean
+crashes: 101
 ```
 
-```output 14-proofs-and-bounds/stacked/too-deep.cktest test
-ok    stacked/too-deep
+```output 14-proofs-and-bounds/too-deep.cktest test
+ok    too-deep
 tests: 1 passed, 0 failed
 ```
 

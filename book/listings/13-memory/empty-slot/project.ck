@@ -1,4 +1,4 @@
 mod Project
 
-const name: String = "reading";
+const name: String = "empty-slot";
 const deps: List<String> = [];

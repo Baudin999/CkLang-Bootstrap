@@ -30,8 +30,7 @@ fn main() -> Int {
 ```
 
 `levels.pos()` is the first empty slot, where the next append writes. The capacity is the most the list can hold, and
-the program decides what to do when the data is more than that. A `String` is the same: it is `List<byte, 64>`, and
-`String<8>` is `List<byte, 8>`.
+the program decides what to do when the data is more than that.
 
 Because every capacity is a number in the source, every size is a number too, and so is every offset, every stride
 and the whole stack. Law 1 says so: "every size, offset, capacity and location is a number the compiler computes from
@@ -47,7 +46,7 @@ its size is rounded up to it, so a list of records keeps every field aligned.
 ```ck 13-memory/padding/Main.ck
 mod Main
 
-// A reading of a sensor: whether it is valid, its level and when it was taken.
+// Whether a reading is valid, when it was taken, and whether it was a spike.
 record Loose { valid: Bool, at: Int, spike: Bool }
 
 // The same three fields, the widest first.
@@ -92,8 +91,49 @@ Loose     size 24  align 8   valid Bool @0, at Int as i64 @8, spike Bool @16, 7 
 Padding costs bytes, never correctness. For everyday programs the order that reads best is the right one; reorder
 only when the bytes matter.
 
-A data value lays out as its tag, the narrowest unsigned integer that counts its variants, followed by its variant at
-the widest variant's alignment: `IntegerBound` above is a `u8` tag and three variants that hold nothing.
+## Data types and strings
+
+A data value lays out as its tag, then its variant. The tag is a `u8` here, and every variant starts at one offset
+after it, the alignment of the most aligned variant:
+
+```ck 13-memory/shapes/Main.ck
+mod Main
+
+// What a probe measured: nothing yet, a level of one byte, or a position of two i32.
+data Measure {
+  | Nothing
+  | Level { value: u8 }
+  | Position { x: i32, y: i32 }
+}
+
+// The name of a probe, at most 8 bytes, and what it measured.
+record Label { name: String<8>, measure: Measure }
+
+// The probe's position is 40 and 2: 42.
+// returns: 42
+fn main() -> Int {
+    let probe: Label = Label { name: "p1", measure: Position { x: 40, y: 2 } };
+    match probe.measure {
+    | Nothing => 0
+    | Level { value } => value::<Int>
+    | Position { x, y } => x::<Int> + y::<Int>
+    }
+}
+```
+
+```output 13-memory/shapes memory Measure Measure::Position Label
+Measure   size 12  align 4   tag u8 @0, Measure::Nothing @4 (0), Measure::Level @4 (1), Measure::Position @4 (8)
+Measure::Position  size 8  align 4   x i32 @0, y i32 @4
+Label     size 24  align 4   name.bits @0 (1), name.bytes @1 (8), measure Measure @12 (12)
+```
+
+Each variant is a record of its own, named by its data type and its own name. `Position` holds two `i32`, so it is
+aligned to 4, and every variant starts at 4. A `Measure` takes the tag, the padding to 4 and its largest variant, 8
+bytes: 12 in all, whichever variant it holds. `IntegerBound` in the first output is a data type too, whose variants
+hold nothing.
+
+A string is a list of bytes, laid out as every list is: `name`, a `String<8>`, takes 1 byte of bits for its 8 slots,
+then its 8 bytes.
 
 ## Lists
 
@@ -133,7 +173,8 @@ record, so a `Window` is one block of 40 bytes with no pointer in it.
 
 ## A path is an offset
 
-`window.samples` is not a lookup at run time. It is offset 4 inside the window, a number the compiler knows. A path
+`window.samples` is not a lookup at run time. Its bits lie at offset 0 of the window and its items at offset 4,
+numbers the compiler knows. A path
 through records and lists is a sum of offsets, so a path to a field that does not exist is refused:
 
 ```ck 13-memory/no-field/Main.ck
@@ -172,7 +213,19 @@ fn main() -> Int {
 past-the-end/Main.ck:8:18: error[E0756]: index 2 is outside the declared size bound 2
 ```
 
-A read inside the capacity answers an `Option`: `Some` of the item when the slot is filled, `None` when it is empty.
+A read inside the capacity answers an `Option`: `Some` of the item when the slot is filled, `None` when it is empty:
+
+```ck 13-memory/empty-slot/Main.ck
+mod Main
+
+// A list of 4 slots holds 3 levels, in the slots 0 to 2. Slot 3 lies inside the capacity, but it is empty.
+// returns: 42
+fn main() -> Int {
+    let levels: List<Int, 4> = [10, 20, 12];
+    match levels[3] { | Some(v) => v | None => 42 }
+}
+```
+
 When the compiler cannot know the index, the read carries a check that the next chapter, on proofs and bounds,
 explains.
 
@@ -222,7 +275,7 @@ from left to right:
 - `temporaries @8 (8)`: the values the function computes on the way that live in memory lie together after the named
   locals.
 
-The compiler gives the registers to the scalar slots the function names most. A value stored whole, as a list is,
+A value stored whole, as a list is,
 lives in the frame. Every slot keeps its place for the whole function, so the frame is one fixed layout, and its size
 is a number.
 

@@ -21,6 +21,6 @@ test fn runs() -> Unit {
 E0795: 4, 62
 
 # expected:
-// The call that would begin level 101 raises the exceeded bound instead, and an untrapped raise ends the run with 101.
+// The call that would begin level 101 raises the exceeded bound instead, and a raise ends the run with 101.
 check clean
 crashes: 101

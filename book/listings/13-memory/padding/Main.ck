@@ -1,6 +1,6 @@
 mod Main
 
-// A reading of a sensor: whether it is valid, its level and when it was taken.
+// Whether a reading is valid, when it was taken, and whether it was a spike.
 record Loose { valid: Bool, at: Int, spike: Bool }
 
 // The same three fields, the widest first.

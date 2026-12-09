@@ -60,6 +60,9 @@ The code, then the line and the column where the refusal points. The gate turns 
 the same pages with those `# refusals` lines, so `ckc check` must report exactly those refusals and no other. A listing
 that pins refusals is not run.
 
+A compiler test, `listings/<chapter>/<name>.cktest`, shows a run a listing cannot pin, such as a crash or what the
+inspector reads. An `output` block runs it with `test`, as `14-proofs-and-bounds/too-deep.cktest test`.
+
 ## Blocks
 
 Every fenced block of a chapter opens with three backticks at the start of its line and names its kind. The gate reads

@@ -61,8 +61,7 @@ tests: 3 passed, 0 failed
 ```
 
 Each test is a root, as `main` is for `ckc run`: the start of a run of its own, with its own bounded stack. One
-program holds many roots, and each test's run starts fresh. A test fails when its run crashes, for any reason, and
-`ckc test` then exits with 1. The binary `main` starts holds no test at all.
+program holds many roots. A test fails when its run crashes, for any reason.
 
 Because a test is the start of a run, nothing passes it a value and nothing takes its answer:
 
@@ -127,7 +126,7 @@ fn main() -> Int = withdraw(50, 8)
 unguarded/Main.ck:6:5: error[E0413]: this call uses the effect `Assert`, which the row of `withdraw` does not name
 ```
 
-A row names the operations its own body calls. `main` in `ledger` calls `Ledger::withdraw`, not `Assert::that`, so
+A row names the effects whose operations its own body calls. `main` in `ledger` calls `Ledger::withdraw`, not `Assert::that`, so
 its row names nothing.
 
 ## A failed assert crashes
@@ -137,9 +136,9 @@ source writes it, then ends the run with status 101. Nothing traps it: the progr
 and it did not.
 
 A `test fn` cannot show this, since a test whose run crashes fails. A compiler test can: it states that its run must
-crash. This one, beside the `ledger` listing, holds the same `Ledger` and a `main` that takes 60 from a balance of 50:
+crash. This one, `overdraw.cktest`, holds the same `Ledger` and a `main` that takes 60 from a balance of 50:
 
-```ck 15-testing/ledger/overdraw.cktest
+```ck 15-testing/overdraw.cktest
 # page: /project.ck
 mod Project
 
@@ -179,8 +178,8 @@ crashes: 101
 stderr Ledger.ck:5:5: Assert::that(amount <= balance) failed
 ```
 
-```output 15-testing/ledger/overdraw.cktest test
-ok    ledger/overdraw
+```output 15-testing/overdraw.cktest test
+ok    overdraw
 tests: 1 passed, 0 failed
 ```
 
@@ -264,7 +263,7 @@ A line that is exactly one of these headers starts a section:
 - `# optimised` compiles the test with the optimisations on, as `ckc build` does. A test runs without them otherwise.
 
 A test whose program runs holds one `test fn`, which calls `main`. Lines starting with `//` are comments, where the
-author derives each expectation. The expectations in this chapter are:
+author derives each expectation. The expectations a reader meets most are:
 
 | Line | Holds when |
 |---|---|
@@ -289,7 +288,7 @@ stores alike would print the same wrong layout. A `frame` line checks the machin
 binary a user runs, under Linux's `ptrace`, pauses it, and reads the frame's own bytes. The author writes every
 offset and every value from the language's rules, never from what the compiler prints.
 
-```ck 15-testing/reading/inspect.cktest
+```ck 15-testing/inspect.cktest
 # page: /project.ck
 mod Project
 
@@ -326,8 +325,8 @@ frame fn main at return: r Reading @0 (16) = u8 @0 1, i32 @4 42, i64 @8 7
 returns: 42
 ```
 
-```output 15-testing/reading/inspect.cktest test
-ok    reading/inspect
+```output 15-testing/inspect.cktest test
+ok    inspect
 tests: 1 passed, 0 failed
 ```
 
@@ -342,10 +341,9 @@ paints of its stack, and a part whose bytes the two runs read apart is a byte th
 the line. A local the compiler put elsewhere, laid out otherwise or wrote with another value fails it too.
 
 A `state` line reads a static object the same way. The state of a mock is one: it lies at an address the binary
-fixes, on whole cache lines of 64 bytes. This test, beside the `greeter` listing, reads the mock of `Console` when
-the run exits:
+fixes, on whole cache lines of 64 bytes. This test, `kept.cktest`, reads the mock of `Console` when the run exits:
 
-```ck 15-testing/greeter/kept.cktest
+```ck 15-testing/kept.cktest
 # page: /project.ck
 mod Project
 
@@ -376,8 +374,8 @@ returns: 0
 state StdioConsole::mock (1216) at exit: bits @0 11, bits @2 1111111111, bytes @10 "Hello, Ada", bits @74 111111111111, bytes @82 "Hello, Grace"
 ```
 
-```output 15-testing/greeter/kept.cktest test
-ok    greeter/kept
+```output 15-testing/kept.cktest test
+ok    kept
 tests: 1 passed, 0 failed
 ```
 
