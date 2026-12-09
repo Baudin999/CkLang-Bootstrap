@@ -635,25 +635,24 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         }
 
         var made = sites.Last(site => !site.Types.Any(Substitution.Holds));
-        var name = $"`{instance.Function.Name.Text}` at `{string.Join(", ", instance.Types)}`";
         var at = Substitution.At(instance.Function, instance.Types);
         if (ValueBounds.Unheld(instance.Function, at, resolver, phase, sink) is { } unheld)
         {
-            Unbounded(made.Call, name, unheld);
+            Unbounded(made.Call, instance, unheld);
             _unbounded = true;
             return;
         }
 
-        resolver.Instantiate(instance.Function, at, [instance.Function], made.Call.Span, () => name);
-        resolver.RequireSizes(Typed(instance.Function, program), at, made.Call.Span, name);
+        resolver.Instantiate(instance.Function, instance.Types, [instance.Function], made.Call.Span);
+        resolver.RequireSizes(Typed(instance.Function, program), instance.Function, instance.Types, made.Call.Span);
     }
 
     /// <summary>
-    /// Reports the refusal of <paramref name="call"/>, which makes the instance <paramref name="name"/> names, whose
+    /// Reports the refusal of <paramref name="call"/>, which makes <paramref name="instance"/>, whose
     /// value parameters do not hold <paramref name="unheld"/>: a conversion names the types it converts between. The
     /// walk goes on, so each such call is reported.
     /// </summary>
-    private void Unbounded(HirExpression call, string name, HirComparison unheld)
+    private void Unbounded(HirExpression call, FunctionInstance instance, HirComparison unheld)
     {
         var bound = Spans.Text(unheld.Span);
         var at = Spans.Written(call).Id;
@@ -666,7 +665,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             return;
         }
 
-        sink.Report(at, $"this call makes {name}, which does not hold `{bound}`, a bound its `where` states", Help, ErrorCodes.BoundUnmet);
+        sink.Report(at, $"this call makes {TypeResolver.Named(instance.Function, instance.Types)}, which does not hold `{bound}`, a bound its `where` states", Help, ErrorCodes.BoundUnmet);
     }
 
     /// <summary>Each expression of the body of <paramref name="function"/> the checker typed, with its type.</summary>

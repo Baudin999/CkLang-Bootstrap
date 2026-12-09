@@ -216,15 +216,26 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// Holds the type of each of <paramref name="typed"/>, expressions of one function with the types the checker gave
-    /// them, at <paramref name="instance"/>, the types of one instance of it, which the program makes at
-    /// <paramref name="at"/> and a refusal names <paramref name="name"/>: one whose size there is a number its type
-    /// does not hold, as `x * x` of a `Decimal&lt;places: 40000&gt;` takes 80000 places, is refused at
+    /// <see cref="Instantiate(HirFn, Substitution, IEnumerable{HirNode}, HirSpan, Func{string})"/> for the instance of
+    /// <paramref name="fn"/> at <paramref name="types"/>, which a refusal names as <see cref="Named"/> does.
+    /// </summary>
+    public void Instantiate(HirFn fn, IReadOnlyList<CkType?> types, IEnumerable<HirNode> written, HirSpan at) =>
+        Instantiate(fn, Substitution.At(fn, types), written, at, () => Named(fn, types));
+
+    /// <summary>The instance of <paramref name="fn"/> at <paramref name="types"/> as a refusal names it: `f` at `T, U`.</summary>
+    public static string Named(HirFn fn, IReadOnlyList<CkType?> types) => $"`{fn.Name.Text}` at `{string.Join(", ", types.OfType<CkType>())}`";
+
+    /// <summary>
+    /// Holds the type of each of <paramref name="typed"/>, expressions of the body of <paramref name="fn"/> with the
+    /// types the checker gave them, at <paramref name="types"/>, the types of one instance of it, which the program
+    /// makes at <paramref name="at"/> and a refusal names as <see cref="Named"/> does: one whose size there is a number
+    /// its type does not hold, as `x * x` of a `Decimal&lt;places: 40000&gt;` takes 80000 places, is refused at
     /// <paramref name="at"/>.
     /// </summary>
-    public void RequireSizes(IEnumerable<(HirNode Expression, CkType Type)> typed, Substitution instance, HirSpan at, string name)
+    public void RequireSizes(IEnumerable<(HirNode Expression, CkType Type)> typed, HirFn fn, IReadOnlyList<CkType?> types, HirSpan at)
     {
-        var resolver = Binding(_bound, new(at, () => name));
+        var instance = Substitution.At(fn, types);
+        var resolver = Binding(_bound, new(at, () => Named(fn, types)));
         foreach (var (expression, type) in typed)
         {
             if (Substitution.Computed(type.Accept(instance)).FirstOrDefault(size => size.Outside) is { } refused)

@@ -83,8 +83,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         var pinned = Pinned(answer, operands);
         if (pinned.Length > 0)
         {
-            resolver.Instantiate(answer.Method, Substitution.At(answer.Method, pinned), [answer.Method.Signature], application.Span,
-                () => $"`{answer.Method.Name.Text}` at `{string.Join(", ", pinned.OfType<CkType>())}`");
+            resolver.Instantiate(answer.Method, pinned, [answer.Method.Signature], application.Span);
         }
 
         return answer;
