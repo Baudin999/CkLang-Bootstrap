@@ -5,6 +5,10 @@
     <RootNamespace>CkLang.CLI</RootNamespace>
     <!-- ckc reads and writes no culture's text, so it runs with none, and a machine without ICU runs it. -->
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- ckc test and ckc batch compile on every CPU at once, and each compile allocates as it goes: a heap per CPU lets
+         them collect apart, where one heap stopped every thread for each collection and took almost half their time.
+         A single compile keeps one heap, as the runtime sizes the heaps to the work. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../CkLang.Compiler/CkLang.Compiler.csproj" />

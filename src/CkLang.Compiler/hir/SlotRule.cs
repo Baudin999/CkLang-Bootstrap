@@ -21,19 +21,43 @@ public static class SlotRule
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<SlotMember>> Known = new();
 
     /// <summary>One line per kind of node of <paramref name="program"/> and slot it holds without listing it, naming both.</summary>
-    public static IEnumerable<string> Violations(HirProgram program) => program.Roots.SelectMany(Within).Distinct(StringComparer.Ordinal);
-
-    private static IEnumerable<string> Within(HirNode node) => Unlisted(node).Concat(node.Children.SelectMany(Within));
-
-    private static IEnumerable<string> Unlisted(HirNode node)
+    public static IEnumerable<string> Violations(HirProgram program)
     {
+        var lines = new List<string>();
+        foreach (var root in program.Roots)
+        {
+            Within(root, lines);
+        }
+
+        return lines.Distinct(StringComparer.Ordinal);
+    }
+
+    /// <summary>Adds to <paramref name="lines"/> each slot <paramref name="node"/> and every node under it hold without listing it.</summary>
+    private static void Within(HirNode node, List<string> lines)
+    {
+        Unlisted(node, lines);
+        foreach (var child in node.Children)
+        {
+            Within(child, lines);
+        }
+    }
+
+    /// <summary>Adds to <paramref name="lines"/> each slot <paramref name="node"/> holds without listing it; a kind that holds none is passed over.</summary>
+    private static void Unlisted(HirNode node, List<string> lines)
+    {
+        var slots = SlotsOf(node.GetType());
+        if (slots.Count == 0)
+        {
+            return;
+        }
+
         var listed = node.Listed.ToHashSet(ReferenceEqualityComparer.Instance);
         var kind = node.GetType().Name;
-        foreach (var member in SlotsOf(node.GetType()))
+        foreach (var member in slots)
         {
             if (!listed.Contains(member.Read(node)!))
             {
-                yield return $"{kind}.{member.Name} holds a slot that {kind} does not list, so no phase seals it";
+                lines.Add($"{kind}.{member.Name} holds a slot that {kind} does not list, so no phase seals it");
             }
         }
     }

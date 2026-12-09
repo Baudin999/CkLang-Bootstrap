@@ -12,9 +12,19 @@ namespace CkLang.Compiler.Hir.Symbols;
 public static class OwnerRule
 {
     /// <summary>One line per local and lambda of <paramref name="program"/> owned by other than the symbol its enclosing owner declares.</summary>
-    public static IEnumerable<string> Violations(HirProgram program, ErrorSink sink) => program.Roots.SelectMany(root => Within(root, null, sink));
+    public static IEnumerable<string> Violations(HirProgram program, ErrorSink sink)
+    {
+        var lines = new List<string>();
+        foreach (var root in program.Roots)
+        {
+            Within(root, null, sink, lines);
+        }
 
-    private static IEnumerable<string> Within(HirNode node, OwnerSymbol? enclosing, ErrorSink sink)
+        return lines;
+    }
+
+    /// <summary>Adds to <paramref name="lines"/> each local and lambda of <paramref name="node"/> and the nodes under it that breaks the rule.</summary>
+    private static void Within(HirNode node, OwnerSymbol? enclosing, ErrorSink sink, List<string> lines)
     {
         var owner = node switch
         {
@@ -29,9 +39,15 @@ public static class OwnerRule
             .. node is HirLambda lambda ? [(lambda.Span.Span.Start, "lambda", lambda.Owner.Value)] : Array.Empty<(int, string, OwnerSymbol)>(),
             .. node.Owned().Select(entry => (entry.Name.Span.Start, entry.Name.Text, entry.Owner)),
         ];
-        return owned.Where(entry => entry.Owner != owner)
-            .Select(entry => $"{node.Span.File.At(entry.At)} {entry.Text} is owned by a {SymbolPrinter.Print(entry.Owner, sink)} "
-                + (owner is null ? "outside every declaration" : "other than the one its enclosing declaration holds"))
-            .Concat(node.Children.SelectMany(child => Within(child, owner, sink)));
+        foreach (var entry in owned.Where(entry => entry.Owner != owner))
+        {
+            var where = owner is null ? "outside every declaration" : "other than the one its enclosing declaration holds";
+            lines.Add($"{node.Span.File.At(entry.At)} {entry.Text} is owned by a {SymbolPrinter.Print(entry.Owner, sink)} {where}");
+        }
+
+        foreach (var child in node.Children)
+        {
+            Within(child, owner, sink, lines);
+        }
     }
 }
