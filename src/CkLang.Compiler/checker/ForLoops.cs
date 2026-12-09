@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// Checks the head of every `for` loop and comprehension, and holds what each one iterates while its body is read: a
 /// `mut for` changes it only through its element, and every other `for` never writes it.
 /// A sized list runs once per element, at most its capacity, a number or a value parameter each instance pins; a known
-/// integer N runs from 0 to N - 1. The element and the index are read only. The index of a list is an Int, the type
+/// integer N, or an integer value parameter at the N each instance pins, runs from 0 to N - 1. The element and the index are read only. The index of a list is an Int, the type
 /// `xs[i]` reads by; the index of a known integer N is a value of the type of N, as the element is, so it counts every
 /// value below N exactly.
 /// </summary>
@@ -20,10 +20,12 @@ public sealed class ForLoops(CheckerState state)
     /// it takes, a number or a value parameter; <paramref name="iterable"/> is the type of what it iterates. Only a
     /// range writes its bound, the one lowering reads; a list's is its capacity. <paramref name="walks"/> is the name a
     /// write of a `mut for`'s element writes, null for any other `for`; an index is written as no element.
+    /// <paramref name="counting"/> is the integer value parameter it iterates, as `n` of `for i in n`, or null: each
+    /// instance pins it, so the instance counts to its own number and lowering reads it there.
     /// </summary>
-    public CkType Enter(HirOver over, CkType iterable, HirName? walks)
+    public CkType Enter(HirOver over, CkType iterable, HirName? walks, TypeParameter? counting)
     {
-        var (element, bound) = iterable.Accept(new Iteration(over, state.Known, state.Sink));
+        var (element, bound) = iterable.Accept(new Iteration(over, counting, state.Known, state.Sink));
         state.Scopes.Iterate(over);
         state.Write(over.Value.Stored, element);
         state.Write(over.Value.LiesIn, walks);
@@ -33,7 +35,7 @@ public sealed class ForLoops(CheckerState state)
             state.Write(index.LiesIn, null);
         }
 
-        if (iterable is IntegerType)
+        if (iterable is IntegerType && counting is null)
         {
             state.Write(over.Most, ((ValueArgument)bound).Number);
         }
@@ -43,14 +45,25 @@ public sealed class ForLoops(CheckerState state)
 
     /// <summary>
     /// What a `for` iterates in a value of each type, and how many times at most: a sized list each element, up to its
-    /// capacity, and a positive integer known at compile time each number below it. Any other value is refused.
+    /// capacity, a positive integer known at compile time each number below it, and an integer value parameter,
+    /// <paramref name="counting"/>, each number below the one each instance pins. Any other value is refused.
     /// </summary>
-    private sealed class Iteration(HirOver over, KnownValues known, ErrorSink sink) : ICkTypeVisitor<(CkType Element, CkType Bound)>
+    private sealed class Iteration(HirOver over, TypeParameter? counting, KnownValues known, ErrorSink sink) : ICkTypeVisitor<(CkType Element, CkType Bound)>
     {
-        public (CkType Element, CkType Bound) VisitInteger(IntegerType integer) =>
-            over.Iterable.Accept(known) is { } count && count > 0
-                ? (integer, new ValueArgument(KnownValues.Fit(count, integer, Spans.Written(over.Iterable), sink)))
-                : throw Refused(integer);
+        public (CkType Element, CkType Bound) VisitInteger(IntegerType integer)
+        {
+            if (counting is not null)
+            {
+                return (integer, counting);
+            }
+
+            if (over.Iterable.Accept(known) is { } count && count > 0)
+            {
+                return (integer, new ValueArgument(KnownValues.Fit(count, integer, Spans.Written(over.Iterable), sink)));
+            }
+
+            throw Refused(integer);
+        }
 
         public (CkType Element, CkType Bound) VisitBool(BoolType truth) => throw Refused(truth);
 
@@ -89,7 +102,7 @@ public sealed class ForLoops(CheckerState state)
         public (CkType Element, CkType Bound) VisitError(ErrorType error) => throw new ReportedRefusal();
 
         private ReportedRefusal Refused(CkType other) => Refuse.At(sink, over.Iterable,
-            $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
+            $"this is {other}, and a `for` iterates a sized list, a positive integer known at compile time or an integer value parameter",
             "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.", ErrorCodes.NotIterable);
     }
 }

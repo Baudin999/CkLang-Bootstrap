@@ -179,7 +179,7 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     {
         if (loop.Head is HirWhile head)
         {
-            state.Write(head.Most, bounds.Most(head.Bound, "iteration", "iterations this loop may take"));
+            state.Write(head.Most, bounds.Passes(head.Bound));
             choices.RequireTruth(head.Condition);
             choices.Valueless(loop.Body);
             return true;
@@ -245,7 +245,7 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
             walked = Walked(over);
         }
 
-        return loops.Enter(over, iterable, walked);
+        return loops.Enter(over, iterable, walked, bounds.Counting(over.Iterable));
     }
 
     /// <summary>

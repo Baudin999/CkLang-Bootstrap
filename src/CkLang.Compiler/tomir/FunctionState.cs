@@ -174,11 +174,25 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The bytes the checker decoded from the string literal <paramref name="text"/>.</summary>
     public byte[] Bytes(HirString text) => program.Read(text.Bytes)!;
 
-    /// <summary>The N of `while&lt;N&gt;`, which the checker knows.</summary>
-    public Int128 Most(HirWhile head) => program.Read(head.Most)!.Value;
+    /// <summary>The N of `while&lt;N&gt;`, which the checker knows, or which this instance pins when N is a value parameter.</summary>
+    public Int128 Most(HirWhile head) => program.Read(head.Most) ?? Counted(head.Bound)!.Value;
 
-    /// <summary>The N of `for i in N`, which the checker knows, or null for a `for` over a list.</summary>
-    public Int128? Most(HirOver head) => program.Read(head.Most);
+    /// <summary>
+    /// The N of `for i in N`, which the checker knows, or which this instance pins when N is a value parameter; null for
+    /// a `for` over a list.
+    /// </summary>
+    public Int128? Most(HirOver head) => program.Read(head.Most) ?? Counted(head.Iterable);
+
+    /// <summary>The number this instance pins <paramref name="bound"/> to when it reads a value parameter; null for any other bound.</summary>
+    private Int128? Counted(HirExpression bound)
+    {
+        if (bound is not HirName { Symbol.Value: TypeParameterSymbol parameter })
+        {
+            return null;
+        }
+
+        return Pinned(parameter).Number;
+    }
 
     /// <summary>Whether a call lends <paramref name="let"/> to a mut parameter, so it lies in bytes of its own, a scalar too.</summary>
     public bool Lent(HirLet let) => program.Read(let.Lent);

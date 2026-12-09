@@ -1,13 +1,14 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Checks the bound of a `while` and of a `rec`: the most passes a loop takes or levels a function recurses, a positive
-/// `Int` known when the program is built.
+/// `Int` known when the program is built, or for a `while` an integer value parameter each instance pins.
 /// </summary>
 public sealed class Bounds(CheckerState state, TypeChecker checker)
 {
@@ -42,6 +43,41 @@ public sealed class Bounds(CheckerState state, TypeChecker checker)
         }
 
         return value;
+    }
+
+    /// <summary>
+    /// The most passes of a `while`, its <paramref name="bound"/>: a number <see cref="Most"/> takes, or null when it is a
+    /// value parameter of an integer type, as `n` of `impl&lt;n: Size&gt;`, which each instance pins, so the instance
+    /// counts to its own number and lowering reads it there.
+    /// </summary>
+    public Int128? Passes(HirExpression bound)
+    {
+        if (Counting(bound) is not null)
+        {
+            bound.Accept(checker);
+            return null;
+        }
+
+        return Most(bound, "iteration", "iterations this loop may take");
+    }
+
+    /// <summary>
+    /// The value parameter of an integer type <paramref name="bound"/> reads, as `n` of `fn f&lt;n: Size&gt;`, which a
+    /// `while` and a `for` count to in each instance; null for any other bound.
+    /// </summary>
+    public TypeParameter? Counting(HirExpression bound)
+    {
+        if (bound is not HirName { Symbol.Value: TypeParameterSymbol symbol })
+        {
+            return null;
+        }
+
+        if (checker.Written.Parameter(symbol) is not TypeParameter { Value: IntegerType } parameter)
+        {
+            return null;
+        }
+
+        return parameter;
     }
 
     /// <summary>
