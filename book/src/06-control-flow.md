@@ -112,15 +112,16 @@ tests: 4 passed, 0 failed
 ```
 
 A match covers every value of its subject, or it is refused. Over a number, the compiler does not yet prove that a
-set of literal arms covers every value, even where it could, so the last arm binds the whole value:
+set of literal arms covers every value. The `u8` case shows it: `n rem 2` of a `u8` can only be 0 or 1, and the
+arms 0 and 1 still do not cover it, so the last arm binds the whole value:
 
 ```ck 06-control-flow/match-incomplete/Main.ck
 mod Main
 
-// 0 and 1 are every value `n rem 2` can be, but the compiler does not prove it yet, so the match needs a last arm that
-// binds the whole value.
+// 0 and 1 are every value `n rem 2` can be of a u8, but the compiler does not prove it yet, so the match needs a last
+// arm that binds the whole value.
 // refuses: E0719: 7, 5
-fn parity(n: Int) -> Int =
+fn parity(n: u8) -> Int =
     match n rem 2 {
     | 0 => 0
     | 1 => 1
@@ -130,7 +131,7 @@ fn main() -> Int = parity(3)
 ```
 
 ```output 06-control-flow/match-incomplete check
-match-incomplete/Main.ck:7:5: error[E0719]: this match on Int as i64 covers every value only when its last arm binds the whole value
+match-incomplete/Main.ck:7:5: error[E0719]: this match on u8 covers every value only when its last arm binds the whole value
 ```
 
 A `Bool` has two values, so a match on one names both:

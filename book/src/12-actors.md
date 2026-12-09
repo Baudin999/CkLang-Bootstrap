@@ -444,6 +444,170 @@ config {
 1
 ```
 
+## The mailbox of an actor
+
+Each actor has a mailbox for each `receive`, and the config picks the kind. The default is the `OrderedMailbox`: it
+starts the calls waiting in it in the order they were sent. A `Worker` writes down the jobs it runs, and a `Sender`
+sends it Job 1, 2 and 3, each from a call that awaits its answer:
+
+```ck 12-actors/mailbox-ordered/Main.ck#worker
+// The Worker writes down each job it runs. Its mailbox has 2 slots.
+actor Worker {
+    fn receive<Job, 2>(job: Job) effect Console -> Int {
+        Console::line(job.n.show());
+        job.n
+    }
+}
+```
+
+```ck 12-actors/mailbox-ordered/Main.ck#sender
+// The Sender sends its Worker Job 1, 2 and 3 in that order, each from a call of its own that awaits its answer. Go
+// sends Job 1 and waits. Kick, which Go sent itself first, sends Job 2 and waits. Go takes the answer of Job 1, which
+// frees slot 0 while Job 2 still waits in slot 1, and sends Job 3, which goes to slot 0.
+actor Sender {
+    fn start() effect Supervisor -> Unit {
+        Supervisor::SendMessage<Sender>(Go { n: 0 });
+    }
+
+    fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
+        Supervisor::SendMessage<Sender>(Kick { n: 0 });
+        let first: Int = await Supervisor::SendMessage<Worker>(Job { n: 1 });
+        let third: Int = await Supervisor::SendMessage<Worker>(Job { n: 3 });
+        Supervisor::SendMessage<Sender>(Done { n: 0 });
+    }
+
+    fn receive<Kick, 1>(kick: Kick) effect Supervisor -> Unit {
+        let second: Int = await Supervisor::SendMessage<Worker>(Job { n: 2 });
+    }
+
+    fn receive<Done, 1>(done: Done) effect Supervisor -> Unit {
+        Supervisor::stop<Worker>();
+        Supervisor::stop<Sender>();
+    }
+}
+```
+
+The messages are the records `Go`, `Kick`, `Done` and `Job`, each with one `n: Int`. With the default config the Worker
+runs the jobs in the order they were sent:
+
+```ck 12-actors/mailbox-ordered/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Worker, Sender ]
+}
+```
+
+```output 12-actors/mailbox-ordered run
+1
+2
+3
+```
+
+An actor entry of the config may take a `mailbox`. The `UnorderedMailbox` starts each waiting call as its walk of the
+slots reaches it, in slot order. Job 3 went to slot 0, which Job 1 freed, and Job 2 waits in slot 1, so the Worker runs
+3 before 2:
+
+```ck 12-actors/mailbox-unordered/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Worker { mailbox: UnorderedMailbox }, Sender ]
+}
+```
+
+```output 12-actors/mailbox-unordered run
+1
+3
+2
+```
+
+Pick the `UnorderedMailbox` for an actor whose messages do not depend on each other, and keep the default when the
+order of the sends is the order of the work.
+
+## A clock and a Metronome
+
+An actor that needs the time reads the `Clock` effect, which the stdlib declares in `Time.ck`. `Clock::now()` answers
+the time on the machine's monotonic clock in nanoseconds, and `Clock::sleepUntil(at)` returns once the time is `at`, or
+at once when it is past already. A function names `Clock` in its row only when its own body calls one of them.
+
+A `Metronome` keeps a steady beat on it. Its deadline moves on by one period for each tick, so the beat never drifts: a
+tick that wakes late catches up on the next one.
+
+```ck 12-actors/metronome/Main.ck#ticks
+// A tick, the n-th since the Metronome started.
+record Tick { n: Int }
+
+// The time between two ticks, 30 ms in nanoseconds.
+const period: Int = 30_000_000;
+
+// The ticks the Counter counts before it stops.
+const ticks: Int = 5;
+```
+
+```ck 12-actors/metronome/Main.ck#metronome
+// The Metronome sends itself the first Tick from start. Each Tick it sleeps until its next deadline, one period after
+// the last, sends the Tick to the Counter and the next Tick to itself. Its mailbox holds 2 slots, since the call that
+// sends the next Tick still holds the slot of its own.
+actor Metronome {
+    let mut deadline: Int = 0;
+
+    fn start() effect Supervisor, Clock -> Unit {
+        mut deadline with Clock::now();
+        Supervisor::SendMessage<Metronome>(Tick { n: 1 });
+    }
+
+    fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
+        mut deadline with deadline + period;
+        Clock::sleepUntil(deadline);
+        Supervisor::SendMessage<Counter>(tick);
+        Supervisor::SendMessage<Metronome>(Tick { n: tick.n + 1 });
+    }
+}
+```
+
+```ck 12-actors/metronome/Main.ck#counter
+// The Counter counts its ticks and, on the last, stops the Metronome and itself.
+actor Counter {
+    let mut counted: Int = 0;
+
+    fn receive<Tick, 1>(tick: Tick) effect Supervisor -> Unit {
+        mut counted with counted + 1;
+        if tick.n == ticks {
+            Supervisor::stop<Metronome>();
+            Supervisor::stop<Counter>();
+        } else {
+        }
+    }
+}
+```
+
+The Counter's row names `Supervisor` alone: it never calls the clock. A real run sleeps 30 ms between ticks. A test's
+run calls the mock of `MonotonicClock` instead, which never sleeps: its time starts at 0, each `sleepUntil` moves it on
+to the deadline, and it counts the sleeps. The test reads both:
+
+```ck 12-actors/metronome/Main.ck#main
+// main starts the Supervisor, which serves the Metronome and the Counter until both stop.
+// returns: 0
+fn main() effect Supervisor -> Int {
+    Supervisor::start();
+    0
+}
+
+// A test's run calls the mock of MonotonicClock, which never sleeps: its time starts at 0 and each `sleepUntil` moves
+// it on to the deadline. The Metronome slept 5 times, to 5 periods, 150_000_000 ns.
+test fn the_metronome_ticks_five_times_on_the_mock_clock() -> Unit {
+    let returned: Int = main();
+    Assert::that(MonotonicClock::mock.sleeps == 5);
+    Assert::that(MonotonicClock::mock.time == 150_000_000);
+}
+```
+
+```output 12-actors/metronome test
+ok    metronome::the_metronome_ticks_five_times_on_the_mock_clock
+tests: 1 passed, 0 failed
+```
+
+[Examples](17-examples.md) runs the same Metronome in a game server.
+
 ## A shop of three actors
 
 The last program puts it together. A `Desk` takes orders for apples, a `Stock` holds the apples and answers whether

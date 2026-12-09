@@ -150,6 +150,24 @@ fn main() -> Int {
 never-changed/Main.ck:6:9: error[E0784]: `speed` is marked mut but never changed
 ```
 
+### A let without a type
+
+A `let` may leave its type out. The value gives it: the name has the type of what it is given.
+
+```ck 04-values-and-types/untyped/Main.ck
+mod Main
+
+// `total` and `copy` write no type: each has the type of its value, an Int.
+// returns: 12
+fn main() -> Int {
+    let total = 5 + 4;
+    let copy = total;
+    copy + 3
+}
+```
+
+A name that takes its type from a value still has one: `copy + 3` is checked as an Int.
+
 ### No shadowing
 
 A name means one thing in its scope, by Law 2. A second `let` of a name already in scope would hide the first, so it
@@ -355,6 +373,61 @@ door-refused/Main.ck:21:26: error[E0932]: `150` is no `Percent`: its door answer
    |                          ^^^
 
 Write a value the door takes. A value known only as the program runs goes through `from` by a call, which answers the error to handle.
+```
+
+## Marked literals
+
+A number may carry a marker glued to its digits: `12%` or `5km`. The compiler knows no marker of its own. A newtype
+claims one with the stdlib's `Literal` trait, by naming it in `suffix`, and the literal is then a value of that newtype
+wherever it stands, so a `let` needs no type for it:
+
+```ck 04-values-and-types/marked/Main.ck
+mod Main
+
+// A share of a whole, from 0 to 100.
+newtype Percent = u8
+
+// What a claim answers for a number outside 0 to 100.
+record NoPercent { n: Int }
+
+// `12%` is a Percent only because this claim owns `%`. Its `from` runs while compiling, on the digits.
+impl Literal<Percent, suffix: "%"> {
+    fn from(n: Int) -> Percent or NoPercent {
+        if n < 0 || n > 100 {
+            NoPercent { n: n }
+        } else {
+            n::<u8>::<Percent>
+        }
+    }
+}
+
+// `12%` makes `share` a Percent, and 100% fits.
+// returns: 112
+fn main() -> Int {
+    let share = 12%;
+    let full = 100%;
+    share::<u8>::<Int> + full::<u8>::<Int>
+}
+```
+
+A claim without a marker is the door above. A marker has one owner, and a `from` that answers an error refuses the
+literal where it is written, as the door does. A marker no claim owns is refused, and the help names the claim to write:
+
+```ck 04-values-and-types/marked-unowned/Main.ck
+mod Main
+
+newtype Percent = u8
+
+// No claim owns `%`, so `12%` is no value.
+// refuses: E0998: 8, 17
+fn main() -> Int {
+    let share = 12%;
+    0
+}
+```
+
+```output 04-values-and-types/marked-unowned check
+marked-unowned/Main.ck:8:17: error[E0998]: `12%` is marked `%`, and no claim owns that marker
 ```
 
 ## Operators
