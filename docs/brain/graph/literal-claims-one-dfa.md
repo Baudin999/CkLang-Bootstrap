@@ -14,7 +14,10 @@ belongs when a digit follows it, as in `$12.99` or `1.5km`, and ends the run oth
 method on the Percent. So
 `$12.99` and `52°22'N` are one token each, and `1+2` and `x*2` stay what they are. What a marker may be is exactly what
 that boundary lets through, and a claim on anything else is refused where it is declared. Plain numbers, strings and
-chars keep their own readers. Once every file is parsed, every claim is known, and the
+chars keep their own readers. A word glued to a number body, `EUR23.44` or `x12`, the lexer reads by the same fixed rule
+without claims, and the checker decides late: a word a prefix claim owns is a marker, never part of a name, so while
+`EUR` is claimed `EUR23.44` is Money and a name `EUR2` is refused where it is declared; a word no claim owns, `x12` or
+`MAX2`, stays a name. Once every file is parsed, every claim is known, and the
 checker matches each raw literal against them: the claim whose marker and pattern fit decides the literal's type, and
 its `from_literal` runs while compiling. A literal no claim fits is refused at the literal, with the type information
 the checker has there.
