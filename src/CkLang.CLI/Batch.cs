@@ -12,13 +12,14 @@ namespace CkLang.CLI;
 /// what one prints is what it prints alone. What the n-th command prints, stdout and stderr together, counted from 1,
 /// goes to the file n of the directory -o names, and its exit status to a line of the batch's stdout, in order. A
 /// command runs no program, since a program's stdout is its own and not the command's: the batch refuses `run`. With
-/// `--verbose`, the lines of <see cref="PhaseReport.Many"/> follow on stderr: the stdlib's compile and the slowest
+/// `--times`, the lines of <see cref="PhaseReport.Many"/> follow on stderr: the stdlib's compile and the slowest
 /// commands, each named by its line.
 /// </summary>
 public sealed class Batch
 {
     private const char Separator = ' ';
     private const string Nouns = "commands";
+    private const string SetupLabel = "the stdlib";
 
     private readonly IReadOnlyList<string> _commands;
     private readonly string _here;
@@ -63,8 +64,9 @@ public sealed class Batch
         var commands = File.ReadAllLines(here.Read(file));
         var sink = here.Sink();
         var directory = here.Read(options.Stdlib);
-        var setup = PhaseClock.For(options.Verbose);
-        if (here.Compiled(directory, sink, setup) is not { } stdlib)
+        var setup = PhaseClock.For(options.Times);
+        var (stdlib, compiled) = setup.Timed(() => here.Compiled(directory, sink, setup));
+        if (stdlib is null)
         {
             Failures.Print(options.Verbose, here.Errors, sink, _ => true);
             return 1;
@@ -72,13 +74,14 @@ public sealed class Batch
 
         var batch = new Batch(commands, here.Here, printedTo, directory, stdlib, startup);
         IReadOnlyList<int> indices = [.. Enumerable.Range(0, commands.Length)];
-        var worker = new PoolWorker<int, Ran>(batch.Timed, null);
-        var statuses = Pool<int, Ran>.Started(indices, _ => false, _ => worker);
+        var worker = new PoolWorker<int, Timed<int>>(index => batch.Measured(index, options.Times), null);
+        var statuses = Pool<int, Timed<int>>.Started(indices, _ => false, _ => worker);
         var (ran, pooled) = setup.Timed(() => Printed(statuses, here));
-        if (options.Verbose)
+        if (options.Times)
         {
-            var workers = Pool<int, Ran>.Workers(commands.Length);
-            foreach (var line in PhaseReport.Many(Verbs.BatchVerb, Nouns, startup, setup.Phases, pooled, workers, ran))
+            var workers = Pool<int, Timed<int>>.Workers(commands.Length);
+            var before = new TimedItem(SetupLabel, compiled, setup.Phases);
+            foreach (var line in PhaseReport.Many(Verbs.BatchVerb, Nouns, startup, before, pooled, workers, ran))
             {
                 here.Errors.WriteLine(line);
             }
@@ -87,11 +90,8 @@ public sealed class Batch
         return 0;
     }
 
-    /// <summary>One command, run: its status and its time.</summary>
-    private sealed record Ran(int Status, TimedItem Time);
-
     /// <summary>The time of each of <paramref name="statuses"/>, in order, once its command completes, its status printed as it comes.</summary>
-    private static IReadOnlyList<TimedItem> Printed(IReadOnlyList<Task<Ran>> statuses, Invocation here)
+    private static IReadOnlyList<TimedItem> Printed(IReadOnlyList<Task<Timed<int>>> statuses, Invocation here)
     {
         var ran = new List<TimedItem>();
         foreach (var pending in statuses)
@@ -104,11 +104,15 @@ public sealed class Batch
         return ran;
     }
 
-    /// <summary>The <paramref name="index"/>-th command, run as <see cref="Command"/> runs it, its status and its time, named by its line.</summary>
-    private Ran Timed(int index)
+    /// <summary>
+    /// The <paramref name="index"/>-th command, run as <see cref="Command"/> runs it, on a clock of its own that records
+    /// when <paramref name="measures"/>: its status and its time, named by its line.
+    /// </summary>
+    private Timed<int> Measured(int index, bool measures)
     {
-        var (status, took) = PhaseClock.Unmeasured.Timed(() => Command(index));
-        return new Ran(status, new TimedItem(_commands[index].Trim(), took, []));
+        var clock = PhaseClock.For(measures);
+        var (status, took) = clock.Timed(() => Command(index));
+        return new Timed<int>(status, new TimedItem(_commands[index].Trim(), took, clock.Phases));
     }
 
     /// <summary>

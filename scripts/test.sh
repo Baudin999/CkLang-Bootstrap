@@ -21,14 +21,14 @@
 #
 # Everything after the build is timed, and the gate prints that time before its verdict, so a slowdown shows. With
 # --verbose it also prints, under `== time`, the load average it started at, the wall time of each of its steps, and
-# what `ckc test --verbose` and `ckc batch --verbose` print of where their time went: each compile phase summed over
-# every test, and the slowest tests and commands. The flag changes no check and no verdict.
+# what `ckc test --times` and `ckc batch --times` print of where their time went: each compile phase summed over
+# every test, and the slowest tests and commands. The flag changes no check, no verdict and no failure line.
 set -euo pipefail
 
-verbose=""
+times=""
 case "${1-}" in
 "") ;;
---verbose) verbose="--verbose" ;;
+--verbose) times="--times" ;;
 *)
     echo "usage: scripts/test.sh [--verbose]" >&2
     exit 2
@@ -260,7 +260,7 @@ docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
     --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m \
     -e DOTNET_EnableDiagnostics=0 -e DOTNET_TieredCompilation=0 \
     -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" -v "$root/book:/book:ro" -v "$scratch:/scratch:ro" \
-    -v "$scratch/out:/out" "$IMAGE" sh /scratch/inside.sh $verbose || status=$?
+    -v "$scratch/out:/out" "$IMAGE" sh /scratch/inside.sh $times || status=$?
 ended="$(cut -d' ' -f1 /proc/uptime)"
 reading="$EPOCHREALTIME"
 out="$scratch/out"
@@ -568,7 +568,7 @@ wait "$owners" || fail "owners: a concept is implemented outside its one owner"
 cat "$scratch/checks/owners.out"
 cat "$scratch/checks/owners.err" >&2
 
-if [[ -n "$verbose" ]]; then
+if [[ -n "$times" ]]; then
     echo "== time"
     echo "load average at the start: $load"
     printf '%8s ms  %s\n' "$build_took" "build" \

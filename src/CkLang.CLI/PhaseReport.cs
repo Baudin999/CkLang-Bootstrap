@@ -6,10 +6,10 @@ using CkLang.Compiler.Driver;
 namespace CkLang.CLI;
 
 /// <summary>
-/// Where the time of a verb went, as `--verbose` prints it. After `ckc build` and `ckc run`, a table of the compile,
-/// phase by phase, in the cold compile and in the same compile run a second time in the same process. The difference
-/// of the two columns is what the JIT and the first touch of everything cost. A phase the warm compile did not run
-/// shows a dash. After the items of `ckc test` and `ckc batch`, lines that each start with <see cref="Prefix"/>, so a
+/// Where the time of a verb went. After `ckc build --verbose` and `ckc run --verbose`, a table of the compile, phase by
+/// phase, in the cold compile and in the same compile run a second time in the same process. The difference of the two
+/// columns is what the JIT and the first touch of everything cost. A phase the warm compile did not run shows a dash.
+/// After the items of `ckc test --times` and `ckc batch --times`, lines that each start with <see cref="Prefix"/>, so a
 /// reader of the verb's output tells them from every other line.
 /// </summary>
 public static class PhaseReport
@@ -21,6 +21,8 @@ public static class PhaseReport
     public const int Slowest = 10;
 
     private const string OutsideLabel = "outside every phase";
+    private const string WholeFormat = "F0";
+    private const int TimedWidth = 8;
 
     private const string StartupLabel = "process start to Main";
     private const string TotalLabel = "compile total";
@@ -68,22 +70,18 @@ public static class PhaseReport
     /// <summary>
     /// The report of <paramref name="verb"/>, which ran <paramref name="items"/>, its <paramref name="nouns"/>, on
     /// <paramref name="workers"/> workers at once, from the first to the last in <paramref name="pooled"/>, after the
-    /// process took <paramref name="startup"/> to reach Main and the phases of <paramref name="setup"/> ran: what came
+    /// process took <paramref name="startup"/> to reach Main and its setup took <paramref name="setup"/>: what came
     /// before the first item, then the <see cref="Slowest"/> items, the slowest first.
     /// </summary>
-    public static IReadOnlyList<string> Many(string verb, string nouns, TimeSpan startup, IReadOnlyList<PhaseTime> setup,
-        TimeSpan pooled, int workers, IReadOnlyList<TimedItem> items)
+    public static IReadOnlyList<string> Many(string verb, string nouns, TimeSpan startup, TimedItem setup, TimeSpan pooled,
+        int workers, IReadOnlyList<TimedItem> items)
     {
         var lines = new List<string>();
         lines.Add($"{Prefix}ckc {verb}, before its {nouns}:");
         lines.Add(Timed(startup, StartupLabel));
-        foreach (var (phase, elapsed) in Summed(setup))
-        {
-            lines.Add(Timed(elapsed, phase));
-        }
-
+        lines.AddRange(Breakdown(setup.Phases, setup.Took, setup.Name));
         lines.Add(string.Create(CultureInfo.InvariantCulture,
-            $"{Prefix}ckc {verb}, {items.Count} {nouns} on {workers} workers, {Milliseconds(pooled)} ms from the first to the last; the {Slowest} slowest:"));
+            $"{Prefix}ckc {verb}, {items.Count} {nouns} on {workers} workers, {Whole(pooled)} ms from the first to the last; the {Slowest} slowest:"));
         foreach (var item in items.OrderByDescending(item => item.Took).Take(Slowest))
         {
             lines.Add(Timed(item.Took, item.Name));
@@ -94,33 +92,45 @@ public static class PhaseReport
 
     /// <summary>
     /// Each phase the clocks of <paramref name="items"/>, the <paramref name="nouns"/> <paramref name="verb"/> ran,
-    /// recorded, summed over every item, the most time first; then the time of the items no phase holds, and the time
-    /// of every item.
+    /// recorded, summed over every item, as <see cref="Breakdown"/> prints it.
     /// </summary>
     public static IReadOnlyList<string> Phases(string verb, string nouns, IReadOnlyList<TimedItem> items)
     {
-        var lines = new List<string>();
-        lines.Add($"{Prefix}ckc {verb}, each phase summed over all {nouns}:");
-        var phases = Summed(items.SelectMany(item => item.Phases).ToList());
-        foreach (var (phase, elapsed) in phases.OrderByDescending(pair => pair.Value))
-        {
-            lines.Add(Timed(elapsed, phase));
-        }
-
         var took = TimeSpan.Zero;
         foreach (var item in items)
         {
             took += item.Took;
         }
 
-        lines.Add(Timed(took - Total(phases), OutsideLabel));
-        lines.Add(Timed(took, $"all {nouns}"));
-        return lines;
+        var phases = items.SelectMany(item => item.Phases).ToList();
+        return [$"{Prefix}ckc {verb}, each phase summed over all {nouns}:", .. Breakdown(phases, took, $"all {nouns}")];
     }
 
-    /// <summary>One line of the report of a verb that runs many items: <paramref name="elapsed"/>, then what took it.</summary>
+    /// <summary>
+    /// Each phase of <paramref name="phases"/>, a name that ran twice summed, the most time first; then the time of
+    /// <paramref name="took"/> no phase holds, and <paramref name="took"/> itself, as <paramref name="whole"/>.
+    /// </summary>
+    private static IEnumerable<string> Breakdown(IReadOnlyList<PhaseTime> phases, TimeSpan took, string whole)
+    {
+        var sums = Summed(phases);
+        foreach (var (phase, elapsed) in sums.OrderByDescending(pair => pair.Value))
+        {
+            yield return Timed(elapsed, phase);
+        }
+
+        yield return Timed(took - Total(sums), OutsideLabel);
+        yield return Timed(took, whole);
+    }
+
+    /// <summary>
+    /// One line of the report of a verb that runs many items: <paramref name="elapsed"/> in whole milliseconds, then
+    /// what took it, in the form the gate prints its own steps in.
+    /// </summary>
     private static string Timed(TimeSpan elapsed, string label) =>
-        Prefix + Milliseconds(elapsed).PadLeft(ColumnWidth) + "  " + label;
+        Prefix + Whole(elapsed).PadLeft(TimedWidth) + " ms  " + label;
+
+    private static string Whole(TimeSpan span) =>
+        span.TotalMilliseconds.ToString(WholeFormat, CultureInfo.InvariantCulture);
 
     /// <summary>The time of each phase name, in the order the names first ran; a name that ran twice adds its times.</summary>
     private static Dictionary<string, TimeSpan> Summed(IReadOnlyList<PhaseTime> phases)

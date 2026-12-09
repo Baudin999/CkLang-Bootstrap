@@ -3,7 +3,7 @@
 `ckc` is one command with a verb for each thing you ask of a project:
 
 ```text
-ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html]
+ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html] [--times]
 ```
 
 The path is a project's directory, or for some verbs a file. `--stdlib` is required; the launcher the install writes

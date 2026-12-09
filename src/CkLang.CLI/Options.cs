@@ -1,10 +1,11 @@
 namespace CkLang.CLI;
 
 /// <summary>The parsed command line: a verb, its paths, and the flags every verb shares.</summary>
-public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols, bool Html)
+public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols, bool Html,
+    bool Times)
 {
     public const string Usage = """
-        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html]
+        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html] [--times]
 
           ckc check <dir>          run every stage that reports an error or a warning, through the proofs to the lowering into LIR; prints `ckc: <dir> is clean`
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
@@ -56,9 +57,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    the compiler holds none
           --verbose                explain errors with the source line and help, instead of one line each;
                                    with `build` and `run`, then the time of each phase of the compile, cold
-                                   and warm; with `test` and `batch`, then lines that start with `time`:
-                                   the stdlib's compile, the 10 slowest tests or commands, and for `test`
-                                   each phase summed over every test given
+                                   and warm
+          --times                  with `test` and `batch`: then where the time went, in lines that start
+                                   with `time`: the stdlib's compile, the 10 slowest tests or commands, and
+                                   for `test` each phase summed over every test given
           --spans                  with `hir`: mark every node with its span, synthetic and grouped, and
                                    print the fields the plain HIR leaves out
           --symbols                with `hir`: one line per name, with what the resolver resolved it to,
@@ -74,6 +76,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
     private const string SpansFlag = "--spans";
     private const string SymbolsFlag = "--symbols";
     private const string HtmlFlag = "--html";
+    private const string TimesFlag = "--times";
     public const string StdlibFlag = "--stdlib";
     private const string OutputFlag = "-o";
     private const char FlagStart = '-';
@@ -91,6 +94,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         var spans = false;
         var symbols = false;
         var html = false;
+        var times = false;
         string? output = null;
         string? stdlib = null;
         for (var i = 1; i < args.Count; i++)
@@ -112,6 +116,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             {
                 html = true;
             }
+            else if (args[i] == TimesFlag)
+            {
+                times = true;
+            }
             else if (args[i] == StdlibFlag && hasValue)
             {
                 stdlib = args[++i];
@@ -130,11 +138,11 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             }
         }
 
-        return Validate(args[0], paths, verbose, output, stdlib, spans, symbols, html, here);
+        return Validate(args[0], paths, verbose, output, stdlib, spans, symbols, html, times, here);
     }
 
     private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans,
-        bool symbols, bool html, Invocation here)
+        bool symbols, bool html, bool times, Invocation here)
     {
         if (stdlib is null)
         {
@@ -167,12 +175,17 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             return (null, $"`{Verbs.MemoryVerb} {HtmlFlag}` draws the whole program, so it takes one path and no name");
         }
 
+        if (times && verb != Verbs.TestVerb && verb != Verbs.BatchVerb)
+        {
+            return (null, $"{TimesFlag} reports where the time of many tests or commands went, so `{verb}` takes no {TimesFlag}");
+        }
+
         if (verb == Verbs.AssemblyVerb && paths.Count > 2)
         {
             return (null, $"`{verb}` takes a project and at most one function name");
         }
 
         return paths.Count == 0 ? (null, $"`{verb}` needs at least one path")
-            : (new Options(verb, paths, verbose, output, stdlib, spans, symbols, html), string.Empty);
+            : (new Options(verb, paths, verbose, output, stdlib, spans, symbols, html, times), string.Empty);
     }
 }

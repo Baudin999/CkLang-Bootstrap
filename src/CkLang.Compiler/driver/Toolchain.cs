@@ -6,9 +6,9 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// Assembles with GNU `as` and links with `ld` against the crt. No libc and no C compiler take part. One toolchain
 /// owns one scratch directory, in RAM under /dev/shm when the host has it, and assembles the crt into it once, so every
-/// link after the first assembles the program alone. Each tool's run is a phase of the clock of the compile that ran it.
-/// Disposing it deletes the scratch directory. A tool that fails, or
-/// a crt that is missing, is reported into the sink as an error with no place in a source file.
+/// link after the first assembles the program alone. Each tool's run is a phase of the clock of the compile that ran
+/// it. Disposing it deletes the scratch directory. A tool that fails, or a crt that is missing, is reported into the
+/// sink as an error with no place in a source file.
 /// </summary>
 public sealed class Toolchain : IDisposable
 {

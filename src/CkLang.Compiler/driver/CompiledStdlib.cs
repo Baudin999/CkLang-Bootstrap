@@ -105,9 +105,9 @@ public sealed class CompiledStdlib
 
         compiled.Resolved = new ResolvedStdlib(resolved, FunctionNames.Stdlib(hir));
 
-        var names = IdentityRule.Of(hir);
+        var names = clock.Measure(PhaseNames.Invariants, () => IdentityRule.Of(hir));
         compiled.Declared = names.Declared;
-        compiled.Broken = Invariants.Hold(hir, () => names, new Dictionary<Token, Symbol>(), sink);
+        compiled.Broken = clock.Measure(PhaseNames.Invariants, () => Invariants.Hold(hir, () => names, new Dictionary<Token, Symbol>(), sink));
         var check = new StdlibCheck(hir, types, stdlib.Rules, sink);
         compiled.Checked = clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Run(check, sink)));
         compiled.Reported = sink.Since(before);
