@@ -15,3 +15,7 @@ fn decide(room: Room) -> Mode
 
 // One minute of the room: heating warms it by 3 tenths, idling cools it by 2.
 fn step(room: Room) -> Room
+
+// The prefix and a temperature of 0 or more tenths in degrees, with one decimal: "heat on at " and 180 make
+// "heat on at 18.0".
+fn reading(prefix: String, tenths: Int) -> String

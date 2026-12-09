@@ -24,10 +24,13 @@ actor Teller {
         mut accounts with Journal::post(accounts, order);
         mut posted with posted + 1;
         if posted == day {
-            if Ledger::total(accounts) == Ledger::total(opening) {
-                Console::line("closed: the books balance");
+            let total: Int = Ledger::total(accounts);
+            let mut line: String = "closed: ";
+            mut line with Journal::joined(line, total.show());
+            if total == Ledger::total(opening) {
+                Console::line(Journal::joined(line, " cents, the books balance"));
             } else {
-                Console::line("closed: the books do not balance");
+                Console::line(Journal::joined(line, " cents, the books do not balance"));
             }
             Supervisor::stop<Teller>();
         } else {

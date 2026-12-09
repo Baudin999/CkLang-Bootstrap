@@ -155,7 +155,8 @@ tests: 2 passed, 0 failed
 `UnknownAccount` without it. The compiler applies two rules.
 
 A function or a constant belongs to its module, and another module reaches it through the module's path:
-`Ledger::balance`, `Ledger::holders`. Written bare, the name is bound to nothing:
+`Ledger::balance`, `Ledger::holders`. A module in a folder has the folder in its path, as the shop of
+[Examples](17-examples.md) shows. Written bare, the name is bound to nothing:
 
 ```ck 16-writing-an-application/bare_function/Main.ck
 mod Main
@@ -376,21 +377,68 @@ mod Journal
 // Applies the transfer to the accounts and writes one line that says what came of it. A refused transfer leaves the
 // accounts as they were.
 fn post(accounts: Ledger::Accounts, order: Ledger::Transfer) effect Console -> Ledger::Accounts
+
+// The text with the extra bytes written into its free slots. A journal line is far shorter than the 64 bytes a String
+// holds, so the extra bytes always fit.
+fn joined(text: String, extra: String) -> String
 ```
+
+A line says what moved, or why nothing did, with the numbers in it. `n.show()` answers the decimal digits of an `Int`
+as a `String`. A line is built by appending: `line.append(extra)` writes the bytes of `extra` into the free slots of
+`line`, or answers `CollectionFull` and writes nothing. `joined` wraps that once, so each step of a line reads as one
+write:
+
+```ck 16-writing-an-application/journal/Journal.ck#joined
+fn joined(text: String, extra: String) -> String {
+    let mut line: String = text;
+    match line.append(extra) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    line
+}
+```
+
+```ck 16-writing-an-application/journal/Journal.ck#lines
+// "moved 200 from 1 to 3".
+fn moved_line(order: Ledger::Transfer) -> String {
+    let mut line: String = "moved ";
+    mut line with joined(line, order.amount.show());
+    mut line with joined(line, " from ");
+    mut line with joined(line, order.from.show());
+    mut line with joined(line, " to ");
+    joined(line, order.to.show())
+}
+
+// "refused: account 2 is 100 short".
+fn short_line(order: Ledger::Transfer, short: Int) -> String {
+    let mut line: String = "refused: account ";
+    mut line with joined(line, order.from.show());
+    mut line with joined(line, " is ");
+    mut line with joined(line, short.show());
+    joined(line, " short")
+}
+
+// "refused: no account 9".
+fn unknown_line(id: Int) -> String = joined("refused: no account ", id.show())
+```
+
+`post` writes the line that fits the outcome. `Overdrawn { short }` and `UnknownAccount { id }` bind the error's field,
+so the line can say how short the payer is and which account does not exist:
 
 ```ck 16-writing-an-application/journal/Journal.ck#post
 fn post(accounts: Ledger::Accounts, order: Ledger::Transfer) effect Console -> Ledger::Accounts {
     match Ledger::transfer(accounts, order) {
     | after: Ledger::Accounts => {
-        Console::line("moved");
+        Console::line(moved_line(order));
         after
     }
-    | Overdrawn => {
-        Console::line("refused: overdrawn");
+    | Overdrawn { short } => {
+        Console::line(short_line(order, short));
         accounts
     }
-    | UnknownAccount => {
-        Console::line("refused: unknown account");
+    | UnknownAccount { id } => {
+        Console::line(unknown_line(id));
         accounts
     }
     }
@@ -402,12 +450,12 @@ names the effects the function's own body calls. `main` calls `Journal::post`, n
 no effect:
 
 ```ck 16-writing-an-application/journal/Main.ck#main
-// The journal writes one line per transfer: the first and the fourth move their cents, the second is overdrawn and the
-// third names an account that does not exist. Account 3 ends with 200 cents.
-// prints: moved
-// prints: refused: overdrawn
-// prints: refused: unknown account
-// prints: moved
+// The journal writes one line per transfer: the first and the fourth move their cents. The second is overdrawn: account
+// 2 holds 300 and the transfer asks 400. The third names account 9, which does not exist. Account 3 ends with 200 cents.
+// prints: moved 200 from 1 to 3
+// prints: refused: account 2 is 100 short
+// prints: refused: no account 9
+// prints: moved 100 from 2 to 1
 // returns: 200
 fn main() -> Int {
     let mut accounts: Ledger::Accounts = opening;
@@ -422,10 +470,10 @@ fn main() -> Int {
 ```
 
 ```output 16-writing-an-application/journal run
-moved
-refused: overdrawn
-refused: unknown account
-moved
+moved 200 from 1 to 3
+refused: account 2 is 100 short
+refused: no account 9
+moved 100 from 2 to 1
 ```
 
 The effect is injected: `Console` is an interface, and the stdlib's `StdioConsole` provides it. The run `main` starts
@@ -437,7 +485,7 @@ test reads what the code wrote:
 test fn each_transfer_writes_one_line() -> Unit {
     let accounts: Ledger::Accounts = [Account { id: 1, balance: 500 }];
     let after: Ledger::Accounts = post(accounts, Transfer { from: 1, to: 2, amount: 100 });
-    Assert::that(StdioConsole::mock.lines == ["refused: unknown account"])
+    Assert::that(StdioConsole::mock.lines == ["refused: no account 2"])
 }
 ```
 
@@ -484,10 +532,13 @@ actor Teller {
         mut accounts with Journal::post(accounts, order);
         mut posted with posted + 1;
         if posted == day {
-            if Ledger::total(accounts) == Ledger::total(opening) {
-                Console::line("closed: the books balance");
+            let total: Int = Ledger::total(accounts);
+            let mut line: String = "closed: ";
+            mut line with Journal::joined(line, total.show());
+            if total == Ledger::total(opening) {
+                Console::line(Journal::joined(line, " cents, the books balance"));
             } else {
-                Console::line("closed: the books do not balance");
+                Console::line(Journal::joined(line, " cents, the books do not balance"));
             }
             Supervisor::stop<Teller>();
         } else {
@@ -520,11 +571,11 @@ mod Main
 
 // The Supervisor starts the Teller, then the Clerk, which sends the four transfers into the Teller's mailbox. The Teller
 // posts them in the order they were sent, and after the fourth the books balance: 800 cents before and after.
-// prints: moved
-// prints: refused: overdrawn
-// prints: refused: unknown account
-// prints: moved
-// prints: closed: the books balance
+// prints: moved 200 from 1 to 3
+// prints: refused: account 2 is 100 short
+// prints: refused: no account 9
+// prints: moved 100 from 2 to 1
+// prints: closed: 800 cents, the books balance
 // returns: 0
 fn main() effect Supervisor -> Int {
     Supervisor::start();
@@ -535,21 +586,21 @@ fn main() effect Supervisor -> Int {
 test fn the_day_posts_every_transfer_in_order() -> Unit {
     let returned: Int = main();
     Assert::that(StdioConsole::mock.lines == [
-        "moved",
-        "refused: overdrawn",
-        "refused: unknown account",
-        "moved",
-        "closed: the books balance"
+        "moved 200 from 1 to 3",
+        "refused: account 2 is 100 short",
+        "refused: no account 9",
+        "moved 100 from 2 to 1",
+        "closed: 800 cents, the books balance"
     ])
 }
 ```
 
 ```output 16-writing-an-application/teller run
-moved
-refused: overdrawn
-refused: unknown account
-moved
-closed: the books balance
+moved 200 from 1 to 3
+refused: account 2 is 100 short
+refused: no account 9
+moved 100 from 2 to 1
+closed: 800 cents, the books balance
 ```
 
 The `Ledger` and `Journal` modules did not change: the actors use them as `main` did, and in the book's listings each

@@ -23,3 +23,6 @@ record NoAnswer { left: Int }
 // Runs the tokens in order and answers the one number left on the stack. `at` in an error is the slot of the token
 // that failed.
 fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer
+
+// The text with the number after it, as "numbers left on the stack: 2".
+fn failure(text: String, number: Int) -> String

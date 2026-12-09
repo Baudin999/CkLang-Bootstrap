@@ -2,7 +2,8 @@
 
 This chapter is a gallery of small programs to read, run and change. They come from two places in the repository:
 
-- `tests/corpus/` holds the canonical programs: a prime sieve, a ledger, an order book, an autopilot, a perceptron.
+- `tests/corpus/` holds the canonical programs: a prime sieve, a ledger, an order book, an autopilot, a perceptron, a
+  shop in folders and a game server.
   They are the language's documentation, written to read as idiomatic CkLang.
 - `tests/examples/` holds little apps written for this book: a thermostat, a sensor monitor, a calculator, a checksum
   and two actors trading.
@@ -550,10 +551,179 @@ fn main() -> Int = Orbit::period(station).truncate()
 **Try:** compute the period of a geostationary orbit, at 42164000 metres. It is close to one sidereal day, 86164
 seconds.
 
+## Folders: shop
+
+**What it shows:** modules in folders. The folder `Shop` holds `Tax` and the folder `Cart`, which holds `Cart` and
+`Line`, so their paths are `Shop::Tax`, `Shop::Cart::Cart` and `Shop::Cart::Line`. A module calls a neighbour in its own
+folder by its name alone, and any other module through its full path.
+
+```ck 17-examples/shop/Shop/Cart/Cart.ckh
+mod Cart
+
+// A cart holds at most four lines.
+const capacity: Int = 4;
+
+// What the lines of a cart cost together, with the tax added.
+fn checkout(lines: List<Item, capacity>) -> Int
+```
+
+```ck 17-examples/shop/Shop/Cart/Cart.ck
+mod Cart
+
+// Line is the neighbour Shop::Cart::Line in this folder, and the tax stands one folder up, so its path names it in full.
+fn checkout(lines: List<Item, capacity>) -> Int {
+    let mut sum: Int = 0;
+    for line in lines {
+        mut sum with sum + Line::cost(line);
+    }
+    Shop::Tax::added(sum)
+}
+
+test fn an_empty_cart_costs_nothing() -> Unit {
+    Assert::that(checkout([]) == 0)
+}
+```
+
+```ck 17-examples/shop/Main.ck
+mod Main
+
+// A cart of three lines: 2 of 150 cents, 1 of 400 and 3 of 50, 850 cents before tax. The tax adds a tenth, 85, so the
+// cart comes to 935.
+// returns: 935
+fn main() -> Int {
+    let cart: List<Item, Shop::Cart::capacity> = [
+        Item { units: 2, cents: 150 },
+        Item { units: 1, cents: 400 },
+        Item { units: 3, cents: 50 }
+    ];
+    Shop::Cart::checkout(cart)
+}
+```
+
+`Main` writes `Shop::Cart::capacity`, a constant, through its full path, and `Item`, a type, bare: a type is one name
+for the whole program.
+
+**Try:** raise the tax's `percent` to 20 in `Shop/Tax.ckh`, and pin the 1020 the cart then comes to.
+
+## A game server: game_server
+
+**What it shows:** two actors on a clock. The Metronome reads the `Clock` effect, sleeps until each tick's deadline and
+sends the tick to the World, which steps the players through a trait its newtype implements and writes the checksum of
+their state with `show()`.
+
+```ck 17-examples/game_server/Game.ckh
+mod Game
+
+// A game seats at most four players.
+const seats: Int = 4;
+
+// One player on the grid: where it stands, the step it takes on each tick and its health, 0 when it is out.
+record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
+
+// The players of a game, up to seats of them.
+newtype Players = List<Player, seats>
+
+// What a game of players can do: run a tick and tell its state from another's.
+trait Simulation<T> {
+    // Each live player takes its step, then every live player standing on a square with other live players loses 25
+    // health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int raises.
+    fn tick(players: T) -> T
+
+    // A number that tells two states apart: it folds each player's health, position and place in the list into one
+    // Int.
+    fn checksum(players: T) -> Int
+}
+```
+
+```ck 17-examples/game_server/Main.ck
+mod Main
+
+const full_health: Int = 100;
+
+// The time between two ticks of the game: 30 ms, in nanoseconds.
+const period: Int = 30_000_000;
+
+// The ticks the game runs before the server stops.
+const ticks: Int = 5;
+
+// Players 0, 1 and 2 meet on the square (2, 0) at the second tick, and each takes 25 damage from each of the other two.
+// Player 3 walks the diagonal alone. The state after 5 ticks has the checksum 2575581.
+const opening: Game::Players = [
+    Player { id: 0, x: 0, y: 0, dx: 1, dy: 0, health: full_health },
+    Player { id: 1, x: 4, y: 0, dx: -1, dy: 0, health: full_health },
+    Player { id: 2, x: 2, y: 2, dx: 0, dy: -1, health: full_health },
+    Player { id: 3, x: 9, y: 9, dx: -1, dy: -1, health: full_health }
+]::<Game::Players>;
+
+// A tick of the game, the n-th since the server started.
+record Tick { n: Int }
+
+// The Metronome keeps the server's time. Its start reads the clock as its deadline and sends it the first Tick. Each
+// Tick it sleeps until the deadline one period on, sends the Tick to the World and the next Tick to itself. A deadline
+// already past returns at once, so a late server catches up and tick n stays n periods after the start. Its mailbox
+// holds 2 slots, since the call that sends the next Tick still holds the slot of its own.
+actor Metronome {
+    let mut deadline: Int = 0;
+
+    fn start() effect Supervisor, Clock -> Unit {
+        mut deadline with Clock::now();
+        Supervisor::SendMessage<Metronome>(Tick { n: 1 });
+    }
+
+    fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
+        mut deadline with deadline + period;
+        Clock::sleepUntil(deadline);
+        Supervisor::SendMessage<World>(tick);
+        Supervisor::SendMessage<Metronome>(Tick { n: tick.n + 1 });
+    }
+}
+
+// The World holds the players and steps them one tick per Tick, which it runs in the round the Metronome sends it. On
+// the last tick it writes the checksum of their state and stops the Metronome and itself.
+actor World {
+    let mut players: Game::Players = opening;
+
+    fn receive<Tick, 1>(tick: Tick) effect Supervisor, Console -> Unit {
+        mut players with players.tick();
+        if tick.n == ticks {
+            Console::line(players.checksum().show());
+            Supervisor::stop<Metronome>();
+            Supervisor::stop<World>();
+        } else {
+        }
+    }
+}
+
+// main starts the Supervisor, which starts the Metronome and serves it and the World until both stop. The World steps
+// the players on ticks 1 to 5, the same 5 ticks as the simulation's own loop would run, and writes the checksum of the
+// state after them, 2575581, in its decimal digits and a line break. Once both actors stop, start returns and main
+// returns 0.
+// prints: 2575581
+// returns: 0
+fn main() effect Supervisor -> Int {
+    Supervisor::start();
+    0
+}
+```
+
+```ck 17-examples/game_server/config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Metronome, World ]
+}
+```
+
+```output 17-examples/game_server run
+2575581
+```
+
+**Try:** set `hit_damage` to 0 in `Game.ck`, so the three players that meet pass through each other, and pin the
+checksum the World then writes.
+
 ## A thermostat
 
-**What it shows:** a control loop with hysteresis, a `data` type for the heater's mode, `is` tests and lines written
-when the mode changes.
+**What it shows:** a control loop with hysteresis, a `data` type for the heater's mode, `is` tests and a line written
+when the mode changes, with the temperature it changed at.
 
 ```ck 17-examples/thermostat/Thermostat.ckh
 mod Thermostat
@@ -573,6 +743,10 @@ fn decide(room: Room) -> Mode
 
 // One minute of the room: heating warms it by 3 tenths, idling cools it by 2.
 fn step(room: Room) -> Room
+
+// The prefix and a temperature of 0 or more tenths in degrees, with one decimal: "heat on at " and 180 make
+// "heat on at 18.0".
+fn reading(prefix: String, tenths: Int) -> String
 ```
 
 ```ck 17-examples/thermostat/Thermostat.ck
@@ -597,6 +771,31 @@ fn step(room: Room) -> Room =
     | Heating => Room { tenths: room.tenths + 3, mode: room.mode }
     | Idle => Room { tenths: room.tenths - 2, mode: room.mode }
     }
+
+fn reading(prefix: String, tenths: Int) -> String {
+    let whole: Int = tenths / 10;
+    let tenth: Int = tenths - whole * 10;
+    let mut line: String = prefix;
+    match line.append(whole.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    match line.append(".") {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    match line.append(tenth.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    line
+}
+
+// 18.0 degrees shows its tenth, 0, after the point.
+test fn a_reading_shows_one_decimal() -> Unit {
+    Assert::that(reading("at ", 180) == "at 18.0");
+    Assert::that(reading("at ", 207) == "at 20.7")
+}
 
 // Between the marks the heater keeps what it was doing.
 test fn between_the_marks_the_mode_holds() -> Unit {
@@ -623,24 +822,32 @@ const minutes: Int = 12;
 // 0.3 degrees a minute: 18.3, 18.6, up to 20.7 after the ninth minute. In the tenth minute 20.7 is past the high mark,
 // so the heater turns off, and the room cools by 0.2 degrees a minute: 20.5, 20.3 and 20.1, which lies between the
 // marks, so the heater stays off.
-// prints: heat on
-// prints: heat off
+// prints: heat on at 18.0
+// prints: heat off at 20.7
 // returns: 201
 fn main() effect Console -> Int {
     let mut room: Thermostat::Room = Room { tenths: 180, mode: Thermostat::Mode::Idle };
     for minute in minutes {
         let mode: Thermostat::Mode = Thermostat::decide(room);
         if mode is Heating && room.mode is Idle {
-            Console::line("heat on");
+            Console::line(Thermostat::reading("heat on at ", room.tenths));
         }
         if mode is Idle && room.mode is Heating {
-            Console::line("heat off");
+            Console::line(Thermostat::reading("heat off at ", room.tenths));
         }
         mut room with Thermostat::step(Room { tenths: room.tenths, mode: mode });
     }
     room.tenths
 }
 ```
+
+```output 17-examples/thermostat run
+heat on at 18.0
+heat off at 20.7
+```
+
+`reading` builds each line: `n.show()` answers the digits of an `Int` as a `String`, and `append` writes them after the
+prefix.
 
 **Try:** narrow the marks to 199 and 201 and count how often the heater switches in the twelve minutes. Then change
 `minutes` and the pins.
@@ -727,12 +934,22 @@ test fn the_peak_is_the_highest_reading() -> Unit {
 ```ck 17-examples/sensor/Main.ck
 mod Main
 
-// The config chooses the Bench for Probe. Over ticks 0 to 5 it reads 100, 105, up to 125 at tick 5: the peak is 125.
+// The config chooses the Bench for Probe. Over ticks 0 to 5 it reads 100, 105, up to 125 at tick 5: the peak is 125,
+// which main writes and answers.
+// prints: 125
 // returns: 125
-fn main() -> Int = Monitor::peak(6)
+fn main() effect Console -> Int {
+    let peak: Int = Monitor::peak(6);
+    Console::line(peak.show());
+    peak
+}
 ```
 
-**Try:** choose `Rig` in the config, and change the pin of `main` to the 120 it then answers. Then remove the config
+```output 17-examples/sensor run
+125
+```
+
+**Try:** choose `Rig` in the config, and change the pins of `main` to the 120 it then writes and answers. Then remove the config
 file and see what `ckc check` says about two providers and no choice.
 
 ## A calculator: rpn
@@ -766,6 +983,9 @@ record NoAnswer { left: Int }
 // Runs the tokens in order and answers the one number left on the stack. `at` in an error is the slot of the token
 // that failed.
 fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer
+
+// The text with the number after it, as "numbers left on the stack: 2".
+fn failure(text: String, number: Int) -> String
 ```
 
 ```ck 17-examples/rpn/Calculator.ck
@@ -861,6 +1081,15 @@ fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnsw
     }
 }
 
+fn failure(text: String, number: Int) -> String {
+    let mut line: String = text;
+    match line.append(number.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    line
+}
+
 // 2 3 + 4 * is (2 + 3) * 4.
 test fn an_operator_takes_the_two_numbers_below_it() -> Unit {
     let tokens: List<Token, 16> = [Token::Push { value: 2 }, Token::Push { value: 3 }, Token::Plus, Token::Push { value: 4 }, Token::Times];
@@ -896,8 +1125,9 @@ test fn a_program_that_leaves_two_numbers_has_no_answer() -> Unit {
 mod Main
 
 // 6 7 * 8 + 2 * is ((6 * 7) + 8) * 2, which is (42 + 8) * 2: 100.
-// returns: 100
-fn main() -> Int {
+// prints: 100
+// returns: 0
+fn main() effect Console -> Int {
     let program: List<Calculator::Token, 16> = [
         Token::Push { value: 6 },
         Token::Push { value: 7 },
@@ -908,12 +1138,19 @@ fn main() -> Int {
         Token::Times
     ];
     match Calculator::evaluate(program) {
-    | answer: Int => answer
-    | StackEmpty => -1
-    | StackFull => -2
-    | NoAnswer => -3
+    | answer: Int => Console::line(answer.show())
+    | StackEmpty { at } => Console::line(Calculator::failure("no two numbers for the token in slot ", at))
+    | StackFull { at } => Console::line(Calculator::failure("no room on the stack for the token in slot ", at))
+    | NoAnswer { left } => Console::line(Calculator::failure("numbers left on the stack: ", left))
     }
+    0
 }
+```
+
+`main` writes the answer, or what went wrong with the slot of the token that failed:
+
+```output 17-examples/rpn run
+100
 ```
 
 **Try:** add a `Minus` token. Every `match` over `Token` must then name it.
@@ -954,9 +1191,18 @@ test fn swapping_two_bytes_can_change_the_checksum() -> Unit {
 ```ck 17-examples/checksum/Main.ck
 mod Main
 
-// Fletcher-16 of "abcdefgh" is 0x0627: 1575.
+// Fletcher-16 of "abcdefgh" is 0x0627: 1575, which main writes and answers.
+// prints: 1575
 // returns: 1575
-fn main() -> Int = Fletcher::checksum("abcdefgh")
+fn main() effect Console -> Int {
+    let sum: Int = Fletcher::checksum("abcdefgh");
+    Console::line(sum.show());
+    sum
+}
+```
+
+```output 17-examples/checksum run
+1575
 ```
 
 **Try:** Fletcher's sums count modulo 255, so the bytes 0 and 255 count the same. Write a test that finds two
@@ -990,6 +1236,16 @@ actor Quotes {
     }
 }
 
+// The decision and the price it was made at, as "buy symbol 1 at 95".
+fn decision(text: String, price: Int) -> String {
+    let mut line: String = text;
+    match line.append(price.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    line
+}
+
 // Trader asks Quotes for two prices and waits for each answer before it decides.
 actor Trader {
     fn start() effect Supervisor -> Unit {
@@ -999,15 +1255,15 @@ actor Trader {
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
         let first: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 0 });
         if first <= go.budget {
-            Console::line("buy symbol 0");
+            Console::line(decision("buy symbol 0 at ", first));
         } else {
-            Console::line("skip symbol 0");
+            Console::line(decision("skip symbol 0 at ", first));
         }
         let second: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 1 });
         if second <= go.budget {
-            Console::line("buy symbol 1");
+            Console::line(decision("buy symbol 1 at ", second));
         } else {
-            Console::line("skip symbol 1");
+            Console::line(decision("skip symbol 1 at ", second));
         }
         Supervisor::stop<Quotes>();
         Supervisor::stop<Trader>();
@@ -1028,8 +1284,8 @@ config {
 ```
 
 ```output 17-examples/quotes run
-skip symbol 0
-buy symbol 1
+skip symbol 0 at 120
+buy symbol 1 at 95
 ```
 
 **Try:** raise the budget to 120 in `Trader`'s `start`, and pin the two lines it then writes.

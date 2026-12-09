@@ -20,6 +20,31 @@ fn step(room: Room) -> Room =
     | Idle => Room { tenths: room.tenths - 2, mode: room.mode }
     }
 
+fn reading(prefix: String, tenths: Int) -> String {
+    let whole: Int = tenths / 10;
+    let tenth: Int = tenths - whole * 10;
+    let mut line: String = prefix;
+    match line.append(whole.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    match line.append(".") {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    match line.append(tenth.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    line
+}
+
+// 18.0 degrees shows its tenth, 0, after the point.
+test fn a_reading_shows_one_decimal() -> Unit {
+    Assert::that(reading("at ", 180) == "at 18.0");
+    Assert::that(reading("at ", 207) == "at 20.7")
+}
+
 // Between the marks the heater keeps what it was doing.
 test fn between_the_marks_the_mode_holds() -> Unit {
     Assert::that(decide(Room { tenths: 200, mode: Mode::Heating }) is Heating);

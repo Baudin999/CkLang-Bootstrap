@@ -16,12 +16,12 @@ const orders: List<Ledger::Transfer, Ledger::holders> = [
 ];
 
 // ANCHOR: main
-// The journal writes one line per transfer: the first and the fourth move their cents, the second is overdrawn and the
-// third names an account that does not exist. Account 3 ends with 200 cents.
-// prints: moved
-// prints: refused: overdrawn
-// prints: refused: unknown account
-// prints: moved
+// The journal writes one line per transfer: the first and the fourth move their cents. The second is overdrawn: account
+// 2 holds 300 and the transfer asks 400. The third names account 9, which does not exist. Account 3 ends with 200 cents.
+// prints: moved 200 from 1 to 3
+// prints: refused: account 2 is 100 short
+// prints: refused: no account 9
+// prints: moved 100 from 2 to 1
 // returns: 200
 fn main() -> Int {
     let mut accounts: Ledger::Accounts = opening;

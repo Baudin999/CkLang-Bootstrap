@@ -90,6 +90,15 @@ fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnsw
     }
 }
 
+fn failure(text: String, number: Int) -> String {
+    let mut line: String = text;
+    match line.append(number.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    line
+}
+
 // 2 3 + 4 * is (2 + 3) * 4.
 test fn an_operator_takes_the_two_numbers_below_it() -> Unit {
     let tokens: List<Token, 16> = [Token::Push { value: 2 }, Token::Push { value: 3 }, Token::Plus, Token::Push { value: 4 }, Token::Times];

@@ -21,6 +21,16 @@ actor Quotes {
     }
 }
 
+// The decision and the price it was made at, as "buy symbol 1 at 95".
+fn decision(text: String, price: Int) -> String {
+    let mut line: String = text;
+    match line.append(price.show()) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    line
+}
+
 // Trader asks Quotes for two prices and waits for each answer before it decides.
 actor Trader {
     fn start() effect Supervisor -> Unit {
@@ -30,15 +40,15 @@ actor Trader {
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
         let first: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 0 });
         if first <= go.budget {
-            Console::line("buy symbol 0");
+            Console::line(decision("buy symbol 0 at ", first));
         } else {
-            Console::line("skip symbol 0");
+            Console::line(decision("skip symbol 0 at ", first));
         }
         let second: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 1 });
         if second <= go.budget {
-            Console::line("buy symbol 1");
+            Console::line(decision("buy symbol 1 at ", second));
         } else {
-            Console::line("skip symbol 1");
+            Console::line(decision("skip symbol 1 at ", second));
         }
         Supervisor::stop<Quotes>();
         Supervisor::stop<Trader>();

@@ -385,7 +385,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0161 | An operator declaration with no `precedence`. | `operator_without_a_precedence_refuses` |
 | E0162 | A precedence above the most the compiler holds. | `operator_precedence_past_int128_refuses` |
 | E0301 | A type that names nothing. | `is_unknown_variant_refuses` |
-| E0302 | A call's path that starts at no module and no effect. | `folder_is_not_a_namespace` |
+| E0302 | A call's path that starts at no module and no effect, or names no module in a namespace. | `namespace_a_path_that_stops_at_a_namespace_refuses` |
 | E0303 | A path to a variant through a type that is not a data type. | `data_variant_through_a_record_refuses` |
 | E0304 | A name declared twice in one table: a type, a variant of a data type, or a field. | `data_variant_declared_twice_refuses` |
 | E0305 | A name one parameter list declares twice, a function's or a lambda's, or one pattern binds twice. | `fn_parameter_declared_twice_refuses` |
@@ -397,6 +397,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0316 | What a header cannot hold, being its module's public surface alone: a function with a body, a test or an impl, which a `.ck` file of the module holds. | `header_a_body_a_test_or_an_impl_in_a_header_refuses` |
 | E0317 | A header that names, in a signature, a field, an alias, a size, a constant's value or a trait's method, a type, a constant, a trait or an effect no header declares, so the public surface would lean on what is private. | `header_names_only_what_a_header_declares_refuses` |
 | E0318 | A type the language needs, `Int`, `Bool`, `Char` or `Unit`, that the stdlib declares, but not as the kind the language reads: `Bool` as a data type, `Int` as no integer type, `Unit` as no leaf of no bits. | `stdlib_bool_of_another_kind_refuses` |
+| E0319 | A module whose file stands beside a folder of its name, as a root `Game.ck` beside the folder `Game`. | `namespace_a_module_beside_its_folder_refuses` |
 | E0413 | A call that incurs an effect its caller's row does not name. | `effect_row_missing_refuses` |
 | E0503 | An effect no module provides. | `effect_with_no_provider_refuses` |
 | E0504 | Several providers, and no config choice. | `effect_two_providers_without_config_refuses` |
