@@ -1,10 +1,10 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
-/// The HIR of one compile. The stdlib's program holds the stdlib's units the same for every project, and is built,
-/// resolved and checked once. A project's program extends it: it holds the stdlib's units that provide an effect, which
-/// depend on the project, its roster and its config, and the project's files, the config file of the environment the
-/// project builds in first among them, so the names of its types are the first to mean something. It reads the units
+/// The HIR of one compile. The stdlib's program holds the stdlib's units, its providers among them, the same for every
+/// project, and is built, resolved and checked once. A project's program extends it: it holds the project's files, the
+/// config file of the environment the project builds in first among them, so the names of its types are the first to
+/// mean something. It reads the units
 /// of the stdlib's program, which it never writes. Each phase that writes its slots is minted by it and sealed by it,
 /// over the trees it holds itself, and reads every slot the phase of the same pass over the stdlib's sealed.
 /// </summary>
@@ -18,11 +18,11 @@ public sealed class HirProgram
     /// <summary>The stdlib's program this one extends, or null for the stdlib's own.</summary>
     public HirProgram? Base { get; }
 
-    /// <summary>The stdlib's units it holds itself, in the ordinal order of their file names.</summary>
+    /// <summary>The stdlib's units, in the ordinal order of their file names, which only the stdlib's program holds.</summary>
     public IReadOnlyList<HirFile> Units { get; private set; } = [];
 
-    /// <summary>Every stdlib unit it reads: the units of the stdlib's program, then its own.</summary>
-    public IReadOnlyList<HirFile> Stdlib => [.. Base?.Units ?? [], .. Units];
+    /// <summary>Every stdlib unit it reads: its own, or those of the stdlib's program it extends.</summary>
+    public IReadOnlyList<HirFile> Stdlib => Base?.Units ?? Units;
 
     /// <summary>The project's files: its environment when it has one, then its headers, then its `.ck` files.</summary>
     public IReadOnlyList<HirFile> Files { get; private set; } = [];
@@ -36,7 +36,7 @@ public sealed class HirProgram
     /// <summary>The value of the project's config file, or null when it has none.</summary>
     public HirConfig? Config => Files.SelectMany(file => file.Items).OfType<HirConfig>().FirstOrDefault();
 
-    /// <summary>The root of every tree it holds itself: its stdlib units, then its project files.</summary>
+    /// <summary>The root of every tree it holds itself: the stdlib's units, or the project's files.</summary>
     public IReadOnlyList<HirFile> Roots => [.. Units, .. Files];
 
     /// <summary>
@@ -54,11 +54,9 @@ public sealed class HirProgram
 
     /// <summary>
     /// The project's program over <paramref name="stdlib"/>, the stdlib's, which <paramref name="build"/> makes in the
-    /// phase of the builder: the stdlib's units it holds itself, the project's files, built, and the providers across
-    /// both.
+    /// phase of the builder: the project's files, built, and the providers across the stdlib's units and them.
     /// </summary>
-    public static HirProgram Extend(HirProgram stdlib,
-        Func<HirPhase, (IReadOnlyList<HirFile> Units, IReadOnlyList<HirFile> Files, Providers Providers)> build)
+    public static HirProgram Extend(HirProgram stdlib, Func<HirPhase, (IReadOnlyList<HirFile> Files, Providers Providers)> build)
     {
         if (stdlib.Base is not null)
         {
@@ -67,7 +65,7 @@ public sealed class HirProgram
 
         var program = new HirProgram(stdlib);
         var phase = program.Begin(HirPass.Build);
-        (program.Units, program.Files, program.Providers) = build(phase);
+        (program.Files, program.Providers) = build(phase);
         program.Seal(phase);
         return program;
     }

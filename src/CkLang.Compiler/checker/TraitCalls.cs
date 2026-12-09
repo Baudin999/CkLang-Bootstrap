@@ -56,11 +56,46 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         }
 
         var key = ImplSignatures.Key(trait, types, owner.Span, resolver);
-        var held = roster.Impl(trait, key) ?? throw Refuse.At(sink, owner.Span,
-            $"`{HirPrinter.Written(owner)}` has no impl", "Call the trait at a type it is implemented for.", ErrorCodes.NoTraitImpl);
+        var held = roster.Impl(trait, key);
+        if (held is null && Rostered(trait, key))
+        {
+            return ByDeclaration(call, trait, member, key);
+        }
+
+        if (held is null)
+        {
+            throw Refuse.At(sink, owner.Span, $"`{HirPrinter.Written(owner)}` has no impl", "Call the trait at a type it is implemented for.", ErrorCodes.NoTraitImpl);
+        }
+
         var method = held.Impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
             ?? throw ArityOf(member, call.Arguments.Count);
         return Keyed(held, method, call.Arguments, key);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="trait"/> at <paramref name="key"/> is `Roster&lt;Listed&gt;`, the roster of the actors
+    /// a project's config lists, whose one impl every project makes in its roster file and the stdlib never holds.
+    /// </summary>
+    private static bool Rostered(HirTrait trait, IReadOnlyList<CkType> key)
+    {
+        if (!trait.Head.Name.Is(ActorDesugaring.RosterTrait))
+        {
+            return false;
+        }
+
+        return key is [DistinctType { Name: ActorDesugaring.ListedType }];
+    }
+
+    /// <summary>
+    /// <paramref name="call"/> of <paramref name="member"/> of <paramref name="trait"/> at <paramref name="key"/>, whose
+    /// impl is not at hand where the call is read: the trait's declaration of the method, which the call is checked
+    /// against, and which each specialisation, in each program, resolves to the method of the impl at the concrete key.
+    /// </summary>
+    private ResolvedCall ByDeclaration(HirCall call, HirTrait trait, HirPathSegment member, IReadOnlyList<CkType> key)
+    {
+        var method = trait.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
+            ?? throw ArityOf(member, call.Arguments.Count);
+        return new ResolvedCall(method, null, call.Arguments, 0) { Given = trait, Keyed = key, Types = key, At = call };
     }
 
     /// <summary>
@@ -201,9 +236,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             return null;
         }
 
-        var method = trait.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text && candidate.Signature.Parameters.Parameters.Count == call.Arguments.Count)
-            ?? throw ArityOf(member, call.Arguments.Count);
-        return new ResolvedCall(method, null, call.Arguments, 0) { Given = trait, Keyed = types, Types = types, At = call };
+        return ByDeclaration(call, trait, member, types);
     }
 
     /// <summary>

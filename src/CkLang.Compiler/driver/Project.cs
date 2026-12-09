@@ -159,10 +159,7 @@ public sealed class Project
             return null;
         }
 
-        if (!clock.Measure(PhaseNames.Resolve, () => NameResolver.Project(hir, resolved.Names, sink)))
-        {
-            return null;
-        }
+        clock.Measure(PhaseNames.Resolve, () => NameResolver.Project(hir, resolved.Names, sink));
 
         if (EntryPoint.Find(hir) is not { } main)
         {

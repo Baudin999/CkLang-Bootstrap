@@ -38,18 +38,36 @@ public sealed class Effects
     }
 
     /// <summary>
-    /// The effects the stdlib's shared units, <paramref name="units"/>, declare, checked once for every project: none
-    /// of them provides one, as each project builds the stdlib's providers itself, so no config chooses between them,
-    /// and an operation a shared unit calls has no provider. Each refusal is reported into <paramref name="sink"/>.
+    /// The effects the stdlib's <paramref name="units"/> declare, as the stdlib's bodies, checked once for every project,
+    /// call them: each project's config chooses the provider of an effect, so an operation the stdlib calls has none.
+    /// Each refusal is reported into <paramref name="sink"/>.
     /// </summary>
     public static Effects Unprovided(IReadOnlyList<HirFile> units, ErrorSink sink) =>
         new(units, new Providers([]), string.Empty, new Dictionary<string, string>(), sink);
 
     /// <summary>
+    /// The steps that hold each provider that <paramref name="holds"/> to the effect it provides, as the steps of
+    /// <paramref name="phase"/> wrote the signatures: each operation it answers, and its mock, when it holds one. The
+    /// stdlib's check holds the stdlib's providers once, and each project's check its own.
+    /// </summary>
+    public IEnumerable<Checking.Step> Steps(HirPhase phase, Func<HirNode, bool> holds)
+    {
+        foreach (var (provider, effect, operation) in Answers().Where(answer => holds(answer.Provider)))
+        {
+            yield return new Checking.Step(null, () => RequireAnswer(provider, effect, operation, phase));
+        }
+
+        foreach (var (provider, effect, mock) in Mocks().Where(mocked => holds(mocked.Provider)))
+        {
+            yield return new Checking.Step(null, () => RequireMock(provider, effect, mock, phase));
+        }
+    }
+
+    /// <summary>
     /// Each module that provides an effect and holds a mock, with that effect and its mock, which stands in for the
     /// module's operations in a test's run.
     /// </summary>
-    public IEnumerable<(HirModule Provider, HirEffect Effect, HirMock Mock)> Mocks()
+    private IEnumerable<(HirModule Provider, HirEffect Effect, HirMock Mock)> Mocks()
     {
         foreach (var (module, effect) in Provided())
         {
@@ -93,7 +111,7 @@ public sealed class Effects
     /// function: a test's run calls the mock wherever it calls an operation. Both signatures are those the steps of
     /// <paramref name="phase"/> wrote.
     /// </summary>
-    public void RequireMock(HirModule provider, HirEffect effect, HirMock mock, HirPhase phase)
+    private void RequireMock(HirModule provider, HirEffect effect, HirMock mock, HirPhase phase)
     {
         var module = provider.Name.Text;
         foreach (var function in mock.Functions)
@@ -126,7 +144,7 @@ public sealed class Effects
         _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirFn>();
 
     /// <summary>Each module that provides an effect, with each operation of that effect, which it answers.</summary>
-    public IEnumerable<(HirModule Provider, HirEffect Effect, HirFn Operation)> Answers()
+    private IEnumerable<(HirModule Provider, HirEffect Effect, HirFn Operation)> Answers()
     {
         foreach (var (module, effect) in Provided())
         {
@@ -167,7 +185,7 @@ public sealed class Effects
     /// <paramref name="provider"/> answers <paramref name="operation"/> of <paramref name="effect"/> with a function of
     /// its name and exact types, an operation having no type parameters, as the steps of <paramref name="phase"/> wrote both signatures.
     /// </summary>
-    public void RequireAnswer(HirModule provider, HirEffect effect, HirFn operation, HirPhase phase)
+    private void RequireAnswer(HirModule provider, HirEffect effect, HirFn operation, HirPhase phase)
     {
         var name = operation.Name.Text;
         var answer = Functions(provider.Name.Text).FirstOrDefault(fn => fn.Name.Text == name)

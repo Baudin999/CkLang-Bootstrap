@@ -12,8 +12,8 @@ namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// The stdlib compiled once, for every project a run compiles: its units built into their own HIR, resolved, held to
-/// the invariants and checked whole, so every fault in it is reported, also in code no program reaches. Its providers
-/// depend on the project, so each project builds and checks them itself. A project's compile extends it and never
+/// the invariants and checked whole, its providers among them, so every fault in it is reported, also in code no
+/// program reaches: a project's config only chooses which provider an effect uses. A project's compile extends it and never
 /// writes it, so many compiles read one, each on its own thread. What compiling it reported stays with it, and a
 /// compile that takes it into another sink reports it there too, so a compile reports what it reported when it built
 /// the stdlib itself.

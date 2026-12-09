@@ -29,14 +29,12 @@ public sealed class FunctionNames
 
     /// <summary>
     /// The names of every function of <paramref name="program"/>, whose first root is <paramref name="main"/>, over
-    /// <paramref name="stdlib"/>, the names of the stdlib's units it extends: the stdlib's units it holds itself, its
-    /// providers, and its own files.
+    /// <paramref name="stdlib"/>, the names of the stdlib's units it extends: its own files.
     /// </summary>
     public FunctionNames(IReadOnlyDictionary<HirFn, MirFunctionName> stdlib, HirProgram program, HirFn main)
     {
         _stdlib = stdlib;
         var module = program.Sources.First(file => file.Items.Contains(main)).Module.Declares.Value.Name;
-        Name(program.Units, inStdlib: true, module, _names);
         Name(program.Sources, inStdlib: false, module, _names);
     }
 

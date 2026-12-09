@@ -69,14 +69,13 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>
     /// The names of <paramref name="program"/>, a project's: every name <paramref name="stdlib"/> holds, the stdlib's,
-    /// each symbol its declaration holds, then the modules of the stdlib's units the project builds itself, its
-    /// providers, the project's modules, and every item they declare.
+    /// each symbol its declaration holds, then the project's modules and every item they declare.
     /// </summary>
     private Declarations(Declarations stdlib, HirProgram program, HirPhase phase, Refusals refusals)
     {
         _phase = phase;
         _refusals = refusals;
-        Stdlib = stdlib.Stdlib.Extend(program.Units, phase, refusals);
+        Stdlib = stdlib.Stdlib;
         Project = new ModuleTable(program.Files, phase, refusals);
         Copy(stdlib._types, _types);
         Copy(stdlib._variants, _variants);
@@ -91,12 +90,6 @@ public sealed class Declarations : IHirItemVisitor<bool>
         _moduleValues = new(stdlib._moduleValues);
         _owners = new(stdlib._owners, ReferenceEqualityComparer.Instance);
         _public = new(stdlib._public, ReferenceEqualityComparer.Instance);
-        var held = stdlib.Stdlib.Roots.ToHashSet(ReferenceEqualityComparer.Instance);
-        foreach (var unit in Stdlib.Roots.Where(root => !held.Contains(root)))
-        {
-            Claim(unit, HirSide.Stdlib);
-        }
-
         foreach (var root in Project.Roots)
         {
             if (root is NamespaceSymbol space)

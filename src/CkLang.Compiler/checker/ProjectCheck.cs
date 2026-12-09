@@ -8,10 +8,9 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The check of one project over what the stdlib's check settled, which it extends and never writes: the items a
-/// program may declare, the types of the stdlib's providers, which each project builds itself, and its own, its roots,
-/// each provider's answers and mock, each constant of the providers and of the project, unless a size checked it
-/// first, the config file's value, each field of a mock's state or an actor's, each body of the providers and of the
-/// project, the recursion bound of each signature a header declares and that signature against the body it declares,
+/// program may declare, its types, its roots, the answers and the mock of each provider it declares, each of its
+/// constants, unless a size checked it first, the config file's value, each field of a mock's state or an actor's, each
+/// of its bodies, the recursion bound of each signature a header declares and that signature against the body it declares,
 /// the call graph of the whole program once every body is read, the words each instance's call takes and each
 /// function's recursion bound, the stdlib's among them, and that no type holds itself, once every instance of a generic
 /// record or data type is made.
@@ -88,7 +87,7 @@ public sealed class ProjectCheck
         _checking.Calls = _program.Calls;
         var checker = new TypeChecker(_program, resolver, effects, [.. items.OfType<HirTrait>()], _sink);
         constants.Begin(checker, _program, resolver);
-        foreach (var step in _checking.Types(_hir.Units, resolver, roster, program: false).Concat(_checking.Types(files, resolver, roster, program: true)))
+        foreach (var step in _checking.Types(files, resolver, roster, program: true))
         {
             yield return step;
         }
@@ -98,12 +97,12 @@ public sealed class ProjectCheck
             yield return new Checking.Step(root, () => RequireRoot(root));
         }
 
-        foreach (var step in Providers(effects))
+        foreach (var step in effects.Steps(_checking.Phase, roster.InProgram))
         {
             yield return step;
         }
 
-        foreach (var constant in _hir.Roots.SelectMany(file => file.Items).OfType<HirConst>().Where(_checking.Read))
+        foreach (var constant in files.SelectMany(file => file.Items).OfType<HirConst>().Where(_checking.Read))
         {
             yield return new Checking.Step(constant, () => constants.Check(constant));
         }
@@ -113,26 +112,11 @@ public sealed class ProjectCheck
             yield return new Checking.Step(config, () => checker.Config(config));
         }
 
-        var mocks = sources.Concat(_hir.Units).SelectMany(file => file.Items).OfType<HirMock>().ToList();
+        var mocks = sources.SelectMany(file => file.Items).OfType<HirMock>().ToList();
         var states = sources.SelectMany(file => file.Items).OfType<HirState>();
         foreach (var field in mocks.Select(mock => mock.State).Concat(states).SelectMany(state => state.Fields).Where(_checking.Read))
         {
             yield return new Checking.Step(field, () => checker.StateField(field));
-        }
-
-        foreach (var item in _hir.Units.SelectMany(unit => unit.Items).Where(_checking.Read))
-        {
-            if (item is HirFn { Body: not null } fn)
-            {
-                yield return new Checking.Step(fn, () => checker.Fn(fn));
-            }
-            else if (item is HirImpl impl)
-            {
-                foreach (var method in impl.Methods.Where(_checking.Read))
-                {
-                    yield return new Checking.Step(method, () => checker.Fn(method));
-                }
-            }
         }
 
         foreach (var body in mocks.SelectMany(mock => mock.Functions).Where(_checking.Read))
@@ -204,23 +188,6 @@ public sealed class ProjectCheck
         }
 
         yield return new Checking.Step(null, () => FiniteTypes.Require(_program.Records, _sink));
-    }
-
-    /// <summary>
-    /// The steps that hold each provider of <paramref name="effects"/> to its effect: each operation it answers, and
-    /// its mock, when it holds one.
-    /// </summary>
-    private IEnumerable<Checking.Step> Providers(Effects effects)
-    {
-        foreach (var (provider, effect, operation) in effects.Answers())
-        {
-            yield return new Checking.Step(null, () => effects.RequireAnswer(provider, effect, operation, _checking.Phase));
-        }
-
-        foreach (var (provider, effect, mock) in effects.Mocks())
-        {
-            yield return new Checking.Step(null, () => effects.RequireMock(provider, effect, mock, _checking.Phase));
-        }
     }
 
     /// <summary>

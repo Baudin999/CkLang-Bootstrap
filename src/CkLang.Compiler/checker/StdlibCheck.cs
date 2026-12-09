@@ -7,9 +7,9 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The check of the stdlib, once, whole, which every project's check extends: the stdlib's types, its `Int` and
-/// `Bool`, its types as <see cref="Checking.Types"/> says, each of its constants, each method of its impls, each field
-/// of a mock's state and each free function with a body and each function of a mock. Its providers are no part of it:
-/// they depend on the project, and each project's check reads them.
+/// `Bool`, its types as <see cref="Checking.Types"/> says, the answers and the mock of each of its providers, each of
+/// its constants, each method of its impls, each field of a mock's state and each free function with a body and each
+/// function of a mock. Its providers are checked with it: a project's config only chooses which one an effect uses.
 /// </summary>
 public sealed class StdlibCheck
 {
@@ -91,6 +91,12 @@ public sealed class StdlibCheck
         var checker = new TypeChecker(_program!, resolver, effects, [.. items.OfType<HirTrait>()], _sink);
         _constants.Begin(checker, _program!, resolver);
         foreach (var step in _checking.Types(units, resolver, roster, program: false))
+        {
+            yield return step;
+        }
+
+        var provided = new Effects(units, _hir.Providers, string.Empty, new Dictionary<string, string>(), _sink);
+        foreach (var step in provided.Steps(_checking.Phase, _ => true))
         {
             yield return step;
         }

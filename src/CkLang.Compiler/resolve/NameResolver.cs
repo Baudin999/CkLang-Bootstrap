@@ -63,26 +63,17 @@ public static class NameResolver
 
     /// <summary>
     /// Resolves every name of <paramref name="program"/>, a project's, over <paramref name="stdlib"/>, what resolving
-    /// the stdlib it extends settled: the stdlib's units it builds itself, then its files. Reports each refusal into
-    /// <paramref name="sink"/> as it meets it, then seals its phase: a project the resolver refuses names of is read
-    /// on, for the check to go on from. When a refusal is placed in one of its stdlib units, this answers false, and
-    /// the phase is not sealed: nothing reads a program over a refused stdlib.
+    /// the stdlib it extends settled: its files. Reports each refusal into <paramref name="sink"/> as it meets it, then
+    /// seals its phase: a project the resolver refuses names of is read on, for the check to go on from.
     /// </summary>
-    public static bool Project(HirProgram program, Resolved stdlib, ErrorSink sink)
+    public static void Project(HirProgram program, Resolved stdlib, ErrorSink sink)
     {
         var phase = program.Begin(HirPass.Resolve);
         var refusals = new Refusals(sink);
         var declarations = Declarations.Extend(stdlib.Declarations, program, phase, refusals);
         var state = stdlib.State.Extend(phase, declarations, refusals);
-        Files(state, program.Units, sink);
-        if (refusals.AnyIn(program.Units))
-        {
-            return false;
-        }
-
         Files(state, program.Files, sink);
         program.Seal(phase);
-        return true;
     }
 
     /// <summary>
