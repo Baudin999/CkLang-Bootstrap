@@ -446,9 +446,8 @@ config {
 
 ## The mailbox of an actor
 
-Each actor has a mailbox for each `receive`, and the config picks the kind. The default is the `OrderedMailbox`: it
-starts the calls waiting in it in the order they were sent. A `Worker` writes down the jobs it runs, and a `Sender`
-sends it Job 1, 2 and 3, each from a call that awaits its answer:
+Each actor has a mailbox for each `receive`. A `Worker` writes down the jobs it runs, and a `Sender` sends it Job 1, 2
+and 3, each from a call that awaits its answer:
 
 ```ck 12-actors/mailbox-ordered/Main.ck#worker
 // The Worker writes down each job it runs. Its mailbox has 2 slots.
@@ -461,9 +460,7 @@ actor Worker {
 ```
 
 ```ck 12-actors/mailbox-ordered/Main.ck#sender
-// The Sender sends its Worker Job 1, 2 and 3 in that order, each from a call of its own that awaits its answer. Go
-// sends Job 1 and waits. Kick, which Go sent itself first, sends Job 2 and waits. Go takes the answer of Job 1, which
-// frees slot 0 while Job 2 still waits in slot 1, and sends Job 3, which goes to slot 0.
+// The Sender sends its Worker Job 1, 2 and 3 in that order, each from a call of its own that awaits its answer.
 actor Sender {
     fn start() effect Supervisor -> Unit {
         Supervisor::SendMessage<Sender>(Go { n: 0 });
@@ -487,8 +484,8 @@ actor Sender {
 }
 ```
 
-The messages are the records `Go`, `Kick`, `Done` and `Job`, each with one `n: Int`. With the default config the Worker
-runs the jobs in the order they were sent:
+The messages are the records `Go`, `Kick`, `Done` and `Job`, each with one `n: Int`.
+The Worker runs the calls in the order they were sent:
 
 ```ck 12-actors/mailbox-ordered/config.dev.ck
 config {

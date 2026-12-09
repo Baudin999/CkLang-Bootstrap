@@ -410,8 +410,7 @@ fn main() -> Int {
 }
 ```
 
-A claim without a marker is the door above. A marker has one owner, and a `from` that answers an error refuses the
-literal where it is written, as the door does. A marker no claim owns is refused, and the help names the claim to write:
+A claim without a marker is the door above. A marker no claim owns is refused:
 
 ```ck 04-values-and-types/marked-unowned/Main.ck
 mod Main
