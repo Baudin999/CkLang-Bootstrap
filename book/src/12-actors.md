@@ -503,26 +503,6 @@ config {
 3
 ```
 
-An actor entry of the config may take a `mailbox`. The `UnorderedMailbox` starts each waiting call as its walk of the
-slots reaches it, in slot order. Job 3 went to slot 0, which Job 1 freed, and Job 2 waits in slot 1, so the Worker runs
-3 before 2:
-
-```ck 12-actors/mailbox-unordered/config.dev.ck
-config {
-    effects: [ ],
-    actors: [ Worker { mailbox: UnorderedMailbox }, Sender ]
-}
-```
-
-```output 12-actors/mailbox-unordered run
-1
-3
-2
-```
-
-Pick the `UnorderedMailbox` for an actor whose messages do not depend on each other, and keep the default when the
-order of the sends is the order of the work.
-
 ## A clock and a Metronome
 
 An actor that needs the time reads the `Clock` effect, which the stdlib declares in `Time.ck`. `Clock::now()` answers
