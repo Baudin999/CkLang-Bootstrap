@@ -75,7 +75,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
     private const char FlagStart = '-';
 
     /// <summary>The options, or the reason the command line is wrong; a relative path is read from <paramref name="here"/>.</summary>
-    public static (Options? Options, string Error) Parse(IReadOnlyList<string> args, string here)
+    public static (Options? Options, string Error) Parse(IReadOnlyList<string> args, Invocation here)
     {
         if (args.Count == 0)
         {
@@ -130,14 +130,14 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
     }
 
     private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans,
-        bool symbols, bool html, string here)
+        bool symbols, bool html, Invocation here)
     {
         if (stdlib is null)
         {
             return (null, $"`{verb}` needs {StdlibFlag} <dir>: the primitive types and the operators come from the stdlib");
         }
 
-        if (!Directory.Exists(Path.GetFullPath(stdlib, here)))
+        if (!Directory.Exists(here.Read(stdlib)))
         {
             return (null, $"{StdlibFlag} {stdlib} is not a directory");
         }

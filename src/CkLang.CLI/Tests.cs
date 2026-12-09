@@ -21,12 +21,6 @@ public static class Tests
     private const string Fail = "FAIL  ";
     private const string Detail = "      ";
 
-    /// <summary>
-    /// The stack of each worker's thread: what the main thread gets on Linux, so a deep program compiles on a worker
-    /// as it does alone.
-    /// </summary>
-    internal const int WorkerStack = 8 << 20;
-
     /// <summary>One test given: a project's directory, or a compiler test by file and name.</summary>
     private abstract record Given
     {
@@ -41,7 +35,7 @@ public static class Tests
     /// A project's directory, read from <c>Here</c> when it is relative, whose `test fn`s run as
     /// <see cref="ProjectTests"/> runs them, main linked under <c>binaries</c> when given.
     /// </summary>
-    private sealed record GivenProject(string Directory, string Here) : Given
+    private sealed record GivenProject(string Directory, Invocation Here) : Given
     {
         public override TestsRun Run(Worker worker, string? binaries) =>
             new ProjectTests(Directory, Here, worker.Stdlib, worker.Toolchain, binaries).Run();
@@ -60,29 +54,6 @@ public static class Tests
     /// <summary>What one worker compiles against: the stdlib every worker shares, and its own toolchain.</summary>
     private sealed record Worker(CompiledStdlib Stdlib, Toolchain Toolchain);
 
-    /// <summary>The tests given, which the workers take one at a time, and each one's run, in the order given.</summary>
-    private sealed class Queue(IReadOnlyList<Given> given)
-    {
-        private int _taken = -1;
-
-        public IReadOnlyList<Given> Given => given;
-
-        public IReadOnlyList<TaskCompletionSource<TestsRun>> Runs { get; } =
-            [.. given.Select(_ => new TaskCompletionSource<TestsRun>())];
-
-        /// <summary>The index of the next test no worker took, or null when none is left.</summary>
-        public int? Take()
-        {
-            var index = Interlocked.Increment(ref _taken);
-            if (index >= given.Count)
-            {
-                return null;
-            }
-
-            return index;
-        }
-    }
-
     /// <summary>Runs the tests <paramref name="options"/> gives, each path read where <paramref name="here"/> says, and prints to its writers.</summary>
     public static int Run(Options options, Invocation here)
     {
@@ -92,7 +63,7 @@ public static class Tests
             var read = here.Read(path);
             if (Directory.Exists(read) && Project.IsProject(read))
             {
-                given.Add(new GivenProject(path, here.Here));
+                given.Add(new GivenProject(path, here));
             }
             else if (Directory.Exists(read))
             {
@@ -128,12 +99,12 @@ public static class Tests
                 binaries = here.Read(output);
             }
 
-            var queue = Started(given, first, binaries);
+            var runs = Pool<Given, TestsRun>.Started(given, number => Working(number, first, binaries));
             var passed = 0;
             var failed = 0;
-            foreach (var pending in queue.Runs)
+            foreach (var pending in runs)
             {
-                var run = pending.Task.GetAwaiter().GetResult();
+                var run = pending.GetAwaiter().GetResult();
                 here.Errors.Write(run.Warnings);
                 foreach (var test in run.Tests)
                 {
@@ -173,51 +144,20 @@ public static class Tests
     }
 
     /// <summary>
-    /// Starts the workers: <paramref name="first"/>, opened by the caller, and one more per further CPU, each over the
-    /// first's stdlib with a toolchain of its own, each taking the next test given until none is left, a project's main
-    /// linked under <paramref name="binaries"/> when given. Answers each test's results, in the order given, as it
-    /// completes.
+    /// The worker numbered <paramref name="number"/>: <paramref name="first"/>, opened by the caller, or another over its
+    /// stdlib with a toolchain of its own, which runs each test it takes, a project's main linked under
+    /// <paramref name="binaries"/> when given, and closes its toolchain once none is left. Null when the crt does not
+    /// assemble again: the first worker assembled the same crt, so the others run every test.
     /// </summary>
-    private static Queue Started(IReadOnlyList<Given> given, Worker first, string? binaries)
+    private static PoolWorker<Given, TestsRun>? Working(int number, Worker first, string? binaries)
     {
-        var queue = new Queue(given);
-        var workers = Math.Min(Environment.ProcessorCount, given.Count);
-        for (var index = 0; index < workers; index++)
-        {
-            var own = index == 0 ? first : null;
-            var thread = new Thread(() => Work(own, first.Stdlib, queue, binaries), WorkerStack) { IsBackground = true };
-            thread.Start();
-        }
-
-        return queue;
-    }
-
-    /// <summary>
-    /// One worker: opens its toolchain unless it was given one, then runs the next test given that no worker took,
-    /// until none is left, and closes its toolchain. A worker that cannot open takes no test: the first worker opened
-    /// the same crt, so the others run every test. What a test throws ends that test alone.
-    /// </summary>
-    private static void Work(Worker? own, CompiledStdlib stdlib, Queue queue, string? binaries)
-    {
-        var worker = own ?? Reopened(stdlib);
+        var worker = number == 0 ? first : Reopened(first.Stdlib);
         if (worker is null)
         {
-            return;
+            return null;
         }
 
-        using var toolchain = worker.Toolchain;
-        while (queue.Take() is { } index)
-        {
-            var run = queue.Runs[index];
-            try
-            {
-                run.SetResult(queue.Given[index].Run(worker, binaries));
-            }
-            catch (Exception thrown)
-            {
-                run.SetException(thrown);
-            }
-        }
+        return new PoolWorker<Given, TestsRun>(given => given.Run(worker, binaries), worker.Toolchain);
     }
 
     /// <summary>

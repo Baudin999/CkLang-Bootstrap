@@ -13,9 +13,31 @@ namespace CkLang.CLI;
 /// goes to the file n of the directory -o names, and its exit status to a line of the batch's stdout, in order. A
 /// command runs no program, since a program's stdout is its own and not the command's: the batch refuses `run`.
 /// </summary>
-public static class Batch
+public sealed class Batch
 {
     private const char Separator = ' ';
+
+    private readonly IReadOnlyList<string> _commands;
+    private readonly string _here;
+    private readonly string _printedTo;
+    private readonly string _directory;
+    private readonly CompiledStdlib _stdlib;
+    private readonly TimeSpan _startup;
+
+    /// <summary>
+    /// The batch of <paramref name="commands"/>, run from <paramref name="here"/>, the batch's own directory, what each
+    /// prints written under <paramref name="printedTo"/>, over <paramref name="stdlib"/>, read from
+    /// <paramref name="directory"/>, a full path.
+    /// </summary>
+    private Batch(IReadOnlyList<string> commands, string here, string printedTo, string directory, CompiledStdlib stdlib, TimeSpan startup)
+    {
+        _commands = commands;
+        _here = here;
+        _printedTo = printedTo;
+        _directory = directory;
+        _stdlib = stdlib;
+        _startup = startup;
+    }
 
     public static int Run(Options options, TimeSpan startup, Invocation here)
     {
@@ -44,72 +66,39 @@ public static class Batch
             return 1;
         }
 
-        var statuses = Ran(commands, here.Here, printedTo, directory, stdlib, startup);
+        var batch = new Batch(commands, here.Here, printedTo, directory, stdlib, startup);
+        IReadOnlyList<int> indices = [.. Enumerable.Range(0, commands.Length)];
+        var worker = new PoolWorker<int, int>(batch.Command, null);
+        var statuses = Pool<int, int>.Started(indices, _ => worker);
         foreach (var status in statuses)
         {
-            here.Output.WriteLine(status);
+            here.Output.WriteLine(status.GetAwaiter().GetResult());
         }
 
         return 0;
     }
 
     /// <summary>
-    /// Runs every command of <paramref name="commands"/>, its directory read from <paramref name="batch"/>, the batch's
-    /// own, over <paramref name="stdlib"/>, read from <paramref name="directory"/>, on one worker per CPU, each taking
-    /// the next command no worker took, and writes what each prints under <paramref name="printedTo"/>. Answers each
-    /// one's status, in the order given; what a command throws is thrown here.
+    /// Runs the <paramref name="index"/>-th command, counted from 0, writes what it prints to its file under the
+    /// directory the batch prints to, and answers its status.
     /// </summary>
-    private static IReadOnlyList<int> Ran(string[] commands, string batch, string printedTo, string directory, CompiledStdlib stdlib, TimeSpan startup)
-    {
-        var results = commands.Select(_ => new TaskCompletionSource<int>()).ToList();
-        var taken = -1;
-        var workers = Math.Min(Environment.ProcessorCount, commands.Length);
-        for (var worker = 0; worker < workers; worker++)
-        {
-            var thread = new Thread(() =>
-            {
-                var index = Interlocked.Increment(ref taken);
-                while (index < commands.Length)
-                {
-                    try
-                    {
-                        results[index].SetResult(Ran(commands[index], index, batch, printedTo, directory, stdlib, startup));
-                    }
-                    catch (Exception thrown)
-                    {
-                        results[index].SetException(thrown);
-                    }
-
-                    index = Interlocked.Increment(ref taken);
-                }
-            }, Tests.WorkerStack) { IsBackground = true };
-            thread.Start();
-        }
-
-        return [.. results.Select(result => result.Task.GetAwaiter().GetResult())];
-    }
-
-    /// <summary>
-    /// The <paramref name="index"/>-th command, <paramref name="command"/>, its directory read from
-    /// <paramref name="batch"/>, run over <paramref name="stdlib"/>, read from
-    /// <paramref name="directory"/>; writes what it prints under <paramref name="printedTo"/> and answers its status.
-    /// </summary>
-    private static int Ran(string command, int index, string batch, string printedTo, string directory, CompiledStdlib stdlib, TimeSpan startup)
+    private int Command(int index)
     {
         var printed = new StringWriter();
-        var status = Ran(command.Split(Separator, StringSplitOptions.RemoveEmptyEntries), batch, printed, directory, stdlib, startup);
-        File.WriteAllText(Path.Combine(printedTo, (index + 1).ToString(CultureInfo.InvariantCulture)), printed.ToString());
+        var words = _commands[index].Split(Separator, StringSplitOptions.RemoveEmptyEntries);
+        var status = Status(words, printed);
+        var file = (index + 1).ToString(CultureInfo.InvariantCulture);
+        File.WriteAllText(Path.Combine(_printedTo, file), printed.ToString());
         return status;
     }
 
     /// <summary>
-    /// The command <paramref name="words"/>, its directory first, read from <paramref name="batch"/>, run there over
-    /// <paramref name="stdlib"/>, read from <paramref name="directory"/>, printing to <paramref name="printed"/>;
-    /// answers its status.
+    /// The command <paramref name="words"/>, its directory first, read from the batch's own, run there over the batch's
+    /// stdlib, printing to <paramref name="printed"/>; answers its status.
     /// </summary>
-    private static int Ran(string[] words, string batch, StringWriter printed, string directory, CompiledStdlib stdlib, TimeSpan startup)
+    private int Status(string[] words, StringWriter printed)
     {
-        var refusing = Invocation.Within(batch, printed, printed, stdlib);
+        var refusing = Invocation.Within(_here, printed, printed, _directory, _stdlib);
         if (words is not [var here, .. var args])
         {
             return Verbs.Refuse(refusing, "a command of a batch names its directory, then its verb");
@@ -125,7 +114,7 @@ public static class Batch
             return Verbs.Refuse(refusing, $"a batch runs no program, so no `{Verbs.RunVerb}`: what a program prints is its own, and the batch keeps what ckc prints");
         }
 
-        var within = Invocation.Within(refusing.Read(here), printed, printed, stdlib);
-        return Verbs.Command([.. args, Options.StdlibFlag, directory], startup, within);
+        var within = Invocation.Within(refusing.Read(here), printed, printed, _directory, _stdlib);
+        return Verbs.Command([.. args, Options.StdlibFlag, _directory], _startup, within);
     }
 }

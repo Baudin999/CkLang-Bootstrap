@@ -6,7 +6,6 @@ using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
 using CkLang.Compiler.Resolve;
-
 using CkLang.Compiler.ToMir;
 
 namespace CkLang.Compiler.Driver;
@@ -41,10 +40,11 @@ public sealed class Project
         return path.EndsWith(SourceExtension, StringComparison.Ordinal);
     }
 
-    private Project(string directory, CompiledStdlib stdlib, HirProgram hir, HirFn main, FunctionNames functions, ErrorSink sink, PhaseClock clock,
+    private Project(SourceTree tree, CompiledStdlib stdlib, HirProgram hir, HirFn main, FunctionNames functions, ErrorSink sink, PhaseClock clock,
         IReadOnlyList<Diagnostic> refusals)
     {
-        Directory = directory;
+        Directory = tree.Root;
+        Name = tree.Name;
         Stdlib = stdlib;
         Hir = hir;
         Main = main;
@@ -57,6 +57,9 @@ public sealed class Project
     public static string ConfigName => ConfigPrefix + Environment + SourceExtension;
 
     public string Directory { get; }
+
+    /// <summary>The project's name, the last folder of its directory, which its binary is named by.</summary>
+    public string Name { get; }
 
     /// <summary>The stdlib compiled once, which this compile's HIR extends.</summary>
     public CompiledStdlib Stdlib { get; }
@@ -113,11 +116,10 @@ public sealed class Project
 
     /// <summary>
     /// Loads and parses a project with the operators the stdlib declares, builds its HIR over the stdlib's and resolves
-    /// its names, each refusal reported into <paramref name="sink"/>, what building and resolving the stdlib reported
-    /// first. Null when a file does not parse, which stops the load at its first refusal, or when the HIR builder
-    /// refuses: no HIR is resolved then. Null too when the resolver refused the stdlib: no program is read over it. A
-    /// project the resolver refuses names of is loaded, for the check to go on from. A tree with no manifest or no
-    /// entry is no project, reported so.
+    /// its names, each refusal reported into <paramref name="sink"/>. Null when a file does not parse, which stops the
+    /// load at its first refusal, or when the HIR builder refuses: no HIR is resolved then. Null too when the resolver
+    /// refused the stdlib: no program is read over it. A project the resolver refuses names of is loaded, for the check
+    /// to go on from. A tree with no manifest or no entry is no project, reported so.
     /// </summary>
     public static Project? Load(SourceTree tree, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock) =>
         Boundary.Run(sink, () => Loaded(tree, stdlib, sink, clock));
@@ -130,7 +132,6 @@ public sealed class Project
             return Missing(sink, $"{directory} has no {Manifest}, so it is not a project", ErrorCodes.ProjectManifestMissing);
         }
 
-        stdlib.ReportLoaded(sink);
         if (stdlib.Resolved is not { } resolved)
         {
             return null;
@@ -169,7 +170,7 @@ public sealed class Project
         }
 
         var functions = new FunctionNames(resolved.Functions, hir, main);
-        return new Project(directory, stdlib, hir, main, functions, sink, clock, sink.Diagnostics);
+        return new Project(tree, stdlib, hir, main, functions, sink, clock, sink.Diagnostics);
     }
 
     /// <summary>

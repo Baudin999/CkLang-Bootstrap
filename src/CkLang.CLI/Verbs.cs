@@ -82,7 +82,7 @@ public static class Verbs
     /// </summary>
     public static int Command(IReadOnlyList<string> args, TimeSpan startup, Invocation here)
     {
-        var (options, error) = Options.Parse(args, here.Here);
+        var (options, error) = Options.Parse(args, here);
         if (options is null)
         {
             return Refuse(here, error);
@@ -249,18 +249,16 @@ public static class Verbs
             return null;
         }
 
-        var output = here.Output;
-
         var broken = Invariants.Broken(project);
         foreach (var rule in broken)
         {
             foreach (var violation in rule.Violations)
             {
-                output.WriteLine($"invariants: {rule.Invariant}: {violation}");
+                here.Output.WriteLine($"invariants: {rule.Invariant}: {violation}");
             }
         }
 
-        output.WriteLine(broken.Count == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken.Count}");
+        here.Output.WriteLine(broken.Count == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken.Count}");
         return broken.Count == 0 ? 0 : BrokenStatus;
     }
 
@@ -320,7 +318,7 @@ public static class Verbs
             return null;
         }
 
-        var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
+        var binary = Path.Combine(toolchain.Scratch, project.Project.Name);
         return Compilation.Link(project, lowering.Lir, root, toolchain, binary) ? binary : null;
     }
 
@@ -368,7 +366,8 @@ public static class Verbs
 
         using (toolchain)
         {
-            if (!Compilation.Build(project, root, toolchain, here.Read(options.Output ?? ProjectName(here.Read(directory)))))
+            var binary = here.Read(options.Output ?? project.Project.Name);
+            if (!Compilation.Build(project, root, toolchain, binary))
             {
                 return null;
             }
@@ -557,7 +556,4 @@ public static class Verbs
 
         return Checked(test.Project(sink.Map), compiled, sink, clock) is { } project ? test.Started(project, sink) : null;
     };
-
-    public static string ProjectName(string directory) =>
-        Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
 }

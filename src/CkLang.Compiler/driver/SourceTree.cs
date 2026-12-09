@@ -17,9 +17,10 @@ public sealed class SourceTree
 
     private readonly IReadOnlyDictionary<string, string> _files;
 
-    private SourceTree(string root, IReadOnlyDictionary<string, string> files, SourceMap map, string? shownAs)
+    private SourceTree(string root, string name, IReadOnlyDictionary<string, string> files, SourceMap map, string? shownAs)
     {
         Root = root;
+        Name = name;
         _files = files;
         Map = map;
         _shownAs = shownAs;
@@ -32,6 +33,12 @@ public sealed class SourceTree
     /// identity, whatever name the tree shows the file by.
     /// </summary>
     public string Root { get; }
+
+    /// <summary>
+    /// The name of the directory itself, its last folder, as `orbit` names `../orbit/`, and `.` read in it; the last
+    /// part of the name a tree in memory goes by.
+    /// </summary>
+    public string Name { get; }
 
     /// <summary>The map every file read from this tree is added to, in the order it is read.</summary>
     public SourceMap Map { get; }
@@ -67,11 +74,13 @@ public sealed class SourceTree
             files.Add(name, File.ReadAllText(path));
         }
 
-        return new(directory, files, map, shownAs);
+        var named = Path.GetFileName(Path.TrimEndingDirectorySeparator(read));
+        return new(directory, named, files, map, shownAs);
     }
 
     /// <summary>A tree of the files given, each by its name and its text.</summary>
-    public static SourceTree Memory(string root, IReadOnlyDictionary<string, string> files, SourceMap map) => new(root, files, map, null);
+    public static SourceTree Memory(string root, IReadOnlyDictionary<string, string> files, SourceMap map) =>
+        new(root, Path.GetFileName(Path.TrimEndingDirectorySeparator(root)), files, map, null);
 
     /// <summary>This tree with each file of <paramref name="overrides"/> added, or in place of the file of its name.</summary>
     public SourceTree With(IReadOnlyDictionary<string, string> overrides)
@@ -82,7 +91,7 @@ public sealed class SourceTree
             files[name] = text;
         }
 
-        return new(Root, files, Map, _shownAs);
+        return new(Root, Name, files, Map, _shownAs);
     }
 
     /// <summary>Whether the tree has a file named <paramref name="name"/>.</summary>

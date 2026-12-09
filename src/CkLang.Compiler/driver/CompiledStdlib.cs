@@ -4,6 +4,7 @@ using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Mir;
 using CkLang.Compiler.Resolve;
 using CkLang.Compiler.ToMir;
 
@@ -13,9 +14,9 @@ namespace CkLang.Compiler.Driver;
 /// The stdlib compiled once, for every project a run compiles: its units built into their own HIR, resolved, held to
 /// the invariants and checked whole, so every fault in it is reported, also in code no program reaches. Its providers
 /// depend on the project, so each project builds and checks them itself. A project's compile extends it and never
-/// writes it, so many compiles read one, each on its own thread. What compiling it
-/// reported stays with it, split by the step that reported it, and each project compiled into another sink reports it
-/// there too, at the step that reported it, so a compile reports what it reported when it built the stdlib itself.
+/// writes it, so many compiles read one, each on its own thread. What compiling it reported stays with it, and a
+/// compile that takes it into another sink reports it there too, so a compile reports what it reported when it built
+/// the stdlib itself.
 /// </summary>
 public sealed class CompiledStdlib
 {
@@ -46,15 +47,12 @@ public sealed class CompiledStdlib
     public ResolvedStdlib? Resolved { get; private set; }
 
     /// <summary>What resolving the stdlib settled, as <see cref="Resolved"/> says.</summary>
-    public sealed record ResolvedStdlib(NameResolver.Resolved Names, FunctionNames Functions);
+    public sealed record ResolvedStdlib(NameResolver.Resolved Names, IReadOnlyDictionary<HirFn, MirFunctionName> Functions);
 
     /// <summary>What checking the stdlib settled, or null when the check stopped on a fatal refusal: no program is checked over it then.</summary>
     public CheckedStdlib? Checked { get; private set; }
 
-    /// <summary>What building and resolving the stdlib reported, which every project's load reports.</summary>
-    public IReadOnlyList<Diagnostic> Loaded { get; private set; } = [];
-
-    /// <summary>What checking the stdlib reported, which every project's check reports.</summary>
+    /// <summary>What compiling the stdlib reported, from building its HIR to checking it, which a compile that takes it reports too.</summary>
     public IReadOnlyList<Diagnostic> Reported { get; private set; } = [];
 
     /// <summary>The symbol each declaring name of the stdlib's units holds, by that name, which a project's names may point at.</summary>
@@ -99,9 +97,9 @@ public sealed class CompiledStdlib
         var types = hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File);
         var compiled = new CompiledStdlib(stdlib, sink, hir, types);
         var resolved = clock.Measure(PhaseNames.Resolve, () => NameResolver.Stdlib(hir, types, sink));
-        compiled.Loaded = sink.Since(before);
         if (resolved is null)
         {
+            compiled.Reported = sink.Since(before);
             return compiled;
         }
 
@@ -109,10 +107,9 @@ public sealed class CompiledStdlib
 
         compiled.Declared = IdentityRule.Declared(hir);
         compiled.Broken = Invariants.Hold(hir, new Dictionary<Token, Symbol>(), sink);
-        var reported = sink.Count;
         var check = new StdlibCheck(hir, types, stdlib.Rules, sink);
         compiled.Checked = clock.Measure(PhaseNames.Check, () => Boundary.Run(sink, () => Run(check, sink)));
-        compiled.Reported = sink.Since(reported);
+        compiled.Reported = sink.Since(before);
         return compiled;
     }
 
@@ -122,22 +119,34 @@ public sealed class CompiledStdlib
         return check.Settled();
     }
 
-    /// <summary>Reports into <paramref name="sink"/> what building and resolving the stdlib reported, unless it reported into that very sink.</summary>
-    public void ReportLoaded(ErrorSink sink) => Replay(Loaded, sink);
-
-    /// <summary>Reports into <paramref name="sink"/> what checking the stdlib reported, unless it reported into that very sink.</summary>
-    public void ReportChecked(ErrorSink sink) => Replay(Reported, sink);
-
-    private void Replay(IReadOnlyList<Diagnostic> diagnostics, ErrorSink sink)
+    /// <summary>
+    /// Reports into <paramref name="sink"/>, a sink other than <see cref="Sink"/>, what parsing and compiling the stdlib
+    /// reported, as a compile into it that took the stdlib would have reported building it. The sink holds a diagnostic
+    /// once, so a compile that took the parse first reports it once.
+    /// </summary>
+    public void ReportTo(ErrorSink sink)
     {
-        if (sink == Sink)
-        {
-            return;
-        }
-
-        foreach (var diagnostic in diagnostics)
+        Parsed.ReportTo(sink);
+        foreach (var diagnostic in Reported)
         {
             sink.Report(diagnostic);
         }
+    }
+
+    /// <summary>
+    /// The stdlib a compile into <paramref name="sink"/> compiles against when it parsed <paramref name="over"/>: this
+    /// one, taken with what compiling it reported, when <paramref name="over"/> is its own parse, and else
+    /// <paramref name="over"/>, units of which replace some of this one's, compiled for that compile alone. Null when
+    /// that compile is refused into <paramref name="sink"/>.
+    /// </summary>
+    public CompiledStdlib? For(Stdlib over, ErrorSink sink, PhaseClock clock)
+    {
+        if (over != Parsed)
+        {
+            return Compile(over, sink, clock);
+        }
+
+        ReportTo(sink);
+        return this;
     }
 }

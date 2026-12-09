@@ -34,9 +34,6 @@ public sealed class SourceMap
         return new(this, order, path, text, shown, folders ?? []);
     }
 
-    /// <summary>The file at <paramref name="path"/>, read from disk.</summary>
-    public SourceText Load(string path) => Add(path, File.ReadAllText(path));
-
     /// <summary>The id of <paramref name="span"/> in <paramref name="file"/>, a file of this map.</summary>
     internal SourceId Place(SourceText file, TextSpan span)
     {

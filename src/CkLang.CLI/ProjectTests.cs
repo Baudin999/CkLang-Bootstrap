@@ -16,7 +16,7 @@ namespace CkLang.CLI;
 /// the same program, under that directory at the project's full path, as `ckc build` links it. A relative
 /// <paramref name="directory"/> is read from <paramref name="here"/>.
 /// </summary>
-public sealed class ProjectTests(string directory, string here, CompiledStdlib stdlib, Toolchain toolchain, string? binaries)
+public sealed class ProjectTests(string directory, Invocation here, CompiledStdlib stdlib, Toolchain toolchain, string? binaries)
 {
     private const string Separator = "::";
 
@@ -31,12 +31,13 @@ public sealed class ProjectTests(string directory, string here, CompiledStdlib s
         var project = Path.TrimEndingDirectorySeparator(directory);
         var output = new StringWriter();
         var sink = new ErrorSink(stdlib.Sink.Map);
+        stdlib.ReportTo(sink);
         IReadOnlyList<string> broken = [];
         CheckedProject? checkedProject = null;
         IrProgram? lir = null;
         var status = Failures.Guard(false, output, sink, () =>
         {
-            if (Project.Load(directory, here, stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+            if (Project.Load(directory, here.Here, stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
             {
                 return null;
             }
@@ -90,7 +91,7 @@ public sealed class ProjectTests(string directory, string here, CompiledStdlib s
     private string? Unlinked(CheckedProject checkedProject, IrProgram lir)
     {
         var output = new StringWriter();
-        var binary = Path.Join(binaries, Path.GetFullPath(directory, here));
+        var binary = Path.Join(binaries, here.Read(directory));
         var status = Failures.Guard(false, output, checkedProject.Sink, () =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(binary)!);

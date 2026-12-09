@@ -78,21 +78,6 @@ public sealed class CkTest
     }
 
     /// <summary>
-    /// The stdlib the test compiles against: <paramref name="stdlib"/>, compiled once for every test, or, when the
-    /// test's `/stdlib/` pages replace units, <paramref name="over"/>, those units parsed for this test alone, compiled
-    /// for it alone into <paramref name="sink"/>. Null when that compile is refused into <paramref name="sink"/>.
-    /// </summary>
-    public CompiledStdlib? Compiled(CompiledStdlib stdlib, Stdlib over, ErrorSink sink)
-    {
-        if (over == stdlib.Parsed)
-        {
-            return stdlib;
-        }
-
-        return CompiledStdlib.Compile(over, sink, PhaseClock.Unmeasured);
-    }
-
-    /// <summary>
     /// The run a compiler test speaks of, compiled with the optimisation passes only when the test asks for them: the
     /// run of its one `test fn`, which calls main, when it holds one, and else the run of main, for a test that only
     /// checks. A test holds at most one `test fn`, the one run its lines speak of; more is refused into

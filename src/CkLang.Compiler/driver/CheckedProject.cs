@@ -34,13 +34,12 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
 
     /// <summary>
     /// Type-checks <paramref name="project"/> over the stdlib's check, every refusal reported into its sink after the
-    /// resolver's, what checking the stdlib reported first. Null when the resolver or the check refused, and when the
-    /// stdlib's check stopped on a fatal refusal: no program is checked over it.
+    /// resolver's. Null when the resolver or the check refused, and when the stdlib's check stopped on a fatal refusal:
+    /// no program is checked over it.
     /// </summary>
     public static CheckedProject? Load(Project project)
     {
         var sink = project.Sink;
-        project.Stdlib.ReportChecked(sink);
         if (project.Stdlib.Checked is not { } stdlib)
         {
             return null;

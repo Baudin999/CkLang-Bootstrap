@@ -443,7 +443,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     /// The stdlib the test compiles against, compiled once for every test, or for this test alone when its pages
     /// replace units; null when one of its pages is refused.
     /// </summary>
-    private CompiledStdlib? Compiled() => (_compiled ??= new(() => Over() is { } over ? test.Compiled(stdlib, over, _sink) : null)).Value;
+    private CompiledStdlib? Compiled() => (_compiled ??= new(() => Over() is { } over ? stdlib.For(over, _sink, PhaseClock.Unmeasured) : null)).Value;
 
     /// <summary>The test's project, parsed with its HIR once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
     private Project? Parsed() =>

@@ -24,8 +24,9 @@ public sealed class Stdlib
     private const string OperatorsModule = "Operators";
     private const string TypesModule = "Types";
 
-    private Stdlib(SourceTree tree, LexerRules rules, OperatorTable operators, IReadOnlyList<SourceFile> units, SourceFile types)
+    private Stdlib(SourceTree tree, LexerRules rules, OperatorTable operators, IReadOnlyList<SourceFile> units, SourceFile types, IReadOnlyList<Diagnostic> reported)
     {
+        Reported = reported;
         Tree = tree;
         Rules = rules;
         OperatorTable = operators;
@@ -49,6 +50,18 @@ public sealed class Stdlib
 
     /// <summary>How a program's operators parse: the precedences Operators.ck declares.</summary>
     public OperatorTable OperatorTable { get; }
+
+    /// <summary>What lexing and parsing the units reported, which a command that takes them from another reports too.</summary>
+    public IReadOnlyList<Diagnostic> Reported { get; }
+
+    /// <summary>Reports into <paramref name="sink"/>, a sink other than the one the units were parsed into, what parsing them reported.</summary>
+    public void ReportTo(ErrorSink sink)
+    {
+        foreach (var diagnostic in Reported)
+        {
+            sink.Report(diagnostic);
+        }
+    }
 
     /// <summary>
     /// Reads the units from <paramref name="directory"/>, read from <paramref name="within"/> when it is relative, into
@@ -76,6 +89,7 @@ public sealed class Stdlib
     /// </summary>
     public static Stdlib? Load(SourceTree tree, ErrorSink sink) => Boundary.Run(sink, () =>
     {
+        var before = sink.Count;
         var files = tree.Files.ToList();
         var operatorsFile = files.FirstOrDefault(file => SourceParser.ModuleName(file, sink) == OperatorsModule);
         if (operatorsFile is null)
@@ -107,7 +121,7 @@ public sealed class Stdlib
             return Missing(sink, $"the stdlib {tree.Root} has no unit of `mod {TypesModule}`", ErrorCodes.StdlibUnitMissing);
         }
 
-        return new Stdlib(tree, rules, table, parsed, types);
+        return new Stdlib(tree, rules, table, parsed, types, sink.Since(before));
     });
 
     /// <summary>Reports <paramref name="message"/>, an error with no place in a source file known by <paramref name="code"/>, and answers no stdlib.</summary>

@@ -43,7 +43,7 @@ public static class MemoryPage
             return null;
         }
 
-        var name = Verbs.ProjectName(here.Read(project.Project.Directory));
+        var name = project.Project.Name;
         var path = here.Read(output ?? Path.Combine(Path.GetTempPath(), $"{Prefix}{name}{Extension}"));
         File.WriteAllText(path, Page(name, map));
         here.Output.WriteLine(path);

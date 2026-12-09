@@ -27,32 +27,27 @@ public sealed class FunctionNames
     /// <summary>The names of the stdlib's own units, named once for every program, which this one reads.</summary>
     private readonly IReadOnlyDictionary<HirFn, MirFunctionName> _stdlib;
 
-    /// <summary>The module of `main`, whose functions are labelled bare; null for the stdlib's names, which hold no `main`.</summary>
-    private readonly string? _main;
-
-    private FunctionNames(IReadOnlyDictionary<HirFn, MirFunctionName> stdlib, string? main)
-    {
-        _stdlib = stdlib;
-        _main = main;
-    }
-
     /// <summary>
     /// The names of every function of <paramref name="program"/>, whose first root is <paramref name="main"/>, over
     /// <paramref name="stdlib"/>, the names of the stdlib's units it extends: the stdlib's units it holds itself, its
     /// providers, and its own files.
     /// </summary>
-    public FunctionNames(FunctionNames stdlib, HirProgram program, HirFn main)
-        : this(stdlib._names, program.Sources.First(file => file.Items.Contains(main)).Module.Declares.Value.Name)
+    public FunctionNames(IReadOnlyDictionary<HirFn, MirFunctionName> stdlib, HirProgram program, HirFn main)
     {
-        Name(program.Units, inStdlib: true);
-        Name(program.Sources, inStdlib: false);
+        _stdlib = stdlib;
+        var module = program.Sources.First(file => file.Items.Contains(main)).Module.Declares.Value.Name;
+        Name(program.Units, inStdlib: true, module, _names);
+        Name(program.Sources, inStdlib: false, module, _names);
     }
 
-    /// <summary>The names of every function of <paramref name="stdlib"/>, the stdlib's program, named once for every program that extends it.</summary>
-    public static FunctionNames Stdlib(HirProgram stdlib)
+    /// <summary>
+    /// The name of every function of <paramref name="stdlib"/>, the stdlib's program, named once for every program that
+    /// extends it, and read by each of them at once, so never written again.
+    /// </summary>
+    public static IReadOnlyDictionary<HirFn, MirFunctionName> Stdlib(HirProgram stdlib)
     {
-        var names = new FunctionNames(new Dictionary<HirFn, MirFunctionName>(), null);
-        names.Name(stdlib.Units, inStdlib: true);
+        var names = new Dictionary<HirFn, MirFunctionName>(ReferenceEqualityComparer.Instance);
+        Name(stdlib.Units, inStdlib: true, main: null, names);
         return names;
     }
 
@@ -112,7 +107,11 @@ public sealed class FunctionNames
         return _lambdas[lambda];
     }
 
-    private void Name(IReadOnlyList<HirFile> files, bool inStdlib)
+    /// <summary>
+    /// Names into <paramref name="names"/> every function <paramref name="files"/> declare, each labelled under its
+    /// module unless it is of <paramref name="main"/>'s, outside the stdlib.
+    /// </summary>
+    private static void Name(IReadOnlyList<HirFile> files, bool inStdlib, string? main, Dictionary<HirFn, MirFunctionName> names)
     {
         var impls = new Dictionary<string, int>();
         foreach (var file in files)
@@ -122,13 +121,13 @@ public sealed class FunctionNames
             {
                 if (item is HirFn function)
                 {
-                    Name(function, new(inStdlib, module, null, null, function.Name.Text));
+                    Name(names, main, function, new(inStdlib, module, null, null, function.Name.Text));
                 }
                 else if (item is HirMock mock)
                 {
                     foreach (var answer in mock.Functions)
                     {
-                        Name(answer, new(inStdlib, module, null, null, $"{MockPart}{answer.Name.Text}"));
+                        Name(names, main, answer, new(inStdlib, module, null, null, $"{MockPart}{answer.Name.Text}"));
                     }
                 }
                 else if (item is HirImpl impl)
@@ -138,7 +137,7 @@ public sealed class FunctionNames
                     var trait = impl.Written;
                     foreach (var method in impl.Methods)
                     {
-                        Name(method, new(inStdlib, module, index, trait, Overloaded(impl, method)));
+                        Name(names, main, method, new(inStdlib, module, index, trait, Overloaded(impl, method)));
                     }
                 }
             }
@@ -150,7 +149,8 @@ public sealed class FunctionNames
         ? $"{method.Name.Text}/{method.Signature.Parameters.Parameters.Count}"
         : method.Name.Text;
 
-    private void Name(HirFn function, MirFunctionName name) => _names[function] = name with { Qualified = name.InStdlib || name.Module != _main };
+    private static void Name(Dictionary<HirFn, MirFunctionName> names, string? main, HirFn function, MirFunctionName name) =>
+        names[function] = name with { Qualified = name.InStdlib || name.Module != main };
 
     /// <summary>Adds to <paramref name="into"/> the lambdas <paramref name="node"/> holds, in source order, each before those inside it.</summary>
     private static void Lambdas(HirNode node, List<HirLambda> into)
