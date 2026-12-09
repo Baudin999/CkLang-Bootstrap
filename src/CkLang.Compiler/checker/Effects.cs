@@ -16,34 +16,25 @@ public sealed class Effects
     private const string Separator = "`, `";
 
     private readonly IReadOnlyList<HirFile> _files;
-    private readonly Dictionary<string, List<HirModule>> _providers = new(StringComparer.Ordinal);
+    private readonly Providers _providers;
     private readonly IReadOnlyDictionary<string, string> _chosen;
     private readonly string _configName;
     private readonly ErrorSink _sink;
 
     /// <summary>
-    /// The providers of the effects of <paramref name="files"/>, the stdlib's units and the project's `.ck` files, whose
-    /// bodies answer them, which <paramref name="configName"/> chooses between: <paramref name="chosen"/> holds the
-    /// module it lists for an effect, by the effect's name. Each refusal is reported into <paramref name="sink"/>.
+    /// The effects <paramref name="providers"/> answer, in <paramref name="files"/>, the stdlib's units and the project's
+    /// `.ck` files, whose bodies answer them, which <paramref name="configName"/> chooses between:
+    /// <paramref name="chosen"/> holds the module it lists for an effect, by the effect's name. Each refusal is reported
+    /// into <paramref name="sink"/>.
     /// </summary>
-    public Effects(IReadOnlyList<HirFile> files, string configName, IReadOnlyDictionary<string, string> chosen,
-        ErrorSink sink)
+    public Effects(IReadOnlyList<HirFile> files, Providers providers, string configName,
+        IReadOnlyDictionary<string, string> chosen, ErrorSink sink)
     {
         _files = files;
+        _providers = providers;
         _configName = configName;
         _chosen = chosen;
         _sink = sink;
-        foreach (var module in files.Select(file => file.Module))
-        {
-            if (module.Provides.Value is EffectSymbol effect)
-            {
-                var providers = _providers.TryGetValue(effect.Effect.Name.Text, out var known) ? known : _providers[effect.Effect.Name.Text] = [];
-                if (providers.All(provider => provider.Name.Text != module.Name.Text))
-                {
-                    providers.Add(module);
-                }
-            }
-        }
     }
 
     /// <summary>
@@ -52,24 +43,41 @@ public sealed class Effects
     /// </summary>
     public IEnumerable<(HirModule Provider, HirEffect Effect, HirMock Mock)> Mocks()
     {
-        foreach (var module in _providers.Values.SelectMany(providers => providers))
+        foreach (var (module, effect) in Provided())
         {
-            if (module.Provides.Value is EffectSymbol provided && module.Mock.Value is { } mock)
+            if (module.Mock.Value is { } mock)
             {
-                yield return (module, provided.Effect, mock);
+                yield return (module, effect, mock);
             }
         }
     }
 
     /// <summary>
-    /// The function of the mock of <paramref name="provider"/>, a provider of <paramref name="effect"/>, that answers
-    /// the operation <paramref name="operation"/> in a test's run, or null when the provider holds no mock.
+    /// The function of the mock of <paramref name="provider"/>, a module that provides an effect, that answers the
+    /// operation <paramref name="operation"/> in a test's run, or null when the provider holds no mock.
     /// </summary>
-    public HirFn? Mocked(string effect, string provider, string operation)
+    public HirFn? Mocked(string provider, string operation)
     {
-        var module = _providers[effect].First(each => each.Name.Text == provider);
-        return module.Mock.Value?.Functions.FirstOrDefault(fn => fn.Name.Text == operation);
+        var module = Module(provider);
+        return module?.Mock.Value?.Functions.FirstOrDefault(fn => fn.Name.Text == operation);
     }
+
+    /// <summary>Each module that provides an effect, with the effect it provides, in the order of the providers.</summary>
+    private IEnumerable<(HirModule Module, HirEffect Effect)> Provided()
+    {
+        foreach (var provider in _providers.Effects.SelectMany(_providers.Of))
+        {
+            var module = Module(provider);
+            if (module?.Provides.Value is EffectSymbol provided)
+            {
+                yield return (module, provided.Effect);
+            }
+        }
+    }
+
+    /// <summary>The `mod` line of the module named <paramref name="name"/>, or null when no file declares it.</summary>
+    private HirModule? Module(string name) =>
+        _files.Select(file => file.Module).FirstOrDefault(module => module.Name.Text == name);
 
     /// <summary>
     /// <paramref name="mock"/>, held by <paramref name="provider"/>, answers each operation of
@@ -110,11 +118,16 @@ public sealed class Effects
         _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirFn>();
 
     /// <summary>Each module that provides an effect, with each operation of that effect, which it answers.</summary>
-    public IEnumerable<(HirModule Provider, HirEffect Effect, HirFn Operation)> Answers() =>
-        _files.Select(file => file.Module).Where(module => module.Provides.Value is EffectSymbol)
-            .DistinctBy(module => module.Name.Text)
-            .SelectMany(module => ((EffectSymbol)module.Provides.Value!).Effect.Operations.Select(operation =>
-                (module, ((EffectSymbol)module.Provides.Value!).Effect, operation)));
+    public IEnumerable<(HirModule Provider, HirEffect Effect, HirFn Operation)> Answers()
+    {
+        foreach (var (module, effect) in Provided())
+        {
+            foreach (var operation in effect.Operations)
+            {
+                yield return (module, effect, operation);
+            }
+        }
+    }
 
     /// <summary>The module that answers <paramref name="effect"/>: the config file's choice, else its one provider; refused at <paramref name="at"/>.</summary>
     public string Provider(string effect, HirSpan at)
@@ -124,20 +137,23 @@ public sealed class Effects
             return chosen;
         }
 
-        var providers = _providers.GetValueOrDefault(effect) ?? [];
+        var providers = _providers.Of(effect);
         if (providers.Count == 0)
         {
             throw Refuse.At(_sink, at, $"the effect `{effect}` has no provider",
                 $"Declare a module that answers it, as in `mod Fixed provides {effect}`.", ErrorCodes.NoProvider);
         }
 
-        return providers.Count == 1 ? providers[0].Name.Text : throw Refuse.At(_sink, at,
-            $"the effect `{effect}` has {providers.Count} providers, `{Names(providers)}`, and {_configName} chooses none",
-            $"Choose one in {_configName}: `{ConfigDesugaring.EffectsField}: [ {effect} {{ {ConfigDesugaring.ProviderField}: {providers[0].Name.Text} }} ]`.",
+        if (providers.Count == 1)
+        {
+            return providers[0];
+        }
+
+        throw Refuse.At(_sink, at,
+            $"the effect `{effect}` has {providers.Count} providers, `{string.Join(Separator, providers)}`, and {_configName} chooses none",
+            $"Choose one in {_configName}: `{ConfigDesugaring.EffectsField}: [ {effect} {{ {ConfigDesugaring.ProviderField}: {providers[0]} }} ]`.",
             ErrorCodes.SeveralProviders);
     }
-
-    private static string Names(IEnumerable<HirModule> modules) => string.Join(Separator, modules.Select(module => module.Name.Text));
 
     /// <summary>
     /// <paramref name="provider"/> answers <paramref name="operation"/> of <paramref name="effect"/> with a function of

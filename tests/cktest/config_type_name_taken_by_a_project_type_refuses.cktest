@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_type_name_taken_by_a_project_type_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ Meter { provider: Doubled } ]
+}
+
+# page: /Main.ck
+mod Main
+
+record Config { size: Int }
+record MeterProvider { size: Int }
+
+fn main() effect Meter -> Int = Meter::reading(20)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Doubled.ck
+mod Doubled provides Meter
+
+fn reading(base: Int) -> Int = base + base
+
+# page: /Meters.ckh
+mod Meters
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# refusals
+E0312: 3, 8
+E0312: 4, 8
+
+# expected:
+// The config file declares the types its value is of, `Config` and `MeterProvider` among them, and a name means one
+// thing across the program: the project's own `Config` and `MeterProvider` are refused where they are declared.
+check Main.ck:3:8: error[E0312]: `Config` would shadow the name it already means, declared at config.dev.ck:1:1
+check Main.ck:4:8: error[E0312]: `MeterProvider` would shadow the name it already means, declared at config.dev.ck:1:1

@@ -69,7 +69,7 @@ public sealed class Checking
         }
 
         var chosen = _hir.Config?.Providers ?? new Dictionary<string, string>();
-        var effects = new Effects([.. _hir.Stdlib, .. sources], _configName, chosen, _sink);
+        var effects = new Effects([.. _hir.Stdlib, .. sources], _hir.Providers, _configName, chosen, _sink);
 
         StdlibTypes? stdlib = null;
         yield return new Step(null, () => stdlib = StdlibTypes.Of(_hir.Stdlib, _sink), Fatal: true);

@@ -18,12 +18,12 @@ namespace CkLang.Compiler.Hir;
 /// </code>
 /// `ActorConfig` has a variant for each actor of the project, and `EffectConfig` one for each effect a module provides,
 /// whose `provider` has a variant for each module that provides it. A list holds each variant once at most, so its
-/// capacity is the number of its variants; a project of no actor has no `actors`. The value is data: a record or a list of data, a variant by its name or its
-/// path, or a literal. What it says is read from it as written: the actors the Supervisor starts, in the order it lists
+/// capacity is the number of its variants; a project of no actor has no `actors`. The value is data: a record or a list
+/// of data, a variant by its name or its path, or a literal. What it says is read from it as written: the actors the Supervisor starts, in the order it lists
 /// them, and the provider it chooses for each effect. An actor or an effect it lists twice, and an actor it does not
 /// list, are its own refusals; a name that is no variant of its place is the language's.
 /// </summary>
-public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<ActorDecl> actors, IReadOnlyList<ConfigDesugaring.Provided> effects)
+public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> project, Providers providers)
 {
     public const string ConfigType = "Config";
     public const string EffectsField = "effects";
@@ -35,38 +35,29 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<ActorDecl> ac
     /// <summary>The ending of the name of the type of an effect's providers, as `MeterProvider`.</summary>
     private const string ProviderType = "Provider";
 
-    /// <summary>An effect and each module that provides it, in the order their files come.</summary>
-    public sealed record Provided(string Effect, IReadOnlyList<string> Providers);
-
-    /// <summary>Each effect <paramref name="files"/> declare that a module of them provides, in the order they declare it.</summary>
-    public static IReadOnlyList<Provided> Effects(IReadOnlyList<SourceFile> files)
-    {
-        var provided = new List<Provided>();
-        var declared = files.SelectMany(file => file.Items).OfType<EffectDecl>().Select(effect => effect.Name.Text).Distinct();
-        foreach (var effect in declared)
-        {
-            var providers = files.Select(file => file.Module).Where(module => module.Effect?.Text == effect)
-                .Select(module => module.Name.Text).Distinct().ToList();
-            if (providers.Count > 0)
-            {
-                provided.Add(new Provided(effect, providers));
-            }
-        }
-
-        return provided;
-    }
+    /// <summary>The actors the project declares, in the order its files declare them.</summary>
+    private readonly IReadOnlyList<ActorDecl> _actors = [.. project.SelectMany(file => file.Items).OfType<ActorDecl>()];
 
     /// <summary>
-    /// The file of <paramref name="config"/>, whose value writes <paramref name="fields"/>: the types the value is of, then
-    /// the value. Each part of the value that is not data is refused.
+    /// The value of <paramref name="config"/>, whose record writes <paramref name="fields"/>, with what it says. Each part
+    /// of the value that is not data is refused, and each actor and effect it lists twice.
     /// </summary>
-    public HirFile File(ConfigFile config, IReadOnlyList<HirFieldValue> fields)
+    public HirConfig Value(ConfigFile config, IReadOnlyList<HirFieldValue> fields)
     {
         var make = new Synthesis(config.File, config.Span);
         var value = new HirRecord(Spans.Of(config), [make.Segment(ConfigType)], fields);
         RequireData(value);
+        var listed = Listed(value);
+        var chosen = Chosen(value);
+        return new HirConfig(Spans.Of(config), make.Type(ConfigType), value, listed, chosen);
+    }
+
+    /// <summary>The file of <paramref name="config"/>, the module `config`: the types its value is of, then <paramref name="value"/>.</summary>
+    public HirFile File(ConfigFile config, HirConfig value)
+    {
+        var make = new Synthesis(config.File, config.Span);
         var items = Types(make);
-        items.Add(new HirConfig(Spans.Of(config), make.Type(ConfigType), value, Listed(value), Chosen(value)));
+        items.Add(value);
         return new HirFile(Spans.Of(config), HirSide.Project, header: false, new HirModule(make.Span, config.Keyword, effect: null), items);
     }
 
@@ -74,10 +65,10 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<ActorDecl> ac
     /// The actors the Supervisor starts: those <paramref name="config"/> lists, or none without one. An actor it does not
     /// list is refused at the actor, which the Supervisor would never start.
     /// </summary>
-    public IReadOnlyList<string> Started(HirFile? config)
+    public IReadOnlyList<string> Started(HirConfig? config)
     {
-        var listed = config?.Items.OfType<HirConfig>().Single().Actors ?? [];
-        foreach (var actor in actors.Where(actor => !listed.Contains(actor.Name.Text)))
+        var listed = config?.Actors ?? [];
+        foreach (var actor in _actors.Where(actor => !listed.Contains(actor.Name.Text)))
         {
             sink.Report(actor.Id, $"the config does not list the actor `{actor.Name.Text}`, so the Supervisor never starts it",
                 $"Add it to the config's `{ActorsField}: [ … ]`, as `{actor.Name.Text}`.", ErrorCodes.ActorNotListed);
@@ -94,23 +85,23 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<ActorDecl> ac
     {
         var fields = new List<HirFieldDecl>();
         var types = new List<HirItem>();
-        if (effects.Count > 0)
+        if (providers.Effects.Count > 0)
         {
             var entries = new List<HirVariant>();
-            foreach (var effect in effects)
+            foreach (var effect in providers.Effects)
             {
-                var providers = effect.Effect + ProviderType;
-                entries.Add(make.DataVariant(effect.Effect, [make.FieldDecl(ProviderField, make.Type(providers))]));
-                types.Add(make.Data(providers, [.. effect.Providers.Select(provider => make.DataVariant(provider))]));
+                var type = effect + ProviderType;
+                entries.Add(make.DataVariant(effect, [make.FieldDecl(ProviderField, make.Type(type))]));
+                types.Add(make.Data(type, [.. providers.Of(effect).Select(provider => make.DataVariant(provider))]));
             }
 
             fields.Add(make.FieldDecl(EffectsField, List(make, EffectConfigType, entries.Count)));
             types.Add(make.Data(EffectConfigType, entries));
         }
 
-        if (actors.Count > 0)
+        if (_actors.Count > 0)
         {
-            var entries = actors.Select(actor => make.DataVariant(actor.Name.Text)).ToList();
+            var entries = _actors.Select(actor => make.DataVariant(actor.Name.Text)).ToList();
             fields.Add(make.FieldDecl(ActorsField, List(make, ActorConfigType, entries.Count)));
             types.Add(make.Data(ActorConfigType, entries));
         }
@@ -160,25 +151,9 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<ActorDecl> ac
     /// <summary>The actors <paramref name="value"/> lists, in its order; one it lists again is refused at the entry and left out.</summary>
     private List<string> Listed(HirRecord value)
     {
-        var listed = new List<string>();
-        foreach (var entry in Entries(value, ActorsField))
-        {
-            var actor = Variant(entry);
-            if (actors.All(declared => declared.Name.Text != actor))
-            {
-                continue;
-            }
-
-            if (listed.Contains(actor))
-            {
-                sink.Report(entry.Span.Id, $"the config lists `{actor}` twice", "An actor runs once: list it once.", ErrorCodes.ActorListedTwice);
-                continue;
-            }
-
-            listed.Add(actor);
-        }
-
-        return listed;
+        var declared = _actors.Select(actor => actor.Name.Text).ToList();
+        var listed = Once(value, ActorsField, declared, "An actor runs once: list it once.", ErrorCodes.ActorListedTwice);
+        return [.. listed.Select(each => each.Name)];
     }
 
     /// <summary>
@@ -188,20 +163,9 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<ActorDecl> ac
     private Dictionary<string, string> Chosen(HirRecord value)
     {
         var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in Entries(value, EffectsField))
+        var listed = Once(value, EffectsField, providers.Effects, "Choose one provider for each effect.", ErrorCodes.EffectListedTwice);
+        foreach (var (entry, effect) in listed)
         {
-            var effect = Variant(entry);
-            if (effects.FirstOrDefault(provided => provided.Effect == effect) is not { } provided)
-            {
-                continue;
-            }
-
-            if (chosen.ContainsKey(effect))
-            {
-                sink.Report(entry.Span.Id, $"the config lists `{effect}` twice", "Choose one provider for each effect.", ErrorCodes.EffectListedTwice);
-                continue;
-            }
-
             if (entry is not HirRecord record)
             {
                 continue;
@@ -214,13 +178,42 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<ActorDecl> ac
             }
 
             var module = Variant(provider.Value);
-            if (provided.Providers.Contains(module))
+            if (providers.Of(effect).Contains(module))
             {
                 chosen.Add(effect, module);
             }
         }
 
         return chosen;
+    }
+
+    /// <summary>
+    /// Each entry of the list <paramref name="value"/> writes in <paramref name="field"/> that names one of
+    /// <paramref name="known"/> for the first time, with that name, in its order. An entry that names one again is
+    /// refused at it with <paramref name="help"/> and <paramref name="code"/>; one that names none is the checker's.
+    /// </summary>
+    private List<(HirExpression Entry, string Name)> Once(HirRecord value, string field, IReadOnlyList<string> known,
+        string help, string code)
+    {
+        var once = new List<(HirExpression Entry, string Name)>();
+        foreach (var entry in Entries(value, field))
+        {
+            var name = Variant(entry);
+            if (!known.Contains(name))
+            {
+                continue;
+            }
+
+            if (once.Any(each => each.Name == name))
+            {
+                sink.Report(entry.Span.Id, $"the config lists `{name}` twice", help, code);
+                continue;
+            }
+
+            once.Add((entry, name));
+        }
+
+        return once;
     }
 
     /// <summary>The entries of the list <paramref name="value"/> writes in <paramref name="field"/>; none when it writes no list there, which the checker refuses.</summary>
