@@ -29,10 +29,11 @@ public static class FunctionProofs
     /// <summary>
     /// The function proven. A call's argument a parameter of its callee does not hold is a compiler bug, since the
     /// callee's facts rest on its parameters' types. What each callee proves is read from <paramref name="callees"/>,
-    /// and the static data it reads, each type and each function a run of it follows from <paramref name="program"/>.
+    /// and the static data it reads, each type and each function a run of it follows from the program <paramref name="runner"/> runs.
     /// </summary>
-    public static ProvenFunction Prove(MirFunction function, Callees callees, MirProgram program, ErrorSink sink)
+    public static ProvenFunction Prove(MirFunction function, Callees callees, Runner runner, ErrorSink sink)
     {
+        var program = runner.Program;
         Addressing.Hold(function);
         var types = program.Types;
         var terms = new Terms(function);
@@ -56,7 +57,7 @@ public static class FunctionProofs
 
             var each = proven[index];
             proofs.AddRange(each.Proofs);
-            requirements.AddRange(Required(program, function, each.Open, terms));
+            requirements.AddRange(Required(runner, function, each.Open, terms));
             sites.AddRange(each.Sites);
             if (each.Returning is { } returned)
             {
@@ -74,7 +75,7 @@ public static class FunctionProofs
 
         var proofsInOrder = proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start).ToList();
         var dead = Dead(kept, reached).OrderBy(arm => sink.Resolve(arm).Span.Start).ToList();
-        var answers = Result(terms, returning) ?? Ran(program, function, returns);
+        var answers = Result(terms, returning) ?? Ran(runner, function, returns);
         return new(kept, proofsInOrder, returns, sites, requirements, guard, answers, dead, Live(kept, reached));
     }
 
@@ -175,9 +176,9 @@ public static class FunctionProofs
     /// <summary>
     /// What <paramref name="function"/>'s callers may prove of <paramref name="open"/>, the claims its facts leave
     /// open: the claim of each whose value has a term in <paramref name="terms"/> that reads a parameter, or that a
-    /// run of the function, one of <paramref name="program"/>, over its parameters computes, as a loop does.
+    /// run of the function, one of the program <paramref name="runner"/> runs, over its parameters computes, as a loop does.
     /// </summary>
-    private static List<Requirement> Required(MirProgram program, MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms)
+    private static List<Requirement> Required(Runner runner, MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms)
     {
         var required = new List<Requirement>();
         foreach (var claim in open)
@@ -185,7 +186,7 @@ public static class FunctionProofs
             var value = terms.Claimed(claim.Check, claim.Before, claim.At);
             if (value is null && Terms.Claims(claim.Check))
             {
-                value = Term.Run.Over(program, function, claim.Check, KnownInteger.Of(claim.Proof.Range, []));
+                value = Term.Run.Over(runner, function, claim.Check, KnownInteger.Of(claim.Proof.Range, []));
             }
 
             if (Requirement.Of(function.Name.Label, claim.Proof, value) is { } requirement)
@@ -198,18 +199,18 @@ public static class FunctionProofs
     }
 
     /// <summary>
-    /// The word <paramref name="function"/>, one of <paramref name="program"/>, returns as a run of it over its
+    /// The word <paramref name="function"/>, one of the program <paramref name="runner"/> runs, returns as a run of it over its
     /// parameters computes it, known as <paramref name="returns"/> where the run does not run; null where it returns no
     /// word or never runs.
     /// </summary>
-    private static Term? Ran(MirProgram program, MirFunction function, Known? returns)
+    private static Term? Ran(Runner runner, MirFunction function, Known? returns)
     {
         if (returns is null)
         {
             return null;
         }
 
-        return Term.Run.Over(program, function, null, returns);
+        return Term.Run.Over(runner, function, null, returns);
     }
 
     /// <summary>

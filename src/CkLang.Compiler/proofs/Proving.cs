@@ -31,12 +31,13 @@ public static class Proving
         var guards = new Implication<int>?[functions.Count];
         var results = new Term?[functions.Count];
         var callees = new Callees(functions, guards, results);
+        var runner = new Runner(program);
         var indices = Enumerable.Range(0, functions.Count).ToList();
         var components = Cycles.Of(indices, index => functions[index].Calls.Select(call => call.Callee.Index));
         foreach (var index in components.SelectMany(component => component))
         {
             var function = functions[index];
-            var each = sink.Within(function.Source, () => FunctionProofs.Prove(function, callees, program, sink));
+            var each = sink.Within(function.Source, () => FunctionProofs.Prove(function, callees, runner, sink));
             proving[index] = each;
             guards[index] = each.Guard;
             results[index] = each.Result;

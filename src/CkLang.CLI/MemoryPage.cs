@@ -28,12 +28,12 @@ public static class MemoryPage
     /// </summary>
     public static int? Show(Func<Rooted?> load, string? output, TextWriter printed, TextWriter errors)
     {
-        if (load() is not { Project: var project, Root: var root })
+        if (load() is not { Project: var project, Root: var root } rooted)
         {
             return null;
         }
 
-        if (Compilation.Lower(project) is not { } lowering)
+        if (rooted.Lowering() is not { } lowering)
         {
             return null;
         }

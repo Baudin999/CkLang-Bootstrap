@@ -121,7 +121,7 @@ public static class Verbs
     /// </summary>
     public static int? Check(Func<Rooted?> load, TextWriter output)
     {
-        if (load() is not { Project: var project } || Compilation.Check(project) is null)
+        if (load() is not { Project: var project } rooted || rooted.Lowering() is null)
         {
             return null;
         }
@@ -136,12 +136,12 @@ public static class Verbs
     /// </summary>
     public static int? Memory(Func<Rooted?> load, IReadOnlyList<string> subjects, TextWriter output)
     {
-        if (load() is not { Project: var project, Root: var root })
+        if (load() is not { Project: var project, Root: var root } rooted)
         {
             return null;
         }
 
-        if (Compilation.Lower(project) is not { } lowering)
+        if (rooted.Lowering() is not { } lowering)
         {
             return null;
         }
@@ -315,13 +315,18 @@ public static class Verbs
     /// </summary>
     private static string? Built(Func<Rooted?> load, Toolchain toolchain)
     {
-        if (load() is not { Project: var project, Root: var root })
+        if (load() is not { Project: var project, Root: var root } rooted)
+        {
+            return null;
+        }
+
+        if (rooted.Lowering() is not { } lowering)
         {
             return null;
         }
 
         var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
-        return Compilation.Build(project, root, toolchain, binary) ? binary : null;
+        return Compilation.Link(project, lowering.Lir, root, toolchain, binary) ? binary : null;
     }
 
     /// <summary>

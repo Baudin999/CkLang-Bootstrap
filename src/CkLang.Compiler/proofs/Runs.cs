@@ -30,24 +30,63 @@ public sealed class Runs
 
     /// <summary>Each word the run put where its result is stored, at the steps from the address on, in the order it put them.</summary>
     private readonly List<(IReadOnlyList<MirStep> Steps, Int128 Word)> _stored = [];
-    private readonly MirStatement? _watched;
-    private readonly List<Int128> _claimed = [];
-    private bool _failed;
 
-    private Runs(MirProgram program, MirStatement? watched)
+    /// <summary>The least and the greatest value each claim checked, by the claim's statement.</summary>
+    private readonly Dictionary<MirStatement, Interval> _checked = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The claim the run raised at, and the value it failed on; null when no claim failed.</summary>
+    private (MirStatement Claim, Int128 Value)? _failed;
+
+    /// <summary>How the run that <see cref="Of"/> ran ends; null when it knows nothing.</summary>
+    private Ending? _ending;
+
+    private Runs(MirProgram program)
     {
         _program = program;
-        _watched = watched;
     }
 
     /// <summary>How a run that knows its end ends: it returns <see cref="Value"/>, null for no word, or it raises.</summary>
     public sealed record Ending(Int128? Value, bool Raised);
 
     /// <summary>
-    /// Every value a claim checks as a function runs, in order, in every frame of it; where <see cref="Fails"/>, the run
-    /// raised at the claim, and the last of them is the value it failed on.
+    /// What a claim checks as a function runs, in every frame of it: <see cref="Values"/> from the least value it checked
+    /// to the greatest, empty where it never checked one, and <see cref="FailedOn"/>, the value the run raised at the
+    /// claim on, null where it did not.
     /// </summary>
-    public sealed record Claim(IReadOnlyList<Int128> Values, bool Fails);
+    public sealed record Claim(Interval Values, Int128? FailedOn);
+
+    /// <summary>
+    /// The run of <paramref name="function"/>, one of <paramref name="program"/> that
+    /// <see cref="Runnable(MirFunction, TypeTable)"/> admits, on <paramref name="arguments"/>: how it ends and what each
+    /// of its claims checks, which a proof may ask as often as it needs.
+    /// </summary>
+    public static Runs Of(MirProgram program, MirFunction function, IReadOnlyList<Int128> arguments)
+    {
+        var run = new Runs(program);
+        run._ending = run.Run(function, arguments, into: null);
+        return run;
+    }
+
+    /// <summary>How the run ends; null when it knows nothing.</summary>
+    public Ending? Returned => _ending;
+
+    /// <summary>What <paramref name="check"/>, a claim of the function, checks as it runs; null when the run knows nothing.</summary>
+    public Claim? Claimed(MirStatement check)
+    {
+        if (_ending is null)
+        {
+            return null;
+        }
+
+        var values = _checked.GetValueOrDefault(check, new Interval(1, 0));
+        Int128? failedOn = null;
+        if (_failed is { } failed && ReferenceEqualityComparer.Instance.Equals(failed.Claim, check))
+        {
+            failedOn = failed.Value;
+        }
+
+        return new Claim(values, failedOn);
+    }
 
     /// <summary>
     /// How a run of a function whose result is stored in bytes ends: it raised, or it stored <see cref="Words"/>, each at
@@ -201,29 +240,6 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// How <paramref name="function"/>, one of <paramref name="program"/> that <see cref="Runnable(MirFunction, TypeTable)"/>
-    /// admits, ends on <paramref name="arguments"/>; null when the run knows nothing.
-    /// </summary>
-    public static Ending? Returned(MirProgram program, MirFunction function, IReadOnlyList<Int128> arguments) =>
-        new Runs(program, null).Run(function, arguments, into: null);
-
-    /// <summary>
-    /// What <paramref name="check"/>, a claim of <paramref name="function"/>, one of <paramref name="program"/> that
-    /// <see cref="Runnable(MirFunction, TypeTable)"/> admits, checks as the function runs on <paramref name="arguments"/>;
-    /// null when the run knows nothing.
-    /// </summary>
-    public static Claim? Claimed(MirProgram program, MirFunction function, IReadOnlyList<Int128> arguments, MirStatement check)
-    {
-        var run = new Runs(program, check);
-        if (run.Run(function, arguments, into: null) is null)
-        {
-            return null;
-        }
-
-        return new Claim(run._claimed, run._failed);
-    }
-
-    /// <summary>
     /// How <paramref name="function"/>, one of <paramref name="program"/> whose result is stored in bytes at the address
     /// its first parameter holds, ends on <paramref name="arguments"/>, one for each of its other parameters: what it
     /// stored, or null where it is no function a run may run or the run knows nothing.
@@ -235,7 +251,7 @@ public sealed class Runs
             return null;
         }
 
-        var run = new Runs(program, null);
+        var run = new Runs(program);
         if (run.Run(function, arguments, into) is not { } ending)
         {
             return null;
@@ -555,23 +571,24 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// <paramref name="value"/> checked by <paramref name="statement"/> against <paramref name="fits"/>, kept when it is
-    /// the claim watched: the run goes on when it holds, else it raises.
+    /// <paramref name="value"/> checked by <paramref name="statement"/> against <paramref name="fits"/>, kept among the
+    /// values that claim checked: the run goes on when it holds, else it raises.
     /// </summary>
     private Step Checked(MirStatement statement, MirFits fits, Int128 value)
     {
-        var watched = ReferenceEqualityComparer.Instance.Equals(statement, _watched);
-        if (watched)
+        var values = Interval.Exactly(value);
+        if (_checked.TryGetValue(statement, out var before))
         {
-            _claimed.Add(value);
+            values = new Interval(Int128.Min(before.Lo, value), Int128.Max(before.Hi, value));
         }
 
+        _checked[statement] = values;
         if (fits.Holds(value))
         {
             return Step.On;
         }
 
-        _failed = watched;
+        _failed = (statement, value);
         return Step.Raised;
     }
 

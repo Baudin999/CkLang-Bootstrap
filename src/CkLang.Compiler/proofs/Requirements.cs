@@ -185,9 +185,8 @@ public sealed class Requirements
         }
 
         var claim = run.Claimed(site.Passing);
-        if (claim is { Fails: true })
+        if (claim is { FailedOn: { } failed })
         {
-            var failed = claim.Values[^1];
             _meetings.Add(new(_proven[index].Function.Name.Label, site.Call.Source, requirement, KnownInteger.Of(new Interval(failed, failed), []), Meets.Fails));
             return null;
         }
