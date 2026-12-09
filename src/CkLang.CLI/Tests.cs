@@ -99,7 +99,10 @@ public static class Tests
                 binaries = here.Read(output);
             }
 
-            var runs = Pool<Given, TestsRun>.Started(given, number => Working(number, first, binaries));
+            // A project compiles a whole program and runs each of its tests, the longest items a run holds, so each
+            // starts before every compiler test and none trails the rest.
+            var projects = given.Select(item => item is GivenProject).ToList();
+            var runs = Pool<Given, TestsRun>.Started(given, projects, number => Working(number, first, binaries));
             var passed = 0;
             var failed = 0;
             foreach (var pending in runs)

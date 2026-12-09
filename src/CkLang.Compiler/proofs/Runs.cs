@@ -40,6 +40,18 @@ public sealed class Runs
     /// <summary>How the run that <see cref="Of"/> ran ends; null when it knows nothing.</summary>
     private Ending? _ending;
 
+    /// <summary>The frame of each call the run is in, the one it started with at the bottom.</summary>
+    private readonly RunFrames _frames = new();
+
+    /// <summary>The word of each operand of the leaf the run answers, read before it answers it.</summary>
+    private readonly List<Int128> _operands = [];
+
+    /// <summary>
+    /// What a call passes for each parameter of its callee, read in its caller before the callee's frame is made: the
+    /// address where the parameter is one, else the word.
+    /// </summary>
+    private readonly List<(Int128 Word, IReadOnlyList<MirStep>? Address)> _passed = [];
+
     private Runs(MirProgram program)
     {
         _program = program;
@@ -110,24 +122,6 @@ public sealed class Runs
 
             return word;
         }
-    }
-
-    /// <summary>
-    /// One call as a run holds it: the function it runs, the word each of its locals holds and the address each holds,
-    /// as steps from the address the run's result is stored at, the block it is in, and the call in its caller's frame
-    /// that the word it returns goes back to, null for the call the run starts with.
-    /// </summary>
-    private sealed class Frame(MirFunction function, MirCall? call)
-    {
-        public MirFunction Function { get; } = function;
-
-        public MirCall? Call { get; } = call;
-
-        public Int128?[] Words { get; } = new Int128?[function.Locals.Count];
-
-        public IReadOnlyList<MirStep>?[] Addresses { get; } = new IReadOnlyList<MirStep>?[function.Locals.Count];
-
-        public int At { get; set; }
     }
 
     /// <summary>
@@ -271,13 +265,13 @@ public sealed class Runs
     /// </summary>
     private Ending? Run(MirFunction function, IReadOnlyList<Int128> arguments, MirLocal? into)
     {
-        var start = new Frame(function, null);
         var words = new Queue<Int128>(arguments);
+        _frames.Push(function, null);
         foreach (var parameter in function.Parameters)
         {
             if (parameter == into)
             {
-                start.Addresses[parameter.Index] = [];
+                _frames.Point(parameter, []);
                 continue;
             }
 
@@ -286,7 +280,7 @@ public sealed class Runs
                 return null;
             }
 
-            start.Words[parameter.Index] = word;
+            _frames.Write(parameter, word);
         }
 
         if (words.Count != 0)
@@ -294,15 +288,12 @@ public sealed class Runs
             return null;
         }
 
-        var frames = new Stack<Frame>();
-        frames.Push(start);
         for (var step = 0; step < MostSteps; step++)
         {
-            var frame = frames.Peek();
-            var block = frame.Function.Blocks[frame.At];
+            var block = _frames.Function.Blocks[_frames.At];
             foreach (var statement in block.Statements)
             {
-                var ran = Ran(statement, frame);
+                var ran = Ran(statement);
                 if (ran is Step.Unknown)
                 {
                     return null;
@@ -317,37 +308,37 @@ public sealed class Runs
             switch (block.Terminator)
             {
                 case MirGoto jump:
-                    frame.At = jump.Target.Index;
+                    _frames.At = jump.Target.Index;
                     break;
                 case MirBranch branch:
-                    if (Holds(branch.Test, frame) is not { } holds)
+                    if (Holds(branch.Test) is not { } holds)
                     {
                         return null;
                     }
 
-                    frame.At = holds ? branch.Then.Index : branch.Else.Index;
+                    _frames.At = holds ? branch.Then.Index : branch.Else.Index;
                     break;
                 case MirCall call:
-                    if (Called(call, frame) is not { } callee)
+                    if (!Called(call))
                     {
                         return null;
                     }
 
-                    frames.Push(callee);
                     break;
                 case MirReturn returned:
-                    if (Returning(returned, frame) is not { } ending)
+                    if (Returning(returned) is not { } ending)
                     {
                         return null;
                     }
 
-                    frames.Pop();
-                    if (frame.Call is not { } answered)
+                    var answered = _frames.Call;
+                    _frames.Pop();
+                    if (answered is null)
                     {
                         return ending;
                     }
 
-                    if (!Answered(answered, ending, frames.Peek()))
+                    if (!Answered(answered, ending))
                     {
                         return null;
                     }
@@ -362,42 +353,56 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// The frame <paramref name="call"/>, made in <paramref name="caller"/>, runs its callee in: each parameter bound to
-    /// what the call passes for it, a word, or an address the caller holds where the parameter is one. Null where the
-    /// callee is no function a run may run, or what the call passes is not known.
+    /// Follows <paramref name="call"/>, made in the top frame, into a frame of its callee's on top, each parameter bound
+    /// to what the call passes for it, a word, or an address the caller holds where the parameter is one. False where
+    /// the callee is no function a run may run, or what the call passes is not known.
     /// </summary>
-    private Frame? Called(MirCall call, Frame caller)
+    private bool Called(MirCall call)
     {
         if (Followed(call) is not { } function)
         {
-            return null;
+            return false;
         }
 
-        var callee = new Frame(function, call);
+        _passed.Clear();
         for (var index = 0; index < function.Parameters.Count; index++)
         {
             var parameter = function.Parameters[index].Index;
             var argument = call.Arguments[index];
             if (_program.Types[function.Locals[parameter].Type] is ConcreteAddress)
             {
-                if (argument is not MirRead { Local: var held } || caller.Addresses[held.Index] is not { } address)
+                if (argument is not MirRead { Local: var held } || _frames.Address(held) is not { } address)
                 {
-                    return null;
+                    return false;
                 }
 
-                callee.Addresses[parameter] = address;
+                _passed.Add((0, address));
                 continue;
             }
 
-            if (Word(argument, caller) is not { } word)
+            if (Word(argument) is not { } word)
             {
-                return null;
+                return false;
             }
 
-            callee.Words[parameter] = word;
+            _passed.Add((word, null));
         }
 
-        return callee;
+        _frames.Push(function, call);
+        for (var index = 0; index < function.Parameters.Count; index++)
+        {
+            var parameter = function.Parameters[index];
+            var (word, address) = _passed[index];
+            if (address is not null)
+            {
+                _frames.Point(parameter, address);
+                continue;
+            }
+
+            _frames.Write(parameter, word);
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -428,11 +433,11 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// Whether <paramref name="caller"/> goes on after <paramref name="call"/>, its callee ended as
+    /// Whether the caller, the top frame again, goes on after <paramref name="call"/>, its callee ended as
     /// <paramref name="ending"/>: the word it returns written into the call's destination, where the call takes one, and
     /// the caller at the block the call returns to. False where the call takes a word its callee does not return.
     /// </summary>
-    private static bool Answered(MirCall call, Ending ending, Frame caller)
+    private bool Answered(MirCall call, Ending ending)
     {
         if (call.Destination is { } destination)
         {
@@ -441,10 +446,10 @@ public sealed class Runs
                 return false;
             }
 
-            caller.Words[destination.Index] = word;
+            _frames.Write(destination, word);
         }
 
-        caller.At = call.Return.Index;
+        _frames.At = call.Return.Index;
         return true;
     }
 
@@ -456,15 +461,15 @@ public sealed class Runs
         Unknown,
     }
 
-    /// <summary>How <paramref name="returned"/> ends the call <paramref name="frame"/> runs; null when its word is not known.</summary>
-    private static Ending? Returning(MirReturn returned, Frame frame)
+    /// <summary>How <paramref name="returned"/> ends the call the top frame runs; null when its word is not known.</summary>
+    private Ending? Returning(MirReturn returned)
     {
         if (returned.Value is null)
         {
             return new(null, false);
         }
 
-        if (Word(returned.Value, frame) is not { } value)
+        if (Word(returned.Value) is not { } value)
         {
             return null;
         }
@@ -472,12 +477,12 @@ public sealed class Runs
         return new(value, false);
     }
 
-    /// <summary>Runs <paramref name="statement"/> in <paramref name="frame"/>.</summary>
-    private Step Ran(MirStatement statement, Frame frame)
+    /// <summary>Runs <paramref name="statement"/> in the top frame.</summary>
+    private Step Ran(MirStatement statement)
     {
         if (statement is MirCheckFits check)
         {
-            if (Word(check.Value, frame) is not { } value)
+            if (Word(check.Value) is not { } value)
             {
                 return Step.Unknown;
             }
@@ -487,12 +492,12 @@ public sealed class Runs
 
         if (statement is MirPut put)
         {
-            if (Address(put.Target, frame) is not { } place)
+            if (Address(put.Target) is not { } place)
             {
                 return Step.Unknown;
             }
 
-            if (Word(put.Value, frame) is not { } stored)
+            if (Word(put.Value) is not { } stored)
             {
                 return Step.Unknown;
             }
@@ -504,28 +509,28 @@ public sealed class Runs
         var assign = (MirAssign)statement;
         if (assign.Value is MirAddress address)
         {
-            if (Address(address.Of, frame) is not { } part)
+            if (Address(address.Of) is not { } part)
             {
                 return Step.Unknown;
             }
 
-            frame.Addresses[assign.Target.Index] = part;
+            _frames.Point(assign.Target, part);
             return Step.On;
         }
 
         if (assign.Value is MirUse use)
         {
-            if (Word(use.Operand, frame) is not { } used)
+            if (Word(use.Operand) is not { } used)
             {
                 return Step.Unknown;
             }
 
-            frame.Words[assign.Target.Index] = used;
+            _frames.Write(assign.Target, used);
             return Step.On;
         }
 
         var leaf = (MirLeaf)assign.Value;
-        if (Answer(leaf, frame) is not { } answer)
+        if (Answer(leaf) is not { } answer)
         {
             return Step.Unknown;
         }
@@ -537,7 +542,7 @@ public sealed class Runs
 
         if (leaf.Fits is { } fits)
         {
-            if (fits.Answers is not null || answer.Exact < Int128.MinValue || answer.Exact > Int128.MaxValue)
+            if (fits.Answers is not null || !Words.Hold(answer.Exact))
             {
                 return Step.Unknown;
             }
@@ -554,17 +559,17 @@ public sealed class Runs
             return leaf.Fits is null ? Step.Unknown : Step.Raised;
         }
 
-        frame.Words[assign.Target.Index] = word;
+        _frames.Write(assign.Target, word);
         return Step.On;
     }
 
     /// <summary>
     /// The steps from the address the run's result is stored at to <paramref name="place"/>, a part of what an address
-    /// <paramref name="frame"/> holds points at; null where the frame holds no address in its local.
+    /// the top frame holds points at; null where the frame holds no address in its local.
     /// </summary>
-    private static IReadOnlyList<MirStep>? Address(MirPlace place, Frame frame)
+    private IReadOnlyList<MirStep>? Address(MirPlace place)
     {
-        if (frame.Addresses[place.Local.Index] is not { } address)
+        if (_frames.Address(place.Local) is not { } address)
         {
             return null;
         }
@@ -594,37 +599,37 @@ public sealed class Runs
         return Step.Raised;
     }
 
-    /// <summary>What <paramref name="leaf"/> answers in <paramref name="frame"/>; null when an operand is not known or it folds no answer.</summary>
-    private static KnownWords.Answer? Answer(MirLeaf leaf, Frame frame)
+    /// <summary>What <paramref name="leaf"/> answers in the top frame; null when an operand is not known or it folds no answer.</summary>
+    private KnownWords.Answer? Answer(MirLeaf leaf)
     {
-        var values = new List<Int128>();
+        _operands.Clear();
         foreach (var argument in leaf.Arguments)
         {
-            if (Word(argument, frame) is not { } value)
+            if (Word(argument) is not { } value)
             {
                 return null;
             }
 
-            values.Add(value);
+            _operands.Add(value);
         }
 
-        return KnownWords.Of(leaf, values);
+        return KnownWords.Of(leaf, _operands);
     }
 
-    /// <summary>Whether the comparison <paramref name="test"/> holds in <paramref name="frame"/>; null when an operand is not known.</summary>
-    private bool? Holds(MirCompare test, Frame frame)
+    /// <summary>Whether the comparison <paramref name="test"/> holds in the top frame; null when an operand is not known.</summary>
+    private bool? Holds(MirCompare test)
     {
-        if (Word(test.Left, frame) is not { } left)
+        if (Word(test.Left) is not { } left)
         {
             return null;
         }
 
-        if (Word(test.Right, frame) is not { } right)
+        if (Word(test.Right) is not { } right)
         {
             return null;
         }
 
-        return KnownWords.Holds(test, left, right, _program.Types[Type(test.Left, frame.Function)]);
+        return KnownWords.Holds(test, left, right, _program.Types[Type(test.Left, _frames.Function)]);
     }
 
     /// <summary>The type of <paramref name="operand"/> of <paramref name="function"/>, a constant's own or the type of the local it reads.</summary>
@@ -638,8 +643,8 @@ public sealed class Runs
         return function.Locals[((MirRead)operand).Local.Index].Type;
     }
 
-    /// <summary>The word <paramref name="operand"/> holds in <paramref name="frame"/>: a constant, or a local the run wrote; null for any other.</summary>
-    private static Int128? Word(MirOperand operand, Frame frame)
+    /// <summary>The word <paramref name="operand"/> holds in the top frame: a constant, or a local the run wrote; null for any other.</summary>
+    private Int128? Word(MirOperand operand)
     {
         if (operand is MirConstant constant)
         {
@@ -648,7 +653,7 @@ public sealed class Runs
 
         if (operand is MirRead read)
         {
-            return frame.Words[read.Local.Index];
+            return _frames.Word(read.Local);
         }
 
         return null;

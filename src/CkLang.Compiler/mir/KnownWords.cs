@@ -43,7 +43,7 @@ public static class KnownWords
             cut = FloorOperations.Wrap(leaf.At, exact);
         }
 
-        if (cut < leaf.At.Min || cut > leaf.At.Max)
+        if (!leaf.At.Holds(cut))
         {
             return new Answer(false, exact, null);
         }
