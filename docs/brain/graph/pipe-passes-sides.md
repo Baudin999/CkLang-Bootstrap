@@ -11,6 +11,10 @@ A pipe chain is `distance(g, 1, 6) |> double |> describe`. Each step receives th
 type names: `double` takes `Int`, so the `Int` side goes in, and `NoPath` skips the rest of the chain untouched. The
 chain's type is the last result plus every side that skipped, here `String or NoPath`.
 
+A step whose parameter names more than one side receives exactly those sides, and the rest pass on. A step that takes
+`Int or NoPath` gets both, so recovering from an error is just another step in the chain. A parameter names whole
+sides, never part of one.
+
 That union is a real type like any other. A caller matches over it, with an arm per side named by its type:
 
 ```
