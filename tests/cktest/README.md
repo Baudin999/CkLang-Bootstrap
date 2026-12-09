@@ -111,6 +111,9 @@ the next header. Text before the first header is ignored.
 | `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
 | `frame fn <label> at entry: <local>` | when the first call of the function enters, in the real built binary run under the inspector, with its frame entered and every parameter in its slot, the frame holds the local as `<local>` says: see below |
 | `frame fn <label> at return: <local>` | the same, when the first call of the function that returns begins to return, while its frame still holds every slot; when calls of it nest, that is the innermost |
+| `state <name> (<bytes>) at entry of fn <label>: <parts>` | when the first call of the function enters, in the real built binary run under the inspector, the state's static object holds the parts: see below |
+| `state <name> (<bytes>) at return of fn <label>: <parts>` | the same, when the first call of the function that returns begins to return |
+| `state <name> (<bytes>) at exit: <parts>` | the same, when the process exits, however it ends, a crash included: the state the run leaves |
 | `touches: <n> B` | the run of the real built binary touches exactly the deepest `<n>` bytes of its stack, from the top the crt committed, as the inspector measures them; `touches: none` when the program stops before `_start` calls `ck_entry` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 | `no <verb> <text>` | the line `<verb> <text>` does not hold: the verb's output does not print `<text>`, as `no memory fn down` holds when no function `down` is left to lay out |
@@ -167,6 +170,33 @@ return` of the first call that returns, which is the innermost when calls of the
 stacks frames nests them. The program runs twice, under two paints of its stack, and a part whose bytes the two runs
 read apart holds the paint, a byte the program never wrote, which fails the line: a padding byte, or a slot no write
 reached, holds no value. A local in a register is not read: a `frame` line names only a local the frame holds.
+
+A `state` line is the machine's reading of a state, in the spirit of a `frame` line. A state is one static object of the
+program, at an address the binary fixes: an actor's, whose fields, `stopped` and rings lie on cache lines of its own, or
+a mock's, whose fields lie so too. It is named as `memory` names it, an actor by its name and a mock by its module, as
+`Counter` or `Book::mock`, then the bytes it takes in parentheses, whole cache lines, then where the run is paused, then
+its parts, spelled as a `frame` line spells them, each at its offset in the object:
+
+```
+state Counter (128) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, i64 @32 1
+state Counter (128) at return of fn main.mocked: i64 @0 5, u8 @8 1, bits @16 00000, i64 @104 -1, i64 @112 -1
+state Counter (128) at exit: i64 @0 0, u8 @8 0, bits @16 1111
+state Book::mock (64) at return of fn Book::mock.note: i64 @0 1
+```
+
+A ring is a list: its bits, then each slot, which is the plex of one call, its message, its `next` and whatever its
+receive answers and awaits; a slot a part names is read slot by slot from its offset, and a slot whose bit is clear
+holds what its last call left or nothing, so a line names only slots whose bit is set. A paused call's slot holds its
+frame, whose tag is its await point. The line holds when the binary's table of states puts a state of that name at that
+size, and the bytes the inspector read there at the pause hold each part. The table is, like the frame table, the
+compiler's word for where to look: the address, the bytes, and the bytes the run starts with, each run of them as an
+offset and a length. The sizes, the offsets and the values come from the line. A state starts the run with its fields'
+values and each ring's bits clear; every other byte of it, a slot or padding, is one the program has yet to write. Under
+each of the two paints the inspector paints those bytes at `ck_enter`, where it paints the stack, so a part whose bytes
+the two runs read apart holds the paint, a byte the program never wrote, which fails the line, and a program that reads
+such a byte answers differently under the two paints, which fails the run. Only a state a pause names is painted. A
+pause at entry or at return reads the first time the program reaches its point, as a `frame` line does; a pause at exit
+reads when the process exits, which is the only point a run that crashes before it returns ever reaches.
 
 Two lines say how the run of a test ends, and a test whose program runs holds exactly one of them. main returns an
 `Int`, and the checker refuses any other result type with E0799. A `returns:` line is the machine's account of the Int

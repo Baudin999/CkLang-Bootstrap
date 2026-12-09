@@ -59,3 +59,15 @@ actor Ping {
 // Ping writes `ping` and stops, and main returns 0.
 check clean
 returns: 0
+
+// Pong has no field but the `stopped` the Supervisor marks, at 0, so its ring of two slots starts at the alignment of
+// its slots, 8: one byte of bits at 8, two slots of 16 bytes from 16, the ends of its queue at 48 and 56. The object is
+// one cache line of 64 bytes. Ping's ring of one slot keeps no queue: its bits at 8 and its one slot, the Serve of
+// 8 bytes, at 16, in one line too.
+// Pong's first ball stopped it and flushed the second: when Ping's receive starts, Pong is stopped, its ring is empty,
+// every bit clear, and its queue has no ends, -1.
+state Pong (64) at entry of fn Players::Receive<Ping, Serve, Unit, Ping.slot0, 1>::receive.mocked: u8 @0 1, bits @8 00, i64 @48 -1, i64 @56 -1
+// Ping sent three balls to the stopped Pong, which flushed each: when the run ends, Pong's ring is still empty and
+// Ping, which stopped itself in its receive, is stopped with its one slot freed.
+state Pong (64) at exit: u8 @0 1, bits @8 00, i64 @48 -1, i64 @56 -1
+state Ping (64) at exit: u8 @0 1, bits @8 0

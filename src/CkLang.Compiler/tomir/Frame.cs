@@ -181,7 +181,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     {
         var held = field.Declares.Value.State;
         var type = new RecordType(held.Record.Name.Text);
-        var id = statics.Of(held, () => new MirStatic(Initial(held, type), State: true));
+        var id = statics.Of(held, () => new MirStatic(Initial(held, type), State: held.Name.Text));
         var at = Pointed(null, type);
         Assign(at.Local, new MirStaticAddress(id));
         return Field(at, type, field.Name.Text).At;
@@ -220,7 +220,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// </summary>
     private MirPlace Static(HirConst constant, CkType type)
     {
-        var id = statics.Of(constant, () => new MirStatic(new StaticValues(state, this).Of(constant.Value, type), State: false));
+        var id = statics.Of(constant, () => new MirStatic(new StaticValues(state, this).Of(constant.Value, type), State: null));
         var at = Pointed(null, type);
         Assign(at.Local, new MirStaticAddress(id));
         return at;

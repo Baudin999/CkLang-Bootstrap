@@ -9,7 +9,8 @@ namespace CkLang.CLI;
 /// The test runner's inspector of the stack. It runs a built binary, the very one a user runs, under Linux's ptrace,
 /// and measures the deepest stack the run touched: the bytes from the top of the stack the crt committed down to the
 /// lowest byte the run changed. It also pauses the run where a compiler test asks, at a function's entry or at its
-/// return, and reads the frame's bytes there, and it reads the word a function returns, whole, as main's to its test.
+/// return, and reads the frame's bytes there, or the bytes of a state's static object, there or when the process
+/// exits, and it reads the word a function returns, whole, as main's to its test.
 /// Nothing in the binary changes, and a run outside a test pays nothing.  How. `/bin/sh` starts the binary: it waits
 /// for a line on its stdin, then execs the binary in its own process, so the inspector seizes that process before the
 /// program's first instruction. The seize may land while the spawn still execs the shell, so the inspector acts only at
@@ -47,7 +48,12 @@ namespace CkLang.CLI;
 /// the first return of the function the run reaches, as it reads a pause at return: main's, when a test calls main once
 /// and takes its word. A run that raises in it, or that the machine cannot give its stack, never reaches that return,
 /// so the function returns nothing. Both runs read the word, and a byte of it that differs between them came from the
-/// paint.
+/// paint.  How it reads a state. A state is one static object at an address the binary fixes, which its table of
+/// states, <see cref="BinaryStates"/>, names with its bytes and the runs of them the program holds a value of as it
+/// starts. The stop that reads it reads those bytes from the traced process's memory, at a function's entry or return
+/// as a frame is read, or at the process's exit, where the kernel stops it once more with its memory whole. At
+/// `ck_enter` the inspector paints every other byte of a state a pause reads, as it paints the stack, under the same
+/// two paints, so a byte the program never wrote reads apart in the two runs and holds no value.
 /// </summary>
 public static class StackInspector
 {
@@ -67,23 +73,56 @@ public static class StackInspector
     private const int ControlRegister = 7;
     private const int SignalStatusBase = 128;
     private const byte Breakpoint = 0xCC;
+    private const string EntryWord = "entry";
 
-    /// <summary>Where a pause stops a function: once its frame is entered, or where a return of it begins.</summary>
+    /// <summary>
+    /// Where a pause stops: once a function's frame is entered, where a return of it begins, or when the process
+    /// exits, whatever its function, with its memory whole.
+    /// </summary>
     public enum Point
     {
         Entry,
         Return,
+        Exit,
     }
 
     /// <summary>
-    /// A pause a compiler test asks for: the first time the program reaches <paramref name="At"/> of the function labelled
-    /// <paramref name="Function"/>, at entry the first call that enters and at return the first call that returns.
+    /// A pause a compiler test asks for: the first time the program reaches <see cref="At"/> of the function labelled
+    /// <see cref="Function"/>, at entry the first call that enters and at return the first call that returns, or the
+    /// exit of the process, which names no function. It reads the function's frame, or, when <see cref="State"/> names
+    /// a state, that state's static object; at exit it reads a state, the last the run wrote, however it ended.
     /// </summary>
-    public sealed record Pause(string Function, Point At);
+    public sealed record Pause
+    {
+        private Pause(string? function, Point at, string? state)
+        {
+            Function = function;
+            At = at;
+            State = state;
+        }
+
+        /// <summary>The label of the function the pause stops in; null exactly at <see cref="Point.Exit"/>.</summary>
+        public string? Function { get; }
+
+        public Point At { get; }
+
+        /// <summary>The state the pause reads; null when it reads the function's frame.</summary>
+        public string? State { get; }
+
+        /// <summary>The pause at <paramref name="point"/>, `entry` or else `return`, of the function labelled <paramref name="function"/>.</summary>
+        public static Pause Of(string point, string function, string? state = null) =>
+            new(function, point == EntryWord ? Point.Entry : Point.Return, state);
+
+        /// <summary>The pause that reads <paramref name="state"/> when the process exits.</summary>
+        public static Pause Exiting(string state) => new(null, Point.Exit, state);
+
+        /// <summary>Where the pause stops, as a line spells it: `fn main` at return, or exit.</summary>
+        public string Spelled => Function is null ? "exit" : $"`fn {Function}` at {At.ToString().ToLowerInvariant()}";
+    }
 
     /// <summary>
-    /// The bytes of a frame at one pause, from its base, %rsp there, as each of the two runs read them. A byte both runs
-    /// read alike is the program's; one they read apart holds the paint, a byte the program never wrote.
+    /// The bytes of a frame at one pause, from its base, %rsp there, or of a state, from its address, as each of the two
+    /// runs read them. A byte both runs read alike is the program's; one they read apart holds the paint, a byte the program never wrote.
     /// </summary>
     public sealed record Reading(byte[] First, byte[] Second)
     {
@@ -97,12 +136,16 @@ public static class StackInspector
     /// <summary>
     /// What one inspected program did: the status it exited with, 128 and the signal's number for a fatal signal as a
     /// shell spells it; what it wrote on stderr; the deepest stack it touched, null when it never reached `ck_enter`; the
-    /// stack the binary reserves, its `ck_stack_bytes`; the binary's frame table; the frame each pause read, by its
-    /// pause, which holds none for a pause the run never reached; and the 8 bytes of the word the function whose result
+    /// stack the binary reserves, its `ck_stack_bytes`; the binary's frame table and its table of states; the bytes each pause
+    /// read, by its pause, which holds none for a pause the run never reached; and the 8 bytes of the word the function whose result
     /// the run reads returned the first time it returned, null when the run never returned from it.
     /// </summary>
     public sealed record Inspection(int Status, string Errors, long? Deepest, long Reserved, IReadOnlyList<BinaryFrames.Function> Frames,
-        IReadOnlyDictionary<Pause, Reading> Paused, Reading? Returned);
+        IReadOnlyList<BinaryStates.State> States, IReadOnlyDictionary<Pause, Reading> Paused, Reading? Returned)
+    {
+        /// <summary>Why the run read nothing at <paramref name="pause"/> for <paramref name="line"/>: it never reaches it.</summary>
+        public static string Unreached(Pause pause, string line) => $"the run never reaches {pause.Spelled}, so it reads nothing for `{line}`";
+    }
 
     /// <summary>One run under one paint: its status, what it wrote on stderr, the depth it touched and the bytes each stop read, null for one it never reached.</summary>
     private sealed record Run(int Status, string Errors, long? Deepest, IReadOnlyList<byte[]?> Read);
@@ -111,7 +154,7 @@ public static class StackInspector
     /// Where the run stops, and what it reads there: the addresses of its code points, and the bytes it reads from the
     /// program's memory and the registers it stopped with.
     /// </summary>
-    private sealed record Stop(IReadOnlyList<long> Addresses, Func<SafeFileHandle, long[], byte[]> Read);
+    private sealed record Stop(IReadOnlyList<long> Addresses, Func<SafeFileHandle, long[], byte[]> Read, bool AtExit = false);
 
     /// <summary>
     /// Runs <paramref name="binary"/> twice under the inspector, with what it writes on stderr in a file of
@@ -138,17 +181,17 @@ public static class StackInspector
         var reserved = elf.Find(X86Names.StackBytesSymbol) ?? throw new IOException($"{binary} defines no {X86Names.StackBytesSymbol}");
         var errors = Path.Combine(scratch, ErrorsFile);
         var frames = BinaryFrames.Read(elf);
+        var states = BinaryStates.Read(elf);
         IReadOnlyList<Stop?> stops =
         [
-            .. pauses.Select(pause => frames.FirstOrDefault(frame => frame.Label == pause.Function) is { } frame
-                ? new Stop(pause.At == Point.Entry ? [frame.Entry] : frame.Returns, (memory, registers) => Frame(memory, registers[Libc.Rsp], frame.Extent))
-                : null),
+            .. pauses.Select(pause => Stopped(pause, frames, states)),
             frames.FirstOrDefault(frame => frame.Label == returns) is { } returning
                 ? new Stop(returning.Returns, (_, registers) => BitConverter.GetBytes(registers[Libc.Rax]))
                 : null,
         ];
-        var first = Traced(binary, (long)enter.Value, FirstPaint, errors, stops);
-        var second = Traced(binary, (long)enter.Value, SecondPaint, errors, stops);
+        var unwritten = Unwritten(pauses, states);
+        var first = Traced(binary, (long)enter.Value, FirstPaint, errors, stops, unwritten);
+        var second = Traced(binary, (long)enter.Value, SecondPaint, errors, stops, unwritten);
         if (first.Status != second.Status || first.Errors != second.Errors || first.Deepest.HasValue != second.Deepest.HasValue
             || !first.Read.Select(read => read is null).SequenceEqual(second.Read.Select(read => read is null)))
         {
@@ -161,14 +204,76 @@ public static class StackInspector
             .ToDictionary(each => each.pause, each => new Reading(each.First!, each.Second!));
         var returned = first.Read[^1] is { } word ? new Reading(word, second.Read[^1]!) : null;
         return new Inspection(first.Status, first.Errors, first.Deepest is { } deepest ? Math.Max(deepest, second.Deepest!.Value) : null,
-            (long)reserved.Value, frames, paused, returned);
+            (long)reserved.Value, frames, states, paused, returned);
     }
 
     /// <summary>
-    /// One run of <paramref name="binary"/> traced, its stack painted with <paramref name="paint"/> at
-    /// <paramref name="enter"/>, paused at each of <paramref name="stops"/> but those that are null.
+    /// Where <paramref name="pause"/> stops and what it reads there: its function's frame from %rsp, or, when it names a
+    /// state, that state's bytes; null when the binary's tables hold no such function or state.
     /// </summary>
-    private static Run Traced(string binary, long enter, byte paint, string errors, IReadOnlyList<Stop?> stops)
+    private static Stop? Stopped(Pause pause, IReadOnlyList<BinaryFrames.Function> frames, IReadOnlyList<BinaryStates.State> states)
+    {
+        var state = states.FirstOrDefault(each => each.Name == pause.State);
+        if (pause.At == Point.Exit)
+        {
+            if (state is null)
+            {
+                return null;
+            }
+
+            return new Stop([], (memory, _) => Bytes(memory, state.Address, state.Bytes), AtExit: true);
+        }
+
+        var frame = frames.FirstOrDefault(each => each.Label == pause.Function);
+        if (frame is null)
+        {
+            return null;
+        }
+
+        var addresses = pause.At == Point.Entry ? [frame.Entry] : frame.Returns;
+        if (pause.State is null)
+        {
+            return new Stop(addresses, (memory, registers) => Bytes(memory, registers[Libc.Rsp], frame.Extent));
+        }
+
+        if (state is null)
+        {
+            return null;
+        }
+
+        return new Stop(addresses, (memory, _) => Bytes(memory, state.Address, state.Bytes));
+    }
+
+    /// <summary>
+    /// The byte runs, as an address and its bytes, of each state a pause of <paramref name="pauses"/> reads that the
+    /// program holds as it starts no value of: the run paints them at `ck_enter` as it paints the stack, so a byte of a
+    /// state that is still paint when the pause reads it is a byte the program never wrote.
+    /// </summary>
+    private static IReadOnlyList<(long Address, long Bytes)> Unwritten(IReadOnlyList<Pause> pauses, IReadOnlyList<BinaryStates.State> states)
+    {
+        var unwritten = new List<(long Address, long Bytes)>();
+        foreach (var state in states)
+        {
+            if (!pauses.Any(pause => pause.State == state.Name))
+            {
+                continue;
+            }
+
+            foreach (var (offset, bytes) in state.Unwritten)
+            {
+                unwritten.Add((state.Address + offset, bytes));
+            }
+        }
+
+        return unwritten;
+    }
+
+    /// <summary>
+    /// One run of <paramref name="binary"/> traced, its stack and the <paramref name="unwritten"/> bytes of its states
+    /// painted with <paramref name="paint"/> at <paramref name="enter"/>, paused at each of <paramref name="stops"/> but
+    /// those that are null.
+    /// </summary>
+    private static Run Traced(string binary, long enter, byte paint, string errors, IReadOnlyList<Stop?> stops, IReadOnlyList<(long Address, long Bytes)> unwritten)
     {
         var pid = Spawned(binary, errors, out var start);
         var reaped = false;
@@ -212,10 +317,12 @@ public static class StackInspector
                         armed = Armed(pid, stops);
                         break;
                     case Libc.PtraceEventExit:
+                        Exiting(pid, stops, read);
                         deepest = painted is { } stack ? Math.Max(Measured(pid, stack.Bottom, stack.Top, paint), overrun) : null;
                         break;
                     case 0 when signal == Libc.Trap && execed && painted is null && Registers(pid) is var registers && registers[Libc.Rip] == enter:
                         painted = (Painted(pid, registers[Libc.Rsp], paint), registers[Libc.Rsp]);
+                        PaintedStates(pid, unwritten, paint);
                         Poke(pid, Libc.DebugRegisters + (ControlRegister * sizeof(long)), 0);
                         break;
                     case 0 when signal == Libc.Trap && Registers(pid) is var stopped && armed.ContainsKey(stopped[Libc.Rip] - 1):
@@ -297,12 +404,12 @@ public static class StackInspector
         Checked(Libc.PtraceGiving(Libc.PtraceSetRegs, pid, 0, registers), "set the program's registers");
     }
 
-    /// <summary>The <paramref name="extent"/> bytes of a frame from its base, <paramref name="rsp"/>.</summary>
-    private static byte[] Frame(SafeFileHandle memory, long rsp, long extent)
+    /// <summary>The <paramref name="length"/> bytes of the program's memory from <paramref name="address"/>: a frame from its base, %rsp, or a state.</summary>
+    private static byte[] Bytes(SafeFileHandle memory, long address, long length)
     {
-        var frame = new byte[extent];
-        Whole(RandomAccess.Read(memory, frame, rsp), frame.Length, rsp, "read the frame");
-        return frame;
+        var bytes = new byte[length];
+        Whole(RandomAccess.Read(memory, bytes, address), bytes.Length, address, "read the memory");
+        return bytes;
     }
 
     /// <summary>Throws unless <paramref name="count"/>, the bytes a read at <paramref name="address"/> answered, is the <paramref name="wanted"/> it asked for.</summary>
@@ -369,6 +476,32 @@ public static class StackInspector
         }
 
         return bottom;
+    }
+
+    /// <summary>The program exits with its memory whole: each stop that waits for the exit, a pause at exit, reads what it reads.</summary>
+    private static void Exiting(int pid, IReadOnlyList<Stop?> stops, byte[]?[] read)
+    {
+        var registers = Registers(pid);
+        using var memory = Memory(pid);
+        for (var index = 0; index < stops.Count; index++)
+        {
+            if (stops[index] is { AtExit: true } stop && read[index] is null)
+            {
+                read[index] = stop.Read(memory, registers);
+            }
+        }
+    }
+
+    /// <summary>Paints each byte run of <paramref name="unwritten"/>, the bytes of states the program holds no value of as it starts, with <paramref name="paint"/>.</summary>
+    private static void PaintedStates(int pid, IReadOnlyList<(long Address, long Bytes)> unwritten, byte paint)
+    {
+        using var memory = Memory(pid);
+        foreach (var (address, bytes) in unwritten)
+        {
+            var painting = new byte[bytes];
+            Array.Fill(painting, paint);
+            RandomAccess.Write(memory, painting, address);
+        }
     }
 
     /// <summary>The bytes from <paramref name="top"/> down to the lowest byte between it and <paramref name="bottom"/> that no longer holds <paramref name="paint"/>.</summary>

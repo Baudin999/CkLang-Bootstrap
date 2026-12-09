@@ -8,8 +8,9 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// Lowers the static objects of a program into the bytes they hold: each scalar at the offset the layout layer gives
-/// it, a list's occupancy bits as the layout writes them and each element at its slot, a record's fields at their
-/// offsets. Every byte that no run names is 0, the padding and the slots past the elements included.
+/// it, a list's occupancy bits as the layout writes them, the empty ones too, and each element at its slot, a record's
+/// fields at their offsets. Every byte that no run names is 0, the padding and the slots past the elements included, and
+/// is no value of the program's: only a run is.
 /// </summary>
 public sealed class StaticLowering
 {
@@ -44,7 +45,7 @@ public sealed class StaticLowering
         var layout = _layouts.Of(data.Type);
         Place(data.Value, 0);
         var (size, alignment) = (layout.Size, layout.Alignment);
-        if (data.State)
+        if (data.State is not null)
         {
             (size, alignment) = _layouts.Apart(data.Type);
         }
@@ -80,6 +81,12 @@ public sealed class StaticLowering
         foreach (var (offset, format, value) in layout.Filled(list.Elements.Count))
         {
             _runs.Add(new IrStaticRun(at + offset, format.Bits / Word.ByteBits, value));
+        }
+
+        var (emptied, bytes) = layout.Emptied(list.Elements.Count);
+        foreach (var (offset, bits) in Word.Runs(bytes))
+        {
+            _runs.Add(new IrStaticRun(at + emptied + offset, bits / Word.ByteBits, 0));
         }
 
         for (var index = 0; index < list.Elements.Count; index++)

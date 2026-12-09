@@ -58,3 +58,11 @@ actor Counter {
 // flushed, so nothing more is written, the Supervisor finds no actor running, and main returns 0.
 check clean
 returns: 0
+
+// The machine's own reading of the Counter, an object of two cache lines. Before the first round serves it, start has
+// copied five ticks into the five slots in the order sent: every occupancy bit is set, slot i holds the tick of
+// n = i + 1 and the slot of the call sent after it, the last none, -1, and the queue runs from slot 0 to slot 4.
+state Counter (128) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, i64 @32 1, i64 @40 2, i64 @48 2, i64 @56 3, i64 @64 3, i64 @72 4, i64 @80 4, i64 @88 5, i64 @96 -1, i64 @104 0, i64 @112 4
+// When main returns, only the first tick set `received` to 10 and the second stopped the Counter: it is stopped, and the
+// ring is flushed, the three ticks still in it among the bits, every one clear, and its queue has no ends, -1.
+state Counter (128) at return of fn main.mocked: i64 @0 10, u8 @8 1, bits @16 00000, i64 @104 -1, i64 @112 -1

@@ -74,6 +74,16 @@ memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
 memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @104, actor.tail0 Int as i64 @112, ring Tick @16 (88: 5 slots x 16 @24, bits @16 (1)), 8 B to fill its last line
 memory registered  128 B   actor Counter 128
 
+// The machine's own reading of the Counter, the object of 128 bytes that lies in the program. Before the first round
+// serves it, start has copied five ticks into the five slots in the order sent: all five occupancy bits are set, slot i
+// holds the tick of n = i + 1, each slot's `next` is the slot of the call sent after it and the last has none, -1, and
+// the queue runs from its head, slot 0, to its tail, slot 4. Nothing has run a receive, so `received` is 0 and the
+// Counter is not stopped.
+state Counter (128) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, i64 @32 1, i64 @40 2, i64 @48 2, i64 @56 3, i64 @64 3, i64 @72 4, i64 @80 4, i64 @88 5, i64 @96 -1, i64 @104 0, i64 @112 4
+// When main returns, the fifth tick has stopped the Counter, which has counted all five: `received` is 5 and it is
+// stopped, its ring has been emptied, every occupancy bit clear, and its queue has no ends, -1.
+state Counter (128) at return of fn main.mocked: i64 @0 5, u8 @8 1, bits @16 00000, i64 @104 -1, i64 @112 -1
+
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
 // the Supervisor's rounds down to the Counter's serve, which walks its ring, the receive it calls and the mocked
 // Console's line. The whole memory is that stack and the 128 bytes the Supervisor registers: 2089 + 128 = 2217.

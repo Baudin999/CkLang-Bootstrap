@@ -49,3 +49,10 @@ E0795: 7, 20
 // answers.
 check clean
 returns: 1
+
+// The machine's own reading of the mock's state: one object of the record its fields make, `count`, an Int at 0, on a
+// cache line of its own, 64 bytes. It starts the run at its field's value, 0, which the mock's `note` finds when the
+// run calls it first; `note` counts the call, so the state holds 1 where `note` returns and when the run ends.
+state Book::mock (64) at entry of fn Book::mock.note: i64 @0 0
+state Book::mock (64) at return of fn Book::mock.note: i64 @0 1
+state Book::mock (64) at exit: i64 @0 1

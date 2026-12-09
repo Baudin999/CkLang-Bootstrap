@@ -237,9 +237,24 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
         if (line.StartsWith(FrameLine.Prefix, StringComparison.Ordinal))
         {
-            return FrameLine.Parse(line, out var malformed) is { } frame
-                ? frame.Failed(Ran().Inspection, _sink) is { } failed ? With(failed, Ran().Output, RunLines) : null
-                : $"`{line}` is not a frame line: {malformed}";
+            if (FrameLine.Parse(line, out var malformed) is not { } frame)
+            {
+                return $"`{line}` is not a frame line: {malformed}";
+            }
+
+            var failed = frame.Failed(Ran().Inspection, _sink);
+            return failed is null ? null : With(failed, Ran().Output, RunLines);
+        }
+
+        if (line.StartsWith(StateLine.Prefix, StringComparison.Ordinal))
+        {
+            if (StateLine.Parse(line, out var malformed) is not { } state)
+            {
+                return $"`{line}` is not a state line: {malformed}";
+            }
+
+            var failed = state.Failed(Ran().Inspection);
+            return failed is null ? null : With(failed, Ran().Output, RunLines);
         }
 
         if (line.StartsWith(TouchesPrefix, StringComparison.Ordinal))
@@ -351,7 +366,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
     /// <summary>
     /// The run of the test's program, once: what `run` prints, its report, and what the inspector saw, null when the
-    /// program was not built or not inspected. The run pauses where each of the test's `frame` lines reads.
+    /// program was not built or not inspected. The run pauses where each of the test's `frame` and `state` lines reads.
     /// </summary>
     private (string Output, string Report, StackInspector.Inspection? Inspection) Ran()
     {
@@ -379,12 +394,25 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         return _run.Value;
     }
 
-    /// <summary>The pause each `frame` line of the test reads at, once each.</summary>
-    private IReadOnlyList<StackInspector.Pause> Pauses() =>
-    [
-        .. test.Expected.Where(line => line.StartsWith(FrameLine.Prefix, StringComparison.Ordinal))
-            .Select(line => FrameLine.Parse(line, out _)?.Pause).OfType<StackInspector.Pause>().Distinct(),
-    ];
+    /// <summary>The pause each `frame` and each `state` line of the test reads at, once each.</summary>
+    private IReadOnlyList<StackInspector.Pause> Pauses()
+    {
+        var pauses = new List<StackInspector.Pause>();
+        foreach (var line in test.Expected)
+        {
+            if (line.StartsWith(FrameLine.Prefix, StringComparison.Ordinal) && FrameLine.Parse(line, out _) is { } frame)
+            {
+                pauses.Add(frame.Pause);
+            }
+
+            if (line.StartsWith(StateLine.Prefix, StringComparison.Ordinal) && StateLine.Parse(line, out _) is { } state)
+            {
+                pauses.Add(state.Pause);
+            }
+        }
+
+        return [.. pauses.Distinct()];
+    }
 
     /// <summary>What a verb of <see cref="Printers"/> prints for the test, run once.</summary>
     private string Output(string verb)

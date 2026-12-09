@@ -20,6 +20,12 @@ public static class X86Names
     public const string ShortData = ".short";
     public const string ByteData = ".byte";
     public const string ZeroData = ".zero";
+    public const string Asciz = ".asciz";
+    public const string SectionDirective = ".section";
+
+    /// <summary>The flags of a section the loader never maps, which the program cannot read.</summary>
+    public const string NotAllocated = "\"\"";
+    public const string Progbits = "@progbits";
     public const string SetSymbol = ".set";
     public const string Globl = ".globl";
     public const string NonExecutableStack = ".section .note.GNU-stack,\"\",@progbits";
@@ -38,4 +44,7 @@ public static class X86Names
 
     /// <summary>The section that holds the <see cref="FrameTable"/>, which the program never maps and the inspector reads.</summary>
     public const string FramesSection = ".ck_frames";
+
+    /// <summary>The section that holds the <see cref="StateTable"/>, which the program never maps and the inspector reads.</summary>
+    public const string StatesSection = ".ck_states";
 }

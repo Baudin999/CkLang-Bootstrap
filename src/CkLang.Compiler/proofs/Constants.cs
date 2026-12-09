@@ -25,7 +25,7 @@ public sealed class Constants
             }
 
             var written = statics[address.Static.Index];
-            if (!written.State)
+            if (written.State is null)
             {
                 _pointed[local] = written.Value;
             }

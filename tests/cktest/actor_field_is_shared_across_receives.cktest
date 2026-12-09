@@ -74,3 +74,15 @@ memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
 memory Counter.slot1  size 8  align 8   message Tock @0 (8)
 memory actor Counter  size 128  align 64   count Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @56, actor.tail0 Int as i64 @64, ring Tick @16 (40: 2 slots x 16 @24, bits @16 (1)), ring Tock @72 (16: 1 slot x 8 @80, bits @72 (1)), 40 B to fill its last line
 memory registered  128 B   actor Counter 128
+
+// The machine's own reading of the Counter, the one object both receives write. Before the first round serves it,
+// start has copied the two ticks into List<Tick, 2> in the order sent, slot 0 the tick of n = 1 and slot 1 the tick
+// of n = 3, slot 0's `next` slot 1, slot 1's none, -1, the queue running from slot 0 to slot 1, and the tock into the
+// one slot of List<Tock, 1>, n = 2, a ring of one slot with no queue. No receive has run, so `count` is 0.
+state Counter (128) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11, i64 @24 1, i64 @32 1, i64 @40 3, i64 @48 -1, i64 @56 0, i64 @64 1, bits @72 1, i64 @80 2
+// The tock starts after both ticks ran, and finds the `count` they wrote, 1 + 3 = 4: the field is one, which the
+// ticks wrote and the tock reads.
+state Counter (128) at entry of fn Counting::Receive<Counter, Tock, Unit, Counter.slot1, 1>::receive.mocked: i64 @0 4, u8 @8 0
+// When main returns, the tock has added its 2 to make 6 and stopped the Counter: both rings are empty, every bit
+// clear, and the queue of List<Tick, 2> has no ends, -1.
+state Counter (128) at return of fn main.mocked: i64 @0 6, u8 @8 1, bits @16 00, i64 @56 -1, i64 @64 -1, bits @72 0

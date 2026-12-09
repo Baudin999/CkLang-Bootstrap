@@ -90,3 +90,17 @@ memory Asker.frame0  size 16  align 8   tag u8 @0, Asker.frame0::await.0 @8 (0),
 memory Asker.slot0  size 40  align 8   message Go @0 (8), ticket MailTicket @8 (16), frame Asker.frame0 @24 (16)
 memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (48: 1 slot x 40 @16, bits @8 (1)), 8 B to fill its last line
 memory registered  192 B   actor Store 128, actor Asker 64
+
+// The machine's own reading of the first round, at the point where the Store's receive starts for the first time. The
+// Asker was served first, and its call stopped at the first await: its slot, the only one, is filled, bit 0 set, and
+// holds the Go of key 1 at 16, the ticket of the slot the Asker waits on, the Store's slot 0 of its ring 0, two Ints at
+// 24, and its frame at 40, whose tag is the await point it stopped at, `await.1`, 1, which keeps nothing. The Asker is
+// not stopped.
+state Asker (64) at entry of fn Asking::Receive<Store, Get, Int, Store.slot0, 1>::receive.mocked: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1
+// The Store holds the Get the Asker sent in its one slot, bit 0 set, the Get of key 1 at 56, awaited, a Bool at 64 true,
+// not ended, a Bool at 65 false, and its table as it was declared, its four bits set and the four Ints from 8. No call
+// has answered, so the answer at 72 holds no value yet and the line does not name it.
+state Store (128) at entry of fn Asking::Receive<Store, Get, Int, Store.slot0, 1>::receive.mocked: bits @0 1111, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40, u8 @40 0, bits @48 1, i64 @56 1, u8 @64 1, u8 @65 0
+// When the run ends, the Asker has stopped both actors, and every slot is free.
+state Asker (64) at exit: u8 @0 1, bits @8 0
+state Store (128) at exit: u8 @40 1, bits @48 0

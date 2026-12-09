@@ -36,6 +36,7 @@ public static class X86Emitter
         StaticData.Emit(writer, program.Statics);
         EmitStack(writer, root.Stack);
         FrameTable.Emit(writer, program);
+        StateTable.Emit(writer, program);
         writer.Op(NonExecutableStack);
         return writer.ToString();
     }

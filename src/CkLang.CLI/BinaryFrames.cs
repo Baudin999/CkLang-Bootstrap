@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-using System.Text;
 using CkLang.Compiler.Emitters.X86;
 using CkLang.Compiler.Foundation;
 
@@ -28,7 +26,7 @@ public static class BinaryFrames
     /// <summary>Every function of the binary's table, in the order of the program; empty when it carries none.</summary>
     public static IReadOnlyList<Function> Read(ElfFile elf)
     {
-        var table = new Reader(elf.SectionBytes(X86Names.FramesSection) ?? []);
+        var table = new TableReader(elf.SectionBytes(X86Names.FramesSection) ?? []);
         var functions = new List<Function>();
         while (table.More)
         {
@@ -42,28 +40,5 @@ public static class BinaryFrames
         }
 
         return functions;
-    }
-
-    /// <summary>Reads the table front to back: each `.quad` as 8 bytes little-endian, each `.asciz` up to its zero byte.</summary>
-    private sealed class Reader(byte[] bytes)
-    {
-        private int _at;
-
-        public bool More => _at < bytes.Length;
-
-        public long Quad()
-        {
-            var value = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(_at));
-            _at += sizeof(long);
-            return value;
-        }
-
-        public string Text()
-        {
-            var end = Array.IndexOf(bytes, (byte)0, _at);
-            var text = Encoding.UTF8.GetString(bytes, _at, end - _at);
-            _at = end + 1;
-            return text;
-        }
     }
 }

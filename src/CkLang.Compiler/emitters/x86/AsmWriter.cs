@@ -15,6 +15,9 @@ public sealed class AsmWriter
 
     public static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary><paramref name="text"/> as an assembler string, its backslashes and quotes escaped.</summary>
+    public static string Text(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
+
     /// <summary>The memory operand `offset(base)`.</summary>
     public static string Memory(int offset, string register) => $"{Number(offset)}({register})";
 

@@ -65,3 +65,9 @@ stderr RoundRobin.ck:23:4: Floor::assert<Bool>(mailbox_had_room) failed
 // the call sent after it, 16 bytes. Four slots of 16 bytes from 24 end the ring at 88; the queue's ends, `actor.head0`
 // and `actor.tail0`, follow at 88 and 96, to 104, so 24 bytes fill the actor's second cache line.
 memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
+
+// The run ends in the fifth send, so the Counter is what start left: four ticks in the four slots, in the order sent,
+// every occupancy bit set, slot i holding the tick of n = i + 1 and, but the last, the slot of the call after it, which
+// has none, -1; the queue runs from slot 0 to slot 3. No receive ran, so `received` is 0, and the fifth tick found no
+// slot and was copied nowhere.
+state Counter (128) at exit: i64 @0 0, u8 @8 0, bits @16 1111, i64 @24 1, i64 @32 1, i64 @40 2, i64 @48 2, i64 @56 3, i64 @64 3, i64 @72 4, i64 @80 -1, i64 @88 0, i64 @96 3

@@ -34,7 +34,7 @@ public sealed class ReadOnlyData(string symbol)
             runs.Add(new IrStaticRun(offset, width, Little(bytes.AsSpan(offset, width))));
         }
 
-        _objects.TryAdd(name, new IrStatic(name, bytes.Length, 1, runs, Mutable: false));
+        _objects.TryAdd(name, new IrStatic(name, bytes.Length, 1, runs, State: null));
         return new IrMachineOperand.Static(name);
     }
 
@@ -48,7 +48,7 @@ public sealed class ReadOnlyData(string symbol)
     {
         var word = unchecked((ulong)bits);
         var name = FloatStem + word.ToString(HexBits, CultureInfo.InvariantCulture);
-        _objects.TryAdd(name, new IrStatic(name, Word.Bytes, Word.Bytes, [new IrStaticRun(0, Word.Bytes, word)], Mutable: false));
+        _objects.TryAdd(name, new IrStatic(name, Word.Bytes, Word.Bytes, [new IrStaticRun(0, Word.Bytes, word)], State: null));
         return new IrMachineOperand.Static(name);
     }
 

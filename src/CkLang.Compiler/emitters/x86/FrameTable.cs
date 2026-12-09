@@ -19,19 +19,14 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public static class FrameTable
 {
-    private const string Asciz = ".asciz";
-    private const string Section = ".section";
-    private const string NotAllocated = "\"\"";
-    private const string Bits = "@progbits";
-
     public static void Emit(AsmWriter writer, IrProgram program)
     {
-        writer.Op(Section, FramesSection, NotAllocated, Bits);
+        writer.Op(SectionDirective, FramesSection, NotAllocated, Progbits);
         foreach (var function in program.Functions)
         {
             var labels = new FunctionLabels(function.Symbol);
             var frame = function.Frame;
-            writer.Op(Asciz, Literal(function.Label));
+            writer.Op(Asciz, AsmWriter.Text(function.Label));
             writer.Op(QuadData, labels.Of(IrFunction.Entry));
             writer.Op(QuadData, AsmWriter.Number(function.Returns.Count));
             foreach (var point in function.Returns)
@@ -44,11 +39,8 @@ public static class FrameTable
             foreach (var home in frame.Homes)
             {
                 writer.Op(QuadData, AsmWriter.Number(home.Local.Index), AsmWriter.Number(frame.Home(home.Slot)), AsmWriter.Number(home.Bytes));
-                writer.Op(Asciz, Literal(home.Written));
+                writer.Op(Asciz, AsmWriter.Text(home.Written));
             }
         }
     }
-
-    /// <summary><paramref name="text"/> as an assembler string, its backslashes and quotes escaped.</summary>
-    private static string Literal(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
 }
