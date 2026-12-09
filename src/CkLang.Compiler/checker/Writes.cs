@@ -91,8 +91,9 @@ public sealed class Writes(CheckerState state)
     /// The name a write of the slot <paramref name="match"/>, a `mut match`, binds writes, once its subject, typed
     /// already, is a slot of a list a write may write, `xs[i]` of a `let mut` list or a path of one, which its block may
     /// write and no construct around holds: the arm binds the filled slot where it lies, so it writes that list.
+    /// Answers that name and the list the slot lies in.
     /// </summary>
-    public HirName MatchedSlot(HirMatch match)
+    public (HirName Root, HirExpression List) MatchedSlot(HirMatch match)
     {
         if (match.Subject is not HirIndex slot || Places.Chain(slot).Last() is not HirName)
         {
@@ -106,7 +107,7 @@ public sealed class Writes(CheckerState state)
         Writable(root);
         RequireLimited(root);
         RequireUnheld(slot, root);
-        return root;
+        return (root, slot.Target);
     }
 
     /// <summary>Refuses <paramref name="root"/> unless it is a `let mut` of this scope, which a write may write.</summary>
@@ -467,15 +468,18 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>
-    /// Refuses a write of <paramref name="place"/>, whose root is <paramref name="root"/>, where root is a name a match
-    /// subject reads and an arm's names bind that subject's place: an arm binds the place, not a copy, so the write
-    /// would move what they read. An arm of a `mut match` writes its list through the slot it binds, and only so.
+    /// Refuses a write of <paramref name="place"/>, whose root is <paramref name="root"/>, where the name the place is
+    /// rooted in or root is a name a match subject reads and an arm's names bind that subject's place: an arm binds the
+    /// place, not a copy, so the write would move what they read. The element of a `mut for` and the slot of a `mut match`
+    /// are such names of their own, though a write of them writes the list. An arm of a `mut match` writes its list
+    /// through the slot it binds, and only so.
     /// </summary>
     private void RequireNotMatched(HirExpression place, HirName root)
     {
+        var rooted = Places.Root(place, state.Sink);
         foreach (var (read, slot) in state.Scopes.Matched)
         {
-            if (!Places.Same(state.Phase, read, root))
+            if (!Places.Same(state.Phase, read, rooted) && !Places.Same(state.Phase, read, root))
             {
                 continue;
             }
@@ -485,9 +489,9 @@ public sealed class Writes(CheckerState state)
                 continue;
             }
 
-            throw Refuse.At(state.Sink, root,
-                $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
-                $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",
+            throw Refuse.At(state.Sink, rooted,
+                $"`{read.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
+                $"Bind what the arm needs with `let` first, or write `{read.Name.Text}` after the match.",
                 ErrorCodes.WriteToMatched);
         }
     }

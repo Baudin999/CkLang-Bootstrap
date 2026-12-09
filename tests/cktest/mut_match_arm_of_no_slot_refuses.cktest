@@ -9,8 +9,14 @@ mod Main
 
 record Person { age: Int }
 
+data Shape {
+  | Circle { r: Int }
+  | Square { side: Int }
+}
+
 // The arms of a `mut match` bind the filled slot whole, `Some(slot)`, or take the empty one, `None`: a pattern that
-// tests the slot's value, or binds a part of it, is refused; the arm matches the slot's value inside.
+// tests the slot's value, binds a part of it, or binds it as one variant of its type, is refused; the arm matches the
+// slot's value inside.
 fn main() -> Int {
    let mut xs: List<Int, 2> = [1];
    mut match xs[0] {
@@ -30,10 +36,22 @@ fn aged() -> Int {
    0
 }
 
+fn shaped() -> Int {
+   let mut shapes: List<Shape, 2> = [Shape::Circle { r: 1 }];
+   mut match shapes[0] {
+      | Some(s: Square) => { s.side = 5; }
+      | Some(c: Circle) => { c.r = 9; }
+      | None => { }
+   }
+   0
+}
+
 # refusals
-E0929: 10, 9
-E0929: 20, 9
+E0929: 16, 9
+E0929: 26, 9
+E0929: 35, 9
 
 # expected:
 check error[E0929]: an arm of a `mut match` binds the filled slot whole, as `Some(slot)`, or takes the empty one, `None`, and `Some(1)` is neither
 check error[E0929]: an arm of a `mut match` binds the filled slot whole, as `Some(slot)`, or takes the empty one, `None`, and `Some(Person { age })` is neither
+check error[E0929]: an arm of a `mut match` binds the filled slot whole, as `Some(slot)`, or takes the empty one, `None`, and `Some(s: Square)` is neither

@@ -210,6 +210,12 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         /// in front of one sent before it. A ring of one slot holds one call, which no other passes.
         /// </summary>
         public bool Queues => Slots.Text != One;
+
+        /// <summary>
+        /// Whether a call writes its slot: one that answers marks itself ended and writes its answer there, and one that
+        /// awaits keeps its frame there. A turn reaches such a slot where it lies, and any other by a copy.
+        /// </summary>
+        public bool WritesSlot => Answers || Awaits;
     }
 
     /// <summary>
@@ -446,7 +452,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// </summary>
     private static HirMatch Reach(Synthesis make, Receiving receive, HirIndex slot, IReadOnlyList<HirMatchArm> arms)
     {
-        if (receive.Answers || receive.Awaits)
+        if (receive.WritesSlot)
         {
             return make.MutMatch(slot, arms);
         }
@@ -462,7 +468,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private static HirLoop Walk(Synthesis make, Receiving receive, HirBlock body)
     {
         var mail = make.Name(Mail + receive.Index);
-        if (receive.Answers || receive.Awaits)
+        if (receive.WritesSlot)
         {
             return make.MutFor(Slot, At, mail, body);
         }

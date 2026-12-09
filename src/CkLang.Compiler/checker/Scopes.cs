@@ -48,13 +48,13 @@ public sealed class Scopes
     /// binds where it lies when it is an arm of a `mut match`, which the arm writes through, or null.
     /// </summary>
     public IEnumerable<(HirName Read, HirBindingPattern? Slot)> Matched =>
-        _stack.Where(scope => scope.Matched is not null).SelectMany(scope => scope.Matched!.Select(read => (read, scope.Slot)));
+        _stack.Where(scope => scope.Matched is not null).SelectMany(scope => scope.Matched!.Select(read => (read, scope.Arm?.Slot)));
 
     /// <summary>
     /// Whether the scope read now lies in an imperative region, `mut { … }`, `mut p { … }`, the body of a `mut for` or
     /// an arm of a `mut match`, out to the innermost lambda, where `target = value` writes.
     /// </summary>
-    public bool InRegion => Regions.Any() || Walks.Any(over => over.Mut is not null) || Unfenced.Any(scope => scope.Slotted is not null);
+    public bool InRegion => Regions.Any() || Walks.Any(over => over.Mut is not null) || Unfenced.Any(scope => scope.Arm is not null);
 
     /// <summary>
     /// Each name bound to a slot of a list around the scope read now, out to the innermost lambda, the innermost first,
@@ -71,9 +71,9 @@ public sealed class Scopes
                     yield return (over.Value, over.Iterable);
                 }
 
-                if (scope.Slot is { } slot)
+                if (scope.Arm is { Slot: { } slot } arm)
                 {
-                    yield return (slot, ((HirIndex)scope.Slotted!.Subject).Target);
+                    yield return (slot, arm.List);
                 }
             }
         }
@@ -105,11 +105,11 @@ public sealed class Scopes
         _stack.Push(new(Caller, Live, Narrowing, Matched: Places.Reads(subject).ToList()));
 
     /// <summary>
-    /// Opens the scope of an arm of <paramref name="match"/>, a `mut match`, which is an imperative region. An arm that
-    /// binds <paramref name="slot"/>, the filled slot where it lies, holds <paramref name="root"/>, the name the list
-    /// is rooted in, which the arm writes through the slot alone; the arm of an empty slot binds nothing.
+    /// Opens the scope of an arm of a `mut match` on a slot of <paramref name="list"/>, which is an imperative region. An
+    /// arm that binds <paramref name="slot"/>, the filled slot where it lies, holds <paramref name="root"/>, the name the
+    /// list is rooted in, which the arm writes through the slot alone; the arm of an empty slot binds nothing.
     /// </summary>
-    public void MatchSlot(HirMatch match, HirName root, HirBindingPattern? slot)
+    public void MatchSlot(HirExpression list, HirName root, HirBindingPattern? slot)
     {
         IReadOnlyList<HirName>? matched = null;
         if (slot is not null)
@@ -117,7 +117,7 @@ public sealed class Scopes
             matched = [root];
         }
 
-        _stack.Push(new(Caller, Live, Narrowing, Matched: matched, Slotted: match, Slot: slot));
+        _stack.Push(new(Caller, Live, Narrowing, Matched: matched, Arm: new SlotArm(list, slot)));
     }
 
     /// <summary>Opens the scope of the body of <paramref name="fn"/>.</summary>
@@ -168,5 +168,8 @@ public sealed class Scopes
     /// <summary>One scope: what holds where it is read.</summary>
     private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, HirLambda? Fenced = null,
         HirExpression? Held = null, IReadOnlyList<HirName>? Matched = null, HirRegion? Region = null, HirOver? Over = null,
-        HirMatch? Slotted = null, HirBindingPattern? Slot = null);
+        SlotArm? Arm = null);
+
+    /// <summary>An arm of a `mut match`: the list whose slot it matches, and the name it binds the filled slot to, or null.</summary>
+    private sealed record SlotArm(HirExpression List, HirBindingPattern? Slot);
 }

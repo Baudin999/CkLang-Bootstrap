@@ -132,34 +132,30 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// </summary>
     public void Read(HirIndex read, MirPlace at)
     {
-        var list = List(read.Target);
-        var index = Frame.Body.Translate(read.Index);
-        var step = Step(list, index);
-        Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.ReadOutsideBounds, read.Span.Id));
-        var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
         var option = State.DataOf((DataType)State.TypeOf(read));
-        var (some, none, join) = (Frame.Builder.NewBlock(), Frame.Builder.NewBlock(), Frame.Builder.NewBlock());
-        Frame.Builder.Seal(new MirBranch(Frame.Compared(filled, 0, negated: true), some, none));
-        Frame.Builder.Start(some);
         var holds = option.Variants.Single(variant => variant.HoldsOneValue);
-        stored.Copy(list.At.Index(step), stored.Data.One(stored.Data.Tagged(at, holds), holds).At);
-
-        Frame.Builder.Seal(new MirGoto(join));
-        Frame.Builder.Start(none);
-        stored.Data.Tagged(at, option.Variants.Single(variant => !variant.HoldsOneValue));
-        Frame.Builder.Seal(new MirGoto(join));
-        Frame.Builder.Start(join);
+        var none = option.Variants.Single(variant => !variant.HoldsOneValue);
+        Reached(read, Frame.Body.Translate(read.Index),
+            element => stored.Copy(element, stored.Data.One(stored.Data.Tagged(at, holds), holds).At),
+            () => stored.Data.Tagged(at, none));
     }
 
     /// <summary>
-    /// `mut match xs[i]`, once i, kept so an arm that writes it leaves the slot where it was, is checked to lie inside
-    /// the capacity: the slot's bit runs <paramref name="filled"/>, handed where the element lies, which names it there
-    /// as a `mut for` names its element, or <paramref name="empty"/>. No Option is built and no element is copied.
+    /// `mut match xs[i]`: the slot <see cref="Reached"/> reaches, by i kept so an arm that writes it leaves the slot
+    /// where it was. <paramref name="filled"/> is handed where the element lies and names it there, as a `mut for`
+    /// names its element; no Option is built and no element is copied.
     /// </summary>
-    public void Matched(HirIndex slot, Action<MirPlace> filled, Action empty)
+    public void Matched(HirIndex slot, Action<MirPlace> filled, Action empty) =>
+        Reached(slot, Frame.Kept(Frame.Body.Translate(slot.Index)), filled, empty);
+
+    /// <summary>
+    /// The slot <paramref name="slot"/> names, at <paramref name="index"/>, once the index is checked to lie inside the
+    /// capacity: its bit runs <paramref name="filled"/>, handed where the element lies, or <paramref name="empty"/>, and
+    /// both go on to one join. The one way a read of a slot reaches it.
+    /// </summary>
+    private void Reached(HirIndex slot, MirOperand index, Action<MirPlace> filled, Action empty)
     {
         var list = List(slot.Target);
-        var index = Frame.Kept(Frame.Body.Translate(slot.Index));
         var step = Step(list, index);
         Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.ReadOutsideBounds, slot.Span.Id));
         var bit = Frame.Temporary(State.Bool, new MirFilled(list.At, index));

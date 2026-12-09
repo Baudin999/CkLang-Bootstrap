@@ -173,10 +173,10 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
     private void Arms(HirMatch match, Action<HirBlock, bool> body)
     {
         var subject = Refuse.Usable(match.Subject.Accept(checker));
-        HirName? list = null;
+        (HirName Root, HirExpression List)? slotted = null;
         if (match.Mut is not null)
         {
-            list = writes.MatchedSlot(match);
+            slotted = writes.MatchedSlot(match);
         }
 
         var narrowed = rule.Narrows(match.Subject, subject);
@@ -192,7 +192,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
             }
 
             binds.Add(patterns.Binds(arm.Pattern, testsType));
-            if (list is not null)
+            if (slotted is not null)
             {
                 RequireSlotArm(arm);
             }
@@ -204,9 +204,9 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
-            if (list is not null)
+            if (slotted is { } matched)
             {
-                state.Scopes.MatchSlot(match, list, arm.Slot);
+                state.Scopes.MatchSlot(matched.List, matched.Root, arm.Slot);
             }
             else if (names.Count == 0)
             {
@@ -235,7 +235,7 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
                 state.Write(binding.Stored, type);
                 if (binding is HirBindingPattern bound)
                 {
-                    state.Write(bound.LiesIn, bound == arm.Slot ? list : null);
+                    state.Write(bound.LiesIn, bound == arm.Slot ? slotted?.Root : null);
                 }
             }
 
@@ -245,14 +245,16 @@ public sealed class Choices(CheckerState state, TypeChecker checker, NarrowingRu
 
         if (match.Mut is not null)
         {
-            writes.RequireChanged(match, match.Arms.Select(arm => arm.Slot).FirstOrDefault(slot => slot is not null));
+            // RequireSlotArm leaves `Some(slot)` the one arm that binds the slot, and the checked arms cover Some once.
+            var slot = match.Arms.Select(arm => arm.Slot).FirstOrDefault(bound => bound is not null);
+            writes.RequireChanged(match, slot);
         }
     }
 
     /// <summary>
     /// Refuses <paramref name="arm"/>, an arm of a `mut match` whose pattern is read, unless it binds the filled slot
-    /// whole, `Some(slot)`, or takes the empty one, `None`, and tests no type: the slot is bound where it lies, so no
-    /// pattern looks inside it.
+    /// whole, `Some(slot)`, or takes the empty one, `None`, and tests no type, by a `where` or a typed binding such as
+    /// `Some(s: Square)`: the slot is bound where it lies, so no pattern looks inside it.
     /// </summary>
     private void RequireSlotArm(HirMatchArm arm)
     {

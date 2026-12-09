@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_arm_writing_the_element_it_matches_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A match on the element of a `mut for`, or on the slot a `mut match` binds, binds names to that element's place. A
+// write of the element writes the list it lies in, but it moves what those names read all the same, so an arm that
+// binds names cannot write the element it matches.
+fn main() -> Int {
+   let mut xs: List<Option<Int>, 2> = [Some(1)];
+   mut for o in xs {
+      match o {
+         | Some(v) => { o = None; }
+         | None => { }
+      }
+   }
+   xs.pos()
+}
+
+fn slotted() -> Int {
+   let mut xs: List<Option<Int>, 2> = [Some(1)];
+   mut match xs[0] {
+      | Some(o) => {
+         match o {
+            | Some(v) => { o = None; }
+            | None => { }
+         }
+      }
+      | None => { }
+   }
+   xs.pos()
+}
+
+# refusals
+E0773: 10, 25
+E0773: 22, 28
+
+# expected:
+check `o` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it
