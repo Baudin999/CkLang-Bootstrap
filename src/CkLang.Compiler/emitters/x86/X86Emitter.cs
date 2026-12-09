@@ -15,8 +15,8 @@ public static class X86Emitter
 {
     public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";
 
-    /// <summary>The assembly of <paramref name="program"/>, each function marked in <paramref name="sink"/> as the one worked on while it is written.</summary>
-    public static string Emit(IrProgram program, ErrorSink sink)
+    /// <summary>The assembly of <paramref name="program"/> with where each function lies in it, each function marked in <paramref name="sink"/> as the one worked on while it is written.</summary>
+    public static EmittedAssembly Emit(IrProgram program, ErrorSink sink)
     {
         if (program.Roots is not [var root])
         {
@@ -38,7 +38,7 @@ public static class X86Emitter
         FrameTable.Emit(writer, program);
         StateTable.Emit(writer, program);
         writer.Op(NonExecutableStack);
-        return writer.ToString();
+        return new EmittedAssembly(writer.ToString(), writer.Extents);
     }
 
     /// <summary>Each stub of <paramref name="raises"/>, at the label a raise of its kind jumps to, then its code.</summary>

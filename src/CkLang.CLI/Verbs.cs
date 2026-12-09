@@ -47,7 +47,11 @@ public static class Verbs
                     : Memory(load, options.Paths.Skip(1).ToList(), Console.Out);
             }),
             [AssemblyVerb] = (options, _) => Guard(options, sink =>
-                Assembly(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), options.Paths.Skip(1).FirstOrDefault(), Console.Out)),
+            {
+                var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured);
+                var function = options.Paths.Skip(1).FirstOrDefault();
+                return Assembly(load, function, Console.Out);
+            }),
             [HirVerb] = (options, _) => Guard(options, sink =>
             {
                 Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;

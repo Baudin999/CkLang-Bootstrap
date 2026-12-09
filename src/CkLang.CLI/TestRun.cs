@@ -37,6 +37,8 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string VerbEnd = " ";
     private const string CheckVerboseVerb = Verbs.CheckVerb + " --verbose";
     private const string FlowVerboseVerb = Verbs.FlowVerb + " --verbose";
+    private const string MainName = "main";
+    private const string AssemblyMainVerb = Verbs.AssemblyVerb + " " + MainName;
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
     private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
     private const int VerbLines = 6;
@@ -56,6 +58,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             [FlowVerboseVerb] = ((run, output) => Verbs.Flow(run.Load, output), false, true),
             [Verbs.MemoryVerb] = ((run, output) => Verbs.Memory(run.Load, [], output), false, false),
             [Verbs.AssemblyVerb] = ((run, output) => Verbs.Assembly(run.Load, null, output), false, false),
+            [AssemblyMainVerb] = ((run, output) => Verbs.Assembly(run.Load, MainName, output), false, false),
             [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), true, false),
             [Verbs.BinaryVerb] = ((run, output) => Verbs.Binary(run.Load, run.Toolchain, output), false, false),
             [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true, false),

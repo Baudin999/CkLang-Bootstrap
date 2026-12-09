@@ -88,7 +88,7 @@ public static class Compilation
     }
 
     /// <summary>The assembly of the binary whose run starts at <paramref name="root"/>, one of the roots of <paramref name="lir"/>, the LIR of <paramref name="project"/>.</summary>
-    public static string? EmitAssembly(CheckedProject project, IrProgram lir, HirFn root)
+    public static EmittedAssembly? EmitAssembly(CheckedProject project, IrProgram lir, HirFn root)
     {
         var binary = Binaries.From(lir, lir.Roots[project.Roots.ToList().IndexOf(root)]);
         return project.Clock.Measure(PhaseNames.Emit, () => Boundary.Run(project.Sink, () => X86Emitter.Emit(binary, project.Sink)));
@@ -97,29 +97,34 @@ public static class Compilation
     /// <summary>
     /// The assembly `ckc build` links for the binary that starts at <paramref name="root"/>, one of the project's roots,
     /// from the same <see cref="EmitAssembly"/> call; or, when <paramref name="function"/> is named, only the text of
-    /// each function of that name, between its `.type` and its `.size`. Null when the program does not lower or emit,
-    /// or no function has that name, and why is in the sink.
+    /// each function of that name the binary holds. Null when the program does not lower or emit, or the binary holds
+    /// no code for that name, and why is in the sink.
     /// </summary>
     public static string? Assembly(CheckedProject project, HirFn root, string? function)
     {
-        if (Check(project) is not { } lir || EmitAssembly(project, lir, root) is not { } assembly)
+        if (Check(project) is not { } lir)
+        {
+            return null;
+        }
+
+        if (EmitAssembly(project, lir, root) is not { } assembly)
         {
             return null;
         }
 
         if (function is null)
         {
-            return assembly;
+            return assembly.Text;
         }
 
-        var symbols = lir.Functions.Where(each => each.Name == function).Select(each => each.Symbol).ToList();
-        if (symbols.Count == 0)
+        var held = lir.Functions.Where(each => each.Name == function && assembly.Holds(each.Symbol)).ToList();
+        if (held.Count == 0)
         {
-            project.Sink.Report($"{project.Project.Directory} declares no function named `{function}`", ErrorCodes.FunctionNotFound);
+            project.Sink.Report($"the binary of {project.Project.Directory} holds no code for `{function}`: it is inlined into its callers, no run from main reaches it, or the project does not declare it", ErrorCodes.FunctionNotFound);
             return null;
         }
 
-        return string.Concat(symbols.Select(symbol => FunctionAssembly.Of(assembly, symbol)));
+        return string.Concat(held.Select(each => assembly.Of(each.Symbol)));
     }
 
     /// <summary>
@@ -148,7 +153,7 @@ public static class Compilation
             return false;
         }
 
-        return toolchain.Link(assembly, output, project.Sink) is not null;
+        return toolchain.Link(assembly.Text, output, project.Sink) is not null;
     }
 
     /// <summary>

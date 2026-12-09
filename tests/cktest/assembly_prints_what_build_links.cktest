@@ -15,3 +15,6 @@ fn main() -> Int {
 check clean
 assembly 	.globl ck_entry
 assembly 	.type "ck_Main.main", @function
+assembly main 	.type "ck_Main.main", @function
+no assembly main 	.globl ck_entry
+no assembly main 	.type "ck_entry", @function

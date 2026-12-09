@@ -989,7 +989,7 @@ public static class ErrorCodes
     public const string TestsNotFound = "E0980";
 
     /// <summary>
-    /// `ckc assembly` asked for a function the program has none of. No cktest reaches it: the verb is run by hand.
+    /// `ckc assembly` asked for a function the binary main starts holds no code for: it is inlined into its callers, no run from main reaches it, or the project does not declare it. No cktest reaches it: the verb is run by hand.
     /// </summary>
     public const string FunctionNotFound = "E0981";
 

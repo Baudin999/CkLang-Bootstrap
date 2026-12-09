@@ -10,6 +10,7 @@ public sealed class AsmWriter
     private const char LineEnd = '\n';
 
     private readonly StringBuilder _text = new();
+    private readonly Dictionary<string, Range> _extents = new(StringComparer.Ordinal);
 
     public static string Immediate(long value) => $"${Number(value)}";
 
@@ -32,13 +33,18 @@ public sealed class AsmWriter
 
     public void Label(string name) => _text.Append($"{name}:").Append(LineEnd);
 
-    /// <summary>The `.type` and `.size` pair around a function, so tools see its extent.</summary>
+    /// <summary>Where <see cref="Function"/> wrote each function, by its symbol.</summary>
+    public IReadOnlyDictionary<string, Range> Extents => _extents;
+
+    /// <summary>The `.type` and `.size` pair around a function, so tools see its extent, which is kept in <see cref="Extents"/>.</summary>
     public void Function(string symbol, Action body)
     {
+        var first = _text.Length;
         _text.Append($"\t.type {symbol}, @function").Append(LineEnd);
         Label(symbol);
         body();
         _text.Append($"\t.size {symbol}, .-{symbol}").Append(LineEnd);
+        _extents[symbol] = first.._text.Length;
     }
 
     public override string ToString() => _text.ToString();
