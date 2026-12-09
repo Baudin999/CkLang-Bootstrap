@@ -28,9 +28,5 @@ case "${1:-}" in
     build | test | publish) extra=(-m:2 -nodeReuse:false -p:UseSharedCompilation=false) ;;
 esac
 
-# Inside a gate leg the lock is already held by this process tree
-# (`take_build_lock`); taking it again would wait on itself.
-if [[ -n "${CK_BUILD_LOCK_HELD:-}" ]]; then
-    exec nice -n 19 taskset -c "$cpus" timeout "$limit" dotnet "$@" "${extra[@]}"
-fi
-exec flock "$BUILD_LOCK" nice -n 19 taskset -c "$cpus" timeout "$limit" dotnet "$@" "${extra[@]}"
+take_build_lock
+exec nice -n 19 taskset -c "$cpus" timeout "$limit" dotnet "$@" "${extra[@]}"

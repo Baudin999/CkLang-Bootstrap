@@ -42,6 +42,9 @@ ROTATE_ECORES=/sys/devices/cpu_atom/cpus
 # The one build lock for the whole machine. Every repo and agent on this host
 # takes it under this name, so the name stays though cargo is gone from here.
 BUILD_LOCK="/run/user/$(id -u)/cargo-guard.lock"
+# The user's switch ~/TEMP/cpu-guard-off.sh creates this marker to lift the
+# build lock until midnight.
+BUILD_LOCK_OFF="/run/user/$(id -u)/build-lock.off"
 
 refuse_if_bad_cpus_online() {
     local label="$1" c online_f
@@ -76,6 +79,7 @@ ecore_cpus() {
 take_build_lock() {
     renice -n 19 -p $$ >/dev/null
     [[ -n "${CK_BUILD_LOCK_HELD:-}" ]] && return 0
+    [[ -e "$BUILD_LOCK_OFF" ]] && return 0
     exec {_ck_build_lock_fd}>"$BUILD_LOCK"
     flock "$_ck_build_lock_fd"
     export CK_BUILD_LOCK_HELD=1
