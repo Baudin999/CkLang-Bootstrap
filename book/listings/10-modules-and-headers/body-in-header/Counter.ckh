@@ -1,0 +1,6 @@
+mod Counter
+
+record Count { n: Int }
+
+// A header holds the signature alone.
+fn start() -> Count = Count { n: 0 }

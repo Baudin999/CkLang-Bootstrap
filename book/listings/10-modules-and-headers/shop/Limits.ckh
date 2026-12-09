@@ -1,0 +1,5 @@
+mod Limits
+
+// The numbers the whole program shares. A const has no body, so a module may be a header alone.
+const basket: Int = 4;
+const name_size: Int = 16;

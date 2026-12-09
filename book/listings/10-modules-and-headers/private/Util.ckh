@@ -1,0 +1,4 @@
+mod Util
+
+// Double a number.
+fn double(x: Int) -> Int

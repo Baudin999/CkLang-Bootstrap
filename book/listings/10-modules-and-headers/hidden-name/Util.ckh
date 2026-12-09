@@ -1,0 +1,4 @@
+mod Util
+
+// The header names Secret, which only Util.ck declares.
+fn open(s: Secret) -> Int

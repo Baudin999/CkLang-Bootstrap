@@ -11,10 +11,10 @@
 - [Values and types]()
 - [Functions]()
 - [Control flow]()
-- [Data and unions]()
-- [Lists and strings]()
-- [Traits and generics]()
-- [Modules and headers]()
+- [Data and unions](07-data-and-unions.md)
+- [Lists and strings](08-lists-and-strings.md)
+- [Traits and generics](09-traits-and-generics.md)
+- [Modules and headers](10-modules-and-headers.md)
 
 # Effects and actors
 
