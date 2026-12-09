@@ -11,7 +11,9 @@ Money carries its currency and its places as value parameters, as the type-updat
 `record Money<currency: Currency, places: Size>` over `data Currency { | USD | EUR }`. A currency claims its marker,
 glued in front of the body with no space, as every literal is: `$12.99` and `EUR23.44`. The body's places become the
 literal's `places`. `$12 + EUR5` is refused, because the two are different types. The only way across is a conversion
-between domains, which takes a rate; no rate is built in.
+between domains, which takes a rate; no rate is built in. A rate names both currencies, `Rate<from: USD, to: EUR,
+places: 4>`, so `price.convert(rate)` takes its target currency from the rate, keeps every digit as
+`Money<currency: EUR, places: p + r>`, and a rate from another currency is a type error.
 
 ## Why
 A literal never holds a space, and the currency in the type makes adding two currencies a type error, not a runtime
