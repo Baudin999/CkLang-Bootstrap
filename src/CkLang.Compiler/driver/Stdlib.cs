@@ -10,7 +10,8 @@ namespace CkLang.Compiler.Driver;
 /// the folder is a unit, in the ordinal order of the file names, and each is found by the module it declares, never by
 /// its name or its place. Floor declares the machine leaves and the Floor functions, Types the aliases and the names of
 /// String and List, Prelude the operator traits and their impls, Operators the operators, Assertions the `Assert` effect
-/// and Crash its provider, Terminal the `Console` effect and StdioConsole its provider, which holds its mock.
+/// and Crash its provider, Terminal the `Console` effect and StdioConsole its provider, which holds its mock, and Time
+/// the `Clock` effect and MonotonicClock its provider, which holds its mock too.
 /// Operators is parsed first, with the structural glyphs alone: the operators it declares decide how every other unit
 /// and every program lexes and parses. One Stdlib serves many compiles, so it holds the parse alone: each compile
 /// builds the HIR of these units itself.

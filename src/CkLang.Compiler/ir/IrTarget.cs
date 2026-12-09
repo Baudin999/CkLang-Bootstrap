@@ -47,6 +47,18 @@ public static class IrTarget
     /// <summary>The number of Linux's exit_group, which a raise's stub makes through `ck_syscall` to end the process.</summary>
     public const int ExitGroupCall = 231;
 
+    /// <summary>The number of Linux's clock_gettime, which the Floor leaf `monotonic` makes.</summary>
+    public const int ClockGetTimeCall = 228;
+
+    /// <summary>The number of Linux's clock_nanosleep, which the Floor leaf `sleepUntil` makes.</summary>
+    public const int ClockSleepCall = 230;
+
+    /// <summary>Linux's CLOCK_MONOTONIC, the clock the Floor's clock leaves read and wait on.</summary>
+    public const int MonotonicClock = 1;
+
+    /// <summary>Linux's TIMER_ABSTIME, the flag that has clock_nanosleep wait until a time on the clock, not for a span.</summary>
+    public const int AbsoluteTime = 1;
+
     /// <summary>The file descriptor of stdout, which the Floor leaf `stdout` writes to.</summary>
     public const int StandardOutput = 1;
 
@@ -61,16 +73,17 @@ public static class IrTarget
     public const int RaiseBytes = StackAlignment - 1 + Word.Bytes;
 
     /// <summary>
-    /// The most bytes a write to stdout takes on the stack past the frame it is made from: its call into the crt pushes
-    /// the return address, unaligned, and `ck_syscall` pushes nothing.
+    /// The most bytes a syscall a Floor leaf makes, a write to stdout or a call of the clock, takes on the stack past the
+    /// frame it is made from: its call into the crt pushes the return address, unaligned, and `ck_syscall` pushes
+    /// nothing.
     /// </summary>
-    public const int OutputBytes = Word.Bytes;
+    public const int SyscallBytes = Word.Bytes;
 
     /// <summary>
-    /// The most bytes any call into the crt takes on the stack past the frame it is made from, a raise's or a write's
-    /// to stdout. No frame of a chain lies deeper than the deepest, so the stack reserves them once, past it.
+    /// The most bytes any call into the crt takes on the stack past the frame it is made from, a raise's or a Floor
+    /// leaf's syscall. No frame of a chain lies deeper than the deepest, so the stack reserves them once, past it.
     /// </summary>
-    public const int CrtBytes = RaiseBytes > OutputBytes ? RaiseBytes : OutputBytes;
+    public const int CrtBytes = RaiseBytes > SyscallBytes ? RaiseBytes : SyscallBytes;
 
     /// <summary>
     /// The most bytes a program's stack can take: 2^47, the user address space of x86-64 Linux with four-level paging,

@@ -868,7 +868,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <paramref name="unit"/>, an expression of type Unit or null for a block that ends without a value, run for what
     /// it does: Unit's one value holds no byte, so nothing is stored and no operand is made. A call runs without a
     /// destination, an `if` or a `match` runs the one block it takes, and a name or a field does nothing. A call that
-    /// reaches `Floor::assert` in place holds its condition, and one of `Floor::stdout` writes its bytes.
+    /// reaches `Floor::assert` in place holds its condition, one of `Floor::stdout` writes its bytes, and one of
+    /// `Floor::monotonic` or `Floor::sleepUntil` calls the clock.
     /// </summary>
     public void Perform(HirExpression? unit)
     {
@@ -880,6 +881,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (value is HirCall repeated && _state.Floor(repeated) is { Leaf.Operation: FloorOperation.Repeat } leaf)
         {
             Repeat(repeated);
+        }
+        else if (value is HirCall clock && _state.Floor(clock) is { Leaf.Operation: FloorOperation.Monotonic or FloorOperation.SleepUntil } read)
+        {
+            Clock(read);
         }
         else if (value is HirCall output && _state.Listed(output) is { Method: ListMethod.Stdout, List: var bytes })
         {
@@ -956,6 +961,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var answer = _calls.Translate(repeated).Operand(_frame, () => _frame.NewLocal(null, _state.Bool));
         var answered = new MirCompare(FloorOperation.NotEqual, answer, _frame.Constant(ConcreteBool.False, _state.Bool), repeated.Span.Id);
         _frame.Builder.Seal(new MirBranch(answered, top, after));
+        _frame.Builder.Start(after);
+    }
+
+    /// <summary>
+    /// `Floor::monotonic(time)` or `Floor::sleepUntil(at)`, <paramref name="leaf"/>: a call of the clock on the address
+    /// where the time lies, which `monotonic` writes and `sleepUntil` waits until.
+    /// </summary>
+    private void Clock(ResolvedOperator leaf)
+    {
+        var time = _frame.Address(_stored.Located(leaf.Arguments[0], leaf.At));
+        var after = _frame.Builder.NewBlock();
+        _frame.Builder.Seal(new MirClock(leaf.Leaf.Operation, time, after));
         _frame.Builder.Start(after);
     }
 

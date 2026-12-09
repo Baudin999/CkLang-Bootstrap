@@ -65,6 +65,8 @@ public static class FloorLeaves
     private const string StdoutName = "stdout";
     private const string AssertName = "assert";
     private const string RepeatName = "repeat";
+    private const string MonotonicName = "monotonic";
+    private const string SleepUntilName = "sleepUntil";
 
     // Arithmetic.
     public static readonly FloorLeaf Add = new(AddName, FloorOperation.Add);
@@ -127,13 +129,17 @@ public static class FloorLeaves
     // A round run again while it answers true, unfolded: the machine repeats it, which no fold answers.
     public static readonly FloorLeaf Repeat = new(RepeatName, FloorOperation.Repeat);
 
+    // The monotonic clock read into a time, and a wait until it reaches one, unfolded: the machine's clock answers them.
+    public static readonly FloorLeaf Monotonic = new(MonotonicName, FloorOperation.Monotonic);
+    public static readonly FloorLeaf SleepUntil = new(SleepUntilName, FloorOperation.SleepUntil);
+
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
         Add, Subtract, Multiply, Negate, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
         SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
-        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat,
+        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat, Monotonic, SleepUntil,
     ];
 
     /// <summary>

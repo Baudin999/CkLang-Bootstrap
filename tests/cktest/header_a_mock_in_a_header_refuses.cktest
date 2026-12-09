@@ -5,9 +5,9 @@ const name: String = "header_a_mock_in_a_header_refuses";
 const deps: List<String> = [];
 
 # page: /Ticks.ckh
-mod Ticks provides Clock
+mod Ticks provides Dial
 
-effect Clock {
+effect Dial {
   fn now() -> Int
 }
 
@@ -18,14 +18,14 @@ mock {
 }
 
 # page: /Ticks.ck
-mod Ticks provides Clock
+mod Ticks provides Dial
 
 fn now() -> Int = 7
 
 # page: /Main.ck
 mod Main
 
-fn main() effect Clock -> Int = Clock::now()
+fn main() effect Dial -> Int = Dial::now()
 
 # refusals
 E0316: 9, 1

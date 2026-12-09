@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "monotonic_clock_returns_at_once_from_a_deadline_already_past";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A second, in nanoseconds.
+const second: Int = 1_000_000_000;
+
+// main reads the machine's monotonic clock, sleeps until a deadline a second before it, and reads the clock again: 1
+// when it woke within that second, else 0.
+fn main() effect Watch -> Int {
+  let start: Int = Watch::now();
+  Watch::sleepUntil(start - second);
+  let woke: Int = Watch::now();
+  if woke - start < second {
+    1
+  } else {
+    0
+  }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /stdlib/Stopwatch.ck
+// A provider without a mock, so the test's run calls the real clock: each operation is MonotonicClock's own function.
+mod Stopwatch provides Watch
+
+effect Watch {
+   fn now() -> Int
+   fn sleepUntil(at: Int) -> Unit
+}
+
+fn now() -> Int = MonotonicClock::now()
+
+fn sleepUntil(at: Int) -> Unit = MonotonicClock::sleepUntil(at)
+
+# warnings
+E0795: 31, 21
+E0795: 32, 4
+E0795: 10, 21
+E0795: 12, 6
+
+# expected:
+// Stopwatch holds no mock, so the test's run calls MonotonicClock's own functions. The deadline lies a second before
+// the clock's time when main first reads it, and clock_nanosleep until a time the clock has passed returns at once, so
+// the second read lies within a second of the first, and main returns 1. MonotonicClock's `now` multiplies the seconds
+// the kernel writes by 10^9, at 31:21 of MonotonicClock.ck, and adds the nanoseconds, at 32:4, which the proofs know
+// only by their type, i64, so both may overflow; so may `start - second` and `woke - start`.
+check clean
+returns: 1

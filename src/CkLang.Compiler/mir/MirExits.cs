@@ -79,6 +79,8 @@ public sealed class MirExits : IMirTerminatorVisitor<IReadOnlyList<MirBlockId>>
 
     public IReadOnlyList<MirBlockId> VisitOutput(MirOutput output) => [output.Return];
 
+    public IReadOnlyList<MirBlockId> VisitClock(MirClock clock) => [clock.Return];
+
     /// <summary>A stop goes on, a later call, at the block it resumes at, or nowhere.</summary>
     public IReadOnlyList<MirBlockId> VisitPause(MirPause pause) => pause.Resume is { } resume ? [resume] : [];
 }

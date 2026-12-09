@@ -78,7 +78,7 @@ public sealed class Checking
             yield break;
         }
 
-        var reads = new ConstantReads(files.SelectMany(file => file.Items).OfType<HirConst>());
+        var reads = new ConstantReads(units.SelectMany(unit => unit.Items).OfType<HirConst>());
         var constants = new Constants(reads, _sink);
         var widen = LanguageItems.Trait(_hir.Stdlib, LanguageNames.Widen);
         var literal = LanguageItems.Trait(_hir.Stdlib, LanguageNames.Literal);
@@ -126,7 +126,7 @@ public sealed class Checking
             yield return new Step(method, () => checker.Fn(method));
         }
 
-        foreach (var constant in files.SelectMany(file => file.Items).OfType<HirConst>().Where(Read))
+        foreach (var constant in units.SelectMany(unit => unit.Items).OfType<HirConst>().Where(Read))
         {
             yield return new Step(constant, () => constants.Check(constant));
         }

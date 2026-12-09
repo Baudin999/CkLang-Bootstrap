@@ -11,23 +11,43 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Types `Floor::leaf&lt;T&gt;(a, b)`, the last word of a stdlib method's body: the call of a leaf the compiler lowers
 /// to one machine operation, or a leaf of every list, `Floor::slots&lt;T, n&gt;(c)`, which works on the list where it
-/// lies. Floor.ckh declares the leaf: its type parameters, each with the floor types its guard lists, its parameters
-/// and its result, which the call is held to, and a leaf that writes its list where it lies takes it as a mut parameter,
-/// which the call lends. The call reaches no function: it is the leaf, in place.
+/// lies, or a leaf of the clock, `Floor::monotonic(time)`, which works on the time where it lies and takes no type
+/// argument. Floor.ckh declares the leaf: its type parameters, each with the floor types its guard lists, its parameters
+/// and its result, which the call is held to, and a leaf that writes its list or its time where it lies takes it as a
+/// mut parameter, which the call lends. The call reaches no function: it is the leaf, in place.
 /// </summary>
 public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Lending lending, Func<TypeResolver> written, Action<HirExpression, CkType> expect,
     ErrorSink sink)
 {
-    /// <summary>The leaf segment of <paramref name="call"/>, a call of `Floor::leaf&lt;T&gt;(…)`, or null for any other call.</summary>
-    public static HirPathSegment? Reaches(HirCall call) =>
-        call.Callee is HirPath { Segments: [{ Name: var floor, Arguments: null }, { Arguments: not null } leaf] } && floor.Is(Syntax.FloorModule) ? leaf : null;
+    /// <summary>
+    /// The leaf segment of <paramref name="call"/>, a call of `Floor::leaf&lt;T&gt;(…)`, or of a Floor function that
+    /// takes no type argument, as `Floor::monotonic(time)`; null for any other call.
+    /// </summary>
+    public static HirPathSegment? Reaches(HirCall call)
+    {
+        if (call.Callee is not HirPath { Segments: [{ Name: var floor, Arguments: null }, var leaf] } || !floor.Is(Syntax.FloorModule))
+        {
+            return null;
+        }
 
-    /// <summary>Checks <paramref name="call"/>, which reaches <paramref name="leaf"/>, against Floor.ckh's declaration of it, and answers the leaf it is.</summary>
+        if (leaf.Arguments is null && leaf.Symbol.Value is not FunctionSymbol)
+        {
+            return null;
+        }
+
+        return leaf;
+    }
+
+    /// <summary>
+    /// Checks <paramref name="call"/>, which reaches <paramref name="leaf"/>, against Floor.ckh's declaration of it, and
+    /// answers the leaf it is, at its first type argument, or at its first parameter's type when it takes none.
+    /// </summary>
     public ResolvedOperator Check(HirCall call, HirPathSegment leaf)
     {
         var floor = FloorLeaves.Named(leaf.Name.Text);
-        var (types, result) = Declared(call, leaf);
-        return new ResolvedOperator(floor, types[0], result, call.Arguments);
+        var (types, parameters, result) = Declared(call, leaf);
+        var at = types.Count > 0 ? types[0] : parameters[0];
+        return new ResolvedOperator(floor, at, result, call.Arguments);
     }
 
     /// <summary>
@@ -36,7 +56,7 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Le
     /// </summary>
     public (ListCall Listed, CkType Result) Check(HirCall call, HirPathSegment leaf, ListMethod method)
     {
-        var (_, result) = Declared(call, leaf);
+        var (_, _, result) = Declared(call, leaf);
         return (ListCall.Of(method, call.Arguments), result);
     }
 
@@ -61,17 +81,17 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Le
     /// Holds <paramref name="call"/> of <paramref name="leaf"/> to Floor.ckh's declaration of it: one argument per type
     /// parameter, read in the function the call is written in, a type for a type parameter, each one its guard lists,
     /// and a number for a value parameter, and one value per parameter, of the parameter's type at them. Answers the
-    /// type arguments and the result at them.
+    /// type arguments, the parameters' types and the result at them.
     /// </summary>
-    private (IReadOnlyList<CkType> Types, CkType Result) Declared(HirCall call, HirPathSegment leaf)
+    private (IReadOnlyList<CkType> Types, IReadOnlyList<CkType> Parameters, CkType Result) Declared(HirCall call, HirPathSegment leaf)
     {
         var declared = (Refuse.Resolved(leaf.Symbol.Value) as FunctionSymbol)?.Function ?? throw new ReportedRefusal();
         var name = leaf.Name.Text;
-        var given = leaf.Arguments!;
+        var given = leaf.Arguments ?? [];
         RequireTypeArguments(call, leaf, declared, given.Count);
-        var types = written().Values($"Floor::{name}", declared.Signature.Generics!.Parameters, given, call.Span);
+        var types = written().Values($"Floor::{name}", declared.Signature.Generics?.Parameters ?? [], given, call.Span);
         var within = resolver.Within(declared);
-        var generics = program.Read(declared.Generics)!;
+        var generics = program.Read(declared.Generics) ?? [];
         foreach (var (parameter, type) in generics.Zip(types).Where(pair => !pair.First.Guard.Admits(pair.Second, program.Roster)))
         {
             throw Refuse.At(sink, leaf.Span, $"`Floor::{name}` takes `{parameter}` as {parameter.Guard.Written}, and {type} is none of them",
@@ -88,11 +108,14 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Le
 
         var lent = declared.Signature.Parameters.Lent(call.Arguments);
         lending.Lend(call, lent);
+        var expected = new List<CkType>();
         foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
         {
-            expect(argument, Substitution.Of(within.ResolveParameter(parameter.Type!), declared, pinned));
+            var type = Substitution.Of(within.ResolveParameter(parameter.Type!), declared, pinned);
+            expect(argument, type);
+            expected.Add(type);
         }
 
-        return (types, Substitution.Of(within.Resolve(declared.Signature.Returns), declared, pinned));
+        return (types, expected, Substitution.Of(within.Resolve(declared.Signature.Returns), declared, pinned));
     }
 }

@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves, `f32`, `f64`, `Bool`, `usize`, and
-// the leaf functions Prelude.ck, Crash.ck and StdioConsole.ck call, each from tests/stdlib_parked/Floor.ckh with its
-// `where` before the result, as the grammar reads it, but the shifts, whose amount is any integer type, the floats,
-// over f32 and f64, `Unit`, `assert`, `stdout` and `repeat`.
+// the leaf functions Prelude.ck, Crash.ck, StdioConsole.ck and MonotonicClock.ck call, each from
+// tests/stdlib_parked/Floor.ckh with its `where` before the result, as the grammar reads it, but the shifts, whose
+// amount is any integer type, the floats, over f32 and f64, `Unit`, `assert`, `stdout`, `repeat` and the clock's.
 
 mod Floor
 
@@ -120,6 +120,15 @@ fn appended<T, n: Size, m: Size>(mut c: List<T, n>, items: List<T, m>) -> Unit o
 // ── Stdout — the bytes of a list before its first empty slot, written to the
 // program's standard output, fd 1, by Linux's write through the crt. ──
 fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
+
+// ── Clock — Linux's monotonic clock, CLOCK_MONOTONIC, which counts on from a point fixed at boot and never steps
+// back. A `Timespec` is a time on it, as the kernel lays it out: the whole seconds and the nanoseconds past them.
+// `monotonic` writes the clock's time now into `time`, by clock_gettime. `sleepUntil` returns once the clock reaches
+// `at`, by clock_nanosleep with TIMER_ABSTIME, and at once when it has reached it already. A leaf over the time where it
+// lies takes no type argument. ──
+record Timespec { seconds: i64, nanoseconds: i64 }
+fn monotonic(mut time: Timespec) -> Unit
+fn sleepUntil(at: Timespec) -> Unit
 
 // ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
 // fails logs and crashes the program, which nothing traps; one that holds does

@@ -117,6 +117,8 @@ public abstract class MirRewriter
     public virtual MirTerminator VisitOutput(MirOutput output) =>
         output with { Address = output.Address.Accept(this), Count = output.Count.Accept(this), Return = Target(output.Return) };
 
+    public virtual MirTerminator VisitClock(MirClock clock) => clock with { Time = clock.Time.Accept(this), Return = Target(clock.Return) };
+
     public virtual MirTerminator VisitPause(MirPause pause) => pause.Resume is { } resume ? pause with { Resume = Target(resume) } : pause;
 
     public virtual MirTerminator VisitCall(MirCall call)

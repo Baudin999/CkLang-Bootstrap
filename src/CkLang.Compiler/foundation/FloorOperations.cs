@@ -18,7 +18,12 @@ public static class FloorOperations
     {
         FloorOperation.Negate, FloorOperation.BitNot, FloorOperation.FloatNegate, FloorOperation.FloatSquareRoot,
         FloorOperation.FloatTruncate, FloorOperation.FloatFloor, FloorOperation.FloatCeil, FloorOperation.FloatRound,
-        FloorOperation.Assert, FloorOperation.Repeat,
+        FloorOperation.Assert, FloorOperation.Repeat, FloorOperation.Monotonic, FloorOperation.SleepUntil,
+    };
+
+    private static readonly IReadOnlySet<FloorOperation> Acting = new HashSet<FloorOperation>
+    {
+        FloorOperation.Assert, FloorOperation.Repeat, FloorOperation.Monotonic, FloorOperation.SleepUntil,
     };
 
     private static readonly IReadOnlySet<FloorOperation> Overflowing = new HashSet<FloorOperation>
@@ -48,7 +53,10 @@ public static class FloorOperations
         FloorOperation.FloatTruncate, FloorOperation.FloatFloor, FloorOperation.FloatCeil, FloorOperation.FloatRound,
     };
 
-    /// <summary>How many values the operation takes: one for a negation, a `bnot`, a square root, a rounding and an assert, two for any other.</summary>
+    /// <summary>
+    /// How many values the operation takes: one for a negation, a `bnot`, a square root, a rounding, an assert, a repeat
+    /// and a clock's, two for any other.
+    /// </summary>
     public static int Arity(FloorOperation operation)
     {
         if (OverOne.Contains(operation))
@@ -100,7 +108,8 @@ public static class FloorOperations
 
     /// <summary>
     /// Whether the compiler folds the operation over known integers: every integer operation does, and no float's, no
-    /// rounding and no assert, since the compiler knows no float value and a failed assert crashes the program.
+    /// rounding and none that acts as the program runs, an assert, a repeat or a clock's, since the compiler knows no
+    /// float value, a failed assert crashes the program and only the machine runs a round or reads its clock.
     /// </summary>
     public static bool Folds(FloorOperation operation)
     {
@@ -109,7 +118,7 @@ public static class FloorOperations
             return false;
         }
 
-        return operation != FloorOperation.Assert && operation != FloorOperation.Repeat;
+        return !Acting.Contains(operation);
     }
 
     /// <summary>
@@ -127,7 +136,7 @@ public static class FloorOperations
     {
         if (!Folds(operation))
         {
-            throw new InvalidOperationException($"compiler bug: `{operation}` is folded, and the compiler folds no float, rounding or assert");
+            throw new InvalidOperationException($"compiler bug: `{operation}` is folded, and the compiler folds no float, rounding or operation that acts as the program runs");
         }
 
         if (values.Count != Arity(operation))

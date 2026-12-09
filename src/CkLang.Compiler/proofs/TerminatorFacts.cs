@@ -25,6 +25,20 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitOutput(MirOutput output) => [(output.Return, facts)];
 
     /// <summary>
+    /// A call of the clock writes no word local, so their facts hold after it; `monotonic` writes the time where it lies,
+    /// so what lies in memory is forgotten after it, as after a call.
+    /// </summary>
+    public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitClock(MirClock clock)
+    {
+        if (clock.Operation == FloorOperation.Monotonic)
+        {
+            facts.Called();
+        }
+
+        return [(clock.Return, facts)];
+    }
+
+    /// <summary>
     /// A stop keeps every local as it was when the call goes on at the block it resumes at, as a call does; what lies
     /// in memory others write meanwhile is forgotten, as after a call. A stop that never goes on hands no block anything.
     /// </summary>

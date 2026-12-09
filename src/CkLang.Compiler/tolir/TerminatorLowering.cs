@@ -87,7 +87,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     /// <summary>
     /// A write to standard output is the call into the crt's `ck_syscall` that makes Linux's write on stdout, of the
     /// count of bytes from the address. The call pushes its return address and nothing else past the frame,
-    /// <see cref="IrTarget.OutputBytes"/>, which the <see cref="IrTarget.CrtBytes"/> the stack reserves past the deepest
+    /// <see cref="IrTarget.SyscallBytes"/>, which the <see cref="IrTarget.CrtBytes"/> the stack reserves past the deepest
     /// frame cover.
     /// </summary>
     public IrTerminator VisitOutput(MirOutput output)
@@ -95,6 +95,26 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
         IReadOnlyList<IrOperand> words =
             [FunctionLowering.Constant(IrTarget.WriteCall), FunctionLowering.Constant(IrTarget.StandardOutput), lowering.Word(output.Address), lowering.Word(output.Count)];
         return new IrCall(IrTarget.SyscallSymbol, words, [], null, null, To(output.Return));
+    }
+
+    /// <summary>
+    /// A call of the clock is the call into the crt's `ck_syscall` that makes Linux's clock_gettime of the monotonic
+    /// clock into the time at its address, for `monotonic`, or Linux's clock_nanosleep on it until that time, for
+    /// `sleepUntil`, with no remainder to write back. It takes <see cref="IrTarget.SyscallBytes"/> past the frame, as a
+    /// write to standard output does.
+    /// </summary>
+    public IrTerminator VisitClock(MirClock clock)
+    {
+        var time = lowering.Word(clock.Time);
+        var monotonic = FunctionLowering.Constant(IrTarget.MonotonicClock);
+        IReadOnlyList<IrOperand> words = clock.Operation switch
+        {
+            FloorOperation.Monotonic => [FunctionLowering.Constant(IrTarget.ClockGetTimeCall), monotonic, time],
+            FloorOperation.SleepUntil =>
+                [FunctionLowering.Constant(IrTarget.ClockSleepCall), monotonic, FunctionLowering.Constant(IrTarget.AbsoluteTime), time, FunctionLowering.Constant(0)],
+            _ => throw new InvalidOperationException($"compiler bug: `{clock.Operation}` is no call of the clock"),
+        };
+        return new IrCall(IrTarget.SyscallSymbol, words, [], null, null, To(clock.Return));
     }
 
     /// <summary>A stop reaches no LIR: <see cref="Pausing"/> lowers it into the stores and the return it is first.</summary>
