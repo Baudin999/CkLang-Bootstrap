@@ -1,0 +1,40 @@
+---
+kind: idea
+subjects: [pipe, errors, unions]
+named-by: user
+born: 2026-12-09
+session: 3a4f56e7-b6c6-47a8-af98-55e47c4f6cef
+---
+# The pipe |> sends the side the next step takes and passes the other sides on; the chain's type is that union
+
+A pipe chain is `distance(g, 1, 6) |> double |> describe`. Each step receives the side of the union its parameter
+type names: `double` takes `Int`, so the `Int` side goes in, and `NoPath` skips the rest of the chain untouched. The
+chain's type is the last result plus every side that skipped, here `String or NoPath`.
+
+That union is a real type like any other. A caller matches over it, with an arm per side named by its type:
+
+```
+fn label(g: Graph) -> String =
+   match distance(g, 1, 6) |> double |> describe {
+   | s: String => s
+   | NoPath => "no path"
+   }
+```
+
+or a function returns it as is, and its caller matches:
+
+```
+fn route(g: Graph) -> String or NoPath = distance(g, 1, 6) |> double |> describe
+```
+
+The arms are the ones a union match already has: `s: String` binds the side by its type, and `NoPath` names it alone. The type forces the error to
+be handled; the pipe's syntax adds no rule of its own.
+
+This came up in place of automatic extension methods, which were rejected: `x.f()` resolving to any free function in
+scope would give `.` two meanings and let an import change what a line calls.
+
+## Edges
+- refines -> functional-error-in-union
+- relates-to -> dot-is-values
+- relates-to -> union-any-number-of-sides
+- relates-to -> subject-decides-the-arm
