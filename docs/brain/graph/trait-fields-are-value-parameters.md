@@ -7,14 +7,20 @@ session: 6c53acd8-b21a-42aa-a924-adbe49a42435
 ---
 # A field declared in a trait is a value parameter of every type that implements it, read and set as <part: value>
 
+A trait is behaviour, and behaviour sometimes needs data: a field in a trait is the data its methods need, and every
+type that implements the trait carries it. It stands in the `< … >` because it is part of the type, and a trait is a type
+in a way: `f is Collection`.
+
 A value parameter is part of a type, fixed when compiling: a list's size `n` in `List<T, n>` is one, and so is a field
 declared in a trait. A trait has no run-time values, so a field in a trait needs no keyword to tell it from a record
 field: it belongs to the type. A field in a record is part of the value and varies at run time.
 
 An impl is over every value of its type: `impl Foo<Bar> {}` says that a `Bar` carries `random`, and gives it no value.
 Each `Bar` gets its own when it is built, so `Bar<random: 12>` and `Bar<random: 13>` are two types, both `Bar`s with the
-property, as `String<size: 12>` and `String<size: 13>` are. An impl that sets a trait field is refused, and so is a
-construction that leaves one out: `Bar {}` is refused, as a `String` is never built without its size.
+property, as `String<size: 12>` and `String<size: 13>` are. An impl that sets a trait field is refused. A trait may give
+a field a default, `random: Int = 12`, and a construction that leaves the field out takes it: `Bar {}` is a
+`Bar<random: 12>`. A construction that leaves out a field with no default is refused, as a `String` is never built
+without its size. Since defaults are sane, a construction never has to name every value parameter.
 
 Every value parameter is written `part: value` inside the type's angle brackets. A fresh name binds it, a read; a known
 value sets it, a write. Where a type is set and it has exactly one value parameter, the value may stand alone:
@@ -46,9 +52,23 @@ impl Foo<Bar> {}
 
 let b = Bar<12> {}                              // a Bar with bar 12; one value parameter, so the shorthand
 let c = Bar<bar: 13> {}                         // the same, named
-let d = Bar {}                                  // refused: a Bar is built with its bar
+let d = Bar {}                                  // refused: bar has no default
 
 fn getBar(f: Foo<bar: b>) -> Int { b }          // 12 for b, 13 for c, known when compiling
+```
+
+A default:
+
+```
+trait Foo {
+    random: Int = 12
+}
+
+record Bar {}
+impl Foo<Bar> {}
+
+let b: Bar = Bar {}                             // random is 12
+let c = Bar<random: 3> {}                       // random is 3
 ```
 
 Two traits may name the same field. Where the trait is the parameter's type, the trait says which one is meant. On a
@@ -130,7 +150,10 @@ information is already in the argument's type; "we just have to extract it". One
 read or written, keeps one rule where there would be three, and costs nothing at run time. The direction, part on the left and value on
 the right, is the one record patterns already bind in; `n: size` would read as a declaration one capital letter from
 `n: Size`. The user weighed both and kept `part: value`. An impl gives no value because "impl is over EVERY bar
-possible ... impl makes sure that Bar has the value property random"; a `Bar` built without one is refused.
+possible ... impl makes sure that Bar has the value property random". The core, in the user's words: "I want that
+record to carry every[thing] it needs to allow for the methods of the trait. Traits are behavior, but behavior sometimes
+needs data, that's the value parameter." Defaults exist because "we do not need to specify EVERY parameter. Because we
+can have sane defaults".
 
 ## Edges
 - refines -> size-is-type
