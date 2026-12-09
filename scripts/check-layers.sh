@@ -92,9 +92,41 @@ fail() {
     failures=$((failures + 1))
 }
 
-# The lines of <file> that name the layer whose namespace segment is <name>.
-names() {
-    grep -nE -e "CkLang\.Compiler\.$2([^A-Za-z0-9_]|\$)" -e "(^|[^A-Za-z0-9_.])$2\." "$1" || true
+# Holds each file of one layer, read once: <own> is its namespace segment, <later> the segments of the layers after it,
+# <unread> those of the earlier layers it may not name, each a space-separated list, and the files follow. Prints one
+# line per failure, in each file's order: no namespace, a namespace outside the layer, then each line that names a
+# later layer, layer by layer, then each line that names an unread one. A line names the layer of segment <name> when
+# it holds `CkLang.Compiler.<name>` as a whole segment, or `<name>.` after no letter, digit, `_` or `.`.
+held() {
+    perl -e '
+        my ($own, $later, $unread, @files) = @ARGV;
+        my @later = split " ", $later;
+        my @unread = split " ", $unread;
+        for my $file (@files) {
+            open my $in, "<", $file or die "check-layers: cannot read $file: $!\n";
+            my @lines = <$in>;
+            close $in;
+            chomp @lines;
+            (my $rel = $file) =~ s{^\Q$ENV{compiler}\E/}{};
+            my @namespaces = map { /^\s*namespace\s+([A-Za-z0-9_.]+)/ ? $1 : () } @lines;
+            print "$rel declares no namespace, so its types lie in the global namespace every layer sees\n" unless @namespaces;
+            for my $ns (@namespaces) {
+                next if $ns eq "CkLang.Compiler.$own" || index($ns, "CkLang.Compiler.$own.") == 0;
+                print "$rel declares namespace $ns, outside its layer CkLang.Compiler.$own\n";
+            }
+            my @named = ([\@later, "names the later layer %s"], [\@unread, "names %s, which is not its input"]);
+            for my $each (@named) {
+                my ($names, $says) = @$each;
+                for my $name (@$names) {
+                    for my $n (0 .. $#lines) {
+                        my $line = $lines[$n];
+                        next unless $line =~ /CkLang\.Compiler\.\Q$name\E(?:[^A-Za-z0-9_]|$)/ || $line =~ /(?:^|[^A-Za-z0-9_.])\Q$name\E\./;
+                        printf "%s:%d: %s $says\n", $rel, $n + 1, $own, $name;
+                    }
+                }
+            }
+        }
+    ' "$@"
 }
 
 sources() {
@@ -127,26 +159,14 @@ for i in "${!LAYERS[@]}"; do
             [[ " $may " == *" $name "* ]] || unread+=("$name")
         done
     fi
-    while IFS= read -r file; do
-        rel="${file#"$compiler"/}"
-        namespaces="$(grep -oE '^[[:space:]]*namespace[[:space:]]+[A-Za-z0-9_.]+' "$file" | awk '{print $2}' || true)"
-        [[ -n "$namespaces" ]] || fail "$rel declares no namespace, so its types lie in the global namespace every layer sees"
-        while IFS= read -r ns; do
-            [[ -z "$ns" || "$ns" == "CkLang.Compiler.$own" || "$ns" == "CkLang.Compiler.$own."* ]] ||
-                fail "$rel declares namespace $ns, outside its layer CkLang.Compiler.$own"
-        done <<<"$namespaces"
-        for later in "${LAYERS[@]:$((i + 1))}"; do
-            name="${later#*:}"
-            while IFS= read -r hit; do
-                fail "$rel:${hit%%:*}: $own names the later layer $name"
-            done < <(names "$file" "$name")
-        done
-        for name in "${unread[@]}"; do
-            while IFS= read -r hit; do
-                fail "$rel:${hit%%:*}: $own names $name, which is not its input"
-            done < <(names "$file" "$name")
-        done
-    done < <(sources "$compiler/$folder")
+    later=()
+    for each in "${LAYERS[@]:$((i + 1))}"; do
+        later+=("${each#*:}")
+    done
+    mapfile -t files < <(sources "$compiler/$folder")
+    while IFS= read -r failure; do
+        fail "$failure"
+    done < <(compiler="$compiler" held "$own" "${later[*]}" "${unread[*]}" "${files[@]}")
 done
 
 while IFS= read -r file; do

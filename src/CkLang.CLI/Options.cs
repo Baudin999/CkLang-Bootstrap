@@ -12,11 +12,13 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    Exits with the program's status, or 1 when the build fails
           ckc run <file.cktest>    split the test's pages in memory and run them as above; the report adds
                                    the setup time
-          ckc test <dir|file>...   run every test given: each `test fn` of a project directory, each a
-                                   run of its own that passes when it returns, and every compiler test
-                                   given, or under a directory that is no project, held to its
-                                   expectations; one line per test, then `tests: N passed, M failed`.
-                                   Exits 1 when any test fails
+          ckc test <dir|file>...   run every test given, on one worker per CPU: each `test fn` of a project
+                                   directory, each a run of its own that passes when it returns, with its
+                                   HIR held to the invariants, and every compiler test given, or under a
+                                   directory that is no project, held to its expectations; one line per
+                                   test, in the order given, then `tests: N passed, M failed`. With -o
+                                   <dir>, each project's main is linked too, from the same compile, under
+                                   <dir> at the project's full path. Exits 1 when any test fails
           ckc memory <dir|file.cktest> [name]
                                    the layout of every record, data type, local and function frame,
                                    then every byte the stack takes, along its deepest call chain;
@@ -36,6 +38,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc hir <dir>            the HIR of a project, the one small language the checker reads,
                                    one line per module header and per item
           ckc roundtrip <file>...  parse each file and check the tree prints back to its exact bytes
+          ckc batch <file> -o <dir>
+                                   run each command of the file, one per line: its directory, then its verb
+                                   and arguments, against the batch's stdlib; writes what the n-th prints to
+                                   <dir>/<n> and prints its exit status on a line. It runs no `run`
           ckc invariants <dir>...  hold each project to the invariants every compiler test holds: the HIR's
                                    span, slot, identity and owner rules, and the resolver and the checker
                                    agreeing on every name; exits 3 when one breaks
@@ -60,7 +66,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
     private const string SpansFlag = "--spans";
     private const string SymbolsFlag = "--symbols";
     private const string HtmlFlag = "--html";
-    private const string StdlibFlag = "--stdlib";
+    public const string StdlibFlag = "--stdlib";
     private const string OutputFlag = "-o";
     private const char FlagStart = '-';
 

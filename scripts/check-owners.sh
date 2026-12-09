@@ -184,76 +184,84 @@ sources() {
     find "$compiler" -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' | sort
 }
 
-# Prints `line: text` for every line of $1 that matches the Perl regex $2 once
-# its `//` comment is stripped.
-hits() {
-    perl -ne 'BEGIN { $re = shift @ARGV } s{//.*$}{}; print "$.: $_" if /$re/' "$2" "$1"
+# The signals above, one per line, for the one perl process that reads every file: OWNED as `signal<TAB>owners<TAB>concept`.
+lines() {
+    printf '%s\n' "$@"
 }
-
-# Whether the file, with comments stripped, matches the Perl regex $2 at all.
-matches() {
-    [[ -n "$(hits "$1" "$2")" ]]
-}
-
-# Prints the name of every CkType subclass declared in $1.
-cktype_subclasses() {
-    perl -0777 -ne 'BEGIN { $re = shift @ARGV } s{//[^\n]*}{}g; print "$1\n" while /$re/g' "$CKTYPE_SUBCLASS" "$1"
-}
-
-# Whether the path $1 starts with one of the space-separated prefixes in $2.
-owned_by() {
-    local prefix
-    for prefix in $2; do
-        [[ "$1" == "$prefix"* ]] && return 0
-    done
-    return 1
-}
-
-bounded=()
-while IFS= read -r file; do
-    rel="${file#"$compiler"/}"
-    layer="${rel%%/*}"
-
-    if [[ "$layer" != layout ]]; then
-        for signal in "${LAYOUT_SIGNALS[@]}"; do
-            while IFS= read -r hit; do
-                fail "$rel:${hit%%:*}: layout arithmetic belongs to layout/ alone:${hit#*:}"
-            done < <(hits "$file" "$signal")
-        done
-    fi
-
-    if [[ "$layer" != lexer && "$layer" != parser ]]; then
-        for signal in "${SOURCE_SIGNALS[@]}"; do
-            while IFS= read -r hit; do
-                fail "$rel:${hit%%:*}: reading source text belongs to lexer/ and parser/ alone:${hit#*:}"
-            done < <(hits "$file" "$signal")
-        done
-    elif [[ "$layer" == parser && "$rel" == parser/*/* ]]; then
-        while IFS= read -r hit; do
-            fail "$rel:${hit%%:*}: a second reader of CkLang; only the parser in parser/ reads tokens:${hit#*:}"
-        done < <(hits "$file" "$TOKEN_SIGNAL")
-    fi
-
-    if [[ "$layer" == tomir && "$rel" != "$DOOR_OWNER" ]]; then
-        while IFS= read -r hit; do
-            fail "$rel:${hit%%:*}: reading the checked program, which tomir does only through $DOOR_OWNER:${hit#*:}"
-        done < <(hits "$file" "$DOOR_SIGNAL")
-    fi
-
+owned_table() {
+    local i
     for i in "${!OWNED_SIGNALS[@]}"; do
-        owned_by "$rel" "${OWNED_OWNERS[$i]}" && continue
-        while IFS= read -r hit; do
-            fail "$rel:${hit%%:*}: ${OWNED_CONCEPTS[$i]} belongs to ${OWNED_OWNERS[$i]} alone:${hit#*:}"
-        done < <(hits "$file" "${OWNED_SIGNALS[$i]}")
+        printf '%s\t%s\t%s\n' "${OWNED_SIGNALS[$i]}" "${OWNED_OWNERS[$i]}" "${OWNED_CONCEPTS[$i]}"
     done
+}
 
-    while IFS= read -r name; do
-        [[ "$rel" == hir/types/* ]] || fail "$rel: the type \`$name\` derives from CkType outside hir/types/"
-        if matches "$file" "$CAPACITY_MEMBER"; then
-            bounded+=("$rel")
-        fi
-    done < <(cktype_subclasses "$file")
-done < <(sources)
+# Reads each file once and holds it to every signal, in this order: the layout signals outside layout/, the source
+# signals outside lexer/ and parser/ or the token signal in a folder under parser/, the door in tomir/, then each owned
+# signal outside its owners, and last the CkType subclasses it declares. A line matches a signal once its `//` comment
+# is stripped. Prints `fail<TAB><failure>` for each hit, `line: text` after the file's path, and `bounded<TAB><path>`
+# once per CkType subclass of a file that also declares a member that carries a capacity.
+held() {
+    perl -e '
+        my @layout = split /\n/, $ENV{LAYOUT};
+        my @source = split /\n/, $ENV{SOURCE};
+        my @owned = map { [split /\t/] } split /\n/, $ENV{OWNED};
+        my ($token, $door, $door_owner) = @ENV{qw(TOKEN DOOR DOOR_OWNER)};
+        my ($subclass, $capacity) = @ENV{qw(SUBCLASS CAPACITY)};
+        my $compiler = $ENV{compiler};
+        for my $file (@ARGV) {
+            open my $in, "<", $file or die "check-owners: cannot read $file: $!\n";
+            my @text = <$in>;
+            close $in;
+            my @code = map { (my $line = $_) =~ s{//.*$}{}; $line } @text;
+            (my $rel = $file) =~ s{^\Q$compiler\E/}{};
+            (my $layer = $rel) =~ s{/.*}{}s;
+            my $hits = sub {
+                my ($signal, $says) = @_;
+                for my $n (0 .. $#code) {
+                    next unless $code[$n] =~ /$signal/;
+                    (my $shown = $code[$n]) =~ s/\n$//;
+                    printf "fail\t%s:%d: %s: %s\n", $rel, $n + 1, $says, $shown;
+                }
+            };
+            if ($layer ne "layout") {
+                $hits->($_, "layout arithmetic belongs to layout/ alone") for @layout;
+            }
+            if ($layer ne "lexer" && $layer ne "parser") {
+                $hits->($_, "reading source text belongs to lexer/ and parser/ alone") for @source;
+            } elsif ($layer eq "parser" && $rel =~ m{^parser/.*/}) {
+                $hits->($token, "a second reader of CkLang; only the parser in parser/ reads tokens");
+            }
+            if ($layer eq "tomir" && $rel ne $door_owner) {
+                $hits->($door, "reading the checked program, which tomir does only through $door_owner");
+            }
+            for my $rule (@owned) {
+                my ($signal, $owners, $concept) = @$rule;
+                next if grep { index($rel, $_) == 0 } split " ", $owners;
+                $hits->($signal, "$concept belongs to $owners alone");
+            }
+            (my $whole = join "", @text) =~ s{//[^\n]*}{}g;
+            my $bounded = grep { /$capacity/ } @code;
+            while ($whole =~ /$subclass/g) {
+                print "fail\t$rel: the type `$1` derives from CkType outside hir/types/\n" unless index($rel, "hir/types/") == 0;
+                print "bounded\t$rel\n" if $bounded;
+            }
+        }
+    ' "$@"
+}
+
+mapfile -t files < <(sources)
+bounded=()
+while IFS=$'\t' read -r kind said; do
+    if [[ "$kind" == bounded ]]; then
+        bounded+=("$said")
+        continue
+    fi
+    fail "$said"
+done < <(
+    LAYOUT="$(lines "${LAYOUT_SIGNALS[@]}")" SOURCE="$(lines "${SOURCE_SIGNALS[@]}")" OWNED="$(owned_table)" \
+        TOKEN="$TOKEN_SIGNAL" DOOR="$DOOR_SIGNAL" DOOR_OWNER="$DOOR_OWNER" SUBCLASS="$CKTYPE_SUBCLASS" \
+        CAPACITY="$CAPACITY_MEMBER" compiler="$compiler" held "${files[@]}"
+)
 
 if [[ "${bounded[*]-}" != "$BOUNDED_OWNER" ]]; then
     fail "exactly one bounded type, $BOUNDED_OWNER, may carry a capacity; found: ${bounded[*]-none}"

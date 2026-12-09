@@ -11,8 +11,8 @@ a header names is public too. The `.ck` file holds the bodies and the module's o
 exposes nothing.
 
 Its `Main.ck` pins the Int its main returns in one line, `// returns: <Int>`, after the comment that derives it from the
-language's rules, never from a run. The gate runs the program with `ckc run` and holds its exit status to the low 8 bits
-of that Int, the status exit_group keeps. It pins each line the run writes on stdout, in order, one line
+language's rules, never from a run. The gate runs the binary `ckc test` links of its main and holds its exit status to
+the low 8 bits of that Int, the status exit_group keeps. It pins each line the run writes on stdout, in order, one line
 `// prints: <line>` each, derived the same way, and the gate holds the run's stdout to exactly those lines, each ended
 by a line break: a program that pins none writes nothing.
 

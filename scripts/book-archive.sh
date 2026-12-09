@@ -33,10 +33,11 @@ chapter="$root/book/src/02-getting-started.md"
 
 # shellcheck source=lib/pins.sh
 . "$here/lib/pins.sh"
-pin="$(pinned_return "$listing/Main.ck")" || { echo "book-archive.sh: $listing/Main.ck has no one pin to hold" >&2; exit 1; }
-
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
+mkdir "$stage/pins"
+read -r count pin < <(pins "$stage/pins" "$listing/Main.ck")
+[[ "$count" -eq 1 ]] || { echo "book-archive.sh: $listing/Main.ck has no one pin to hold" >&2; exit 1; }
 
 # The chapter's install commands: the first `sh` block after `### Download`, from its `curl` line on.
 awk '
@@ -109,8 +110,8 @@ proof="$("${lock[@]}" docker run --rm --network none --read-only --cpuset-cpus 1
         cat /tmp/report >&2')" || status=$?
 [[ "$status" -eq 0 ]] || { echo "book-archive.sh: the chapter's install commands failed in the container" >&2; exit 1; }
 
-want_exit="$(exit_status "$pin")"
-want_out="$(pinned_lines "$listing/Main.ck" | base64 -w0)"
+exit_status "$pin" want_exit
+want_out="$(base64 -w0 "$stage/pins/1")"
 got_exit="$(grep '^@exit ' <<<"$proof" | cut -d' ' -f2 || true)"
 got_out="$(grep '^@out ' <<<"$proof" | cut -d' ' -f2 || true)"
 if [[ "$got_exit" != "$want_exit" || "$got_out" != "$want_out" ]]; then

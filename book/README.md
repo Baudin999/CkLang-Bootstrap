@@ -46,8 +46,8 @@ language's rules and never from a run:
 - `// prints: <line>`, once per line the run writes on stdout, in order.
 - `test fn`s where they teach. The gate runs each one.
 
-The gate runs every listing as it runs the corpus: `ckc test` runs its tests, `ckc run` holds its exit status and its
-stdout to the pins, and `ckc build` and `ckc invariants` hold the whole program.
+The gate runs every listing as it runs the corpus: one `ckc test` compiles it once, runs its tests, holds its HIR to the
+invariants and links its main, and the gate runs that binary and holds its exit status and its stdout to the pins.
 
 A listing may show a refusal instead. Its `Main.ck` pins no `// returns:` and holds one line per refusal `ckc check`
 must report, in order, in the format of a compiler test's `# refusals` section:
@@ -106,10 +106,11 @@ mistake/Main.ck:5:20: error[E0702]: this is Bool, but Int as i64 is expected her
 ```
 ````
 
-The gate runs `ckc check mistake --verbose` in `listings/03-the-ckc-tool`, in the container, and the body must be
-exactly what it prints, stdout and stderr together. The target may name a file of the listing, as
+The gate runs `ckc check mistake --verbose` in `listings/03-the-ckc-tool`, in the container, through one `ckc batch`
+that runs every such command, and the body must be exactly what it prints, stdout and stderr together. The target may name a file of the listing, as
 `03-the-ckc-tool/square/Main.ck roundtrip`. For `run` the body is the program's stdout alone: the report ckc writes
-on stderr holds times, which change from run to run. `memory --html` writes a file and opens it, so no block shows it.
+on stderr holds times, which change from run to run. The gate shows the stdout of its own run of the listing's
+binary, so a `run` block names a listing the gate runs and no other argument. `memory --html` writes a file and opens it, so no block shows it.
 
 **`sh`**: the commands the reader types. The gate does not check them. Show what they print in an `output` block,
 never in the `sh` block.

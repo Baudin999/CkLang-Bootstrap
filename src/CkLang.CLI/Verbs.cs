@@ -26,6 +26,7 @@ public static class Verbs
     public const string InvariantsVerb = "invariants";
     public const string FlowVerb = "flow";
     public const string BinaryVerb = "binary";
+    public const string BatchVerb = "batch";
 
     /// <summary>The status of `invariants` when a project breaks one.</summary>
     public const int BrokenStatus = 3;
@@ -51,6 +52,7 @@ public static class Verbs
             }),
             [RoundTripVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
             [TestVerb] = (options, _) => Tests.Run(options),
+            [BatchVerb] = Batch.Run,
             [FlowVerb] = (options, _) => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out)),
             [InvariantsVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => Hold(path, options.Stdlib, sink, Console.Out))).Max(),
             [BinaryVerb] = (options, _) => Guard(options, sink =>
@@ -64,6 +66,23 @@ public static class Verbs
                 return Binary(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), toolchain, Console.Out);
             }),
         };
+
+    /// <summary>The command <paramref name="args"/>, a verb and its arguments, run as `ckc` runs it; answers its exit status.</summary>
+    public static int Command(IReadOnlyList<string> args, TimeSpan startup)
+    {
+        var (options, error) = Options.Parse(args);
+        if (options is null)
+        {
+            return Refuse(error);
+        }
+
+        if (!ByName.TryGetValue(options.Verb, out var verb))
+        {
+            return Refuse($"unknown verb `{options.Verb}`");
+        }
+
+        return verb(options, startup);
+    }
 
     /// <summary>The crt, which ships beside ckc.</summary>
     public static string CrtSource => Path.Combine(AppContext.BaseDirectory, CrtFile);
