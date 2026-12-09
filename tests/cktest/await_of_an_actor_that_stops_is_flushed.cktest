@@ -71,4 +71,4 @@ returns: 0
 // awaits nor answers, so its slot is the Done alone, 8 bytes.
 memory Asker.slot0  size 32  align 8   message Go @0 (8), ticket MailTicket @8 (16), frame Asker.frame0 @24 (1), 7 B tail padding
 memory Asker.slot1  size 8  align 8   message Done @0 (8)
-memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), ring Done @48 (16: 1 slot x 8 @56, bits @48 (1))
+memory actor Asker  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), ring Done @48 (16: 1 slot x 8 @56, bits @48 (1))

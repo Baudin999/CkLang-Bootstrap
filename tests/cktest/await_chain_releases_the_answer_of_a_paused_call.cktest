@@ -94,7 +94,7 @@ returns: 0
 // and its frame at 40, its tag alone, since the call keeps nothing across its await: 48 bytes. Its object is
 // `stopped` at 0 and the ring at 8, its bits at 8 and its slot at 16, to 64: one cache line.
 memory Middle.slot0  size 48  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16, ticket MailTicket @24 (16), frame Middle.frame0 @40 (1), 7 B tail padding
-memory actor Middle  size 64  align 64   stopped Bool @0, ring Get @8 (56: 1 slot x 48 @16, bits @8 (1))
+memory actor Middle  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Get @8 (56: 1 slot x 48 @16, bits @8 (1))
 
 // When the Asker's flush returns, the Middle's slot is filled, bit 0 set, with the Get of key 1 at 16, not ended at 24,
 // released at 25, and the ticket of the Store's slot 0 of its ring 0 at 40 and 48; its frame's tag at 56 is 1, the

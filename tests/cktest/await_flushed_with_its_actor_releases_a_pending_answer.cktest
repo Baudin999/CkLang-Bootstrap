@@ -84,8 +84,8 @@ returns: 0
 // The Store's receive answers and does not await, in a ring of 2 that queues: its slot is the Get at 0, `next` at 8,
 // whether it ended at 16, whether its awaiter released it at 17, and the answer at 24: 32 bytes. Its object is
 // `stopped` at 0, the ring at 8, its bits at 8 and its two slots from 16 to 80, and the queue's ends at 80 and 88.
-memory Store.slot0  size 32  align 8   message Get @0 (8), next Int as i64 @8, ended Bool @16, released Bool @17, answer Int as i64 @24
-memory actor Store  size 128  align 64   stopped Bool @0, actor.head0 Int as i64 @80, actor.tail0 Int as i64 @88, ring Get @8 (72: 2 slots x 32 @16, bits @8 (1)), 32 B to fill its last line
+memory Store.slot0  size 40  align 8   message Get @0 (8), next Int as i64 @8, ended Bool @16, released Bool @17, answer Int as i64 @24, frame Store.frame0 @32 (1), 7 B tail padding
+memory actor Store  size 128  align 64   stopped Bool @0, actor.crashed Bool @1, actor.head0 Int as i64 @96, actor.tail0 Int as i64 @104, ring Get @8 (88: 2 slots x 40 @16, bits @8 (1)), 16 B to fill its last line
 
 // When the Asker's flush returns, the Get of key 1 is still to start in slot 0, bit 0 set, not ended, and released:
 // the slot stays filled while its call is still to run.

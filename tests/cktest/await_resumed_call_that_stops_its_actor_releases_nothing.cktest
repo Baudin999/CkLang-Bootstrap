@@ -76,7 +76,7 @@ returns: 0
 
 // The Asker's slot is the Go at 0, the ticket at 8 and the frame at 24, its tag alone: 32 bytes, at 16 in its object.
 memory Asker.slot0  size 32  align 8   message Go @0 (8), ticket MailTicket @8 (16), frame Asker.frame0 @24 (1), 7 B tail padding
-memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1))
+memory actor Asker  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), 16 B to fill its last line
 
 // When the flush begins, the Go's slot is filled, bit 0 set, the Go of key 1 at 16 and the ticket of the Store's slot
 // 0 of its ring 0 at 24 and 32; its frame's tag at 40 is 0, no await, which the call's entry wrote back when it went on.

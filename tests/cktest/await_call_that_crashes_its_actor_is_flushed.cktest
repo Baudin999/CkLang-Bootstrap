@@ -1,0 +1,109 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_call_that_crashes_its_actor_is_flushed";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Asker, Worker, Closer ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["job ends", "poke 1"]);
+}
+
+# page: /Working.ck
+mod Working
+
+record Go { n: Int }
+record Job { n: Int }
+record Poke { n: Int }
+record Wait { left: Int }
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { n: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let done: Int = await Supervisor::SendMessage<Worker>(Job { n: go.n });
+    Console::line("asker answered");
+  }
+}
+
+// The Worker's Job sends it two Pokes, and its Poke ring holds one: the second crashes the Worker while the Job runs.
+actor Worker {
+  let mut done: Int = 0;
+
+  fn receive<Job, 1>(job: Job) effect Supervisor, Console -> Int {
+    mut done with 7;
+    Supervisor::SendMessage<Worker>(Poke { n: 1 });
+    Supervisor::SendMessage<Worker>(Poke { n: 2 });
+    mut done with 8;
+    Console::line("job ends");
+    done
+  }
+
+  fn receive<Poke, 1>(poke: Poke) effect Console -> Unit {
+    match poke.n {
+      | 1 => Console::line("poke 1")
+      | _ => Console::line("poke 2")
+    }
+  }
+}
+
+// The Closer waits two rounds, then stops every actor.
+actor Closer {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Closer>(Wait { left: 2 });
+  }
+
+  fn receive<Wait, 2>(wait: Wait) effect Supervisor -> Unit {
+    match wait.left {
+      | 2 => Supervisor::SendMessage<Closer>(Wait { left: 1 })
+      | 1 => Supervisor::SendMessage<Closer>(Wait { left: 0 })
+      | _ => {
+        Supervisor::stop<Asker>();
+        Supervisor::stop<Worker>();
+        Supervisor::stop<Closer>();
+      }
+    }
+  }
+}
+
+# expected:
+// Round 1: the Asker's Go sends the Worker a Job and waits on it. The Worker runs the Job: it writes 7 to `done`,
+// sends itself Poke 1, which fills its Poke ring of one slot, and Poke 2, which finds it full. The Supervisor crashes
+// the Worker while its Job runs: the Worker is marked crashed, and the Job is not cut off. It runs to its end on its
+// own fields, writes 8 to `done` and `job ends`, and answers 8. Since its actor crashed during it, the Job ends
+// flushed: its frame says so and no answer is written. Poke 2 is not delivered, and the crashed Worker starts no more
+// calls in the round. Round 2: the Asker sees the Job ended and takes no answer, so its await is flushed and it never
+// writes `asker answered`. The Worker's turn begins with its restart: `done` goes back to 0 and the crash mark is
+// cleared, and Poke 1, which waited, runs on the fresh fields. Round 3: the Closer stops every actor.
+check clean
+returns: 0
+
+// The Job's slot is the Job at 0, whether it ended at 8, whether its awaiter released it at 9, the answer at 16 and
+// its frame's tag at 24, 0 for no await and 1 for flushed. The Worker holds `done` at 0, `stopped` at 8,
+// `actor.crashed` at 9, the Job ring's bit at 16 and its slot from 24, and the Poke ring's bit at 56 and its slot from
+// 64.
+memory Worker.slot0  size 32  align 8   message Job @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16, frame Worker.frame0 @24 (1), 7 B tail padding
+memory actor Worker  size 128  align 64   done Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, ring Job @16 (40: 1 slot x 32 @24, bits @16 (1)), ring Poke @56 (16: 1 slot x 8 @64, bits @56 (1)), 56 B to fill its last line
+
+// When the Job returns, its writes have landed on the Worker's own fields: `done` is 8, and the Worker is marked
+// crashed, with Poke 1 waiting in its Poke ring.
+state Worker (128) at return of fn Working::Receive<Worker, Job, Int, Worker.slot0, 1>::receive.mocked: i64 @0 8, u8 @8 0, u8 @9 1, bits @16 1, bits @56 1, i64 @64 1
+// When the Worker's reset returns, `done` is 0 and the mark is clear; the Asker took the flushed Job, which freed its
+// slot, and Poke 1 still waits.
+state Worker (128) at return of fn Working::Actor<Worker>::reset: i64 @0 0, u8 @8 0, u8 @9 0, bits @16 0, bits @56 1, i64 @64 1

@@ -72,7 +72,7 @@ returns: 0
 // 8 bytes filling the second, so the Supervisor registers 128 bytes.
 memory Tick      size 8  align 8   n Int as i64 @0
 memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
-memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @104, actor.tail0 Int as i64 @112, ring Tick @16 (88: 5 slots x 16 @24, bits @16 (1)), 8 B to fill its last line
+memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @104, actor.tail0 Int as i64 @112, ring Tick @16 (88: 5 slots x 16 @24, bits @16 (1)), 8 B to fill its last line
 memory registered  128 B   actor Counter 128
 
 // The machine's own reading of the Counter, the object of 128 bytes that lies in the program. Before the first round
@@ -88,5 +88,5 @@ state Counter (128) at return of fn main.mocked: i64 @0 5, u8 @8 1, bits @16 000
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
 // the Supervisor's rounds down to the Counter's serve, which follows its ring's queue, the receive it calls and the mocked
 // Console's line. The whole memory is that stack and the 128 bytes the Supervisor registers: 2065 + 128 = 2193.
-memory stack     2065 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 408, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
-memory memory    2193 B   stack 2065, registered 128
+memory stack     2121 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 464, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
+memory memory    2249 B   stack 2121, registered 128

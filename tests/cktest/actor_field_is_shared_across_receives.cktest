@@ -73,7 +73,7 @@ returns: 0
 // fill the actor's second cache line.
 memory Counter.slot0  size 16  align 8   message Tick @0 (8), next Int as i64 @8
 memory Counter.slot1  size 8  align 8   message Tock @0 (8)
-memory actor Counter  size 128  align 64   count Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @56, actor.tail0 Int as i64 @64, ring Tick @16 (40: 2 slots x 16 @24, bits @16 (1)), ring Tock @72 (16: 1 slot x 8 @80, bits @72 (1)), 40 B to fill its last line
+memory actor Counter  size 128  align 64   count Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @56, actor.tail0 Int as i64 @64, ring Tick @16 (40: 2 slots x 16 @24, bits @16 (1)), ring Tock @72 (16: 1 slot x 8 @80, bits @72 (1)), 40 B to fill its last line
 memory registered  128 B   actor Counter 128
 
 // The machine's own reading of the Counter, the one object both receives write. Before the first round serves it,

@@ -82,7 +82,7 @@ E0795: 39, 23
 check clean
 returns: 0
 
-memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
+memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
 
 // When the run ends, the Counter stopped with `received` at 100, and every slot free: its queue holds no call.
 state Counter (128) at exit: i64 @0 100, u8 @8 1, bits @16 0000, i64 @88 -1, i64 @96 -1

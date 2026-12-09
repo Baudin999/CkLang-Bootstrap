@@ -76,4 +76,4 @@ returns: 0
 memory Asker.frame0::await.1  size 40  align 8   keys.bits @0 (1), keys.items @8 (3 x 8), slot.at Int as i64 @32
 memory Asker.frame0  size 48  align 8   tag u8 @0, Asker.frame0::await.0 @8 (0), Asker.frame0::await.1 @8 (40), Asker.frame0::await.flushed @8 (0)
 memory Asker.slot0  size 72  align 8   message Go @0 (8), ticket MailTicket @8 (16), frame Asker.frame0 @24 (48)
-memory actor Asker  size 128  align 64   stopped Bool @0, ring Go @8 (80: 1 slot x 72 @16, bits @8 (1)), 40 B to fill its last line
+memory actor Asker  size 128  align 64   stopped Bool @0, actor.crashed Bool @1, ring Go @8 (80: 1 slot x 72 @16, bits @8 (1)), 40 B to fill its last line

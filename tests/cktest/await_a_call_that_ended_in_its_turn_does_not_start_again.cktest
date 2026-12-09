@@ -66,7 +66,7 @@ returns: 0
 // The Asker's Done ring is its one slot of the Done, 8 bytes, at 8, its bits at 8 and its slot at 16. Its Go ring
 // holds a slot of the Go at 0, the ticket at 8 and the frame at 24, its tag alone: 32 bytes, at 24, its bits at 24 and
 // its slot at 32, to 64: one cache line.
-memory actor Asker  size 64  align 64   stopped Bool @0, ring Done @8 (16: 1 slot x 8 @16, bits @8 (1)), ring Go @24 (40: 1 slot x 32 @32, bits @24 (1))
+memory actor Asker  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Done @8 (16: 1 slot x 8 @16, bits @8 (1)), ring Go @24 (40: 1 slot x 32 @32, bits @24 (1))
 
 // When the Done starts, the Go ring is empty: the Go that ended in round 2 freed its slot and did not start again.
 state Asker (64) at entry of fn Asking::Receive<Asker, Done, Unit, Asker.slot0, 1>::receive.mocked: u8 @0 0, bits @8 1, bits @24 0

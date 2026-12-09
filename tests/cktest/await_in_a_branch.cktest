@@ -71,8 +71,8 @@ returns: 0
 
 // The Store never awaits and answers an Int, so its slot is the plex of a call that answers: the Get, 8 bytes at 0;
 // whether it ended at 8; whether its awaiter released it at 9; its answer at 16: 24 bytes.
-memory Store.slot0  size 24  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16
-memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
+memory Store.slot0  size 32  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16, frame Store.frame0 @24 (1), 7 B tail padding
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, actor.crashed Bool @41, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
 
 // Nothing but the ticket of the send, which lies in the slot, is read once the call goes on: the branch's answer is
 // written after it, and nothing before the `if` is read after it. So every case of the frame is empty, and the frame
@@ -80,4 +80,4 @@ memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped B
 // keep the ticket of the next slot at 8.
 memory Asker.frame0  size 1  align 1   tag u8 @0, Asker.frame0::await.0 @1 (0), Asker.frame0::await.1 @1 (0), Asker.frame0::await.flushed @1 (0)
 memory Asker.slot0  size 32  align 8   message Go @0 (1), ticket MailTicket @8 (16), frame Asker.frame0 @24 (1), 7 B tail padding
-memory actor Asker  size 64  align 64   stopped Bool @0, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), 16 B to fill its last line
+memory actor Asker  size 64  align 64   stopped Bool @0, actor.crashed Bool @1, ring Go @8 (40: 1 slot x 32 @16, bits @8 (1)), 16 B to fill its last line

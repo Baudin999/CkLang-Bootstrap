@@ -1,0 +1,76 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor_crash_during_start_restarts_at_its_first_turn";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Counter ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["start ends", "tick 1", "tick 2", "tick 3", "tick 4"]);
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+// The Counter's start sends it five ticks, and its ring holds four: the fifth crashes it while its start runs.
+actor Counter {
+  let mut received: Int = 0;
+
+  fn start() effect Supervisor, Console -> Unit {
+    Supervisor::SendMessage<Counter>(Tick { n: 1 });
+    Supervisor::SendMessage<Counter>(Tick { n: 2 });
+    Supervisor::SendMessage<Counter>(Tick { n: 3 });
+    Supervisor::SendMessage<Counter>(Tick { n: 4 });
+    Supervisor::SendMessage<Counter>(Tick { n: 5 });
+    mut received with 50;
+    Console::line("start ends");
+  }
+
+  fn receive<Tick, 4>(tick: Tick) effect Supervisor, Console -> Unit {
+    mut received with received + tick.n;
+    match tick.n {
+      | 1 => Console::line("tick 1")
+      | 2 => Console::line("tick 2")
+      | 3 => Console::line("tick 3")
+      | 4 => Console::line("tick 4")
+      | _ => Console::line("tick 5")
+    }
+    if tick.n == 4 {
+      Supervisor::stop<Counter>();
+    } else {
+    }
+  }
+}
+
+# warnings
+E0795: 20, 23
+
+# expected:
+// A start runs as a call does. The fifth tick finds the Counter's ring of four full, so the Supervisor crashes the
+// Counter while its start runs: the Counter is marked crashed, and the start runs to its end on its own fields, writes
+// 50 to `received` and `start ends`. The fifth tick is not delivered. The Counter's first turn begins with its
+// restart: `received` goes back to 0, and the four ticks that wait run on the fresh fields, in the order they were
+// sent; the fourth stops it. `received` is 1 + 2 + 3 + 4, 10, not 60.
+check clean
+returns: 0
+
+memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
+
+// When the run ends, the Counter has run the four ticks on its fresh fields and stopped, with every slot free.
+state Counter (128) at exit: i64 @0 10, u8 @8 1, u8 @9 0, bits @16 0000

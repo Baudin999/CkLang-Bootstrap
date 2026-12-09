@@ -87,7 +87,7 @@ returns: 0
 // A slot is the plex of a call, and the receive neither answers nor awaits, so it is the Tick and `next`, the slot of
 // the call sent after it, 16 bytes. Four slots of 16 bytes from 24 end the ring at 88; the queue's ends, `actor.head0`
 // and `actor.tail0`, follow at 88 and 96, to 104, so 24 bytes fill the actor's second cache line.
-memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
+memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
 
 // When the Counter's reset returns, `received` is back at 0, and its ring holds ticks 1 to 4 in its four slots, each
 // but the last naming the slot of the call after it, the queue running from slot 0 to slot 3: no fifth tick.

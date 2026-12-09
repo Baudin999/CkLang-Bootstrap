@@ -234,18 +234,18 @@ public sealed class LayoutReport
     /// <summary>
     /// Where a call that waits on an answer keeps itself in <paramref name="slot"/>, the plex of one call of a receive:
     /// its await point, the tag of its frame, and the locals its frame keeps, by their offsets in the slot; null for a
-    /// receive that never awaits, whose slot holds no frame.
+    /// receive that never awaits, whose slot holds no ticket, and at most a frame that says whether its call was flushed.
     /// </summary>
     private MemoryWait? Waits(CheckedRecord slot)
     {
-        if (slot.IndexOf(ActorDesugaring.FrameField) is not { } index)
+        if (slot.IndexOf(ActorDesugaring.TicketField) is not { } held)
         {
             return null;
         }
 
-        if (slot.IndexOf(ActorDesugaring.TicketField) is not { } held)
+        if (slot.IndexOf(ActorDesugaring.FrameField) is not { } index)
         {
-            throw new InvalidOperationException($"compiler bug: the slot `{slot.Type}` holds a frame and no ticket");
+            throw new InvalidOperationException($"compiler bug: the slot `{slot.Type}` holds a ticket and no frame");
         }
 
         var fields = ((RecordLayout)Of(slot.Type)).Fields;
