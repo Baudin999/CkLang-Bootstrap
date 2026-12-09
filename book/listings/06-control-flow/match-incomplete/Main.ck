@@ -1,0 +1,12 @@
+mod Main
+
+// 0 and 1 are every value `n % 2` can be, but the compiler does not prove it yet, so the match needs a last arm that
+// binds the whole value.
+// refuses: E0719: 7, 5
+fn parity(n: Int) -> Int =
+    match n % 2 {
+    | 0 => 0
+    | 1 => 1
+    }
+
+fn main() -> Int = parity(3)

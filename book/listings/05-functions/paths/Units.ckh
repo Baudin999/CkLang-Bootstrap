@@ -1,0 +1,7 @@
+mod Units
+
+// The meters in a kilometer.
+const per_km: Int = 1000;
+
+// A distance in kilometers, in meters.
+fn meters(km: Int) -> Int

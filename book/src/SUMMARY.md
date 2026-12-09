@@ -8,9 +8,9 @@
 
 # The language
 
-- [Values and types]()
-- [Functions]()
-- [Control flow]()
+- [Values and types](04-values-and-types.md)
+- [Functions](05-functions.md)
+- [Control flow](06-control-flow.md)
 - [Data and unions](07-data-and-unions.md)
 - [Lists and strings](08-lists-and-strings.md)
 - [Traits and generics](09-traits-and-generics.md)
