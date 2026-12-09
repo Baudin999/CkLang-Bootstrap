@@ -11,7 +11,7 @@ mod Game
 const hit_damage: Int = 25;
 
 // The checksum folds each player into the sum before it: the sum times mix, then the health, then the position, whose
-// column counts column_weight times.
+// column counts column_weight times. A sum past the Int rolls over, as a checksum does.
 const mix: Int = 31;
 const column_weight: Int = 7;
 
@@ -21,29 +21,25 @@ type Slots = List<Player, seats>
 fn step(player: Player) -> Player {
     let mut stepped: Player = player;
     if player.health > 0 {
-        mut stepped.x with player.x + player.dx;
-        mut stepped.y with player.y + player.dy;
+        mut stepped.x with Int::clamp(player.x + player.dx);
+        mut stepped.y with Int::clamp(player.y + player.dy);
     }
     stepped
 }
 
 fn same_square(a: Player, b: Player) -> Bool = a.x == b.x && a.y == b.y
 
-fn damage_taken(player: Player, everyone: Players) -> Int {
+fn resolve_hits(player: Player, everyone: Players) -> Player {
     let mut damage: Int = 0;
     for other in everyone::<Slots> {
         if (other.id != player.id && other.health > 0) && same_square(other, player) {
             mut damage with damage + hit_damage;
         }
     }
-    damage
-}
-
-fn resolve_hits(player: Player, everyone: Players) -> Player {
-    let damage: Int = damage_taken(player, everyone);
+    let health: Int = player.health;
     let mut hit: Player = player;
-    if player.health > damage {
-        mut hit.health with player.health - damage;
+    if health > damage {
+        mut hit.health with health - damage;
     } else {
         mut hit.health with 0;
     }
@@ -59,7 +55,7 @@ impl Simulation<Players> {
     fn checksum(players: Players) -> Int {
         let mut sum: Int = 0;
         for player in players::<Slots> {
-            mut sum with sum * mix + player.health + player.x * column_weight + player.y;
+            mut sum with Int::wrap(sum * mix + player.health + player.x * column_weight + player.y);
         }
         sum
     }
@@ -80,7 +76,8 @@ newtype Players = List<Player, seats>
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {
     // Each live player takes its step, then every live player standing on a square with other live players loses 25
-    // health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int raises.
+    // health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int stops at
+    // its edge.
     fn tick(players: T) -> T
 
     // A number that tells two states apart: it folds each player's health, position and place in the list into one
@@ -116,20 +113,7 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 39, 29
-E0795: 48, 65
-E0795: 48, 65
-E0795: 55, 26
-E0795: 55, 26
-E0795: 55, 26
-E0795: 55, 26
-E0795: 55, 54
-
 # expected:
-// `step` requires `player.x + player.dx` and `player.y + player.dy` of its callers, over the fields of the player it is
-// passed, so neither warns in step. tick passes each player of the list, whose fields the proofs do not know, so both
-// warn at that call, `step(player)`, @65 of line 48.
 // Players 0 and 1 start at (0, 0) and (4, 0) stepping toward each other along row 0, and player 2 at (2, 2) steps up the
 // column 2 toward it: after two ticks all three stand on (2, 0), (0 + 2, 0), (4 - 2, 0) and (2, 2 - 2). Each takes 25
 // from each of the other two live players on its square: 100 - 50 = 50. The next tick moves them on, to (3, 0), (1, 0)
@@ -140,11 +124,9 @@ E0795: 55, 54
 //   player 1: 85 * 31 + 50 - 7 + 0 = 2678
 //   player 2: 2678 * 31 + 50 + 14 - 3 = 83079
 //   player 3: 83079 * 31 + 100 + 28 + 4 = 2575581
-// Every sum and product on a player's field or an unbounded sum warns: a Player holds Ints, any i64, so `x + dx`,
-// `y + dy`, `health - damage` and each step of the checksum may pass the i64. The checksum's five operations all start
-// in line 55, the outer one at its opening parenthesis, @26, and each inner one at its own first operand. The damage
-// count, `damage + hit_damage`, adds the const `hit_damage`, 25, for each of the four players at most, and the loop
-// proves it fits.
+// Nothing warns. `step` clamps `x + dx` and `y + dy` and the checksum wraps its fold, so neither may crash. The damage,
+// `damage + hit_damage`, adds the const `hit_damage`, 25, for each of the four players at most, so the loop bounds it to
+// 0 to 100, and `health - damage` runs only where the health is greater than it, at least 1, so the difference fits.
 //
 // A Player holds six Ints, 48 bytes, aligned to 8. A List<Player, 4> holds its 4 bits in 1 byte, then four slots of
 // stride 48 from @8: 8 + 4 * 48 = 200.

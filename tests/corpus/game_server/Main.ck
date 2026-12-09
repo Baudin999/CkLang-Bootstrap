@@ -33,10 +33,10 @@ actor Metronome {
     }
 
     fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
-        mut deadline with deadline + period;
+        mut deadline with Int::clamp(deadline + period);
         Clock::sleepUntil(deadline);
         Supervisor::SendMessage<World>(tick);
-        Supervisor::SendMessage<Metronome>(Tick { n: tick.n + 1 });
+        Supervisor::SendMessage<Metronome>(Tick { n: Int::wrap(tick.n + 1) });
     }
 }
 

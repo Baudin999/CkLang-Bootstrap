@@ -41,8 +41,6 @@ fn now() -> Int = MonotonicClock::now()
 fn sleepUntil(at: Int) -> Unit = MonotonicClock::sleepUntil(at)
 
 # warnings
-E0795: 28, 4
-E0795: 28, 4
 E0795: 10, 21
 E0795: 12, 6
 

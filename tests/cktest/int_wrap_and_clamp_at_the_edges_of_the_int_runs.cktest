@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "int_wrap_and_clamp_at_the_edges_of_the_int_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Int::clamp(e)` and `Int::wrap(e)` at the edges of the Int, in the shapes a clock and a metronome write: a deadline
+// one period on saturates at the latest time there is, a tick counter rolls over, and a reading of whole seconds and
+// the nanoseconds past them saturates whether its product or its sum passes the Int.
+fn later(deadline: Int, period: Int) -> Int = Int::clamp(deadline + period)
+
+fn next(n: Int) -> Int = Int::wrap(n + 1)
+
+fn reading(seconds: Int, nanoseconds: Int) -> Int = Int::clamp(seconds * 1_000_000_000 + nanoseconds)
+
+fn main() -> Int {
+   let deadlines: List<Int, 2> = [later(9223372036854775797, 30_000_000), later(5, 30)];
+   let ticks: List<Int, 2> = [next(9223372036854775807), next(4)];
+   let readings: List<Int, 4> = [reading(9223372037, 5), reading(9223372036, 854775808), reading(9223372036, 854775807),
+      reading(2, 500)];
+   0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 0
+// Each list lies in main's frame in source order: a byte of occupancy bits, then its Int slots from @8.
+//
+// 9223372036854775797 + 30000000 passes 2^63 - 1, the largest Int: it clamps to 9223372036854775807. 5 + 30 fits.
+frame fn main at return: deadlines List<Int as i64, 2> @0 (24) = bits @0 11, i64 @8 9223372036854775807, i64 @16 35
+// 2^63 - 1 + 1 is 2^63, past the Int: it wraps modulo 2^64 to -2^63, -9223372036854775808. 4 + 1 fits.
+frame fn main at return: ticks List<Int as i64, 2> @24 (24) = bits @0 11, i64 @8 -9223372036854775808, i64 @16 5
+// 9223372037 * 10^9 is 9223372037000000000, past 2^63 - 1: the product clamps to it, and the sum, 2^63 - 1 + 5,
+// clamps to it again. 9223372036 * 10^9 + 854775808 is 2^63, one past: the product fits and the sum clamps.
+// 9223372036 * 10^9 + 854775807 is 2^63 - 1 exactly and fits. 2 * 10^9 + 500 is 2000000500.
+frame fn main at return: readings List<Int as i64, 4> @48 (40) = bits @0 1111, i64 @8 9223372036854775807, i64 @16 9223372036854775807, i64 @24 9223372036854775807, i64 @32 2000000500

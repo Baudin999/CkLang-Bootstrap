@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "game_server_step_past_the_i64_crashes";
+const name: String = "game_server_step_past_the_int_stops_at_its_edge";
 const deps: List<String> = [];
 
 # page: /Game.ck
@@ -11,7 +11,7 @@ mod Game
 const hit_damage: Int = 25;
 
 // The checksum folds each player into the sum before it: the sum times mix, then the health, then the position, whose
-// column counts column_weight times.
+// column counts column_weight times. A sum past the Int rolls over, as a checksum does.
 const mix: Int = 31;
 const column_weight: Int = 7;
 
@@ -21,29 +21,25 @@ type Slots = List<Player, seats>
 fn step(player: Player) -> Player {
     let mut stepped: Player = player;
     if player.health > 0 {
-        mut stepped.x with player.x + player.dx;
-        mut stepped.y with player.y + player.dy;
+        mut stepped.x with Int::clamp(player.x + player.dx);
+        mut stepped.y with Int::clamp(player.y + player.dy);
     }
     stepped
 }
 
 fn same_square(a: Player, b: Player) -> Bool = a.x == b.x && a.y == b.y
 
-fn damage_taken(player: Player, everyone: Players) -> Int {
+fn resolve_hits(player: Player, everyone: Players) -> Player {
     let mut damage: Int = 0;
     for other in everyone::<Slots> {
         if (other.id != player.id && other.health > 0) && same_square(other, player) {
             mut damage with damage + hit_damage;
         }
     }
-    damage
-}
-
-fn resolve_hits(player: Player, everyone: Players) -> Player {
-    let damage: Int = damage_taken(player, everyone);
+    let health: Int = player.health;
     let mut hit: Player = player;
-    if player.health > damage {
-        mut hit.health with player.health - damage;
+    if health > damage {
+        mut hit.health with health - damage;
     } else {
         mut hit.health with 0;
     }
@@ -59,7 +55,7 @@ impl Simulation<Players> {
     fn checksum(players: Players) -> Int {
         let mut sum: Int = 0;
         for player in players::<Slots> {
-            mut sum with sum * mix + player.health + player.x * column_weight + player.y;
+            mut sum with Int::wrap(sum * mix + player.health + player.x * column_weight + player.y);
         }
         sum
     }
@@ -80,7 +76,8 @@ newtype Players = List<Player, seats>
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {
     // Each live player takes its step, then every live player standing on a square with other live players loses 25
-    // health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int raises.
+    // health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int stops at
+    // its edge.
     fn tick(players: T) -> T
 
     // A number that tells two states apart: it folds each player's health, position and place in the list into one
@@ -91,9 +88,9 @@ trait Simulation<T> {
 # page: /Main.ck
 mod Main
 
-// The one player stands on the largest Int, and its step takes it one past.
+// The one player stands in the corner of the largest x and the least y, and its step points out of it on both.
 const start: List<Game::Player, Game::seats> = [
-    Player { id: 0, x: 9223372036854775807, y: 0, dx: 1, dy: 0, health: 100 }
+    Player { id: 0, x: 9223372036854775807, y: -9223372036854775808, dx: 1, dy: -1, health: 100 }
 ];
 
 fn main() -> Int {
@@ -106,22 +103,18 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 39, 29
-E0795: 48, 65
-E0795: 48, 65
-E0795: 55, 26
-E0795: 55, 26
-E0795: 55, 26
-E0795: 55, 26
-E0795: 55, 54
-
 # expected:
-// `step` requires `player.x + player.dx` and `player.y + player.dy` of its callers, over the fields of the player it is
-// passed, so neither warns in step. tick passes each player of the list, whose fields the proofs do not know, so both
-// warn at that call, `step(player)`, @65 of line 48.
-// The one player stands on 9223372036854775807, the largest i64, and its dx is 1. `tick` steps it first:
-// `player.x + player.dx` is 9223372036854775808, one past the i64, and the sum raises before any hit is resolved. That
-// sum is among the warnings every Int field's sum gets, and here it comes true.
+// The program checks clean: `step` clamps both of its sums and the checksum wraps its fold, so no claim of either may
+// crash, and `health - damage` runs only where the health is greater than the damage, which the loop bounds to 0 to 100.
+// The one player stands on x 9223372036854775807, the largest i64, and y -9223372036854775808, the least. `tick` steps
+// it: x + 1 passes the i64 above and clamps to 9223372036854775807, and y - 1 passes it below and clamps to
+// -9223372036854775808, so the player stays in its corner. It is alone, so it takes no damage and keeps its 100.
+// The checksum folds 0 * 31 + 100 + x * 7 + y, each step wrapped modulo 2^64 into the i64:
+//   x * 7 is 7 * 2^63 - 7, which wraps to 2^63 - 7, 9223372036854775801.
+//   100 + 0 + 9223372036854775801 is 2^63 + 93, which wraps to -2^63 + 93, -9223372036854775715.
+//   -9223372036854775715 + y is -2^64 + 93, which wraps to 93.
+// A Player holds six Ints, 48 bytes; the list holds its bits in 1 byte, then its slots of stride 48 from @8. Slot 0
+// holds id @8, x @16, y @24, dx @32, dy @40 and health @48.
 check clean
-crashes: 101
+returns: 93
+frame fn main at return: players Game::Players @0 (200) = bits @0 1000, i64 @8 0, i64 @16 9223372036854775807, i64 @24 -9223372036854775808, i64 @32 1, i64 @40 -1, i64 @48 100

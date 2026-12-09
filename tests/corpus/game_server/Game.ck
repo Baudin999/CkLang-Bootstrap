@@ -4,7 +4,7 @@ mod Game
 const hit_damage: Int = 25;
 
 // The checksum folds each player into the sum before it: the sum times mix, then the health, then the position, whose
-// column counts column_weight times.
+// column counts column_weight times. A sum past the Int rolls over, as a checksum does.
 const mix: Int = 31;
 const column_weight: Int = 7;
 
@@ -14,29 +14,25 @@ type Slots = List<Player, seats>
 fn step(player: Player) -> Player {
     let mut stepped: Player = player;
     if player.health > 0 {
-        mut stepped.x with player.x + player.dx;
-        mut stepped.y with player.y + player.dy;
+        mut stepped.x with Int::clamp(player.x + player.dx);
+        mut stepped.y with Int::clamp(player.y + player.dy);
     }
     stepped
 }
 
 fn same_square(a: Player, b: Player) -> Bool = a.x == b.x && a.y == b.y
 
-fn damage_taken(player: Player, everyone: Players) -> Int {
+fn resolve_hits(player: Player, everyone: Players) -> Player {
     let mut damage: Int = 0;
     for other in everyone::<Slots> {
         if (other.id != player.id && other.health > 0) && same_square(other, player) {
             mut damage with damage + hit_damage;
         }
     }
-    damage
-}
-
-fn resolve_hits(player: Player, everyone: Players) -> Player {
-    let damage: Int = damage_taken(player, everyone);
+    let health: Int = player.health;
     let mut hit: Player = player;
-    if player.health > damage {
-        mut hit.health with player.health - damage;
+    if health > damage {
+        mut hit.health with health - damage;
     } else {
         mut hit.health with 0;
     }
@@ -52,7 +48,7 @@ impl Simulation<Players> {
     fn checksum(players: Players) -> Int {
         let mut sum: Int = 0;
         for player in players::<Slots> {
-            mut sum with sum * mix + player.health + player.x * column_weight + player.y;
+            mut sum with Int::wrap(sum * mix + player.health + player.x * column_weight + player.y);
         }
         sum
     }
