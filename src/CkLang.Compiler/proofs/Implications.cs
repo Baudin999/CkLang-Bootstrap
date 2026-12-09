@@ -66,25 +66,7 @@ public sealed class Implications
             return true;
         }
 
-        if (_said.Count != other._said.Count)
-        {
-            return false;
-        }
-
-        foreach (var (mine, theirs) in _said.Zip(other._said))
-        {
-            if (mine.Key != theirs.Key)
-            {
-                return false;
-            }
-
-            if (!mine.Value.Identical(theirs.Value))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return Ordered.Same(_said, other._said, (mine, theirs) => mine.Identical(theirs));
     }
 
     /// <summary>

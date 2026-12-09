@@ -69,33 +69,6 @@ public abstract class Known
     /// <summary>Whether no value of these lies outside <paramref name="other"/>.</summary>
     public abstract bool Inside(Known other);
 
-    /// <summary>
-    /// Whether <paramref name="mine"/> and <paramref name="theirs"/> name the same keys in the same order, each known
-    /// <see cref="Identical"/> in both.
-    /// </summary>
-    public static bool Identical<TKey>(IReadOnlyDictionary<TKey, Known> mine, IReadOnlyDictionary<TKey, Known> theirs)
-    {
-        if (mine.Count != theirs.Count)
-        {
-            return false;
-        }
-
-        foreach (var (each, other) in mine.Zip(theirs))
-        {
-            if (!EqualityComparer<TKey>.Default.Equals(each.Key, other.Key))
-            {
-                return false;
-            }
-
-            if (!each.Value.Identical(other.Value))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /// <summary>The reasons of <paramref name="first"/>, then those of <paramref name="second"/>, each once, in the order they first come.</summary>
     public static IReadOnlyList<Reason> Union(IReadOnlyList<Reason> first, IReadOnlyList<Reason> second)
     {

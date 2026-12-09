@@ -54,7 +54,7 @@ public sealed record Implication<T>(IReadOnlyDictionary<T, Known>? WhenTrue, IRe
             return false;
         }
 
-        return Known.Identical(mine, theirs);
+        return Ordered.Same(mine, theirs, (each, other) => each.Identical(other));
     }
 
     private static Dictionary<T, Known>? Dropped(IReadOnlyDictionary<T, Known>? side, T value)

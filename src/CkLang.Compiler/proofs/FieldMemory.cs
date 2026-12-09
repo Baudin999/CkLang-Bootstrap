@@ -255,7 +255,7 @@ public sealed class FieldMemory
             return true;
         }
 
-        return Known.Identical(_fields, other._fields);
+        return Ordered.Same(_fields, other._fields, (mine, theirs) => mine.Identical(theirs));
     }
 
     private FieldMemory With(Dictionary<FieldAt, Known> fields) => new(_function, _types, fields);

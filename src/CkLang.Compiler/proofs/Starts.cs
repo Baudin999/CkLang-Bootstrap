@@ -165,7 +165,6 @@ public sealed class Starts
 
     /// <summary>
     /// The facts that hold where each block starts once the descent from <paramref name="starts"/> ends: when a round
-    /// <summary>
     /// leaves every start <paramref name="same"/> as before, or after <see cref="RoundsDescending"/>. A block's start
     /// reads only what the blocks before it hand it, and a loop's head its own start too, so a round finds it again
     /// only once one of those changed; and a block runs again only from a start not <see cref="Facts.Identical"/> to
