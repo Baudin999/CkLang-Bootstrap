@@ -89,16 +89,9 @@ docker image inspect "$image" >/dev/null 2>&1 ||
     docker build -q -t "$image" -f "$here/reader.Dockerfile" "$here" >/dev/null ||
     { echo "book-archive.sh: no docker or no image $image; the archive is not proven" >&2; exit 1; }
 
-# The run holds the machine's build lock, as every test run does, unless the caller holds it already, and dockerd keeps
-# it on the E-cores.
-# shellcheck source=lib/rotate-cpus.sh
-. "$here/lib/rotate-cpus.sh"
-lock=(flock "$BUILD_LOCK")
-if [[ -n "${CK_BUILD_LOCK_HELD:-}" ]]; then
-    lock=()
-fi
+# The user starts the run himself, so it takes no build slot and never waits; dockerd keeps it on the E-cores.
 status=0
-proof="$("${lock[@]}" docker run --rm --network none --read-only --cpuset-cpus 16-31 --memory 2g --pids-limit 256 \
+proof="$(docker run --rm --network none --read-only --cpuset-cpus 16-31 --memory 2g --pids-limit 256 \
     --tmpfs /root:rw,exec,size=256m --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m -e HOME=/root -w /root \
     -v "$stage/$name:/download/$name:ro" -v "$stage/install.sh:/proof/install.sh:ro" -v "$listing:/listing:ro" "$image" \
     bash -c 'cp /download/* . && cp -r /listing hello
