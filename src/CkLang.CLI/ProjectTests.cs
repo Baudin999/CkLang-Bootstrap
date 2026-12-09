@@ -13,9 +13,10 @@ namespace CkLang.CLI;
 /// stack the machine cannot give and a fatal signal each crash the run, which ends that test alone. Whatever else, the
 /// run touches no more of its stack than the binary reserves. The project's HIR holds the one set of invariants every
 /// compiler test holds. Given a directory for <paramref name="binaries"/>, the binary `main` starts at is linked from
-/// the same program, under that directory at the project's full path, as `ckc build` links it.
+/// the same program, under that directory at the project's full path, as `ckc build` links it. A relative
+/// <paramref name="directory"/> is read from <paramref name="here"/>.
 /// </summary>
-public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolchain toolchain, string? binaries)
+public sealed class ProjectTests(string directory, string here, CompiledStdlib stdlib, Toolchain toolchain, string? binaries)
 {
     private const string Separator = "::";
 
@@ -35,7 +36,7 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
         IrProgram? lir = null;
         var status = Failures.Guard(false, output, sink, () =>
         {
-            if (Project.Load(directory, stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+            if (Project.Load(directory, here, stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
             {
                 return null;
             }
@@ -89,7 +90,7 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
     private string? Unlinked(CheckedProject checkedProject, IrProgram lir)
     {
         var output = new StringWriter();
-        var binary = Path.Join(binaries, Path.GetFullPath(directory));
+        var binary = Path.Join(binaries, Path.GetFullPath(directory, here));
         var status = Failures.Guard(false, output, checkedProject.Sink, () =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(binary)!);

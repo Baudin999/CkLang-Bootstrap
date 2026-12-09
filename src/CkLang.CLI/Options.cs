@@ -74,8 +74,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
     private const string OutputFlag = "-o";
     private const char FlagStart = '-';
 
-    /// <summary>The options, or the reason the command line is wrong.</summary>
-    public static (Options? Options, string Error) Parse(IReadOnlyList<string> args)
+    /// <summary>The options, or the reason the command line is wrong; a relative path is read from <paramref name="here"/>.</summary>
+    public static (Options? Options, string Error) Parse(IReadOnlyList<string> args, string here)
     {
         if (args.Count == 0)
         {
@@ -126,18 +126,18 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             }
         }
 
-        return Validate(args[0], paths, verbose, output, stdlib, spans, symbols, html);
+        return Validate(args[0], paths, verbose, output, stdlib, spans, symbols, html, here);
     }
 
     private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans,
-        bool symbols, bool html)
+        bool symbols, bool html, string here)
     {
         if (stdlib is null)
         {
             return (null, $"`{verb}` needs {StdlibFlag} <dir>: the primitive types and the operators come from the stdlib");
         }
 
-        if (!Directory.Exists(stdlib))
+        if (!Directory.Exists(Path.GetFullPath(stdlib, here)))
         {
             return (null, $"{StdlibFlag} {stdlib} is not a directory");
         }

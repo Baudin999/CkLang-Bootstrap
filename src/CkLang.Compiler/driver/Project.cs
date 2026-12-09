@@ -86,13 +86,16 @@ public sealed class Project
 
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
-    /// <summary>Loads and parses the project in <paramref name="directory"/>, its files read into the map of <paramref name="sink"/>. Null when it is refused.</summary>
-    public static Project? Load(string directory, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock) =>
-        Boundary.Run(sink, () => LoadDirectory(directory, stdlib, sink, clock));
+    /// <summary>
+    /// Loads and parses the project in <paramref name="directory"/>, read from <paramref name="within"/> when it is
+    /// relative, its files read into the map of <paramref name="sink"/>. Null when it is refused.
+    /// </summary>
+    public static Project? Load(string directory, string within, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock) =>
+        Boundary.Run(sink, () => LoadDirectory(directory, within, stdlib, sink, clock));
 
-    private static Project? LoadDirectory(string directory, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock)
+    private static Project? LoadDirectory(string directory, string within, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock)
     {
-        var tree = SourceTree.Disk(directory, sink.Map, SearchOption.AllDirectories);
+        var tree = SourceTree.Disk(directory, within, sink.Map, SearchOption.AllDirectories);
         if (tree is null)
         {
             return Missing(sink, $"{directory} is not a directory", ErrorCodes.ProjectNotFound);

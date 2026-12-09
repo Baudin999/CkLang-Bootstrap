@@ -51,15 +51,16 @@ public sealed class Stdlib
     public OperatorTable OperatorTable { get; }
 
     /// <summary>
-    /// Reads the units from <paramref name="directory"/> into the map of <paramref name="sink"/>. Null when it is no
-    /// directory or a unit is refused, reported into <paramref name="sink"/>. The whole read and parse is one phase of <paramref name="clock"/>.
+    /// Reads the units from <paramref name="directory"/>, read from <paramref name="within"/> when it is relative, into
+    /// the map of <paramref name="sink"/>. Null when it is no directory or a unit is refused, reported into <paramref
+    /// name="sink"/>. The whole read and parse is one phase of <paramref name="clock"/>.
     /// </summary>
-    public static Stdlib? Load(string directory, ErrorSink sink, PhaseClock clock) =>
-        clock.Measure(PhaseNames.Stdlib, () => Boundary.Run(sink, () => LoadDirectory(directory, sink)));
+    public static Stdlib? Load(string directory, string within, ErrorSink sink, PhaseClock clock) =>
+        clock.Measure(PhaseNames.Stdlib, () => Boundary.Run(sink, () => LoadDirectory(directory, within, sink)));
 
-    private static Stdlib? LoadDirectory(string directory, ErrorSink sink)
+    private static Stdlib? LoadDirectory(string directory, string within, ErrorSink sink)
     {
-        var tree = SourceTree.Disk(directory, sink.Map, SearchOption.TopDirectoryOnly, Name);
+        var tree = SourceTree.Disk(directory, within, sink.Map, SearchOption.TopDirectoryOnly, Name);
         if (tree is null)
         {
             return Missing(sink, $"the stdlib {directory} is not a directory", ErrorCodes.StdlibNotFound);

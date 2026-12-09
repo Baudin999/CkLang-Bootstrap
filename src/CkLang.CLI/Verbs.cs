@@ -34,35 +34,37 @@ public static class Verbs
 
     private const string CrtFile = "ck_start.s";
 
-    public static IReadOnlyDictionary<string, Func<Options, TimeSpan, int>> ByName { get; } =
-        new Dictionary<string, Func<Options, TimeSpan, int>>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<string, Func<Options, TimeSpan, Invocation, int>> ByName { get; } =
+        new Dictionary<string, Func<Options, TimeSpan, Invocation, int>>(StringComparer.Ordinal)
         {
-            [BuildVerb] = (options, startup) => Guard(options, sink => Build(options, startup, sink)),
+            [BuildVerb] = (options, startup, here) => Guard(options, here, sink => Build(options, startup, here, sink)),
             [RunVerb] = Run,
-            [CheckVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => Check(Disk(path, options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out))).Max(),
-            [MemoryVerb] = (options, _) => Guard(options, sink =>
+            [CheckVerb] = (options, _, here) =>
+                options.Paths.Select(path => Guard(options, here, sink => Check(Disk(here, path, options.Stdlib, sink, PhaseClock.Unmeasured), here.Output))).Max(),
+            [MemoryVerb] = (options, _, here) => Guard(options, here, sink =>
             {
-                var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured);
-                return options.Html ? MemoryPage.Show(load, options.Output, Console.Out, Console.Error)
-                    : Memory(load, options.Paths.Skip(1).ToList(), MemoryTable.Lines, Console.Out);
+                var load = Loader(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured);
+                return options.Html ? MemoryPage.Show(load, options.Output, here)
+                    : Memory(load, options.Paths.Skip(1).ToList(), MemoryTable.Lines, here.Output);
             }),
-            [AssemblyVerb] = (options, _) => Guard(options, sink =>
+            [AssemblyVerb] = (options, _, here) => Guard(options, here, sink =>
             {
-                var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured);
+                var load = Loader(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured);
                 var function = options.Paths.Skip(1).FirstOrDefault();
-                return Assembly(load, function, Console.Out);
+                return Assembly(load, function, here.Output);
             }),
-            [HirVerb] = (options, _) => Guard(options, sink =>
+            [HirVerb] = (options, _, here) => Guard(options, here, sink =>
             {
-                Func<Project?> load = () => CompiledStdlib.Load(options.Stdlib, sink, PhaseClock.Unmeasured) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink, PhaseClock.Unmeasured) : null;
-                return options.Symbols ? Symbols(load, Console.Out) : Hir(load, options.Spans, Console.Out);
+                Func<Project?> load = () => Parsed(here, options.Paths[0], options.Stdlib, sink);
+                return options.Symbols ? Symbols(load, here.Output) : Hir(load, options.Spans, here.Output);
             }),
-            [RoundTripVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
-            [TestVerb] = (options, _) => Tests.Run(options),
+            [RoundTripVerb] = (options, _, here) => options.Paths.Select(path => Guard(options, here, sink => RoundTrips(here, path, options.Stdlib, sink))).Max(),
+            [TestVerb] = (options, _, here) => Tests.Run(options, here),
             [BatchVerb] = Batch.Run,
-            [FlowVerb] = (options, _) => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), Console.Out)),
-            [InvariantsVerb] = (options, _) => options.Paths.Select(path => Guard(options, sink => Hold(path, options.Stdlib, sink, Console.Out))).Max(),
-            [BinaryVerb] = (options, _) => Guard(options, sink =>
+            [FlowVerb] = (options, _, here) =>
+                Guard(options, here, sink => Flow(Loader(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured), here.Output)),
+            [InvariantsVerb] = (options, _, here) => options.Paths.Select(path => Guard(options, here, sink => Hold(here, path, options.Stdlib, sink))).Max(),
+            [BinaryVerb] = (options, _, here) => Guard(options, here, sink =>
             {
                 if (Toolchain.Open(CrtSource, sink, PhaseClock.Unmeasured) is not { } opened)
                 {
@@ -70,45 +72,48 @@ public static class Verbs
                 }
 
                 using var toolchain = opened;
-                return Binary(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured), toolchain, Console.Out);
+                return Binary(Loader(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured), toolchain, here.Output);
             }),
         };
 
-    /// <summary>The command <paramref name="args"/>, a verb and its arguments, run as `ckc` runs it; answers its exit status.</summary>
-    public static int Command(IReadOnlyList<string> args, TimeSpan startup)
+    /// <summary>
+    /// The command <paramref name="args"/>, a verb and its arguments, run as `ckc` runs it, where
+    /// <paramref name="here"/> says; answers its exit status.
+    /// </summary>
+    public static int Command(IReadOnlyList<string> args, TimeSpan startup, Invocation here)
     {
-        var (options, error) = Options.Parse(args);
+        var (options, error) = Options.Parse(args, here.Here);
         if (options is null)
         {
-            return Refuse(error);
+            return Refuse(here, error);
         }
 
         if (!ByName.TryGetValue(options.Verb, out var verb))
         {
-            return Refuse($"unknown verb `{options.Verb}`");
+            return Refuse(here, $"unknown verb `{options.Verb}`");
         }
 
-        return verb(options, startup);
+        return verb(options, startup, here);
     }
 
     /// <summary>The crt, which ships beside ckc.</summary>
     public static string CrtSource => Path.Combine(AppContext.BaseDirectory, CrtFile);
 
     /// <summary>A wrong command line: the error, from a sink of its own, then the usage text, and <see cref="UsageStatus"/>.</summary>
-    public static int Refuse(string error)
+    public static int Refuse(Invocation here, string error)
     {
         var sink = new ErrorSink(new SourceMap());
         sink.Report(error, ErrorCodes.Usage);
-        Failures.Print(false, Console.Error, sink, _ => true);
-        Console.Error.WriteLine($"\n{Options.Usage}");
+        Failures.Print(false, here.Errors, sink, _ => true);
+        here.Errors.WriteLine($"\n{Options.Usage}");
         return UsageStatus;
     }
 
-    /// <summary>Runs the verb against a sink of its own, over a map of its own, and prints what stops it to stderr.</summary>
-    private static int Guard(Options options, Func<ErrorSink, int?> verb)
+    /// <summary>Runs the verb against a sink of its own, as <paramref name="here"/> makes it, and prints what stops it to its stderr.</summary>
+    private static int Guard(Options options, Invocation here, Func<ErrorSink, int?> verb)
     {
-        var sink = new ErrorSink(new SourceMap());
-        return Failures.Guard(options.Verbose, Console.Error, sink, () => verb(sink));
+        var sink = here.Sink();
+        return Failures.Guard(options.Verbose, here.Errors, sink, () => verb(sink));
     }
 
     /// <summary>The project in <paramref name="project"/>, parsed against <paramref name="stdlib"/> and checked.</summary>
@@ -232,17 +237,19 @@ public static class Verbs
     /// to; prints every violation, and answers <see cref="BrokenStatus"/> when there is one. What an invariant threw is a
     /// defect of the compiler, reported into the sink, and hides no violation and no other throw.
     /// </summary>
-    private static int? Hold(string directory, string stdlib, ErrorSink sink, TextWriter output)
+    private static int? Hold(Invocation here, string directory, string stdlib, ErrorSink sink)
     {
-        if (CompiledStdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+        if (here.Compiled(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
         {
             return null;
         }
 
-        if (Project.Load(directory, loaded, sink, PhaseClock.Unmeasured) is not { } project)
+        if (Project.Load(directory, here.Here, loaded, sink, PhaseClock.Unmeasured) is not { } project)
         {
             return null;
         }
+
+        var output = here.Output;
 
         var broken = Invariants.Broken(project);
         foreach (var rule in broken)
@@ -344,11 +351,11 @@ public static class Verbs
     public static Node? Parsed(Stdlib stdlib, SourceText file, ErrorSink sink) =>
         Project.IsConfig(file.Path) ? stdlib.ParseConfig(file, sink) : stdlib.Parse(file, sink);
 
-    private static int? Build(Options options, TimeSpan startup, ErrorSink sink)
+    private static int? Build(Options options, TimeSpan startup, Invocation here, ErrorSink sink)
     {
         var clock = new PhaseClock(TimeProvider.System);
         var directory = options.Paths[0];
-        Func<ErrorSink, PhaseClock, Func<Rooted?>> loader = (loadSink, loadClock) => Disk(directory, options.Stdlib, loadSink, loadClock);
+        Func<ErrorSink, PhaseClock, Func<Rooted?>> loader = (loadSink, loadClock) => Disk(here, directory, options.Stdlib, loadSink, loadClock);
         if (loader(sink, clock)() is not { Project: var project, Root: var root })
         {
             return null;
@@ -361,7 +368,7 @@ public static class Verbs
 
         using (toolchain)
         {
-            if (!Compilation.Build(project, root, toolchain, options.Output ?? ProjectName(directory)))
+            if (!Compilation.Build(project, root, toolchain, here.Read(options.Output ?? ProjectName(here.Read(directory)))))
             {
                 return null;
             }
@@ -369,7 +376,7 @@ public static class Verbs
 
         if (options.Verbose)
         {
-            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, Warm(loader).Phases, null));
+            here.Errors.WriteLine(PhaseReport.Table(startup, clock.Phases, Warm(loader).Phases, null));
         }
 
         return 0;
@@ -398,17 +405,17 @@ public static class Verbs
     /// Builds and runs the program, then reports on stderr, after what the sink holds. Exits with the program's status,
     /// or 1 when the build fails. A `.cktest` file is split into its pages in memory first.
     /// </summary>
-    private static int Run(Options options, TimeSpan startup)
+    private static int Run(Options options, TimeSpan startup, Invocation here)
     {
         string? report = null;
         TimeSpan? ranFor = null;
         PhaseClock? warm = null;
         var clock = new PhaseClock(TimeProvider.System);
-        var status = Guard(options, sink =>
+        var status = Guard(options, here, sink =>
         {
             var path = options.Paths[0];
-            var (test, setup) = clock.Timed(() => ReadTest(path));
-            Func<ErrorSink, PhaseClock, Func<Rooted?>> loader = (loadSink, loadClock) => Loader(path, test, options.Stdlib, loadSink, loadClock);
+            var (test, setup) = clock.Timed(() => ReadTest(here, path));
+            Func<ErrorSink, PhaseClock, Func<Rooted?>> loader = (loadSink, loadClock) => Loader(here, path, test, options.Stdlib, loadSink, loadClock);
             if (Toolchain.Open(CrtSource, sink, clock) is not { } opened)
             {
                 return null;
@@ -426,12 +433,12 @@ public static class Verbs
         });
         if (report is not null)
         {
-            Console.Error.WriteLine(report);
+            here.Errors.WriteLine(report);
         }
 
         if (warm is not null)
         {
-            Console.Error.WriteLine(PhaseReport.Table(startup, clock.Phases, warm.Phases, ranFor));
+            here.Errors.WriteLine(PhaseReport.Table(startup, clock.Phases, warm.Phases, ranFor));
         }
 
         return status;
@@ -441,15 +448,16 @@ public static class Verbs
     /// A stdlib unit's tree is the one the stdlib was loaded with; a config file is read as one, and any other file as
     /// a program.
     /// </summary>
-    private static int? RoundTrips(string path, string stdlib, ErrorSink sink)
+    private static int? RoundTrips(Invocation here, string path, string stdlib, ErrorSink sink)
     {
-        if (Stdlib.Load(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+        if (here.Parsed(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
         {
             return null;
         }
 
-        var unit = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(unit.File.Path) == Path.GetFullPath(path));
-        if ((unit ?? Parsed(loaded, sink.Map.Load(path), sink)) is not { } tree)
+        var read = here.Read(path);
+        var unit = loaded.Units.FirstOrDefault(unit => here.Read(unit.File.Path) == read);
+        if ((unit ?? Parsed(loaded, sink.Map.Add(path, File.ReadAllText(read)), sink)) is not { } tree)
         {
             return null;
         }
@@ -459,7 +467,7 @@ public static class Verbs
             return null;
         }
 
-        Console.WriteLine($"roundtrip: {path} is exact");
+        here.Output.WriteLine($"roundtrip: {path} is exact");
         return 0;
     }
 
@@ -475,22 +483,53 @@ public static class Verbs
         return null;
     }
 
-    /// <summary>The compiler test at <paramref name="path"/>, split into its pages in memory, or null for a project directory.</summary>
-    private static CkTest? ReadTest(string path) => CkTest.Is(path) ? CkTest.Read(path, CkTest.NameOf(path)) : null;
-
-    /// <summary>The project at <paramref name="path"/>: <paramref name="test"/>'s pages when it is a compiler test, else the directory.</summary>
-    private static Func<Rooted?> Loader(string path, CkTest? test, string stdlib, ErrorSink sink, PhaseClock clock) =>
-        test is null ? Disk(path, stdlib, sink, clock) : InMemory(test, stdlib, sink, clock);
-
-    /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called, started at `main`.</summary>
-    private static Func<Rooted?> Disk(string directory, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
+    /// <summary>The compiler test at <paramref name="path"/>, read where <paramref name="here"/> says, split into its pages in memory, or null for a project directory.</summary>
+    private static CkTest? ReadTest(Invocation here, string path)
     {
-        if (CompiledStdlib.Load(stdlib, sink, clock) is not { } loaded)
+        var read = here.Read(path);
+        if (!CkTest.Is(read))
         {
             return null;
         }
 
-        if (Project.Load(directory, loaded, sink, clock) is not { } project)
+        return CkTest.Read(read, CkTest.NameOf(path));
+    }
+
+    /// <summary>The project at <paramref name="path"/>, read where <paramref name="here"/> says: a compiler test's pages, or the directory.</summary>
+    private static Func<Rooted?> Loader(Invocation here, string path, string stdlib, ErrorSink sink, PhaseClock clock) =>
+        Loader(here, path, ReadTest(here, path), stdlib, sink, clock);
+
+    /// <summary>The project at <paramref name="path"/>: <paramref name="test"/>'s pages when it is a compiler test, else the directory.</summary>
+    private static Func<Rooted?> Loader(Invocation here, string path, CkTest? test, string stdlib, ErrorSink sink, PhaseClock clock)
+    {
+        if (test is null)
+        {
+            return Disk(here, path, stdlib, sink, clock);
+        }
+
+        return InMemory(here, test, stdlib, sink, clock);
+    }
+
+    /// <summary>The project in <paramref name="directory"/>, parsed with its HIR, against the stdlib in <paramref name="stdlib"/>.</summary>
+    private static Project? Parsed(Invocation here, string directory, string stdlib, ErrorSink sink)
+    {
+        if (here.Compiled(stdlib, sink, PhaseClock.Unmeasured) is not { } loaded)
+        {
+            return null;
+        }
+
+        return Project.Load(directory, here.Here, loaded, sink, PhaseClock.Unmeasured);
+    }
+
+    /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called, started at `main`.</summary>
+    private static Func<Rooted?> Disk(Invocation here, string directory, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
+    {
+        if (here.Compiled(stdlib, sink, clock) is not { } loaded)
+        {
+            return null;
+        }
+
+        if (Project.Load(directory, here.Here, loaded, sink, clock) is not { } project)
         {
             return null;
         }
@@ -499,9 +538,9 @@ public static class Verbs
     };
 
     /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called, started at its test.</summary>
-    private static Func<Rooted?> InMemory(CkTest test, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
+    private static Func<Rooted?> InMemory(Invocation here, CkTest test, string stdlib, ErrorSink sink, PhaseClock clock) => () =>
     {
-        if (Stdlib.Load(stdlib, sink, clock) is not { } loaded)
+        if (here.Parsed(stdlib, sink, clock) is not { } loaded)
         {
             return null;
         }
@@ -511,7 +550,7 @@ public static class Verbs
             return null;
         }
 
-        if (CompiledStdlib.Compile(over, sink, clock) is not { } compiled)
+        if (here.Compiled(over, sink, clock) is not { } compiled)
         {
             return null;
         }

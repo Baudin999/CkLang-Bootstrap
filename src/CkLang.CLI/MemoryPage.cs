@@ -23,10 +23,10 @@ public static class MemoryPage
 
     /// <summary>
     /// Writes the page of the project <paramref name="load"/> loads to <paramref name="output"/>, or to the temp
-    /// directory by the project's name, prints its path to <paramref name="printed"/> and opens it. A machine without
-    /// xdg-open keeps the page, and <paramref name="errors"/> says so.
+    /// directory by the project's name, each path read where <paramref name="here"/> says, prints its path to its
+    /// stdout and opens it. A machine without xdg-open keeps the page, and its stderr says so.
     /// </summary>
-    public static int? Show(Func<Rooted?> load, string? output, TextWriter printed, TextWriter errors)
+    public static int? Show(Func<Rooted?> load, string? output, Invocation here)
     {
         if (load() is not { Project: var project, Root: var root } rooted)
         {
@@ -43,17 +43,17 @@ public static class MemoryPage
             return null;
         }
 
-        var name = Verbs.ProjectName(project.Project.Directory);
-        var path = Path.GetFullPath(output ?? Path.Combine(Path.GetTempPath(), $"{Prefix}{name}{Extension}"));
+        var name = Verbs.ProjectName(here.Read(project.Project.Directory));
+        var path = here.Read(output ?? Path.Combine(Path.GetTempPath(), $"{Prefix}{name}{Extension}"));
         File.WriteAllText(path, Page(name, map));
-        printed.WriteLine(path);
+        here.Output.WriteLine(path);
         try
         {
             using var opened = Process.Start(new ProcessStartInfo(Opener, [path]) { UseShellExecute = false });
         }
         catch (Win32Exception failed)
         {
-            errors.WriteLine($"ckc: {Opener} could not open the page, so open {path} yourself: {failed.Message}");
+            here.Errors.WriteLine($"ckc: {Opener} could not open the page, so open {path} yourself: {failed.Message}");
         }
 
         return 0;

@@ -57,12 +57,13 @@ public sealed class CompiledStdlib
     public IReadOnlyList<Invariants.Held> Broken { get; private set; } = [];
 
     /// <summary>
-    /// Reads and parses the stdlib in <paramref name="directory"/>, then compiles it, as <see cref="Compile"/> says,
+    /// Reads and parses the stdlib in <paramref name="directory"/>, read from <paramref name="within"/> when it is
+    /// relative, then compiles it, as <see cref="Compile"/> says,
     /// each refusal reported into <paramref name="sink"/>. Null when it is no directory or a unit is refused.
     /// </summary>
-    public static CompiledStdlib? Load(string directory, ErrorSink sink, PhaseClock clock)
+    public static CompiledStdlib? Load(string directory, string within, ErrorSink sink, PhaseClock clock)
     {
-        if (Stdlib.Load(directory, sink, clock) is not { } parsed)
+        if (Stdlib.Load(directory, within, sink, clock) is not { } parsed)
         {
             return null;
         }

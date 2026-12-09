@@ -25,7 +25,7 @@ public static class Tests
     /// The stack of each worker's thread: what the main thread gets on Linux, so a deep program compiles on a worker
     /// as it does alone.
     /// </summary>
-    private const int WorkerStack = 8 << 20;
+    internal const int WorkerStack = 8 << 20;
 
     /// <summary>One test given: a project's directory, or a compiler test by file and name.</summary>
     private abstract record Given
@@ -37,11 +37,14 @@ public static class Tests
         public abstract TestsRun Run(Worker worker, string? binaries);
     }
 
-    /// <summary>A project's directory, whose `test fn`s run as <see cref="ProjectTests"/> runs them, main linked under <c>binaries</c> when given.</summary>
-    private sealed record GivenProject(string Directory) : Given
+    /// <summary>
+    /// A project's directory, read from <c>Here</c> when it is relative, whose `test fn`s run as
+    /// <see cref="ProjectTests"/> runs them, main linked under <c>binaries</c> when given.
+    /// </summary>
+    private sealed record GivenProject(string Directory, string Here) : Given
     {
         public override TestsRun Run(Worker worker, string? binaries) =>
-            new ProjectTests(Directory, worker.Stdlib, worker.Toolchain, binaries).Run();
+            new ProjectTests(Directory, Here, worker.Stdlib, worker.Toolchain, binaries).Run();
     }
 
     /// <summary>A compiler test, by its file and its name, held to its expectations.</summary>
@@ -80,31 +83,33 @@ public static class Tests
         }
     }
 
-    public static int Run(Options options)
+    /// <summary>Runs the tests <paramref name="options"/> gives, each path read where <paramref name="here"/> says, and prints to its writers.</summary>
+    public static int Run(Options options, Invocation here)
     {
         var given = new List<Given>();
         foreach (var path in options.Paths)
         {
-            if (Directory.Exists(path) && Project.IsProject(path))
+            var read = here.Read(path);
+            if (Directory.Exists(read) && Project.IsProject(read))
             {
-                given.Add(new GivenProject(path));
+                given.Add(new GivenProject(path, here.Here));
             }
-            else if (Directory.Exists(path))
+            else if (Directory.Exists(read))
             {
-                given.AddRange(CkTest.Under(path).Select(test => new GivenTest(test.File, test.Name)));
+                given.AddRange(CkTest.Under(read).Select(test => new GivenTest(test.File, test.Name)));
             }
-            else if (CkTest.Is(path))
+            else if (CkTest.Is(read))
             {
-                given.Add(new GivenTest(path, CkTest.NameOf(path)));
+                given.Add(new GivenTest(read, CkTest.NameOf(path)));
             }
             else
             {
-                return Verbs.Refuse($"{path} is neither a directory nor a .cktest file");
+                return Verbs.Refuse(here, $"{path} is neither a directory nor a .cktest file");
             }
         }
 
-        var sink = new ErrorSink(new SourceMap());
-        return Failures.Guard(options.Verbose, Console.Error, sink, () =>
+        var sink = here.Sink();
+        return Failures.Guard(options.Verbose, here.Errors, sink, () =>
         {
             if (given.Count == 0)
             {
@@ -112,21 +117,27 @@ public static class Tests
                 return null;
             }
 
-            if (Opened(options.Stdlib, sink) is not { } first)
+            if (Opened(here, options.Stdlib, sink) is not { } first)
             {
                 return null;
             }
 
-            var queue = Started(given, first, options.Output);
+            string? binaries = null;
+            if (options.Output is { } output)
+            {
+                binaries = here.Read(output);
+            }
+
+            var queue = Started(given, first, binaries);
             var passed = 0;
             var failed = 0;
             foreach (var pending in queue.Runs)
             {
                 var run = pending.Task.GetAwaiter().GetResult();
-                Console.Error.Write(run.Warnings);
+                here.Errors.Write(run.Warnings);
                 foreach (var test in run.Tests)
                 {
-                    if (Report(test))
+                    if (Report(test, here))
                     {
                         passed++;
                         continue;
@@ -136,19 +147,19 @@ public static class Tests
                 }
             }
 
-            Console.WriteLine($"tests: {passed} passed, {failed} failed");
+            here.Output.WriteLine($"tests: {passed} passed, {failed} failed");
             return failed == 0 ? 0 : 1;
         });
     }
 
     /// <summary>
-    /// A worker over the stdlib in <paramref name="directory"/>, read and compiled into the map of
-    /// <paramref name="sink"/>, which every worker then shares; null when the stdlib is refused or the crt does not
-    /// assemble, and why is in the sink.
+    /// A worker over the stdlib in <paramref name="directory"/>, compiled as <paramref name="here"/> says, into the map
+    /// of <paramref name="sink"/> unless a batch compiled it already, which every worker then shares; null when the
+    /// stdlib is refused or the crt does not assemble, and why is in the sink.
     /// </summary>
-    private static Worker? Opened(string directory, ErrorSink sink)
+    private static Worker? Opened(Invocation here, string directory, ErrorSink sink)
     {
-        if (CompiledStdlib.Load(directory, sink, PhaseClock.Unmeasured) is not { } stdlib)
+        if (here.Compiled(directory, sink, PhaseClock.Unmeasured) is not { } stdlib)
         {
             return null;
         }
@@ -227,21 +238,21 @@ public static class Tests
     }
 
     /// <summary>Prints the test <paramref name="test"/>: `ok`, or `FAIL` with each of its failures; answers whether it passed.</summary>
-    private static bool Report(TestResult test)
+    private static bool Report(TestResult test, Invocation here)
     {
         if (test.Failures.Count == 0)
         {
-            Console.WriteLine(Pass + test.Name);
+            here.Output.WriteLine(Pass + test.Name);
             return true;
         }
 
         foreach (var failure in test.Failures)
         {
             var lines = failure.Split('\n');
-            Console.Error.WriteLine($"{Fail}{test.Name}: {lines[0]}");
+            here.Errors.WriteLine($"{Fail}{test.Name}: {lines[0]}");
             foreach (var line in lines.Skip(1))
             {
-                Console.Error.WriteLine(Detail + line);
+                here.Errors.WriteLine(Detail + line);
             }
         }
 

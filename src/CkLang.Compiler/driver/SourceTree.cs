@@ -40,27 +40,30 @@ public sealed class SourceTree
     public IEnumerable<SourceText> Files => _files.Keys.Order(StringComparer.Ordinal).Select(name => Text(name, _files[name]));
 
     /// <summary>
-    /// Every `.ck` and `.ckh` file in <paramref name="directory"/>, or null when it is no directory: directly in it, or in
-    /// its folders too when <paramref name="depth"/> says so. Each is named by its path from the directory, its folders
-    /// joined by `/`, as `Game/Net/Bla.ck`, and shown by <paramref name="shownAs"/> and that name when that is given, and
-    /// else by its path.
+    /// Every `.ck` and `.ckh` file in <paramref name="directory"/>, or null when it is no directory: directly in it, or
+    /// in its folders too when <paramref name="depth"/> says so. Each is named by its path from the directory, its
+    /// folders joined by `/`, as `Game/Net/Bla.ck`, and shown by <paramref name="shownAs"/> and that name when that is
+    /// given, and else by its path. A relative <paramref name="directory"/> is read from <paramref name="within"/>, and
+    /// every path the tree names starts with it as it is written, so the compile reads the same wherever it is read
+    /// from.
     /// </summary>
-    public static SourceTree? Disk(string directory, SourceMap map, SearchOption depth, string? shownAs = null)
+    public static SourceTree? Disk(string directory, string within, SourceMap map, SearchOption depth, string? shownAs = null)
     {
-        if (!Directory.Exists(directory))
+        var read = Path.GetFullPath(directory, within);
+        if (!Directory.Exists(read))
         {
             return null;
         }
 
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var path in Directory.GetFiles(directory, "*", depth))
+        foreach (var path in Directory.GetFiles(read, "*", depth))
         {
             if (!SourceExtensions.Contains(Path.GetExtension(path), StringComparer.Ordinal))
             {
                 continue;
             }
 
-            var name = Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, FolderSeparator);
+            var name = Path.GetRelativePath(read, path).Replace(Path.DirectorySeparatorChar, FolderSeparator);
             files.Add(name, File.ReadAllText(path));
         }
 
