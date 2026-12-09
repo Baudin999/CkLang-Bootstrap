@@ -12,7 +12,7 @@ things:
 
 | | memory shape | encoding |
 |---|---|---|
-| `String<3>` into `String<8>` | grows | the same bytes, more empty slots |
+| `String<size: 3>` into `String<size: 8>` | grows | the same bytes, more empty slots |
 | `i32` into `i64` | grows | sign-extended |
 | `Decimal<1>` into `Decimal<3>` | the same, one i64 | 15 becomes 1500 for 1.5 |
 
@@ -26,11 +26,11 @@ trait Widen<T> {
     fn widen<q>(x: T) -> T            // T with the part its impl leaves open set to q
 }
 
-impl<p: Size> Widen<Decimal<places: p>> {
+impl Widen<Decimal<places: p>> {
     fn widen<q: Size>(x: Decimal<places: p>) where q >= p and q - p <= 18 -> Decimal<places: q> { ... }
 }
 
-impl<p: u8> Widen<Reading<precision: p>> {
+impl Widen<Reading<precision: p>> {
     fn widen<q: u8>(x: Reading<precision: p>) -> Reading<precision: q> { ... }
 }
 ```
