@@ -113,6 +113,12 @@ pre code { padding: 0; background: none; }
 
 figure.output pre { border-left: 3px solid var(--muted); }
 
+/* A ck block is as wide as its longest line and never wraps. It may pass the text column; past the window it scrolls. */
+figure.ck { --left: 21.5rem; width: max-content; min-width: 100%; max-width: calc(100vw - var(--left) - 1.5rem); }
+
+/* Every other block wraps its long lines inside the text column. */
+figure.fence:not(.ck) pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .kw { color: var(--kw); font-weight: 600; }
 .ty { color: var(--ty); }
 .num { color: var(--num); }
@@ -155,4 +161,5 @@ nav.turns .next::after { content: "  \2192"; }
     body { display: block; }
     nav.contents { position: static; max-height: none; padding: 1rem 1.5rem; border-bottom: 1px solid var(--rule); }
     main { padding: 1.5rem; }
+    figure.ck { --left: 1.5rem; }
 }
