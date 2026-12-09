@@ -47,12 +47,13 @@ public static class SlotRule
             yield break;
         }
 
-        var listed = node.Listed.ToHashSet(ReferenceEqualityComparer.Instance);
-        var kind = node.GetType().Name;
+        var listed = node.Listed;
         foreach (var member in slots)
         {
-            if (!listed.Contains(member.Read(node)!))
+            // A slot is equal to itself alone, so the few a node lists are searched as they stand, with no set made.
+            if (member.Read(node) is not IHirSlot held || !listed.Contains(held))
             {
+                var kind = node.GetType().Name;
                 yield return $"{kind}.{member.Name} holds a slot that {kind} does not list, so no phase seals it";
             }
         }
