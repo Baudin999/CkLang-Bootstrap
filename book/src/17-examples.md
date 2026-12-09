@@ -123,6 +123,162 @@ an empty one. The sieve never stores `false`: an empty slot is a number not yet 
 passes the loop may take: a `while` without its bound is refused, as the appendix [Diagnostics](18-diagnostics.md)
 shows.
 
+### What the compiler made of it
+
+`ckc flow` lists every check the sieve could need, and what became of each:
+
+```output 17-examples/primes flow
+Primes::primes_below 16:5 the count of while<sieve> n < limit fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves the count of while<sieve> n < limit by 1 on each of at most 98 passes; the check of composite[n] at 17:15
+Primes::primes_below 17:15 composite[n] inside 100  checked at run time
+Primes::primes_below 20:28 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves count by 0 to 1 on each of at most 98 passes; the check of composite[n] at 17:15
+Primes::primes_below 21:37 n * n fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 4 to 9801 by the check of composite[n] at 17:15
+Primes::primes_below 22:13 the count of while<multiples> multiple < limit fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 50 by the test while<multiples> multiple < limit at 22:13
+Primes::primes_below 23:21 composite[multiple] inside 100  checked at run time
+Primes::primes_below 24:35 multiple + n fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 6 to 198 by the check of composite[n] at 17:15; the check of composite[multiple] at 23:21
+Primes::primes_below 28:20 n + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 3 to 100 by the check of composite[n] at 17:15
+```
+
+Every sum and product is proven: the loops' bounds hold `n` below 100, so `n * n` lies in 4 to 9801 and no overflow
+check is left. The read and the write of `composite` stay checked at run time: `primes_below` takes any `limit`, and
+nothing proves it is at most `sieve`.
+
+`main` is the only caller, so `primes_below` is inlined into it. `ckc memory` shows its frame:
+
+```output 17-examples/primes memory main
+fn main   152 bytes, align 8
+
+  @0        main_composite    Sieve as List<Bool, size: 100>    113
+  @113      ·                 padding                             7
+  @120      main_taken        Bool                                8
+  @128      temporaries                                          24
+  register  main_count        Int as i64                          0
+  register  main_n            Int as i64                          0
+  register  main_while.count  Int as i64                          0
+  register  main_multiple     Int as i64                          0
+  register  main_while.count  Int as i64                          0
+```
+
+The sieve sits on the stack as 13 bytes of occupancy bits, one per slot, then the 100 `Bool`s. `count`, `n`,
+`multiple` and the two loops' pass counts live in registers and take no bytes of the frame.
+
+`ckc assembly` shows the code:
+
+```output 17-examples/primes assembly main
+	.type "ck_Main.main", @function
+"ck_Main.main":
+	push %rbx
+	push %rbp
+	push %r12
+	push %r13
+	push %r14
+	push %r15
+	sub $152, %rsp
+".Lck_Main.main_entry":
+".Lck_Main.main_block0":
+	jmp ".Lck_Main.main_block2"
+".Lck_Main.main_block1":
+	mov %r15, %rax
+".Lck_Main.main_return1":
+	add $152, %rsp
+	pop %r15
+	pop %r14
+	pop %r13
+	pop %r12
+	pop %rbp
+	pop %rbx
+	ret
+".Lck_Main.main_block2":
+	lea 0(%rsp), %rdx
+	movq $0, 0(%rdx)
+	movl $0, 8(%rdx)
+	movb $0, 12(%rdx)
+	lea 13(%rsp), %rdi
+	mov $12, %rcx
+	xor %eax, %eax
+	rep stosq
+	stosl
+	mov $0, %r12
+	mov $2, %rbx
+	mov $0, %r14
+".Lck_Main.main_block3":
+	cmp $100, %rbx
+	jge ".Lck_Main.main_block6"
+".Lck_Main.main_block5":
+	add $1, %r14
+	cmp $100, %rbx
+	jae .Lck_raise_ReadOutsideBounds
+	lea 0(%rsp), %rdx
+	mov %rbx, %rcx
+	shr $3, %rcx
+	add %rcx, %rdx
+	mov %rbx, %rcx
+	and $7, %ecx
+	movzbq 0(%rdx), %rax
+	shr %cl, %rax
+	and $1, %rax
+	mov %rax, 136(%rsp)
+	cmpq $0, 136(%rsp)
+	jne ".Lck_Main.main_block7"
+	jmp ".Lck_Main.main_block8"
+".Lck_Main.main_block6":
+	mov %r12, %r15
+	jmp ".Lck_Main.main_block1"
+".Lck_Main.main_block7":
+	movb $0, 128(%rsp)
+	lea 13(%rsp,%rbx,1), %rcx
+	lea 129(%rsp), %rdx
+	mov 0(%rcx), %al
+	mov %al, 0(%rdx)
+	jmp ".Lck_Main.main_block9"
+".Lck_Main.main_block8":
+	movb $1, 128(%rsp)
+".Lck_Main.main_block9":
+	movzbq 128(%rsp), %rax
+	mov %rax, 144(%rsp)
+	cmpq $0, 144(%rsp)
+	jne ".Lck_Main.main_block11"
+".Lck_Main.main_block10":
+	movzbq 129(%rsp), %rax
+	mov %rax, 120(%rsp)
+	jmp ".Lck_Main.main_block12"
+".Lck_Main.main_block11":
+	add $1, %r12
+	mov %rbx, %rbp
+	imul %rbx, %rbp
+	mov $0, %r13
+	jmp ".Lck_Main.main_block13"
+".Lck_Main.main_block12":
+	add $1, %rbx
+	jmp ".Lck_Main.main_block3"
+".Lck_Main.main_block13":
+	cmp $100, %rbp
+	jge ".Lck_Main.main_block12"
+".Lck_Main.main_block14":
+	cmp $50, %r13
+	jge .Lck_raise_IterationBoundExceeded
+".Lck_Main.main_block15":
+	add $1, %r13
+	cmp $100, %rbp
+	jae .Lck_raise_WriteOutsideBounds
+	movb $1, 13(%rsp,%rbp,1)
+	lea 0(%rsp), %rdx
+	mov %rbp, %rcx
+	shr $3, %rcx
+	add %rcx, %rdx
+	mov %rbp, %rcx
+	and $7, %ecx
+	mov $1, %eax
+	shl %cl, %eax
+	or %al, 0(%rdx)
+	add %rbx, %rbp
+	jmp ".Lck_Main.main_block13"
+	.size "ck_Main.main", .-"ck_Main.main"
+```
+
+The checks `flow` reported are here and no others: `jae .Lck_raise_ReadOutsideBounds` before the read of
+`composite[n]`, `jae .Lck_raise_WriteOutsideBounds` before the write, and `cmp $50, %r13` for the inner loop's bound
+of `multiples` passes. A write sets the item's byte and its occupancy bit; a read tests the bit first.
+
 **Try:** raise `sieve` to 1000 and pin the 168 primes below 1000 in `Main.ck`.
 
 ## Bounded recursion: fib
@@ -769,6 +925,50 @@ config {
 ```output 17-examples/game_server run
 2575581
 ```
+
+### What the compiler made of it
+
+A `Player` is six `Int`s, 48 bytes:
+
+```output 17-examples/game_server memory Player
+Player    48 bytes, align 8
+
+  @0   id      Int as i64    8
+  @8   x       Int as i64    8
+  @16  y       Int as i64    8
+  @24  dx      Int as i64    8
+  @32  dy      Int as i64    8
+  @40  health  Int as i64    8
+```
+
+An actor is laid out like a record. `ckc memory` shows the World: its state, the flags the Supervisor keeps on it, and
+one mailbox per message it receives, with the one slot its `receive<Tick, 1>` asks for:
+
+```output 17-examples/game_server memory World
+World     280 bytes, align 8
+
+  @0    players        Game::Players                                 200
+  @0      bits         occupancy                                       1
+  @1      ·            padding                                         7
+  @8      items        Player x 4                                    192
+  @200  actor.stopped  Bool                                            1
+  @201  actor.crashed  Bool                                            1
+  @202  ·              padding                                         6
+  @208  actor.mail0    OrderedMailbox<Tick, Unit, Unit, slots: 1>     72
+  @208    calls        List<Call<Tick, Unit, Unit>, size: 1>          40
+  @208      bits       occupancy                                       1
+  @209      ·          padding                                         7
+  @216      items      Call<Tick, Unit, Unit> x 1                     32
+  @248    order        Ring<Int as i64, size: 1>                      32
+  @248      slots      List<i64, size: 1>                             16
+  @248        bits     occupancy                                       1
+  @249        ·        padding                                         7
+  @256        items    i64 x 1                                         8
+  @264      write      Int as i64                                      8
+  @272      read       Int as i64                                      8
+```
+
+The four players take 200 bytes in place, with no pointer to a heap.
 
 **Try:** set `hit_damage` to 0 in `Game.ck`, so the three players that meet pass through each other, and pin the
 checksum the World then writes.
