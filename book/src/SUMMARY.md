@@ -29,9 +29,9 @@
 
 # Building
 
-- [Writing an application]()
-- [Examples]()
+- [Writing an application](16-writing-an-application.md)
+- [Examples](17-examples.md)
 
 # Appendix
 
-- [Diagnostics]()
+- [Diagnostics](18-diagnostics.md)

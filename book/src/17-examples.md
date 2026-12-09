@@ -1,0 +1,1033 @@
+# Examples
+
+This chapter is a gallery of small programs to read, run and change. They come from two places in the repository:
+
+- `tests/corpus/` holds the canonical programs: a prime sieve, a ledger, an order book, an autopilot, a perceptron.
+  They are the language's documentation, written to read as idiomatic CkLang.
+- `tests/examples/` holds little apps written for this book: a thermostat, a sensor monitor, a calculator, a checksum
+  and two actors trading.
+
+The book shows each one from `listings/17-examples/`, which links to the program's folder, so the code you read here is
+the code the book's build checks, tests and runs. Each program's `Main.ck` pins what its run returns and prints.
+
+To change one, copy its folder, edit it and run it:
+
+```sh
+cp -r tests/examples/thermostat my-thermostat
+ckc check my-thermostat
+ckc test my-thermostat
+ckc run my-thermostat
+```
+
+Each section says what the program shows and what to try. When you try something, run `ckc check` first and read what
+it says: a refusal names its rule by its code, and the appendix [Diagnostics](18-diagnostics.md) lists every code.
+
+## A first effect: greeting
+
+**What it shows:** an effect, `Console`, called from a module, and a test that reads the lines through the mock.
+
+```ck 17-examples/greeting/Greeting.ck
+mod Greeting
+
+// "Hello, ", the name and "!", one line. A String holds 64 bytes, so a name too long to fit with them leaves the line
+// "Hello!".
+fn greet(name: String) effect Console -> Unit {
+    let mut text: String = "Hello, ";
+    mut text {
+        match text.append(name) {
+        | Unit => {
+            match text.append([33]) {
+            | Unit => {}
+            | CollectionFull => text = "Hello!"
+            }
+        }
+        | CollectionFull => text = "Hello!"
+        }
+    }
+    Console::line(text)
+}
+
+fn farewell() effect Console -> Unit = Console::line("Goodbye.")
+
+// A test's run calls the mock of StdioConsole for each line, which keeps it: one greeting is one line, the name in it.
+test fn a_greeting_is_one_line_with_the_name() -> Unit {
+    greet("Ada");
+    Assert::that(StdioConsole::mock.lines == ["Hello, Ada!"])
+}
+```
+
+A `String` is a list of bytes, 64 of them unless its type says otherwise. `text.append(name)` writes the bytes into
+the free slots of `text`, or answers `CollectionFull` and writes nothing. `mut text { ... }` is a region: inside it,
+and only there, `text = ...` assigns. `[33]` is the one byte of `!`.
+
+```output 17-examples/greeting run
+Hello, world!
+Goodbye.
+```
+
+**Try:** greet another name in `Main.ck`, and change the `// prints:` line to match. Greet a name of 60 letters and
+see which line comes out.
+
+## Bounded loops: primes
+
+**What it shows:** the sieve of Eratosthenes over a list of `Bool`, and `while` loops whose bounds are constants.
+
+```ck 17-examples/primes/Primes.ckh
+mod Primes
+
+// The sieve covers the numbers below its size, 0 to 99.
+const sieve: Int = 100;
+
+// How many primes lie below the limit, by the sieve of Eratosthenes: every multiple of a prime, from its square on,
+// is marked composite, and each unmarked number is the next prime. A limit past the sieve reads past its end.
+fn primes_below(limit: Int) -> Int
+```
+
+```ck 17-examples/primes/Primes.ck
+mod Primes
+
+// The least prime: the sieve starts there, since no number below it is prime.
+const smallest: Int = 2;
+
+// Each number of the sieve takes a pass, and the multiples of a prime, 2 the least, take at most half the sieve.
+const multiples: Int = sieve / 2;
+
+// A filled slot is a number marked composite: the sieve covers the numbers 0 to 99.
+type Sieve = List<Bool, sieve>
+
+fn primes_below(limit: Int) -> Int {
+    let mut composite: Sieve = [];
+    let mut count: Int = 0;
+    let mut n: Int = smallest;
+    while<sieve> n < limit {
+        match composite[n] {
+        | Some(taken) => { }
+        | None => {
+            mut count with count + 1;
+            let mut multiple: Int = n * n;
+            while<multiples> multiple < limit {
+                mut composite[multiple] with true;
+                mut multiple with multiple + n;
+            }
+        }
+        }
+        mut n with n + 1;
+    }
+    count
+}
+```
+
+A slot of a list is filled or empty, so reading one answers an `Option`: `Some(taken)` for a filled slot, `None` for
+an empty one. The sieve never stores `false`: an empty slot is a number not yet marked. `while<sieve>` says the loop
+takes at most `sieve` passes, which is how the compiler knows how long the function runs.
+
+**Try:** raise `sieve` to 1000 and pin the 168 primes below 1000 in `Main.ck`.
+
+## Bounded recursion: fib
+
+**What it shows:** `rec<N>`, the bound every recursive function names, and two ways to compute one number.
+
+```ck 17-examples/fib/Fib.ck
+mod Fib
+
+fn rec<100> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
+
+fn fib_linear(n: Int) -> Int = fib_acc(n, 0, 1)
+
+// a and b are neighbours in the sequence; each step moves both one place on.
+fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int {
+    if remaining <= 0 {
+        a
+    } else {
+        fib_acc(remaining - 1, b, a + b)
+    }
+}
+
+// The sequence from fib(0) runs 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55: fib(10) is 55.
+test fn fib_of_ten_is_fifty_five() -> Unit = Assert::that(fib(10) == 55)
+```
+
+`rec<100>` bounds the deepest chain of calls at 100, so the compiler computes the stack the program needs. `ckc binary`
+prints it:
+
+```output 17-examples/fib binary
+stack     8079 B   ck_stack_bytes, absolute
+fib/Fib.ck:3:57: warning[E0795]: `fib(n - 1) + fib(n - 2)` may overflow `i64`, and the program crashes at run time if it does
+fib/Fib.ck:12:35: warning[E0795]: `a + b` may overflow `i64`, and the program crashes at run time if it does
+fib/Main.ck:11:39: warning[E0802]: this branch never runs: no value that reaches its `if` or `match` takes it
+```
+
+The warnings come with it. The sums may overflow for a large `n`. And `main` answers 0 when the two definitions
+disagree, and the compiler knows both answers for the constant 10, finds them equal and says that branch never
+runs.
+
+**Try:** lower both bounds to `rec<20>` and compare what `ckc binary` prints.
+
+## Strings: strings
+
+**What it shows:** a string as a list of bytes, split into words, reversed and joined with `++`.
+
+```ck 17-examples/strings/Strings.ckh
+mod Strings
+
+// The words of the text, split on a space, each in its own entry, in the order they stand. Runs of spaces and spaces at
+// either end make no empty word. A text of 64 bytes holds at most 32 words, so the 32 entries always suffice.
+fn words(text: String) -> List<String, 32>
+
+// The filled bytes of the text in the opposite order.
+fn reverse(text: String) -> String
+
+// How many bytes of the text are equal to the target.
+fn count(text: String, target: byte) -> Int
+
+// The first, a space and the second, as a new string that holds the slots of all three.
+fn sentence(first: String<8>, second: String<8>) -> String<17>
+
+// The text with the extra bytes appended into its free slots. When they do not all fit, nothing is written and the text
+// comes back as it was.
+fn extend(text: String<8>, extra: String<8>) -> String<8>
+```
+
+`String<8>` is a string of 8 bytes. `++` joins two lists slot by slot into a list of both sizes, so `String<8> ++
+String<1> ++ String<8>` is a `String<17>`, and the result's type says so. The module's `Strings.ck` holds the bodies
+and seven tests; read them to see how each function treats holes and full strings.
+
+```output 17-examples/strings run
+the
+quick
+brown
+fox
+desserts
+hello world
+abcdefgh
+abcdef
+```
+
+**Try:** add a function that counts the words of a text, with a test beside it.
+
+## Sorting and searching: sort_search
+
+**What it shows:** a newtype with a trait of its own, a comprehension that filters a list, and a binary search whose
+loop bound follows from the list's size.
+
+```ck 17-examples/sort_search/Sorting.ckh
+mod Sorting
+
+// A list holds twelve numbers.
+const slots: Int = 12;
+
+// A list of up to slots numbers.
+newtype Numbers = List<Int, slots>
+
+// What a list of numbers can do: put itself in order and find a number in it.
+trait Sortable<T> {
+    // The list in ascending order, built by insertion: each element goes before the first one above it in the sorted
+    // elements before it. Equal elements keep their order.
+    fn sort(xs: T) -> T
+
+    // The slot of the target in a sorted list that fills its slots from the first, or None when it is not there. Each
+    // pass halves the slots that may hold it, and twelve slots take at most four passes.
+    fn search(sorted: T, target: Int) -> Option<Int>
+}
+```
+
+A `newtype` is a new type over the same bytes, so a `Numbers` is no plain list: it takes the trait's methods, called as
+`numbers.sort().search(wanted)`, and `xs::<Slots>` converts it back to the list it holds. In `Sorting.ck`,
+`[for y in sorted::<Slots> if y <= x => y]` builds the list of the elements at or below `x`.
+
+**Try:** search for a number that is not in the list, and pin the `-1` main answers then.
+
+## A todo list: todo
+
+**What it shows:** strings of a fixed size inside records, and a functional error from a full list, `T or
+CollectionFull`.
+
+```ck 17-examples/todo/Todo.ckh
+mod Todo
+
+// The list holds at most eight tasks, and a title at most sixteen bytes.
+const capacity: Int = 8;
+const title_size: Int = 16;
+
+// What a task is called.
+type Title = String<title_size>
+
+// What to add: the id and the title of a task, which starts open.
+record Entry { id: Int, title: Title }
+
+// One thing to do. A task starts open and `complete` marks it done.
+record Task { id: Int, title: Title, done: Bool }
+
+// A list of up to capacity tasks.
+newtype Tasks = List<Task, capacity>
+
+// What a list of tasks can do: take a task, finish one and count the open ones.
+trait Checklist<T> {
+    // The list with one more open task in its first empty slot, or, when all eight slots hold a task, `CollectionFull`
+    // and no list: the caller keeps the list it has.
+    fn add(tasks: T, entry: Entry) -> T or CollectionFull
+
+    // The list with the task of that id done. An id no task has leaves the list as it was.
+    fn complete(tasks: T, id: Int) -> T
+
+    // How many tasks are still open.
+    fn open_count(tasks: T) -> Int
+}
+```
+
+```ck 17-examples/todo/Main.ck
+mod Main
+
+// The four tasks to add, and the ids of the two to complete.
+const plan: List<Todo::Entry, 4> = [
+    Entry { id: 1, title: "write report" },
+    Entry { id: 2, title: "water plants" },
+    Entry { id: 3, title: "call the bank" },
+    Entry { id: 4, title: "book flights" }
+];
+
+const finished: List<Int, 2> = [2, 4];
+
+// Four tasks are added and two completed, so two stay open.
+// returns: 2
+fn main() -> Int {
+    let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
+    for entry in plan {
+        match tasks.add(entry) {
+        | added: Todo::Tasks => mut tasks with added
+        | CollectionFull => {}
+        }
+    }
+    for id in finished {
+        mut tasks with tasks.complete(id);
+    }
+    tasks.open_count()
+}
+```
+
+**Try:** lower `capacity` to 3. The fourth `add` answers `CollectionFull`, and `main` answers another count.
+
+## A ledger: ledger
+
+**What it shows:** the program of the chapter [Writing an application](16-writing-an-application.md), written another
+way: the accounts are a newtype, their operations a trait, and the outcome of a transfer a `data` type of three
+variants instead of a union.
+
+```ck 17-examples/ledger/Ledger.ckh
+mod Ledger
+
+// The ledger holds at most four accounts.
+const holders: Int = 4;
+
+// An account and what it holds.
+record Account { id: Int, balance: Int }
+
+// An amount to move from one account to another.
+record Transfer { from: Int, to: Int, amount: Int }
+
+// The accounts of a ledger, up to holders of them.
+newtype Accounts = List<Account, holders>
+
+// What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
+// short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
+// or the amount is not above 0, and nothing moved.
+data Outcome {
+  | Moved { accounts: Accounts }
+  | Overdrawn { short: Int }
+  | Malformed
+}
+
+// What a set of accounts can do: take a transfer and add up what it holds.
+trait Banking<T> {
+    // Applies the transfer. An account's balance past the Int raises.
+    fn apply(accounts: T, transfer: Transfer) -> Outcome
+
+    // The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the
+    // total.
+    fn total(accounts: T) -> Int
+}
+```
+
+**Try:** compare the two designs. A union lets each error be a record of its own that other functions can answer too;
+a `data` type keeps the outcomes of one operation together under one name.
+
+## An order book: order_book
+
+**What it shows:** a limit order book that matches buyers and sellers by price and then by arrival, with each side a
+bounded list of resting orders.
+
+```ck 17-examples/order_book/OrderBook.ckh
+mod OrderBook
+
+// Each side of the book rests at most depth orders.
+const depth: Int = 8;
+
+// Which way an incoming order trades: a buyer meets the asks and a seller the bids.
+data Side {
+  | Buy
+  | Sell
+}
+
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
+// arrival.
+record Order { id: Int, price: Int, qty: Int }
+
+// The resting orders of one side.
+type Orders = List<Order, depth>
+
+// The resting orders of each side and the volume traded so far.
+record Book { bids: Orders, asks: Orders, filled: Int }
+
+// A book with nothing in it.
+fn empty() -> Book
+
+// What a book can do: take an order.
+trait Trading<T> {
+    // A buyer meets the lowest asks at or under its price and a seller the highest bids at or over its price, the
+    // earliest of equal prices first, each trade at the resting order's price. What it does not trade rests on its own
+    // side, a buyer's as a bid and a seller's as an ask. When its own side has no free slot, what it does not trade
+    // finds none to rest in: it answers `CollectionFull` and no book, and the caller keeps the book it has.
+    fn submit(book: T, side: Side, order: Order) -> T or CollectionFull
+}
+```
+
+The whole book is two lists of 8 orders and a count: its size is fixed, and submitting an order never allocates. In
+`OrderBook.ck`, `fill` trades with one resting order a pass, in a `while<passes>` loop whose bound is `depth + 1`.
+
+**Try:** submit a ninth sell order at a price no buyer meets, and see the book refuse it whole.
+
+## A control loop: autopilot
+
+**What it shows:** `f64` arithmetic in a PID controller that holds a craft at a target height.
+
+```ck 17-examples/autopilot/Autopilot.ck
+mod Autopilot
+
+// The seconds one step of flight takes.
+const interval: f64 = 0.1;
+
+// How much of the climb rate the drag takes away each second.
+const drag: f64 = 0.5;
+
+// The steps of one flight: 300 of them take 30 seconds.
+const steps: Int = 300;
+
+// A size in metres is counted in thousandths.
+const thousandths: f64 = 1000.0;
+
+impl Flying<Craft> {
+    fn step(craft: Craft, gains: Gains, target: f64) -> Craft {
+        let error: f64 = target - craft.height;
+        let integral: f64 = craft.integral + error * interval;
+        let slope: f64 = (error - craft.error) / interval;
+        let thrust: f64 = gains.kp * error + gains.ki * integral + gains.kd * slope;
+        let velocity: f64 = craft.velocity + (thrust - drag * craft.velocity) * interval;
+        Craft { height: craft.height + velocity * interval, velocity: velocity, integral: integral, error: error }
+    }
+}
+
+fn fly(gains: Gains, target: f64) -> f64 {
+    let mut craft: Craft = Craft { height: 0.0, velocity: 0.0, integral: 0.0, error: target };
+    for tick in steps {
+        mut craft with craft.step(gains, target);
+    }
+    target - craft.height
+}
+
+fn rounded_thousandths(error: f64) -> Int {
+    let size: f64 = if error < 0.0 { -error } else { error };
+    (size * thousandths).round()
+}
+```
+
+`for tick in steps` loops `steps` times. A float becomes an `Int` through a named rounding, here `round`, which says
+how the fraction is lost.
+
+**Try:** change the gains in `Main.ck` and watch the error grow or shrink. A pure P controller, `ki: 0.0, kd: 0.0`, is
+a good start.
+
+## A grid: life
+
+**What it shows:** Conway's Game of Life on an 8 by 8 grid stored as one list, with nested `for` loops over the rows
+and the columns.
+
+```ck 17-examples/life/Life.ckh
+mod Life
+
+// The grid is side cells wide and side high, row by row, and the world ends at its edge: past it every cell is dead.
+const side: Int = 8;
+const cells: Int = side * side;
+
+// The cells of the world, row by row. A filled slot is a live cell.
+newtype Grid = List<Bool, cells>
+
+// Where a cell lies: the column x and the row y, both counted from 0.
+record Cell { x: Int, y: Int }
+
+// What a grid can do: take a live cell, grow a generation and count what lives.
+trait Evolve<T> {
+    // The grid with a live cell at the cell's column and row. A cell past the grid raises.
+    fn place(grid: T, cell: Cell) -> T
+
+    // The next generation: a live cell with two or three live neighbours lives on, a dead cell with exactly three
+    // comes alive, and every other cell is dead.
+    fn next(grid: T) -> T
+
+    // How many cells are alive.
+    fn live_count(grid: T) -> Int
+}
+```
+
+A constant may be computed from another, as `cells` from `side`, and a list's capacity may name it.
+
+**Try:** place a glider instead of the R-pentomino in `Main.ck`, and count its cells after four generations.
+
+## Integer machine learning: perceptron
+
+**What it shows:** a perceptron trained with integer weights, a training loop bounded by its epochs.
+
+```ck 17-examples/perceptron/Perceptron.ckh
+mod Perceptron
+
+// Training reads at most eight samples.
+const batch: Int = 8;
+
+// A point on the plane and the side of the line it belongs to, 1 or -1.
+record Sample { x1: Int, x2: Int, label: Int }
+
+// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
+record Model { w1: Int, w2: Int, bias: Int }
+
+// The samples training reads, up to batch of them.
+type Samples = List<Sample, batch>
+
+// What a line can do: put a sample on a side and count the samples it puts right.
+trait Classifier<T> {
+    // The side the model puts the sample on.
+    fn predict(model: T, sample: Sample) -> Int
+
+    // How many samples the model puts on their own side.
+    fn correct(model: T, samples: Samples) -> Int
+}
+
+// The model the perceptron rule trains from zero weights: each wrong sample adds its label times its point to the
+// weights and its label to the bias. Samples no line parts never settle, and training raises after 20 epochs.
+fn train(samples: Samples) -> Model
+```
+
+Integer weights make every step of training exact.
+
+**Try:** move one sample across the line in `Main.ck`, so no line parts them, and read what the header says happens.
+
+## Floating point: orbit
+
+**What it shows:** a formula in `f64`, the period of a circular orbit, and a square root.
+
+```ck 17-examples/orbit/Orbit.ck
+mod Orbit
+
+// 2 pi.
+const tau: f64 = 6.283185307179586;
+
+// Earth's standard gravitational parameter mu, in m^3 / s^2.
+const mu: f64 = 398600441800000.0;
+
+fn period(radius: f64) -> f64 = tau * (radius * radius * radius / mu).sqrt()
+```
+
+```ck 17-examples/orbit/Main.ck
+mod Main
+
+// The space station's distance from the centre of the Earth, in metres.
+const station: f64 = 6771000.0;
+
+// The space station's orbit takes 5544 whole seconds, about 92 minutes. A period past the Int raises.
+// returns: 5544
+fn main() -> Int = Orbit::period(station).truncate()
+```
+
+**Try:** compute the period of a geostationary orbit, at 42164000 metres. It is close to one sidereal day, 86164
+seconds.
+
+## A thermostat
+
+**What it shows:** a control loop with hysteresis, a `data` type for the heater's mode, `is` tests and lines written
+when the mode changes.
+
+```ck 17-examples/thermostat/Thermostat.ckh
+mod Thermostat
+
+// What the heater is doing.
+data Mode {
+  | Heating
+  | Idle
+}
+
+// The room: its temperature in tenths of a degree and what the heater does.
+record Room { tenths: Int, mode: Mode }
+
+// The heater's mode for the room's temperature. Below the low mark it heats, above the high mark it idles, and between
+// the two it keeps its mode, so a temperature near one mark does not switch it on and off at every step.
+fn decide(room: Room) -> Mode
+
+// One minute of the room: heating warms it by 3 tenths, idling cools it by 2.
+fn step(room: Room) -> Room
+```
+
+```ck 17-examples/thermostat/Thermostat.ck
+mod Thermostat
+
+// The heater turns on below 19.5 degrees and off above 20.5.
+const low: Int = 195;
+const high: Int = 205;
+
+fn decide(room: Room) -> Mode {
+    if room.tenths < low {
+        Mode::Heating
+    } else if room.tenths > high {
+        Mode::Idle
+    } else {
+        room.mode
+    }
+}
+
+fn step(room: Room) -> Room =
+    match room.mode {
+    | Heating => Room { tenths: room.tenths + 3, mode: room.mode }
+    | Idle => Room { tenths: room.tenths - 2, mode: room.mode }
+    }
+
+// Between the marks the heater keeps what it was doing.
+test fn between_the_marks_the_mode_holds() -> Unit {
+    Assert::that(decide(Room { tenths: 200, mode: Mode::Heating }) is Heating);
+    Assert::that(decide(Room { tenths: 200, mode: Mode::Idle }) is Idle)
+}
+
+// Past a mark the heater switches.
+test fn past_a_mark_the_mode_switches() -> Unit {
+    Assert::that(decide(Room { tenths: 190, mode: Mode::Idle }) is Heating);
+    Assert::that(decide(Room { tenths: 210, mode: Mode::Heating }) is Idle)
+}
+```
+
+Temperatures are counted in tenths of a degree, in an `Int`, so every comparison is exact.
+
+```ck 17-examples/thermostat/Main.ck
+mod Main
+
+// The minutes the loop runs.
+const minutes: Int = 12;
+
+// The room starts cold, at 18.0 degrees, and idle. In the first minute the heater turns on, and it warms the room by
+// 0.3 degrees a minute: 18.3, 18.6, up to 20.7 after the ninth minute. In the tenth minute 20.7 is past the high mark,
+// so the heater turns off, and the room cools by 0.2 degrees a minute: 20.5, 20.3 and 20.1, which lies between the
+// marks, so the heater stays off.
+// prints: heat on
+// prints: heat off
+// returns: 201
+fn main() effect Console -> Int {
+    let mut room: Thermostat::Room = Room { tenths: 180, mode: Thermostat::Mode::Idle };
+    for minute in minutes {
+        let mode: Thermostat::Mode = Thermostat::decide(room);
+        if mode is Heating && room.mode is Idle {
+            Console::line("heat on");
+        }
+        if mode is Idle && room.mode is Heating {
+            Console::line("heat off");
+        }
+        mut room with Thermostat::step(Room { tenths: room.tenths, mode: mode });
+    }
+    room.tenths
+}
+```
+
+**Try:** narrow the marks to 199 and 201 and count how often the heater switches in the twelve minutes. Then change
+`minutes` and the pins.
+
+## Injected effects: sensor
+
+**What it shows:** an effect of the program's own, `Probe`, two modules that provide it, a config that chooses one,
+and a mock that a test reads.
+
+```ck 17-examples/sensor/Probes.ckh
+mod Probes
+
+// A probe reads a pressure, in kilopascals, once a tick.
+effect Probe {
+  fn read(tick: Int) -> Int
+}
+```
+
+An effect is an interface: it declares its operations and no body. A module provides it by naming it after `provides`
+and giving each operation a body. `Bench` is a simulated probe, and its `mock` is what a test's run calls instead:
+
+```ck 17-examples/sensor/Bench.ck
+mod Bench provides Probe
+
+// The bench: a pressure that rises by 5 kilopascals a tick from 100.
+fn read(tick: Int) -> Int = 100 + tick * 5
+
+// A test's run reads this probe instead: it answers 300 at the third tick and 100 at every other, and counts the reads.
+mock {
+  let mut reads: Int = 0;
+
+  fn read(tick: Int) -> Int {
+    mut reads with reads + 1;
+    if tick == 3 { 300 } else { 100 }
+  }
+}
+```
+
+`Rig` provides `Probe` too:
+
+```ck 17-examples/sensor/Rig.ck
+mod Rig provides Probe
+
+// The rig: a pressure that holds at 120 kilopascals.
+fn read(tick: Int) -> Int = 120
+```
+
+With two providers, the config chooses which one the program is built with:
+
+```ck 17-examples/sensor/config.dev.ck
+config {
+  effects: [ Probe { provider: Bench } ]
+}
+```
+
+The code that reads the probe names only the effect, never a provider:
+
+```ck 17-examples/sensor/Monitor.ck
+mod Monitor
+
+// A monitor watches at most 16 ticks.
+const watch: Int = 16;
+
+fn peak(ticks: Int) effect Probe -> Int {
+    let mut highest: Int = 0;
+    let mut tick: Int = 0;
+    while<watch> tick < ticks {
+        let pressure: Int = Probe::read(tick);
+        if pressure > highest {
+            mut highest with pressure;
+        }
+        mut tick with tick + 1;
+    }
+    highest
+}
+
+// The mock answers 300 at the third tick alone, so that is the peak, and the monitor read the probe once a tick.
+test fn the_peak_is_the_highest_reading() -> Unit {
+    Assert::that(peak(5) == 300);
+    Assert::that(Bench::mock.reads == 5)
+}
+```
+
+```ck 17-examples/sensor/Main.ck
+mod Main
+
+// The config chooses the Bench for Probe. Over ticks 0 to 5 it reads 100, 105, up to 125 at tick 5: the peak is 125.
+// returns: 125
+fn main() -> Int = Monitor::peak(6)
+```
+
+**Try:** choose `Rig` in the config, and change the pin of `main` to the 120 it then answers. Then remove the config
+file and see what `ckc check` says about two providers and no choice.
+
+## A calculator: rpn
+
+**What it shows:** a stack machine for reverse Polish notation, a `data` type whose variants carry fields, and a union
+of four sides that carries each error with the slot of the token that failed.
+
+```ck 17-examples/rpn/Calculator.ckh
+mod Calculator
+
+// A stack holds at most eight numbers.
+const depth: Int = 8;
+
+// One token of a program in reverse Polish notation: a number to push, or an operator that pops two numbers and pushes
+// what it makes of them.
+data Token {
+  | Push { value: Int }
+  | Plus
+  | Times
+}
+
+// The error of an operator that finds fewer than two numbers on the stack.
+record StackEmpty { at: Int }
+
+// The error of a push onto a stack that holds depth numbers.
+record StackFull { at: Int }
+
+// The error of a program that leaves no number, or more than one, on the stack.
+record NoAnswer { left: Int }
+
+// Runs the tokens in order and answers the one number left on the stack. `at` in an error is the slot of the token
+// that failed.
+fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer
+```
+
+```ck 17-examples/rpn/Calculator.ck
+mod Calculator
+
+type Stack = List<Int, depth>
+
+// The two numbers on top of the stack, the top one on the right, and the stack without them.
+record Pair { left: Int, right: Int, rest: Stack }
+
+fn top(stack: Stack, slot: Int) -> Int {
+    match stack[slot] {
+    | Some(value) => value
+    | None => 0
+    }
+}
+
+fn pair(stack: Stack, at: Int) -> Pair or StackEmpty {
+    let count: Int = stack.pos();
+    if count < 2 {
+        StackEmpty { at: at }
+    } else {
+        let mut rest: Stack = stack;
+        rest.clear(count - 1);
+        rest.clear(count - 2);
+        Pair { left: top(stack, count - 2), right: top(stack, count - 1), rest: rest }
+    }
+}
+
+// The stack with the value pushed on it. It answers to an operator, which took two numbers off the stack, so the value
+// always finds a free slot.
+fn refill(rest: Stack, value: Int) -> Stack {
+    let mut pushed: Stack = rest;
+    match pushed.append([value]) {
+    | Unit => {}
+    | CollectionFull => {}
+    }
+    pushed
+}
+
+fn step(stack: Stack, token: Token, at: Int) -> Stack or StackEmpty or StackFull {
+    match token {
+    | Push { value } => {
+        let mut pushed: Stack = stack;
+        match pushed.append([value]) {
+        | Unit => pushed
+        | CollectionFull => StackFull { at: at }
+        }
+    }
+    | Plus => {
+        match pair(stack, at) {
+        | p: Pair => refill(p.rest, p.left + p.right)
+        | empty: StackEmpty => empty
+        }
+    }
+    | Times => {
+        match pair(stack, at) {
+        | p: Pair => refill(p.rest, p.left * p.right)
+        | empty: StackEmpty => empty
+        }
+    }
+    }
+}
+
+fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer {
+    let mut stack: Stack = [];
+    let mut failed: Bool = false;
+    let mut error: StackEmpty or StackFull = StackEmpty { at: 0 };
+    for (token, at) in tokens {
+        if !failed {
+            match step(stack, token, at) {
+            | next: Stack => { mut stack with next; }
+            | empty: StackEmpty => {
+                mut error with empty;
+                mut failed with true;
+            }
+            | full: StackFull => {
+                mut error with full;
+                mut failed with true;
+            }
+            }
+        }
+    }
+    if failed {
+        match error {
+        | empty: StackEmpty => empty
+        | full: StackFull => full
+        }
+    } else if stack.pos() == 1 {
+        top(stack, 0)
+    } else {
+        NoAnswer { left: stack.pos() }
+    }
+}
+
+// 2 3 + 4 * is (2 + 3) * 4.
+test fn an_operator_takes_the_two_numbers_below_it() -> Unit {
+    let tokens: List<Token, 16> = [Token::Push { value: 2 }, Token::Push { value: 3 }, Token::Plus, Token::Push { value: 4 }, Token::Times];
+    match evaluate(tokens) {
+    | answer: Int => Assert::that(answer == 20)
+    | StackEmpty => Assert::that(false)
+    | StackFull => Assert::that(false)
+    | NoAnswer => Assert::that(false)
+    }
+}
+
+// The `+` in slot 1 finds one number on the stack.
+test fn an_operator_without_two_numbers_is_an_error_at_its_slot() -> Unit {
+    let tokens: List<Token, 16> = [Token::Push { value: 2 }, Token::Plus];
+    match evaluate(tokens) {
+    | Int => Assert::that(false)
+    | StackEmpty { at } => Assert::that(at == 1)
+    | StackFull => Assert::that(false)
+    | NoAnswer => Assert::that(false)
+    }
+}
+
+// Two numbers and no operator leave two numbers on the stack, which is no one answer.
+test fn a_program_that_leaves_two_numbers_has_no_answer() -> Unit {
+    let tokens: List<Token, 16> = [Token::Push { value: 2 }, Token::Push { value: 3 }];
+    Assert::that(evaluate(tokens) is NoAnswer)
+}
+```
+
+`step` answers the next stack or an error, and `evaluate` stops stepping at the first error and answers it.
+
+```ck 17-examples/rpn/Main.ck
+mod Main
+
+// 6 7 * 8 + 2 * is ((6 * 7) + 8) * 2, which is (42 + 8) * 2: 100.
+// returns: 100
+fn main() -> Int {
+    let program: List<Calculator::Token, 16> = [
+        Token::Push { value: 6 },
+        Token::Push { value: 7 },
+        Token::Times,
+        Token::Push { value: 8 },
+        Token::Plus,
+        Token::Push { value: 2 },
+        Token::Times
+    ];
+    match Calculator::evaluate(program) {
+    | answer: Int => answer
+    | StackEmpty => -1
+    | StackFull => -2
+    | NoAnswer => -3
+    }
+}
+```
+
+**Try:** add a `Minus` token. Every `match` over `Token` must then name it.
+
+## Bytes: checksum
+
+**What it shows:** a loop over the bytes of a string, a byte widened into an `Int` with `::<Int>`, and Fletcher's
+16-bit checksum checked against its published values.
+
+```ck 17-examples/checksum/Fletcher.ck
+mod Fletcher
+
+// The sum brought back below 255. Each sum it takes adds two numbers below 256, so one subtraction is enough.
+fn fold(sum: Int) -> Int = if sum >= 255 { sum - 255 } else { sum }
+
+fn checksum(text: String) -> Int {
+    let mut low: Int = 0;
+    let mut high: Int = 0;
+    for b in text {
+        mut low with fold(low + b::<Int>);
+        mut high with fold(high + low);
+    }
+    high * 256 + low
+}
+
+// The published values of Fletcher-16: "abcde" is 0xC8F0 and "abcdef" is 0x2057.
+test fn the_checksum_matches_the_published_values() -> Unit {
+    Assert::that(checksum("abcde") == 51440);
+    Assert::that(checksum("abcdef") == 8279)
+}
+
+// Swapping two bytes keeps the first sum and changes the second.
+test fn two_bytes_swapped_change_the_checksum() -> Unit {
+    Assert::that(checksum("ab") != checksum("ba"))
+}
+```
+
+```ck 17-examples/checksum/Main.ck
+mod Main
+
+// Fletcher-16 of "abcdefgh" is 0x0627: 1575.
+// returns: 1575
+fn main() -> Int = Fletcher::checksum("abcdefgh")
+```
+
+**Try:** check that swapping any two different bytes of a text changes the checksum, with a test of your own.
+
+## Actors that ask: quotes
+
+**What it shows:** two actors, one that answers questions and one that awaits the answers.
+
+```ck 17-examples/quotes/Market.ck
+mod Market
+
+// A question for the price of a symbol, by its number.
+record Question { symbol: Int }
+
+// The order to trade with a budget: buy each of the first two symbols that costs no more than it.
+record Go { budget: Int }
+
+// Quotes knows the price of four symbols and answers each question for one.
+actor Quotes {
+    let prices: List<Int, 4> = [120, 95, 300, 41];
+
+    fn start() -> Unit {
+    }
+
+    fn receive<Question, 2>(question: Question) -> Int {
+        match prices[question.symbol] {
+        | Some(price) => price
+        | None => 0
+        }
+    }
+}
+
+// Trader asks Quotes for two prices and waits for each answer before it decides.
+actor Trader {
+    fn start() effect Supervisor -> Unit {
+        Supervisor::SendMessage<Trader>(Go { budget: 100 });
+    }
+
+    fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+        let first: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 0 });
+        if first <= go.budget {
+            Console::line("buy symbol 0");
+        } else {
+            Console::line("skip symbol 0");
+        }
+        let second: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 1 });
+        if second <= go.budget {
+            Console::line("buy symbol 1");
+        } else {
+            Console::line("skip symbol 1");
+        }
+        Supervisor::stop<Quotes>();
+        Supervisor::stop<Trader>();
+    }
+}
+```
+
+A `receive` that answers a value, as the one of Quotes answers an `Int`, is awaited:
+`await Supervisor::SendMessage<Quotes>(...)` sends the question and waits for the answer, and the Trader's receive
+goes on with the price once Quotes has answered.
+A `receive` that answers `Unit` is fire and forget, as the Trader's own.
+
+```ck 17-examples/quotes/config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Quotes, Trader ]
+}
+```
+
+```output 17-examples/quotes run
+skip symbol 0
+buy symbol 1
+```
+
+**Try:** raise the budget to 120 in `Trader`'s `start`, and pin the two lines it then writes.

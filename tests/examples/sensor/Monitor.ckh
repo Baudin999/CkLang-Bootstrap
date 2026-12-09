@@ -1,0 +1,4 @@
+mod Monitor
+
+// The highest pressure the probe reads over the ticks.
+fn peak(ticks: Int) effect Probe -> Int

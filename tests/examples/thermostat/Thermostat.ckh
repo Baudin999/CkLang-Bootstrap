@@ -1,0 +1,17 @@
+mod Thermostat
+
+// What the heater is doing.
+data Mode {
+  | Heating
+  | Idle
+}
+
+// The room: its temperature in tenths of a degree and what the heater does.
+record Room { tenths: Int, mode: Mode }
+
+// The heater's mode for the room's temperature. Below the low mark it heats, above the high mark it idles, and between
+// the two it keeps its mode, so a temperature near one mark does not switch it on and off at every step.
+fn decide(room: Room) -> Mode
+
+// One minute of the room: heating warms it by 3 tenths, idling cools it by 2.
+fn step(room: Room) -> Room

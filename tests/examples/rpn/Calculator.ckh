@@ -1,0 +1,25 @@
+mod Calculator
+
+// A stack holds at most eight numbers.
+const depth: Int = 8;
+
+// One token of a program in reverse Polish notation: a number to push, or an operator that pops two numbers and pushes
+// what it makes of them.
+data Token {
+  | Push { value: Int }
+  | Plus
+  | Times
+}
+
+// The error of an operator that finds fewer than two numbers on the stack.
+record StackEmpty { at: Int }
+
+// The error of a push onto a stack that holds depth numbers.
+record StackFull { at: Int }
+
+// The error of a program that leaves no number, or more than one, on the stack.
+record NoAnswer { left: Int }
+
+// Runs the tokens in order and answers the one number left on the stack. `at` in an error is the slot of the token
+// that failed.
+fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer

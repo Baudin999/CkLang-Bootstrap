@@ -1,0 +1,6 @@
+mod Probes
+
+// A probe reads a pressure, in kilopascals, once a tick.
+effect Probe {
+  fn read(tick: Int) -> Int
+}

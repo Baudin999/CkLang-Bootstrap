@@ -1,0 +1,16 @@
+mod Ledger
+
+// A ledger holds at most eight accounts.
+const holders: Int = 8;
+
+// An account: its number and the cents it holds.
+record Account { id: Int, balance: Int }
+
+// The accounts of a ledger, up to holders of them.
+type Accounts = List<Account, holders>
+
+// The error of a number no account of the ledger has.
+record UnknownAccount { id: Int }
+
+// The cents the account with this number holds.
+fn balance(accounts: Accounts, id: Int) -> Int or UnknownAccount
