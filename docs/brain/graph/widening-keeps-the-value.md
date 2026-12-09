@@ -27,7 +27,7 @@ trait Widen<T> {
 }
 
 impl<p: Size> Widen<Decimal<places: p>> {
-    fn widen<q: Size>(x: Decimal<places: p>) -> Decimal<places: q> { ... }
+    fn widen<q: Size>(x: Decimal<places: p>) -> Decimal<places: q> where q >= p and q - p <= 18 { ... }
 }
 
 impl<p: u8> Widen<Reading<precision: p>> {
@@ -39,12 +39,18 @@ The compiler checks that an impl's result differs from its input only in the par
 that part's kind. A value parameter of any kind and any name can widen this way. A type that does not implement `Widen`
 does not widen in a number its parts do not hold.
 
+Where a widening keeps only some values, the impl says so with a bound on its value parameters after `where`, and the
+compiler checks it when the conversion is written, without running anything and without knowing the value: `Decimal<0>`
+into `Decimal<20>` is refused because `q - p <= 18` fails, and `Decimal<3>` into `Decimal<2>` because `q >= p` fails.
+The refusal names the bound at the user's line.
+
 ## Why
 In the user's words: "same value, diffent memory shape or encoding." `Decimal<1>` and `Decimal<3>` have the same shape,
 so a widening that only asked about shape would copy 15 across and read it as 0.015. Letting the type say its encoding
 replaces the compiler's one special case for `Decimal`. The impl names the part, not the trait, because a
 trait that named `places` would let only a type whose part is called `places` widen; the user chose this over making
-every such part be called `places`.
+every such part be called `places`. A bound states the loss in the type, readable at a glance, where running the
+body would catch only a known value and speak of the stdlib's own arithmetic.
 
 ## Edges
 - refines -> lossy-is-named
