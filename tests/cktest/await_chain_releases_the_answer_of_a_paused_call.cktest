@@ -1,0 +1,105 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_chain_releases_the_answer_of_a_paused_call";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Middle {}, Store {}, Prober {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["fetch", "fetch", "probed 2"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Int }
+record Quit { key: Int }
+record Get { key: Int }
+record Fetch { key: Int }
+record Probe { key: Int }
+
+actor Store {
+  fn receive<Fetch, 1>(fetch: Fetch) effect Console -> Int {
+    Console::line("fetch");
+    fetch.key
+  }
+}
+
+actor Middle {
+  fn receive<Get, 1>(get: Get) effect Supervisor -> Int {
+    let fetched: Int = await Supervisor::SendMessage<Store>(Fetch { key: get.key });
+    fetched
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: 1 });
+  }
+
+  fn receive<Quit, 1>(quit: Quit) effect Supervisor -> Unit {
+    Supervisor::SendMessage<Prober>(Probe { key: 2 });
+    Supervisor::stop<Asker>();
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    Supervisor::SendMessage<Asker>(Quit { key: 0 });
+    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: go.key });
+    Console::line("answered");
+  }
+}
+
+actor Prober {
+  fn receive<Probe, 1>(probe: Probe) effect Supervisor, Console -> Unit {
+    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: probe.key });
+    match answer {
+      | 2 => Console::line("probed 2")
+      | _ => Console::line("probed other")
+    }
+    Supervisor::stop<Middle>();
+    Supervisor::stop<Store>();
+    Supervisor::stop<Prober>();
+  }
+}
+
+# expected:
+// A chain: the Asker awaits the Middle, which answers and itself awaits the Store. Round 1: the Asker's Quit ring is
+// empty when its turn reaches it, since its receive is written first. Its Go sends the Asker a Quit, which starts next
+// round, sends the Middle a Get of key 1 into its one slot and waits on it. The Middle's Get sends the Store a Fetch
+// and waits on it, and the Store answers it, which writes `fetch`. Round 2: the Asker's Quit sends the Prober a Probe
+// and stops the Asker, which flushes the waiting Go: the Supervisor releases the Middle's slot while the Middle's call
+// is still stopped at its own await. The Middle's call then goes on, takes the Store's answer and ends: it drops its
+// answer and frees its slot once the turn is done. The Prober's Probe then sends the Middle a Get of key 2, which its
+// ring of one slot takes. The Middle answers 2 through the Store, which writes `fetch` again, and the Prober writes
+// `probed 2` and stops all three. The Asker never writes `answered`.
+check clean
+returns: 0
+
+// The Middle's receive answers and awaits, in a ring of one slot: its slot is the Get at 0, whether it ended at 8,
+// whether its awaiter released it at 9, the answer at 16, the ticket of the Store's slot it waits on, two Ints at 24,
+// and its frame at 40, its tag alone, since the call keeps nothing across its await: 48 bytes. Its object is
+// `stopped` at 0 and the ring at 8, its bits at 8 and its slot at 16, to 64: one cache line.
+memory Middle.slot0  size 48  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16, ticket MailTicket @24 (16), frame Middle.frame0 @40 (1), 7 B tail padding
+memory actor Middle  size 64  align 64   stopped Bool @0, ring Get @8 (56: 1 slot x 48 @16, bits @8 (1))
+
+// When the Asker's halt returns, the Middle's slot is filled, bit 0 set, with the Get of key 1 at 16, not ended at 24,
+// released at 25, and the ticket of the Store's slot 0 of its ring 0 at 40 and 48; its frame's tag at 56 is 1, the
+// await point its call stopped at.
+state Middle (64) at return of fn Asking::Actor<Asker>::halt: u8 @0 0, bits @8 1, i64 @16 1, u8 @24 0, u8 @25 1, i64 @40 0, i64 @48 0, u8 @56 1
+// When the Prober's Probe starts, the Middle's call has ended and its released slot is free.
+state Middle (64) at entry of fn Asking::Receive<Prober, Probe, Unit, Prober.slot0, 1>::receive.mocked: u8 @0 0, bits @8 0
+// When the run ends, the Middle has stopped with its slot free.
+state Middle (64) at exit: u8 @0 1, bits @8 0

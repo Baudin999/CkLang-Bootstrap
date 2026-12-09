@@ -1,0 +1,101 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_chain_releases_the_slot_of_a_flushed_call";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Middle {}, Store {}, Prober {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["fetch", "done"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Int }
+record Quit { key: Int }
+record Get { key: Int }
+record Fetch { key: Int }
+record Probe { key: Int }
+record Done { key: Int }
+
+actor Store {
+  fn receive<Fetch, 1>(fetch: Fetch) effect Supervisor, Console -> Int {
+    Console::line("fetch");
+    Supervisor::stop<Store>();
+    fetch.key
+  }
+}
+
+actor Middle {
+  fn receive<Get, 1>(get: Get) effect Supervisor -> Int {
+    let fetched: Int = await Supervisor::SendMessage<Store>(Fetch { key: get.key });
+    fetched
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: 1 });
+  }
+
+  fn receive<Quit, 1>(quit: Quit) effect Supervisor -> Unit {
+    Supervisor::SendMessage<Prober>(Probe { key: 2 });
+    Supervisor::stop<Asker>();
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    Supervisor::SendMessage<Asker>(Quit { key: 0 });
+    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: go.key });
+    Console::line("answered");
+  }
+}
+
+actor Prober {
+  fn receive<Probe, 1>(probe: Probe) effect Supervisor, Console -> Unit {
+    Supervisor::SendMessage<Prober>(Done { key: 0 });
+    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: probe.key });
+    Console::line("probed");
+  }
+
+  fn receive<Done, 1>(done: Done) effect Supervisor, Console -> Unit {
+    Console::line("done");
+    Supervisor::stop<Middle>();
+    Supervisor::stop<Prober>();
+  }
+}
+
+# expected:
+// A chain whose end stops: the Asker awaits the Middle, which answers and itself awaits the Store. Round 1: the Asker's
+// Go sends the Asker a Quit, which starts next round, sends the Middle a Get into its one slot and waits on it. The
+// Middle's Get sends the Store a Fetch and waits on it. The Store writes `fetch` and stops itself before it answers,
+// which flushes the Fetch. Round 2: the Asker's Quit sends the Prober a Probe and stops the Asker, which flushes the
+// waiting Go: the Supervisor releases the Middle's slot while the Middle's call is still stopped at its await. The
+// Middle's call then goes on, finds the Fetch flushed and is flushed too: it ends without an answer, and since nothing
+// awaits it any more, its slot is freed once the turn is done. The Prober's Probe sends itself a Done, then sends the
+// Middle a Get of key 2, which its ring of one slot takes, and waits on it. Round 3: the Middle's new call awaits the
+// stopped Store, and the Prober's Done writes `done` and stops the Middle and the Prober. Nothing writes `answered`
+// or `probed`.
+check clean
+returns: 0
+
+// When the Asker's halt returns, the Middle's slot is filled, bit 0 set, with the Get of key 1 at 16, not ended at 24,
+// released at 25, its frame's tag at 56 the await point its call stopped at, 1.
+state Middle (64) at return of fn Asking::Actor<Asker>::halt: u8 @0 0, bits @8 1, i64 @16 1, u8 @24 0, u8 @25 1, u8 @56 1
+// When the Prober's Probe starts, the Middle's flushed call has ended and its released slot is free.
+state Middle (64) at entry of fn Asking::Receive<Prober, Probe, Unit, Prober.slot0, 1>::receive.mocked: u8 @0 0, bits @8 0
+// When the run ends, the Middle has stopped with its slot free.
+state Middle (64) at exit: u8 @0 1, bits @8 0
