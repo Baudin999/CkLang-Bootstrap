@@ -77,8 +77,8 @@ returns: 0
 // plex of one call that answers: the Get, 8 bytes at 0; whether it ended at 8; whether its awaiter released it at 9;
 // its answer at 16: 24 bytes. Its object holds the table, a List<Int, 4> of one byte of bits and four Ints from 8, 40
 // bytes; `stopped` at 40; the ring at 48, its bits at 48 and its slot at 56, to 80: two cache lines, 128 bytes.
-memory Store.slot0  size 32  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16, frame Store.frame0 @24 (1), 7 B tail padding
-memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, actor.crashed Bool @41, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
+memory Store.slot0  size 24  align 8   message Get @0 (8), ended Bool @8, released Bool @9, frame Store.frame0 @10 (1), answer Int as i64 @16
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, actor.crashed Bool @41, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
 
 // The Asker answers Unit, so its slot keeps no answer, and it awaits, so the slot holds the ticket of the send it
 // waits on and its frame. The frame is a data type of a case per await point: none yet, `await.0`; stopped at the

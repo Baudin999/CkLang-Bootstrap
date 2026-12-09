@@ -6,13 +6,14 @@
 // survive, so the calls still to start run on the fresh fields, in the order they were sent. `SendMessage<A, M>` copies
 // the message into a free slot of A's ring for M, and `Ask<A, M>` copies it too and answers the ticket of the slot it
 // lies in. A send to a stopped A is dropped. A send that finds A's ring full crashes A, not the sender, as A's `crash`
-// says: A stops at once, or A is marked crashed and its next turn begins with `restart<A>`, so a call of A that runs
-// while it crashes runs to its end on its own fields. Either message is not delivered: its ticket is
-// `undelivered()`, so a call that awaits it is flushed. `Waits<A>` answers whether the call a ticket names is
+// says: A is marked crashed and its next turn begins with `restart<A>`, or `stop<A>` when the config does not restart
+// A, so a call of A that runs while it crashes runs to its end on its own fields. Either message is not delivered: its
+// ticket is `undelivered()`, so a call that awaits it is flushed. `Waits<A>` answers whether the call a ticket names is
 // still to end, and `TakeAnswer<A, M, R>` takes its answer and frees the slot; it answers none when the call was
 // flushed, the message never delivered or A stopped among the ways. `Release<A>` lets go of the slot a ticket names,
 // whose awaiting call was flushed: A frees it now when its answer is there, and drops the answer and frees it when its
 // call ends otherwise.
+
 mod RoundRobin provides Supervisor
 
 fn start() -> Unit {

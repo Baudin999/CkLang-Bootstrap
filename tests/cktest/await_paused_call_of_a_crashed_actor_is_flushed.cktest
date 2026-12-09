@@ -105,15 +105,15 @@ actor Closer {
 check clean
 returns: 0
 
-// The Asker's receive answers and awaits, so its slot is the Query at 0, whether it ended at 8, whether its awaiter
-// released it at 9, the answer at 16, the ticket of the Get it waits on at 24 and its frame's tag at 40, whose await
-// points are 0 for none, 1 for the Get and 2 for flushed. The Asker's object holds `asked` at 0, `stopped` at 1, the
-// ring's bit at 8 and its one slot from 16.
-memory actor Asker  size 64  align 64   asked Bool @0, stopped Bool @1, actor.crashed Bool @2, ring Query @8 (56: 1 slot x 48 @16, bits @8 (1))
+// The Asker's receive answers and awaits, so its slot is the Query at 0, the ticket of the Get it waits on at 8,
+// whether it ended at 24, whether its awaiter released it at 25, its frame's tag at 26, whose await points are 0 for
+// none, 1 for the Get and 2 for flushed, and the answer at 32. The Asker's object holds `asked` at 0, `stopped` at 1,
+// `actor.crashed` at 2, the ring's bit at 8 and its one slot from 16.
+memory actor Asker  size 64  align 64   asked Bool @0, stopped Bool @1, actor.crashed Bool @2, ring Query @8 (48: 1 slot x 40 @16, bits @8 (1)), 8 B to fill its last line
 
 // When the Asker's reset returns, `asked` is false again and its one slot still holds the call the Caller awaits,
 // ended and flushed, which the Supervisor did not release.
-state Asker (64) at return of fn Waiting::Actor<Asker>::reset: u8 @0 0, u8 @1 0, bits @8 1, u8 @24 1, u8 @25 0, u8 @56 2
+state Asker (64) at return of fn Waiting::Actor<Asker>::reset: u8 @0 0, u8 @1 0, bits @8 1, u8 @40 1, u8 @41 0, u8 @42 2
 // When the Closer stops each actor, no call waits anywhere: the Caller and the Flooder freed the slots of their
 // flushed calls, and the Caller took the Asker's flushed call, which freed its slot.
 state Caller (64) at entry of fn Waiting::Actor<Caller>::halt: u8 @0 0, bits @8 0

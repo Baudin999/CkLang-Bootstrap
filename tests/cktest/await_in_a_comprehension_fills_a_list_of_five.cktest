@@ -68,8 +68,8 @@ returns: 0
 
 // The Store never awaits and answers an Int, so its slot is the plex of a call that answers: the Get, 8 bytes at 0;
 // whether it ended at 8; whether its awaiter released it at 9; its answer at 16: 24 bytes.
-memory Store.slot0  size 32  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16, frame Store.frame0 @24 (1), 7 B tail padding
-memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, actor.crashed Bool @41, ring Get @48 (40: 1 slot x 32 @56, bits @48 (1)), 40 B to fill its last line
+memory Store.slot0  size 24  align 8   message Get @0 (8), ended Bool @8, released Bool @9, frame Store.frame0 @10 (1), answer Int as i64 @16
+memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, actor.crashed Bool @41, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
 
 // While a pass waits, the frame keeps what the passes after it read: `answers`, the list the comprehension fills, a
 // List<Int, 5> of one byte of bits and five Ints from 8, 48 bytes; `collect.at`, the slot it writes its next answer

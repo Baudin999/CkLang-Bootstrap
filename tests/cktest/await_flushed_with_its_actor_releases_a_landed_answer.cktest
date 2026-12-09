@@ -84,7 +84,7 @@ returns: 0
 
 // The Store's slot is the Get at 0, `next` at 8, whether it ended at 16, whether its awaiter released it at 17, and the
 // answer at 24: 32 bytes. Its object is `stopped` at 0, the ring at 8, its bits at 8 and its two slots from 16 to 80.
-memory Store.slot0  size 40  align 8   message Get @0 (8), next Int as i64 @8, ended Bool @16, released Bool @17, answer Int as i64 @24, frame Store.frame0 @32 (1), 7 B tail padding
+memory Store.slot0  size 32  align 8   message Get @0 (8), next Int as i64 @8, ended Bool @16, released Bool @17, frame Store.frame0 @18 (1), answer Int as i64 @24
 
 // When the Asker's flush begins, the answer of the Get of key 1 has landed in slot 0: bit 0 set, ended, not released,
 // the answer 1 at 40.

@@ -76,13 +76,17 @@ E0795: 39, 23
 # expected:
 // Round 1: the Feeder's Go 1 sends the Counter a tick of 100, which it runs in the same round: `received` is 100.
 // Round 2: the Feeder's Go 2 copies ticks 1 to 4 into the Counter's four slots, and the fifth send finds no free slot.
-// The Supervisor crashes the Counter, and the config writes `restartOnCrash: false`, so it stops the Counter, as
+// The Supervisor crashes the Counter, which marks it crashed, and the tick of 5 is not delivered. The Counter's turn
+// in the same round begins with its policy, and the config writes `restartOnCrash: false`, so it stops the Counter, as
 // `Supervisor::stop<Counter>()` does: the four ticks that wait are flushed, and none runs. Round 3: the tick of 6 is
-// flushed too. Its fields are not reset: `received` stays 100. Once the Feeder stops, no actor runs, and the run ends.
+// dropped too. Its fields are not reset: `received` stays 100. Once the Feeder stops, no actor runs, and the run ends.
 check clean
 returns: 0
 
 memory actor Counter  size 128  align 64   received Int as i64 @0, stopped Bool @8, actor.crashed Bool @9, actor.head0 Int as i64 @88, actor.tail0 Int as i64 @96, ring Tick @16 (72: 4 slots x 16 @24, bits @16 (1)), 24 B to fill its last line
+
+// When the Counter's turn halts it, it is marked crashed, `received` is still 100, and the four ticks still wait.
+state Counter (128) at entry of fn Counting::Actor<Counter>::halt: i64 @0 100, u8 @8 0, u8 @9 1, bits @16 1111
 
 // When the run ends, the Counter stopped with `received` at 100, and every slot free: its queue holds no call.
 state Counter (128) at exit: i64 @0 100, u8 @8 1, bits @16 0000, i64 @88 -1, i64 @96 -1
