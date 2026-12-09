@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
@@ -60,7 +61,7 @@ public sealed class StdlibCheck
     public IEnumerable<Checking.Step> Steps()
     {
         var units = _hir.Stdlib;
-        var effects = Effects.Unprovided(units, _sink);
+        var effects = Effects.Unchosen(units, new Providers([]), _sink);
         yield return new Checking.Step(null, () => _stdlibTypes = StdlibTypes.Of(units, _sink), Fatal: true);
         if (_checking.Stopped)
         {
@@ -95,7 +96,7 @@ public sealed class StdlibCheck
             yield return step;
         }
 
-        var provided = new Effects(units, _hir.Providers, string.Empty, new Dictionary<string, string>(), _sink);
+        var provided = Effects.Unchosen(units, _hir.Providers, _sink);
         foreach (var step in provided.Steps(_checking.Phase, _ => true))
         {
             yield return step;

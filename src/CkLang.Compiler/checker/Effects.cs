@@ -38,12 +38,13 @@ public sealed class Effects
     }
 
     /// <summary>
-    /// The effects the stdlib's <paramref name="units"/> declare, as the stdlib's bodies, checked once for every project,
-    /// call them: each project's config chooses the provider of an effect, so an operation the stdlib calls has none.
-    /// Each refusal is reported into <paramref name="sink"/>.
+    /// The effects of the stdlib's <paramref name="units"/>, whose providers are <paramref name="providers"/>, with no
+    /// config to choose between them. The stdlib's check holds its providers to their effects with these, and reads its
+    /// bodies with no providers at all: each project's config chooses the provider of an effect, so an operation the
+    /// stdlib calls has none. Each refusal is reported into <paramref name="sink"/>.
     /// </summary>
-    public static Effects Unprovided(IReadOnlyList<HirFile> units, ErrorSink sink) =>
-        new(units, new Providers([]), string.Empty, new Dictionary<string, string>(), sink);
+    public static Effects Unchosen(IReadOnlyList<HirFile> units, Providers providers, ErrorSink sink) =>
+        new(units, providers, string.Empty, new Dictionary<string, string>(), sink);
 
     /// <summary>
     /// The steps that hold each provider that <paramref name="holds"/> to the effect it provides, as the steps of
