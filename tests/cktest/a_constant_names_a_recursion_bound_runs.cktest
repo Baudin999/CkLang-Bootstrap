@@ -28,14 +28,14 @@ test fn runs() -> Unit {
 E0795: 5, 66
 E0795: 5, 76
 E0795: 7, 68
-E0795: 9, 20
-E0795: 9, 21
 
 # expected:
 // A `rec` bound reads a constant as a `while` bound does: `levels`, bare in its own module, and `Steps::depth` through
 // its module. countdown(5) runs 6 levels, 5 down to 0, as many as its bound allows, and answers 5; halve(64) runs 7
 // levels, 64, 32, 16, 8, 4, 2 and 1, of its 8, and answers 6. main returns 5 * 10 + 6, 56. The proofs bound no
-// parameter, so each sum, product and difference warns at its first operand.
+// parameter, so each sum and difference in countdown and halve warns at its first operand. main's call passes known
+// words, so the proofs run countdown through every level it calls and know its answer, 5: main's product and sum fit
+// and warn of nothing.
 check clean
 hir fn rec<levels> countdown(n: Int) -> Int { if (n == 0) { 0 } else { (countdown((n - 1)) + 1) } }
 returns: 56

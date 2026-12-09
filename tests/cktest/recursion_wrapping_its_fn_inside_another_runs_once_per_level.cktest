@@ -18,7 +18,8 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 96
+E0795: 3, 70
+E0795: 3, 70
 E0795: 3, 106
 E0795: 3, 125
 E0795: 3, 130
@@ -58,6 +59,10 @@ E0795: 5, 70
 // The run takes that deepest chain, and raises in the second frame of outer's lambda: its %rsp lies 8 + 16 + 16 + 832,
 // 872 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp down to 16, 880 bytes below the
 // top, and its call into the crt pushes 8 bytes below that: the run touches 888.
+//
+// `f(x) + 1` in each lambda of w that wraps is a requirement of its callers by a run of its body, which calls f. The
+// call `f(0)` in each of the two instances of w that call such a lambda passes counts known only as the program runs,
+// so each of those calls warns.
 check clean
 memory stack     895 B   entry 8, fn runs 16, fn main 16, fn outer 32 x 2, fn w<outer.lambda1> 88 x 2, fn w<w<outer.lambda1>.lambda1>#2 88 x 2, fn w<w<w<outer.lambda1>.lambda1>.lambda1#2>#3 80 x 2, fn w<w<outer.lambda1>.lambda1>.lambda1#2 40 x 2, fn w<outer.lambda1>.lambda1 40 x 2, fn outer.lambda1 48 x 2, crt 23
 binary stack     895 B   ck_stack_bytes, absolute

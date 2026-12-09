@@ -36,7 +36,7 @@ public static class Proving
         foreach (var index in components.SelectMany(component => component))
         {
             var function = functions[index];
-            var each = sink.Within(function.Source, () => FunctionProofs.Prove(function, callees, program.Statics, program.Types, sink));
+            var each = sink.Within(function.Source, () => FunctionProofs.Prove(function, callees, program, sink));
             proving[index] = each;
             guards[index] = each.Guard;
             results[index] = each.Result;

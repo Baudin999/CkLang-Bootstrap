@@ -12,7 +12,7 @@ mod Main
 // Each answer adds its own bit: the four Bools must make 5, and then the eight branches answer 255. A u32 compares as
 // a 64-bit word below 2^63, where the signed conditions answer as the unsigned ones do, so this test does not tell
 // them apart; u64_comparisons_across_2_pow_63_run does. `compare` takes its start as a parameter and counts its steps
-// apart, so only its type bounds `a`, and each `a + 1` is checked at run time.
+// apart, so only its type bounds `a` inside it, and each `a + 1` is a requirement of its callers.
 fn hit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
@@ -48,16 +48,13 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 19, 18
-E0795: 22, 17
-
 # expected:
 // Each call's result is its callee's own value over what the call passes, one of its branches where it answers from
-// several: each hit answers its bit or 0, so the sums of hits lie from 0 to 15 and warn no more. Only the two
-// `a + (1)::<u32>` still warn: `a` starts at the parameter start and the loop moves it, so no term over start holds
-// it and only its type bounds it.
+// several: each hit answers its bit or 0, so the sums of hits lie from 0 to 15 and warn no more. `a` starts at the
+// parameter start and the loop moves it, so no term over start holds it, and each `a + (1)::<u32>` is a requirement
+// of compare's callers by a run of its body, which follows each call of `hit`. main passes 4294967290: a reaches
+// 4294967294 and c 4294967295, which fit u32, so main's call proves both and nothing warns.
 // values 1 + 4, then branches 16 + 32 + 64 + 128 + 1 + 2 + 4 + 8
 check clean
-flow compare 19:18 a + (1)::<u32> fits 0 to 4294967295  checked at run time
+flow compare 19:18 a + (1)::<u32> fits 0 to 4294967295  proven at every call
 returns: 255

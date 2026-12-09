@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_with_known_arguments_is_known_through_its_helpers";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Halves a value and adds one: every answer fits i32.
+fn halved(x: i32) -> i32 = x / 2 + 1
+
+// The loop leaves n with no term over the parameters, and each round calls `halved`.
+fn settle(start: i32, times: Int) -> i32 {
+   let mut n: i32 = start;
+   let mut i: Int = 0;
+   while<16> i < times {
+      mut n with halved(n);
+      mut i with i + 1;
+   }
+   n * 2
+}
+
+fn main() -> Int = settle(40, 3)::<Int>
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// `n * 2` is no term over `settle`'s parameters, since a loop computes n, so it is a requirement of its callers by a run
+// of its body, which follows each call of `halved`. main passes 40 and 3: n goes 40, 21, 11, 6, and 6 * 2 is 12, which
+// fits i32, so the call proves it and nothing warns.
+check clean
+returns: 12
+flow main 17:20 settle(40, 3) for settle requires n * 2 fits i32  proven: the value is 12

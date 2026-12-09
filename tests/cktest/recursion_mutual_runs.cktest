@@ -20,11 +20,14 @@ test fn runs() -> Unit {
 # warnings
 E0795: 3, 65
 E0795: 5, 66
+E0802: 7, 43
 
 # expected:
 // even calls odd and odd calls even: a call cycle through two functions, so each recursion carries its own rec<N>, and
 // every call around the cycle stacks a frame. even(8) runs even(8), odd(7), even(6), ... down to even(0), which answers
-// true: five levels of even and four of odd, within the ten each allows, so main answers 42.
+// true: five levels of even and four of odd, within the ten each allows, so main answers 42. main's call passes a
+// known word, so the proofs run even through every call around the cycle and know it answers true: main's else
+// branch never runs and warns.
 //
 // Each N bounds how many frames of its own function one chain holds, so the deepest chain holds ten frames of even and
 // ten of odd, wherever the cycle is entered. even names six words: n, the count of even's levels and of odd's, which

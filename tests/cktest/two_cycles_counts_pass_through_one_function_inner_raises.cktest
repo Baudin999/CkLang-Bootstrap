@@ -20,7 +20,7 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 3, 65
+E0795: 5, 72
 E0795: 5, 91
 
 # expected:
@@ -49,6 +49,8 @@ E0795: 5, 91
 // that, to 392. The second call of a(0) reached as deep before it: the test, main, a, b, twice, b's lambda, b, twice,
 // a's lambda and a(0), which saves its three registers, 8 + 16 + 16 + 32 + 40 + 56 + 56 + 40 + 56 + 40 + 32, 392 bytes.
 // The run touches 392.
+// `f(n) + g(n)` is a requirement of twice's callers by a run of its body, which calls f and g. b's call passes n,
+// which no proof bounds, so the call warns.
 check clean
 memory stack     1039 B   entry 8, fn runs 16, fn main 16, fn a 32 x 3, fn b<a.lambda1> 40 x 6, fn twice<a.lambda1, b<a.lambda1>.lambda1> 56 x 6, fn b<a.lambda1>.lambda1 56 x 4, fn a.lambda1 40 x 2, crt 23
 crashes: 101

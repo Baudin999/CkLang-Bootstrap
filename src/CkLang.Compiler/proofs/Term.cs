@@ -212,13 +212,13 @@ public abstract record Term
     }
 
     /// <summary>
-    /// What <see cref="Function"/> computes as it runs on <see cref="Arguments"/>, one per parameter: the word it
+    /// What <see cref="Function"/>, one of <see cref="Program"/>, computes as it runs on <see cref="Arguments"/>, one per parameter: the word it
     /// returns where <see cref="Check"/> is null, else every value its claim <see cref="Check"/> checks, as a loop
     /// computes them, which no other term writes. A call whose every argument is one known word knows it through the
     /// body, which <see cref="Runs"/> runs on them: no value where the run raises before it returns or never reaches
     /// the claim. Any other call knows of it what <see cref="Within"/> says, the facts at the claim or at the returns.
     /// </summary>
-    public sealed record Run(MirFunction Function, TypeTable Types, MirStatement? Check, IReadOnlyList<Term> Arguments, Known Within)
+    public sealed record Run(MirProgram Program, MirFunction Function, MirStatement? Check, IReadOnlyList<Term> Arguments, Known Within)
         : Term
     {
         public override Known Of(Passing passing)
@@ -233,7 +233,7 @@ public abstract record Term
                 return Within;
             }
 
-            if (Runs.Returned(Function, Types, words) is not { } ending)
+            if (Runs.Returned(Program, Function, words) is not { } ending)
             {
                 return Within;
             }
@@ -258,7 +258,7 @@ public abstract record Term
                 return null;
             }
 
-            return Runs.Claimed(Function, Types, words, Check!);
+            return Runs.Claimed(Program, Function, words, Check!);
         }
 
         /// <summary>What <paramref name="claim"/>, a run's, knows of the claim's value: every value it checked, or <see cref="Within"/> where it knows nothing.</summary>
@@ -327,13 +327,14 @@ public abstract record Term
         }
 
         /// <summary>
-        /// The run of <paramref name="function"/> over its own parameters, each of its type in <paramref name="types"/>,
-        /// for <paramref name="check"/>, or its word where that is null, known as <paramref name="within"/> where the
-        /// run does not run; null where <see cref="Runs.Runnable"/> says it never runs, or it takes no parameter, whose
-        /// value no call bounds.
+        /// The run of <paramref name="function"/>, one of <paramref name="program"/>, over its own parameters, each of
+        /// its type, for <paramref name="check"/>, or its word where that is null, known as <paramref name="within"/>
+        /// where the run does not run; null where <see cref="Runs.Runnable"/> says it never runs, or it takes no
+        /// parameter, whose value no call bounds.
         /// </summary>
-        public static Run? Over(MirFunction function, TypeTable types, MirStatement? check, Known within)
+        public static Run? Over(MirProgram program, MirFunction function, MirStatement? check, Known within)
         {
+            var types = program.Types;
             if (function.Parameters.Count == 0 || !Runs.Runnable(function, types))
             {
                 return null;
@@ -346,7 +347,7 @@ public abstract record Term
                 parameters.Add(new Parameter(parameters.Count, KnownInteger.Of(Interval.Of(type), [])));
             }
 
-            return new Run(function, types, check, parameters, within);
+            return new Run(program, function, check, parameters, within);
         }
     }
 

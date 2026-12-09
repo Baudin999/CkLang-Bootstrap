@@ -1,0 +1,55 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_door_whose_from_calls_helpers_runs_while_compiling";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A step on a scale of 0 to 100 that moves 2 at a time.
+newtype Step = u8
+
+record NoStep { n: Int }
+
+// A helper that answers a word.
+fn scale_top() -> Int = 100
+
+// A helper that calls itself, each level in a frame of its own, as `!` reads its answer after it returns.
+fn rec<128> is_even(n: Int) -> Bool = if n <= 0 { n == 0 } else { !is_even(n - 1) }
+
+// A helper whose result is stored in bytes: it writes the union through the address `from` passes on to it.
+fn stepped(n: Int) -> Step or NoStep {
+   if n < 0 || n > scale_top() || !is_even(n) { NoStep { n: n } } else { n::<u8>::<Step> }
+}
+
+// Step's door calls its helpers, and the compiler follows each call while compiling.
+impl Literal<Step> {
+   fn from(n: Int) -> Step or NoStep = stepped(n)
+}
+
+record Pair { low: Step, high: Step }
+
+fn main() -> Int {
+   let p: Pair = Pair { low: 30, high: 90 };
+   p.low::<u8>::<Int> + p.high::<u8>::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Each literal goes through Step's door, which calls `stepped`, which calls `scale_top` and `is_even`, which calls
+// itself 30 and 90 levels deep. 30 and 90 lie from 0 to 100 and are even, so the door answers the Step of each. 30 + 90
+// is 120.
+check clean
+returns: 120
+// The frame at main's return, read from the running binary. A Pair holds its two Steps, each a u8, @0 and @1, at its
+// alignment of 1: 2 bytes. Each holds the value the door answered for its literal, in u8's format.
+frame fn main at return: p Pair @0 (2) = u8 @0 30, u8 @1 90
+// Every call of the door ran while compiling, so main calls no helper as the program runs: the deepest chain goes from
+// main straight to a raise. main takes its 2-byte frame, the 8-byte return address its call pushes and 8 bytes for
+// each of the three registers it saves, for the two Steps it reads and their sum: 34. runs takes 0 + 8 + 8, and with
+// the entry's 8 and a raise's 23 the chain is 8 + 16 + 34 + 23, 81.
+memory stack     81 B   entry 8, fn runs 16, fn main 34, crt 23

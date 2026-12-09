@@ -4,50 +4,45 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// A function run on words known when compiling, step by step as the machine runs it: what a call whose every argument
-/// is known answers, and every value one of its claims checks on the way. A run reads integer words alone, its
-/// parameters, its locals and constants, and answers each leaf and each comparison as <see cref="KnownWords"/> does, the
-/// owner the folding pass shares. A function whose result is stored in bytes writes it through the address its caller
-/// passes first, which a run holds as the words it puts at each place there, as a door's `from` writes its union's tag
-/// and the value of its side. A claim that fails, a leaf that raises and a raise end the run, as they end the program's.
-/// A function that reads anything else, memory, a field or a float, that calls, or whose claim is answered as a value,
-/// never runs; a run that reads a word no step wrote or passes <see cref="MostSteps"/> steps knows nothing: the running
-/// program decides.
+/// A function of a program run on words known when compiling, step by step as the machine runs it: what a call whose
+/// every argument is known answers, and every value one of its claims checks on the way. A run reads integer words
+/// alone, its parameters, its locals and constants, and answers each leaf and each comparison as
+/// <see cref="KnownWords"/> does, the owner the folding pass shares. It follows each call the body makes into a frame of
+/// its own that binds the callee's parameters to the words the call passes, and goes on in the caller with the word the
+/// callee returns. A function whose result is stored in bytes writes it through the address its caller passes first,
+/// which a run holds as the words it puts at each place there, as a door's `from` writes its union's tag and the value
+/// of its side; a callee it passes that address on to, or the address of a part of it, writes there too. A claim that
+/// fails, a leaf that raises and a raise end the run, in whichever frame, as they end the program's. A function that
+/// reads anything else, memory, a field or a float, or that performs an operation of an effect, never runs, and a run
+/// that calls one knows nothing; so does a run that reads a word no step wrote or enters more than
+/// <see cref="MostSteps"/> blocks, in all its frames together: the running program decides.
 /// </summary>
 public sealed class Runs
 {
-    /// <summary>The most blocks a run enters before it leaves its answer to the running program.</summary>
+    /// <summary>The most blocks a run enters, in all its frames together, before it leaves its answer to the running program.</summary>
     public const int MostSteps = 1 << 20;
 
-    private readonly MirFunction _function;
-    private readonly TypeTable _types;
-
-    /// <summary>The parameter that holds the address its result is stored at, or null for a function that returns a word.</summary>
-    private readonly MirLocal? _into;
+    private readonly MirProgram _program;
+    private readonly Dictionary<MirFunction, bool> _runnable = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each word the run put where its result is stored, at the steps from the address on, in the order it put them.</summary>
     private readonly List<(IReadOnlyList<MirStep> Steps, Int128 Word)> _stored = [];
-    private readonly HashSet<MirStatement> _watched = new(ReferenceEqualityComparer.Instance);
+    private readonly MirStatement? _watched;
     private readonly List<Int128> _claimed = [];
     private bool _failed;
 
-    private Runs(MirFunction function, TypeTable types, MirStatement? watched, MirLocal? into = null)
+    private Runs(MirProgram program, MirStatement? watched)
     {
-        _function = function;
-        _types = types;
-        _into = into;
-        if (watched is not null)
-        {
-            _watched.Add(watched);
-        }
+        _program = program;
+        _watched = watched;
     }
 
     /// <summary>How a run that knows its end ends: it returns <see cref="Value"/>, null for no word, or it raises.</summary>
     public sealed record Ending(Int128? Value, bool Raised);
 
     /// <summary>
-    /// Every value a claim checks as a function runs, in order; where <see cref="Fails"/>, the run raised at the claim,
-    /// and the last of them is the value it failed on.
+    /// Every value a claim checks as a function runs, in order, in every frame of it; where <see cref="Fails"/>, the run
+    /// raised at the claim, and the last of them is the value it failed on.
     /// </summary>
     public sealed record Claim(IReadOnlyList<Int128> Values, bool Fails);
 
@@ -74,27 +69,56 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// Whether <paramref name="function"/> is one a run may run: each of its locals is an integer or a Bool, by
-    /// <paramref name="types"/>, every statement assigns a word a use or a leaf answers, or checks a word, and every
-    /// terminator goes on, branches on a comparison, returns or raises.
+    /// One call as a run holds it: the function it runs, the word each of its locals holds and the address each holds,
+    /// as steps from the address the run's result is stored at, the block it is in, and the call in its caller's frame
+    /// that the word it returns goes back to, null for the call the run starts with.
     /// </summary>
-    public static bool Runnable(MirFunction function, TypeTable types) => Runnable(function, types, null);
+    private sealed class Frame(MirFunction function, MirCall? call)
+    {
+        public MirFunction Function { get; } = function;
+
+        public MirCall? Call { get; } = call;
+
+        public Int128?[] Words { get; } = new Int128?[function.Locals.Count];
+
+        public IReadOnlyList<MirStep>?[] Addresses { get; } = new IReadOnlyList<MirStep>?[function.Locals.Count];
+
+        public int At { get; set; }
+    }
 
     /// <summary>
-    /// Whether <paramref name="function"/> is one a run may run, as <see cref="Runnable(MirFunction, TypeTable)"/> says,
-    /// where <paramref name="into"/>, when it is given, is the parameter that holds the address its result is stored at,
-    /// which it only writes through.
+    /// Whether <paramref name="function"/> is one a run may run on words alone: each of its parameters is an integer or
+    /// a Bool, by <paramref name="types"/>, and its body is one a run follows.
     /// </summary>
-    private static bool Runnable(MirFunction function, TypeTable types, MirLocal? into)
+    public static bool Runnable(MirFunction function, TypeTable types) => Runnable(function, types, stores: false);
+
+    /// <summary>
+    /// Whether <paramref name="function"/> is one a run may run: each of its parameters is an integer or a Bool, by
+    /// <paramref name="types"/>, but the address its result is stored at, which comes first where it
+    /// <paramref name="stores"/>; each other local is one of those or an address; every statement assigns a word a use
+    /// or a leaf answers, or the address of a part of what an address points at, checks a word, or puts a word through
+    /// an address; and every terminator goes on, branches on a comparison, returns, raises, or calls a function of the
+    /// program, which the run follows.
+    /// </summary>
+    private static bool Runnable(MirFunction function, TypeTable types, bool stores)
     {
-        for (var index = 0; index < function.Locals.Count; index++)
+        var into = Into(function, types);
+        foreach (var parameter in function.Parameters)
         {
-            if (index == into?.Index)
+            if (parameter == into && stores)
             {
                 continue;
             }
 
-            if (types[function.Locals[index].Type] is not (ConcreteInteger or ConcreteBool))
+            if (types[function.Locals[parameter.Index].Type] is not (ConcreteInteger or ConcreteBool))
+            {
+                return false;
+            }
+        }
+
+        foreach (var local in function.Locals)
+        {
+            if (types[local.Type] is not (ConcreteInteger or ConcreteBool or ConcreteAddress))
             {
                 return false;
             }
@@ -102,15 +126,12 @@ public sealed class Runs
 
         foreach (var block in function.Blocks)
         {
-            foreach (var statement in block.Statements)
+            if (!block.Statements.All(Runnable))
             {
-                if (!Runnable(statement, into))
-                {
-                    return false;
-                }
+                return false;
             }
 
-            if (block.Terminator is not (MirGoto or MirBranch or MirReturn or MirRaise))
+            if (!Runnable(block.Terminator))
             {
                 return false;
             }
@@ -120,21 +141,78 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// How <paramref name="function"/>, one <see cref="Runnable"/> admits over <paramref name="types"/>, ends on
-    /// <paramref name="arguments"/>; null when the run knows nothing.
+    /// Whether a run may run <paramref name="statement"/>: it checks a word, assigns a word a use or a leaf answers, or
+    /// the address of a part of what an address points at, or puts a word through an address, at a tag, a payload or a
+    /// field.
     /// </summary>
-    public static Ending? Returned(MirFunction function, TypeTable types, IReadOnlyList<Int128> arguments) =>
-        new Runs(function, types, null).Run(arguments);
+    private static bool Runnable(MirStatement statement)
+    {
+        if (statement is MirCheckFits { Fits.Answers: null })
+        {
+            return true;
+        }
+
+        if (statement is MirPut put)
+        {
+            return Pointed(put.Target);
+        }
+
+        if (statement is MirAssign { Value: MirAddress address })
+        {
+            return Pointed(address.Of);
+        }
+
+        return statement is MirAssign { Value: MirUse or MirLeaf };
+    }
+
+    /// <summary>Whether a run may run <paramref name="terminator"/>: it goes on, branches, returns, raises, or calls a function of the program.</summary>
+    private static bool Runnable(MirTerminator terminator)
+    {
+        if (terminator is MirCall call)
+        {
+            return !call.Operation && call.Door is null;
+        }
+
+        return terminator is MirGoto or MirBranch or MirReturn or MirRaise;
+    }
+
+    /// <summary>Whether <paramref name="place"/> is a part of what an address points at: a tag, a payload or a field of it.</summary>
+    private static bool Pointed(MirPlace place) =>
+        place.Steps is [MirDeref, ..] && place.Steps.Skip(1).All(step => step is MirTag or MirVariant or MirField);
+
+    /// <summary>The parameter that holds the address <paramref name="function"/>'s result is stored at, or null for one that returns a word.</summary>
+    private static MirLocal? Into(MirFunction function, TypeTable types)
+    {
+        if (function.Returns is not null || function.Parameters.Count == 0)
+        {
+            return null;
+        }
+
+        var first = function.Parameters[0];
+        if (types[function.Locals[first.Index].Type] is not ConcreteAddress)
+        {
+            return null;
+        }
+
+        return first;
+    }
 
     /// <summary>
-    /// What <paramref name="check"/>, a claim of <paramref name="function"/>, one <see cref="Runnable"/> admits over
-    /// <paramref name="types"/>, checks as the function runs on <paramref name="arguments"/>; null when the run knows
-    /// nothing.
+    /// How <paramref name="function"/>, one of <paramref name="program"/> that <see cref="Runnable(MirFunction, TypeTable)"/>
+    /// admits, ends on <paramref name="arguments"/>; null when the run knows nothing.
     /// </summary>
-    public static Claim? Claimed(MirFunction function, TypeTable types, IReadOnlyList<Int128> arguments, MirStatement check)
+    public static Ending? Returned(MirProgram program, MirFunction function, IReadOnlyList<Int128> arguments) =>
+        new Runs(program, null).Run(function, arguments, into: null);
+
+    /// <summary>
+    /// What <paramref name="check"/>, a claim of <paramref name="function"/>, one of <paramref name="program"/> that
+    /// <see cref="Runnable(MirFunction, TypeTable)"/> admits, checks as the function runs on <paramref name="arguments"/>;
+    /// null when the run knows nothing.
+    /// </summary>
+    public static Claim? Claimed(MirProgram program, MirFunction function, IReadOnlyList<Int128> arguments, MirStatement check)
     {
-        var run = new Runs(function, types, check);
-        if (run.Run(arguments) is null)
+        var run = new Runs(program, check);
+        if (run.Run(function, arguments, into: null) is null)
         {
             return null;
         }
@@ -143,25 +221,19 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// How <paramref name="function"/>, whose result is stored in bytes at the address its first parameter holds, ends on
-    /// <paramref name="arguments"/>, one for each of its other parameters: what it stored, or null where it is no
-    /// function a run may run or the run knows nothing.
+    /// How <paramref name="function"/>, one of <paramref name="program"/> whose result is stored in bytes at the address
+    /// its first parameter holds, ends on <paramref name="arguments"/>, one for each of its other parameters: what it
+    /// stored, or null where it is no function a run may run or the run knows nothing.
     /// </summary>
-    public static Stored? Into(MirFunction function, TypeTable types, IReadOnlyList<Int128> arguments)
+    public static Stored? Into(MirProgram program, MirFunction function, IReadOnlyList<Int128> arguments)
     {
-        if (function.Returns is not null || function.Parameters.Count == 0)
+        if (Into(function, program.Types) is not { } into || !Runnable(function, program.Types, stores: true))
         {
             return null;
         }
 
-        var into = function.Parameters[0];
-        if (types[function.Locals[into.Index].Type] is not ConcreteAddress || !Runnable(function, types, into))
-        {
-            return null;
-        }
-
-        var run = new Runs(function, types, null, into);
-        if (run.Run(arguments) is not { } ending)
+        var run = new Runs(program, null);
+        if (run.Run(function, arguments, into) is not { } ending)
         {
             return null;
         }
@@ -169,54 +241,47 @@ public sealed class Runs
         return new Stored(run._stored, ending.Raised);
     }
 
-    /// <summary>
-    /// Whether a run may run <paramref name="statement"/>: it checks a word, assigns a word a use or a leaf answers, or
-    /// puts a word where the result is stored, through <paramref name="into"/>, at a tag, a payload or a field.
-    /// </summary>
-    private static bool Runnable(MirStatement statement, MirLocal? into)
-    {
-        if (statement is MirCheckFits { Fits.Answers: null })
-        {
-            return true;
-        }
-
-        if (statement is not MirPut put)
-        {
-            return statement is MirAssign { Value: MirUse or MirLeaf };
-        }
-
-        if (put.Target.Local != into || put.Target.Steps is not [MirDeref, ..])
-        {
-            return false;
-        }
-
-        return put.Target.Steps.Skip(1).All(step => step is MirTag or MirVariant or MirField);
-    }
-
     private static Ending Raising => new(null, true);
 
-    /// <summary>The run on <paramref name="arguments"/>: how it ends, or null when it knows nothing.</summary>
-    private Ending? Run(IReadOnlyList<Int128> arguments)
+    /// <summary>
+    /// The run of <paramref name="function"/> on <paramref name="arguments"/>, one for each parameter but
+    /// <paramref name="into"/>, which holds the address the result is stored at: how it ends, or null when it knows
+    /// nothing.
+    /// </summary>
+    private Ending? Run(MirFunction function, IReadOnlyList<Int128> arguments, MirLocal? into)
     {
-        var parameters = _function.Parameters.Where(parameter => parameter != _into).ToList();
-        if (parameters.Count != arguments.Count)
+        var start = new Frame(function, null);
+        var words = new Queue<Int128>(arguments);
+        foreach (var parameter in function.Parameters)
+        {
+            if (parameter == into)
+            {
+                start.Addresses[parameter.Index] = [];
+                continue;
+            }
+
+            if (!words.TryDequeue(out var word))
+            {
+                return null;
+            }
+
+            start.Words[parameter.Index] = word;
+        }
+
+        if (words.Count != 0)
         {
             return null;
         }
 
-        var words = new Dictionary<MirLocal, Int128>();
-        for (var index = 0; index < arguments.Count; index++)
-        {
-            words[parameters[index]] = arguments[index];
-        }
-
-        var at = 0;
+        var frames = new Stack<Frame>();
+        frames.Push(start);
         for (var step = 0; step < MostSteps; step++)
         {
-            var block = _function.Blocks[at];
+            var frame = frames.Peek();
+            var block = frame.Function.Blocks[frame.At];
             foreach (var statement in block.Statements)
             {
-                var ran = Ran(statement, words);
+                var ran = Ran(statement, frame);
                 if (ran is Step.Unknown)
                 {
                     return null;
@@ -231,24 +296,121 @@ public sealed class Runs
             switch (block.Terminator)
             {
                 case MirGoto jump:
-                    at = jump.Target.Index;
+                    frame.At = jump.Target.Index;
                     break;
                 case MirBranch branch:
-                    if (Holds(branch.Test, words) is not { } holds)
+                    if (Holds(branch.Test, frame) is not { } holds)
                     {
                         return null;
                     }
 
-                    at = holds ? branch.Then.Index : branch.Else.Index;
+                    frame.At = holds ? branch.Then.Index : branch.Else.Index;
+                    break;
+                case MirCall call:
+                    if (Called(call, frame) is not { } callee)
+                    {
+                        return null;
+                    }
+
+                    frames.Push(callee);
                     break;
                 case MirReturn returned:
-                    return Returning(returned, words);
+                    if (Returning(returned, frame) is not { } ending)
+                    {
+                        return null;
+                    }
+
+                    frames.Pop();
+                    if (frame.Call is not { } answered)
+                    {
+                        return ending;
+                    }
+
+                    if (!Answered(answered, ending, frames.Peek()))
+                    {
+                        return null;
+                    }
+
+                    break;
                 default:
                     return Raising;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The frame <paramref name="call"/>, made in <paramref name="caller"/>, runs its callee in: each parameter bound to
+    /// what the call passes for it, a word, or an address the caller holds where the parameter is one. Null where the
+    /// callee is no function a run may run, or what the call passes is not known.
+    /// </summary>
+    private Frame? Called(MirCall call, Frame caller)
+    {
+        var function = _program.Functions[call.Callee.Index];
+        if (!Runnable(function) || call.Arguments.Count != function.Parameters.Count)
+        {
+            return null;
+        }
+
+        var callee = new Frame(function, call);
+        for (var index = 0; index < function.Parameters.Count; index++)
+        {
+            var parameter = function.Parameters[index].Index;
+            var argument = call.Arguments[index];
+            if (_program.Types[function.Locals[parameter].Type] is ConcreteAddress)
+            {
+                if (argument is not MirRead { Local: var held } || caller.Addresses[held.Index] is not { } address)
+                {
+                    return null;
+                }
+
+                callee.Addresses[parameter] = address;
+                continue;
+            }
+
+            if (Word(argument, caller) is not { } word)
+            {
+                return null;
+            }
+
+            callee.Words[parameter] = word;
+        }
+
+        return callee;
+    }
+
+    /// <summary>Whether a run may run <paramref name="function"/>, as <see cref="Runnable(MirFunction, TypeTable, bool)"/> says, asked once per run.</summary>
+    private bool Runnable(MirFunction function)
+    {
+        if (!_runnable.TryGetValue(function, out var runnable))
+        {
+            runnable = Runnable(function, _program.Types, stores: true);
+            _runnable[function] = runnable;
+        }
+
+        return runnable;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="caller"/> goes on after <paramref name="call"/>, its callee ended as
+    /// <paramref name="ending"/>: the word it returns written into the call's destination, where the call takes one, and
+    /// the caller at the block the call returns to. False where the call takes a word its callee does not return.
+    /// </summary>
+    private static bool Answered(MirCall call, Ending ending, Frame caller)
+    {
+        if (call.Destination is { } destination)
+        {
+            if (ending.Value is not { } word)
+            {
+                return false;
+            }
+
+            caller.Words[destination.Index] = word;
+        }
+
+        caller.At = call.Return.Index;
+        return true;
     }
 
     /// <summary>How one statement leaves the run: it goes on, it raises, or the run knows nothing.</summary>
@@ -259,15 +421,15 @@ public sealed class Runs
         Unknown,
     }
 
-    /// <summary>How <paramref name="returned"/> ends the run over <paramref name="words"/>; null when its word is not known.</summary>
-    private static Ending? Returning(MirReturn returned, Dictionary<MirLocal, Int128> words)
+    /// <summary>How <paramref name="returned"/> ends the call <paramref name="frame"/> runs; null when its word is not known.</summary>
+    private static Ending? Returning(MirReturn returned, Frame frame)
     {
         if (returned.Value is null)
         {
             return new(null, false);
         }
 
-        if (Word(returned.Value, words) is not { } value)
+        if (Word(returned.Value, frame) is not { } value)
         {
             return null;
         }
@@ -275,12 +437,12 @@ public sealed class Runs
         return new(value, false);
     }
 
-    /// <summary>Runs <paramref name="statement"/> over <paramref name="words"/>.</summary>
-    private Step Ran(MirStatement statement, Dictionary<MirLocal, Int128> words)
+    /// <summary>Runs <paramref name="statement"/> in <paramref name="frame"/>.</summary>
+    private Step Ran(MirStatement statement, Frame frame)
     {
         if (statement is MirCheckFits check)
         {
-            if (Word(check.Value, words) is not { } value)
+            if (Word(check.Value, frame) is not { } value)
             {
                 return Step.Unknown;
             }
@@ -290,29 +452,45 @@ public sealed class Runs
 
         if (statement is MirPut put)
         {
-            if (Word(put.Value, words) is not { } stored)
+            if (Address(put.Target, frame) is not { } place)
             {
                 return Step.Unknown;
             }
 
-            _stored.Add((put.Target.Steps.Skip(1).ToList(), stored));
+            if (Word(put.Value, frame) is not { } stored)
+            {
+                return Step.Unknown;
+            }
+
+            _stored.Add((place, stored));
             return Step.On;
         }
 
         var assign = (MirAssign)statement;
-        if (assign.Value is MirUse use)
+        if (assign.Value is MirAddress address)
         {
-            if (Word(use.Operand, words) is not { } used)
+            if (Address(address.Of, frame) is not { } part)
             {
                 return Step.Unknown;
             }
 
-            words[assign.Target] = used;
+            frame.Addresses[assign.Target.Index] = part;
+            return Step.On;
+        }
+
+        if (assign.Value is MirUse use)
+        {
+            if (Word(use.Operand, frame) is not { } used)
+            {
+                return Step.Unknown;
+            }
+
+            frame.Words[assign.Target.Index] = used;
             return Step.On;
         }
 
         var leaf = (MirLeaf)assign.Value;
-        if (Answer(leaf, words) is not { } answer)
+        if (Answer(leaf, frame) is not { } answer)
         {
             return Step.Unknown;
         }
@@ -341,8 +519,22 @@ public sealed class Runs
             return leaf.Fits is null ? Step.Unknown : Step.Raised;
         }
 
-        words[assign.Target] = word;
+        frame.Words[assign.Target.Index] = word;
         return Step.On;
+    }
+
+    /// <summary>
+    /// The steps from the address the run's result is stored at to <paramref name="place"/>, a part of what an address
+    /// <paramref name="frame"/> holds points at; null where the frame holds no address in its local.
+    /// </summary>
+    private static IReadOnlyList<MirStep>? Address(MirPlace place, Frame frame)
+    {
+        if (frame.Addresses[place.Local.Index] is not { } address)
+        {
+            return null;
+        }
+
+        return [.. address, .. place.Steps.Skip(1)];
     }
 
     /// <summary>
@@ -351,7 +543,7 @@ public sealed class Runs
     /// </summary>
     private Step Checked(MirStatement statement, MirFits fits, Int128 value)
     {
-        var watched = _watched.Contains(statement);
+        var watched = ReferenceEqualityComparer.Instance.Equals(statement, _watched);
         if (watched)
         {
             _claimed.Add(value);
@@ -366,13 +558,13 @@ public sealed class Runs
         return Step.Raised;
     }
 
-    /// <summary>What <paramref name="leaf"/> answers over <paramref name="words"/>; null when an operand is not known or it folds no answer.</summary>
-    private static KnownWords.Answer? Answer(MirLeaf leaf, Dictionary<MirLocal, Int128> words)
+    /// <summary>What <paramref name="leaf"/> answers in <paramref name="frame"/>; null when an operand is not known or it folds no answer.</summary>
+    private static KnownWords.Answer? Answer(MirLeaf leaf, Frame frame)
     {
         var values = new List<Int128>();
         foreach (var argument in leaf.Arguments)
         {
-            if (Word(argument, words) is not { } value)
+            if (Word(argument, frame) is not { } value)
             {
                 return null;
             }
@@ -383,44 +575,44 @@ public sealed class Runs
         return KnownWords.Of(leaf, values);
     }
 
-    /// <summary>Whether the comparison <paramref name="test"/> holds over <paramref name="words"/>; null when an operand is not known.</summary>
-    private bool? Holds(MirCompare test, Dictionary<MirLocal, Int128> words)
+    /// <summary>Whether the comparison <paramref name="test"/> holds in <paramref name="frame"/>; null when an operand is not known.</summary>
+    private bool? Holds(MirCompare test, Frame frame)
     {
-        if (Word(test.Left, words) is not { } left)
+        if (Word(test.Left, frame) is not { } left)
         {
             return null;
         }
 
-        if (Word(test.Right, words) is not { } right)
+        if (Word(test.Right, frame) is not { } right)
         {
             return null;
         }
 
-        return KnownWords.Holds(test, left, right, _types[Type(test.Left)]);
+        return KnownWords.Holds(test, left, right, _program.Types[Type(test.Left, frame.Function)]);
     }
 
-    /// <summary>The type of <paramref name="operand"/>, a constant's own or the type of the local it reads.</summary>
-    private TypeId Type(MirOperand operand)
+    /// <summary>The type of <paramref name="operand"/> of <paramref name="function"/>, a constant's own or the type of the local it reads.</summary>
+    private static TypeId Type(MirOperand operand, MirFunction function)
     {
         if (operand is MirConstant constant)
         {
             return constant.Type;
         }
 
-        return _function.Locals[((MirRead)operand).Local.Index].Type;
+        return function.Locals[((MirRead)operand).Local.Index].Type;
     }
 
-    /// <summary>The word <paramref name="operand"/> holds: a constant, or a local the run wrote; null for any other.</summary>
-    private static Int128? Word(MirOperand operand, Dictionary<MirLocal, Int128> words)
+    /// <summary>The word <paramref name="operand"/> holds in <paramref name="frame"/>: a constant, or a local the run wrote; null for any other.</summary>
+    private static Int128? Word(MirOperand operand, Frame frame)
     {
         if (operand is MirConstant constant)
         {
             return constant.Value;
         }
 
-        if (operand is MirRead read && words.TryGetValue(read.Local, out var value))
+        if (operand is MirRead read)
         {
-            return value;
+            return frame.Words[read.Local.Index];
         }
 
         return null;

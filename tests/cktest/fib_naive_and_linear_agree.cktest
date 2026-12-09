@@ -49,10 +49,13 @@ test fn runs() -> Unit {
 # warnings
 E0795: 3, 57
 E0795: 12, 35
+E0802: 9, 39
 
 # expected:
 // fib(0) is 0, fib(1) is 1 and each next one is the sum of the two before it, so fib(10) is 55. fib takes the textbook
 // recurrence and fib_linear walks the sequence in one pass; both answer 55, so main returns it. fib's deepest chain is
 // 10 frames and fib_acc's 11 levels, inside both rec<100> bounds, and no sum comes near the i64, so nothing raises.
+// Each call passes a known word, so the proofs run both through every call they make and know both answer 55: main's
+// else branch never runs and warns.
 check clean
 returns: 55

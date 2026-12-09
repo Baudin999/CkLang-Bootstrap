@@ -31,10 +31,25 @@ record NoGrade { n: Int }
 
 fn top() -> Int = 10
 
-// Grade's door calls `top`, so it cannot run while compiling.
+// Grade's door calls `graded`, a helper that answers the union, and `graded` calls `top`.
+fn graded(n: Int) -> Grade or NoGrade {
+   if n < 1 || n > top() { NoGrade { n: n } } else { n::<u8>::<Grade> }
+}
+
 impl Literal<Grade> {
-   fn from(n: Int) -> Grade or NoGrade {
-      if n < 1 || n > top() { NoGrade { n: n } } else { n::<u8>::<Grade> }
+   fn from(n: Int) -> Grade or NoGrade = graded(n)
+}
+
+newtype Parity = u8
+
+record NoParity { n: Int }
+
+// A helper that calls itself, each level in a frame of its own, as `!` reads its answer after it returns.
+fn rec<2000000> is_even(n: Int) -> Bool = if n <= 0 { n == 0 } else { !is_even(n - 1) }
+
+impl Literal<Parity> {
+   fn from(n: Int) -> Parity or NoParity {
+      if is_even(n) { 0::<u8>::<Parity> } else { 1::<u8>::<Parity> }
    }
 }
 
@@ -46,21 +61,29 @@ fn main() -> Int {
    let low: Percent = 10;
    let sum: Percent = low + 150;
    let grade: Grade = 7;
+   let none: Grade = 0;
+   let near: Parity = 1000;
+   let far: Parity = 1500000;
    whole(-1) + whole(fits) + whole(past) + whole(sum)
 }
 
 # refusals
-E0932: 38, 24
-E0932: 40, 29
-E0932: 41, 23
-E0932: 42, 10
+E0932: 53, 24
+E0932: 55, 29
+E0932: 57, 22
+E0932: 59, 22
+E0932: 60, 10
 
 # expected:
 // Each door runs while compiling on its literal: 300 and 150 are past 100, and -1 below 0, so Percent's door answers
-// an error for each, which refuses the literal where it is written. 100 fits and refuses nothing. Grade's door calls
-// `top`, which no run while compiling follows, so its literal is refused too.
+// an error for each, which refuses the literal where it is written. 100 fits and refuses nothing. Grade's door follows
+// its calls into `graded` and `top`: 7 lies from 1 to 10, so it fits, and 0 does not, so `graded` answers NoGrade, which
+// refuses the literal. Parity's door calls `is_even`, which runs a level for each number down to 0, each in a frame of
+// its own: 1000 levels run within the steps a run while compiling takes, and 1500000 levels run past them, so that
+// literal is refused as one its door cannot run on.
 check `300` is no `Percent`: its door answers `PercentTooLarge` on it
 check `150` is no `Percent`: its door answers `PercentTooLarge` on it
 check `-1` is no `Percent`: its door answers `PercentBelowZero` on it
-check `7` goes into `Grade` through its door, which cannot run while compiling: it reads memory or a float, or calls
+check `0` is no `Grade`: its door answers `NoGrade` on it
+check `1500000` goes into `Parity` through its door, which cannot run while compiling: it reads memory or a float, performs an effect, or runs past 1048576 steps
 check --verbose Write a value the door takes. A value known only as the program runs goes through `from` by a call, which answers the error to handle.

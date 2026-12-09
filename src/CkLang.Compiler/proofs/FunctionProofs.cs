@@ -16,9 +16,9 @@ namespace CkLang.Compiler.Proofs;
 /// function computes from its parameters alone, reading at least one, is a requirement its callers may prove, and each
 /// call is read with what is known of its arguments, for <see cref="Requirements"/> to judge. A value a loop computes
 /// has no term over the parameters, so in a function that reads words alone it is a <see cref="Term.Run"/> of the
-/// function: a call that passes known words knows it through the body, and a requirement on it lands at the call like
-/// any other. A claim whose value reads no parameter is no requirement: no argument bounds it, so it is judged where it
-/// is. A call's result takes its
+/// function: a call that passes known words knows it through the body and every call the body makes, and a requirement
+/// on it lands at the call like any other. A claim whose value reads no parameter is no requirement: no argument bounds
+/// it, so it is judged where it is. A call's result takes its
 /// callee's result term over what the call passes, so a claim on it is a requirement too. A function that answers a
 /// Bool proves of its parameters what holds of them at every return that may answer each truth, its guard, an
 /// <see cref="Implication{T}"/> of its parameters, which its callers' facts carry; a function whose every return has a
@@ -29,13 +29,14 @@ public static class FunctionProofs
     /// <summary>
     /// The function proven. A call's argument a parameter of its callee does not hold is a compiler bug, since the
     /// callee's facts rest on its parameters' types. What each callee proves is read from <paramref name="callees"/>,
-    /// the static data it reads from <paramref name="statics"/>, and each type from <paramref name="types"/>.
+    /// and the static data it reads, each type and each function a run of it follows from <paramref name="program"/>.
     /// </summary>
-    public static ProvenFunction Prove(MirFunction function, Callees callees, IReadOnlyList<MirStatic> statics, TypeTable types, ErrorSink sink)
+    public static ProvenFunction Prove(MirFunction function, Callees callees, MirProgram program, ErrorSink sink)
     {
         Addressing.Hold(function);
+        var types = program.Types;
         var terms = new Terms(function);
-        var constants = new Constants(function, terms, statics);
+        var constants = new Constants(function, terms, program.Statics);
         var starts = Starts.Of(function, callees, terms, constants, types);
         var proven = function.Blocks.Select((block, index) => Block(function, index, starts[index], callees.Functions, types, terms, constants)).ToList();
         Returned(proven, callees, terms);
@@ -55,7 +56,7 @@ public static class FunctionProofs
 
             var each = proven[index];
             proofs.AddRange(each.Proofs);
-            requirements.AddRange(Required(function, each.Open, terms, types));
+            requirements.AddRange(Required(program, function, each.Open, terms));
             sites.AddRange(each.Sites);
             if (each.Returning is { } returned)
             {
@@ -73,7 +74,7 @@ public static class FunctionProofs
 
         var proofsInOrder = proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start).ToList();
         var dead = Dead(kept, reached).OrderBy(arm => sink.Resolve(arm).Span.Start).ToList();
-        var answers = Result(terms, returning) ?? Ran(function, types, returns);
+        var answers = Result(terms, returning) ?? Ran(program, function, returns);
         return new(kept, proofsInOrder, returns, sites, requirements, guard, answers, dead, Live(kept, reached));
     }
 
@@ -174,9 +175,9 @@ public static class FunctionProofs
     /// <summary>
     /// What <paramref name="function"/>'s callers may prove of <paramref name="open"/>, the claims its facts leave
     /// open: the claim of each whose value has a term in <paramref name="terms"/> that reads a parameter, or that a
-    /// run of the function over its parameters computes, as a loop does, each of its type in <paramref name="types"/>.
+    /// run of the function, one of <paramref name="program"/>, over its parameters computes, as a loop does.
     /// </summary>
-    private static List<Requirement> Required(MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms, TypeTable types)
+    private static List<Requirement> Required(MirProgram program, MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms)
     {
         var required = new List<Requirement>();
         foreach (var claim in open)
@@ -184,7 +185,7 @@ public static class FunctionProofs
             var value = terms.Claimed(claim.Check, claim.Before, claim.At);
             if (value is null && Terms.Claims(claim.Check))
             {
-                value = Term.Run.Over(function, types, claim.Check, KnownInteger.Of(claim.Proof.Range, []));
+                value = Term.Run.Over(program, function, claim.Check, KnownInteger.Of(claim.Proof.Range, []));
             }
 
             if (Requirement.Of(function.Name.Label, claim.Proof, value) is { } requirement)
@@ -197,18 +198,18 @@ public static class FunctionProofs
     }
 
     /// <summary>
-    /// The word <paramref name="function"/> returns as a run of it over its parameters computes it, each of its type in
-    /// <paramref name="types"/>, known as <paramref name="returns"/> where the run does not run; null where it returns
-    /// no word or never runs.
+    /// The word <paramref name="function"/>, one of <paramref name="program"/>, returns as a run of it over its
+    /// parameters computes it, known as <paramref name="returns"/> where the run does not run; null where it returns no
+    /// word or never runs.
     /// </summary>
-    private static Term? Ran(MirFunction function, TypeTable types, Known? returns)
+    private static Term? Ran(MirProgram program, MirFunction function, Known? returns)
     {
         if (returns is null)
         {
             return null;
         }
 
-        return Term.Run.Over(function, types, null, returns);
+        return Term.Run.Over(program, function, null, returns);
     }
 
     /// <summary>
