@@ -40,19 +40,22 @@ E0795: 4, 117
 // runs four levels, n 3 down to 0, and rec<4> allows them.
 //
 // main's frame holds the outgoing area of the six words past the registers at its base, 48 bytes; the call's answer
-// lives in a register. turn's holds 24 temporaries: its level, which its entry sets to 1, the next
-// level, `n - 1`, a to e and q to u each read apart from the parameter it overwrites, `p + 1`, and the five products
-// and five sums of its answer. n and a to e take the six registers, and p to u lie in main's outgoing area, a word each
-// from its base. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for
-// each register it saves, one per word slot up to the six it has: the test `runs` 0 + 8 + 1 * 8, for the Int main
-// answers, main 48 + 8 + 1 * 8, turn 192 + 8 + 6 * 8. The deepest chain holds turn once, however many rounds it runs:
-// 8 + 16 + 64 + 248 + 23 is 359, with the entry's 8 and a raise's 23.
+// lives in a register. turn's holds 24 temporaries: its level, which its entry sets to 1, the next level, `n - 1`, a to
+// e and q to u each read apart from the parameter it overwrites, `p + 1`, and the five products and five sums of its
+// answer. Each names its source: the level is lowered from turn itself, 3:1, and holds no expression; the next level is
+// the self-call, 4:75; `n - 1` 4:80; a to e and q to u each their argument, 4:87 to 4:114, three columns apart; `p + 1`
+// 4:117; and each product with the sum it feeds where its leftmost operand starts, `p * a` and `p * a + q` at 4:20 and
+// each next pair one column left, to 4:16. n and a to e take the six registers, and p to u lie in main's outgoing area,
+// a word each from its base. On the stack a function takes its frame, the 8-byte return address its call pushes and 8
+// bytes for each register it saves, one per word slot up to the six it has: the test `runs` 0 + 8 + 1 * 8, for the Int
+// main answers, main 48 + 8 + 1 * 8, turn 192 + 8 + 6 * 8. The deepest chain holds turn once, however many rounds it
+// runs: 8 + 16 + 64 + 248 + 23 is 359, with the entry's 8 and a raise's 23.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 359 - 23 is 336.
 check clean
 memory fn main   size 48  align 8   outgoing @0 (48)
-memory fn turn   size 192  align 8   turn_n Int as i64 in register, turn_a Int as i64 in register, turn_b Int as i64 in register, turn_c Int as i64 in register, turn_d Int as i64 in register, turn_e Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:1, temporary Int as i64 @8 from Main.ck:4:20, temporary Int as i64 @16 from Main.ck:4:19, temporary Int as i64 @24 from Main.ck:4:19, temporary Int as i64 @32 from Main.ck:4:18, temporary Int as i64 @40 from Main.ck:4:18, temporary Int as i64 @48 from Main.ck:4:17, temporary Int as i64 @56 from Main.ck:4:17, temporary Int as i64 @64 from Main.ck:4:16, temporary Int as i64 @72 from Main.ck:4:16, temporary Int as i64 @80 from Main.ck:3:1, temporary Int as i64 @88 from Main.ck:3:1, temporary Int as i64 @96 from Main.ck:3:1, temporary Int as i64 @104 from Main.ck:3:1, temporary Int as i64 @112 from Main.ck:3:1, temporary Int as i64 @120 from Main.ck:3:1, temporary Int as i64 @128 from Main.ck:3:1, temporary Int as i64 @136 from Main.ck:3:1, temporary Int as i64 @144 from Main.ck:3:1, temporary Int as i64 @152 from Main.ck:3:1, temporary Int as i64 @160 from Main.ck:3:1, temporary Int as i64 @168 from Main.ck:3:1, temporary Int as i64 @176 from Main.ck:3:1, temporary Int as i64 @184 from Main.ck:3:1, turn_p Int as i64 incoming @0, turn_q Int as i64 incoming @8, turn_r Int as i64 incoming @16, turn_s Int as i64 incoming @24, turn_t Int as i64 incoming @32, turn_u Int as i64 incoming @40
+memory fn turn   size 192  align 8   turn_n Int as i64 in register, turn_a Int as i64 in register, turn_b Int as i64 in register, turn_c Int as i64 in register, turn_d Int as i64 in register, turn_e Int as i64 in register, temporary Int as i64 @0 lowered from Main.ck:3:1, temporary Int as i64 @8 from Main.ck:4:20, temporary Int as i64 @16 from Main.ck:4:20, temporary Int as i64 @24 from Main.ck:4:19, temporary Int as i64 @32 from Main.ck:4:19, temporary Int as i64 @40 from Main.ck:4:18, temporary Int as i64 @48 from Main.ck:4:18, temporary Int as i64 @56 from Main.ck:4:17, temporary Int as i64 @64 from Main.ck:4:17, temporary Int as i64 @72 from Main.ck:4:16, temporary Int as i64 @80 from Main.ck:4:16, temporary Int as i64 @88 from Main.ck:4:80, temporary Int as i64 @96 from Main.ck:4:87, temporary Int as i64 @104 from Main.ck:4:90, temporary Int as i64 @112 from Main.ck:4:93, temporary Int as i64 @120 from Main.ck:4:96, temporary Int as i64 @128 from Main.ck:4:99, temporary Int as i64 @136 from Main.ck:4:102, temporary Int as i64 @144 from Main.ck:4:105, temporary Int as i64 @152 from Main.ck:4:108, temporary Int as i64 @160 from Main.ck:4:111, temporary Int as i64 @168 from Main.ck:4:114, temporary Int as i64 @176 from Main.ck:4:117, temporary Int as i64 @184 from Main.ck:4:75, turn_p Int as i64 incoming @0, turn_q Int as i64 incoming @8, turn_r Int as i64 incoming @16, turn_s Int as i64 incoming @24, turn_t Int as i64 incoming @32, turn_u Int as i64 incoming @40
 memory stack     359 B   entry 8, fn runs 16, fn main 64, fn turn 248, crt 23
 returns: 456234
 touches: 336 B

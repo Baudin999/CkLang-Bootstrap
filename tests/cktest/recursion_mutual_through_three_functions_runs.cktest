@@ -35,11 +35,13 @@ E0795: 9, 65
 // each N allows. Each level adds its own 1, 2 or 3 to the answer below it: 1 + 2 + 3 + 1 + 2 + 3 + 1 + 0 is 13.
 //
 // a names eight words: n, the count of the levels of a, b and c, which arrive after its parameter, the next count of
-// b's, `n - 1`, the call's answer and the `if`'s answer, which the sum writes. Six live in the six registers and the two
-// left over in its frame, 16 bytes; b is the same. c names one word more, three's answer, so its frame takes 24 bytes.
-// three names none, main the answer of its call, and `runs`, the test, the Int main answers. On the stack a function
-// takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot
-// up to the six it has: runs and main 0 + 8 + 8, a and b 16 + 8 + 6 * 8, c 24 + 8 + 6 * 8, three 0 + 8.
+// b's, `n - 1`, the call's answer and the `if`'s answer, which the sum writes. Six live in the six registers and the
+// two left over in its frame, 16 bytes, the next count of b's and the call's answer, both at `b(n - 1)`, 5:57; b is the
+// same. c names one word more, three's answer, so its frame takes 24 bytes: `n - 1` at 9:65, and the next count of a's
+// and the call's answer, both at `a(n - 1)`, 9:63. three names none, main the answer of its call, and `runs`, the test,
+// the Int main answers. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes
+// for each register it saves, one per word slot up to the six it has: runs and main 0 + 8 + 8, a and b 16 + 8 + 6 * 8,
+// c 24 + 8 + 6 * 8, three 0 + 8.
 //
 // The deepest chain holds N frames of each function of the cycle: a, b, c, a, b, c, a and b, whose call of c would be
 // c's third level, past its rec<2>, so the chain ends there. 8 + 16 + 16 + 3 * 72 + 3 * 72 + 2 * 80 + 23 is 655, with
@@ -48,8 +50,8 @@ E0795: 9, 65
 // alone. The account once laid three's frame under the full chain as well, 663 bytes, a stack no run can use. The
 // binary asks the crt for exactly those 655 bytes as its own stack.
 check clean
-memory fn a      size 16  align 8   a_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:57, temporary Int as i64 @8 from Main.ck:5:53
-memory fn c      size 24  align 8   c_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:9:63, temporary Int as i64 @8 from Main.ck:9:63, temporary Int as i64 @16 from Main.ck:9:53
+memory fn a      size 16  align 8   a_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:57, temporary Int as i64 @8 from Main.ck:5:57
+memory fn c      size 24  align 8   c_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:9:65, temporary Int as i64 @8 from Main.ck:9:63, temporary Int as i64 @16 from Main.ck:9:63
 memory stack     655 B   entry 8, fn runs 16, fn main 16, fn a 72 x 3, fn b 72 x 3, fn c 80 x 2, crt 23
 binary stack     655 B   ck_stack_bytes, absolute
 returns: 13

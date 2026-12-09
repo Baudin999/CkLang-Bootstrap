@@ -22,7 +22,9 @@ test fn runs() -> Unit {
 //
 // main's frame holds the outgoing area, one word, at its base; the call's answer lives in a register. sum names a to f,
 // g and seven temporaries, one for each of its six sums and its product: a to f take the six registers, so its frame
-// holds the seven temporaries, and g lies in main's frame, not in sum's. On the stack a function takes its frame, the
+// holds the seven temporaries, and g lies in main's frame, not in sum's. Each names its expression in
+// `a + b + (c + d) + (e + f + (g * 10))`: `a + b` at 3:73, `c + d` at 3:82, their sum at 3:73, `e + f` at 3:92,
+// `g * 10` at 3:101, their sum at 3:92 and the whole sum at 3:73. On the stack a function takes its frame, the
 // 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has:
 // the test, `runs`, 0 + 8 + 8, main 8 + 8 + 8, sum 56 + 8 + 6 * 8. 8 + 16 + 24 + 112 + 23 is 183, with the entry's 8
 // and a raise's 23.
@@ -31,7 +33,7 @@ test fn runs() -> Unit {
 // raise's: 183 - 23 is 160.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8)
-memory fn sum    size 56  align 8   sum_a Int as i64 in register, sum_b Int as i64 in register, sum_c Int as i64 in register, sum_d Int as i64 in register, sum_e Int as i64 in register, sum_f Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:73, temporary Int as i64 @8 from Main.ck:3:73, temporary Int as i64 @16 from Main.ck:3:73, temporary Int as i64 @24 from Main.ck:3:92, temporary Int as i64 @32 from Main.ck:3:92, temporary Int as i64 @40 from Main.ck:3:73, temporary Int as i64 @48 from Main.ck:3:1, sum_g Int as i64 incoming @0
+memory fn sum    size 56  align 8   sum_a Int as i64 in register, sum_b Int as i64 in register, sum_c Int as i64 in register, sum_d Int as i64 in register, sum_e Int as i64 in register, sum_f Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:73, temporary Int as i64 @8 from Main.ck:3:82, temporary Int as i64 @16 from Main.ck:3:73, temporary Int as i64 @24 from Main.ck:3:92, temporary Int as i64 @32 from Main.ck:3:101, temporary Int as i64 @40 from Main.ck:3:92, temporary Int as i64 @48 from Main.ck:3:73, sum_g Int as i64 incoming @0
 memory stack     183 B   entry 8, fn runs 16, fn main 24, fn sum 112, crt 23
 binary stack     183 B   ck_stack_bytes, absolute
 returns: 91

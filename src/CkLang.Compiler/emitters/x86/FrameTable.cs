@@ -38,7 +38,7 @@ public static class FrameTable
             writer.Op(QuadData, AsmWriter.Number(frame.Homes.Count));
             foreach (var home in frame.Homes)
             {
-                writer.Op(QuadData, AsmWriter.Number(home.Local.Index), AsmWriter.Number(frame.Home(home.Slot)), AsmWriter.Number(home.Bytes));
+                writer.Op(QuadData, AsmWriter.Number(home.Source.Index), AsmWriter.Number(frame.Home(home.Slot)), AsmWriter.Number(home.Bytes));
                 writer.Op(Asciz, AsmWriter.Text(home.Written));
             }
         }

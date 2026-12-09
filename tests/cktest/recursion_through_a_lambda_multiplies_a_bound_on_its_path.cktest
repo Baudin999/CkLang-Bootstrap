@@ -31,14 +31,14 @@ E0795: 5, 81
 // apply<outer.lambda1> stacks frames, so its own count arrives after its words, then outer's count, which it passes on
 // to the lambda. It names eight words: k, n, outer's count, its own level, `k - 1`, the next level, the self-call's
 // answer and the `if`'s answer, which f's answer and the sum both write. Six live in the six registers and two in its
-// frame, 16 bytes. outer names four: n, the level it runs at, `n - 1` and the `if`'s answer, which apply's answer
-// writes. The lambda names four: m, the level it takes, the next level of outer and outer's answer. main names outer's
-// answer, and `runs`, the test, the Int main answers. On the stack a function takes its frame, the 8-byte return
-// address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: `runs`
-// 0 + 8 + 8, main 0 + 8 + 8, outer 0 + 8 + 4 * 8, apply 16 + 8 + 6 * 8 and the lambda 0 + 8 + 4 * 8. Each of outer's
-// four levels stacks one frame of every function on the path to its next call, and apply's rec<3> on that path
-// multiplies: 4 * 3 frames of apply, not 4 + 3. 8 + 16 + 16 + 4 * 40 + 12 * 72 + 4 * 40 + 23 is 1247, with the entry's
-// 8 and a raise's 23.
+// frame, 16 bytes: the next level and the answer of the self-call `apply(f, k - 1, n)`, 3:87. outer names four: n, the
+// level it runs at, `n - 1` and the `if`'s answer, which apply's answer writes. The lambda names four: m, the level it
+// takes, the next level of outer and outer's answer. main names outer's answer, and `runs`, the test, the Int main
+// answers. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
+// register it saves, one per word slot up to the six it has: `runs` 0 + 8 + 8, main 0 + 8 + 8, outer 0 + 8 + 4 * 8,
+// apply 16 + 8 + 6 * 8 and the lambda 0 + 8 + 4 * 8. Each of outer's four levels stacks one frame of every function on
+// the path to its next call, and apply's rec<3> on that path multiplies: 4 * 3 frames of apply, not 4 + 3. 8 + 16 + 16
+// + 4 * 40 + 12 * 72 + 4 * 40 + 23 is 1247, with the entry's 8 and a raise's 23.
 //
 // The run stacks the test, main, four frames of outer, nine of apply and three of the lambda, and raises nothing:
 // 8 + 16 + 16 + 4 * 40 + 9 * 72 + 3 * 40 is 968.

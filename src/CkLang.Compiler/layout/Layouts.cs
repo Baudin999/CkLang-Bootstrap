@@ -50,9 +50,9 @@ public sealed class Layouts
     /// <see cref="LayoutRules.Frame"/> lays it out. Null when it takes more than <paramref name="reach"/> bytes. The bytes
     /// it takes come with it.
     /// </summary>
-    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrLocal> locals, IReadOnlyList<IrTemporary> temporaries,
-        IReadOnlyDictionary<IrSlot, int> passed, IReadOnlyDictionary<IrSlot, IrRegister> registers, int outgoing, int reach) =>
-        LayoutRules.Frame(slots, locals, temporaries, passed, registers, outgoing, reach);
+    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrLocal> locals, IReadOnlyDictionary<IrSlot, int> passed,
+        IReadOnlyDictionary<IrSlot, IrRegister> registers, int outgoing, int reach) =>
+        LayoutRules.Frame(slots, locals, passed, registers, outgoing, reach);
 
     /// <summary>
     /// The bytes and the alignment of an object of <paramref name="type"/> that lies on cache lines of its own, as a state

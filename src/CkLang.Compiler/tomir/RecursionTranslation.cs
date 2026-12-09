@@ -186,15 +186,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         var taken = parameters.Where(each => ParameterPassing.Taken(each.Third));
         foreach (var (parameter, argument, type) in taken)
         {
-            if (parameter.IsMut)
-            {
-                computed.Add((parameter, type, frame.Address(stored.Located(argument, type)), null));
-                continue;
-            }
-
-            computed.Add(ParameterPassing.Passed<(HirParameter, CkType, MirOperand?, MirPlace?)>(type,
-                () => (parameter, type, frame.Kept(frame.Body.Converted(argument, type)), null),
-                () => (parameter, type, null, stored.Copied(argument, type))));
+            computed.Add(State.Sink.Within(argument.Id, () => Computed(parameter, argument, type)));
         }
 
         var next = Next(Own()[OwnIndex], Levels!.Value, call.Span);
@@ -267,9 +259,40 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         return null;
     }
 
-    /// <summary>The place of this frame <paramref name="parameter"/>, a value of <paramref name="type"/> stored in bytes, points at once an in-place round overwrote it.</summary>
-    private MirPlace Home(HirParameter parameter, CkType type) =>
-        _homes.TryGetValue(parameter, out var home) ? home : _homes[parameter] = frame.HeldLocal(type);
+    /// <summary>
+    /// The value <paramref name="argument"/> of a self-call replaced in place passes to <paramref name="parameter"/>, a
+    /// value of <paramref name="type"/>, computed while the argument is worked on, so each temporary that holds it
+    /// takes the argument as its source: the address a mut parameter points at, a word kept apart from the parameter it
+    /// may read, or a value stored in bytes copied out.
+    /// </summary>
+    private (HirParameter Parameter, CkType Type, MirOperand? Word, MirPlace? Copied) Computed(HirLocalParameter parameter,
+        HirExpression argument, CkType type)
+    {
+        if (parameter.IsMut)
+        {
+            return (parameter, type, frame.Address(stored.Located(argument, type)), null);
+        }
+
+        return ParameterPassing.Passed<(HirParameter, CkType, MirOperand?, MirPlace?)>(type,
+            () => (parameter, type, frame.Kept(frame.Body.Converted(argument, type)), null),
+            () => (parameter, type, null, stored.Copied(argument, type)));
+    }
+
+    /// <summary>
+    /// The place of this frame <paramref name="parameter"/>, a value of <paramref name="type"/> stored in bytes, points
+    /// at once an in-place round overwrote it, made once and lowered from the parameter, which every round writes.
+    /// </summary>
+    private MirPlace Home(HirParameter parameter, CkType type)
+    {
+        if (_homes.TryGetValue(parameter, out var home))
+        {
+            return home;
+        }
+
+        home = State.Sink.Within(parameter.Id, () => frame.HeldLocal(type));
+        _homes[parameter] = home;
+        return home;
+    }
 
     /// <summary>
     /// <paramref name="count"/> one more, once the guard found it below <paramref name="levels"/>, the N of its

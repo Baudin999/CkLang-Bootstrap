@@ -28,13 +28,14 @@ E0795: 9, 47
 E0795: 12, 20
 
 # expected:
-// `weigh(step) + climb(n - 1)` waits on the self-call's answer, so each level stacks a frame. climb(499999) runs
-// 500000 levels, 499999 down to 0, and rec<500000> allows them; each level but the last adds weigh's 1, so climb answers
+// `weigh(step) + climb(n - 1)` waits on the self-call's answer, so each level stacks a frame. climb(499999) runs 500000
+// levels, 499999 down to 0, and rec<500000> allows them; each level but the last adds weigh's 1, so climb answers
 // 499999, and main 42.
 //
 // Each frame holds only the bytes the level keeps in memory. The record `step` is an aggregate weigh reads through its
 // address, so it lies in the frame, 16 bytes at its base. climb names eight words, n and seven temporaries: six live in
-// the six registers and take no byte of the frame, and the two they leave over lie after step, 16 bytes. On the stack
+// the six registers and take no byte of the frame, and the two they leave over lie after step, 16 bytes: the next
+// level and the answer of the self-call `climb(n - 1)`, 9:41. On the stack
 // a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
 // word slot up to the six it has: `runs`, the test, 0 + 8 + 8 for the Int main answers, main 0 + 8 + 2 * 8, climb
 // 32 + 8 + 6 * 8, weigh 0 + 8 + 2 * 8. The deepest chain stacks 500000 frames of climb and then calls weigh:
@@ -47,7 +48,7 @@ E0795: 12, 20
 // step at the base of its frame, so the run touches 8 + 16 + 24 + 88 * 500000, 44000048, which is 47 short of the
 // stack: weigh's 24 and the raise's 23.
 check clean
-memory fn climb  size 32  align 8   climb_n Int as i64 in register, climb_step Step @0 (16), temporary Int as i64 @16 from Main.ck:9:41, temporary Int as i64 @24 from Main.ck:9:27
+memory fn climb  size 32  align 8   climb_n Int as i64 in register, climb_step Step @0 (16), temporary Int as i64 @16 from Main.ck:9:41, temporary Int as i64 @24 from Main.ck:9:41
 memory fn weigh  size 0  align 1   weigh_s address in register
 memory stack     44000095 B   entry 8, fn runs 16, fn main 24, fn climb 88 x 500000, fn weigh 24, crt 23
 binary stack     44000095 B   ck_stack_bytes, absolute

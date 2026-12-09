@@ -31,9 +31,10 @@ E0795: 14, 4
 
 # expected:
 // The list is one object of static data, which `third` and `last` both address: neither frame holds a copy of its four
-// slots, 32 bytes with their occupancy bits: each frame holds the Option the index answers, 16 bytes, and the address in
-// a register. 5 * 10 + 7 is 57.
+// slots, 32 bytes with their occupancy bits: each frame holds the Option the index answers, 16 bytes, and the address
+// in a register. 5 * 10 + 7 is 57. That Option is the temporary each frame holds, named by the read: `primes[2]` at
+// 6:10 and `primes[3]` at 10:10.
 check clean
 returns: 57
-memory fn third  size 16  align 8   third_p i64 in register, temporary Option<Int as i64> @0 (16) from Main.ck:6:4
-memory fn last   size 16  align 8   last_p i64 in register, temporary Option<Int as i64> @0 (16) from Main.ck:10:4
+memory fn third  size 16  align 8   third_p i64 in register, temporary Option<Int as i64> @0 (16) from Main.ck:6:10
+memory fn last   size 16  align 8   last_p i64 in register, temporary Option<Int as i64> @0 (16) from Main.ck:10:10

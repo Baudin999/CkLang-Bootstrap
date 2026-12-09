@@ -25,7 +25,9 @@ test fn runs() -> Unit {
 // apply's frame holds the outgoing area, one word, at its base; x and the call's answer live in registers. g lies in
 // apply's outgoing area, which weigh reads as its incoming area. weigh names a to f, g and six temporaries, its three
 // differences, its product and two sums: a to f take the six registers, so its frame holds the six temporaries, and g
-// stays at its incoming home. main's one word lives in a register, so its frame holds no byte. On the stack a function
+// stays at its incoming home. Each temporary names its expression in 3:75's `a - b + (c - d + ((e - f) * g))`: `a - b`
+// at 3:75, `c - d` at 3:84, `e - f` at 3:94, the product at its parenthesis, 3:93, the inner sum at 3:84 and the whole
+// sum at 3:75. main's one word lives in a register, so its frame holds no byte. On the stack a function
 // takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot
 // up to the six it has: the test, `runs`, 0 + 8 + 8, main 0 + 8 + 8, apply 8 + 8 + 2 * 8, weigh 48 + 8 + 6 * 8.
 // 8 + 16 + 16 + 32 + 104 + 23 is 199, with the entry's 8 and a raise's 23.
@@ -34,7 +36,7 @@ test fn runs() -> Unit {
 // raise's: 199 - 23 is 176.
 check clean
 memory fn apply<weigh>  size 8  align 8   outgoing @0 (8), apply<weigh>_x Int as i64 in register
-memory fn weigh  size 48  align 8   weigh_a Int as i64 in register, weigh_b Int as i64 in register, weigh_c Int as i64 in register, weigh_d Int as i64 in register, weigh_e Int as i64 in register, weigh_f Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:75, temporary Int as i64 @8 from Main.ck:3:84, temporary Int as i64 @16 from Main.ck:3:93, temporary Int as i64 @24 from Main.ck:3:84, temporary Int as i64 @32 from Main.ck:3:75, temporary Int as i64 @40 from Main.ck:3:1, weigh_g Int as i64 incoming @0
+memory fn weigh  size 48  align 8   weigh_a Int as i64 in register, weigh_b Int as i64 in register, weigh_c Int as i64 in register, weigh_d Int as i64 in register, weigh_e Int as i64 in register, weigh_f Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:75, temporary Int as i64 @8 from Main.ck:3:84, temporary Int as i64 @16 from Main.ck:3:94, temporary Int as i64 @24 from Main.ck:3:93, temporary Int as i64 @32 from Main.ck:3:84, temporary Int as i64 @40 from Main.ck:3:75, weigh_g Int as i64 incoming @0
 memory stack     199 B   entry 8, fn runs 16, fn main 16, fn apply<weigh> 32, fn weigh 104, crt 23
 returns: 51
 touches: 176 B

@@ -32,7 +32,8 @@ E0795: 5, 109
 // lambda reads f and the level's own n: 3 * 2 + 3, 2 * 2 + 2 and 1 * 2 + 1 make 9 + 6 + 3, 18.
 //
 // walk names seven words: n, the level it runs at, the answer of apply, `n - 1`, the next level, the answer of the
-// self-call and the sum. Six live in the registers and one in its frame. apply names n, the n the lambda captures, and
+// self-call and the sum. Six live in the registers and one in its frame, the answer of the self-call
+// `walk(f, n - 1)` at 5:101. apply names n, the n the lambda captures, and
 // the answer of f; the lambda m, n, f(m) and the sum; main's lambda k and `k * 2`; main the answer of walk; `runs`, the
 // test, the Int main answers. On the stack a function takes its frame, the 8-byte return address its call pushes and
 // 8 bytes for each register it saves, one per word slot up to the six it has: runs and main 0 + 8 + 1 * 8, walk
@@ -42,7 +43,7 @@ E0795: 5, 109
 // The run calls apply before the self-call, so its deepest chain reaches apply from the third level, n 1: the fourth,
 // n 0, calls nothing. It raises nothing, and touches 8 + 16 + 16 + 3 * 64 + 32 + 40 + 24, 328, within the 415.
 check clean
-memory fn walk<main.lambda1>  size 8  align 8   walk<main.lambda1>_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:75
+memory fn walk<main.lambda1>  size 8  align 8   walk<main.lambda1>_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:101
 memory stack     415 B   entry 8, fn runs 16, fn main 16, fn walk<main.lambda1> 64 x 4, fn apply<walk<main.lambda1>.lambda1> 32, fn walk<main.lambda1>.lambda1 40, fn main.lambda1 24, crt 23
 returns: 18
 touches: 328 B

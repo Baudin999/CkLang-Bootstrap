@@ -187,11 +187,12 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// The value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, written into a temporary
-    /// of <paramref name="type"/>: what it is here, whatever a write later does to a place it names.
+    /// of <paramref name="type"/>: what it is here, whatever a write later does to a place it names. The temporary is
+    /// made while the value is worked on, since it holds the value.
     /// </summary>
     public MirPlace Copied(HirExpression value, CkType type)
     {
-        var at = Frame.StoredLocal(null, type);
+        var at = State.Sink.Within(value.Id, () => Frame.StoredLocal(null, type));
         Frame.Body.Store(value, type, at);
         return at;
     }

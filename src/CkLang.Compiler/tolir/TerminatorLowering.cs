@@ -20,7 +20,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     private const string LogStem = "log";
     private const string LineBreak = "\n";
 
-    /// <summary>The type of the word a comparison of floats writes its mask into: the bits of the comparison, as a u64.</summary>
+    /// <summary>The type of the word a comparison of floats writes its mask into: its bits, as a u64.</summary>
     private const string Mask = "u64";
 
     public static IrLabel Label(MirBlockId id) => new($"{BlockStem}{id.Index}");

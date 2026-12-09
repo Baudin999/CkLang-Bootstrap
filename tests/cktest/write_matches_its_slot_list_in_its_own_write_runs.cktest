@@ -27,10 +27,10 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// Main's frame is rows, then the temporaries: the Option the read of slot 1 answers, a tag word and the list's 40
-// bytes, and the cleared list, 40 more. The outer slot stays filled, and the list in it has every slot empty and keeps
-// its bytes, 3, 4 and 5.
+// Main's frame is rows, then the temporaries: the cleared list, 40 bytes, the value of the `match` at 14:21, which
+// the write puts back, and the Option the read `rows[1]` of 14:27 answers, a tag word and the list's 40 bytes. The
+// outer slot stays filled, and the list in it has every slot empty and keeps its bytes, 3, 4 and 5.
 check clean
 returns: 2
-memory fn main   size 216  align 8   main_rows List<List<Int as i64, size: 4>, size: 3> @0 (128), temporary List<Int as i64, size: 4> @128 (40) from Main.ck:14:4, temporary Option<List<Int as i64, size: 4>> @168 (48) from Main.ck:14:4
+memory fn main   size 216  align 8   main_rows List<List<Int as i64, size: 4>, size: 3> @0 (128), temporary List<Int as i64, size: 4> @128 (40) from Main.ck:14:21, temporary Option<List<Int as i64, size: 4>> @168 (48) from Main.ck:14:27
 frame fn main at return: rows List<List<Int as i64, size: 4>, size: 3> @0 (128) = bits @0 110, bits @8 1100, i64 @16 1, i64 @24 2, bits @48 0000, i64 @56 3, i64 @64 4, i64 @72 5

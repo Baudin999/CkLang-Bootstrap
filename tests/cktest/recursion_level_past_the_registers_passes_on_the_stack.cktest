@@ -33,7 +33,9 @@ E0795: 4, 55
 //
 // main's frame holds the outgoing area, one word, at its base; the call's answer lives in a register. six's holds the
 // outgoing area of its self-call and seven temporaries: the next level, `a - 1`, `b + c`, `d + e`, the product, the
-// call's answer and the `if`'s answer, which the last sum of each branch writes. a to f take the six
+// call's answer and the `if`'s answer, which the last sum of each branch writes. Each names its source: the `if` at
+// 4:4, `b + c` at 4:16, `d + e` at 4:26, the product at its parenthesis, 4:25, `a - 1` at 4:55, and the next level
+// and the answer at the self-call, 4:51. a to f take the six
 // registers, and its own level lies in its caller's outgoing area, the one word of its incoming area. `runs`, the test,
 // names one word, the Int main answers, in a register. On the stack a function takes its frame, the 8-byte return
 // address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: runs
@@ -45,7 +47,7 @@ E0795: 4, 55
 // writes its outgoing area, the lowest word of its frame: 431 - 23 - 8 is 400.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8)
-memory fn six    size 64  align 8   outgoing @0 (8), six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 in register, temporary Int as i64 @8 from Main.ck:4:4, temporary Int as i64 @16 from Main.ck:4:16, temporary Int as i64 @24 from Main.ck:4:25, temporary Int as i64 @32 from Main.ck:4:16, temporary Int as i64 @40 from Main.ck:4:51, temporary Int as i64 @48 from Main.ck:4:51, temporary Int as i64 @56 from Main.ck:4:47, incoming @0
+memory fn six    size 64  align 8   outgoing @0 (8), six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 in register, temporary Int as i64 @8 from Main.ck:4:4, temporary Int as i64 @16 from Main.ck:4:16, temporary Int as i64 @24 from Main.ck:4:26, temporary Int as i64 @32 from Main.ck:4:25, temporary Int as i64 @40 from Main.ck:4:55, temporary Int as i64 @48 from Main.ck:4:51, temporary Int as i64 @56 from Main.ck:4:51, incoming @0
 memory stack     431 B   entry 8, fn runs 16, fn main 24, fn six 120 x 3, crt 23
 binary stack     431 B   ck_stack_bytes, absolute
 returns: 40

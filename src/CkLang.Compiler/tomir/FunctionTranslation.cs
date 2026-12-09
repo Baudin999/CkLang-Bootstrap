@@ -109,7 +109,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (tail is not null && ReplacedCall(tail) is { } replaced)
         {
-            _recursion.Replace(replaced);
+            At(replaced, () => _recursion.Replace(replaced));
         }
         else if (tail is not null && Replaces(tail) && Choose(tail) is { } choose)
         {
@@ -660,17 +660,27 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary><paramref name="value"/>, the translation of <paramref name="expression"/>, in an operand: a temporary of the expression's type when its last step writes one.</summary>
     private MirOperand Operand(Translated value, HirExpression expression) => value.Operand(_frame, Temporary(expression));
 
-    /// <summary>How a temporary of the type of <paramref name="expression"/> is made, should its value need one.</summary>
-    private Func<MirLocal> Temporary(HirExpression expression) => () => _frame.NewLocal(null, _state.TypeOf(expression));
+    /// <summary>
+    /// How a temporary of the type of <paramref name="expression"/> is made, should its value need one: while the
+    /// expression is worked on, since it holds the expression's value.
+    /// </summary>
+    private Func<MirLocal> Temporary(HirExpression expression) => () => At(expression, () => _frame.NewLocal(null, _state.TypeOf(expression)));
 
     /// <summary>
     /// <paramref name="value"/> as a value of <paramref name="type"/> written into <paramref name="target"/>, checked to
     /// fit as <see cref="Converted"/> checks it. A value whose last step writes a local writes the target itself, each
     /// branch or arm of a choice its tail, a pipe its last step's answer and each side that skips, and any other value is
     /// copied in. A choice that narrows writes a temporary of its own type, which is checked before the target takes it.
-    /// The target is written last, so a value that reads it reads what it held before.
+    /// The target is written last, so a value that reads it reads what it held before. The value is worked on as it is
+    /// written, so each temporary its work makes takes it as its source.
     /// </summary>
-    private void Into(MirLocal target, HirExpression value, CkType type)
+    private void Into(MirLocal target, HirExpression value, CkType type) => At(value, () => Written(target, value, type));
+
+    /// <summary>
+    /// <paramref name="value"/> written into <paramref name="target"/>, as <see cref="Into"/> says, while the value is
+    /// worked on.
+    /// </summary>
+    private void Written(MirLocal target, HirExpression value, CkType type)
     {
         var choose = Choose(value);
         if (value is not HirPipe && choose is null)
@@ -784,9 +794,24 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// calls a program's impl method too. `T::checked(e)` writes its value or its error, as
     /// <see cref="CheckedTranslation"/> says. Where a union is expected, a value of one of its sides, or of a smaller
     /// union a coercion converts, is written with its tag there, and null or a name of type Unit, Unit's value, is its
-    /// side's tag alone.
+    /// side's tag alone. The value is worked on as it is stored, so each temporary its work makes takes it as its
+    /// source.
     /// </summary>
     public void Store(HirExpression? written, CkType declared, MirPlace at)
+    {
+        if (written is null)
+        {
+            Stored(null, declared, at);
+            return;
+        }
+
+        At(written, () => Stored(written, declared, at));
+    }
+
+    /// <summary>
+    /// <paramref name="written"/> stored at <paramref name="at"/>, as <see cref="Store"/> says, while it is worked on.
+    /// </summary>
+    private void Stored(HirExpression? written, CkType declared, MirPlace at)
     {
         var value = written is null ? null : _state.Bare(written);
         if (value is null || _state.TypeOf(value) is UnitType)
@@ -1019,4 +1044,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>What <paramref name="translate"/> makes of <paramref name="node"/>, the node the translation works on, whose source id each MIR node it makes takes.</summary>
     private T At<T>(HirNode node, Func<T> translate) => _state.Sink.Within(node.Id, translate);
+
+    private void At(HirNode node, Action translate) => _state.Sink.Within(node.Id, translate);
 }

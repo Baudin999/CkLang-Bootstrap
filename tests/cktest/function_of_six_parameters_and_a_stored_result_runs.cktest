@@ -31,15 +31,17 @@ E0795: 9, 4
 // main's frame holds the outgoing area, one word, at its base, then p; the address it passes and its sum live in
 // registers. pair names a to e, f and six temporaries: the address, which arrives first, its four sums and its product.
 // a to e and one temporary take the six registers, so its frame holds the other five temporaries, and f lies in main's
-// outgoing area. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for
-// each register it saves, one per word slot up to the six it has: the test, `runs`, 0 + 8 + 1 * 8, main 24 + 8 + 2 * 8,
-// pair 40 + 8 + 6 * 8. 8 + 16 + 48 + 96 + 23 is 191, with the entry's 8 and a raise's 23.
+// outgoing area. They are the four sums and the product of the fields: `a + b` at 5:78, `(a + b) + c` at its
+// parenthesis, 5:77, `d + e` at 5:94, `f * 10` at 5:104 and `(d + e) + (f * 10)` at 5:93. On the stack a function takes
+// its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to
+// the six it has: the test, `runs`, 0 + 8 + 1 * 8, main 24 + 8 + 2 * 8, pair 40 + 8 + 6 * 8. 8 + 16 + 48 + 96 + 23 is
+// 191, with the entry's 8 and a raise's 23.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 191 - 23 is 168.
 check clean
 memory fn main   size 24  align 8   outgoing @0 (8), main_p Pair @8 (16)
-memory fn pair   size 40  align 8   pair_a Int as i64 in register, pair_b Int as i64 in register, pair_c Int as i64 in register, pair_d Int as i64 in register, pair_e Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:77, temporary Int as i64 @8 from Main.ck:5:1, temporary Int as i64 @16 from Main.ck:5:93, temporary Int as i64 @24 from Main.ck:5:93, temporary Int as i64 @32 from Main.ck:5:1, pair_f Int as i64 incoming @0
+memory fn pair   size 40  align 8   pair_a Int as i64 in register, pair_b Int as i64 in register, pair_c Int as i64 in register, pair_d Int as i64 in register, pair_e Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:78, temporary Int as i64 @8 from Main.ck:5:77, temporary Int as i64 @16 from Main.ck:5:94, temporary Int as i64 @24 from Main.ck:5:104, temporary Int as i64 @32 from Main.ck:5:93, pair_f Int as i64 incoming @0
 memory stack     191 B   entry 8, fn runs 16, fn main 48, fn pair 96, crt 23
 returns: 75
 touches: 168 B

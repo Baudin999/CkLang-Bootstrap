@@ -40,11 +40,23 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     /// <summary>The type of the value <paramref name="operand"/> reads: its local's, its constant's own, or its place's.</summary>
     public TypeId IdOf(MirOperand operand) => operand.Accept(new MirOperandType(_locals));
 
-    /// <summary>A named local takes the place of its name as its source, and a temporary the node worked on.</summary>
-    private MirLocal NewLocal(LocalName? name, TypeId type, string written)
+    /// <summary>
+    /// A temporary of <paramref name="type"/> that holds a value of no work of its own, as a parameter's home does: it
+    /// is lowered from the node worked on.
+    /// </summary>
+    public MirLocal NewLowered(CkType type) => Declare(null, types.Of(type), type.ToString(), lowered: true);
+
+    /// <summary>
+    /// A named local takes the place of its name as its source, and a temporary the node worked on. A temporary made
+    /// where no node inside the function is worked on holds the value of no work: it is lowered from the declaration.
+    /// </summary>
+    private MirLocal NewLocal(LocalName? name, TypeId type, string written) =>
+        Declare(name, type, written, lowered: name is null && At == _declared);
+
+    private MirLocal Declare(LocalName? name, TypeId type, string written, bool lowered)
     {
         var source = name?.Declared ?? At;
-        _locals.Add(new MirLocalDeclaration(type, name?.Text, written, source, name?.WrittenAt ?? source, Lowered: false));
+        _locals.Add(new MirLocalDeclaration(type, name?.Text, written, source, name?.WrittenAt ?? source, lowered));
         return new MirLocal(_locals.Count - 1);
     }
 

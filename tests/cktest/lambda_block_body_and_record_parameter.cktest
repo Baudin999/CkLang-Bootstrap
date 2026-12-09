@@ -64,18 +64,18 @@ E0795: 37, 24
 // temporary `acc + twice`, all four in registers. A record parameter binds by place, as a function's does:
 // `count<main.lambda2>`'s loop holds each Arc in `a`, an aggregate in its frame, and passes its address, so the lambda
 // `a.src == 1` takes a as an address, its one temporary the Bool it answers. `count<main.lambda2>`'s temporaries are
-// `slot.at`, its loop's counter, the bit it reads of each slot, the address of a and the Bool `keep` answers; with arcs and n they
-// are six words, which the six registers hold. The lambda in `above` reads above's `v`, which arrives in
+// `slot.at`, its loop's counter, the bit it reads of each slot, the address of a and the Bool `keep` answers; with arcs
+// and n they are six words, which the six registers hold. The lambda in `above` reads above's `v`, which arrives in
 // `count<above.lambda1>` as a word of its own and passes on to the lambda: `count<above.lambda1>` holds one temporary
-// more, the seventh word, which lives in its frame, and the lambda's temporaries are v and its Bool. A lambda in a call
-// in a comprehension's filter is read as one, and the head's own `=>` opens none: that lambda reads `x`, which arrives
-// the same way. A function's lambdas are counted in source order. The deepest call chain is the test, main, `above`,
-// `count<above.lambda1>` and `above.lambda1`. On the stack a function takes its frame, the 8-byte return address its
-// call pushes and 8 bytes for each register it saves, one per word slot up to the six it has; the entry's call takes 8
-// bytes before them, and a raise at most 23 past them. main's frame holds the Option<Int> its read of `ones[0]` answers
-// among its temporaries. The test, `runs`, 0 + 8 + 1 * 8, main 304 + 8 + 6 * 8, `above` 0 + 8 + 4 * 8,
-// `count<above.lambda1>` 24 + 8 + 6 * 8, the lambda 0 + 8 + 3 * 8: 8 + 16 + 360 + 40 + 80 + 32 + 23 is 559.
-// 20 + 10 + (1 + 1) * 100 = 230.
+// more, the seventh word, which lives in its frame: the Bool `keep(a)` answers, 16:10, and the lambda's temporaries are
+// v and its Bool. A lambda in a call in a comprehension's filter is read as one, and the head's own `=>` opens none:
+// that lambda reads `x`, which arrives the same way. A function's lambdas are counted in source order. The deepest call
+// chain is the test, main, `above`, `count<above.lambda1>` and `above.lambda1`. On the stack a function takes its
+// frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the
+// six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main's frame holds the
+// Option<Int> its read of `ones[0]` answers among its temporaries. The test, `runs`, 0 + 8 + 1 * 8, main 304 + 8 + 6 *
+// 8, `above` 0 + 8 + 4 * 8, `count<above.lambda1>` 24 + 8 + 6 * 8, the lambda 0 + 8 + 3 * 8: 8 + 16 + 360 + 40 + 80 +
+// 32 + 23 is 559. 20 + 10 + (1 + 1) * 100 = 230.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 559 - 23 is 536.
@@ -83,7 +83,7 @@ check clean
 memory fn main.lambda1  size 0  align 1   main.lambda1_acc Int as i64 in register, main.lambda1_v Int as i64 in register, main.lambda1_twice Int as i64 in register
 memory fn count<main.lambda2>  size 16  align 8   count<main.lambda2>_arcs address in register, count<main.lambda2>_n Int as i64 in register, count<main.lambda2>_a Arc @0 (16)
 memory fn main.lambda2  size 0  align 1   main.lambda2_a address in register
-memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs address in register, count<above.lambda1>_n Int as i64 in register, count<above.lambda1>_a Arc @0 (16), count<above.lambda1>_slot.at Int as i64 in register, temporary Bool @16 from Main.ck:16:7
+memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs address in register, count<above.lambda1>_n Int as i64 in register, count<above.lambda1>_a Arc @0 (16), count<above.lambda1>_slot.at Int as i64 in register, temporary Bool @16 from Main.ck:16:10
 memory fn above.lambda1  size 0  align 1   above.lambda1_a address in register
 memory fn main.lambda3  size 0  align 1   main.lambda3_a address in register
 memory stack     559 B   entry 8, fn runs 16, fn main 360, fn above 40, fn count<above.lambda1> 80, fn above.lambda1 32, crt 23

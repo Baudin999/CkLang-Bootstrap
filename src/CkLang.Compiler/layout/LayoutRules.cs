@@ -94,21 +94,24 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// Lays out the frame of a function whose slot i takes <c>slots[i]</c>, once the lowering into LIR has allocated its
-    /// registers: the outgoing area of <paramref name="outgoing"/> bytes at its base, which holds words, then every slot
-    /// that lives in memory, each at its own alignment. A slot of <paramref name="passed"/> lies in its caller's frame
-    /// and a slot of <paramref name="registers"/> lives there, so neither takes a place. First come the slots the source
-    /// names, <paramref name="locals"/>, in the order of their slots, then every other slot, one of
-    /// <paramref name="temporaries"/>, in the order of its slot, so the temporaries lie together after the names. The
-    /// frame's alignment is its most-aligned part's, and its size is rounded up to it. Null when the frame takes more than <paramref name="reach"/> bytes. The bytes it
-    /// takes come with it.
+    /// Lays out the frame of a function whose slot i takes <c>slots[i]</c> and is <c>locals[i]</c>, once the lowering
+    /// into LIR has allocated its registers: the outgoing area of <paramref name="outgoing"/> bytes at its base, which
+    /// holds words, then every slot that lives in memory, each at its own alignment. A slot of <paramref
+    /// name="passed"/> lies in its caller's frame and a slot of <paramref name="registers"/> lives there, so neither
+    /// takes a place. First come the locals the source names, in the order of their slots, then the temporaries, in the
+    /// order of their slots, so the temporaries lie together after the names. The frame's alignment is its most-aligned
+    /// part's, and its size is rounded up to it. Null when the frame takes more than <paramref name="reach"/> bytes.
+    /// The bytes it takes come with it.
     /// </summary>
-    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrLocal> locals, IReadOnlyList<IrTemporary> temporaries,
-        IReadOnlyDictionary<IrSlot, int> passed, IReadOnlyDictionary<IrSlot, IrRegister> registers, int outgoing, int reach)
+    public static (IrFrame? Frame, long Bytes) Frame(IReadOnlyList<TypeLayout> slots, IReadOnlyList<IrLocal> locals, IReadOnlyDictionary<IrSlot, int> passed,
+        IReadOnlyDictionary<IrSlot, IrRegister> registers, int outgoing, int reach)
     {
-        var named = locals.Select(local => local.Slot).ToHashSet();
-        var inMemory = Enumerable.Range(0, slots.Count).Select(index => new IrSlot(index))
-            .Where(slot => !passed.ContainsKey(slot) && !registers.ContainsKey(slot)).ToList();
+        if (locals.Count != slots.Count)
+        {
+            throw new InvalidOperationException($"compiler bug: a frame of {slots.Count} slots declares {locals.Count} of them");
+        }
+
+        var inMemory = locals.Where(local => !passed.ContainsKey(local.Slot) && !registers.ContainsKey(local.Slot)).ToList();
         long end = outgoing;
         var alignment = NarrowestWidth;
         if (outgoing != 0)
@@ -116,13 +119,13 @@ public static class LayoutRules
             alignment = Scalar(Word.Bits).Alignment;
         }
 
-        var names = inMemory.Where(named.Contains);
-        var others = inMemory.Where(slot => !named.Contains(slot));
+        var named = inMemory.Where(local => local.Named);
+        var temporaries = inMemory.Where(local => !local.Named);
         var placed = new long?[slots.Count];
-        foreach (var slot in names.Concat(others))
+        foreach (var local in named.Concat(temporaries))
         {
-            var layout = slots[slot.Index];
-            placed[slot.Index] = Place(ref end, layout);
+            var layout = slots[local.Slot.Index];
+            placed[local.Slot.Index] = Place(ref end, layout);
             alignment = Math.Max(alignment, layout.Alignment);
         }
 
@@ -133,7 +136,7 @@ public static class LayoutRules
         }
 
         IReadOnlyList<int?> offsets = [.. placed.Select(offset => (int?)offset)];
-        return (new IrFrame((int)bytes, alignment, outgoing, offsets, passed, registers, locals, temporaries), bytes);
+        return (new IrFrame((int)bytes, alignment, outgoing, offsets, passed, registers, locals), bytes);
     }
 
     /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>

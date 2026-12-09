@@ -23,7 +23,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     private readonly MirFunction _function;
     private readonly TypeTable _types;
     private readonly List<TypeLayout> _slots;
-    private readonly List<IrTemporary> _words = [];
+    private readonly List<IrLocal> _words = [];
     private readonly ErrorSink _sink;
     private List<IrInstruction> _emitted = [];
     private int _outgoing;
@@ -72,51 +72,34 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     {
         var above = IrFrame.Above(registers) + Parameters.StackBytes;
         var name = _function.Name.Label;
-        var (frame, bytes) = Layouts.Frame(_slots, Locals(), Temporaries(), Passed, registers, _outgoing, IrTarget.Reach - above);
+        var (frame, bytes) = Layouts.Frame(_slots, Locals(), Passed, registers, _outgoing, IrTarget.Reach - above);
         return frame ?? throw _sink.Refuse(_function.Source, string.Create(CultureInfo.InvariantCulture,
                     $"the frame of `{name}` takes {bytes} bytes, and with the {above} above it, its return address, the registers it saves and the words passed to it, `{name}` reaches {bytes + above}, past the {IrTarget.Reach} bytes an address of the target reaches"),
                 FrameHelp, ErrorCodes.PastTheReach);
     }
 
-    /// <summary>Each local the source names, in the order of its slot, with the bytes its layout takes.</summary>
+    /// <summary>
+    /// Every slot, in the order of its slot, with the bytes its layout takes: each local of the MIR function, a local
+    /// the source names, labelled, or a temporary, with the source it came from, then each word the lowering added,
+    /// lowered from the node worked on when it was added.
+    /// </summary>
     private IReadOnlyList<IrLocal> Locals()
     {
         var locals = new List<IrLocal>();
         for (var index = 0; index < _function.Locals.Count; index++)
         {
             var local = _function.Locals[index];
-            if (local.Name is not { } name)
+            string? label = null;
+            if (local.Name is { } name)
             {
-                continue;
+                label = _function.Name.Slot(name);
             }
 
-            var label = _function.Name.Slot(name);
-            locals.Add(new IrLocal(new IrSlot(index), local.Source, label, local.Written, local.Type, _slots[index].Size));
+            locals.Add(new IrLocal(new IrSlot(index), local.Source, label, local.Lowered, local.Written, local.Type, _slots[index].Size));
         }
 
+        locals.AddRange(_words);
         return locals;
-    }
-
-    /// <summary>
-    /// Every slot the source names no local for, in the order of its slot: each temporary of the MIR function, with the
-    /// source it was made for, then each word the lowering added, lowered from the node worked on when it was added.
-    /// </summary>
-    private IReadOnlyList<IrTemporary> Temporaries()
-    {
-        var temporaries = new List<IrTemporary>();
-        for (var index = 0; index < _function.Locals.Count; index++)
-        {
-            var local = _function.Locals[index];
-            if (local.Name is not null)
-            {
-                continue;
-            }
-
-            temporaries.Add(new IrTemporary(new IrSlot(index), local.Source, local.Lowered, local.Written, local.Type, _slots[index].Size));
-        }
-
-        temporaries.AddRange(_words);
-        return temporaries;
     }
 
     /// <summary>Where the values of a call of <paramref name="arguments"/> travel; the outgoing area holds those it passes on the stack.</summary>
@@ -140,8 +123,8 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     {
         _slots.Add(Layouts.Word);
         var slot = new IrSlot(_slots.Count - 1);
-        var source = _sink.Working ?? throw new InvalidOperationException("the LIR lowering adds a slot where no MIR node is worked on");
-        _words.Add(new IrTemporary(slot, source, Lowered: true, written, Type: null, Layouts.Word.Size));
+        var source = _sink.Working ?? throw new InvalidOperationException("compiler bug: the LIR lowering adds a slot where no MIR node is worked on");
+        _words.Add(new IrLocal(slot, source, Label: null, Lowered: true, written, Type: null, Layouts.Word.Size));
         return slot;
     }
 

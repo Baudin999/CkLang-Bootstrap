@@ -150,9 +150,9 @@ fn main   152 bytes, align 8
   @0        main_composite    Sieve as List<Bool, size: 100>    113
   @113      ·                 padding                             7
   @120      main_taken        Bool                                8
-  @128      temporary         Option<Bool>                        2  from Primes.ck:17:9
+  @128      temporary         Option<Bool>                        2  from Primes.ck:17:15
   @130      ·                 padding                             6
-  @136      temporary         Bool                                8  from Primes.ck:17:9
+  @136      temporary         Bool                                8  from Primes.ck:17:15
   @144      temporary         Int as i64                          8  from Primes.ck:17:9
   register  main_count        Int as i64                          0
   register  main_n            Int as i64                          0
@@ -163,7 +163,8 @@ fn main   152 bytes, align 8
 
 The sieve sits on the stack as 13 bytes of occupancy bits, one per slot, then the 100 `Bool`s. `count`, `n`,
 `multiple` and the two loops' pass counts live in registers and take no bytes of the frame. The three temporaries all
-come from `match composite[n]` on line 17: the `Option<Bool>` the read answers, and two words the match works with.
+come from `match composite[n]` on line 17: the `Option<Bool>` the read `composite[n]` answers and the bit that read
+tests, both named at the read, 17:15, and the tag the `match` at 17:9 reads of the `Option`.
 
 `ckc assembly` shows the code:
 

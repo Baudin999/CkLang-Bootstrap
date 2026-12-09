@@ -29,7 +29,8 @@ E0795: 4, 66
 // The stack counts N frames of walk, since every level may stack one. walk names eight words, n and seven
 // temporaries: the level it runs at, and for each of its two self-calls the next level and `n - 1`, then the answer of
 // the call that stacks and the inner `if`'s answer; the outer `if` ends each branch on its own. Six of the words live
-// in the six registers, and the two they leave over live in its frame, 16 bytes. main names the answer of its call,
+// in the six registers, and the two they leave over live in its frame, 16 bytes: the next level and the answer of the
+// call that stacks, `walk(n - 1)` at 4:61. main names the answer of its call,
 // which lives in a register, and so does `runs`, the test, the Int main answers. Each function takes its frame, the
 // 8-byte return address and 8 bytes for each register it saves, one per word slot up to the six it has: runs
 // 0 + 8 + 8, main 0 + 8 + 8, walk 16 + 8 + 6 * 8. 8 + 16 + 16 + 5 * 72 + 23 is 423, with the entry's 8 and a raise's
@@ -39,7 +40,7 @@ E0795: 4, 66
 // stacks n 0. The two words in walk's frame are written only on the branch that stacks a frame, so n 0, which answers
 // 0, writes neither, and the run raises nothing: it touches 8 + 16 + 16 + 3 * 72 - 16, 240.
 check clean
-memory fn walk   size 16  align 8   walk_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:4:61, temporary Int as i64 @8 from Main.ck:4:57
+memory fn walk   size 16  align 8   walk_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:4:61, temporary Int as i64 @8 from Main.ck:4:61
 memory stack     423 B   entry 8, fn runs 16, fn main 16, fn walk 72 x 5, crt 23
 returns: 2
 touches: 240 B

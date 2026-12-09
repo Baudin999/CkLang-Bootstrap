@@ -39,10 +39,12 @@ E0795: 20, 19
 
 # expected:
 // A constant stores into an element of each width, 4, 2, 1 and 8 bytes, as a list literal's element and as a write at
-// an index; one past 32 bits goes through a register. Each sum is 0 only when every store kept its constant whole.
-// No constant takes a slot. The four lists lie in the frame, and the four sums, the loop variables and the loops'
-// counters share the six registers, so the frame holds the lists, the words past the registers and the temporaries of
-// the loads and compares.
+// an index; one past 32 bits goes through a register. Each sum is 0 only when every store kept its constant whole. No
+// constant takes a slot. The four lists lie in the frame, and the four sums, the loop variables and the loops' counters
+// share the six registers, so the frame holds the lists, the words past the registers and the temporaries of the loads
+// and compares. They are the occupancy bit each `for` reads of its list, at 13:4, 15:4, 17:4 and 19:4, then the sums of
+// 20:4: `wide + half`, the grouped `sums + word` at 20:19, `wide + half + (sums + word)` and the whole sum with 42,
+// which main returns. The three sums of 20:4 start at its first column.
 check clean
-memory fn main   size 160  align 8   main_longs List<i32, size: 2> @0 (12), main_halves List<i16, size: 2> @12 (6), main_bytes List<u8, size: 2> @18 (3), main_words List<Int as i64, size: 2> @24 (24), main_wide Int as i64 in register, main_v i32 @48, main_slot.at Int as i64 in register, main_half Int as i64 in register, main_v i16 @56, main_slot.at Int as i64 in register, main_sums Int as i64 @64, main_v u8 @72, main_slot.at Int as i64 in register, main_word Int as i64 @80, main_v Int as i64 @88, main_slot.at Int as i64 in register, temporary Bool @96 from Main.ck:13:4, temporary Bool @104 from Main.ck:15:4, temporary Bool @112 from Main.ck:17:4, temporary Bool @120 from Main.ck:19:4, temporary Int as i64 @128 from Main.ck:20:4, temporary Int as i64 @136 from Main.ck:20:4, temporary Int as i64 @144 from Main.ck:20:4, temporary Int as i64 @152 from Main.ck:3:1
+memory fn main   size 160  align 8   main_longs List<i32, size: 2> @0 (12), main_halves List<i16, size: 2> @12 (6), main_bytes List<u8, size: 2> @18 (3), main_words List<Int as i64, size: 2> @24 (24), main_wide Int as i64 in register, main_v i32 @48, main_slot.at Int as i64 in register, main_half Int as i64 in register, main_v i16 @56, main_slot.at Int as i64 in register, main_sums Int as i64 @64, main_v u8 @72, main_slot.at Int as i64 in register, main_word Int as i64 @80, main_v Int as i64 @88, main_slot.at Int as i64 in register, temporary Bool @96 from Main.ck:13:4, temporary Bool @104 from Main.ck:15:4, temporary Bool @112 from Main.ck:17:4, temporary Bool @120 from Main.ck:19:4, temporary Int as i64 @128 from Main.ck:20:4, temporary Int as i64 @136 from Main.ck:20:19, temporary Int as i64 @144 from Main.ck:20:4, temporary Int as i64 @152 from Main.ck:20:4
 returns: 42

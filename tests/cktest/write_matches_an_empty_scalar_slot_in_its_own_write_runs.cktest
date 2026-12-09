@@ -20,9 +20,10 @@ test fn runs() -> Unit {
 }
 
 # expected:
-// Main's frame is xs, then the Option the read of the slot answers, a tag word and the Int, in a temporary. The write
+// Main's frame is xs, then the Option the read of the slot answers, a tag word and the Int, in a temporary named by
+// the read, `xs[2]` at 7:25. The write
 // fills slot 2, so slots 0 to 2 are filled and the first empty slot is 3.
 check clean
 returns: 3
-memory fn main   size 56  align 8   main_xs List<Int as i64, size: 4> @0 (40), main_n i64 in register, temporary Option<Int as i64> @40 (16) from Main.ck:7:19
+memory fn main   size 56  align 8   main_xs List<Int as i64, size: 4> @0 (40), main_n i64 in register, temporary Option<Int as i64> @40 (16) from Main.ck:7:25
 frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 7

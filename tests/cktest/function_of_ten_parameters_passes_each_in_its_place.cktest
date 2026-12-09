@@ -25,7 +25,9 @@ test fn runs() -> Unit {
 //
 // spread's frame holds the outgoing area of the four words past the registers at its base, 32 bytes; n and the call's
 // answer live in registers and take no byte of it. digits' a to f take the six registers, so its frame holds the 18
-// temporaries of its nine products and nine sums, 144 bytes; g to j lie in spread's outgoing area, 0, 8, 16 and 24
+// temporaries of its nine products and nine sums, 144 bytes, each named where its leftmost operand starts: `a * 10` and
+// `a * 10 + b` at 4:12, each next product and sum one column left, at the parenthesis that opens their left operand,
+// and the last, `... * 10` and `... * 10 + j`, at 4:4; g to j lie in spread's outgoing area, 0, 8, 16 and 24
 // bytes into it, which digits reads as its incoming area. main's one word, the call's answer, lives in a register, so
 // its frame is empty. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes
 // for each register it saves, one per word slot up to the six it has: the test, `runs`, 0 + 8 + 1 * 8, main
@@ -36,7 +38,7 @@ test fn runs() -> Unit {
 // raise's: 319 - 23 is 296.
 check clean
 memory fn spread  size 32  align 8   outgoing @0 (32), spread_n Int as i64 in register
-memory fn digits  size 144  align 8   digits_a Int as i64 in register, digits_b Int as i64 in register, digits_c Int as i64 in register, digits_d Int as i64 in register, digits_e Int as i64 in register, digits_f Int as i64 in register, temporary Int as i64 @0 from Main.ck:4:12, temporary Int as i64 @8 from Main.ck:4:11, temporary Int as i64 @16 from Main.ck:4:11, temporary Int as i64 @24 from Main.ck:4:10, temporary Int as i64 @32 from Main.ck:4:10, temporary Int as i64 @40 from Main.ck:4:9, temporary Int as i64 @48 from Main.ck:4:9, temporary Int as i64 @56 from Main.ck:4:8, temporary Int as i64 @64 from Main.ck:4:8, temporary Int as i64 @72 from Main.ck:4:7, temporary Int as i64 @80 from Main.ck:4:7, temporary Int as i64 @88 from Main.ck:4:6, temporary Int as i64 @96 from Main.ck:4:6, temporary Int as i64 @104 from Main.ck:4:5, temporary Int as i64 @112 from Main.ck:4:5, temporary Int as i64 @120 from Main.ck:4:4, temporary Int as i64 @128 from Main.ck:4:4, temporary Int as i64 @136 from Main.ck:3:1, digits_g Int as i64 incoming @0, digits_h Int as i64 incoming @8, digits_i Int as i64 incoming @16, digits_j Int as i64 incoming @24
+memory fn digits  size 144  align 8   digits_a Int as i64 in register, digits_b Int as i64 in register, digits_c Int as i64 in register, digits_d Int as i64 in register, digits_e Int as i64 in register, digits_f Int as i64 in register, temporary Int as i64 @0 from Main.ck:4:12, temporary Int as i64 @8 from Main.ck:4:12, temporary Int as i64 @16 from Main.ck:4:11, temporary Int as i64 @24 from Main.ck:4:11, temporary Int as i64 @32 from Main.ck:4:10, temporary Int as i64 @40 from Main.ck:4:10, temporary Int as i64 @48 from Main.ck:4:9, temporary Int as i64 @56 from Main.ck:4:9, temporary Int as i64 @64 from Main.ck:4:8, temporary Int as i64 @72 from Main.ck:4:8, temporary Int as i64 @80 from Main.ck:4:7, temporary Int as i64 @88 from Main.ck:4:7, temporary Int as i64 @96 from Main.ck:4:6, temporary Int as i64 @104 from Main.ck:4:6, temporary Int as i64 @112 from Main.ck:4:5, temporary Int as i64 @120 from Main.ck:4:5, temporary Int as i64 @128 from Main.ck:4:4, temporary Int as i64 @136 from Main.ck:4:4, digits_g Int as i64 incoming @0, digits_h Int as i64 incoming @8, digits_i Int as i64 incoming @16, digits_j Int as i64 incoming @24
 memory stack     319 B   entry 8, fn runs 16, fn main 16, fn spread 56, fn digits 200, crt 23
 returns: 1234567890
 touches: 296 B

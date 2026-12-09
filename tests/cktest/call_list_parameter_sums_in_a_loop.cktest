@@ -36,8 +36,8 @@ E0795: 8, 38
 // A list passes by place: `sum` takes the address of main's `xs` in one word, never a copy of its 40 bytes, and reads
 // each slot where it lies, into the Option its read answers. main's temporaries are that address and the word `sum`
 // returns, which live in registers, so main's frame holds `xs` alone. `sum`'s frame holds the Option among its
-// temporaries.
+// temporaries, named by the read `xs[at]` of 7:13, with the tag the `match` of 7:7 reads of it.
 check clean
 memory fn main   size 40  align 8   main_xs List<Int as i64, size: 4> @0 (40)
-memory fn sum    size 32  align 8   sum_xs address in register, sum_count Int as i64 in register, sum_total Int as i64 in register, sum_at Int as i64 in register, sum_while.count Int as i64 in register, sum_x i64 @0, temporary Option<Int as i64> @8 (16) from Main.ck:7:7, temporary Int as i64 @24 from Main.ck:7:7
+memory fn sum    size 32  align 8   sum_xs address in register, sum_count Int as i64 in register, sum_total Int as i64 in register, sum_at Int as i64 in register, sum_while.count Int as i64 in register, sum_x i64 @0, temporary Option<Int as i64> @8 (16) from Main.ck:7:13, temporary Int as i64 @24 from Main.ck:7:7
 returns: 10

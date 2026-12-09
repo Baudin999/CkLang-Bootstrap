@@ -35,11 +35,12 @@ E0795: 7, 30
 //
 // f names nine words: n, the counts of f's, a's and b's levels, which arrive after its parameter, the next count of a's
 // and `n - 1` for the call of a, the next count of b's and `n - 1` for the call of b, and the `if`'s answer, which each
-// call writes. Six live in the six registers and three in its frame, 24 bytes. a names seven: n, the three counts, the
-// next count of f's, f's answer and the sum, one in its frame, 8 bytes; b is the same. main names f's answer, and
-// `runs`, the test, the Int main answers. On the stack a function takes its frame, the 8-byte return address its call
-// pushes and 8 bytes for each register it saves, one per word slot up to the six it has: runs and main 0 + 8 + 8, f
-// 24 + 8 + 6 * 8, a and b 8 + 8 + 6 * 8.
+// call writes. Six live in the six registers and three in its frame, 24 bytes: the next count of a's, at the call
+// `a(n - 1)` of 3:62, `n - 1` for b at 3:82 and the next count of b's at `b(n - 1)`, 3:80. a names seven: n, the three
+// counts, the next count of f's, f's answer and the sum, one in its frame, 8 bytes, the sum `1 + f(n)` at 5:30; b is
+// the same. main names f's answer, and `runs`, the test, the Int main answers. On the stack a function takes its frame,
+// the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it
+// has: runs and main 0 + 8 + 8, f 24 + 8 + 6 * 8, a and b 8 + 8 + 6 * 8.
 //
 // The deepest chain takes f's four levels, each through the heavier path; a and b weigh the same, so the first, a:
 // 8 + 16 + 16 + 4 * 80 + 4 * 64 + 23 is 639, with the entry's 8 and a raise's 23. Counting four frames of each of f, a
@@ -50,8 +51,8 @@ E0795: 7, 30
 // rounds %rsp down to 16, 624 bytes below the top, and its call into the crt pushes 8 bytes below that: the run
 // touches 632.
 check clean
-memory fn f      size 24  align 8   f_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:62, temporary Int as i64 @8 from Main.ck:3:80, temporary Int as i64 @16 from Main.ck:3:80
-memory fn a      size 8  align 8   a_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:1
+memory fn f      size 24  align 8   f_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:62, temporary Int as i64 @8 from Main.ck:3:82, temporary Int as i64 @16 from Main.ck:3:80
+memory fn a      size 8  align 8   a_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:30
 memory stack     639 B   entry 8, fn runs 16, fn main 16, fn f 80 x 4, fn a 64 x 4, crt 23
 binary stack     639 B   ck_stack_bytes, absolute
 crashes: 101

@@ -17,7 +17,7 @@ namespace CkLang.Compiler.Driver;
 /// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type, and alike
 /// for a union, each side in the order of its tags,
 /// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
-/// `fn main   size 32  align 8   main_values List&lt;Int, size: 2&gt; @0 (24), main_n Int in register, temporary Int @24 from Main.ck:4:9`.
+/// `fn main   size 8  align 8   main_n Int in register, temporary Int @0 from Main.ck:4:9`.
 /// Every type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
 /// answer for that id; every name is printed as the source writes it. Each line is an entry of a <see cref="MemoryMap"/>,
 /// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print. Each actor
@@ -127,15 +127,16 @@ public sealed class LayoutReport
     private static string Label(IrFunction function) => $"{FunctionLabel}{function.Label}";
 
     /// <summary>
-    /// The frame of <paramref name="function"/>, as the layout layer laid it out once the lowering into LIR allocated its
-    /// registers: its outgoing area, where its calls pass the words past the registers, at its base; each local the
+    /// The frame of <paramref name="function"/>, as the layout layer laid it out once the lowering into LIR allocated
+    /// its registers: its outgoing area, where its calls pass the words past the registers, at its base; each local the
     /// source names, as `function_name`, where it lives: at its offset in the frame, as `function_name Int @8`, or in a
     /// register, which takes no byte of the frame, as `function_name Int in register`, a register the allocator chose
     /// and the line does not name; then each temporary that lives in the frame, the MIR's and the lowering's, which lie
     /// together after the names, at its offset, as `temporary Int @24 from Main.ck:4:9`, with the source it came from;
-    /// then each parameter its caller passes on the stack, which lies in the caller's outgoing area, at its offset in the
-    /// incoming area, as `function_name Int incoming @0`, or `incoming @0` for one the source does not name, followed by
-    /// `in register` for one that lives in a register once it arrives. A slot in a register takes no byte of the frame, and each parameter passed on the stack is one word.
+    /// then each parameter its caller passes on the stack, which lies in the caller's outgoing area, at its offset in
+    /// the incoming area, as `function_name Int incoming @0`, or `incoming @0` for one the source does not name,
+    /// followed by `in register` for one that lives in a register once it arrives. A slot in a register takes no byte
+    /// of the frame, and each parameter passed on the stack is one word.
     /// </summary>
     private MemoryEntry Frame(IrFunction function)
     {
@@ -144,6 +145,7 @@ public sealed class LayoutReport
             ? []
             : [new($"{Outgoing} @0 ({Number(frame.Outgoing)})", new(MemorySlotKind.Outgoing, Outgoing, string.Empty, 0, frame.Outgoing, [], null))];
         var named = new List<MemoryPart>();
+        var temporaries = new List<MemoryPart>();
         foreach (var local in frame.Locals)
         {
             if (frame.Passed.ContainsKey(local.Slot))
@@ -151,36 +153,34 @@ public sealed class LayoutReport
                 continue;
             }
 
-            if (frame.Offsets[local.Slot.Index] is { } offset)
+            var offset = frame.Offsets[local.Slot.Index];
+            if (local.Label is { } name)
             {
-                TypeId? holds = _held.ContainsKey(local.Type) ? local.Type : null;
-                named.Add(SlotPart(MemorySlotKind.Field, local.Label, local.Written, offset, local.Type, local.Bytes, holds));
+                named.Add(NamedPart(local, name, offset));
+                continue;
             }
-            else
+
+            if (offset is { } at)
             {
-                named.Add(new MemoryPart($"{local.Label} {local.Written} {InRegister}", new(MemorySlotKind.Register, local.Label, local.Written, 0, 0, [], null)));
+                temporaries.Add(TemporaryPart(local, at));
             }
         }
 
-        var temporaries = new List<MemoryPart>();
-        foreach (var temporary in frame.Temporaries)
-        {
-            if (frame.Offsets[temporary.Slot.Index] is { } offset)
-            {
-                temporaries.Add(TemporaryPart(temporary, offset));
-            }
-        }
-
-        var locals = frame.Locals.ToDictionary(local => local.Slot);
         var incoming = new List<MemoryPart>();
         foreach (var passed in frame.Passed.OrderBy(each => each.Value))
         {
             var arrives = frame.Registers.ContainsKey(passed.Key);
             var text = $"{Incoming} @{Number(passed.Value)}{(arrives ? $" {InRegister}" : string.Empty)}";
-            var home = locals.TryGetValue(passed.Key, out var declared) ? declared : null;
+            var home = frame.Locals[passed.Key.Index];
             var kind = arrives ? MemorySlotKind.IncomingRegister : MemorySlotKind.Incoming;
-            incoming.Add(new MemoryPart(home is null ? text : $"{home.Label} {home.Written} {text}",
-                new(kind, home?.Label ?? Incoming, home?.Written ?? string.Empty, passed.Value, Word.Bytes, [], null)));
+            if (home.Label is { } name)
+            {
+                incoming.Add(new MemoryPart($"{name} {home.Written} {text}", new(kind, name, home.Written, passed.Value, Word.Bytes, [], null)));
+            }
+            else
+            {
+                incoming.Add(new MemoryPart(text, new(kind, Incoming, string.Empty, passed.Value, Word.Bytes, [], null)));
+            }
         }
 
         var label = Label(function);
@@ -188,11 +188,31 @@ public sealed class LayoutReport
     }
 
     /// <summary>
-    /// The temporary <paramref name="temporary"/> at <paramref name="offset"/>, as `temporary Int @24 from Main.ck:4:9`,
-    /// with the bytes its type takes when it is no scalar, and the file, line and column of the source it came from:
-    /// the work it holds a value of, or the node it was lowered from, `lowered from Main.ck:4:9`.
+    /// The local <paramref name="local"/> the source names <paramref name="name"/>: at its <paramref name="offset"/> in
+    /// the frame, as `main_total Int @8`, or in a register when it has none, as `main_total Int in register`.
     /// </summary>
-    private MemoryPart TemporaryPart(IrTemporary temporary, int offset)
+    private MemoryPart NamedPart(IrLocal local, string name, int? offset)
+    {
+        if (offset is not { } at)
+        {
+            return new MemoryPart($"{name} {local.Written} {InRegister}", new(MemorySlotKind.Register, name, local.Written, 0, 0, [], null));
+        }
+
+        if (local.Type is not { } type)
+        {
+            throw new InvalidOperationException($"compiler bug: the local `{name}` holds a type the program's table does not hold");
+        }
+
+        TypeId? holds = _held.ContainsKey(type) ? type : null;
+        return SlotPart(MemorySlotKind.Field, name, local.Written, at, type, local.Bytes, holds);
+    }
+
+    /// <summary>
+    /// The temporary <paramref name="temporary"/> at <paramref name="offset"/>, as `temporary Int @24 from
+    /// Main.ck:4:9`, with the bytes its type takes when it is no scalar, and the file, line and column of the source it
+    /// came from: the work it holds a value of, or the node it was lowered from, `lowered from Main.ck:4:9`.
+    /// </summary>
+    private MemoryPart TemporaryPart(IrLocal temporary, int offset)
     {
         var place = _sink.Resolve(temporary.Source);
         var written = place.File.At(place.Span.Start);

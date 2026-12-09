@@ -28,10 +28,10 @@ test fn runs() -> Unit {
 // A record has a fixed layout, so a copy moves its bytes as they lie, its string among them, 8 at a time through a
 // register and a tail of 2: no field and no element of the string takes a temporary. The read of `c[1]` answers an
 // Option<Tag>, its tag and then the Tag, 12 bytes among the temporaries, so the frame holds the three records' 42
-// bytes and those 12, at their alignment of 2.
+// bytes and those 12, at their alignment of 2. The temporary names the read, `c[1]` at 10:10.
 check clean
 memory Tag       size 10  align 2   label.bits @0 (1), label.bytes @1 (6), n i16 @8
-memory fn main   size 54  align 2   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, size: 2> @20 (22), temporary Option<Tag> @42 (12) from Main.ck:10:4
+memory fn main   size 54  align 2   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, size: 2> @20 (22), temporary Option<Tag> @42 (12) from Main.ck:10:10
 returns: 42
 // The frame at main's return, read from the running binary. A Tag is its label's occupancy bits in a byte @0 and its
 // bytes @1, then n i16 @8, 10 bytes at align 2; the list of 2 holds its bits in a byte @0, then its slots from @2, 10

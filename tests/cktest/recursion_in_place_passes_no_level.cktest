@@ -27,14 +27,15 @@ E0795: 3, 99
 // each read apart from the parameter it overwrites. The words named most take the six registers: a to e and the level,
 // which its entry sets, the guard of the next level tests, the next level counts from and the self-call overwrites,
 // four times, as a and b are. c to f are named three times each, and f, the last of them, finds no register left. f and
-// the seven other temporaries lie in its frame, 64 bytes. main names the answer of its call, and the test `runs` the
-// Int main answers, each in a register. On the stack a function takes its frame, the 8-byte return address its call
-// pushes and 8 bytes for each register it saves, one per word slot up to the six it has: the test and main 0 + 8 + 8,
-// six 64 + 8 + 6 * 8. The deepest chain holds six once: 8 + 16 + 16 + 120 + 23 is 183, with the entry's 8 and a raise's
-// 23. The run takes that chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 183 - 23 is 160.
+// the seven other temporaries lie in its frame, 64 bytes: `a - 1` at 3:99, b to f each its argument, 3:106 to 3:118,
+// three columns apart, and the next level, the self-call at 3:95. main names the answer of its call, and the test
+// `runs` the Int main answers, each in a register. On the stack a function takes its frame, the 8-byte return address
+// its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: the test and main 0 +
+// 8 + 8, six 64 + 8 + 6 * 8. The deepest chain holds six once: 8 + 16 + 16 + 120 + 23 is 183, with the entry's 8 and a
+// raise's 23. The run takes that chain and raises nothing, so it touches the chain down to its last byte and none of
+// the raise's: 183 - 23 is 160.
 check clean
-memory fn six    size 64  align 8   six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 @0, temporary Int as i64 @8 from Main.ck:3:1, temporary Int as i64 @16 from Main.ck:3:1, temporary Int as i64 @24 from Main.ck:3:1, temporary Int as i64 @32 from Main.ck:3:1, temporary Int as i64 @40 from Main.ck:3:1, temporary Int as i64 @48 from Main.ck:3:1, temporary Int as i64 @56 from Main.ck:3:1
+memory fn six    size 64  align 8   six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 @0, temporary Int as i64 @8 from Main.ck:3:99, temporary Int as i64 @16 from Main.ck:3:106, temporary Int as i64 @24 from Main.ck:3:109, temporary Int as i64 @32 from Main.ck:3:112, temporary Int as i64 @40 from Main.ck:3:115, temporary Int as i64 @48 from Main.ck:3:118, temporary Int as i64 @56 from Main.ck:3:95
 memory stack     183 B   entry 8, fn runs 16, fn main 16, fn six 120, crt 23
 returns: 2
 touches: 160 B

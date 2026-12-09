@@ -47,16 +47,19 @@ E0795: 16, 4
 //
 // The test `runs` names one word, the Int main answers, and takes 0 + 8 + 1 * 8. main's frame holds d, the Point grow
 // answers into, 16 bytes at its base, and six temporaries, 48 bytes; swap's holds seven temporaries, 56 bytes, and
-// grow's six, 48. Each saves the six registers it takes, so main takes 64 + 8 + 6 * 8 and swap 56 + 8 + 6 * 8, 112.
-// Below main the deepest chain is swap: grow takes 48 + 8 + 6 * 8, 104. apply, at the lambda main passes, names six
-// words: n, the base it carries for the lambda, the level, `n - 1`, the next level, and the answer of f(0), which is
-// also the `if`'s answer. Each lives in one of the six registers, so its frame holds no byte and it takes
-// 0 + 8 + 6 * 8, 56; the lambda it calls names m, the base it captures and `m + base`, and takes 0 + 8 + 3 * 8 below
-// it: 88. 8 + 16 + 120 + 112 + 23 is 279, with the entry's 8 and a raise's 23. The run calls swap and raises nothing,
-// so it touches the chain down to its last byte and none of the raise's: 279 - 23 is 256.
+// grow's six, 48. main's are the Point literal it passes swap, 14:22, and the one it passes grow, 15:24, and the sums
+// `a + c` and `a + c + d.x` of 16:4. swap's are the next Point, its literal at 7:86, built apart from p; `p.x` read for
+// its y, 7:105; `n - 1`, 7:112; the next level, the self-call at 7:81; and p's home, lowered from the parameter p at
+// 7:16, where p is held while the round overwrites it. Each saves the six registers it takes, so main takes 64 + 8 + 6
+// * 8 and swap 56 + 8 + 6 * 8, 112. Below main the deepest chain is swap: grow takes 48 + 8 + 6 * 8, 104. apply, at the
+// lambda main passes, names six words: n, the base it carries for the lambda, the level, `n - 1`, the next level, and
+// the answer of f(0), which is also the `if`'s answer. Each lives in one of the six registers, so its frame holds no
+// byte and it takes 0 + 8 + 6 * 8, 56; the lambda it calls names m, the base it captures and `m + base`, and takes 0 +
+// 8 + 3 * 8 below it: 88. 8 + 16 + 120 + 112 + 23 is 279, with the entry's 8 and a raise's 23. The run calls swap and
+// raises nothing, so it touches the chain down to its last byte and none of the raise's: 279 - 23 is 256.
 check clean
-memory fn main   size 64  align 8   main_base Int as i64 in register, main_a Int as i64 in register, main_c Int as i64 in register, main_d Point @0 (16), temporary Point @16 (16) from Main.ck:14:17, temporary Point @32 (16) from Main.ck:15:4, temporary Int as i64 @48 from Main.ck:16:4, temporary Int as i64 @56 from Main.ck:11:1
-memory fn swap   size 56  align 8   swap_p address in register, swap_n Int as i64 in register, temporary Point @0 (16) from Main.ck:7:1, temporary Int as i64 @16 from Main.ck:7:1, temporary Int as i64 @24 from Main.ck:7:1, temporary Int as i64 @32 from Main.ck:7:1, temporary Point @40 (16) from Main.ck:7:1
+memory fn main   size 64  align 8   main_base Int as i64 in register, main_a Int as i64 in register, main_c Int as i64 in register, main_d Point @0 (16), temporary Point @16 (16) from Main.ck:14:22, temporary Point @32 (16) from Main.ck:15:24, temporary Int as i64 @48 from Main.ck:16:4, temporary Int as i64 @56 from Main.ck:16:4
+memory fn swap   size 56  align 8   swap_p address in register, swap_n Int as i64 in register, temporary Point @0 (16) from Main.ck:7:86, temporary Int as i64 @16 from Main.ck:7:105, temporary Int as i64 @24 from Main.ck:7:112, temporary Int as i64 @32 from Main.ck:7:81, temporary Point @40 (16) lowered from Main.ck:7:16
 memory stack     279 B   entry 8, fn runs 16, fn main 120, fn swap 112, crt 23
 returns: 33
 touches: 256 B

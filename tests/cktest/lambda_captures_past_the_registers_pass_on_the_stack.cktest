@@ -31,11 +31,14 @@ test fn runs() -> Unit {
 //
 // main's frame holds the outgoing area, one word, at its base; its five locals and the call's answer, six words, live
 // in the six registers. apply names a, b, and as temporaries the four captures the registers carry and the call's
-// answer, seven words: six live in registers, and one temporary lives in its frame after its outgoing area; z lies in
+// answer, seven words: six live in registers, and one temporary, the answer of `f(a, b)` at 3:59, lives in its frame
+// after its outgoing area; z lies in
 // main's outgoing area, the word apply's incoming area starts with. The lambda, `main.lambda1`, main's first, names its
 // m, n, and as temporaries the four captures the registers carry and its eight products, differences and sums, fourteen
 // words: m, n and four temporaries live in registers, and eight temporaries live in its frame; z lies in apply's
-// outgoing area. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for
+// outgoing area. The eight name their expressions in the body: `m * v` at 11:21, `n * w` at 11:31, `x * 50` at 11:41,
+// `y * 10` at 11:52, and the difference and the three sums that join them, each at the body's start, 11:20. On the
+// stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for
 // each register it saves, one per word slot up to the six it has: the test, `runs`, 0 + 8 + 1 * 8, main 8 + 8 + 6 * 8,
 // apply 16 + 8 + 6 * 8, the lambda 64 + 8 + 6 * 8. 8 + 16 + 64 + 72 + 120 + 23 is 303, with the entry's 8 and a raise's
 // 23.
@@ -44,8 +47,8 @@ test fn runs() -> Unit {
 // raise's: 303 - 23 is 280.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8), main_v Int as i64 in register, main_w Int as i64 in register, main_x Int as i64 in register, main_y Int as i64 in register, main_z Int as i64 in register
-memory fn apply<main.lambda1>  size 16  align 8   outgoing @0 (8), apply<main.lambda1>_a Int as i64 in register, apply<main.lambda1>_b Int as i64 in register, temporary Int as i64 @8 from Main.ck:3:1, incoming @0
-memory fn main.lambda1  size 64  align 8   main.lambda1_m Int as i64 in register, main.lambda1_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:11:20, temporary Int as i64 @8 from Main.ck:11:20, temporary Int as i64 @16 from Main.ck:11:20, temporary Int as i64 @24 from Main.ck:11:20, temporary Int as i64 @32 from Main.ck:11:20, temporary Int as i64 @40 from Main.ck:11:20, temporary Int as i64 @48 from Main.ck:11:20, temporary Int as i64 @56 from Main.ck:11:10, incoming @0
+memory fn apply<main.lambda1>  size 16  align 8   outgoing @0 (8), apply<main.lambda1>_a Int as i64 in register, apply<main.lambda1>_b Int as i64 in register, temporary Int as i64 @8 from Main.ck:3:59, incoming @0
+memory fn main.lambda1  size 64  align 8   main.lambda1_m Int as i64 in register, main.lambda1_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:11:21, temporary Int as i64 @8 from Main.ck:11:31, temporary Int as i64 @16 from Main.ck:11:20, temporary Int as i64 @24 from Main.ck:11:41, temporary Int as i64 @32 from Main.ck:11:20, temporary Int as i64 @40 from Main.ck:11:52, temporary Int as i64 @48 from Main.ck:11:20, temporary Int as i64 @56 from Main.ck:11:20, incoming @0
 memory stack     303 B   entry 8, fn runs 16, fn main 64, fn apply<main.lambda1> 72, fn main.lambda1 120, crt 23
 returns: 196
 touches: 280 B

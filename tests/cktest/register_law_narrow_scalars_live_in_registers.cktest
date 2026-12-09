@@ -40,17 +40,17 @@ E0795: 22, 32
 
 # expected:
 // A Bool is a byte and an i8 a byte, each named only as a whole scalar of one width, so `odd` and `low` live in
-// registers beside the words `i` and `odds`. The proofs run before the lowering and prove every check of the first
-// loop (`ckc flow`), so `low - (5)::<i8>` fits i8 without a check: it writes `low` itself and takes no temporary. The
-// checks of `sum + v`, `sum - odds` and `(sum - odds) - 94` stay. Of the words left, `sum`, written and read by
-// `sum + v` and read by `sum - odds`, and `slot.at`, the index of `for v in seen`, which the loop tests, reads, steps
-// and indexes by, are named most and take the last two of the six registers. `while.count`, the count of the
-// `while<20>` passes, and `v`, written once and read once, live in the frame. The list `seen`, whose element is a place
-// with an index, lives in the frame at 0, 1 byte of bits and 8 words of items from 8, 72 bytes; the count follows at
-// 72 and `v` at 80. The temporaries follow at 88, five words: `i * i`, the occupancy bit `for` reads, `0 - 40`,
-// `sum - odds`, and the answer of the `if`, 40 bytes, so the frame takes 128. A narrow register is written whole and read through its low byte, extended: `low` goes down by
-// 5 eight times to -40, which only a sign-extending read gives back. The squares of 0 to 7 sum to 140, and four of
-// the eight rounds are odd.
+// registers beside the words `i` and `odds`. The proofs run before the lowering and prove every check of the first loop
+// (`ckc flow`), so `low - (5)::<i8>` fits i8 without a check: it writes `low` itself and takes no temporary. The checks
+// of `sum + v`, `sum - odds` and `(sum - odds) - 94` stay. Of the words left, `sum`, written and read by `sum + v` and
+// read by `sum - odds`, and `slot.at`, the index of `for v in seen`, which the loop tests, reads, steps and indexes by,
+// are named most and take the last two of the six registers. `while.count`, the count of the `while<20>` passes, and
+// `v`, written once and read once, live in the frame. The list `seen`, whose element is a place with an index, lives in
+// the frame at 0, 1 byte of bits and 8 words of items from 8, 72 bytes; the count follows at 72 and `v` at 80. The
+// temporaries follow at 88, five words: `i * i` at 10:24, the occupancy bit the `for` of 19:4 reads, the answer of the
+// `if` at 22:4, `0 - 40` at 22:23 and `sum - odds` at 22:32, 40 bytes, so the frame takes 128. A narrow register is
+// written whole and read through its low byte, extended: `low` goes down by 5 eight times to -40, which only a
+// sign-extending read gives back. The squares of 0 to 7 sum to 140, and four of the eight rounds are odd.
 check clean
-memory fn main   size 128  align 8   main_seen List<Int as i64, size: 8> @0 (72), main_odd Bool in register, main_odds Int as i64 in register, main_low i8 in register, main_i Int as i64 in register, main_while.count Int as i64 @72, main_sum Int as i64 in register, main_v Int as i64 @80, main_slot.at Int as i64 in register, temporary Int as i64 @88 from Main.ck:10:7, temporary Bool @96 from Main.ck:19:4, temporary Int as i64 @104 from Main.ck:22:4, temporary Int as i64 @112 from Main.ck:22:4, temporary Int as i64 @120 from Main.ck:22:32
+memory fn main   size 128  align 8   main_seen List<Int as i64, size: 8> @0 (72), main_odd Bool in register, main_odds Int as i64 in register, main_low i8 in register, main_i Int as i64 in register, main_while.count Int as i64 @72, main_sum Int as i64 in register, main_v Int as i64 @80, main_slot.at Int as i64 in register, temporary Int as i64 @88 from Main.ck:10:24, temporary Bool @96 from Main.ck:19:4, temporary Int as i64 @104 from Main.ck:22:4, temporary Int as i64 @112 from Main.ck:22:23, temporary Int as i64 @120 from Main.ck:22:32
 returns: 42

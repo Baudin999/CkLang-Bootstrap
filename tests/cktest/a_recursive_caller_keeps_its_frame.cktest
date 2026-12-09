@@ -36,19 +36,19 @@ E0795: 12, 20
 // `weigh(step) + climb(n - 1)` waits on the self-call's answer, so each level stacks a frame. climb(3) runs 4 levels,
 // 3 down to 0, and rec<4> allows them; each level but the last adds weigh's 1, so climb answers 3, and main 42.
 //
-// The record `step` is an aggregate weigh reads through its address, so it lies in climb's frame, 16 bytes at its
-// base. climb names eight words, n and seven temporaries: six live in the six registers and take no byte of the frame,
-// and the two they leave over lie after step, 16 bytes. On the stack a function takes its frame, the 8-byte return
-// address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: `runs`, the
-// test, 0 + 8 + 8 for the Int main answers, main 0 + 8 + 2 * 8, climb 32 + 8 + 6 * 8, weigh 0 + 8 + 2 * 8. The
-// deepest chain stacks 4 frames of climb and then calls weigh: 8 + 16 + 24 + 88 * 4 + 24 + 23 is 447, with the
-// entry's 8 and a raise's 23.
+// The record `step` is an aggregate weigh reads through its address, so it lies in climb's frame, 16 bytes at its base.
+// climb names eight words, n and seven temporaries: six live in the six registers and take no byte of the frame, and
+// the two they leave over lie after step, 16 bytes, both words of the self-call `climb(n - 1)` at 9:41. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has: `runs`, the test, 0 + 8 + 8 for the Int main answers, main 0 + 8 + 2 * 8, climb 32 +
+// 8 + 6 * 8, weigh 0 + 8 + 2 * 8. The deepest chain stacks 4 frames of climb and then calls weigh: 8 + 16 + 24 + 88 * 4
+// + 24 + 23 is 447, with the entry's 8 and a raise's 23.
 //
 // The run never calls weigh below the last climb: climb(0) answers 0, and each climb above it calls weigh before it
 // stacks the next. Each climb, climb(0) too, writes step at the base of its frame, so the run touches
 // 8 + 16 + 24 + 88 * 4, 400, which is 47 short of the stack: weigh's 24 and the raise's 23.
 check clean
-memory fn climb  size 32  align 8   climb_n Int as i64 in register, climb_step Step @0 (16), temporary Int as i64 @16 from Main.ck:9:41, temporary Int as i64 @24 from Main.ck:9:27
+memory fn climb  size 32  align 8   climb_n Int as i64 in register, climb_step Step @0 (16), temporary Int as i64 @16 from Main.ck:9:41, temporary Int as i64 @24 from Main.ck:9:41
 memory fn weigh  size 0  align 1   weigh_s address in register
 memory stack     447 B   entry 8, fn runs 16, fn main 24, fn climb 88 x 4, fn weigh 24, crt 23
 returns: 42

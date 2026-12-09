@@ -44,18 +44,20 @@ E0795: 3, 98
 // main names a to h, seven words, and go's answer: six live in the registers, and h and the answer lie in its frame
 // after its outgoing area. go names n, acc, and as temporaries the four captures the registers carry, its count of
 // levels, `n - 1`, the next level and the answer of f(acc), ten words: six live in the registers, and four temporaries
-// lie in its frame after its outgoing area; e, g and h lie in main's outgoing area, where go's incoming area starts.
-// The lambda names m, and as temporaries the five captures the registers carry and its seven sums, thirteen words: m
-// and five temporaries live in the registers, and seven temporaries lie in its frame; g and h lie in go's outgoing
-// area. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
-// register it saves, one per word slot up to the six it has: the test `runs` 0 + 8 + 1 * 8, for the Int main answers,
-// main 40 + 8 + 6 * 8, go 48 + 8 + 6 * 8, the lambda 56 + 8 + 6 * 8. 8 + 16 + 96 + 104 + 112 + 23 is 359, with the
-// entry's 8 and a raise's 23. The run takes that chain and raises nothing, and writes the lowest word of the lambda's
-// frame: 359 - 23 is 336.
+// lie in its frame after its outgoing area: the count, lowered from go itself, 3:1, `n - 1` at 3:91, `f(acc)` at 3:98
+// and the next level, the self-call at 3:85. main's answer is the call `go(…)` at 13:4. e, g and h lie in main's
+// outgoing area, where go's incoming area starts. The lambda names m, and as temporaries the five captures the
+// registers carry and its seven sums, thirteen words: m and five temporaries live in the registers, and seven
+// temporaries lie in its frame: `a + b` at 13:17, `c + d` at 13:26, their sum at 13:17, `e + g` and `e + g + h` at
+// 13:36, the sum of the three groups at 13:17 and `m + (…)` at 13:12; g and h lie in go's outgoing area. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has: the test `runs` 0 + 8 + 1 * 8, for the Int main answers, main 40 + 8 + 6 * 8, go 48 +
+// 8 + 6 * 8, the lambda 56 + 8 + 6 * 8. 8 + 16 + 96 + 104 + 112 + 23 is 359, with the entry's 8 and a raise's 23. The
+// run takes that chain and raises nothing, and writes the lowest word of the lambda's frame: 359 - 23 is 336.
 check clean
-memory fn main   size 40  align 8   outgoing @0 (24), main_a Int as i64 in register, main_b Int as i64 in register, main_c Int as i64 in register, main_d Int as i64 in register, main_e Int as i64 in register, main_g Int as i64 in register, main_h Int as i64 @24, temporary Int as i64 @32 from Main.ck:5:1
-memory fn go<main.lambda1>  size 48  align 8   outgoing @0 (16), go<main.lambda1>_n Int as i64 in register, go<main.lambda1>_acc Int as i64 in register, temporary Int as i64 @16 lowered from Main.ck:3:1, temporary Int as i64 @24 from Main.ck:3:1, temporary Int as i64 @32 from Main.ck:3:1, temporary Int as i64 @40 from Main.ck:3:1, incoming @0, incoming @8, incoming @16
-memory fn main.lambda1  size 56  align 8   main.lambda1_m Int as i64 in register, temporary Int as i64 @0 from Main.ck:13:17, temporary Int as i64 @8 from Main.ck:13:17, temporary Int as i64 @16 from Main.ck:13:17, temporary Int as i64 @24 from Main.ck:13:36, temporary Int as i64 @32 from Main.ck:13:17, temporary Int as i64 @40 from Main.ck:13:12, temporary Int as i64 @48 from Main.ck:13:7, incoming @0, incoming @8
+memory fn main   size 40  align 8   outgoing @0 (24), main_a Int as i64 in register, main_b Int as i64 in register, main_c Int as i64 in register, main_d Int as i64 in register, main_e Int as i64 in register, main_g Int as i64 in register, main_h Int as i64 @24, temporary Int as i64 @32 from Main.ck:13:4
+memory fn go<main.lambda1>  size 48  align 8   outgoing @0 (16), go<main.lambda1>_n Int as i64 in register, go<main.lambda1>_acc Int as i64 in register, temporary Int as i64 @16 lowered from Main.ck:3:1, temporary Int as i64 @24 from Main.ck:3:91, temporary Int as i64 @32 from Main.ck:3:98, temporary Int as i64 @40 from Main.ck:3:85, incoming @0, incoming @8, incoming @16
+memory fn main.lambda1  size 56  align 8   main.lambda1_m Int as i64 in register, temporary Int as i64 @0 from Main.ck:13:17, temporary Int as i64 @8 from Main.ck:13:26, temporary Int as i64 @16 from Main.ck:13:17, temporary Int as i64 @24 from Main.ck:13:36, temporary Int as i64 @32 from Main.ck:13:36, temporary Int as i64 @40 from Main.ck:13:17, temporary Int as i64 @48 from Main.ck:13:12, incoming @0, incoming @8
 memory stack     359 B   entry 8, fn runs 16, fn main 96, fn go<main.lambda1> 104, fn main.lambda1 112, crt 23
 returns: 21
 touches: 336 B

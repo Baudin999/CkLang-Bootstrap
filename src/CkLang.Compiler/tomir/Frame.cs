@@ -61,9 +61,10 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
 
     /// <summary>
     /// A local of <paramref name="type"/>, a value stored in bytes, that holds its value across the places that write
-    /// and read it, as a parameter's home in a self-call replaced in place does: no place starts a new value in it.
+    /// and read it, as a parameter's home in a self-call replaced in place does: no place starts a new value in it. It
+    /// holds the value of no work of its own, so it is lowered from the node worked on.
     /// </summary>
-    public MirPlace HeldLocal(CkType type) => MirPlace.Of(Builder.NewLocal(null, type), Id(type));
+    public MirPlace HeldLocal(CkType type) => MirPlace.Of(Builder.NewLowered(type), Id(type));
 
     /// <summary>
     /// The value of <paramref name="type"/> stored in bytes at the address a local of the address type holds, the local
