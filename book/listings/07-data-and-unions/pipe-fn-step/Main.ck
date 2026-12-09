@@ -1,10 +1,18 @@
 mod Main
 
+// ANCHOR: defs
 record NoPath { to: Int }
 
+// A distance past 5 has no path. Any other is the distance itself.
 fn distance(to: Int) -> Int or NoPath = if to > 5 { NoPath { to: to } } else { to }
 
 fn double(km: Int) -> Int = km * 2
+
+fn read(d: Int or NoPath) -> Int = match d {
+| n: Int => n
+| p: NoPath => p.to
+}
+// ANCHOR_END: defs
 
 // ANCHOR: steps
 // A Fn parameter is a step as a named function is: on a value that is no union it is the call f(x).
@@ -13,11 +21,6 @@ fn on(x: Int, f: Fn(Int) -> Int) -> Int = x |> f
 // On a union, f's parameter names the Int side, so f takes it and a NoPath skips f.
 fn through(to: Int, f: Fn(Int) -> Int) -> Int or NoPath = distance(to) |> f
 // ANCHOR_END: steps
-
-fn read(d: Int or NoPath) -> Int = match d {
-| n: Int => n
-| p: NoPath => p.to
-}
 
 // ANCHOR: main
 // A named function and a lambda go to the same parameter. on(3, double) is 6. through(4, double) is 8, and

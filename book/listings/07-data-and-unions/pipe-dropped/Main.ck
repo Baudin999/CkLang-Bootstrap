@@ -2,15 +2,17 @@ mod Main
 
 record NoPath { to: Int }
 
-fn lookup(id: Int) -> Int or NoPath = if id > 5 { NoPath { to: id } } else { id }
+fn known(id: Int) -> String = if id > 3 { "Grace" } else { "Ada" }
 
-fn note(n: Int) effect Console -> Unit = Console::line("noted")
+fn lookup(id: Int) -> String or NoPath = if id > 5 { NoPath { to: id } } else { known(id) }
 
-// refuses: E0863: 13, 5
+fn shout(line: String) effect Console -> Unit = Console::line(line)
+
+// refuses: E0863: 15, 5
 
 // The chain could still answer NoPath, so the statement would drop it, as the call `lookup(id);` would.
-fn welcome(id: Int) effect Console -> Unit {
-    lookup(id) |> note;
+fn welcome(id: Int) -> Unit {
+    lookup(id) |> shout;
 }
 
 fn main() -> Int = 0

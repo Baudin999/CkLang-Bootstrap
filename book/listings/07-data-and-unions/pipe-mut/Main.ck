@@ -16,20 +16,25 @@ fn find(key: Int) -> Counter or NoPath =
 
 // ANCHOR: after
 // `slot |> bump` lends the Counter inside slot to bump, which writes it where it lies. When slot holds a NoPath, bump
-// is skipped and nothing is written.
+// is skipped and nothing is written. The chain's answer and the place agree: both read the same count.
 fn after(key: Int) -> Int {
     let mut slot: Counter or NoPath = find(key);
-    let seen: Int or NoPath = slot |> bump;
-    match slot {
+    let said: Int or NoPath = slot |> bump;
+    let written: Int = match slot {
     | c: Counter => c.count
     | p: NoPath => p.to
-    }
+    };
+    let answered: Int = match said {
+    | n: Int => n
+    | p: NoPath => p.to
+    };
+    written + answered
 }
 // ANCHOR_END: after
 
 // ANCHOR: main
-// find(3) is a Counter of 3 that steps by 10, so slot holds 13 afterwards. find(7) is a NoPath to 7, which slot still
-// holds. 13 + 7 is 20.
-// returns: 20
+// find(3) is a Counter of 3 that steps by 10: slot holds 13 afterwards and bump answered 13, so after(3) is 26. find(7)
+// is a NoPath to 7, which slot still holds and which skipped bump, so after(7) is 7 + 7. 26 + 14 is 40.
+// returns: 40
 fn main() -> Int = after(3) + after(7)
 // ANCHOR_END: main

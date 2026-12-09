@@ -650,28 +650,44 @@ mod Main
 
 record NoPath { to: Int }
 
-fn lookup(id: Int) -> Int or NoPath = if id > 5 { NoPath { to: id } } else { id }
+fn known(id: Int) -> String = if id > 3 { "Grace" } else { "Ada" }
 
-fn note(n: Int) effect Console -> Unit = Console::line("noted")
+fn lookup(id: Int) -> String or NoPath = if id > 5 { NoPath { to: id } } else { known(id) }
 
-// refuses: E0863: 13, 5
+fn shout(line: String) effect Console -> Unit = Console::line(line)
+
+// refuses: E0863: 15, 5
 
 // The chain could still answer NoPath, so the statement would drop it, as the call `lookup(id);` would.
-fn welcome(id: Int) effect Console -> Unit {
-    lookup(id) |> note;
+fn welcome(id: Int) -> Unit {
+    lookup(id) |> shout;
 }
 
 fn main() -> Int = 0
 ```
 
 ```output 07-data-and-unions/pipe-dropped check
-pipe-dropped/Main.ck:13:5: error[E0863]: `lookup(id) |> note;` answers Unit or NoPath, and a call stands as a statement only where it answers Unit
+pipe-dropped/Main.ck:15:5: error[E0863]: `lookup(id) |> shout;` answers Unit or NoPath, and a call stands as a statement only where it answers Unit
 ```
 
 ### A function parameter as a step
 
 A parameter of type `Fn(...)` is a step as a named function is. It takes the side its own parameter type names, and it
-does not matter whether the caller passed a lambda or a named function:
+does not matter whether the caller passed a lambda or a named function. These are the steps the chain uses:
+
+```ck 07-data-and-unions/pipe-fn-step/Main.ck#defs
+record NoPath { to: Int }
+
+// A distance past 5 has no path. Any other is the distance itself.
+fn distance(to: Int) -> Int or NoPath = if to > 5 { NoPath { to: to } } else { to }
+
+fn double(km: Int) -> Int = km * 2
+
+fn read(d: Int or NoPath) -> Int = match d {
+| n: Int => n
+| p: NoPath => p.to
+}
+```
 
 ```ck 07-data-and-unions/pipe-fn-step/Main.ck#steps
 // A Fn parameter is a step as a named function is: on a value that is no union it is the call f(x).
@@ -712,51 +728,76 @@ fn find(key: Int) -> Counter or NoPath =
 
 ```ck 07-data-and-unions/pipe-mut/Main.ck#after
 // `slot |> bump` lends the Counter inside slot to bump, which writes it where it lies. When slot holds a NoPath, bump
-// is skipped and nothing is written.
+// is skipped and nothing is written. The chain's answer and the place agree: both read the same count.
 fn after(key: Int) -> Int {
     let mut slot: Counter or NoPath = find(key);
-    let seen: Int or NoPath = slot |> bump;
-    match slot {
+    let said: Int or NoPath = slot |> bump;
+    let written: Int = match slot {
     | c: Counter => c.count
     | p: NoPath => p.to
-    }
+    };
+    let answered: Int = match said {
+    | n: Int => n
+    | p: NoPath => p.to
+    };
+    written + answered
 }
 ```
 
 ```ck 07-data-and-unions/pipe-mut/Main.ck#main
-// find(3) is a Counter of 3 that steps by 10, so slot holds 13 afterwards. find(7) is a NoPath to 7, which slot still
-// holds. 13 + 7 is 20.
-// returns: 20
+// find(3) is a Counter of 3 that steps by 10: slot holds 13 afterwards and bump answered 13, so after(3) is 26. find(7)
+// is a NoPath to 7, which slot still holds and which skipped bump, so after(7) is 7 + 7. 26 + 14 is 40.
+// returns: 40
 fn main() -> Int = after(3) + after(7)
 ```
 
-The pipe lends only a place the code may write, as a direct call does, and refuses with the code the call gets:
+The pipe lends only a place the code may write. Each wall below is shown beside the direct call that is refused with the same code:
 
 ```ck 07-data-and-unions/pipe-mut-walls/Main.ck#walls
-// A plain let is no place to write.
+fn keep(c: Counter) -> Counter = c
+
+// A plain let is no place to write. The call beside it is refused the same way.
 fn plain() -> Int or NoPath {
     let slot: Counter or NoPath = find(3);
     slot |> bump
 }
 
+fn plain_call() -> Int {
+    let c: Counter = Counter { count: 1, step: 1 };
+    bump(c)
+}
+
 // A parameter without mut is no place to write.
 fn param(d: Counter or NoPath) -> Int or NoPath = d |> bump
 
+fn param_call(c: Counter) -> Int = bump(c)
+
 // A call's answer lies in no place the code may write.
 fn made() -> Int or NoPath = find(3) |> bump
+
+fn made_call() -> Int = bump(Counter { count: 1, step: 1 })
 
 // What reaches a later step is the answer of the step before.
 fn later() -> Int or NoPath {
     let mut slot: Counter or NoPath = find(3);
     slot |> keep |> bump
 }
+
+fn later_call() -> Int {
+    let mut c: Counter = Counter { count: 1, step: 1 };
+    bump(keep(c))
+}
 ```
 
 ```output 07-data-and-unions/pipe-mut-walls check
-pipe-mut-walls/Main.ck:25:5: error[E0788]: `slot` is not declared `mut`, so no write changes it
-pipe-mut-walls/Main.ck:29:51: error[E0787]: `d` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
-pipe-mut-walls/Main.ck:32:30: error[E0944]: a write changes a place: a name, a field or a list slot
-pipe-mut-walls/Main.ck:37:5: error[E0944]: a write changes a place: a name, a field or a list slot
+pipe-mut-walls/Main.ck:29:5: error[E0788]: `slot` is not declared `mut`, so no write changes it
+pipe-mut-walls/Main.ck:34:10: error[E0788]: `c` is not declared `mut`, so no write changes it
+pipe-mut-walls/Main.ck:38:51: error[E0787]: `d` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
+pipe-mut-walls/Main.ck:40:41: error[E0787]: `c` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
+pipe-mut-walls/Main.ck:43:30: error[E0944]: a write changes a place: a name, a field or a list slot
+pipe-mut-walls/Main.ck:45:30: error[E0944]: a write changes a place: a name, a field or a list slot
+pipe-mut-walls/Main.ck:50:5: error[E0944]: a write changes a place: a name, a field or a list slot
+pipe-mut-walls/Main.ck:55:10: error[E0944]: a write changes a place: a name, a field or a list slot
 ```
 
 ### Where the pipe refuses
