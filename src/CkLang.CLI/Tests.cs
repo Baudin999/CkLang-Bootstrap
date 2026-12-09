@@ -134,8 +134,9 @@ public static class Tests
     }
 
     /// <summary>
-    /// Prints where the time went: <paramref name="startup"/> and <paramref name="setup"/> before the first test given, <paramref name="pooled"/> from the first to the last, the slowest of <paramref name="ran"/> and
-    /// each phase summed over them all.
+    /// Prints where the time went: <paramref name="startup"/> and <paramref name="setup"/> before the first test
+    /// given, <paramref name="pooled"/> from the first to the last, the slowest of <paramref name="ran"/> and each
+    /// phase summed over them all.
     /// </summary>
     private static void PrintTimes(TimeSpan startup, TimedItem setup, TimeSpan pooled, IReadOnlyList<Timed<TestsRun>> ran, Invocation here)
     {
@@ -177,7 +178,8 @@ public static class Tests
     /// <summary>
     /// A worker over the stdlib in <paramref name="directory"/>, compiled as <paramref name="here"/> says, into the map
     /// of <paramref name="sink"/> unless a batch compiled it already, which every worker then shares, each step a phase
-    /// of <paramref name="clock"/>; null when the stdlib is refused or the crt does not assemble, and why is in the sink.
+    /// of <paramref name="clock"/>; null when the stdlib is refused or the crt does not assemble, and why is in the
+    /// sink.
     /// </summary>
     private static Worker? Opened(Invocation here, string directory, ErrorSink sink, PhaseClock clock)
     {
@@ -201,7 +203,8 @@ public static class Tests
     /// <paramref name="measures"/>, and closes its toolchain once none is left. Null when the crt does not assemble
     /// again: the first worker assembled the same crt, so the others run every test.
     /// </summary>
-    private static PoolWorker<Given, Timed<TestsRun>>? Working(int number, Worker first, string? binaries, bool measures)
+    private static PoolWorker<Given, Timed<TestsRun>>? Working(int number, Worker first, string? binaries,
+        bool measures)
     {
         var worker = number == 0 ? first : Reopened(first.Stdlib);
         if (worker is null)
@@ -212,7 +215,10 @@ public static class Tests
         return new PoolWorker<Given, Timed<TestsRun>>(given => Measured(given, worker, binaries, measures), worker.Toolchain);
     }
 
-    /// <summary><paramref name="given"/>, run on <paramref name="worker"/> on a clock of its own, which records its phases when <paramref name="measures"/>.</summary>
+    /// <summary>
+    /// <paramref name="given"/>, run on <paramref name="worker"/> on a clock of its own, which records its phases when
+    /// <paramref name="measures"/>.
+    /// </summary>
     private static Timed<TestsRun> Measured(Given given, Worker worker, string? binaries, bool measures)
     {
         var clock = PhaseClock.For(measures);

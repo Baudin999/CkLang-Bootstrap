@@ -74,7 +74,7 @@ public sealed class Batch
 
         var batch = new Batch(commands, here.Here, printedTo, directory, stdlib, startup);
         IReadOnlyList<int> indices = [.. Enumerable.Range(0, commands.Length)];
-        var worker = new PoolWorker<int, Timed<int>>(index => batch.Measured(index, options.Times), null);
+        var worker = new PoolWorker<int, Timed<int>>(batch.Measured, null);
         var statuses = Pool<int, Timed<int>>.Started(indices, _ => false, _ => worker);
         var (ran, pooled) = setup.Timed(() => Printed(statuses, here));
         if (options.Times)
@@ -90,7 +90,10 @@ public sealed class Batch
         return 0;
     }
 
-    /// <summary>The time of each of <paramref name="statuses"/>, in order, once its command completes, its status printed as it comes.</summary>
+    /// <summary>
+    /// The time of each of <paramref name="statuses"/>, in order, once its command completes, its status printed as it
+    /// comes.
+    /// </summary>
     private static IReadOnlyList<TimedItem> Printed(IReadOnlyList<Task<Timed<int>>> statuses, Invocation here)
     {
         var ran = new List<TimedItem>();
@@ -105,14 +108,14 @@ public sealed class Batch
     }
 
     /// <summary>
-    /// The <paramref name="index"/>-th command, run as <see cref="Command"/> runs it, on a clock of its own that records
-    /// when <paramref name="measures"/>: its status and its time, named by its line.
+    /// The <paramref name="index"/>-th command, run as <see cref="Command"/> runs it: its status and its wall time,
+    /// named by its line. A command's phases are not recorded, so its time holds none.
     /// </summary>
-    private Timed<int> Measured(int index, bool measures)
+    private Timed<int> Measured(int index)
     {
-        var clock = PhaseClock.For(measures);
+        var clock = new PhaseClock(TimeProvider.System);
         var (status, took) = clock.Timed(() => Command(index));
-        return new Timed<int>(status, new TimedItem(_commands[index].Trim(), took, clock.Phases));
+        return new Timed<int>(status, new TimedItem(_commands[index].Trim(), took, []));
     }
 
     /// <summary>

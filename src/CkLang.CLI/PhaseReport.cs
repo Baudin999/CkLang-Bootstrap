@@ -73,15 +73,16 @@ public static class PhaseReport
     /// process took <paramref name="startup"/> to reach Main and its setup took <paramref name="setup"/>: what came
     /// before the first item, then the <see cref="Slowest"/> items, the slowest first.
     /// </summary>
-    public static IReadOnlyList<string> Many(string verb, string nouns, TimeSpan startup, TimedItem setup, TimeSpan pooled,
-        int workers, IReadOnlyList<TimedItem> items)
+    public static IReadOnlyList<string> Many(string verb, string nouns, TimeSpan startup, TimedItem setup,
+        TimeSpan pooled, int workers, IReadOnlyList<TimedItem> items)
     {
         var lines = new List<string>();
         lines.Add($"{Prefix}ckc {verb}, before its {nouns}:");
         lines.Add(Timed(startup, StartupLabel));
         lines.AddRange(Breakdown(setup.Phases, setup.Took, setup.Name));
         lines.Add(string.Create(CultureInfo.InvariantCulture,
-            $"{Prefix}ckc {verb}, {items.Count} {nouns} on {workers} workers, {Whole(pooled)} ms from the first to the last; the {Slowest} slowest:"));
+            $"{Prefix}ckc {verb}, {items.Count} {nouns} on {workers} workers, {Whole(pooled)} ms from the first to the last;"
+            + $" the {Slowest} slowest:"));
         foreach (var item in items.OrderByDescending(item => item.Took).Take(Slowest))
         {
             lines.Add(Timed(item.Took, item.Name));
