@@ -579,6 +579,9 @@ test fn the_metronome_ticks_five_times_on_the_mock_clock() -> Unit {
 ```
 
 ```output 12-actors/metronome test
+metronome/Main.ck:27:27: warning[E0795]: `deadline + period` may overflow `i64`, and the program crashes at run time if it does
+metronome/Main.ck:30:54: warning[E0795]: `tick.n + 1` may overflow `i64`, and the program crashes at run time if it does
+metronome/Main.ck:41:26: warning[E0795]: `counted + 1` may overflow `i64`, and the program crashes at run time if it does
 ok    metronome::the_metronome_ticks_five_times_on_the_mock_clock
 tests: 1 passed, 0 failed
 ```
