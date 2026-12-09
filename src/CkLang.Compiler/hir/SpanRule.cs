@@ -21,33 +21,20 @@ public static class SpanRule
         }
     }
 
-    /// <summary>
-    /// Each node anywhere under <paramref name="root"/> that does not lie in the node that holds it, in source order, as
-    /// the walk finds it. The walk keeps each node still to visit with its parent on a stack of its own, so a node costs
-    /// the same at any depth.
-    /// </summary>
+    /// <summary>Each node anywhere under <paramref name="root"/> that does not lie in the node that holds it, in source order, as the walk finds it.</summary>
     private static IEnumerable<string> Within(HirNode root)
     {
-        var pending = new Stack<(HirNode Node, HirNode Parent)>();
-        Push(root, pending);
-        while (pending.TryPop(out var visit))
+        foreach (var (node, parent) in root.Walk<HirNode?>(null, (node, _) => node))
         {
-            if (!visit.Parent.Span.Holds(visit.Node.Span))
+            if (parent is null)
             {
-                yield return Line(visit.Parent, visit.Node);
+                continue;
             }
 
-            Push(visit.Node, pending);
-        }
-    }
-
-    /// <summary>Pushes each child of <paramref name="parent"/> with it onto <paramref name="pending"/>, the last first, so the first is visited first.</summary>
-    private static void Push(HirNode parent, Stack<(HirNode Node, HirNode Parent)> pending)
-    {
-        var children = parent.Children.ToList();
-        for (var index = children.Count - 1; index >= 0; index--)
-        {
-            pending.Push((children[index], parent));
+            if (!parent.Span.Holds(node.Span))
+            {
+                yield return Line(parent, node);
+            }
         }
     }
 

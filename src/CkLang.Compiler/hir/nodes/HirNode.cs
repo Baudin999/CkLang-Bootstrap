@@ -35,24 +35,27 @@ public abstract class HirNode(HirSpan span)
         }
     }
 
+    /// <summary>This node and every node under it, in source order, each as the walk reaches it.</summary>
+    public IEnumerable<HirNode> Nodes => Walk<object?>(null, (_, _) => null).Select(visit => visit.Node);
+
     /// <summary>
-    /// This node and every node under it, in source order, each as the walk reaches it. The walk keeps the nodes still to
-    /// visit on a stack of its own, each node's children pushed last first, so a node costs the same at any depth.
+    /// This node and every node under it, in source order, each as the walk reaches it, with what lies around it: this
+    /// node with <paramref name="around"/>, and each child with what <paramref name="inner"/> answers of its parent and
+    /// what lies around that parent, asked once the parent is yielded. The walk keeps the nodes still to visit on a
+    /// stack of its own, each node's children pushed last first, so a node costs the same at any depth.
     /// </summary>
-    public IEnumerable<HirNode> Nodes
+    public IEnumerable<(HirNode Node, T Around)> Walk<T>(T around, Func<HirNode, T, T> inner)
     {
-        get
+        var pending = new Stack<(HirNode Node, T Around)>();
+        pending.Push((this, around));
+        while (pending.TryPop(out var visit))
         {
-            var pending = new Stack<HirNode>();
-            pending.Push(this);
-            while (pending.TryPop(out var node))
+            yield return visit;
+            var within = inner(visit.Node, visit.Around);
+            var children = visit.Node.Children.ToList();
+            for (var index = children.Count - 1; index >= 0; index--)
             {
-                yield return node;
-                var children = node.Children.ToList();
-                for (var index = children.Count - 1; index >= 0; index--)
-                {
-                    pending.Push(children[index]);
-                }
+                pending.Push((children[index], within));
             }
         }
     }

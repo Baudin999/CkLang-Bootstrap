@@ -25,17 +25,13 @@ public static class OwnerRule
 
     /// <summary>
     /// One line per local and lambda of <paramref name="root"/> and the nodes under it owned by other than the symbol
-    /// its enclosing owner declares, in source order, as the walk finds it. The walk keeps each node still to visit with
-    /// the owner around it on a stack of its own, so a node costs the same at any depth.
+    /// its enclosing owner declares, in source order, as the walk finds it.
     /// </summary>
     private static IEnumerable<string> Within(HirNode root, ErrorSink sink)
     {
-        var pending = new Stack<(HirNode Node, OwnerSymbol? Enclosing)>();
-        pending.Push((root, null));
-        while (pending.TryPop(out var visit))
+        foreach (var (node, enclosing) in root.Walk<OwnerSymbol?>(null, Owner))
         {
-            var node = visit.Node;
-            var owner = Owner(node, visit.Enclosing);
+            var owner = Owner(node, enclosing);
             var where = owner is null ? "outside every declaration" : "other than the one its enclosing declaration holds";
             foreach (var (at, text, owned) in Owned(node))
             {
@@ -43,12 +39,6 @@ public static class OwnerRule
                 {
                     yield return $"{node.Span.File.At(at)} {text} is owned by a {SymbolPrinter.Print(owned, sink)} {where}";
                 }
-            }
-
-            var children = node.Children.ToList();
-            for (var index = children.Count - 1; index >= 0; index--)
-            {
-                pending.Push((children[index], owner));
             }
         }
     }
