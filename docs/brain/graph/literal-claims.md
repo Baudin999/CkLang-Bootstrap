@@ -13,7 +13,7 @@ the impl's head as value parameters known while compiling, `impl Literal<Percent
 space.
 
 A marker has one owner: the first claim on it wins, and a second claim on the same marker is refused where it is
-declared. A marker is never also an operator: `%` is a literal marker, so the remainder becomes a word operator.
+declared. A marker is never also an operator: `%` is a literal marker, so the remainder becomes the word operator `rem`: `17 rem 5` is 2.
 
 Where a claim is seen:
 
