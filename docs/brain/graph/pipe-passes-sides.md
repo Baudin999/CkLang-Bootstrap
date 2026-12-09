@@ -25,12 +25,13 @@ fn describe(t: Trip) -> String = ...
 
 fn plan(g: Graph) -> String or NoPath =
    distance(g, 1, 6)
-   |> ((n: Int) => Trip { km: n * 2, legs: 1 })
+   |> (n: Int) => Trip { km: n * 2, legs: 1 }
    |> describe
 ```
 
 The lambda receives the `Int` side; `NoPath` skips it and `describe` as it skips any step. Its parameter carries its type,
-since that type is what picks the side. The parentheses close the lambda, so its body does not swallow the next `|>`.
+since that type is what picks the side. `|>` binds looser than `=>`: a lambda's body ends at the next `|>`, so a
+lambda step needs no parentheses. A `|>` inside parentheses, brackets or a block in the body stays in the body.
 
 That union is a real type like any other. A caller matches over it, with an arm per side named by its type:
 
@@ -59,3 +60,4 @@ scope would give `.` two meanings and let an import change what a line calls.
 - relates-to -> dot-is-values
 - relates-to -> union-any-number-of-sides
 - relates-to -> subject-decides-the-arm
+- relates-to -> arm-body-stops-at-bar
