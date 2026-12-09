@@ -965,14 +965,20 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// `Floor::monotonic(time)` or `Floor::sleepUntil(at)`, <paramref name="leaf"/>: a call of the clock on the address
-    /// where the time lies, which `monotonic` writes and `sleepUntil` waits until.
+    /// `Floor::monotonic(time)` or `Floor::sleepUntil(at)`, <paramref name="leaf"/>: a call of the kernel's clock on the
+    /// address where the time lies, which `monotonic` writes and `sleepUntil` waits until.
     /// </summary>
     private void Clock(ResolvedOperator leaf)
     {
+        var call = SystemCall.SleepUntil;
+        if (leaf.Leaf.Operation == FloorOperation.Monotonic)
+        {
+            call = SystemCall.ReadClock;
+        }
+
         var time = _frame.Address(_stored.Located(leaf.Arguments[0], leaf.At));
         var after = _frame.Builder.NewBlock();
-        _frame.Builder.Seal(new MirClock(leaf.Leaf.Operation, time, after));
+        _frame.Builder.Seal(new MirSystemCall(call, [time], after));
         _frame.Builder.Start(after);
     }
 

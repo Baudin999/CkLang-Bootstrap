@@ -63,8 +63,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// The value <paramref name="expression"/> is: past each `::<T>` that converts a value into its own type in this
     /// instance, or a newtype into or out of its representation, which is that value itself in the same bytes.
     /// </summary>
-    public HirExpression Bare(HirExpression expression) =>
-        expression is HirCoercion coercion && DistinctType.Alike(TypeOf(coercion.Value), TypeOf(coercion)) ? Bare(coercion.Value) : expression;
+    public HirExpression Bare(HirExpression expression) => DistinctType.Bare(expression, TypeOf);
 
     /// <summary>The concrete type the local <paramref name="local"/> holds in this instance.</summary>
     public CkType StoredOf(HirNode local) => instance.Concrete(program.StoredOf(local));

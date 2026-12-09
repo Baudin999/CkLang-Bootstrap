@@ -21,21 +21,18 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
 
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitRaise(MirRaise raise) => [];
 
-    /// <summary>A write to standard output writes no local, so every fact holds after it.</summary>
-    public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitOutput(MirOutput output) => [(output.Return, facts)];
-
     /// <summary>
-    /// A call of the clock writes no word local, so their facts hold after it; `monotonic` writes the time where it lies,
-    /// so what lies in memory is forgotten after it, as after a call.
+    /// A call of the kernel writes no word local, so their facts hold after it; after a call that writes memory through
+    /// an address, what lies in memory is forgotten, as after a call.
     /// </summary>
-    public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitClock(MirClock clock)
+    public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitSystemCall(MirSystemCall call)
     {
-        if (clock.Operation == FloorOperation.Monotonic)
+        if (call.WritesMemory)
         {
             facts.Called();
         }
 
-        return [(clock.Return, facts)];
+        return [(call.Return, facts)];
     }
 
     /// <summary>

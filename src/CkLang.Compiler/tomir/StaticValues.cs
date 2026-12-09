@@ -17,28 +17,24 @@ public sealed class StaticValues(FunctionState state, Frame frame)
     /// <summary>The value of <paramref name="value"/>, a value of <paramref name="type"/>, laid out as the type it is stored as.</summary>
     public MirStaticValue Of(HirExpression value, CkType type)
     {
-        if (Named.Constant(value) is { } constant)
+        var bare = state.Bare(value);
+        if (Named.Constant(bare) is { } constant)
         {
             return Of(constant.Value, type);
-        }
-
-        if (value is HirCoercion coercion)
-        {
-            return Of(coercion.Value, type);
         }
 
         var stored = DistinctType.Stored(type);
         if (stored is ListType list)
         {
-            return Elements(value, list);
+            return Elements(bare, list);
         }
 
         if (stored is RecordType record)
         {
-            return Fields(value, record);
+            return Fields(bare, record);
         }
 
-        return new MirStaticScalar(Literals.Of(value, type), frame.Id(type));
+        return new MirStaticScalar(Literals.Of(bare, type), frame.Id(type));
     }
 
     private MirStaticList Elements(HirExpression value, ListType type)

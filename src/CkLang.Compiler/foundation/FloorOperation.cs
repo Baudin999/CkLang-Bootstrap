@@ -65,13 +65,13 @@ public enum FloorOperation
 
     /// <summary>
     /// `Floor::monotonic`, the machine's monotonic clock read into the time its argument names: the lowering into MIR
-    /// spells it as a <c>MirClock</c> on the time's address, and the lowering into LIR as Linux's clock_gettime.
+    /// spells it as a <c>MirSystemCall</c> on the time's address, and the lowering into LIR as Linux's clock_gettime.
     /// </summary>
     Monotonic,
 
     /// <summary>
     /// `Floor::sleepUntil`, a wait until the machine's monotonic clock reaches the time its argument names: the lowering
-    /// into MIR spells it as a <c>MirClock</c> on the time's address, and the lowering into LIR as Linux's
+    /// into MIR spells it as a <c>MirSystemCall</c> on the time's address, and the lowering into LIR as Linux's
     /// clock_nanosleep to that time.
     /// </summary>
     SleepUntil,

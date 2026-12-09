@@ -78,13 +78,13 @@ public sealed class Checking
             yield break;
         }
 
-        var reads = new ConstantReads(units.SelectMany(unit => unit.Items).OfType<HirConst>());
+        var items = units.SelectMany(unit => unit.Items).ToList();
+        var reads = new ConstantReads(items.OfType<HirConst>());
         var constants = new Constants(reads, _sink);
         var widen = LanguageItems.Trait(_hir.Stdlib, LanguageNames.Widen);
         var literal = LanguageItems.Trait(_hir.Stdlib, LanguageNames.Literal);
         var roster = new TraitRoster(_phase, files.Select(file => file.Span.File).ToHashSet(), widen, literal, _sink);
         var resolver = new TypeResolver(stdlib!, _phase, constants, roster, _sink);
-        var items = units.SelectMany(unit => unit.Items).ToList();
         var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
         {
@@ -119,7 +119,7 @@ public sealed class Checking
             yield return new Step(null, () => effects.RequireMock(provider, effect, mock, _phase));
         }
 
-        foreach (var constant in units.SelectMany(unit => unit.Items).OfType<HirConst>().Where(Read))
+        foreach (var constant in items.OfType<HirConst>().Where(Read))
         {
             yield return new Step(constant, () => constants.Check(constant));
         }

@@ -84,9 +84,7 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitRaise(MirRaise raise) => [];
 
-    public IEnumerable<Use> VisitOutput(MirOutput output) => [.. output.Address.Accept(this), .. output.Count.Accept(this)];
-
-    public IEnumerable<Use> VisitClock(MirClock clock) => clock.Time.Accept(this);
+    public IEnumerable<Use> VisitSystemCall(MirSystemCall call) => call.Operands.SelectMany(operand => operand.Accept(this));
 
     public IEnumerable<Use> VisitPause(MirPause pause) => [];
 

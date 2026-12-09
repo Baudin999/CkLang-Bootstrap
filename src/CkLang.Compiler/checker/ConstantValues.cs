@@ -16,31 +16,27 @@ public static class ConstantValues
     /// </summary>
     public static HirExpression? Unbuilt(HirExpression value, Func<HirExpression, CkType> typeOf)
     {
-        if (Named.Constant(value) is not null)
+        var bare = DistinctType.Bare(value, typeOf);
+        if (Named.Constant(bare) is not null)
         {
             return null;
         }
 
-        if (value is HirInteger or HirFraction or HirChar or HirBool or HirString)
+        if (bare is HirInteger or HirFraction or HirChar or HirBool or HirString)
         {
             return null;
         }
 
-        if (value is HirCoercion coercion && DistinctType.Alike(typeOf(coercion.Value), typeOf(coercion)))
-        {
-            return Unbuilt(coercion.Value, typeOf);
-        }
-
-        if (value is HirList list)
+        if (bare is HirList list)
         {
             return list.Elements.Select(element => Unbuilt(element, typeOf)).FirstOrDefault(part => part is not null);
         }
 
-        if (value is HirRecord record && typeOf(record) is RecordType)
+        if (bare is HirRecord record && typeOf(record) is RecordType)
         {
             return record.Fields.Select(field => Unbuilt(field.Value, typeOf)).FirstOrDefault(part => part is not null);
         }
 
-        return value;
+        return bare;
     }
 }

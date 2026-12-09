@@ -36,6 +36,25 @@ public sealed record DistinctType(string Name, CkType Representation, IReadOnlyL
     public static bool Alike(CkType from, CkType into) => from == into || Wrapping(from, into) is not null;
 
     /// <summary>
+    /// The value <paramref name="expression"/> is: past each `::&lt;T&gt;` whose two types are <see cref="Alike"/> by
+    /// <paramref name="typeOf"/>, which is that value itself in the same bytes.
+    /// </summary>
+    public static HirExpression Bare(HirExpression expression, Func<HirExpression, CkType> typeOf)
+    {
+        if (expression is not HirCoercion coercion)
+        {
+            return expression;
+        }
+
+        if (!Alike(typeOf(coercion.Value), typeOf(coercion)))
+        {
+            return expression;
+        }
+
+        return Bare(coercion.Value, typeOf);
+    }
+
+    /// <summary>
     /// The newtype of <paramref name="from"/> and <paramref name="into"/> when one is a newtype and the other its
     /// representation, either way round, else null: of `Decimal&lt;1&gt;` and `newtype Price&lt;p: Size&gt; =
     /// Decimal&lt;p&gt;` at 1 it is the Price, whose representation the Decimal is, though the Decimal is a newtype too.
