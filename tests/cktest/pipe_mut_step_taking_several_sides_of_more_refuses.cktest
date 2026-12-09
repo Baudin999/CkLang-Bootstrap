@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_mut_step_taking_several_sides_of_more_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { count: Int, step: Int }
+record NoPath { to: Int }
+record Lost { at: Int }
+
+fn close(mut d: Counter or NoPath) -> Int {
+   mut d with NoPath { to: 99 };
+   1
+}
+
+fn locate(key: Int) -> Counter or NoPath or Lost {
+   if key > 8 {
+      Lost { at: key }
+   } else {
+      if key > 5 { NoPath { to: key } } else { Counter { count: key, step: 10 } }
+   }
+}
+
+// close takes two sides of the three coming down. Those two lie in slot as sides of a union of three, never as a
+// `Counter or NoPath`: what reaches close is a value of that smaller union of its own, which no place holds, so no mut
+// parameter takes it, as no mut parameter takes a call's answer.
+fn main() -> Int {
+   let mut slot: Counter or NoPath or Lost = locate(3);
+   let closed: Int or Lost = slot |> close;
+   0
+}
+
+# refusals
+E0944: 25, 30
+
+# expected:
+check a write changes a place: a name, a field or a list slot

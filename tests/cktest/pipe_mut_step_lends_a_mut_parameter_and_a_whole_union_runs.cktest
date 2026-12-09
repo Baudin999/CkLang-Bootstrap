@@ -1,0 +1,73 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_mut_step_lends_a_mut_parameter_and_a_whole_union_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { count: Int, step: Int }
+record NoPath { to: Int }
+
+fn bump(mut c: Counter) -> Int {
+   mut c.count with c.count + c.step;
+   c.count
+}
+
+fn reset(mut c: Counter) -> Unit {
+   mut c.count with 0;
+}
+
+fn find(key: Int) -> Counter or NoPath = if key > 5 { NoPath { to: key } } else { Counter { count: key, step: 10 } }
+
+// A mut parameter is a place the code may write, so its union lends its Counter to bump, which writes it where the
+// caller's value lies.
+fn lend(mut d: Counter or NoPath) -> Int or NoPath = d |> bump
+
+// A mut step whose parameter takes every side writes the whole union where it lies, its tag too.
+fn close(mut d: Counter or NoPath) -> Int {
+   mut d with NoPath { to: 99 };
+   1
+}
+
+fn read(d: Int or NoPath) -> Int = match d {
+| n: Int => n
+| p: NoPath => p.to
+}
+
+fn main() -> Int {
+   let mut slot: Counter or NoPath = find(3);
+   let first: Int or NoPath = lend(slot);
+   let second: Int or NoPath = slot |> lend;
+   let mut c: Counter = Counter { count: 5, step: 1 };
+   c |> reset;
+   let mut other: Counter or NoPath = find(4);
+   let closed: Int = other |> close;
+   if read(first) == 13 && read(second) == 23 && c.count == 0 && closed == 1 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 7, 21
+
+# expected:
+// The proofs bound no field of a record a mut parameter writes, nor a word it writes, so the arithmetic on one may
+// overflow: each such warning is pinned once.
+check clean
+// slot starts as the Counter { count: 3, step: 10 }. lend(slot) bumps it to 13, and `slot |> lend` lends slot whole to
+// lend, which bumps it to 23. `c |> reset;` is a statement, since reset answers Unit, and writes c's count 0. close
+// writes NoPath { to: 99 } over other's Counter and answers 1. main answers 1 when all four hold.
+returns: 1
+
+// main's slots in memory, in the order it declares them: slot, a `Counter or NoPath` of 24 bytes that tags Counter 0
+// and NoPath 1, its payload @8; first and second, each an `Int or NoPath` of 16 bytes that tags NoPath 0 and Int 1; c, a
+// Counter of 16; other, 24. closed, an Int no call lends, lives in no slot a line names.
+frame fn main at return: slot Counter or NoPath @0 (24) = u8 @0 0, i64 @8 23, i64 @16 10
+frame fn main at return: first Int as i64 or NoPath @24 (16) = u8 @0 1, i64 @8 13
+frame fn main at return: second Int as i64 or NoPath @40 (16) = u8 @0 1, i64 @8 23
+frame fn main at return: c Counter @56 (16) = i64 @0 0, i64 @8 1
+frame fn main at return: other Counter or NoPath @72 (24) = u8 @0 1, i64 @8 99

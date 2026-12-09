@@ -1,0 +1,69 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_mut_step_on_a_place_not_writable_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { count: Int, step: Int }
+record NoPath { to: Int }
+
+fn bump(mut c: Counter) -> Int {
+   mut c.count with c.count + c.step;
+   c.count
+}
+
+fn keep(c: Counter) -> Counter = c
+
+fn find(key: Int) -> Counter or NoPath = if key > 5 { NoPath { to: key } } else { Counter { count: key, step: 10 } }
+
+fn fresh() -> Counter = Counter { count: 1, step: 1 }
+
+// A mut step lends only a place the code may write, as the direct call does: each pipe below is refused with the code
+// its direct call beside it gets.
+fn main() -> Int {
+   let slot: Counter or NoPath = find(3);
+   let seen: Int or NoPath = slot |> bump;
+   0
+}
+
+fn direct() -> Int {
+   let c: Counter = fresh();
+   bump(c)
+}
+
+fn plain(d: Counter or NoPath) -> Int or NoPath = d |> bump
+
+fn plainly(c: Counter) -> Int = bump(c)
+
+fn made() -> Int or NoPath = find(3) |> bump
+
+fn madeDirectly() -> Int = bump(fresh())
+
+// What reaches a later step is a step's answer, a call's answer, which lies in no place the code may write.
+fn later() -> Int or NoPath {
+   let mut slot: Counter or NoPath = find(3);
+   slot |> keep |> bump
+}
+
+fn laterDirectly() -> Int {
+   let mut c: Counter = fresh();
+   bump(keep(c))
+}
+
+# refusals
+E0788: 21, 30
+E0788: 27, 9
+E0787: 30, 51
+E0787: 32, 38
+E0944: 34, 30
+E0944: 36, 33
+E0944: 41, 4
+E0944: 46, 9
+
+# expected:
+check `slot` is not declared `mut`, so no write changes it
+check `d` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
+check a write changes a place: a name, a field or a list slot

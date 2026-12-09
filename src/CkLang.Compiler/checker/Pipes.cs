@@ -8,8 +8,10 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Checks a pipe, `distance(g, 1, 6) |&gt; double |&gt; describe`. Each step is a plain call on the value coming down,
-/// never a `Fn` value. A function by its name takes one parameter and declares no type parameter, and its call on that
-/// value is checked as the direct call is, so a mut parameter lends the chain's first value as `f(a)` lends `a`. A lambda
+/// never a `Fn` value. A function by its name, or a `Fn` parameter, takes one parameter and declares no type parameter,
+/// and its call on that value is checked as the direct call is. So the first step's mut parameter lends the chain's
+/// first value as `f(a)` lends `a`, or the one side of it the step takes, where it lies; the answer of a step is a
+/// call's answer, which no later step's mut parameter takes, as `f(g(a))` lends none. A lambda
 /// step takes one parameter of the type it writes, and its body is code of the function around it, whose arithmetic
 /// answers its failures as the code around it does; it keeps a lambda's fence, reading the scopes around it and never
 /// writing them.
@@ -41,13 +43,13 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
 
             var takes = state.Write(step.Takes, Takes(parameter, coming));
             Skip(coming, takes, skipped);
-            HirExpression? whole = null;
-            if (step == first && takes == coming)
+            HirExpression? source = null;
+            if (step == first && Lies(takes, coming))
             {
-                whole = pipe.Operand;
+                source = pipe.Operand;
             }
 
-            coming = state.Write(step.Answers, Answer(step, parameter.Type, takes, whole));
+            coming = state.Write(step.Answers, Answer(step, parameter.Type, takes, source));
         }
 
         return state.Typed(pipe, UnionType.Joined([.. UnionType.SidesOf(coming), .. skipped]));
@@ -73,6 +75,12 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
 
         return Refuse.Usable(operand.Accept(checker));
     }
+
+    /// <summary>
+    /// Whether what a step <paramref name="takes"/> of a value of <paramref name="coming"/> lies in that value as it is:
+    /// the whole value, or one side of it, in its payload. Several sides of more are retagged into a value of their own.
+    /// </summary>
+    private static bool Lies(CkType takes, CkType coming) => takes == coming || takes is not UnionType;
 
     /// <summary>Adds to <paramref name="skipped"/> each side of <paramref name="coming"/> a step that <paramref name="takes"/> leaves, once.</summary>
     private static void Skip(CkType coming, CkType takes, List<CkType> skipped)
@@ -231,15 +239,15 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
 
     /// <summary>
     /// What <paramref name="step"/> answers on what it <paramref name="takes"/>: the call of the function by its name on
-    /// the value coming down, which <paramref name="whole"/>, the chain's first value taken whole, is where it is one; or
-    /// a lambda step's body, its parameter of <paramref name="declared"/>, the type it writes.
+    /// the value coming down, which lies in <paramref name="source"/>, the chain's first value, where it is one; or a
+    /// lambda step's body, its parameter of <paramref name="declared"/>, the type it writes.
     /// </summary>
-    private CkType Answer(HirPipeStep step, CkType? declared, CkType takes, HirExpression? whole)
+    private CkType Answer(HirPipeStep step, CkType? declared, CkType takes, HirExpression? source)
     {
         if (step is HirNamedStep named)
         {
             state.Typed(named.Piped, takes);
-            state.Write(named.Piped.Whole, whole);
+            state.Write(named.Piped.Source, source);
             return Refuse.Usable(named.Call.Accept(checker));
         }
 

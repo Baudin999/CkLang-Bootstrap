@@ -1,0 +1,100 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_statement_runs_for_what_its_steps_do_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { to: Int }
+record Box { n: Int }
+
+fn log(n: Int) effect Log -> Unit {
+   Log::note(n);
+}
+
+fn boxed(n: Int) -> Box = Box { n: n }
+
+fn unboxed(b: Box) -> Int = b.n
+
+fn find(key: Int) -> Int or NoPath = if key > 5 { NoPath { to: key } } else { key }
+
+// A pipe of one step whose chain answers Unit stands as a statement, as the call `log(n);` does. Its row is direct, so
+// it names no effect: log is the one that calls Log's operation.
+fn report(n: Int) -> Unit {
+   n |> log;
+}
+
+// A pipe stands as a statement in a function's body, in a branch's block, in a loop's body and in a match arm's block;
+// its steps are named functions and an operation by its path, whose effect main's row names. At the end of a loop's body, which answers no value, it
+// needs no `;`, as a call there needs none.
+fn main() effect Log -> Int {
+   report(1);
+   2 |> boxed |> unboxed |> Log::note;
+   if report_more(3) {
+      3 |> boxed |> unboxed |> log;
+   }
+   for x in [4, 5] {
+      x |> log;
+   }
+   for y in [0] {
+      y |> log
+   }
+   for key in [1, 6] {
+      match find(key) {
+      | n: Int => {
+         n |> boxed |> unboxed |> log;
+      }
+      | NoPath => {
+      }
+      }
+   }
+   7
+}
+
+fn report_more(n: Int) -> Bool = n > 2
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(Book::mock.count == 7);
+  Assert::that(Book::mock.total == 16)
+}
+
+# page: /Book.ck
+mod Book provides Log
+
+mock {
+  let mut count: Int = 0;
+  let mut total: Int = 0;
+
+  fn note(n: Int) -> Unit {
+    mut count with count + 1;
+    mut total with total + n;
+  }
+}
+
+fn note(n: Int) -> Unit {
+}
+
+# page: /Logs.ckh
+mod Logs
+
+effect Log {
+  fn note(n: Int) -> Unit
+}
+
+# warnings
+E0795: 8, 20
+E0795: 9, 20
+
+# expected:
+// The proofs bound no value a mock's state holds, so the mock's sums may overflow: each is pinned once, in Book.ck.
+check clean
+// Each pipe statement runs its steps for what they do: note(1) through report, note(2) through boxed and unboxed into
+// the operation by its path, note(3) in the branch, note(4) and note(5) in the loop, note(0) in the loop whose body ends
+// with the pipe, and note(1) in the arm that takes find(1)'s Int; find(6) answers NoPath, whose arm writes nothing. The
+// mock counts 7 notes, which sum to 16, so both asserts hold. main answers 7.
+returns: 7
+// The mock's state, an Int count at 0 and an Int total at 8, on one cache line of 64 bytes, as the run leaves it.
+state Book::mock (64) at exit: i64 @0 7, i64 @8 16

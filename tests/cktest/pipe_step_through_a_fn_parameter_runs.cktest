@@ -1,0 +1,85 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_step_through_a_fn_parameter_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { to: Int }
+record Big { n: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { to: dst } } else { dst }
+
+fn label(n: Int) -> Int = if n > 3 { 40 } else { 30 }
+
+fn big(n: Int) -> Big = Big { n: n }
+
+fn capped(n: Int) -> Int or NoPath = if n > 2 { NoPath { to: 50 } } else { n }
+
+fn settle(d: Int or NoPath) -> Int = match d {
+| n: Int => n
+| NoPath => 0
+}
+
+// A Fn parameter is a step as a named function is: on a value that is no union it is the direct call f(x).
+fn on(x: Int, f: Fn(Int) -> Int) -> Int = x |> f
+
+// On a union, f's parameter takes the Int side, and NoPath skips it.
+fn through(dst: Int, f: Fn(Int) -> Int) -> Int or NoPath = distance(dst) |> f
+
+// f answers a union of its own: its NoPath and the one that skips it are one side of the chain.
+fn guarded(dst: Int, f: Fn(Int) -> Int or NoPath) -> Int or NoPath = distance(dst) |> f
+
+// f's parameter takes both sides, so the chain recovers.
+fn recovered(dst: Int, f: Fn(Int or NoPath) -> Int) -> Int = distance(dst) |> f
+
+// Fn parameters in a chain with a named step and a lambda step.
+fn chained(dst: Int, f: Fn(Int) -> Big, g: Fn(Int) -> Int) -> Int or NoPath =
+   distance(dst)
+   |> label
+   |> f
+   |> (b: Big) => b.n
+   |> g
+
+fn read(d: Int or NoPath) -> Int = match d {
+| n: Int => n
+| p: NoPath => p.to
+}
+
+fn main() -> Int {
+   // A named function and a lambda passed to the same Fn parameter.
+   let a: Int = on(2, label);
+   let b: Int = on(5, n => if n > 3 { 41 } else { 31 });
+   let c: Int = read(through(4, label));
+   let d: Int = read(through(1, n => if n > 3 { 42 } else { 32 }));
+   let e: Int = read(through(8, label));
+   let f: Int = read(guarded(2, capped));
+   let g: Int = read(guarded(4, capped));
+   let h: Int = read(guarded(9, n => if n > 3 { 43 } else { n }));
+   let i: Int = recovered(4, settle);
+   let j: Int = recovered(7, settle);
+   let k: Int = recovered(7, r => match r {
+   | Int => 1
+   | NoPath => 2
+   });
+   let l: Int = read(chained(4, big, n => if n > 35 { 5 } else { 6 }));
+   let m: Int = read(chained(2, n => Big { n: n }, label));
+   let o: Int = read(chained(7, big, label));
+   if a == 30 && b == 41 && c == 40 && d == 32 && e == 8 && f == 2 && g == 50 && h == 9 && i == 4 && j == 0 && k == 2 && l == 5 && m == 40 && o == 7 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// a: label(2) is 30. b: the lambda on 5 answers 41. c: distance(4) is 4, label(4) 40. d: distance(1) is 1, the lambda
+// answers 32. e: distance(8) is NoPath { to: 8 }, which skips label, 8. f: capped(2) answers 2. g: capped(4) answers
+// NoPath { to: 50 }, 50. h: distance(9) is NoPath { to: 9 }, which skips the lambda, 9. i: settle takes the Int 4.
+// j: settle takes NoPath { to: 7 }, 0. k: the lambda takes NoPath, 2. l: label(4) 40, big(40), its n 40, the lambda
+// answers 5. m: label(2) 30, the lambda's Big { n: 30 }, its n 30, label(30) 40. o: distance(7) is NoPath { to: 7 },
+// which skips every step, 7. main answers 1 when all fourteen hold.
+returns: 1

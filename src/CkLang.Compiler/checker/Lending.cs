@@ -130,7 +130,8 @@ public sealed class Lending(CheckerState state, Writes writes)
 
     /// <summary>
     /// The place <paramref name="value"/>, passed to a mut parameter, lends: itself, or for the value coming down a pipe
-    /// into a step the chain's first value, where the step is the first and takes it whole, as the direct call lends it.
+    /// into a step the chain's first value, where the step is the first and takes it whole or one side of it, as the
+    /// direct call lends it.
     /// </summary>
     private HirExpression Lent(HirExpression value)
     {
@@ -139,13 +140,13 @@ public sealed class Lending(CheckerState state, Writes writes)
             return value;
         }
 
-        var whole = state.Read(piped.Whole);
-        if (whole is null)
+        var source = state.Read(piped.Source);
+        if (source is null)
         {
             return value;
         }
 
-        return whole;
+        return source;
     }
 
     /// <summary>The declaration a write of <paramref name="place"/> writes, or null for a name of no local and no field.</summary>

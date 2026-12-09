@@ -615,7 +615,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
     /// <summary>
     /// The statement <paramref name="expression"/>, read already, starts, added to <paramref name="statements"/>: a write
-    /// `target = value`, or a call and its `;`. Else the expression is the block's tail, which this answers.
+    /// `target = value`, or a call or a pipe and its `;`. Else the expression is the block's tail, which this answers.
     /// </summary>
     private Expression? ParseStatement(List<Statement> statements, Expression expression)
     {
@@ -625,9 +625,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             return null;
         }
 
-        if (expression is CallExpression call && cursor.Current.Is(Semicolon))
+        if (expression is CallExpression or PipeExpression && cursor.Current.Is(Semicolon))
         {
-            statements.Add(new CallStatement(File, call, cursor.Take()));
+            statements.Add(new CallStatement(File, expression, cursor.Take()));
             return null;
         }
 

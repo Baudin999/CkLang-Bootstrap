@@ -50,7 +50,10 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
         return true;
     }
 
-    /// <summary>A call written as a statement answers Unit: its result is no value to drop, so any other type is refused.</summary>
+    /// <summary>
+    /// A call or a pipe written as a statement answers Unit: its result is no value to drop, so any other type is refused,
+    /// a chain that could still answer another side among them.
+    /// </summary>
     public bool CallStatement(HirCallStatement statement)
     {
         var type = Refuse.Usable(statement.Call.Accept(checker));
@@ -66,13 +69,13 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
 
     /// <summary>
     /// How to keep the <paramref name="type"/> that <paramref name="call"/>, written <paramref name="text"/>, answers where
-    /// a statement would drop it: bind it, and when it is the type of the `let mut` name the call is a method of, write it
-    /// into that name, as `mut xs with xs.m(..);` does, whichever the method.
+    /// a statement would drop it: bind it, and when it is a call of a method of a `let mut` name and the type that name's,
+    /// write it into that name, as `mut xs with xs.m(..);` does, whichever the method.
     /// </summary>
-    private string DroppedHelp(HirCall call, CkType type, string text)
+    private string DroppedHelp(HirExpression call, CkType type, string text)
     {
         var bound = $"Bind the value with `let result: {type.Source} = {text};`, or use it.";
-        if (call.Callee is not HirField { Target: HirName receiver } || !Named.Mutable(Named.Of(receiver, state.Phase)))
+        if (call is not HirCall { Callee: HirField { Target: HirName receiver } } || !Named.Mutable(Named.Of(receiver, state.Phase)))
         {
             return bound;
         }

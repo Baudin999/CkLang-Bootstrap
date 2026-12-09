@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_statement_whose_chain_keeps_another_side_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { to: Int }
+record Box { n: Int }
+
+fn log(n: Int) effect Log -> Unit {
+   Log::note(n);
+}
+
+fn boxed(n: Int) -> Box = Box { n: n }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { to: dst } } else { dst }
+
+// A pipe stands as a statement only where its chain answers Unit, as a call does. `distance(g) |> log` could still
+// answer NoPath, so the statement would drop it, as the call `distance(g);` would drop its answer.
+fn report(g: Int) effect Log -> Unit {
+   distance(g) |> log;
+}
+
+fn called(g: Int) -> Unit {
+   distance(g);
+}
+
+// A chain that answers no Unit at all is refused the same way.
+fn boxes(n: Int) -> Unit {
+   n |> boxed;
+}
+
+fn main() -> Int = 0
+
+# page: /Book.ck
+mod Book provides Log
+
+fn note(n: Int) -> Unit {
+}
+
+# page: /Logs.ckh
+mod Logs
+
+effect Log {
+  fn note(n: Int) -> Unit
+}
+
+# refusals
+E0863: 17, 4
+E0863: 21, 4
+E0863: 26, 4
+
+# expected:
+check `distance(g) |> log;` answers Unit or NoPath, and a call stands as a statement only where it answers Unit
+// The direct call's line names its type as the type printer spells it, which this test leaves open.
+check `distance(g);` answers
+check `n |> boxed;` answers Box, and a call stands as a statement only where it answers Unit

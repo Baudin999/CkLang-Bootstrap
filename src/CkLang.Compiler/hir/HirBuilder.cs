@@ -353,14 +353,14 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>
     /// Adds <paramref name="tail"/> of a block that answers no value as the statement it is when it is an `if` or a
-    /// `match`, whose branches answer no value either, or a call, which the checker holds to Unit, and answers whether
-    /// it was one.
+    /// `match`, whose branches answer no value either, or a call or a pipe, which the checker holds to Unit, and answers
+    /// whether it was one.
     /// </summary>
     private bool Ending(Expression tail)
     {
-        if (tail is CallExpression call)
+        if (tail is CallExpression or PipeExpression)
         {
-            Add(Statement(call));
+            Add(Statement(tail));
             return true;
         }
 
@@ -400,11 +400,11 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
     }
 
-    /// <summary>A call written as a statement, whatever its callee: the call as a statement of its own.</summary>
+    /// <summary>A call written as a statement, whatever its callee, or a pipe: the call or the pipe as a statement of its own.</summary>
     public void VisitCall(CallStatement call) => Add(Statement(call.Call));
 
-    /// <summary><paramref name="written"/> as a statement of its own.</summary>
-    private HirCallStatement Statement(CallExpression written) => new(Spans.Of(written), Call(written));
+    /// <summary><paramref name="written"/>, a call or a pipe, as a statement of its own.</summary>
+    private HirCallStatement Statement(Expression written) => new(Spans.Of(written), Expression(written));
 
     public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region),
         region.Name is { } name ? new HirName(Spans.Written(region.File, name.Span), name) : null, Block(region.Body, valueless: true)));

@@ -10,9 +10,9 @@ namespace CkLang.Compiler.ToMir;
 /// the value its call passes, names the side where it lies and the step runs; on any other side the value leaves the
 /// chain at once, written as the chain's value, and goes to the join, so no later step tests it or passes it on. A word
 /// is read into a word of its own, and a value stored in bytes is named where it lies; a lambda step's parameter takes a
-/// value that is no union as a `let` of its type would, widened; the chain's first value, taken whole by a step whose
-/// call lends it, is named where it lies, a scalar's too, as the direct call lends it. The last step's answer is handed
-/// on as the chain's value.
+/// value that is no union as a `let` of its type would, widened; the chain's first value, or the one side of it a step
+/// whose call lends it takes, is named where it lies, a scalar's too, as the direct call lends it, so the call writes it
+/// there. The last step's answer is handed on as the chain's value.
 /// </summary>
 public sealed class PipeTranslation(StoredTranslation stored)
 {
@@ -79,7 +79,7 @@ public sealed class PipeTranslation(StoredTranslation stored)
             (_, holds, fails) => Frame.Builder.Seal(new MirBranch(stored.Data.Is(at, union, takes, negated: false), holds, fails)),
             _ =>
             {
-                Sided(Binding(step), takes, stored.Data.Side(at, union, takes));
+                Sided(step, takes, stored.Data.Side(at, union, takes));
                 Ran(pipe, index, step, last, skip);
             },
             () => skip(at, union, skipped));
@@ -130,7 +130,7 @@ public sealed class PipeTranslation(StoredTranslation stored)
     private void Whole(HirPipeStep step, HirExpression coming, CkType type)
     {
         var binding = Binding(step);
-        if (step is HirNamedStep named && State.Lends(named.Call))
+        if (Lent(step))
         {
             Frame.BindAt(binding, stored.Located(coming, type));
         }
@@ -149,10 +149,15 @@ public sealed class PipeTranslation(StoredTranslation stored)
         }
     }
 
-    /// <summary>The sides of <paramref name="type"/> at <paramref name="at"/> as <paramref name="binding"/>: a word read into a word of its own, and a value stored in bytes named where it lies.</summary>
-    private void Sided(HirNode binding, CkType type, MirPlace at)
+    /// <summary>
+    /// The sides of <paramref name="type"/> at <paramref name="at"/> as the value <paramref name="step"/> takes: named
+    /// where they lie where the step's call lends them, a word's too, so the call writes the side where it lies in the
+    /// chain's first value; else a word read into a word of its own, and a value stored in bytes named where it lies.
+    /// </summary>
+    private void Sided(HirPipeStep step, CkType type, MirPlace at)
     {
-        if (type.Scalar)
+        var binding = Binding(step);
+        if (type.Scalar && !Lent(step))
         {
             Frame.Assign(Frame.Bind(binding, type), stored.Loaded(type, at));
             return;
@@ -160,4 +165,7 @@ public sealed class PipeTranslation(StoredTranslation stored)
 
         Frame.BindAt(binding, at);
     }
+
+    /// <summary>Whether <paramref name="step"/> is a call that lends the value coming down to a mut parameter, which the checker lets only the first step's do.</summary>
+    private bool Lent(HirPipeStep step) => step is HirNamedStep named && State.Lends(named.Call);
 }

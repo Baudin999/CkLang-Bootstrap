@@ -1,0 +1,128 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_mut_step_writes_the_side_it_takes_where_it_lies_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { count: Int, step: Int }
+record NoPath { to: Int }
+record Lost { at: Int }
+
+// bump writes the Counter it takes where it lies.
+fn bump(mut c: Counter) -> Int {
+   mut c.count with c.count + c.step;
+   c.count
+}
+
+fn inc(mut n: Int) -> Int {
+   mut n with n + 1;
+   n
+}
+
+fn find(key: Int) -> Counter or NoPath = if key > 5 { NoPath { to: key } } else { Counter { count: key, step: 10 } }
+
+fn locate(key: Int) -> Counter or NoPath or Lost {
+   if key > 8 {
+      Lost { at: key }
+   } else {
+      if key > 5 { NoPath { to: key } } else { Counter { count: key, step: 10 } }
+   }
+}
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { to: dst } } else { dst }
+
+fn describe(n: Int) -> Lost = Lost { at: n }
+
+// Two sides, the Counter taken: bump writes it inside slot, and slot still holds a Counter, changed.
+fn taken(key: Int) -> Int or NoPath {
+   let mut slot: Counter or NoPath = find(key);
+   let seen: Int or NoPath = slot |> bump;
+   seen
+}
+
+// Two sides, NoPath held: it skips bump, and nothing is written.
+fn skipped(key: Int) -> Int or NoPath {
+   let mut slot: Counter or NoPath = find(key);
+   let seen: Int or NoPath = slot |> bump;
+   seen
+}
+
+// Three sides, the Counter taken, and the chain goes on with bump's answer.
+fn three(key: Int) -> Lost or NoPath {
+   let mut slot: Counter or NoPath or Lost = locate(key);
+   let seen: Lost or NoPath = slot |> bump |> describe;
+   seen
+}
+
+// Three sides, Lost held: it skips both steps, and nothing is written.
+fn lost(key: Int) -> Lost or NoPath {
+   let mut slot: Counter or NoPath or Lost = locate(key);
+   let seen: Lost or NoPath = slot |> bump |> describe;
+   seen
+}
+
+// A side that is a word is written where it lies as well.
+fn counted(dst: Int) -> Int or NoPath {
+   let mut slot: Int or NoPath = distance(dst);
+   let seen: Int or NoPath = slot |> inc;
+   seen
+}
+
+fn read(d: Int or NoPath) -> Int = match d {
+| n: Int => n
+| p: NoPath => p.to
+}
+
+fn at(d: Lost or NoPath) -> Int = match d {
+| l: Lost => l.at
+| p: NoPath => p.to
+}
+
+fn main() -> Int {
+   let a: Int = read(taken(3));
+   let b: Int = read(skipped(7));
+   let c: Int = at(three(4));
+   let d: Int = at(lost(9));
+   let e: Int = read(counted(2));
+   if a == 13 && b == 7 && c == 14 && d == 9 && e == 3 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 9, 21
+E0795: 14, 15
+
+# expected:
+// The proofs bound no field of a record a mut parameter writes, nor a word it writes, so the arithmetic on one may
+// overflow: each such warning is pinned once.
+check clean
+// a: find(3) is the Counter { count: 3, step: 10 }; bump writes its count 13 inside slot and answers 13. b: find(7) is
+// NoPath { to: 7 }, which skips bump, 7. c: locate(4) is the Counter { count: 4, step: 10 }; bump writes 14 and
+// describe answers Lost { at: 14 }. d: locate(9) is Lost { at: 9 }, which skips both steps. e: distance(2) is 2; inc
+// writes 3 inside slot and answers it. main answers 1 when all five hold.
+returns: 1
+
+// `Counter or NoPath` orders its sides by how each spells its identity, Counter 0 and NoPath 1. Its payload, a
+// Counter of two Ints at most, lies @8: 24 bytes. `Int or NoPath` tags NoPath 0 and Int 1, its payload @8: 16 bytes.
+// Each function's slot lies @0 and seen after it.
+// The taken side: slot still holds the Counter, its count written to 13, its step 10 kept.
+frame fn taken at return: slot Counter or NoPath @0 (24) = u8 @0 0, i64 @8 13, i64 @16 10
+frame fn taken at return: seen Int as i64 or NoPath @24 (16) = u8 @0 1, i64 @8 13
+// The skipped side: slot still holds NoPath { to: 7 }, and seen is that NoPath.
+frame fn skipped at return: slot Counter or NoPath @0 (24) = u8 @0 1, i64 @8 7
+frame fn skipped at return: seen Int as i64 or NoPath @24 (16) = u8 @0 0, i64 @8 7
+// `Counter or NoPath or Lost` tags Counter 0, Lost 1 and NoPath 2, its payload @8: 24 bytes. `Lost or NoPath` tags
+// Lost 0 and NoPath 1, its payload @8: 16 bytes.
+frame fn three at return: slot Counter or NoPath or Lost @0 (24) = u8 @0 0, i64 @8 14, i64 @16 10
+frame fn three at return: seen Lost or NoPath @24 (16) = u8 @0 0, i64 @8 14
+frame fn lost at return: slot Counter or NoPath or Lost @0 (24) = u8 @0 1, i64 @8 9
+frame fn lost at return: seen Lost or NoPath @24 (16) = u8 @0 0, i64 @8 9
+// A word side: slot holds the Int 3.
+frame fn counted at return: slot Int as i64 or NoPath @0 (16) = u8 @0 1, i64 @8 3
+frame fn counted at return: seen Int as i64 or NoPath @16 (16) = u8 @0 1, i64 @8 3
