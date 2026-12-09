@@ -60,33 +60,18 @@ const tight: Tight = Tight { at: 2, valid: true, spike: false };
 fn main() -> Int = loose.at + tight.at
 ```
 
-`ckc memory` prints the layout of every record, data type, local and function frame of the program, then the stack:
+`ckc memory` prints the layout of every record, data type, local and function frame of the program, then the stack.
+Name plexes after the project to print only those:
 
-```output 13-memory/padding memory
-MailTicket  size 16  align 8   ring Int as i64 @0, slot Int as i64 @8
-StdioConsole::mock  size 1154  align 1   lines.bits @0 (2), lines.items @2 (16 x 72)
-CollectionFull  size 16  align 8   free Int as i64 @0, needed Int as i64 @8
+```output 13-memory/padding memory Loose Tight
 Loose     size 24  align 8   valid Bool @0, at Int as i64 @8, spike Bool @16, 7 B tail padding
 Tight     size 16  align 8   at Int as i64 @0, valid Bool @8, spike Bool @9, 6 B tail padding
-IntegerBound::Overflow  size 0  align 1
-IntegerBound::ShiftPastWidth  size 0  align 1
-IntegerBound::DivideByZero  size 0  align 1
-IntegerBound  size 1  align 1   tag u8 @0, IntegerBound::Overflow @1 (0), IntegerBound::ShiftPastWidth @1 (0), IntegerBound::DivideByZero @1 (0)
-fn main   size 0  align 1
-stack     47 B   entry 16, fn main 8, crt 23
 ```
 
-Each line is one plex: its name, its size in bytes, its alignment, then each part at its offset after `@`. The lines
-you did not write are the stdlib's own types, which every program holds. Read `Loose`: `valid` at 0, then 7 bytes of
-padding so that `at` lands on 8, then `spike` at 16, then 7 bytes of tail padding to round 17 up to 24. `Tight` holds
-the same fields in 16 bytes, because its two Bools sit side by side after the Int. The compiler never reorders fields:
-the order you write is the order in memory, and you choose it.
-
-Name a plex after the project to print it alone:
-
-```output 13-memory/padding memory Loose
-Loose     size 24  align 8   valid Bool @0, at Int as i64 @8, spike Bool @16, 7 B tail padding
-```
+Each line is one plex: its name, its size in bytes, its alignment, then each part at its offset after `@`. Read
+`Loose`: `valid` at 0, then 7 bytes of padding so that `at` lands on 8, then `spike` at 16, then 7 bytes of tail
+padding to round 17 up to 24. `Tight` holds the same fields in 16 bytes, because its two Bools sit side by side after
+the Int. The compiler never reorders fields: the order you write is the order in memory, and you choose it.
 
 Padding costs bytes, never correctness. For everyday programs the order that reads best is the right one; reorder
 only when the bytes matter.
@@ -129,8 +114,7 @@ Label     size 24  align 4   name.bits @0 (1), name.bytes @1 (8), measure Measur
 
 Each variant is a record of its own, named by its data type and its own name. `Position` holds two `i32`, so it is
 aligned to 4, and every variant starts at 4. A `Measure` takes the tag, the padding to 4 and its largest variant, 8
-bytes: 12 in all, whichever variant it holds. `IntegerBound` in the first output is a data type too, whose variants
-hold nothing.
+bytes: 12 in all, whichever variant it holds.
 
 A string is a list of bytes, laid out as every list is: `name`, a `String<8>`, takes 1 byte of bits for its 8 slots,
 then its 8 bytes.
@@ -278,11 +262,8 @@ from left to right:
 A value stored whole, as a list is, lives in the frame. Every slot keeps its place for the whole function, so the frame
 is one fixed layout, and its size is a number.
 
-The `stack` line sums the deepest chain of calls. Each function on it takes its frame, the 8 bytes of the return
-address its call pushes, and 8 bytes for each register it saves. `entry` is the start-up code that calls `main`, and
-`crt` is the most a call into the runtime takes past the last frame. In `padding` above, `stack 47 B` is `entry 16`,
-`fn main 8` and `crt 23`. The binary carries that number, and its start-up code maps the whole stack before `main`
-runs:
+The stack a program needs is a number too: the bytes its deepest chain of calls takes. The binary carries that number,
+and its start-up code maps the whole stack before `main` runs. `ckc binary` reads it from the binary:
 
 ```output 13-memory/padding binary
 stack     47 B   ck_stack_bytes, absolute
