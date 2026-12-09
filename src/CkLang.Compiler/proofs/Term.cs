@@ -31,7 +31,6 @@ public abstract record Term
     /// <summary>Whether the value depends on a parameter, so a call may know more of it than its function does.</summary>
     public abstract bool Reads();
 
-
     /// <summary>What the term computes, apart from the bounds of its parts: the same text for two terms that compute the same value.</summary>
     public abstract string Shape { get; }
 
