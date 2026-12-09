@@ -14,7 +14,7 @@ fn rec<"four"> countdown(n: Int) -> Int = if n == 0 { 0 } else { countdown(n - 1
 fn main() -> Int = countdown(3)
 
 # refusals
-error: 5, 8
+E0156: 5, 8
 
 # expected:
 // `rec` is a keyword: after `fn` it opens the bound, whose N is an integer literal or a constant's name, as a

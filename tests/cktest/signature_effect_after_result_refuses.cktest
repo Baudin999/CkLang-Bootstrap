@@ -22,9 +22,9 @@ effect Meter {
 }
 
 # refusals
-error: 3, 18
+E0156: 3, 18
 
 # expected:
 // The effect row comes before `->`: the old order, the row after the result,
 // is refused, not also accepted.
-check Main.ck:3:18: error: expected `=`, a block or the next item: a `where` and an effect row come before `->`, found `effect`
+check Main.ck:3:18: error[E0156]: expected `=`, a block or the next item: a `where` and an effect row come before `->`, found `effect`

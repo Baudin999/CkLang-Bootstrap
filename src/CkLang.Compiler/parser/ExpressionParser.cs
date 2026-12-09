@@ -92,7 +92,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         {
             throw cursor.Refuse(cursor.Current.Span,
                 "a test that binds a variant's values, as in `o is Some(v)`, is a later vertical",
-                "Test the variant alone, as in `o is Some`, and bind its values with `match`.");
+                "Test the variant alone, as in `o is Some`, and bind its values with `match`.",
+                ErrorCodes.IsBindsValues);
         }
 
         return new IsExpression(File, subject, isWord, notWord, Case(path, null));
@@ -104,7 +105,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     /// <summary>`not` opens no expression: it negates a type test after `is`, and never a value.</summary>
     private ReportedRefusal NotOnAValue() => cursor.Refuse(cursor.Current.Span,
         "`not` negates a type test, as in `s is not P`, and never a value",
-        "`not` is a type operator and follows `is`; a Bool value is negated with `!`, as in `!done`.");
+        "`not` is a type operator and follows `is`; a Bool value is negated with `!`, as in `!done`.",
+        ErrorCodes.NotOnAValue);
 
     /// <summary>Whether the current token is an infix operator, with its precedence, and not the <paramref name="stop"/>.</summary>
     private bool Infix(string? stop, out int precedence)
@@ -409,7 +411,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         return cursor.Current.Is(Less)
             ? throw cursor.Refuse(cursor.Current.Span,
                 $"a row names an effect, never a type, so `{name.Text}` takes no type arguments",
-                $"Name the effect alone, as in `effect {name.Text}`.")
+                $"Name the effect alone, as in `effect {name.Text}`.",
+                ErrorCodes.EffectRowTakesTypeArguments)
             : name;
     }
 

@@ -17,7 +17,7 @@ fn flip(a: Int) -> Int {
 fn main() -> Int = flip(1)
 
 # refusals
-error: 6, 22
+E0158: 6, 22
 
 # expected:
-check Main.ck:6:22: error: `not` negates a type test, as in `s is not P`, and never a value
+check Main.ck:6:22: error[E0158]: `not` negates a type test, as in `s is not P`, and never a value

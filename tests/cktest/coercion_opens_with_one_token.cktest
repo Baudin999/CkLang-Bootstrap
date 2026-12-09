@@ -16,7 +16,7 @@ fn main() -> Int {
 }
 
 # refusals
-error: 7, 20
+E0156: 7, 20
 
 # expected:
 check expected a name: a path is written `a::b`, and a coercion `(n)::<i8>`, found `<`

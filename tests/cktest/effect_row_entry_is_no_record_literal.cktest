@@ -10,8 +10,8 @@ mod Main
 fn main() effect Meter { base: 1 } -> Int = 0
 
 # refusals
-error: 3, 24
+E0156: 3, 24
 
 # expected:
 // A row entry is an effect's name or a path, never a record literal: the `{` after `Meter` ends the row.
-check Main.ck:3:24: error: expected `->`, found `{`
+check Main.ck:3:24: error[E0156]: expected `->`, found `{`

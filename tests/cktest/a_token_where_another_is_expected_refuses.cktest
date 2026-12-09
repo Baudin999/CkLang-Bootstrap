@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_token_where_another_is_expected_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+)
+
+# refusals
+E0156: 5, 1
+
+# expected:
+check Main.ck:5:1: error[E0156]: expected

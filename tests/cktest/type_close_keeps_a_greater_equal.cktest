@@ -13,7 +13,7 @@ fn main() -> Int {
 }
 
 # refusals
-error: 4, 21
+E0156: 4, 21
 
 # expected:
 // A type's closing `>` splits only a glyph made of `>`, as `>>`. A `>=` stays

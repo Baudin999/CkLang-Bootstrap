@@ -22,9 +22,9 @@ effect Meter {
 }
 
 # refusals
-error: 3, 23
+E0159: 3, 23
 
 # expected:
 // A row entry is an effect's name, never a type: `Meter<i8>` is refused at its
 // `<`, not read as `Meter`.
-check Main.ck:3:23: error: a row names an effect, never a type, so `Meter` takes no type arguments
+check Main.ck:3:23: error[E0159]: a row names an effect, never a type, so `Meter` takes no type arguments

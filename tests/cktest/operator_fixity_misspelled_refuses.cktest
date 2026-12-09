@@ -19,7 +19,7 @@ mod Main
 fn main() -> Int = 0
 
 # refusals
-error: 4, 10
+E0156: 4, 10
 
 # expected:
-check Operators.ck:4:10: error: expected `infix` or `prefix`, found `postfix`
+check Operators.ck:4:10: error[E0156]: expected `infix` or `prefix`, found `postfix`

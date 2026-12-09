@@ -30,6 +30,18 @@ public static class ErrorCodes
     /// </summary>
     public const string ComposesOnAType = "E0155";
 
+    /// <summary>tests/cktest/a_token_where_another_is_expected_refuses.cktest: a token the parser did not expect at its place, as `expected an item, found `)``.</summary>
+    public const string UnexpectedToken = "E0156";
+
+    /// <summary>tests/cktest/is_test_binding_values_refuses.cktest: a type test that binds a variant's values, as `o is Some(v)`.</summary>
+    public const string IsBindsValues = "E0157";
+
+    /// <summary>tests/cktest/is_not_on_a_value_refuses.cktest: `not` opening an expression, where it negates only a type test after `is`.</summary>
+    public const string NotOnAValue = "E0158";
+
+    /// <summary>tests/cktest/effect_row_entry_path_takes_no_type_arguments_refuses.cktest: an effect a row names, written with type arguments.</summary>
+    public const string EffectRowTakesTypeArguments = "E0159";
+
     /// <summary>tests/cktest/coherence.cktest: a second impl for a key another impl already holds.</summary>
     public const string DuplicateImpl = "E0709";
 
