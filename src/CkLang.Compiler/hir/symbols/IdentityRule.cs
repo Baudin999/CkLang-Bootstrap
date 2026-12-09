@@ -13,37 +13,69 @@ namespace CkLang.Compiler.Hir.Symbols;
 public static class IdentityRule
 {
     /// <summary>
-    /// One line per name of the trees <paramref name="program"/> holds itself whose symbol is not the one its
-    /// declaration holds, or that no declaration holds: one of those trees, or one of <paramref name="under"/>, the
-    /// declarations of the stdlib a project's program extends, as <see cref="Declared"/> found them.
+    /// The names the trees a program holds itself bear, walked once: each with the node that bears it and its symbol,
+    /// and the symbol each declaring name holds, by that name.
     /// </summary>
-    public static IEnumerable<string> Violations(HirProgram program, IReadOnlyDictionary<Token, Symbol> under, ErrorSink sink)
+    public sealed class Names
     {
-        var named = program.Roots.SelectMany(Walk).ToList();
-        var declared = Declared(named);
-        return named.SelectMany(entry => Referred.Of(entry.Symbol)
-            .Select(referred => (Referred: referred, Held: Held(SymbolNames.Of(referred)!.Value.Name, declared, under)))
-            .Where(pair => pair.Held != pair.Referred)
-            .Select(pair => $"{entry.Node.Span.File.At(entry.Name.Span.Start)} {entry.Name.Text} refers to a {SymbolPrinter.Print(pair.Referred, sink)} "
-                + (pair.Held is null ? "that no node holds at the name it declares" : "other than the one its declaration holds")));
-    }
-
-    /// <summary>The symbol each declaring name of the trees <paramref name="program"/> holds itself holds, by that name.</summary>
-    public static IReadOnlyDictionary<Token, Symbol> Declared(HirProgram program) => Declared([.. program.Roots.SelectMany(Walk)]);
-
-    private static Dictionary<Token, Symbol> Declared(IReadOnlyList<(HirNode Node, Token Name, Symbol Symbol)> named)
-    {
-        var declared = new Dictionary<Token, Symbol>(ReferenceEqualityComparer.Instance);
-        foreach (var (_, name, symbol) in named.Where(entry => SymbolNames.Of(entry.Symbol)?.Name == entry.Name))
+        internal Names(IReadOnlyList<(HirNode Node, Token Name, Symbol Symbol)> borne, IReadOnlyDictionary<Token, Symbol> declared)
         {
-            declared.TryAdd(name, symbol);
+            Borne = borne;
+            Declared = declared;
         }
 
-        return declared;
+        /// <summary>The symbol each declaring name holds, by that name, which the names of a program over this one may point at.</summary>
+        public IReadOnlyDictionary<Token, Symbol> Declared { get; }
+
+        internal IReadOnlyList<(HirNode Node, Token Name, Symbol Symbol)> Borne { get; }
+    }
+
+    /// <summary>The names the trees <paramref name="program"/> holds itself bear, as <see cref="Names"/> says.</summary>
+    public static Names Of(HirProgram program)
+    {
+        var borne = new List<(HirNode Node, Token Name, Symbol Symbol)>();
+        foreach (var root in program.Roots)
+        {
+            borne.AddRange(Walk(root));
+        }
+
+        var declared = new Dictionary<Token, Symbol>(ReferenceEqualityComparer.Instance);
+        foreach (var (_, name, symbol) in borne)
+        {
+            if (SymbolNames.Of(symbol)?.Name == name)
+            {
+                declared.TryAdd(name, symbol);
+            }
+        }
+
+        return new Names(borne, declared);
+    }
+
+    /// <summary>
+    /// One line per name of <paramref name="names"/> whose symbol is not the one its declaration holds, or that no
+    /// declaration holds: one of those names, or one of <paramref name="under"/>, the declarations of the stdlib a
+    /// project's program extends, as <see cref="Names.Declared"/> found them.
+    /// </summary>
+    public static IEnumerable<string> Violations(Names names, IReadOnlyDictionary<Token, Symbol> under, ErrorSink sink)
+    {
+        foreach (var (node, name, symbol) in names.Borne)
+        {
+            foreach (var referred in Referred.Of(symbol))
+            {
+                var held = Held(SymbolNames.Of(referred)!.Value.Name, names.Declared, under);
+                if (held == referred)
+                {
+                    continue;
+                }
+
+                var wrong = held is null ? "that no node holds at the name it declares" : "other than the one its declaration holds";
+                yield return $"{node.Span.File.At(name.Span.Start)} {name.Text} refers to a {SymbolPrinter.Print(referred, sink)} {wrong}";
+            }
+        }
     }
 
     /// <summary>The symbol the declaration at <paramref name="name"/> holds, among <paramref name="declared"/> or <paramref name="under"/>.</summary>
-    private static Symbol? Held(Token name, Dictionary<Token, Symbol> declared, IReadOnlyDictionary<Token, Symbol> under) =>
+    private static Symbol? Held(Token name, IReadOnlyDictionary<Token, Symbol> declared, IReadOnlyDictionary<Token, Symbol> under) =>
         declared.GetValueOrDefault(name) ?? under.GetValueOrDefault(name);
 
     /// <summary>Each name <paramref name="root"/> and every node under it bear, in source order.</summary>

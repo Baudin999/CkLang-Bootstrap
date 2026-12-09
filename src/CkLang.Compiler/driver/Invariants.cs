@@ -21,23 +21,24 @@ public static class Invariants
     /// </summary>
     public sealed record Held(string Invariant, IReadOnlyList<string> Violations, Exception? Thrown);
 
-    private static readonly (string Invariant, Func<HirProgram, IReadOnlyDictionary<Token, Symbol>, ErrorSink, IEnumerable<string>> Violations)[] Rules =
+    private static readonly (string Invariant, Func<HirProgram, Func<IdentityRule.Names>, IReadOnlyDictionary<Token, Symbol>, ErrorSink, IEnumerable<string>> Violations)[] Rules =
     [
-        ("the HIR breaks its span rule", (program, _, _) => SpanRule.Violations(program)),
-        ("the HIR breaks its slot rule", (program, _, _) => SlotRule.Violations(program)),
-        ("the HIR breaks its identity rule", IdentityRule.Violations),
-        ("the HIR breaks its owner rule", (program, _, sink) => OwnerRule.Violations(program, sink)),
+        ("the HIR breaks its span rule", (program, _, _, _) => SpanRule.Violations(program)),
+        ("the HIR breaks its slot rule", (program, _, _, _) => SlotRule.Violations(program)),
+        ("the HIR breaks its identity rule", (_, names, under, sink) => IdentityRule.Violations(names(), under, sink)),
+        ("the HIR breaks its owner rule", (program, _, _, sink) => OwnerRule.Violations(program, sink)),
     ];
 
     /// <summary>
     /// Each invariant the trees <paramref name="program"/> holds itself break or throw on, in the order above, each
     /// held on its own, its symbols printed through <paramref name="sink"/>: the stdlib's units once, for every
     /// project, and each project's own files, whose names may point at <paramref name="under"/>, the stdlib's
-    /// declarations.
+    /// declarations. The identity rule takes the names those trees bear from <paramref name="names"/>, asked while it
+    /// is held, so a walk that throws ends that rule alone.
     /// </summary>
-    public static IReadOnlyList<Held> Hold(HirProgram program, IReadOnlyDictionary<Token, Symbol> under, ErrorSink sink)
+    public static IReadOnlyList<Held> Hold(HirProgram program, Func<IdentityRule.Names> names, IReadOnlyDictionary<Token, Symbol> under, ErrorSink sink)
     {
-        var held = Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(program, under, sink)));
+        var held = Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(program, names, under, sink)));
         return [.. held.Where(rule => rule.Violations.Count > 0 || rule.Thrown is not null)];
     }
 
@@ -48,7 +49,7 @@ public static class Invariants
     /// </summary>
     public static IReadOnlyList<Held> Broken(Project project)
     {
-        List<Held> held = [.. project.Stdlib.Broken, .. Hold(project.Hir, project.Stdlib.Declared, project.Sink)];
+        List<Held> held = [.. project.Stdlib.Broken, .. Hold(project.Hir, () => IdentityRule.Of(project.Hir), project.Stdlib.Declared, project.Sink)];
         foreach (var thrown in held.Select(rule => rule.Thrown).OfType<Exception>())
         {
             project.Sink.Report(thrown, null);
