@@ -16,7 +16,7 @@ fn running(xs: List<i32, 6>) -> Int {
    for x in xs {
       mut totals.count with totals.count + 1;
       mut totals.sum with totals.sum + x;
-      mut sums { match sums.append([totals.sum]) { | Unit => {} | CollectionFull => {} } }
+      match sums.append([totals.sum]) { | Unit => {} | CollectionFull => {} }
       if x > totals.largest {
          mut totals.largest with x;
       }

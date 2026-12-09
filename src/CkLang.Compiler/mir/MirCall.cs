@@ -20,8 +20,8 @@ public sealed record MirCall(MirFunctionId Callee, IReadOnlyList<MirOperand> Arg
     public MirDoor? Door { get; init; }
 
     /// <summary>
-    /// Whether the call passes a place mut: its callee writes the bytes at an address among its arguments, where the
-    /// place lies, so what the caller knew of the bytes at any address it passes no longer holds after it.
+    /// Whether the call lends a place to a mut parameter: its callee writes the bytes at an address among its arguments,
+    /// where the place lies, so what the caller knew of the bytes at any address it passes no longer holds after it.
     /// </summary>
     public bool Lends { get; init; }
 

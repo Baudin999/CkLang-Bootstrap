@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_and_clear_of_a_plain_let_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// append and clear take their list mut, and a plain `let` is no place a call may write: each call is refused at the
+// list, as a write of it is.
+fn main() -> Int {
+   let xs: List<Int, 4> = [1];
+   match xs.append([2]) { | Unit => {} | CollectionFull => {} }
+   xs.pos()
+}
+
+fn emptied() -> Unit {
+   let ys: List<Int, 4> = [1];
+   ys.clear();
+}
+
+# refusals
+E0788: 7, 10
+E0788: 13, 4
+
+# expected:
+check `xs` is not declared `mut`, so no write changes it
+check `ys` is not declared `mut`, so no write changes it

@@ -28,7 +28,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             return new Translated.Held(frame.Unreached(State.TypeOf(call)));
         }
 
-        return new Translated.Called(runs.Function, runs.Arguments, runs.Operation, call.Id) { Lends = Lends(call) };
+        return new Translated.Called(runs.Function, runs.Arguments, runs.Operation, call.Id) { Lends = State.Lends(call) };
     }
 
     /// <summary>A call of type Unit, which has no result to take: it runs for what it does.</summary>
@@ -36,7 +36,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, []) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id, lends: Lends(call));
+            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id, lends: State.Lends(call));
         }
     }
 
@@ -45,7 +45,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (Site(call, [frame.Address(at)]) is { } runs)
         {
-            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id, lends: Lends(call));
+            frame.Call(runs.Function, runs.Arguments, runs.Operation, null, call.Id, lends: State.Lends(call));
         }
     }
 
@@ -137,7 +137,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         if (call is HirCall applying && State.Applied(applying) is { } applied)
         {
             var bound = State.Applying(applying, applied);
-            return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), .. Closures(applying.Arguments),
+            return (callee(bound), [.. first, .. Values(applying.Arguments, bound), .. Closures(applying.Arguments),
                 new MirRead(frame.Closure(applied)), .. recursion.Counts(bound, call.Span)], false);
         }
 
@@ -147,7 +147,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         }
 
         var instance = State.Callee(site);
-        var values = Values(site.Arguments, State.Parameters(instance));
+        var values = Values(site.Arguments, instance);
         var closures = Closures(site.Arguments);
         if (recursion.Exceeds(instance))
         {
@@ -160,20 +160,32 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     }
 
     /// <summary>
-    /// Each of <paramref name="arguments"/> whose parameter takes a word, in order, as <see cref="Argument"/> passes it. An
-    /// argument for a Unit parameter passes nothing, yet runs in its place among the others, whatever its form, and one
-    /// for a parameter of type `Fn` has nothing to run.
+    /// Each of <paramref name="arguments"/> whose parameter of <paramref name="callee"/> takes a word, in order, as
+    /// <see cref="Argument"/> passes it, or as a place a mut parameter takes. An argument for a Unit parameter passes
+    /// nothing, yet runs in its place among the others, whatever its form, and one for a parameter of type `Fn` has
+    /// nothing to run.
     /// </summary>
-    private IReadOnlyList<MirOperand> Values(IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> parameters)
+    private IReadOnlyList<MirOperand> Values(IReadOnlyList<HirExpression> arguments, FunctionInstance callee)
     {
+        var parameters = State.Parameters(callee);
+        var lent = State.Lent(callee);
         var takes = parameters.Select(ParameterPassing.Taken).ToList();
-        var operands = frame.Body.InOrder(arguments, (index, written) => Operand(arguments[index], parameters[index], takes[index], written));
+        var operands = frame.Body.InOrder(arguments, (index, written) => Operand(arguments[index], parameters[index], takes[index], lent[index], written));
         return [.. operands.Where((_, index) => takes[index])];
     }
 
-    /// <summary>The operand <paramref name="argument"/> makes: what <see cref="Argument"/> passes when its parameter takes a word, and what it performs otherwise.</summary>
-    private MirOperand Operand(HirExpression argument, CkType parameter, bool takes, bool written)
+    /// <summary>
+    /// The operand <paramref name="argument"/> makes: the address where it lies when its parameter is mut, so the callee
+    /// writes it there, a scalar's too; what <see cref="Argument"/> passes when its parameter takes a word; and what it
+    /// performs otherwise.
+    /// </summary>
+    private MirOperand Operand(HirExpression argument, CkType parameter, bool takes, bool lent, bool written)
     {
+        if (lent)
+        {
+            return frame.Address(stored.Located(argument, parameter));
+        }
+
         if (takes)
         {
             return Argument(argument, parameter, written);
@@ -238,21 +250,9 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
     /// <summary>
     /// A scalar converted to its parameter's type, or the address of a value stored in bytes, a copy of it when an
-    /// argument after it may write, so the callee reads what the source passed. A place passed mut passes the address
-    /// where it lies, a scalar's too, so the callee writes it there.
+    /// argument after it may write, so the callee reads what the source passed.
     /// </summary>
-    private MirOperand Argument(HirExpression argument, CkType type, bool written)
-    {
-        if (argument is HirMutPlace lent)
-        {
-            return frame.Address(stored.Located(lent.Place, type));
-        }
-
-        return ParameterPassing.Passed(type,
-            () => frame.Body.Converted(argument, type),
-            () => frame.Address(stored.Kept(argument, type, written)));
-    }
-
-    /// <summary>Whether <paramref name="call"/> passes a place mut, so its callee may write the bytes there.</summary>
-    private static bool Lends(HirCalling call) => call is HirCall { Lends: true };
+    private MirOperand Argument(HirExpression argument, CkType type, bool written) => ParameterPassing.Passed(type,
+        () => frame.Body.Converted(argument, type),
+        () => frame.Address(stored.Kept(argument, type, written)));
 }

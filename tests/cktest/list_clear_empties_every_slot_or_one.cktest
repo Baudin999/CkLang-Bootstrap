@@ -7,17 +7,17 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `mut xs with xs.clear(i);` empties slot i alone, and `mut xs with xs.clear();` every slot; each keeps the bytes of
+// `xs.clear(i);` empties slot i alone, and `xs.clear();` every slot; each keeps the bytes of
 // the slots it empties. Clearing slot 1 of [1, 2, 3] makes it the first empty one, where the next append writes 9, and
 // clearing every slot leaves the first empty slot 0. `ys` fills its 20 slots at a word index, then clears slot 13,
 // which a word names too: its bit lies in the second byte of the bits, and the first empty slot is 13.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
-   mut xs with xs.clear(1);
+   xs.clear(1);
    let hole: Int = xs.pos();
-   mut xs { match xs.append([9]) { | Unit => {} | CollectionFull => {} } }
+   match xs.append([9]) { | Unit => {} | CollectionFull => {} }
    let refilled: Int = match xs[1] { | Some(v) => v | None => 0 };
-   mut xs with xs.clear();
+   xs.clear();
    let mut ys: List<u8, 20> = [];
    let mut at: Int = 0;
    while<20> at < 20 {
@@ -25,7 +25,7 @@ fn main() -> Int {
       mut at with at + 1;
    }
    let k: Int = hole + 12;
-   mut ys with ys.clear(k);
+   ys.clear(k);
    (hole * 1000) + (refilled * 100) + ((xs.pos() * 10) + ys.pos())
 }
 

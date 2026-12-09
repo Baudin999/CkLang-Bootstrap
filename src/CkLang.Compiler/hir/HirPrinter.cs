@@ -196,8 +196,6 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitAwait(HirAwait awaited) =>
         $"await {{ {VisitLet(awaited.Ticket)}; stop {awaited.Point}; {Expression(awaited.Answer)} }}";
 
-    public string VisitMutPlace(HirMutPlace place) => $"mut {Expression(place.Place)}";
-
     public string VisitLiteral(HirLiteralPattern pattern) => Expression(pattern.Literal);
 
     /// <summary>A variant or a record by its path, with the pattern of its value, `Some(v)`, or of its fields, `Circle { r }`.</summary>

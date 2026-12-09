@@ -12,11 +12,9 @@ type Words = List<String, 32>
 fn keep(found: Words, word: String) -> Words {
     let mut kept: Words = found;
     if word.pos() > 0 {
-        mut kept {
-            match kept.append([word]) {
-            | Unit => {}
-            | CollectionFull => {}
-            }
+        match kept.append([word]) {
+        | Unit => {}
+        | CollectionFull => {}
         }
     }
     kept
@@ -28,13 +26,11 @@ fn words(text: String) -> Words {
     for b in text {
         if b == space {
             mut found with keep(found, word);
-            mut word with word.clear();
+            word.clear();
         } else {
-            mut word {
-                match word.append([b]) {
-                | Unit => {}
-                | CollectionFull => {}
-                }
+            match word.append([b]) {
+            | Unit => {}
+            | CollectionFull => {}
             }
         }
     }
@@ -49,11 +45,9 @@ fn reverse(text: String) -> String {
     for i in text.len() {
         match text[last - i] {
         | Some(b) => {
-            mut reversed {
-                match reversed.append([b]) {
-                | Unit => {}
-                | CollectionFull => {}
-                }
+            match reversed.append([b]) {
+            | Unit => {}
+            | CollectionFull => {}
             }
         }
         | None => {}
@@ -79,11 +73,9 @@ fn sentence(first: String<8>, second: String<8>) -> String<17> {
 
 fn extend(text: String<8>, extra: String<8>) -> String<8> {
     let mut grown: String<8> = text;
-    mut grown {
-        match grown.append(extra) {
-        | Unit => {}
-        | CollectionFull => {}
-        }
+    match grown.append(extra) {
+    | Unit => {}
+    | CollectionFull => {}
     }
     grown
 }
@@ -139,9 +131,9 @@ test fn extend_fills_the_free_slots_or_writes_nothing() -> Unit {
 // "ghi" with slot 1 cleared holds two items, which fit the two free slots of "abcdef".
 test fn extend_counts_free_slots_and_filled_items_not_the_first_empty_slot() -> Unit {
     let mut holed: String<8> = "abcdef";
-    mut holed with holed.clear(0);
+    holed.clear(0);
     let mut sparse: String<8> = "ghi";
-    mut sparse with sparse.clear(1);
+    sparse.clear(1);
     Assert::that(holed.pos() == 0);
     Assert::that(extend(holed, "gh").show() == "gbcdefh");
     Assert::that(extend(holed, "ghij") == holed);

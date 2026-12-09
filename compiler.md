@@ -298,7 +298,7 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 
 ### 2.9 MIR passes
 
-The driver runs seven MIR steps, in this order. After each step that rewrites the MIR it holds the result to
+The driver runs six MIR steps, in this order. After each step that rewrites the MIR it holds the result to
 `SourceRule`: every node carries a source id its map knows. The proofs check the program as it is written, with its
 calls; an optimisation runs after them, on the proven program, so it never changes what the compiler tells the user.
 
@@ -306,8 +306,7 @@ calls; an optimisation runs after them, on the proven program, so it never chang
 flowchart LR
     B["MirBuilder.Build<br/>instances, types, statics"] --> S1["SourceRule.Held"]
     S1 --> CC["ClosureConversion.Run<br/>function values become words"]
-    CC --> IP["InPlaceWrites.Run<br/>a write a leaf computes runs in place"]
-    IP --> S2["SourceRule.Held"]
+    CC --> S2["SourceRule.Held"]
     S2 --> PR["Proving.Run"]
     PR --> P1["prove each function<br/>(FunctionProofs)"]
     P1 --> P2["judge requirements at calls<br/>(Requirements)"]
@@ -404,7 +403,7 @@ flowchart LR
 - `mir/ReachedBlocks.cs` cuts a function to the blocks its entry reaches, renumbered: deciding, once the proofs marked a
   branch one-way or proved a claim answered as a value, and folding, once it turns a branch into a jump.
 - `mir/KeptLocals.cs` cuts a function to the locals a pass keeps, renumbered, and `mir/LocalUses.cs` counts how often
-  each local is named and read, which decides them: in-place writes and folding.
+  each local is named and read, which decides them: deciding and folding.
 - `mir/ReachedFunctions.cs` cuts a program to the functions its roots reach, renumbered, once the last optimisation
   that can drop a call ran.
 

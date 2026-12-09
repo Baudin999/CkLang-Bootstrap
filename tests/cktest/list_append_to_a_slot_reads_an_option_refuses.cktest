@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_to_a_slot_reads_an_option_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A slot of a list may be empty, so a read of it answers an Option, which has no `append`: the list a slot holds is
+// appended to through the slot a `mut match` binds where it lies.
+fn main() -> Int {
+   let mut rows: List<List<Int, 2>, 2> = [[1, 2]];
+   match rows[1].append([5]) { | Unit => {} | CollectionFull => {} }
+   rows.pos()
+}
+
+# refusals
+E0846: 7, 18
+
+# expected:
+check Option<List<Int as i64, 2>> has no method `append`

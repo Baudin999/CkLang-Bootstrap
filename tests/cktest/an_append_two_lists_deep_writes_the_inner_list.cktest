@@ -7,11 +7,20 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `l[0][1]` is a list two slots deep, and the append writes it in place: slot 1 of `l[0]` gains 9 beside its 2, and
-// no other list moves. The 9 sits in slot 1 and the list holds two values: 9 * 10 + 2.
+// `l[0][1]` is a list two slots deep, which a `mut match` at each slot binds where it lies, and the append writes it in
+// place: slot 1 of `l[0]` gains 9 beside its 2, and no other list moves. The 9 sits in slot 1 and the list holds two
+// values: 9 * 10 + 2.
 fn main() -> Int {
    let mut l: List<List<List<Int, 3>, 2>, 2> = [[[1], [2]], [[3], [4]]];
-   mut l { match l[0][1].append([9]) { | Unit => {} | CollectionFull => {} } }
+   mut match l[0] {
+      | Some(row) => {
+         mut match row[1] {
+         | Some(cell) => match cell.append([9]) { | Unit => {} | CollectionFull => {} }
+         | None => {}
+         }
+      }
+      | None => {}
+   }
    let inner: List<Int, 3> = match l[0] {
       | Some(row) => match row[1] { | Some(v) => v | None => [] }
       | None => []
@@ -24,8 +33,8 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 12, 4
-E0795: 12, 5
+E0795: 21, 4
+E0795: 21, 5
 
 # expected:
 check clean

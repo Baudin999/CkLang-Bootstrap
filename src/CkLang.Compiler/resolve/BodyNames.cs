@@ -91,11 +91,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     public bool VisitCallStatement(HirCallStatement statement)
     {
-        if (statement.Writes is { } writes)
-        {
-            return writes.Accept(this);
-        }
-
         statement.Call.Accept(this);
         return true;
     }
@@ -520,13 +515,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     {
         awaited.Ticket.Accept(this);
         awaited.Answer.Accept(this);
-        return null;
-    }
-
-    /// <summary>`mut place`: the names of the place a call passes mut.</summary>
-    public Symbol? VisitMutPlace(HirMutPlace place)
-    {
-        place.Place.Accept(this);
         return null;
     }
 

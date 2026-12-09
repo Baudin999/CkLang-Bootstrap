@@ -15,7 +15,7 @@ fn collatz(start: Int) -> Int {
    let mut trail: Trail = Trail { steps: 0, peak: start };
    let mut n: Int = start;
    while<16> n != 1 {
-      mut path { match path.append([n]) { | Unit => {} | CollectionFull => {} } }
+      match path.append([n]) { | Unit => {} | CollectionFull => {} }
       if n % 2 == 0 {
          mut n with n / 2;
       } else {

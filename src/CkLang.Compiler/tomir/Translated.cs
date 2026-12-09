@@ -127,11 +127,11 @@ public abstract record Translated
 
     /// <summary>
     /// The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held, for the call at
-    /// <see cref="At"/>, an <see cref="Operation"/> of an effect or not, which <see cref="Lends"/> a place mut or not.
+    /// <see cref="At"/>, an <see cref="Operation"/> of an effect or not, which <see cref="Lends"/> a place to a mut parameter or not.
     /// </summary>
     public sealed record Called(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, bool Operation, SourceId At, Fit? Fits = null) : Written(Fits)
     {
-        /// <summary>Whether the call passes a place mut, whose bytes the callee may write.</summary>
+        /// <summary>Whether the call lends a place to a mut parameter, whose bytes the callee may write.</summary>
         public bool Lends { get; init; }
 
         protected override bool ChecksItself => false;

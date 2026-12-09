@@ -13,7 +13,7 @@ fn main() -> Int {
    let abc: String<8> = "abc";
    let other: String<8> = "abc";
    let mut gap: String<8> = "abc";
-   mut gap with gap.clear(1);
+   gap.clear(1);
    let ac: String<8> = "ac";
    let mut r: Int = 0;
    if abc == other { mut r with r + 1; }

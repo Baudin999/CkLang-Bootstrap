@@ -15,8 +15,8 @@ fn put(mut xs: List<Int, 4>, at: Int, x: Int) -> Unit {
 // Slot 2 was empty and is filled, slot 0 is overwritten, slot 3 stays empty: the first empty slot is 3.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2];
-   put(mut xs, 2, 30);
-   put(mut xs, 0, 10);
+   put(xs, 2, 30);
+   put(xs, 0, 10);
    xs.pos()
 }
 

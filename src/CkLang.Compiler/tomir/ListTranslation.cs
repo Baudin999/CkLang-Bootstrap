@@ -192,15 +192,13 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public void FillSlot(StoredList list, MirOperand at) => Frame.Builder.Emit(new MirMark(list.At, at, Filled: true));
 
     /// <summary>
-    /// `xs.clear()` and `xs.clear(i)`, written at <paramref name="at"/>: the list as it lies, copied, then every slot of
-    /// the copy emptied, or slot i, once i is checked to lie inside the capacity, as a write of slot i is. The slots keep
-    /// their bytes.
+    /// `xs.clear()` and `xs.clear(i)`: every slot of xs emptied where it lies, or slot i, once i is checked to lie inside
+    /// the capacity, as a write of slot i is. The slots keep their bytes.
     /// </summary>
-    public void Cleared(HirCall clear, MirPlace at)
+    public void Cleared(HirCall clear)
     {
         var cleared = State.Listed(clear)!;
-        stored.Copy(stored.Place(cleared.List), at);
-        var list = Stored(at, Typed(clear));
+        var list = List(cleared.List);
         if (cleared.Slot is not { } slot)
         {
             Frame.Builder.Emit(new MirOccupy(list.At, 0));
@@ -239,22 +237,18 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `xs.append(ys)`, the call <paramref name="append"/>, on xs where it lies at <paramref name="place"/>, which a write
-    /// of xs found, its indexes first; its answer, a value of `Unit or CollectionFull`, is written at
-    /// <paramref name="at"/>. ys is worked out next, in a copy of its own when it reads <paramref name="root"/>, the local
-    /// xs lies in, so the append reads it as it stood. Its filled items are counted, and the free slots of xs, its slots
-    /// less its filled ones. When the items fit, each, in slot order, is written into the first empty slot of xs at that
-    /// moment and fills it, <paramref name="fill"/> fills the slots on the path to xs, and the answer is Unit; no write
-    /// can pass the capacity, so none is checked. When they do not fit, nothing is written, and the answer is
-    /// `CollectionFull { free, needed }`.
+    /// `xs.append(ys)`, the call <paramref name="append"/>, on xs where it lies, which the call lends; its answer, a value
+    /// of `Unit or CollectionFull`, is written at <paramref name="at"/>. ys, which reads no name of xs, is worked out
+    /// next. Its filled items are counted, and the free slots of xs, its slots less its filled ones. When the items fit,
+    /// each, in slot order, is written into the first empty slot of xs at that moment and fills it, and the answer is
+    /// Unit; no write can pass the capacity, so none is checked. When they do not fit, nothing is written, and the answer
+    /// is `CollectionFull { free, needed }`.
     /// </summary>
-    public void Appended(HirCall append, HirNode root, MirPlace place, MirPlace at, Action fill)
+    public void Appended(HirCall append, MirPlace at)
     {
         var call = State.Listed(append)!;
-        var items = call.Items!;
-        var list = Stored(place, Typed(call.List));
-        var itemsType = Typed(items);
-        var from = Stored(stored.Kept(items, itemsType, Aliases.Reads(State, items, root)), itemsType);
+        var list = List(call.List);
+        var from = List(call.Items!);
         var needed = Filled(append.Span, from);
         var filled = Filled(append.Span, list);
         var free = Frame.Temporary(State.Int, new MirLeaf(FloorOperation.Subtract, State.Int.Format, [Slots(list), filled], null));
@@ -271,7 +265,6 @@ public sealed class ListTranslation(IStoredTranslation stored)
             stored.Moved(list.Type.Element, Element(from, index), Element(list, first));
             FillSlot(list, first);
         });
-        fill();
         stored.Data.Sided(at, answer, State.Unit);
         Frame.Builder.Seal(new MirGoto(join));
 

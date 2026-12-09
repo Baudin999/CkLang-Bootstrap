@@ -51,7 +51,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         CkType? receives = null;
         if (call.Callee is HirField method)
         {
-            receives = Receiving(call, method);
+            receives = Refuse.Usable(method.Target.Accept(checker));
         }
 
         var resolved = byType ?? Resolve(call, receives);
@@ -130,30 +130,14 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <paramref name="call"/> of <paramref name="leaf"/>, the leaf of every list it reaches in place through
     /// <paramref name="resolved"/>, whose arguments are the list first and then what the method declares after it, each
     /// fitted to its parameter as any call's is. `xs.len()` answers the list's slots, an Int known at compile time, and
-    /// `xs.pos()` its first empty slot, an Int. `xs.clear()` and `xs.clear(i)` answer the list with every slot or slot i
-    /// emptied, i held to the bounds an index is held to. `xs.append(ys)` writes xs where it lies, as
-    /// <see cref="WritesInPlace"/> checks, and answers `Unit or CollectionFull`. No leaf takes a mut parameter, so a
-    /// receiver passed mut is refused before the list is written.
+    /// `xs.pos()` its first empty slot, an Int. `xs.clear()` and `xs.clear(i)` empty every slot of xs, or slot i, where it
+    /// lies, i held to the bounds an index is held to, and `xs.append(ys)` writes xs where it lies and answers
+    /// `Unit or CollectionFull`: each takes its list as a mut parameter, which the call lends as any call does.
     /// </summary>
     private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
     {
-        RequireMarked(resolved);
+        var types = FitArguments(call, resolved);
         var listed = ListCall.Of(leaf, resolved.Arguments);
-        if (listed.WritesList)
-        {
-            listed = listed with { Root = writes.Writing(listed.List) };
-        }
-
-        IReadOnlyList<CkType> types;
-        if (listed.Root is { } root)
-        {
-            types = WritesInPlace(call, listed.List, root, resolved);
-        }
-        else
-        {
-            types = FitArguments(call, resolved);
-        }
-
         state.Write(call.OfList, listed);
         if (listed.Slot is { } slot && DistinctType.Stored(state.Program.TypeOf(listed.List)) is ListType typed)
         {
@@ -161,55 +145,6 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         return state.Typed(call, Result(call, resolved, types));
-    }
-
-    /// <summary>
-    /// <paramref name="call"/>, which writes <paramref name="receiver"/> where it lies, as `xs.append(ys)` and
-    /// `rows[1].append(ys)` do, checked as every write of the receiver is: <paramref name="root"/>, the name
-    /// <see cref="Writes.Writing"/> found it writes, in a region around that may write it, and no place a construct around holds. The call holds the
-    /// receiver while its other values run, so a value cannot change it, and they are fitted to their parameters as any
-    /// call's are. Answers the type each type parameter is pinned to.
-    /// </summary>
-    private IReadOnlyList<CkType> WritesInPlace(HirCall call, HirExpression receiver, HirName root, ResolvedCall resolved)
-    {
-        writes.RequireRegion(call, root);
-        writes.RequireUnheld(receiver, root);
-        state.Scopes.Hold(receiver);
-        var types = FitArguments(call, resolved);
-        state.Scopes.Pop();
-        return types;
-    }
-
-    /// <summary>
-    /// The type of the receiver of <paramref name="call"/>, a call of <paramref name="method"/>. A method that writes its
-    /// receiver where it lies, as `rows[1].append(ys)` writes slot 1 of rows, makes the receiver the place it writes, as
-    /// a write's target is: a slot among it answers its element, not the Option a read of a slot answers. A receiver
-    /// `mut x.m(a)` passes mut is passed, and its method is held to taking it mut.
-    /// </summary>
-    private CkType Receiving(HirCall call, HirField method)
-    {
-        var receiver = method.Target;
-        if (traits.WritesReceiver(method.Name.Text, call.Arguments.Count + 1))
-        {
-            writes.Placed(receiver);
-        }
-
-        return TypedReceiver(receiver);
-    }
-
-    /// <summary>
-    /// The type of <paramref name="receiver"/>, which finds the impl of its method: a place `mut x.m(a)` or
-    /// `Trait::m(mut x, a)` passes mut is typed as <see cref="Lending.Typed"/> types it, and its method is held to taking
-    /// it mut when its arguments are fitted.
-    /// </summary>
-    private CkType TypedReceiver(HirExpression receiver)
-    {
-        if (receiver is HirMutPlace lent)
-        {
-            return lending.Typed(lent);
-        }
-
-        return Refuse.Usable(receiver.Accept(checker));
     }
 
     /// <summary>
@@ -333,7 +268,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         if (path is not null && TraitCalls.Reaches(path) is { } trait)
         {
             var receiver = traits.Receiver(path, call);
-            return traits.Resolve(path, trait, receiver, TypedReceiver(receiver), arguments);
+            return traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(checker)), arguments);
         }
 
         if (call.Callee is HirField method)
@@ -459,58 +394,56 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method
     /// named by the impl's types, keeps them, and its values are fitted at them. A method a newtype inherits from its
     /// representation is pinned by each value read at the representation, and each value is fitted at its parameter's
-    /// type read at the newtype. A place passed mut goes to a mut parameter, and a mut parameter takes one: it is typed
-    /// first, pins as a receiver does, is exactly its parameter's type once pinned, and no other argument reads it, as
-    /// <see cref="Lending"/> holds them. Answers the type each type parameter is pinned to.
+    /// type read at the newtype. A value a mut parameter takes is the place the call lends it: it is checked as
+    /// <see cref="Lending"/> holds it and typed first, pins as a receiver does, is exactly its parameter's type once
+    /// pinned, and no other argument reads it. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
-        RequireMarked(callee);
-        for (var index = callee.Typed; index < callee.Arguments.Count; index++)
-        {
-            if (callee.Arguments[index] is HirMutPlace lent)
-            {
-                lending.Typed(lent);
-            }
-        }
-
+        lending.Lend(call, callee.Lent);
+        TypeLent(callee);
         var types = Fit(call, callee);
         RequireExact(call, callee, types);
-        lending.RequireUnshared(callee.Arguments);
+        lending.RequireUnshared(callee.Lent, callee.Arguments);
         return types;
     }
 
-    /// <summary>Refuses each argument of <paramref name="callee"/> passed mut to a parameter that is not mut, and each other passed to a mut one.</summary>
-    private void RequireMarked(ResolvedCall callee)
+    /// <summary>Types each place <paramref name="callee"/> lends that is no receiver, which found the impl typed already.</summary>
+    private void TypeLent(ResolvedCall callee)
     {
-        var parameters = callee.Function.Signature.Parameters.Parameters;
-        lending.RequireMarked(callee.Arguments, [.. parameters.Select(parameter => parameter.Mut is not null)]);
+        for (var index = callee.Typed; index < callee.Arguments.Count; index++)
+        {
+            if (callee.Lends(index))
+            {
+                Refuse.Usable(callee.Arguments[index].Accept(checker));
+            }
+        }
     }
 
-    /// <summary>Refuses each place <paramref name="callee"/> passes mut unless it is exactly its parameter's type at <paramref name="types"/>.</summary>
+    /// <summary>Refuses each place <paramref name="callee"/> lends unless it is exactly its parameter's type at <paramref name="types"/>.</summary>
     private void RequireExact(HirCalling call, ResolvedCall callee, IReadOnlyList<CkType> types)
     {
         var parameters = callee.Function.Signature.Parameters.Parameters;
         for (var index = 0; index < callee.Arguments.Count; index++)
         {
-            if (callee.Arguments[index] is not HirMutPlace lent)
+            if (!callee.Lends(index))
             {
                 continue;
             }
 
             var declared = Refuse.Usable(state.Program.Read(parameters[index].Stored));
-            lending.RequireExact(lent, Instance(call, declared, callee, types));
+            lending.RequireExact(callee.Arguments[index], Instance(call, declared, callee, types));
         }
     }
 
     /// <summary>
     /// Whether the argument of <paramref name="callee"/> at <paramref name="index"/> is typed before it is fitted: a
-    /// receiver, which found the impl, or a place passed mut, which is exactly its parameter's type.
+    /// receiver, which found the impl, or a place the call lends, which is exactly its parameter's type.
     /// </summary>
-    private static bool TypedAlready(ResolvedCall callee, int index) => index < callee.Typed || callee.Arguments[index] is HirMutPlace;
+    private static bool TypedAlready(ResolvedCall callee, int index) => index < callee.Typed || callee.Lends(index);
 
     /// <summary>The fitting of <see cref="FitArguments"/>, once each value typed already is typed.</summary>
     private IReadOnlyList<CkType> Fit(HirCalling call, ResolvedCall callee)

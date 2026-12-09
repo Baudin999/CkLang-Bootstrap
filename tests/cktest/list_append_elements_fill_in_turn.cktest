@@ -9,7 +9,8 @@ mod Main
 
 fn main() -> Int {
    let mut xs: List<Int, 6> = [1, 2, 3];
-   mut xs { match xs.append([10, xs.pos()]) { | Unit => {} | CollectionFull => {} } }
+   let first: Int = xs.pos();
+   match xs.append([10, first]) { | Unit => {} | CollectionFull => {} }
    let fourth: Int = match xs[3] {
       | Some(v) => v
       | None => 0
@@ -26,13 +27,13 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 14, 4
-E0795: 14, 4
-E0795: 14, 24
+E0795: 15, 4
+E0795: 15, 4
+E0795: 15, 24
 
 # expected:
-// Evaluation is left to right: the elements `[10, xs.pos()]` are worked out first, as xs stands before the append, so
-// `xs.pos()` is 3, and then each fills the first empty slot in turn: 1, 2, 3, 10, 3. The first empty slot is then 5:
+// The items of an append read no name of the list it writes, so `xs.pos()` is read before it, 3, and then each item
+// fills the first empty slot in turn: 1, 2, 3, 10, 3. The first empty slot is then 5:
 // 5 * 100 + 10 * 10 + 3.
 check clean
 returns: 603

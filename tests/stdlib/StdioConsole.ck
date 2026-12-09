@@ -9,11 +9,9 @@ mock {
    let mut lines: List<String, 16> = [];
 
    fn line(text: String) -> Unit {
-      mut lines {
-         match lines.append([text]) {
-         | Unit => {}
-         | CollectionFull => {}
-         }
+      match lines.append([text]) {
+      | Unit => {}
+      | CollectionFull => {}
       }
    }
 }
@@ -23,15 +21,13 @@ mock {
 // stdlib unit yet, so 65 is written out, and it follows `String`.
 fn line(text: String) -> Unit {
    let mut written: String<65> = [];
-   mut written {
-      match written.append(text) {
-      | Unit => {}
-      | CollectionFull => {}
-      }
-      match written.append([10]) {
-      | Unit => {}
-      | CollectionFull => {}
-      }
+   match written.append(text) {
+   | Unit => {}
+   | CollectionFull => {}
+   }
+   match written.append([10]) {
+   | Unit => {}
+   | CollectionFull => {}
    }
    Floor::stdout<65>(written)
 }

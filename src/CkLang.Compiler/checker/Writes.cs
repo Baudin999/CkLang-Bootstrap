@@ -15,8 +15,8 @@ namespace CkLang.Compiler.Checker;
 /// list it walks: a plain `for` reads it, and a `mut for` changes it only through its element. A `mut match` binds the
 /// filled slot of a list where it lies, so the list is a place its block may write, and its arms change it only through
 /// that slot. A write of one slot,
-/// `mut xs[i] with v`, holds xs while v runs, and an append holds xs while its elements run: a write of the held list
-/// whole, or of anything holding it, would change its shape while it is used, while a write of one element keeps it.
+/// `mut xs[i] with v`, holds xs while v runs: a write of the held list whole, or of anything holding it, would change its
+/// shape while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. A write spelled `target = value`
 /// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. A region, a `mut for`, a
 /// `mut match` and a mut parameter that write nothing are refused, as a `let mut` no write changes is. <see cref="Writing"/> checks the name a write
@@ -380,24 +380,6 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>
-    /// Refuses <paramref name="call"/>, which writes its receiver where it lies, as `xs.append(ys)` does, outside a
-    /// region: the call answers a value, so it is no write of its own, and the region says that it writes.
-    /// <see cref="RequireLimited"/> holds the region to <paramref name="root"/>, the receiver's root.
-    /// </summary>
-    public void RequireRegion(HirCall call, HirName root)
-    {
-        if (state.Scopes.InRegion)
-        {
-            return;
-        }
-
-        var name = root.Name.Text;
-        throw Refuse.At(state.Sink, call, $"`{Spans.Text(call)}` writes `{name}` where it lies, so it stands in a region that writes it",
-            $"Write it inside `mut {name} {{ … }}`, and match what it answers, as in `mut {name} {{ match {Spans.Text(call)} {{ … }} }}`.",
-            ErrorCodes.WriteCallOutsideRegion);
-    }
-
-    /// <summary>
     /// Refuses a write of <paramref name="root"/> inside a region `mut p { … }` unless it writes p or a path of p, or a
     /// local declared inside the region, which the limit leaves free.
     /// </summary>
@@ -417,9 +399,6 @@ public sealed class Writes(CheckerState state)
         var declared = Declared(root).Span;
         return state.Scopes.Limited.FirstOrDefault(region => !region.Body.Span.Holds(declared) && !Places.Same(state.Phase, region.Limit!, root))?.Limit;
     }
-
-    /// <summary>Whether a region around the scope read now, `mut p { … }`, limits its writes to <paramref name="place"/>, the name `p`.</summary>
-    public bool LimitedTo(HirExpression place) => state.Scopes.Limited.Any(region => Places.Same(state.Phase, region.Limit!, place));
 
     /// <summary>Refuses a write of <paramref name="place"/>, whose root is <paramref name="root"/>, that would move a held place.</summary>
     public void RequireUnheld(HirExpression place, HirName root)
@@ -475,7 +454,7 @@ public sealed class Writes(CheckerState state)
         return LyingIn(place) is { } lying && Overlaps(lying, list);
     }
 
-    /// <summary>Refuses a write of the whole of a list a write of one of its slots or an append holds, or of anything holding it.</summary>
+    /// <summary>Refuses a write of the whole of a list a write of one of its slots holds, or of anything holding it.</summary>
     private void RequireNotHeld(HirExpression place)
     {
         if (state.Scopes.Held.FirstOrDefault(held => Holds(place, held)) is { } list)

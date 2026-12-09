@@ -12,9 +12,10 @@ namespace CkLang.Compiler.Checker;
 /// Types `Floor::leaf&lt;T&gt;(a, b)`, the last word of a stdlib method's body: the call of a leaf the compiler lowers
 /// to one machine operation, or a leaf of every list, `Floor::slots&lt;T, n&gt;(c)`, which works on the list where it
 /// lies. Floor.ckh declares the leaf: its type parameters, each with the floor types its guard lists, its parameters
-/// and its result, which the call is held to. The call reaches no function: it is the leaf, in place.
+/// and its result, which the call is held to, and a leaf that writes its list where it lies takes it as a mut parameter,
+/// which the call lends. The call reaches no function: it is the leaf, in place.
 /// </summary>
-public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Func<TypeResolver> written, Action<HirExpression, CkType> expect,
+public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Lending lending, Func<TypeResolver> written, Action<HirExpression, CkType> expect,
     ErrorSink sink)
 {
     /// <summary>The leaf segment of <paramref name="call"/>, a call of `Floor::leaf&lt;T&gt;(…)`, or null for any other call.</summary>
@@ -85,6 +86,7 @@ public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Fu
                 "Call a Floor leaf as Floor.ckh declares it, as in `Floor::iadd<i64>(a, b)`.", ErrorCodes.Arity);
         }
 
+        lending.Lend(call, [.. call.Arguments.Where((_, index) => parameters[index].Mut is not null)]);
         foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
         {
             expect(argument, Substitution.Of(within.ResolveParameter(parameter.Type!), declared, pinned));

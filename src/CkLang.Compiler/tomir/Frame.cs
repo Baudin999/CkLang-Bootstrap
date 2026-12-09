@@ -244,19 +244,18 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
 
     /// <summary>
     /// Whether any of <paramref name="expressions"/> holds a statement that writes, a `mut … with` or an update, in a block
-    /// of its own, a call that writes its receiver where it lies, as `xs.append(ys)` does, or a call that passes a place
-    /// mut.
+    /// of its own, or a call that lends a place to a mut parameter, as `xs.append(ys)` does.
     /// </summary>
     public bool MayWrite(IEnumerable<HirExpression> expressions) => expressions.Any(Writes);
 
     private bool Writes(HirNode node)
     {
-        if (node is HirWriting or HirCall { Lends: true })
+        if (node is HirWriting)
         {
             return true;
         }
 
-        if (node is HirCall call && State.Listed(call) is { WritesList: true })
+        if (node is HirCalling call && State.Lends(call))
         {
             return true;
         }

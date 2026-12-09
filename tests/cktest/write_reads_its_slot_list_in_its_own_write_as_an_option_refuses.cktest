@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // `rows[1]` in the write of `rows[1]` reads the slot's Option, as every read of a slot does, and an Option has no
-// `clear`: only a method that writes its list, as `append` does, takes the slot as the list it holds.
+// `clear`: a `mut match` binds the list the slot holds.
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 3> = [[1, 2], [3, 4, 5]];
    mut rows[1] with rows[1].clear();

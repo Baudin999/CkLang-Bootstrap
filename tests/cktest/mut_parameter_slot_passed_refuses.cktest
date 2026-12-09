@@ -13,15 +13,15 @@ fn set(mut cell: Cell) -> Unit {
    mut cell.v with 9;
 }
 
-// A slot of a list may be empty, so no call takes it mut: `mut match` binds a filled one first.
+// A slot of a list may be empty, so no mut parameter takes it: `mut match` binds a filled one first.
 fn main() -> Int {
    let mut cells: List<Cell, 3> = [Cell { v: 1 }];
-   set(mut cells[0]);
+   set(cells[0]);
    cells.pos()
 }
 
 # refusals
-E0985: 12, 12
+E0985: 12, 8
 
 # expected:
-check `cells[0]` is a slot of a list, which may be empty, so no call takes it mut
+check `cells[0]` is a slot of a list, which may be empty, so no mut parameter takes it

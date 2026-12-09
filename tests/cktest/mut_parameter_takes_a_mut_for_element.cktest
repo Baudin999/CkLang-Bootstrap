@@ -13,12 +13,12 @@ fn set(mut cell: Cell, v: Int) -> Unit {
    mut cell.v with v;
 }
 
-// A `mut for` names each element where it lies, so passing it mut writes the slot: both filled cells become 9, and
+// A `mut for` names each element where it lies, so passing it to a mut parameter writes the slot: both filled cells become 9, and
 // the empty slot stays empty.
 fn main() -> Int {
    let mut cells: List<Cell, 3> = [Cell { v: 1 }, Cell { v: 2 }];
    mut for c in cells {
-      set(mut c, 9);
+      set(c, 9);
    }
    cells.pos()
 }

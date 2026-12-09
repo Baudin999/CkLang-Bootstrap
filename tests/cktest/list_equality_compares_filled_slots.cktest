@@ -14,9 +14,9 @@ mod Main
 fn main() -> Int {
    let a: List<Int, 4> = [1, 2];
    let mut b: List<Int, 4> = [1, 9, 2];
-   mut b with b.clear(1);
+   b.clear(1);
    let mut c: List<Int, 4> = [1, 7, 2];
-   mut c with c.clear(1);
+   c.clear(1);
    let d: List<Int, 4> = [1, 2];
    let mut r: Int = 0;
    if a == b { mut r with r + 1; }

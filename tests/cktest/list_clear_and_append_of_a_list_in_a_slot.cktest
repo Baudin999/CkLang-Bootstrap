@@ -9,16 +9,26 @@ mod Main
 
 record Person { name: String<8>, age: Int }
 
-// A list that lies in a slot, or in a field of one, is cleared through the Option its slot's read answers, and appended
-// to in place: `rows[1]` loses its slot 0 and gains 5 there, the first empty slot, and the name of `people[0]` is
+// A list that lies in a slot, or in a field of one, is cleared and appended to where it lies, through the slot a
+// `mut match` binds: `rows[1]` loses its slot 0 and gains 5 there, the first empty slot, and the name of `people[0]` is
 // emptied whole and appended to. 5 * 100 + 1 * 10 + the first empty slot of the name, 1.
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1, 2], [3, 4]];
-   mut rows[1] with match rows[1] { | Some(row) => row.clear(0) | None => [] };
-   mut rows { match rows[1].append([5]) { | Unit => {} | CollectionFull => {} } }
+   mut match rows[1] {
+      | Some(row) => {
+         row.clear(0);
+         match row.append([5]) { | Unit => {} | CollectionFull => {} }
+      }
+      | None => {}
+   }
    let mut people: List<Person, 2> = [Person { name: "ada", age: 36 }];
-   mut people[0].name with match people[0] { | Some(p) => p.name.clear() | None => "" };
-   mut people { match people[0].name.append([66]) { | Unit => {} | CollectionFull => {} } }
+   mut match people[0] {
+      | Some(p) => {
+         p.name.clear();
+         match p.name.append([66]) { | Unit => {} | CollectionFull => {} }
+      }
+      | None => {}
+   }
    let five: Int = match rows[1] {
       | Some(row) => match row[0] { | Some(v) => v | None => 0 }
       | None => 0
@@ -35,9 +45,9 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 20, 20
-E0795: 23, 4
-E0795: 23, 5
+E0795: 30, 20
+E0795: 33, 4
+E0795: 33, 5
 
 # expected:
 check clean

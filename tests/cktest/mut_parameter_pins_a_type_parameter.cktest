@@ -21,19 +21,20 @@ impl Tally<Count> {
    }
 }
 
-// The place passed mut pins T as a receiver does, exactly its type: swap writes main's Pair<Int> where it lies.
+// The place lent to a mut parameter pins T as a receiver does, exactly its type: swap writes main's Pair<Int> where it lies.
 fn swap<T>(mut p: Pair<T>) -> Unit {
    let a: T = p.a;
    mut p.a with p.b;
    mut p.b with a;
 }
 
-// A trait's path takes the impl from its first argument, here passed mut: Tally::set writes c where it lies.
+// A trait's path takes the impl from its first argument, here lent to a mut parameter: Tally::set writes c where it
+// lies.
 fn main() -> Int {
    let mut p: Pair<Int> = Pair { a: 1, b: 2 };
-   swap(mut p);
+   swap(p);
    let mut c: Count = Count { n: 0 };
-   Tally::set(mut c, 3);
+   Tally::set(c, 3);
    c.n
 }
 

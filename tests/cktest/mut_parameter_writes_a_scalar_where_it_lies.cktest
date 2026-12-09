@@ -11,10 +11,10 @@ fn reset(mut n: Int) -> Unit {
    mut n with 40;
 }
 
-// A scalar passed mut is a place too: n lies in main's frame, not in a register, and reset writes it there.
+// A scalar passed to a mut parameter is a place too: n lies in main's frame, not in a register, and reset writes it there.
 fn main() -> Int {
    let mut n: Int = 1;
-   reset(mut n);
+   reset(n);
    n
 }
 

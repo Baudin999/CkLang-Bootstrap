@@ -13,7 +13,7 @@ mod Main
 // slots. 4 * 100000 + 235, the indexes in turn, + the first empty slot of `doubled`, 4, * 1000000.
 fn main() -> Int {
    let mut xs: List<Int, 6> = [10, 20, 30, 40];
-   mut xs with xs.clear(1);
+   xs.clear(1);
    mut xs[5] with 60;
    let doubled: List<Int, 6> = [for n in xs => n * 2];
    let mut visits: Int = 0;

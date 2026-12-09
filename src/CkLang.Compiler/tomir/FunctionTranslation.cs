@@ -204,7 +204,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// `let name: T = value;`: a value stored in bytes, and a scalar a call passes mut, which lies where the callee
+    /// `let name: T = value;`: a value stored in bytes, and a scalar a call lends to a mut parameter, which lies where the callee
     /// writes it, in bytes of its own; any other scalar in a word.
     /// </summary>
     public bool VisitLet(HirLet let)
@@ -263,17 +263,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    /// <summary>
-    /// A call written as a statement answers Unit, which takes no byte: it runs for its work alone. One that is the write of
-    /// its receiver, `xs.clear(2);` in `mut xs { … }`, is that write.
-    /// </summary>
+    /// <summary>A call written as a statement answers Unit, which takes no byte: it runs for its work alone.</summary>
     public bool VisitCallStatement(HirCallStatement statement)
     {
-        if (_state.Rewrites(statement) && statement.Writes is { } write)
-        {
-            return VisitWrite(write);
-        }
-
         Perform(statement.Call);
         return true;
     }
@@ -549,10 +541,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return new Translated.Assigned(_stored.Loaded(type, at));
     }
 
-    /// <summary>A place passed mut is no value: the call that passes it passes its address, as <see cref="CallTranslation"/> does.</summary>
-    public Translated VisitMutPlace(HirMutPlace place) =>
-        throw new InvalidOperationException("compiler bug: a place passed mut is translated as a value, away from the call that passes it");
-
     /// <summary>
     /// The defect of translating <paramref name="expression"/> as a word. Only a scalar is: a string, a list, a record,
     /// a comprehension, a read of a list slot, which answers an Option, and a variant a name or a path builds are stored
@@ -782,18 +770,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _checked.Into(called, arithmetic, at);
         }
-        else if (stored && value is HirCall cleared && _state.Listed(cleared) is { Method: ListMethod.Clear })
-        {
-            _stored.Lists.Cleared(cleared, at);
-        }
         else if (stored && value is HirCall concat && _state.Listed(concat) is { Method: ListMethod.Concat, List: var a, Items: { } b })
         {
             _stored.Lists.Concatenated(concat, a, b, at);
         }
-        else if (stored && value is HirCall append && _state.Listed(append) is { Method: ListMethod.Append, Items: { } items } appended)
+        else if (stored && value is HirCall append && _state.Listed(append) is { Method: ListMethod.Append })
         {
-            var root = _state.Written(appended);
-            _stored.Write(appended.List, [items], (place, fill) => _stored.Lists.Appended(append, root, place, at, fill));
+            _stored.Lists.Appended(append, at);
         }
         else if (stored && value is HirAwait awaited)
         {
@@ -873,6 +856,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (value is HirCall output && _state.Listed(output) is { Method: ListMethod.Stdout, List: var bytes })
         {
             _stored.Lists.Output(bytes);
+        }
+        else if (value is HirCall clear && _state.Listed(clear) is { Method: ListMethod.Clear })
+        {
+            _stored.Lists.Cleared(clear);
         }
         else if (value is HirCalling call)
         {

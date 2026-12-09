@@ -138,7 +138,7 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     /// <summary>`if condition { then } else { otherwise }` as a statement, whose branches answer no value.</summary>
     public HirIfStatement When(HirExpression condition, HirBlock then, HirBlock otherwise) => new(If(condition, then, otherwise), ends: false);
 
-    public HirCallStatement Statement(HirCall call) => new(Span, call, writes: null);
+    public HirCallStatement Statement(HirCall call) => new(Span, call);
 
     /// <summary>`mut target with value`.</summary>
     public HirWrite Write(HirExpression target, HirExpression value) => new(Span, assigned: null, target, value);

@@ -491,12 +491,6 @@ public static class ErrorCodes
     public const string CallStatementDropsValue = "E0863";
 
     /// <summary>
-    /// tests/cktest/list_append_outside_a_region_refuses.cktest: a call that writes its receiver where it lies, as
-    /// `xs.append(ys)`, outside every region: a region `mut xs { … }` of the receiver's root, or a free `mut { … }`.
-    /// </summary>
-    public const string WriteCallOutsideRegion = "E0864";
-
-    /// <summary>
     /// tests/cktest/a_size_that_falls_below_zero_refuses.cktest: a subtraction a size takes, as `64 - n`, where what it
     /// takes away is more than what it takes it from, at the instance that makes it or where it is written.
     /// </summary>
@@ -992,32 +986,20 @@ public static class ErrorCodes
     public const string TestsNotFound = "E0980";
 
     /// <summary>
-    /// tests/cktest/mut_parameter_mut_before_no_call_refuses.cktest: a `mut` before a value that heads no call on a
-    /// receiver, `mut x.m(a)`, no write and no region, as `let y: R = mut x;`.
-    /// </summary>
-    public const string MutHeadsNoCall = "E0981";
-
-    /// <summary>tests/cktest/mut_parameter_passed_without_mut_refuses.cktest: an argument passed to a mut parameter without `mut`.</summary>
-    public const string MutArgumentUnmarked = "E0982";
-
-    /// <summary>tests/cktest/mut_parameter_mut_to_a_plain_parameter_refuses.cktest: an argument passed `mut` to a parameter that is not mut.</summary>
-    public const string MutArgumentToPlain = "E0983";
-
-    /// <summary>
-    /// tests/cktest/mut_parameter_place_read_by_another_argument_refuses.cktest: a call that passes a place mut and reads it
-    /// through another argument, or passes it mut twice.
+    /// tests/cktest/mut_parameter_place_read_by_another_argument_refuses.cktest: a call that passes a place to a mut
+    /// parameter and reads it through another argument, or passes it to a mut parameter twice.
     /// </summary>
     public const string MutArgumentShared = "E0984";
 
     /// <summary>
-    /// tests/cktest/mut_parameter_slot_passed_refuses.cktest: a place passed mut whose path names a list slot, `mut xs[i]`,
-    /// which may be empty; a `mut match` binds a filled one.
+    /// tests/cktest/mut_parameter_slot_passed_refuses.cktest: a place passed to a mut parameter whose path names a list
+    /// slot, `xs[i]`, which may be empty; a `mut match` binds a filled one.
     /// </summary>
     public const string MutArgumentSlot = "E0985";
 
     /// <summary>
-    /// tests/cktest/mut_parameter_of_fn_or_unit_refuses.cktest: a mut parameter of type `Fn` or `Unit`, which no place
-    /// passed mut holds.
+    /// tests/cktest/mut_parameter_of_fn_or_unit_refuses.cktest: a mut parameter of type `Fn` or `Unit`, which no place a
+    /// call lends holds.
     /// </summary>
     public const string MutParameterUnlendable = "E0986";
 }

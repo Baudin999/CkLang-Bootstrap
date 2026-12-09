@@ -24,7 +24,7 @@ public static class ParameterPassing
 
     /// <summary>
     /// How a call passes a value of <paramref name="type"/> to a parameter, a mut one when <paramref name="lent"/>: as
-    /// <see cref="Passed{T}(CkType, Func{T}, Func{T})"/> passes it, but a place passed mut always passes as the address
+    /// <see cref="Passed{T}(CkType, Func{T}, Func{T})"/> passes it, but a place lent to a mut parameter always passes as the address
     /// where it lies, a scalar too, so the callee writes it there.
     /// </summary>
     public static T Passed<T>(CkType type, bool lent, Func<T> word, Func<T> address) => type.Scalar && !lent ? word() : address();

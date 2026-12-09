@@ -25,5 +25,5 @@ E0986: 6, 8
 E0986: 10, 9
 
 # expected:
-check `k` is a mut parameter of type Fn(Int as i64) -> Int as i64, which no place passed mut holds
-check `u` is a mut parameter of type Unit, which no place passed mut holds
+check `k` is a mut parameter of type Fn(Int as i64) -> Int as i64, which no place a call lends holds
+check `u` is a mut parameter of type Unit, which no place a call lends holds

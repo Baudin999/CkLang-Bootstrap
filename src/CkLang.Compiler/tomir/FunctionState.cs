@@ -80,6 +80,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The concrete type of each parameter of <paramref name="callee"/>, in order, in that instance.</summary>
     public IReadOnlyList<CkType> Parameters(FunctionInstance callee) => [.. Of(callee).Select(parameter => callee.Concrete(program.StoredOf(parameter)))];
 
+    /// <summary>Whether each parameter of <paramref name="callee"/>, in order, is mut, so its call lends it the place its argument names.</summary>
+    public IReadOnlyList<bool> Lent(FunctionInstance callee) => [.. Of(callee).Select(parameter => parameter is HirValueParameter { Mut: not null })];
+
     private static IReadOnlyList<HirLocalParameter> Of(FunctionInstance callee) =>
         callee.Lambda?.Parameters ?? (IReadOnlyList<HirLocalParameter>)callee.Function.Signature.Parameters.Parameters;
 
@@ -177,14 +180,14 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The N of `for i in N`, which the checker knows, or null for a `for` over a list.</summary>
     public Int128? Most(HirOver head) => program.Read(head.Most);
 
-    /// <summary>Whether <paramref name="statement"/>, a call, is the write of its receiver, `xs.clear(2);` in `mut xs { … }`.</summary>
-    public bool Rewrites(HirCallStatement statement) => program.Read(statement.Rewrites);
-
-    /// <summary>Whether a call passes <paramref name="let"/> mut, so it lies in bytes of its own, a scalar too.</summary>
+    /// <summary>Whether a call lends <paramref name="let"/> to a mut parameter, so it lies in bytes of its own, a scalar too.</summary>
     public bool Lent(HirLet let) => program.Read(let.Lent);
 
     /// <summary>The leaf of every list <paramref name="call"/> is, as `xs.len()` is in place, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
+
+    /// <summary>Whether <paramref name="call"/> lends a place to a mut parameter, which the checker found.</summary>
+    public bool Lends(HirCalling call) => program.Read(call.Lends);
 
     /// <summary>The leaf the call <paramref name="call"/> of `Floor::leaf&lt;T&gt;(…)` reaches, at its concrete types in this instance; null for any other call.</summary>
     public ResolvedOperator? Floor(HirCall call) =>
@@ -403,9 +406,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The local <paramref name="write"/> writes, which the checker resolved.</summary>
     public HirNode Written(HirWriting write) => Binding(program.Read(write.Root));
 
-    /// <summary>The local <paramref name="call"/>, a leaf that writes its list, writes, which the checker resolved.</summary>
-    public HirNode Written(ListCall call) =>
-        Binding(call.Root ?? throw new InvalidOperationException("compiler bug: a leaf that writes its list names no root"));
 
     /// <summary>
     /// The record or variant <paramref name="declared"/>, which the checker named in the function, as it is here: a

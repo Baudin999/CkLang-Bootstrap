@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_append_is_a_call_that_writes_its_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append is a call of the Prelude's `append` on the list it writes, and the match takes its answer: it stays a call,
+// as written. A plain write stays a write.
+fn main() -> Int {
+    let mut xs: List<Int, 4> = [1];
+    match xs.append([2, (3)]) { | Unit => {} | CollectionFull => {} }
+    mut xs[0] with 5;
+    xs.pos()
+}
+
+# expected:
+check clean
+hir fn main() -> Int { let mut xs: List<Int, 4> = [1]; match xs.append([2, 3]) { | Unit => { } | CollectionFull => { } }; mut xs[0] with 5; xs.pos() }

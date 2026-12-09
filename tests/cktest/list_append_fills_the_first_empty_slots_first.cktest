@@ -13,9 +13,9 @@ mod Main
 // slot is the capacity, 5.
 fn main() -> Int {
    let mut xs: List<Int, 5> = [1, 2, 3, 4];
-   mut xs with xs.clear(0);
-   mut xs with xs.clear(2);
-   mut xs { match xs.append([7, 8, 9]) { | Unit => {} | CollectionFull => {} } }
+   xs.clear(0);
+   xs.clear(2);
+   match xs.append([7, 8, 9]) { | Unit => {} | CollectionFull => {} }
    xs.pos()
 }
 

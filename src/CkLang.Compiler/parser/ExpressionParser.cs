@@ -33,7 +33,6 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         (token => token.Is(If), (parser, stop) => parser.ParseIf(stop)),
         (token => token.Is(Match), (parser, stop) => parser.ParseMatch(stop, mut: null)),
         (token => token.Is(Await), (parser, stop) => parser.ParseAwait(stop)),
-        (token => token.Is(Mut), (parser, stop) => parser.ParseHeaded(stop)),
         (token => token.Is(OpenParen), (parser, _) => parser.ParseParen()),
         (token => token.Is(OpenBracket), (parser, _) => parser.ParseList()),
     ];
@@ -57,12 +56,6 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             left = ParseIs(left);
         }
 
-        return ParseInfix(left, minimum, stop);
-    }
-
-    /// <summary><paramref name="left"/>, read already, and each infix operator after it whose precedence is at least <paramref name="minimum"/>, with its right operand.</summary>
-    private Expression ParseInfix(Expression left, int minimum, string? stop)
-    {
         while (Infix(stop, out var precedence) && precedence >= minimum)
         {
             var op = cursor.Take();
@@ -150,7 +143,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
         if (cursor.Current.Is(OpenParen))
         {
-            return new CallExpression(File, null, expression, cursor.Take(), cursor.Separated(ParseArgument, CloseParen), cursor.Expect(CloseParen));
+            return new CallExpression(File, expression, cursor.Take(), ParseElements(CloseParen), cursor.Expect(CloseParen));
         }
 
         return paths.AtCoercion ? ParseCoercion(expression) : null;
@@ -324,20 +317,13 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             return ParseBlock();
         }
 
-        if (!cursor.Current.Is(Mut))
+        if (cursor.Current.Is(Mut))
         {
-            var expression = Parse(Bar);
-            return cursor.Current.Is(EqualsSign) ? Block.Braceless(Written(null, expression, Bar)) : Block.Braceless(Unwritten(expression));
+            return Block.Braceless(ParseWrite(Bar));
         }
 
-        var mut = TakeMut();
-        var target = ParsePostfix(Bar);
-        if (cursor.Current.Is(With))
-        {
-            return Block.Braceless(Written(mut, target, Bar));
-        }
-
-        return Block.Braceless(Unwritten(ParseInfix(Headed(mut, target), 0, Bar)));
+        var expression = Parse(Bar);
+        return cursor.Current.Is(EqualsSign) ? Block.Braceless(Written(null, expression, Bar)) : Block.Braceless(Unwritten(expression));
     }
 
     private Expression ParsePrimary(string? stop) =>
@@ -529,58 +515,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             ParseBody(null), cursor.Expect(CloseBracket));
     }
 
-    /// <summary>The elements of a list literal, none or more before <paramref name="close"/>.</summary>
+    /// <summary>The elements of a list literal or the arguments of a call, none or more before <paramref name="close"/>.</summary>
     private List<ListElement> ParseElements(string close) =>
         cursor.Separated(() => new ListElement(File, Parse(), cursor.TakeIf(Comma)), close);
-
-    /// <summary>
-    /// One argument of a call: a value, or `mut place`, which passes the place mut. A `mut` before a call on a receiver,
-    /// `mut x.m(a)`, heads that call instead, and the argument is what the call answers.
-    /// </summary>
-    private CallArgument ParseArgument()
-    {
-        if (!cursor.Current.Is(Mut))
-        {
-            return new CallArgument(File, null, Parse(), cursor.TakeIf(Comma));
-        }
-
-        var mut = cursor.Take();
-        var place = ParsePostfix(null);
-        if (MethodCall(mut, place) is { } call)
-        {
-            return new CallArgument(File, null, ParseInfix(call, 0, null), cursor.TakeIf(Comma));
-        }
-
-        return new CallArgument(File, mut, place, cursor.TakeIf(Comma));
-    }
-
-    /// <summary>
-    /// <paramref name="expression"/> headed by <paramref name="mut"/>, which passes its receiver mut, when it is a call
-    /// on a receiver, `x.m(a)`, that no `mut` heads yet; else null.
-    /// </summary>
-    private CallExpression? MethodCall(Token mut, Expression expression)
-    {
-        if (expression is not CallExpression { Mut: null, Callee: FieldExpression } call)
-        {
-            return null;
-        }
-
-        return new CallExpression(File, mut, call.Callee, call.Open, call.Arguments, call.Close);
-    }
-
-    /// <summary>
-    /// `mut x.m(a)`: <paramref name="target"/>, read after <paramref name="mut"/>, headed by it, which passes its receiver
-    /// mut. Anything but a call on a receiver is refused: a `mut` before a value heads such a call, a write or a region,
-    /// or passes an argument.
-    /// </summary>
-    private CallExpression Headed(Token mut, Expression target) =>
-        MethodCall(mut, target) ?? throw cursor.Refuse(target.Span,
-            "a `mut` before a value heads a call on its receiver, `mut x.m(a)`, or a write, `mut x with v`",
-            "Write `mut x.m(a)` to pass x mut to the method's first parameter, `m(mut x, a)` to pass an argument mut, or `mut x with v;` to write x.",
-            ErrorCodes.MutHeadsNoCall);
-
-    /// <summary>`mut x.m(a)` where an expression starts: a call that passes its receiver mut.</summary>
-    private CallExpression ParseHeaded(string? stop) => Headed(TakeMut(), ParsePostfix(stop));
 
     /// <summary>A block: its statements, then the expression that ends it, if one does. No stop ends an expression in it.</summary>
     public Block ParseBlock()
@@ -619,51 +556,25 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
             {
                 statements.Add(new ForStatement(File, cursor.Take(), ParseFor(null), ParseBlock()));
             }
-            else if (cursor.Current.Is(Mut) && StartsRegion())
-            {
-                statements.Add(ParseRegion());
-            }
             else if (cursor.Current.Is(Mut))
             {
-                var mut = TakeMut();
-                var target = ParsePostfix(null);
-                if (cursor.Current.Is(With))
-                {
-                    statements.Add(Written(mut, target, null));
-                }
-                else
-                {
-                    tail = ParseStatement(statements, ParseInfix(Headed(mut, target), 0, null));
-                }
+                statements.Add(StartsRegion() ? ParseRegion() : ParseWrite(null));
+            }
+            else if (Parse() is var expression && cursor.Current.Is(EqualsSign))
+            {
+                statements.Add(Written(null, expression, null));
+            }
+            else if (expression is CallExpression call && cursor.Current.Is(Semicolon))
+            {
+                statements.Add(new CallStatement(File, call, cursor.Take()));
             }
             else
             {
-                tail = ParseStatement(statements, Parse());
+                tail = Unwritten(expression);
             }
         }
 
         return new Block(File, open, statements, tail, cursor.Expect(CloseBrace));
-    }
-
-    /// <summary>
-    /// The statement <paramref name="expression"/>, read already, starts, added to <paramref name="statements"/>: a write
-    /// `target = value`, or a call and its `;`. Else the expression is the block's tail, which this answers.
-    /// </summary>
-    private Expression? ParseStatement(List<Statement> statements, Expression expression)
-    {
-        if (cursor.Current.Is(EqualsSign))
-        {
-            statements.Add(Written(null, expression, null));
-            return null;
-        }
-
-        if (expression is CallExpression call && cursor.Current.Is(Semicolon))
-        {
-            statements.Add(new CallStatement(File, call, cursor.Take()));
-            return null;
-        }
-
-        return Unwritten(expression);
     }
 
     /// <summary>
@@ -685,10 +596,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     }
 
     /// <summary>
-    /// The `mut` that heads a write, `mut target with value`, or a call that passes its receiver mut, `mut x.m(a)`.
-    /// `mut if` is refused: no form of mutation is spelled so.
+    /// `mut target with value`, or `mut target with { a: x, b: y }`; see <see cref="Written"/>. `mut if` is refused: no
+    /// form of mutation is spelled so.
     /// </summary>
-    private Token TakeMut()
+    private WriteStatement ParseWrite(string? stop)
     {
         if (cursor.Peek(1).Is(If))
         {
@@ -698,7 +609,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
                 code: ErrorCodes.MutIf);
         }
 
-        return cursor.Take();
+        return Written(cursor.Take(), Parse(stop), stop);
     }
 
     /// <summary>

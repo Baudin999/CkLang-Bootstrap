@@ -28,12 +28,6 @@ public sealed class LocalUses : MirRewriter
         return uses;
     }
 
-    /// <summary>Whether <paramref name="statement"/> names <paramref name="local"/>.</summary>
-    public static bool Names(MirStatement statement, MirLocal local) => In(statement).Contains(local);
-
-    /// <summary>Whether <paramref name="place"/>, its steps among them, names <paramref name="local"/>.</summary>
-    public static bool Names(MirPlace place, MirLocal local) => In(place).Contains(local);
-
     /// <summary>Every local <paramref name="statement"/> names.</summary>
     public static IReadOnlyCollection<MirLocal> In(MirStatement statement)
     {

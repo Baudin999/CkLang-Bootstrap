@@ -12,10 +12,10 @@ mod Main
 fn main() -> Int {
    let mut xs: List<Int, 8> = [1, 2];
    for n in xs {
-      mut xs { match xs.append([n]) { | Unit => {} | CollectionFull => {} } }
+      match xs.append([n]) { | Unit => {} | CollectionFull => {} }
    }
    xs[0]
 }
 
 # refusals
-E0772: 8, 22
+E0772: 8, 13

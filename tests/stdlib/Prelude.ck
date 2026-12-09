@@ -609,15 +609,15 @@ impl<T, n: Size, m: Size> Concat<List<T, n>, List<T, m>, List<T, n + m>> {
 
 // `xs.append(ys)` writes the filled items of ys, in slot order, into the free
 // slots of xs, the first empty one first. xs keeps its type and is written where
-// it lies, so the call stands in a region of it, as in
-// `mut xs { match xs.append(ys) { | Unit => … | CollectionFull => … } }`. When
-// the items do not all fit, it writes nothing and answers `CollectionFull`.
+// it lies, so it is a mut parameter, and the caller passes a place it may write,
+// as in `match xs.append(ys) { | Unit => … | CollectionFull => … }`. When the
+// items do not all fit, it writes nothing and answers `CollectionFull`.
 trait Append<A, B> {
-   fn append(a: A, b: B) -> Unit or CollectionFull
+   fn append(mut a: A, b: B) -> Unit or CollectionFull
 }
 
 impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
-   fn append(c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
+   fn append(mut c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -679,27 +679,25 @@ impl<T, n: Size> Equals<List<T, n>> where T is Equals {
 impl<n: Size> Show<List<byte, n>> {
    fn show(x: List<byte, n>) -> String {
       let mut shown: String = [];
-      mut shown {
-         for b in x {
-            match shown.append([b]) {
-            | Unit => {}
-            | CollectionFull => {}
-            }
+      for b in x {
+         match shown.append([b]) {
+         | Unit => {}
+         | CollectionFull => {}
          }
       }
       shown
    }
 }
 
-// Every list is a Collection, a string too, since a string is a list of bytes: its slots, its first empty slot and
-// itself with every slot or one slot emptied are Floor leaves, which the compiler delivers. A call of one of these methods on a
-// list is the leaf in place, so it costs what the leaf costs and no call.
+// Every list is a Collection, a string too, since a string is a list of bytes: its slots, its first empty slot and the
+// emptying of every slot or one slot where it lies are Floor leaves, which the compiler delivers. A call of one of these
+// methods on a list is the leaf in place, so it costs what the leaf costs and no call.
 impl<E, n: Size> Collection<List<E, n>> {
    size: n
    fn len(c: List<E, n>) -> Int = Floor::slots<E, n>(c)
    fn pos(c: List<E, n>) -> Int = Floor::first_empty<E, n>(c)
-   fn clear(c: List<E, n>) -> List<E, n> = Floor::cleared<E, n>(c)
-   fn clear(c: List<E, n>, slot: Int) -> List<E, n> = Floor::cleared_at<E, n>(c, slot)
+   fn clear(mut c: List<E, n>) -> Unit = Floor::cleared<E, n>(c)
+   fn clear(mut c: List<E, n>, slot: Int) -> Unit = Floor::cleared_at<E, n>(c, slot)
 }
 
 // `c.cut<n>()` keeps the first n slots of a collection, each where it was, filled or empty as it was; the slots from n

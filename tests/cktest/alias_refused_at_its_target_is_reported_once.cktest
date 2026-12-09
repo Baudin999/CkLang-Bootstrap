@@ -27,8 +27,8 @@ trait Collection<T> {
    size: Size
    fn len(c: T) -> Int
    fn pos(c: T) -> Int
-   fn clear(c: T) -> T
-   fn clear(c: T, slot: Int) -> T
+   fn clear(mut c: T) -> Unit
+   fn clear(mut c: T, slot: Int) -> Unit
 }
 
 type String<size: Size> = List<byte, size>

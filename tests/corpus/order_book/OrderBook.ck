@@ -63,7 +63,7 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
                 mut volume with volume + take;
                 mut left with left - take;
                 if take == pick.order.qty {
-                    mut book with book.clear(pick.slot);
+                    book.clear(pick.slot);
                 } else {
                     mut book[pick.slot].qty with pick.order.qty - take;
                 }

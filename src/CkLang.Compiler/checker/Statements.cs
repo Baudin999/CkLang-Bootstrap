@@ -53,32 +53,9 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     /// <summary>A call written as a statement answers Unit: its result is no value to drop, so any other type is refused.</summary>
     public bool CallStatement(HirCallStatement statement)
     {
-        HirWrite? write = null;
-        if (statement.Writes is { } candidate && writes.LimitedTo(candidate.Target))
-        {
-            write = candidate;
-        }
-
-        CkType? answered;
-        if (write is null)
-        {
-            answered = statement.Call.Accept(checker);
-        }
-        else
-        {
-            answered = Holding(write.Target, () => statement.Call.Accept(checker));
-        }
-
-        var type = Refuse.Usable(answered);
+        var type = Refuse.Usable(statement.Call.Accept(checker));
         if (type is UnitType)
         {
-            statement.Unwrite(state.Phase);
-            return true;
-        }
-
-        if (write is not null && TypeChecker.Meets(type, state.Scopes.Narrowed(Place(write)), pins: false))
-        {
-            state.Write(statement.Rewrites, true);
             return true;
         }
 
@@ -148,25 +125,17 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     /// of a list holds the list while its values run, so a value cannot change its shape. A read of a slot in the value
     /// answers an Option, as every read of a slot does.
     /// </summary>
-    private void Holding(HirExpression place, Action check) =>
-        Holding(place, () =>
-        {
-            check();
-            return true;
-        });
-
-    /// <summary><see cref="Holding(HirExpression, Action)"/> for a check that answers a value, which it answers.</summary>
-    private T Holding<T>(HirExpression place, Func<T> check)
+    private void Holding(HirExpression place, Action check)
     {
         if (Places.ListOf(place) is not { } list)
         {
-            return check();
+            check();
+            return;
         }
 
         state.Scopes.Hold(list);
-        var answered = check();
+        check();
         state.Scopes.Pop();
-        return answered;
     }
 
     /// <summary>

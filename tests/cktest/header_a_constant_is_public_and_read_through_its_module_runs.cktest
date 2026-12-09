@@ -18,7 +18,7 @@ fn main() -> Int {
     let mut filled: List<Int, Consts::cells> = [];
     let mut n: Int = 0;
     while<Consts::steps> n < 5 {
-        mut filled { match filled.append([n]) { | Unit => {} | CollectionFull => {} } }
+        match filled.append([n]) { | Unit => {} | CollectionFull => {} }
         mut n with n + 1;
     }
     filled.pos() + Consts::cells

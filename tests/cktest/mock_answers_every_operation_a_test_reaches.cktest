@@ -42,7 +42,7 @@ mock {
 
   fn note(amount: Int) -> Int {
     mut count with count + 1;
-    mut amounts { match amounts.append([amount]) { | Unit => {} | CollectionFull => {} } }
+    match amounts.append([amount]) { | Unit => {} | CollectionFull => {} }
     count
   }
 }

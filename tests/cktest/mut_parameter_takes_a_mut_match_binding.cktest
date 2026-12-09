@@ -13,12 +13,12 @@ fn set(mut cell: Cell, v: Int) -> Unit {
    mut cell.v with v;
 }
 
-// `mut match cells[1]` binds the filled slot 1 where it lies, so passing the binding mut writes that slot, and slot 0
-// keeps its value.
+// `mut match cells[1]` binds the filled slot 1 where it lies, so passing the binding to a mut parameter writes that
+// slot, and slot 0 keeps its value.
 fn main() -> Int {
    let mut cells: List<Cell, 3> = [Cell { v: 1 }, Cell { v: 2 }];
    mut match cells[1] {
-      | Some(c) => set(mut c, 5)
+      | Some(c) => set(c, 5)
       | None => { }
    }
    cells.pos()

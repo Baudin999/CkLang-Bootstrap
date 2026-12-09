@@ -162,6 +162,6 @@ public static class Compilation
     {
         var built = SourceRule.Held(MirBuilder.Build(program, roots, types, sink), sink);
         var opened = SourceRule.Held(Doors.Run(built, sink), sink);
-        return SourceRule.Held(InPlaceWrites.Run(ClosureConversion.Run(opened)), sink);
+        return SourceRule.Held(ClosureConversion.Run(opened), sink);
     }
 }

@@ -17,7 +17,7 @@ fn peek(mut account: Account) -> Int {
 
 fn main() -> Int {
    let mut a: Account = Account { balance: 10 };
-   peek(mut a)
+   peek(a)
 }
 
 # refusals

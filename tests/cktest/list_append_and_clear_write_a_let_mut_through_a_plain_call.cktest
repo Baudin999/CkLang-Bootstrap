@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_and_clear_write_a_let_mut_through_a_plain_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// fill takes its list mut and passes it on, plain, to append and clear, which take theirs mut: each writes main's xs
+// where it lies.
+fn fill(mut xs: List<Int, 4>) -> Unit {
+   match xs.append([7, 8]) { | Unit => {} | CollectionFull => {} }
+   xs.clear(1);
+}
+
+// A list method that writes its list declares it mut, so the call is plain and stands in no region: the append writes
+// the let mut xs where it lies, and fill writes it through its own mut parameter.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1];
+   match xs.append([2]) { | Unit => {} | CollectionFull => {} }
+   fill(xs);
+   xs.pos()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// xs holds 1, then 2 the first append wrote, then 7 and 8 fill's append wrote, and fill's clear empties slot 1, which
+// keeps its bytes: the first empty slot is 1.
+check clean
+returns: 1
+// A List<Int, 4> holds its occupancy bits in a byte, then four Int slots from @8: 40 bytes. xs is main's one local in
+// memory, at @0.
+frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1011, i64 @8 1, i64 @16 2, i64 @24 7, i64 @32 8

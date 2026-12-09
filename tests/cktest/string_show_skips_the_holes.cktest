@@ -13,8 +13,8 @@ mod Main
 // 4: 399 * 10 + 4.
 fn main() -> Int {
    let mut s: String<8> = "abcdef";
-   mut s with s.clear(1);
-   mut s with s.clear(3);
+   s.clear(1);
+   s.clear(3);
    let shown: String = s.show();
    let mut total: Int = 0;
    for b in shown {

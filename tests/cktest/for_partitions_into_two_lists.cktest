@@ -15,9 +15,9 @@ fn main() -> Int {
    let mut odd: List<Int, 12> = [];
    for i in 12 {
       if i % 2 == 0 {
-         mut even { match even.append([i]) { | Unit => {} | CollectionFull => {} } }
+         match even.append([i]) { | Unit => {} | CollectionFull => {} }
       } else {
-         mut odd { match odd.append([i]) { | Unit => {} | CollectionFull => {} } }
+         match odd.append([i]) { | Unit => {} | CollectionFull => {} }
       }
    }
    let mut sum: Int = 0;

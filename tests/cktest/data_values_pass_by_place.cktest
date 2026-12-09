@@ -43,7 +43,7 @@ fn main() -> Int {
    let mut c: Color = Red;
    mut c with favourite();
    let mut shapes: List<Shape, 4> = [Shape::Circle { r: 1 }];
-   mut shapes { match shapes.append([Square { side: 3 }]) { | Unit => {} | CollectionFull => {} } }
+   match shapes.append([Square { side: 3 }]) { | Unit => {} | CollectionFull => {} }
    mut shapes[0] with Shape::Square { side: 9 };
    let a: Tile = paint(c, keep(match shapes[1] { | Some(s) => s | None => Shape::Circle { r: 0 } }));
    let b: Tile = paint(Green, pick(4));

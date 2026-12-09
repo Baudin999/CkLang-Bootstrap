@@ -24,7 +24,7 @@ public sealed class KeptLocals : MirRewriter
     }
 
     /// <summary><paramref name="function"/> with only the locals <paramref name="keeps"/> holds of, renumbered in their order.</summary>
-    public static MirFunction Of(MirFunction function, Func<MirLocal, bool> keeps)
+    private static MirFunction Of(MirFunction function, Func<MirLocal, bool> keeps)
     {
         var renumbered = new KeptLocals();
         var kept = new List<MirLocalDeclaration>();

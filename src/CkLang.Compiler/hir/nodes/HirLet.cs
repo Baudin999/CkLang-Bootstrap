@@ -11,8 +11,8 @@ public sealed class HirLet(HirSpan span, Token? mut, HirBinding binding) : HirSt
     public HirBinding Binding { get; } = binding;
 
     /// <summary>
-    /// Whether a call passes it mut, so it lies in bytes of its own, a scalar too, where the callee writes it. The
-    /// checker writes it.
+    /// Whether a call lends it to a mut parameter, so it lies in bytes of its own, a scalar too, where the callee writes
+    /// it. The checker writes it.
     /// </summary>
     public Slot<bool> Lent { get; } = new(HirPass.Check, empty: false);
 

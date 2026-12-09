@@ -27,12 +27,12 @@ impl Tally<Count> {
    }
 }
 
-// `mut c.set(4)` passes its receiver c mut, as `set(mut c, 4)` would, as a statement and as a value: take answers the 4
-// set wrote where c lies, and leaves 0 there.
+// `c.set(4)` lends its receiver c to set's mut parameter, as `Tally::set(c, 4)` would, as a statement and as a value:
+// take answers the 4 set wrote where c lies, and leaves 0 there.
 fn main() -> Int {
    let mut c: Count = Count { n: 1 };
-   mut c.set(4);
-   let was: Int = mut c.take();
+   c.set(4);
+   let was: Int = c.take();
    was
 }
 

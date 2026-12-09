@@ -18,23 +18,23 @@ fn add(mut account: Account, amount: Int) -> Unit {
    mut account.balance with amount;
 }
 
-// A call that passes a place mut reads it through no other argument, so the callee never reads what it writes another
-// way: a passed twice, and a passed mut and read through a field, are each refused.
+// A call that lends a place to a mut parameter reads it through no other argument, so the callee never reads what it
+// writes another way: a lent twice, and a lent and read through a field, are each refused.
 fn main() -> Int {
    let mut a: Account = Account { balance: 10 };
-   move(mut a, mut a);
+   move(a, a);
    a.balance
 }
 
 fn read() -> Int {
    let mut a: Account = Account { balance: 10 };
-   add(mut a, a.balance);
+   add(a, a.balance);
    a.balance
 }
 
 # refusals
-E0984: 18, 20
-E0984: 24, 15
+E0984: 18, 12
+E0984: 24, 11
 
 # expected:
-check `a` is passed mut to this call, so no other argument reads it
+check `a` goes to a mut parameter of this call, so no other argument reads it

@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// In an imperative region `xs.clear(2);` empties slot 2 in place, as `mut xs with xs.clear(2);` does, and
-// `xs[3] = 26;` writes slot 3.
+// In an imperative region `xs.clear(2);` empties slot 2 where xs lies, as it does anywhere, and `xs[3] = 26;` writes
+// slot 3.
 fn main() -> Int {
    let mut xs: List<Int, 5> = [1, 2, 3];
    mut xs {

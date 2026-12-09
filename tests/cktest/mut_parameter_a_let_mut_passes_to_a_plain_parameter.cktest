@@ -1,0 +1,57 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_a_let_mut_passes_to_a_plain_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int }
+
+trait Shown<T> {
+   fn shown(t: T) -> Int
+}
+
+impl Shown<Account> {
+   fn shown(t: Account) -> Int {
+      t.balance
+   }
+}
+
+fn balance(account: Account) -> Int {
+   account.balance
+}
+
+fn passed(k: Fn(Account) -> Int, account: Account) -> Int {
+   k(account)
+}
+
+fn emptied(xs: List<Int, 4>) -> Int {
+   xs.pos()
+}
+
+// A mut place is a place of its type, so a let mut passes to a parameter without mut, which only reads it: to a
+// function, to a method on its receiver, to a parameter of type `Fn` and to a list method that only reads its list.
+// Each answers what a holds, and none writes it.
+fn main() -> Int {
+   let mut a: Account = Account { balance: 10 };
+   let mut xs: List<Int, 4> = [1, 2];
+   mut a.balance with balance(a);
+   mut a.balance with a.shown();
+   mut a.balance with passed(balance, a);
+   mut xs[2] with emptied(xs);
+   xs.len()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 4
+// An Account is balance @0, 8 bytes, and holds the 10 each read answered. xs holds 1, 2 and the first empty slot,
+// 2, which emptied read and main wrote into slot 2.
+frame fn main at return: a Account @0 (8) = i64 @0 10
+frame fn main at return: xs List<Int as i64, 4> @8 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 2

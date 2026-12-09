@@ -13,14 +13,14 @@ fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
    mut for (x, i) in xs {
       if x > 1 {
-         mut xs with xs.clear(i);
+         xs.clear(i);
       }
    }
    xs.pos()
 }
 
 # refusals
-E0772: 9, 14
+E0772: 9, 10
 
 # expected:
 check `xs` is the list this `mut for` walks, which changes it only through `x`, so its body cannot write `xs`

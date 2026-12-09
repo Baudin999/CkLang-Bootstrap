@@ -68,7 +68,7 @@ namespace CkLang.Compiler.Hir;
 ///     if actor.ticket.ring == 0 { match actor.mail0[actor.ticket.slot] { | Some(actor.call) => if actor.call.ended { false } else { true } | None => false } } else { false }
 ///   fn release(actor.ticket: MailTicket) -> Unit =
 ///     if actor.ticket.ring == 0 { match actor.mail0[actor.ticket.slot] {
-///       | Some(actor.call) => if actor.call.ended { mut actor.mail0 with actor.mail0.clear(actor.ticket.slot); } else { mut actor.mail0[actor.ticket.slot].released with true; }
+///       | Some(actor.call) => if actor.call.ended { actor.mail0.clear(actor.ticket.slot); } else { mut actor.mail0[actor.ticket.slot].released with true; }
 ///       | None => { } } } else { }
 /// }
 /// </code>
@@ -91,7 +91,7 @@ namespace CkLang.Compiler.Hir;
 /// }
 /// impl Answered&lt;Asker, Go, Int&gt; {
 ///   fn take(actor.at: Int) -> Option&lt;Int&gt; = match actor.mail0[actor.at] {
-///     | Some(actor.call) => { mut actor.mail0 with actor.mail0.clear(actor.at); match actor.call.frame { | Asker.frame0::await.flushed => None | … => Some(actor.call.answer) } }
+///     | Some(actor.call) => { actor.mail0.clear(actor.at); match actor.call.frame { | Asker.frame0::await.flushed => None | … => Some(actor.call.answer) } }
 ///     | None => None }
 /// }
 /// </code>
@@ -482,14 +482,14 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// The slot of each call of <paramref name="receive"/> that ended since the last of these freed, and the list of
     /// them emptied, so no slot is freed twice:
     /// <code>
-    /// for actor.at in actor.freedI { mut actor.mailI with actor.mailI.clear(actor.at); }
+    /// for actor.at in actor.freedI { actor.mailI.clear(actor.at); }
     /// mut actor.freedI with [];
     /// </code>
     /// </summary>
     private static IReadOnlyList<HirStatement> Frees(Synthesis make, Receiving receive)
     {
         var (mail, freed) = (Mail + receive.Index, Freed + receive.Index);
-        var clear = make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)));
+        var clear = make.Statement(Cleared(make, mail, make.Name(At)));
         return [make.For(At, make.Name(freed), make.Block([clear])), make.Write(make.Name(freed), new HirList(make.Span, []))];
     }
 
@@ -802,7 +802,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         return [make.When(make.Field(make.Name(Slot), ReleasedField), make.Block([free]), make.Block(ends))];
     }
 
-    /// <summary>`actor.mailN.clear(slot)`, the ring with the slot <paramref name="slot"/> names freed.</summary>
+    /// <summary>`actor.mailN.clear(slot)`, which frees the slot <paramref name="slot"/> names in the ring where it lies.</summary>
     private static HirCall Cleared(Synthesis make, string mail, HirExpression slot) => new(make.Span, make.Field(make.Name(mail), Clear), [slot]);
 
     /// <summary>
@@ -831,7 +831,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         HirBlock LetGo(Receiving receive)
         {
             var mail = Mail + receive.Index;
-            var free = make.Write(make.Name(mail), Cleared(make, mail, make.Field(make.Name(Ticket), SlotField)));
+            var free = make.Statement(Cleared(make, mail, make.Field(make.Name(Ticket), SlotField)));
             var mark = make.Write(make.Field(make.Index(make.Name(mail), make.Field(make.Name(Ticket), SlotField)), ReleasedField), make.Bool(true));
             return make.Block([make.When(make.Field(make.Name(Call), EndedField), make.Block([free]), make.Block([mark]))]);
         }
@@ -943,7 +943,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     {
         var mail = Mail + receive.Index;
         var answer = Answered(make, name, receive);
-        var taken = make.Block([make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)))], answer);
+        var taken = make.Block([make.Statement(Cleared(make, mail, make.Name(At)))], answer);
         var slot = make.Match(make.Index(make.Name(mail), make.Name(At)),
             [make.Arm(Some, Call, taken), make.Arm(None, null, make.Block([], make.Name(None)))]);
         var body = make.Block([], slot);

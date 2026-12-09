@@ -20,7 +20,7 @@ fn main() -> Int {
    let mut xs: List<Int, 5> = [7, 0];
    mut xs[3] with 9;
    mut xs[4] with 5;
-   mut xs with xs.clear(3);
+   xs.clear(3);
    (at(xs, 0) * 1000) + (at(xs, 1) * 100) + (at(xs, 2) * 10) + (at(xs, 3) + at(xs, 4))
 }
 

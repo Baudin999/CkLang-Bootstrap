@@ -20,7 +20,7 @@ fn main() -> Int {
    let zs: List<Int, 12> = xs.cut<n: 12>();
    let ws: List<Int, 2> = shorten<n: 2>(xs);
    let mut row: Row = [4, 5, 6, 7];
-   mut row with row.clear(1);
+   row.clear(1);
    let rs: List<Int, 3> = row.cut<3>();
    let named: List<Int, 1> = Cut::cut<1>(xs);
    s.len() + ys.len() + zs.len() + ws.len() + rs.len() + named.len()

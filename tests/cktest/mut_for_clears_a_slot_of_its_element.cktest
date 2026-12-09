@@ -12,7 +12,7 @@ mod Main
 fn main() -> Int {
    let mut rows: List<List<Int, 2>, 3> = [[1, 2], [3, 4]];
    mut for row in rows {
-      mut row with row.clear(0);
+      row.clear(0);
    }
    (rows.pos() * 10) + match rows[1] {
       | Some(row) => row.pos()

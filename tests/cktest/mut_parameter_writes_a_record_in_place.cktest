@@ -16,11 +16,11 @@ fn deposit(mut account: Account, amount: Int) -> Unit {
    mut account.deposits with account.deposits + 1;
 }
 
-// The call says where it writes, `mut a`. Both calls write a, so its balance is 10 + 5 + 7, 22, after 2 deposits.
+// The signature says deposit writes its account, so the plain call lends a. Both calls write a, so its balance is 10 + 5 + 7, 22, after 2 deposits.
 fn main() -> Int {
    let mut a: Account = Account { balance: 10, deposits: 0 };
-   deposit(mut a, 5);
-   deposit(mut a, 7);
+   deposit(a, 5);
+   deposit(a, 7);
    a.balance
 }
 

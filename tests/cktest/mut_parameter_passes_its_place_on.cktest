@@ -13,16 +13,16 @@ fn mark(mut marks: Marks, value: Int) -> Unit {
    mut marks.last with value;
 }
 
-// A mut parameter is a place its function may pass mut in turn: mark writes main's m through relay's marks. The read
-// of `marks.last` after the call reads what mark wrote there.
+// A mut parameter is a place its function may pass to a mut parameter in turn: mark writes main's m through relay's
+// marks. The read of `marks.last` after the call reads what mark wrote there.
 fn relay(mut marks: Marks) -> Unit {
-   mark(mut marks, 7);
+   mark(marks, 7);
    mut marks.first with marks.last;
 }
 
 fn main() -> Int {
    let mut m: Marks = Marks { first: 0, last: 0 };
-   relay(mut m);
+   relay(m);
    m.first
 }
 

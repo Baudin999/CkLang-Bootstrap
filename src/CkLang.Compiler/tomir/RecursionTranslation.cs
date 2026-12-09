@@ -175,7 +175,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     /// word kept apart from the parameter it may read and a value stored in bytes copied out, then the guard of the next
     /// level, then each parameter overwritten, a value stored in bytes copied to a place of this frame its parameter
     /// points at from then on, its own count counted, and the jump back to the start of the body. A mut parameter points
-    /// at the place its argument passes mut from then on. A parameter of type `Fn` passes itself on, so its captures
+    /// at the place its argument names from then on. A parameter of type `Fn` passes itself on, so its captures
     /// stay. The open block ends there.
     /// </summary>
     public void Replace(HirCall call)
@@ -186,9 +186,9 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         var taken = parameters.Where(each => ParameterPassing.Taken(each.Third));
         foreach (var (parameter, argument, type) in taken)
         {
-            if (argument is HirMutPlace lent)
+            if (parameter is HirValueParameter { Mut: not null })
             {
-                computed.Add((parameter, type, frame.Address(stored.Located(lent.Place, type)), null));
+                computed.Add((parameter, type, frame.Address(stored.Located(argument, type)), null));
                 continue;
             }
 

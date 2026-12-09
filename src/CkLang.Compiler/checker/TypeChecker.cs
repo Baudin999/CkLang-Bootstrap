@@ -68,10 +68,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _operators = new OperatorResolver(program.Roster, resolver, program.Phase, sink);
         _records = new RecordLiterals(_state, resolver);
         _writes = new Writes(_state);
-        _lending = new Lending(_state, this, _writes);
+        _lending = new Lending(_state, _writes);
         _traits = new TraitCalls(program.Roster, _state.Given, program.Phase, sink);
         _decimals = new DecimalLiterals(program.Items.Decimal, resolver, sink);
-        _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
+        _floors = new FloorCalls(resolver, program, _lending, () => Written, (value, type) => Expect(value, type), sink);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), (value, type) => Expect(value, type), sink);
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, _writes, traits);
@@ -314,12 +314,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _calls.Pinned(awaited.Answer, [actor, message, answer]);
         return _state.Typed(awaited, answer);
     }
-
-    /// <summary>
-    /// `mut place` read as a value: a call that passes it to a mut parameter types it itself, as
-    /// <see cref="Lending.Typed"/> does, so a place read here goes to a parameter that is not mut, and is refused.
-    /// </summary>
-    public CkType VisitMutPlace(HirMutPlace place) => throw _lending.ToPlain(place);
 
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
     public CkType VisitInteger(HirInteger literal) => Number(literal, _program.Items.Int);

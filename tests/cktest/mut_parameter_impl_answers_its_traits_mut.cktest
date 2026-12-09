@@ -17,7 +17,7 @@ trait Tally<T> {
 }
 
 // A mut parameter is part of a method's signature: an impl takes mut where its trait does and nowhere else, since a
-// caller of the trait passes the place mut, or its value, as the trait says. Count's set drops the mut, and Score's
+// caller of the trait lends the place, or passes its value, as the trait says. Count's set drops the mut, and Score's
 // read adds one.
 impl Tally<Count> {
    fn set(tally: Count, n: Int) -> Unit {

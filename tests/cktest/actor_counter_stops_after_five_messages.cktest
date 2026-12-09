@@ -87,6 +87,6 @@ state Counter (128) at return of fn main.mocked: i64 @0 5, u8 @8 1, bits @16 000
 
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
 // the Supervisor's rounds down to the Counter's serve, which follows its ring's queue, the receive it calls and the mocked
-// Console's line. The whole memory is that stack and the 128 bytes the Supervisor registers: 2065 + 128 = 2193.
-memory stack     2121 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 464, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
-memory memory    2249 B   stack 2121, registered 128
+// Console's line. The whole memory is that stack and the 128 bytes the Supervisor registers: 2025 + 128 = 2153.
+memory stack     2025 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 368, fn Counting::Receive<Counter, Tick, Unit, Counter.slot0, 5>::receive.mocked 144, fn StdioConsole::mock.line 216, crt 23
+memory memory    2153 B   stack 2025, registered 128

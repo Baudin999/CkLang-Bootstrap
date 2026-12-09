@@ -7,14 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// An append holds its list while its elements run. An element that appends to the same list would change the shape
-// of the list it is appended to, so it is refused at its target.
+// The items of an append read no name of the list it writes. An element that appends to the same list would change
+// the shape of the list it is appended to, so it is refused at its target.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1];
    let mut c: Int = 1;
-   mut xs { match xs.append([(if c == 1 { mut xs { match xs.append([5]) { | Unit => {} | CollectionFull => {} } } 7 } else { 0 })]) { | Unit => {} | CollectionFull => {} } }
+   match xs.append([(if c == 1 { match xs.append([5]) { | Unit => {} | CollectionFull => {} } 7 } else { 0 })]) { | Unit => {} | CollectionFull => {} }
    xs.len()
 }
 
 # refusals
-E0780: 8, 58
+E0984: 8, 40

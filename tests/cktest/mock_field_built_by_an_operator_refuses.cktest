@@ -16,7 +16,7 @@ mock {
   let mut amounts: List<Int, 4> = [1 + 2];
 
   fn note(amount: Int) -> Int {
-    mut amounts { match amounts.append([amount]) { | Unit => {} | CollectionFull => {} } }
+    match amounts.append([amount]) { | Unit => {} | CollectionFull => {} }
     amount
   }
 }

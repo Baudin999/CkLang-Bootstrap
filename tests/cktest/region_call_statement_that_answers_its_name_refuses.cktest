@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_call_statement_that_answers_its_name_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { n: Int }
+
+trait Bump<T> {
+   fn bumped(c: T) -> T
+}
+
+impl Bump<Counter> {
+   fn bumped(c: Counter) -> Counter {
+      Counter { n: c.n + 1 }
+   }
+}
+
+// A call that answers a value stands as no statement, inside `mut c { … }` as anywhere: `c.bumped();` answers a new
+// Counter and writes nothing, since bumped takes c read only. The help names the write that keeps it.
+fn main() -> Int {
+   let mut c: Counter = Counter { n: 1 };
+   mut c {
+      c.bumped();
+   }
+   c.n
+}
+
+# refusals
+E0863: 20, 7
+
+# expected:
+check `c.bumped();` answers Counter, and a call stands as a statement only where it answers Unit
+check --verbose The method answers a new `c`, so to change `c` write `mut c with c.bumped();`.

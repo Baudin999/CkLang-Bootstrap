@@ -24,7 +24,7 @@ fn main() -> Int {
       mut at with at + 1;
    }
    let full: Int = xs.pos();
-   mut xs with xs.clear(99);
+   xs.clear(99);
    let last: Int = xs.pos();
    let mut ws: List<u8, 64> = [];
    let mut k: Int = 0;

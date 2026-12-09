@@ -7,11 +7,18 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+// A copy of row with every slot emptied, its bytes kept.
+fn cleared(row: List<Int, 4>) -> List<Int, 4> {
+   let mut copy: List<Int, 4> = row;
+   copy.clear();
+   copy
+}
+
 // `rows[1]` in the write of `rows[1]` reads the slot's Option. Slot 1 is filled, so the match takes `Some`, and the
 // write puts the list it held, cleared, back in slot 1.
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 3> = [[1, 2], [3, 4, 5]];
-   mut rows[1] with match rows[1] { | Some(row) => row.clear() | None => [] };
+   mut rows[1] with match rows[1] { | Some(row) => cleared(row) | None => [] };
    rows.pos()
 }
 

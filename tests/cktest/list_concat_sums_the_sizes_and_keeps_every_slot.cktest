@@ -17,7 +17,7 @@ record Pair { a: Int, b: Int }
 fn main() -> Int {
    let a: List<Int, 2> = [7];
    let mut b: List<Int, 3> = [8, 9, 10];
-   mut b with b.clear(1);
+   b.clear(1);
    let c: List<Int, 5> = a ++ b;
    let p: List<Pair, 1> = [Pair { a: 1, b: 2 }];
    let q: List<Pair, 2> = [Pair { a: 3, b: 4 }];
