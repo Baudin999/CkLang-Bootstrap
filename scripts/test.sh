@@ -25,7 +25,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 
-CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
+# The gate builds ckc as it ships, optimised: scripts/deploy-local.sh publishes the Release build.
+CKC="$root/src/CkLang.CLI/bin/Release/net10.0/ckc"
 STDLIB="$root/tests/stdlib"
 
 # shellcheck source=lib/rotate-cpus.sh
@@ -59,7 +60,7 @@ since() {
 }
 
 echo "== build"
-CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" build "$root/src/CkLang.slnx" -warnaserror -v:q -nologo ||
+CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" build "$root/src/CkLang.slnx" -c Release -warnaserror -v:q -nologo ||
     { echo "test.sh: the build is red" >&2; exit 1; }
 [[ -x "$CKC" ]] || { echo "test.sh: no ckc at $CKC after the build" >&2; exit 1; }
 built="$EPOCHREALTIME"
@@ -207,7 +208,9 @@ echo "== tests"
 # CPU: it runs the program's tests, holds its HIR to the invariants and links its main under /tmp/bin. Then each main
 # linked of a program that runs runs, on every CPU at once, and its exit status and stdout are written by the program's
 # number. The container marks its start, the tests' end, the runs' end and the batch's end on /proc/uptime, the clock
-# it shares with the host, so each is timed apart.
+# it shares with the host, so each is timed apart. Its two ckc processes compile on every CPU for seconds, and each
+# jits its methods optimised at once: with tiered compilation a hot method waits at its unoptimised tier while the
+# thousands of methods the batch jits keep its promotion back, and the summed work took half again as long.
 cat >"$scratch/inside.sh" <<'INSIDE'
 mark() { cut -d' ' -f1 /proc/uptime >>/out/marks; }
 mark
@@ -230,7 +233,7 @@ status=0
 docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
     --memory 2g --pids-limit 256 --user "$(id -u):$(id -g)" \
     --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m \
-    -e DOTNET_EnableDiagnostics=0 \
+    -e DOTNET_EnableDiagnostics=0 -e DOTNET_TieredCompilation=0 \
     -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" -v "$root/book:/book:ro" -v "$scratch:/scratch:ro" \
     -v "$scratch/out:/out" "$IMAGE" sh /scratch/inside.sh || status=$?
 ended="$(cut -d' ' -f1 /proc/uptime)"
