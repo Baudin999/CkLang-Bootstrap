@@ -586,6 +586,198 @@ fn main() -> Int {
 marked-unowned/Main.ck:8:17: error[E0998]: `12%` is marked `%`, and no claim owns that marker
 ```
 
+### Money
+
+A marker may also stand in front of its body. A claim names it in `prefix`, as it names a trailing one in `suffix`. The
+stdlib's `Currencies.ck` does so for money: `$` is USD and `EUR` is EUR, so `$12.99` is a `Money<currency: USD,
+places: 2>` and `EUR23.44` a `Money<currency: EUR, places: 2>`. The body may be a fraction when the claim's `from`
+takes a `Decimal`, as Money's does. The body reaches `from` as an exact `Decimal` with the places written, so `$12` has
+0 places and `$12.999` has 3:
+
+```ck 04-values-and-types/money/Main.ck
+mod Main
+
+// The stdlib's `Currencies.ck` claims `$` and `EUR` as prefixes: the marker stands in front of the body.
+// Each annotation spells what the literal is: the currency its marker names and the places its body writes.
+test fn a_marker_in_front() -> Unit {
+    let price: Money<currency: USD, places: 2> = $12.99;
+    let euros: Money<currency: EUR, places: 2> = EUR23.44;
+    Assert::that(price.amount == 12.99);
+    Assert::that(euros.amount == 23.44)
+}
+
+// A body with no fraction has 0 places, and a body keeps every place it writes: `$12.999` has 3. A point with no
+// fraction after it, as `12.`, writes a Decimal of 0 places.
+test fn the_body_keeps_its_places() -> Unit {
+    let whole: Money<currency: USD, places: 0> = $12;
+    let fine: Money<currency: USD, places: 3> = $12.999;
+    Assert::that(whole.amount == 12.);
+    Assert::that(fine.amount == 12.999)
+}
+
+// returns: 0
+fn main() -> Int = 0
+```
+
+Against a claim whose `from` takes an `Int`, a fractional body is refused:
+
+```ck 04-values-and-types/money-fraction-int/Main.ck
+mod Main
+
+newtype Percent = u8
+
+record NoPercent { n: Int }
+
+// This claim's `from` takes an Int, so its literals are whole.
+impl Literal<Percent, suffix: "%"> {
+    fn from(n: Int) -> Percent or NoPercent {
+        if n < 0 || n > 100 {
+            NoPercent { n: n }
+        } else {
+            n::<u8>::<Percent>
+        }
+    }
+}
+
+// `12.5%` writes a fraction no Int holds.
+// refuses: E1014: 21, 16
+fn main() -> Int {
+    let half = 12.5%;
+    0
+}
+```
+
+```output 04-values-and-types/money-fraction-int check
+money-fraction-int/Main.ck:21:16: error[E1014]: `12.5%` writes a fraction, and the claim of `Percent` takes its body as Int as i64
+```
+
+A marker is glued to its body. With a space between them, `$` starts no token. A marker that is a word, as `EUR`,
+reads as a name instead, and `EUR 12` is refused as a name followed by a number:
+
+```ck 04-values-and-types/money-spaced/Main.ck
+mod Main
+
+// A marker is glued to its body: with a space, `$` starts no token.
+// refuses: E0811: 6, 17
+fn main() -> Int {
+    let price = $ 12;
+    0
+}
+```
+
+```output 04-values-and-types/money-spaced check
+money-spaced/Main.ck:6:17: error[E0811]: the character `$` starts no token
+```
+
+```ck 04-values-and-types/money-spaced-word/Main.ck
+mod Main
+
+// `EUR` is a word, so it reads as a name, and a name followed by a number is no statement.
+// refuses: E0156: 6, 21
+fn main() -> Int {
+    let price = EUR 12;
+    0
+}
+```
+
+```output 04-values-and-types/money-spaced-word check
+money-spaced-word/Main.ck:6:21: error[E0156]: expected `;`, found `12`
+```
+
+A word can be a marker too. Whether `EUR23` is a literal or a name depends on which claims are in scope, not on how it
+is spelled: while a claim owns `EUR`, `EUR23` is Money, and a word no claim owns stays a name:
+
+```ck 04-values-and-types/money-word/Main.ck
+mod Main
+
+// Currencies.ck claims the word `EUR`, so `EUR23` is a euro literal. `x12` and `MAX2` are words no claim owns, so
+// they stay names.
+fn x12() -> Int = 12
+
+// `23.` is a Decimal of 0 places, as in the listing above.
+test fn a_claimed_word_is_a_marker() -> Unit {
+    let held: Money<currency: EUR, places: 0> = EUR23;
+    Assert::that(held.amount == 23.)
+}
+
+test fn an_unclaimed_word_stays_a_name() -> Unit {
+    let MAX2 = 2;
+    Assert::that(x12() + MAX2 == 14)
+}
+
+// returns: 0
+fn main() -> Int = 0
+```
+
+So a name that is a claimed word and digits could never be read, and it is refused where it is declared:
+
+```ck 04-values-and-types/money-word-name/Main.ck
+mod Main
+
+// While a claim owns `EUR`, a name `EUR2` could never be read, because `EUR2` is a literal. It is refused where it
+// is declared.
+// refuses: E1015: 7, 9
+fn main() -> Int {
+    let EUR2 = 2;
+    0
+}
+```
+
+```output 04-values-and-types/money-word-name check
+money-word-name/Main.ck:7:9: error[E1015]: `EUR2` is declared as a name, and `EUR` is a marker a claim owns: `EUR2` reads as a literal
+```
+
+The body glued to a marker is written in decimal digits, so `$0x1F` is refused:
+
+```ck 04-values-and-types/money-hex/Main.ck
+mod Main
+
+// The body glued to a marker is written in decimal digits, so a body in hex is refused.
+// refuses: E1016: 6, 17
+fn main() -> Int {
+    let price = $0x1F;
+    0
+}
+```
+
+```output 04-values-and-types/money-hex check
+money-hex/Main.ck:6:17: error[E1016]: `$0x1F` has the body `0x1F`, and a marked literal's body is written in decimal digits
+```
+
+The currency is part of the type, so two currencies are two types and `$12 + EUR5` is refused:
+
+```ck 04-values-and-types/money-currencies/Main.ck
+mod Main
+
+// Dollars and euros are two types, and no `+` takes both.
+// refuses: E0728: 6, 21
+fn main() -> Int {
+    let mixed = $12 + EUR5;
+    0
+}
+```
+
+```output 04-values-and-types/money-currencies check
+money-currencies/Main.ck:6:21: error[E0728]: `+` goes through `Add`, and no impl of `Add` takes Money<currency: USD, places: 0> and Money<currency: EUR, places: 0>
+```
+
+The one way across is `convert`, which takes a `Rate<from: USD, to: EUR, places: r>`. The stdlib knows no rate, so the
+program writes its own. `convert` keeps every digit of the product, so its places add, `p + r`:
+
+```ck 04-values-and-types/money-convert/Main.ck
+mod Main
+
+// The stdlib knows no rate, so the program writes one: 0.9231 euros for a dollar. `convert` answers the exact
+// product, and its places add: 2 and 4 make Money<currency: EUR, places: 6>.
+// returns: 1
+fn main() -> Int {
+    let price = $19.99;
+    let rate: Rate<from: USD, to: EUR, places: 4> = Rate { per: 0.9231 };
+    let euros: Money<currency: EUR, places: 6> = price.convert(rate);
+    if euros.amount == 18.452769 { 1 } else { 0 }
+}
+```
+
 ## Operators
 
 The stdlib declares every operator in `Operators.ck`: its symbol, its precedence and the trait it calls. They bind as
