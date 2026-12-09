@@ -579,6 +579,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0992 | A lambda step whose parameter writes no type, which is what picks the side it takes. | `pipe_lambda_step_without_a_type_refuses` |
 | E0993 | A step of a pipe written as a call, `\|> scale(2)`: the pipe has no partial application. | `pipe_step_written_as_a_call_refuses` |
 | E0994 | A field of state whose value calls anything but a method of a stdlib impl whose body is one literal value, which has no bytes to keep in static data. | `a_state_field_that_calls_more_than_a_literal_refuses` |
+| E0995 | The first step of a pipe whose mut parameter takes several sides of a union with more sides. The chain's first value holds the whole union, not a value of the smaller one, so there is no place for the step to write to. | `pipe_mut_step_taking_several_sides_of_more_refuses` |
 
 
 ## The tool's own codes
