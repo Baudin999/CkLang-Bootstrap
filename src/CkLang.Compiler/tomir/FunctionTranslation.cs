@@ -711,7 +711,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
         else if (Visit(expression) is var value && value is Translated.Called { Fits: null } call)
         {
-            _frame.Call(call.Callee, call.Arguments, call.Operation, call.Lends, null, call.At);
+            _frame.Call(call.Callee, call.Arguments, call.Operation, null, call.At, lends: call.Lends);
         }
         else
         {

@@ -1014,4 +1014,10 @@ public static class ErrorCodes
     /// which may be empty; a `mut match` binds a filled one.
     /// </summary>
     public const string MutArgumentSlot = "E0985";
+
+    /// <summary>
+    /// tests/cktest/mut_parameter_of_fn_or_unit_refuses.cktest: a mut parameter of type `Fn` or `Unit`, which no place
+    /// passed mut holds.
+    /// </summary>
+    public const string MutParameterUnlendable = "E0986";
 }

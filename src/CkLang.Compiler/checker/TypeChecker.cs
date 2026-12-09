@@ -68,7 +68,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _operators = new OperatorResolver(program.Roster, resolver, program.Phase, sink);
         _records = new RecordLiterals(_state, resolver);
         _writes = new Writes(_state);
-        _lending = new Lending(_state, _writes);
+        _lending = new Lending(_state, this, _writes);
         _traits = new TraitCalls(program.Roster, _state.Given, program.Phase, sink);
         _decimals = new DecimalLiterals(program.Items.Decimal, resolver, sink);
         _floors = new FloorCalls(resolver, program, () => Written, (value, type) => Expect(value, type), sink);
@@ -158,6 +158,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public void Fn(HirFn fn)
     {
         Recursion(fn);
+        _lending.RequireLendable(fn);
         var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
         var tail = body.Tail;
@@ -314,12 +315,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return _state.Typed(awaited, answer);
     }
 
-    /// <summary>`mut place`, which a call passes to a mut parameter: the place, held as <see cref="Lending.Lent"/> holds it, of its own type.</summary>
-    public CkType VisitMutPlace(HirMutPlace place)
-    {
-        _lending.Lent(place);
-        return _state.Typed(place, Refuse.Usable(place.Place.Accept(this)));
-    }
+    /// <summary>
+    /// `mut place` read as a value: a call that passes it to a mut parameter types it itself, as
+    /// <see cref="Lending.Typed"/> does, so a place read here goes to a parameter that is not mut, and is refused.
+    /// </summary>
+    public CkType VisitMutPlace(HirMutPlace place) => throw _lending.ToPlain(place);
 
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
     public CkType VisitInteger(HirInteger literal) => Number(literal, _program.Items.Int);
@@ -850,12 +850,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
     internal void RequireExpected(HirExpression expression, CkType actual, CkType expected, bool pins = false)
     {
-        if (expression is HirMutPlace lent && actual != expected)
-        {
-            throw Refuse.At(_sink, expression, $"`{Spans.Text(lent.Place)}` is {actual}, and a place passed mut is exactly the type of its parameter, {expected}",
-                $"Pass a place of type {expected}: the callee writes {expected} where the place lies.", ErrorCodes.Mismatch);
-        }
-
         if (Meets(actual, expected, pins))
         {
             return;

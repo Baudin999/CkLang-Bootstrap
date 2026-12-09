@@ -318,9 +318,21 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string Parameters<TParameter>(HirParameterList<TParameter> list)
         where TParameter : HirParameter => string.Join(Separator, list.Parameters.Select(Parameter));
 
-    private string Parameter(HirParameter parameter) =>
-        Mark(parameter, (parameter is HirValueParameter { Mut: not null } ? "mut " : string.Empty) + parameter.Name.Text
-            + (parameter.Type is { } type ? $": {Type(type)}" : string.Empty));
+    private string Parameter(HirParameter parameter)
+    {
+        var text = parameter.Name.Text;
+        if (parameter is HirValueParameter { Mut: not null })
+        {
+            text = $"mut {text}";
+        }
+
+        if (parameter.Type is { } type)
+        {
+            text = $"{text}: {Type(type)}";
+        }
+
+        return Mark(parameter, text);
+    }
 
     private string Where(HirWhere? where)
     {

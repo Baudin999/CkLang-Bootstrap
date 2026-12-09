@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_pins_a_type_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<T> { a: T, b: T }
+
+record Count { n: Int }
+
+trait Tally<T> {
+   fn set(mut tally: T, n: Int) -> Unit
+}
+
+impl Tally<Count> {
+   fn set(mut tally: Count, n: Int) -> Unit {
+      mut tally.n with n;
+   }
+}
+
+// The place passed mut pins T as a receiver does, exactly its type: swap writes main's Pair<Int> where it lies.
+fn swap<T>(mut p: Pair<T>) -> Unit {
+   let a: T = p.a;
+   mut p.a with p.b;
+   mut p.b with a;
+}
+
+// A trait's path takes the impl from its first argument, here passed mut: Tally::set writes c where it lies.
+fn main() -> Int {
+   let mut p: Pair<Int> = Pair { a: 1, b: 2 };
+   swap(mut p);
+   let mut c: Count = Count { n: 0 };
+   Tally::set(mut c, 3);
+   c.n
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 3
+// A Pair<Int> is a @0 and b @8, 16 bytes, and a Count is n @0, 8 bytes; each is one of main's locals in memory, and
+// holds what its callee wrote where it lies.
+frame fn main at return: p Pair<Int as i64> @0 (16) = i64 @0 2, i64 @8 1
+frame fn main at return: c Count @16 (8) = i64 @0 3

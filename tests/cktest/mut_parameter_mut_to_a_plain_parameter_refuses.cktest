@@ -24,7 +24,8 @@ fn balance(account: Account) -> Int {
 }
 
 // A parameter without `mut` is read only, so passing a place mut to it is refused: to a function's parameter, to the
-// receiver of `mut x.m()` whose method takes it read only, and to a call of a parameter of type `Fn`.
+// receiver of `mut x.m()` whose method takes it read only, a list's `append` among them, and to a call of a parameter
+// of type `Fn`.
 fn main() -> Int {
    let mut a: Account = Account { balance: 10 };
    balance(mut a)
@@ -40,10 +41,16 @@ fn passed(k: Fn(Account) -> Int) -> Int {
    k(mut a)
 }
 
+fn appended() -> Unit {
+   let mut xs: List<Int, 4> = [1];
+   mut xs.append([2]);
+}
+
 # refusals
-E0983: 23, 12
-E0983: 28, 4
-E0983: 33, 6
+E0983: 24, 12
+E0983: 29, 4
+E0983: 34, 6
+E0983: 39, 4
 
 # expected:
 check `mut a` passes a place mut, and the parameter it goes to is not mut, so it never writes it

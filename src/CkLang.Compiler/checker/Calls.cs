@@ -132,10 +132,12 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// fitted to its parameter as any call's is. `xs.len()` answers the list's slots, an Int known at compile time, and
     /// `xs.pos()` its first empty slot, an Int. `xs.clear()` and `xs.clear(i)` answer the list with every slot or slot i
     /// emptied, i held to the bounds an index is held to. `xs.append(ys)` writes xs where it lies, as
-    /// <see cref="WritesInPlace"/> checks, and answers `Unit or CollectionFull`.
+    /// <see cref="WritesInPlace"/> checks, and answers `Unit or CollectionFull`. No leaf takes a mut parameter, so a
+    /// receiver passed mut is refused before the list is written.
     /// </summary>
     private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
     {
+        RequireMarked(resolved);
         var listed = ListCall.Of(leaf, resolved.Arguments);
         if (listed.WritesList)
         {
@@ -192,7 +194,21 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             writes.Placed(receiver);
         }
 
-        lending.Receiver(receiver);
+        return TypedReceiver(receiver);
+    }
+
+    /// <summary>
+    /// The type of <paramref name="receiver"/>, which finds the impl of its method: a place `mut x.m(a)` or
+    /// `Trait::m(mut x, a)` passes mut is typed as <see cref="Lending.Typed"/> types it, and its method is held to taking
+    /// it mut when its arguments are fitted.
+    /// </summary>
+    private CkType TypedReceiver(HirExpression receiver)
+    {
+        if (receiver is HirMutPlace lent)
+        {
+            return lending.Typed(lent);
+        }
+
         return Refuse.Usable(receiver.Accept(checker));
     }
 
@@ -317,8 +333,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         if (path is not null && TraitCalls.Reaches(path) is { } trait)
         {
             var receiver = traits.Receiver(path, call);
-            lending.Receiver(receiver);
-            return traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(checker)), arguments);
+            return traits.Resolve(path, trait, receiver, TypedReceiver(receiver), arguments);
         }
 
         if (call.Callee is HirField method)
@@ -444,21 +459,60 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method
     /// named by the impl's types, keeps them, and its values are fitted at them. A method a newtype inherits from its
     /// representation is pinned by each value read at the representation, and each value is fitted at its parameter's
-    /// type read at the newtype. A place passed mut goes to a mut parameter, and a mut parameter takes one, which no
-    /// other argument reads, as <see cref="Lending"/> holds them. Answers the type each type parameter is pinned to.
+    /// type read at the newtype. A place passed mut goes to a mut parameter, and a mut parameter takes one: it is typed
+    /// first, pins as a receiver does, is exactly its parameter's type once pinned, and no other argument reads it, as
+    /// <see cref="Lending"/> holds them. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
-        lending.RequireMarked(callee.Arguments, [.. parameters.Select(parameter => parameter.Mut is not null)]);
+        RequireMarked(callee);
+        for (var index = callee.Typed; index < callee.Arguments.Count; index++)
+        {
+            if (callee.Arguments[index] is HirMutPlace lent)
+            {
+                lending.Typed(lent);
+            }
+        }
+
         var types = Fit(call, callee);
+        RequireExact(call, callee, types);
         lending.RequireUnshared(callee.Arguments);
         return types;
     }
 
-    /// <summary>The fitting of <see cref="FitArguments"/>, once each argument passed mut goes to a mut parameter.</summary>
+    /// <summary>Refuses each argument of <paramref name="callee"/> passed mut to a parameter that is not mut, and each other passed to a mut one.</summary>
+    private void RequireMarked(ResolvedCall callee)
+    {
+        var parameters = callee.Function.Signature.Parameters.Parameters;
+        lending.RequireMarked(callee.Arguments, [.. parameters.Select(parameter => parameter.Mut is not null)]);
+    }
+
+    /// <summary>Refuses each place <paramref name="callee"/> passes mut unless it is exactly its parameter's type at <paramref name="types"/>.</summary>
+    private void RequireExact(HirCalling call, ResolvedCall callee, IReadOnlyList<CkType> types)
+    {
+        var parameters = callee.Function.Signature.Parameters.Parameters;
+        for (var index = 0; index < callee.Arguments.Count; index++)
+        {
+            if (callee.Arguments[index] is not HirMutPlace lent)
+            {
+                continue;
+            }
+
+            var declared = Refuse.Usable(state.Program.Read(parameters[index].Stored));
+            lending.RequireExact(lent, Instance(call, declared, callee, types));
+        }
+    }
+
+    /// <summary>
+    /// Whether the argument of <paramref name="callee"/> at <paramref name="index"/> is typed before it is fitted: a
+    /// receiver, which found the impl, or a place passed mut, which is exactly its parameter's type.
+    /// </summary>
+    private static bool TypedAlready(ResolvedCall callee, int index) => index < callee.Typed || callee.Arguments[index] is HirMutPlace;
+
+    /// <summary>The fitting of <see cref="FitArguments"/>, once each value typed already is typed.</summary>
     private IReadOnlyList<CkType> Fit(HirCalling call, ResolvedCall callee)
     {
         var function = callee.Function;
@@ -478,8 +532,16 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return [];
         }
 
-        var typed = callee.Arguments.Take(callee.Typed).Select(argument => callee.Inherited.Down(state.Program.TypeOf(argument)));
-        Substitution.Pin([.. declared.Take(callee.Typed).Zip(typed)], pinned);
+        var typed = new List<(CkType Declared, CkType Actual)>();
+        for (var index = 0; index < callee.Arguments.Count; index++)
+        {
+            if (TypedAlready(callee, index))
+            {
+                typed.Add((declared[index], callee.Inherited.Down(state.Program.TypeOf(callee.Arguments[index]))));
+            }
+        }
+
+        Substitution.Pin(typed, pinned);
         FitGeneric(call, callee, declared, pinned);
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its fitting was checked to forbid"))];
@@ -488,9 +550,12 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <summary>Each value of a callee with no type parameter, fitted to its parameter's type, except the typed ones.</summary>
     private void FitPlain(ResolvedCall callee, IReadOnlyList<CkType> declared)
     {
-        for (var index = callee.Typed; index < callee.Arguments.Count; index++)
+        for (var index = 0; index < callee.Arguments.Count; index++)
         {
-            checker.Expect(callee.Arguments[index], callee.Inherited.Read(declared[index]), callee.Pins(index));
+            if (!TypedAlready(callee, index))
+            {
+                checker.Expect(callee.Arguments[index], callee.Inherited.Read(declared[index]), callee.Pins(index));
+            }
         }
     }
 
@@ -506,8 +571,13 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var measured = new List<(HirList Literal, ListType Declared, TypeParameter Capacity)>();
         var matching = new List<(HirExpression Argument, CkType Declared)>();
         var direct = declared.SelectMany(Substitution.Pinning).ToHashSet();
-        for (var index = callee.Typed; index < callee.Arguments.Count; index++)
+        for (var index = 0; index < callee.Arguments.Count; index++)
         {
+            if (TypedAlready(callee, index))
+            {
+                continue;
+            }
+
             var argument = callee.Arguments[index];
             var type = declared[index];
             if (argument is HirList literal && type is ListType { Capacity: TypeParameter capacity } list)

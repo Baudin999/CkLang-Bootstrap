@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_parameter_of_fn_or_unit_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A mut parameter writes the place its caller passes, and no place a caller may write holds a function, which is
+// passed straight into a call and never stored, or a Unit, which holds nothing to write: each is refused where it is
+// declared.
+fn run(mut k: Fn(Int) -> Int) -> Int {
+   k(1)
+}
+
+fn idle(mut u: Unit) -> Int {
+   0
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0986: 6, 8
+E0986: 10, 9
+
+# expected:
+check `k` is a mut parameter of type Fn(Int as i64) -> Int as i64, which no place passed mut holds
+check `u` is a mut parameter of type Unit, which no place passed mut holds

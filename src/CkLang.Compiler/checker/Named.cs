@@ -63,7 +63,17 @@ public static class Named
             return null;
         }
 
-        return symbol is ParameterSymbol or BindingSymbol || Let(symbol) is { Mut: null } ? symbol : null;
+        if (symbol is ParameterSymbol or BindingSymbol)
+        {
+            return symbol;
+        }
+
+        if (Let(symbol) is { Mut: null })
+        {
+            return symbol;
+        }
+
+        return null;
     }
 
     /// <summary>

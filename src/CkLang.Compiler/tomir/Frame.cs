@@ -336,7 +336,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
     /// which <paramref name="lends"/> a place mut or not, or the <paramref name="door"/> a literal goes through, which runs
     /// while compiling.
     /// </summary>
-    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, bool lends, MirLocal? destination, SourceId at, MirDoor? door = null)
+    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, bool operation, MirLocal? destination, SourceId at, MirDoor? door = null, bool lends = false)
     {
         var returned = Builder.NewBlock();
         State.Sink.Within(at, () => Builder.Seal(new MirCall(callee, arguments, destination, returned, operation) { Door = door, Lends = lends }));
