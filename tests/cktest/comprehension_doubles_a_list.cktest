@@ -10,7 +10,7 @@ mod Main
 // A comprehension writes one element per iteration straight into its destination, the `let`'s slot or the caller's
 // place when a function returns it; no temporary list is made. Its capacity is the iterable's, or larger, and its
 // length the iterable's. The braces around the body are optional. 12 + 12 + 12 = 36.
-fn doubled(xs: List<Int, 4>) -> List<Int, 4> = [for n in xs => n * 2]
+fn doubled(xs: List<Int, size: 4>) -> List<Int, 4> = [for n in xs => n * 2]
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2, 3];
@@ -35,7 +35,7 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 6, 64
+E0795: 6, 70
 E0795: 10, 45
 E0795: 11, 47
 E0795: 15, 22
@@ -53,6 +53,6 @@ check clean
 // `slot.at` and `total`, so its frame holds the two `collect.at` and the five `n`, 56 bytes, and the 9 temporaries,
 // 72. `doubled`'s temporaries are 3 words: the destination's address, the bit it reads and the word of `n * 2`. With
 // `xs`, `n` and its two counters it works with 7 words, one past the six registers, so its frame holds 8 bytes.
-memory fn main   size 320  align 8   main_xs List<Int as i64, 4> @0 (40), main_once List<Int as i64, 4> @40 (40), main_collect.at Int as i64 @80, main_n Int as i64 @88, main_slot.at Int as i64 in register, main_wide List<Int as i64, 8> @96 (72), main_collect.at Int as i64 @168, main_n Int as i64 @176, main_slot.at Int as i64 in register, main_returned List<Int as i64, 4> @184 (40), main_total Int as i64 in register, main_n Int as i64 @224, main_slot.at Int as i64 in register, main_n Int as i64 @232, main_slot.at Int as i64 in register, main_n Int as i64 @240, main_slot.at Int as i64 in register, temporaries @248 (72)
+memory fn main   size 320  align 8   main_xs List<Int as i64, size: 4> @0 (40), main_once List<Int as i64, size: 4> @40 (40), main_collect.at Int as i64 @80, main_n Int as i64 @88, main_slot.at Int as i64 in register, main_wide List<Int as i64, size: 8> @96 (72), main_collect.at Int as i64 @168, main_n Int as i64 @176, main_slot.at Int as i64 in register, main_returned List<Int as i64, size: 4> @184 (40), main_total Int as i64 in register, main_n Int as i64 @224, main_slot.at Int as i64 in register, main_n Int as i64 @232, main_slot.at Int as i64 in register, main_n Int as i64 @240, main_slot.at Int as i64 in register, temporaries @248 (72)
 memory fn doubled  size 8  align 8   doubled_xs address in register, doubled_collect.at Int as i64 in register, doubled_n Int as i64 in register, doubled_slot.at Int as i64 in register, temporaries @0 (8)
 returns: 36

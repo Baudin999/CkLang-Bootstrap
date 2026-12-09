@@ -163,7 +163,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         [.. trait.Methods.Select(Fn)]));
 
     void IItemVisitor.VisitImpl(ImplDecl impl) => _items.Add(new HirImpl(
-        Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where),
+        Spans.Of(impl), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where),
         [.. impl.Fields.Select(HirTypes.Part)], [.. impl.Methods.Select(Fn)]));
 
     /// <summary>

@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_function_that_declares_a_value_its_parameters_bind_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A parameter's type binds each name that stands alone in it, a type where a type stands and a value where a part
+// gives it, so a function's `<…>` that declares one declares it a second time: `T` and `n` of `slots` are refused,
+// and so is `U`, which a nested type gives. `<k: Size>` stays, since `k` stands only in a sum, and nothing pins `m`.
+fn slots<T, n: Size>(c: List<T, size: n>) -> Int = n
+
+fn inner<U>(o: Option<Option<U>>) -> Int = 0
+
+fn grown<k: Size>(xs: List<Int, size: k + 1>) -> Int = k
+
+fn made<m: Size>() -> List<Int, m> = []
+
+fn main() -> Int = 0
+
+# refusals
+E1002: 6, 10
+E1002: 6, 13
+E1002: 8, 10
+
+# expected:
+check `slots` declares `T`, which its parameter `c: List<T, size: n>` binds where it stands alone
+check `slots` declares `n`, which its parameter `c: List<T, size: n>` binds where it stands alone
+check --verbose Drop `n: Size` from the `<…>` of `slots`: its parameter `c: List<T, size: n>` binds `n`.
+check `inner` declares `U`, which its parameter `o: Option<Option<U>>` binds where it stands alone

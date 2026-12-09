@@ -10,9 +10,9 @@ mod Main
 // A size reads its operators by the precedence Operators.ck declares, as an expression does: `*` binds tighter than
 // `+`, so `n + 1 * 2` is n + 2, and parentheses group, so `(n + 1) * 2` is 2 * n + 2. At n = 2 Padded's list has 6
 // slots and Tight's 4: 6 * 10 + 4.
-record Padded<n: Size> { cells: List<byte, (n + 1) * 2> }
+record Padded<n: Size> { cells: List<byte, size: (n + 1) * 2> }
 
-record Tight<n: Size> { cells: List<byte, n + 1 * 2> }
+record Tight<n: Size> { cells: List<byte, size: n + 1 * 2> }
 
 fn main() -> Int {
    let p: Padded<2> = Padded { cells: [7] };
@@ -28,9 +28,9 @@ test fn runs() -> Unit {
 check clean
 returns: 64
 // A list of bytes is a byte of its bits for each 8 slots, then its bytes, aligned to 1.
-memory Padded<2>  size 7  align 1   cells.bits @0 (1), cells.bytes @1 (6)
-memory Tight<2>  size 5  align 1   cells.bits @0 (1), cells.bytes @1 (4)
+memory Padded<n: 2>  size 7  align 1   cells.bits @0 (1), cells.bytes @1 (6)
+memory Tight<n: 2>  size 5  align 1   cells.bits @0 (1), cells.bytes @1 (4)
 // The frame at main's return: p @0 (7), then t @7 (5). Each list holds its literal's one element in slot 0, and its
 // other slots are empty and hold 0.
-frame fn main at return: p Padded<2> @0 (7) = bits @0 1, u8 @1 7, u8 @2 0, u8 @3 0, u8 @4 0, u8 @5 0, u8 @6 0
-frame fn main at return: t Tight<2> @7 (5) = bits @0 1, u8 @1 8, u8 @2 0, u8 @3 0, u8 @4 0
+frame fn main at return: p Padded<n: 2> @0 (7) = bits @0 1, u8 @1 7, u8 @2 0, u8 @3 0, u8 @4 0, u8 @5 0, u8 @6 0
+frame fn main at return: t Tight<n: 2> @7 (5) = bits @0 1, u8 @1 8, u8 @2 0, u8 @3 0, u8 @4 0

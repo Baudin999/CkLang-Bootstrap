@@ -671,9 +671,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     }
 
     /// <summary>
-    /// <paramref name="side"/>, the value a coercion into <paramref name="union"/> converts, where the union has its type
-    /// as a side. A side that widens is a value of another type there, a `String&lt;3&gt;` a `String&lt;8&gt;`, which only the
-    /// running program holds, so it is null.
+    /// <paramref name="side"/>, the value a coercion into <paramref name="union"/> converts, where the union has its
+    /// type as a side. A side that widens is a value of another type there, a `String&lt;size: 3&gt;` a
+    /// `String&lt;size: 8&gt;`, which only the running program holds, so it is null.
     /// </summary>
     private HirExpression? Kept(HirExpression? side, UnionType union) =>
         side is not null && union.Sides.Contains(side.Type.Read(phase)!) ? side : null;

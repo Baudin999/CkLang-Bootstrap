@@ -15,14 +15,14 @@ record Rect { width: Int, height: Int }
 
 impl Make<Rect> { fn make(n: Int) -> Rect = Rect { width: n, height: n } }
 
-fn build<T>(t: T) where T is Make -> T = t.make()
+fn build(t: T) where T is Make -> T = t.make()
 
 fn main() -> Int = 0 + build(Rect { width: 3, height: 4 }).width
 
 # refusals
-E0956: 11, 42
+E0956: 11, 39
 
 # expected:
 // `make` takes no `T` first, so a value of `T` reaches no impl through it:
 // the body is refused once, at the declaration, never in a specialisation.
-check Main.ck:11:42: error[E0956]: `t` is a `T`, which is Make, and `Make::make` takes no `T` first, so `t` cannot reach its impl
+check Main.ck:11:39: error[E0956]: `t` is a `T`, which is Make, and `Make::make` takes no `T` first, so `t` cannot reach its impl

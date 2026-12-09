@@ -3,10 +3,10 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Layout;
 
 /// <summary>
-/// A `List&lt;T, N&gt;`, a `String&lt;N&gt;` among them, stored inline: its occupancy bits first, one per slot, packed
-/// in the <see cref="BitsExtent"/> bytes that hold N bits, bit i being bit i mod 8 of byte i / 8, 1 for a filled slot
-/// and 0 for an empty one; then N element slots of <see cref="Stride"/> bytes from <see cref="ItemsOffset"/>. A bit
-/// past N is always 0.
+/// A `List&lt;T, size: N&gt;`, a `String&lt;size: N&gt;` among them, stored inline: its occupancy bits first, one per
+/// slot, packed in the <see cref="BitsExtent"/> bytes that hold N bits, bit i being bit i mod 8 of byte i / 8, 1 for a
+/// filled slot and 0 for an empty one; then N element slots of <see cref="Stride"/> bytes from
+/// <see cref="ItemsOffset"/>. A bit past N is always 0.
 /// </summary>
 public sealed record BoundedLayout(int Size, int Alignment, int BitsExtent, int ItemsOffset, int Stride, int Capacity)
     : TypeLayout(Size, Alignment)

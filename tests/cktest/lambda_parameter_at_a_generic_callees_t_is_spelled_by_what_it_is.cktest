@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn apply<T>(f: Fn(T) -> T, x: T) -> T = f(x)
+fn apply(f: Fn(T) -> T, x: T) -> T = f(x)
 
 fn main() -> Int {
    let k: Int = 2;

@@ -18,7 +18,7 @@ fn main() -> Int {
    0
 }
 
-fn bump(xs: List<Int, 2>) -> Int {
+fn bump(xs: List<Int, size: 2>) -> Int {
    mut match xs[0] {
       | Some(n) => { n = 3; }
       | None => { }

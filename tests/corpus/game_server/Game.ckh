@@ -7,7 +7,7 @@ const seats: Int = 4;
 record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
 
 // The players of a game, up to seats of them.
-newtype Players = List<Player, seats>
+newtype Players = List<Player, size: seats>
 
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {

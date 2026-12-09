@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn second<T>(a: T, b: T) -> T = b
+fn second(a: T, b: T) -> T = b
 
 // small pins T to u8, and 300 is no u8.
 fn main() -> Int {

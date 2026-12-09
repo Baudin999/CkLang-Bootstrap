@@ -7,10 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn bounded(a: Decimal<2>, b: Decimal<2>) -> Decimal<4> =
+fn bounded(a: Decimal<places: 2>, b: Decimal<places: 2>) -> Decimal<4> =
    if (a >= 0.00 && a < 10.00) && (b >= 0.00 && b < 10.00) { a * b } else { 0.0000 }
 
-fn open(a: Decimal<2>, b: Decimal<2>) -> Decimal<4> = a * b
+fn open(a: Decimal<places: 2>, b: Decimal<places: 2>) -> Decimal<4> = a * b
 
 fn main() -> Int = if bounded(2.50, 1.25) == 3.1250 { if open(1.00, 2.00) == 2.0000 { 1 } else { 0 } } else { 0 }
 
@@ -31,7 +31,7 @@ E0802: 8, 96
 // it and the check leaves `open` too: nothing warns.
 check clean
 flow bounded 4:62 a * b fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 998001 by the test a >= 0.00 at 4:8; the test a < 10.00 at 4:21; the test b >= 0.00 at 4:36; the test b < 10.00 at 4:49
-flow open 6:55 a * b fits -9223372036854775808 to 9223372036854775807  proven at every call
+flow open 6:71 a * b fits -9223372036854775808 to 9223372036854775807  proven at every call
 flow open requires a * b fits i64
 flow main 8:58 open(1.00, 2.00) for open requires a * b fits i64  proven: the value is 20000
 // 2.50 * 1.25 is 250 * 125, 31250 units, the Decimal<4> 3.1250, and 1.00 * 2.00 is 20000 units, 2.0000, so main

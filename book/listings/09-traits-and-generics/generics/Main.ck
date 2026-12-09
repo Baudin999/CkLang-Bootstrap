@@ -4,14 +4,14 @@ mod Main
 // A record over two type parameters. Each instance, such as Pair<u8, Int>, is a type of its own.
 record Pair<A, B> { first: A, second: B }
 
-// swap works at every instance: the call pins A and B from its argument.
-fn swap<A, B>(p: Pair<A, B>) -> Pair<B, A> = Pair { first: p.second, second: p.first }
+// swap works at every instance: its parameter's type binds A and B, and the call pins them from its argument.
+fn swap(p: Pair<A, B>) -> Pair<B, A> = Pair { first: p.second, second: p.first }
 // ANCHOR_END: pair
 
 // ANCHOR: count
-// A value parameter is a number the type carries, here the capacity: each call pins U to the element and n to the
-// capacity of its argument.
-fn count<U, n: Size>(xs: List<U, n>) -> Int {
+// A value parameter is a number the type carries, here the capacity, a list's `size`. The parameter's type binds U
+// to the element and n to the capacity, and each call pins both from its argument.
+fn count(xs: List<U, size: n>) -> Int {
     let mut c: Int = 0;
     for x in xs {
         mut c with c + 1;
@@ -21,7 +21,7 @@ fn count<U, n: Size>(xs: List<U, n>) -> Int {
 // ANCHOR_END: count
 
 // ANCHOR: written
-// No parameter holds T, so the call writes it after the name.
+// No parameter binds T, so the function declares it and the call writes it after the name.
 fn given<T>(n: Int) -> Int = n
 // ANCHOR_END: written
 

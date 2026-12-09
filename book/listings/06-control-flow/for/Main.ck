@@ -3,7 +3,7 @@ mod Main
 // ANCHOR: list
 // `for x in xs` visits each filled slot of a list, in order. The list's size bounds the loop, so it needs no bound of
 // its own.
-fn sum(xs: List<Int, 8>) -> Int {
+fn sum(xs: List<Int, size: 8>) -> Int {
     let mut total: Int = 0;
     for x in xs {
         mut total with total + x;
@@ -14,7 +14,7 @@ fn sum(xs: List<Int, 8>) -> Int {
 
 // ANCHOR: index
 // `for (x, i) in xs` binds each element and the index of its slot.
-fn weighted(xs: List<Int, 8>) -> Int {
+fn weighted(xs: List<Int, size: 8>) -> Int {
     let mut total: Int = 0;
     for (x, i) in xs {
         mut total with total + x * i;

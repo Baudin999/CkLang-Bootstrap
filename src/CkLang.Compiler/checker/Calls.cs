@@ -123,7 +123,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     }
 
     /// <summary>
-    /// <paramref name="call"/>, `Floor::repeat&lt;Bool&gt;(round)`, calls the function its argument names again and again, so it is
+    /// <paramref name="call"/>, `Floor::repeat(round)`, calls the function its argument names again and again, so it is
     /// a site of the call graph from its caller to that function, which takes nothing. A lambda would need its closure,
     /// which no loop of the leaf passes, so the argument names a function.
     /// </summary>
@@ -385,17 +385,18 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// takes is exactly the type the first one pinned, never widened into it. An untyped integer literal a bare type
     /// parameter takes waits for the values that are not literals: it is fitted at the type they pin, on either side,
     /// and pins the parameter to Int only where no other value does. Every other value is then fitted at the pinned
-    /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
-    /// type too. A list literal passed to a list whose capacity is a type parameter measures that capacity when no other
-    /// value pins it. A value passed to a size a value parameter is matched through, as `xs` to `List&lt;T, n + 3&gt;`,
-    /// pins it once the others are pinned, whatever their order. A callee that came with types pinned, an impl's method
-    /// named by the impl's types, keeps them, and its values are fitted at them. A method a newtype inherits from its
-    /// representation is pinned by each value read at the representation, and each value is fitted at its parameter's
-    /// type read at the newtype. A value a mut parameter takes is the place the call lends it: it is checked as
-    /// <see cref="Lending"/> holds it and typed first, pins as a receiver does, is exactly its parameter's type once
-    /// pinned, and no other argument reads it. Answers the type each type parameter is pinned to.
+    /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that type
+    /// too. A list literal passed to a list whose capacity is a type parameter measures that capacity when no other
+    /// value pins it. A value passed to a union pins the type parameter of its one side that holds one by what it holds
+    /// beyond the other sides. A value passed to a function type waits for the others, as <see cref="Functions"/> says.
+    /// A size expression pins nothing: a pattern solves no equation. A callee that came with types pinned, an
+    /// impl's method named by the impl's types, keeps them, and its values are fitted at them. A method a newtype
+    /// inherits from its representation is pinned by each value read at the representation, and each value is fitted at
+    /// its parameter's type read at the newtype. A value a mut parameter takes is the place the call lends it: it is
+    /// checked as <see cref="Lending"/> holds it and typed first, pins as a receiver does, is exactly its parameter's
+    /// type once pinned, and no other argument reads it. Answers the type each type parameter is pinned to.
     /// </summary>
-    private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
+    public IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
@@ -499,8 +500,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var unpinning = new List<(HirExpression Argument, CkType Declared)>();
         var literals = new List<(HirExpression Argument, TypeParameter Reached)>();
         var measured = new List<(HirList Literal, ListType Declared, TypeParameter Capacity)>();
-        var matching = new List<(HirExpression Argument, CkType Declared)>();
-        var direct = declared.SelectMany(Substitution.Pinning).ToHashSet();
+        var functions = new List<(HirExpression Argument, FnType Declared)>();
+        var holding = new List<(Typed Typed, TypeParameter Reached)>();
         for (var index = 0; index < callee.Arguments.Count; index++)
         {
             if (TypedAlready(callee, index))
@@ -516,14 +517,14 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
                 continue;
             }
 
-            var reached = Substitution.Reached(type);
-            var matches = Substitution.Computed(type).SelectMany(expression => expression.Parameters)
-                .Any(parameter => !direct.Contains(parameter) && pinned[parameter.Index] is null);
-            if (matches)
+            if (type is FnType fn && Loose([fn], pinned))
             {
-                matching.Add((argument, type));
+                functions.Add((argument, fn));
+                continue;
             }
-            else if (reached is null)
+
+            var reached = Substitution.Reached(type);
+            if (reached is null)
             {
                 unpinning.Add((argument, type));
             }
@@ -531,9 +532,9 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             {
                 literals.Add((argument, reached));
             }
-            else
+            else if (Pin(call, argument, type, reached, callee, pinned) is { } held)
             {
-                Pin(call, argument, type, reached, callee, pinned);
+                holding.Add((held, reached));
             }
         }
 
@@ -551,13 +552,18 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         Fields(call, function, pinned);
-        Match(call, matching, callee, pinned);
         foreach (var (literal, list, capacity) in measured)
         {
             Measured(call, literal, list, capacity, callee, pinned);
         }
 
+        unpinning.AddRange(Functions(call, functions, callee, pinned));
         RequirePinned(call, function, pinned);
+        foreach (var (held, reached) in holding)
+        {
+            Meet(call, held, reached, callee, pinned);
+        }
+
         foreach (var (argument, type) in unpinning)
         {
             checker.Expect(argument, Instance(call, type, callee, pinned));
@@ -617,8 +623,9 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
     /// <summary>
     /// Refuses <paramref name="call"/> when a type parameter of <paramref name="function"/> is left unpinned once every
-    /// value that pins one has: neither a value nor a type the call writes after the name pins it. A side of a union and
-    /// a function type pin none, so the values passed there are fitted only after this.
+    /// value that pins one has, naming it: one the function declares in its `&lt;…&gt;` the call writes after the name,
+    /// as `cut&lt;3&gt;(s)`; one its parameters bind, no call names, so it is a value that must pin it. The values passed
+    /// to a type that pins nothing by itself, as `Fn(T) -&gt; T` with T pinned, are fitted only after this.
     /// </summary>
     private void RequirePinned(HirCalling call, HirFn function, CkType?[] pinned)
     {
@@ -628,58 +635,100 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return;
         }
 
-        throw Unpinned(call, function, loose);
-    }
-
-    /// <summary>The refusal of <paramref name="call"/>, which leaves the type parameter of <paramref name="function"/> at <paramref name="loose"/> unpinned.</summary>
-    private ReportedRefusal Unpinned(HirCalling call, HirFn function, int loose)
-    {
         var generics = state.Program.Read(function.Generics) ?? throw new ReportedRefusal();
         var name = generics[loose].Name;
-        return Refuse.At(state.Sink, call, $"no value this call passes pins `{name}` of `{function.Name.Text}`, so the call writes it after the name",
-            $"Name it after the function's name, as in `{function.Name.Text}<{name}: …>(…)`; a union's side, a function type and a product of sizes pin none.",
-            ErrorCodes.CannotInfer);
+        var callee = function.Name.Text;
+        var own = function.Signature.Generics?.Parameters ?? [];
+        var first = TypeResolver.Taken(function).Count;
+        if (loose < first || loose >= first + own.Count)
+        {
+            throw Refuse.At(state.Sink, call, $"no value this call passes pins `{name}`, which the parameters of `{callee}` bind",
+                $"Pass a value whose type gives `{name}`: a call never names what a parameter binds, and a value that is only a union's other side, or a lambda whose parameters' types nothing pins, gives none.",
+                ErrorCodes.CannotInfer);
+        }
+
+        var written = TypeSpelling.Applied(callee, Array.Empty<string?>(), [.. own.Select(parameter => parameter.Name.Text)]);
+        throw Refuse.At(state.Sink, call, $"no value this call passes pins `{name}` of `{callee}`, so the call writes it after the name",
+            $"Give it after the function's name, by its position, as in `{written}(…)`.", ErrorCodes.CannotInfer);
     }
 
     /// <summary>
-    /// The values of <paramref name="matching"/>, each passed to a type whose size expression pins a value parameter no
-    /// other value pins, as `xs` to `List&lt;T, n + 3&gt;`: each typed by itself, then each size matched against the
-    /// number at its place once the others are pinned, as `n + 3` against 8 pins n to 5, and each value is then exactly
-    /// the type its parameter is. A size no match undoes, as `w * h` against 12, leaves its value parameters unpinned,
-    /// which the call names, and is refused.
+    /// The values of <paramref name="functions"/>, each passed to a function type that holds a type parameter no other
+    /// value pinned, as `f` to `Fn(T) -&gt; U`. A function passed by its name, or a parameter of a function type, pins by
+    /// its own type, its parameters and its result. A lambda takes its parameters' types from the types pinned, so it
+    /// waits until they are, and then pins its result by what its body answers at them: `x =&gt; x + 1` pins U to Int
+    /// where T is Int. A generic function passed by its name waits as a lambda does, and is instantiated at them, as a
+    /// call pins its values: `id` of `fn id(x: A) -&gt; A` where T is Int pins U to Int. Each typed so may pin the
+    /// parameters of another. A lambda whose parameters' types nothing pins is left, and the call is refused naming
+    /// the type parameter. Answers the values left to fit at the types pinned.
     /// </summary>
-    private void Match(HirCalling call, List<(HirExpression Argument, CkType Declared)> matching, ResolvedCall callee, CkType?[] pinned)
+    private List<(HirExpression Argument, CkType Declared)> Functions(HirCalling call, List<(HirExpression Argument, FnType Declared)> functions,
+        ResolvedCall callee, CkType?[] pinned)
     {
-        var function = callee.Function;
-        var typed = matching.Select(each => (each.Argument, each.Declared, Actual: Refuse.Usable(each.Argument.Accept(checker)))).ToList();
-        Substitution.Pin([.. typed.Select(each => (each.Declared, callee.Inherited.Down(each.Actual)))], pinned);
-        var computed = typed.SelectMany(each => Substitution.Computed(each.Declared)).SelectMany(expression => expression.Parameters);
-        if (computed.FirstOrDefault(parameter => pinned[parameter.Index] is null) is { } loose)
+        var fitting = new List<(HirExpression Argument, CkType Declared)>();
+        var waiting = new List<(HirExpression Argument, FnType Declared)>();
+        foreach (var (argument, declared) in functions)
         {
-            throw Unpinned(call, function, loose.Index);
-        }
-
-        foreach (var (argument, declared, actual) in typed)
-        {
-            checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, callee, pinned)));
-            if (Substitution.Reached(declared) is not { } reached)
+            if (argument is HirLambda || checker.Generic(argument))
             {
+                waiting.Add((argument, declared));
                 continue;
             }
 
-            if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, state.Program.Roster, state.Given, state.Sink) is { } refusal)
+            if (checker.Own(argument) is { } own)
             {
-                throw refusal;
+                Substitution.Pin(declared, callee.Inherited.Down(own), pinned);
+            }
+
+            fitting.Add((argument, declared));
+        }
+
+        var answering = true;
+        while (answering)
+        {
+            answering = false;
+            foreach (var (argument, declared) in waiting.ToList())
+            {
+                if (Loose(declared.Parameters, pinned))
+                {
+                    continue;
+                }
+
+                waiting.Remove((argument, declared));
+                answering = true;
+                var at = (FnType)Instance(call, declared, callee, pinned);
+                if (argument is not HirLambda lambda)
+                {
+                    var instance = checker.Instantiated(argument, at.Parameters)!;
+                    Substitution.Pin(declared.Result, callee.Inherited.Down(instance.Result), pinned);
+                    fitting.Add((argument, declared));
+                    continue;
+                }
+
+                if (!Loose([declared.Result], pinned))
+                {
+                    fitting.Add((lambda, declared));
+                    continue;
+                }
+
+                var answer = checker.Answered(lambda, at);
+                Substitution.Pin(declared.Result, callee.Inherited.Down(answer), pinned);
             }
         }
+
+        return fitting;
     }
 
+    /// <summary>Whether <paramref name="types"/>, declared, reach a type parameter <paramref name="pinned"/> holds no type for yet.</summary>
+    private static bool Loose(IEnumerable<CkType> types, CkType?[] pinned) =>
+        types.SelectMany(Substitution.Reaching).Any(parameter => pinned[parameter.Index] is null);
+
     /// <summary>
-    /// <paramref name="literal"/>, a list literal passed to <paramref name="declared"/>, a list whose capacity is the type
-    /// parameter <paramref name="capacity"/>: unless another value pinned it, the capacity is the literal's count of
-    /// elements, as `xs.append([4, 5])` passes a `List&lt;Int, 2&gt;`. Its elements are fitted at the list's element,
-    /// which another value pins, as the receiver of an append does; a literal whose element no other value pins is typed
-    /// by itself, which refuses it.
+    /// <paramref name="literal"/>, a list literal passed to <paramref name="declared"/>, a list whose capacity is the
+    /// type parameter <paramref name="capacity"/>: unless another value pinned it, the capacity is the literal's count
+    /// of elements, as `xs.append([4, 5])` passes a `List&lt;Int, size: 2&gt;`. Its elements are fitted at the list's
+    /// element, which another value pins, as the receiver of an append does; a literal whose element no other value
+    /// pins is typed by itself, which refuses it.
     /// </summary>
     private void Measured(HirCalling call, HirList literal, ListType declared, TypeParameter capacity, ResolvedCall callee, CkType?[] pinned)
     {
@@ -696,18 +745,47 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
     /// <summary>
     /// <paramref name="argument"/>, typed by itself, pins the type parameter <paramref name="reached"/> that
-    /// <paramref name="declared"/> reaches, and is exactly the type its parameter is once pinned.
+    /// <paramref name="declared"/> reaches, and is exactly the type its parameter is once pinned; a value of another
+    /// shape, as an Int passed to `Option&lt;U&gt;`, is refused as one that does not meet it. A value that holds only
+    /// the other sides of a union, as a `NoPath` passed to `T or NoPath`, pins nothing: it is answered, typed, to meet
+    /// its parameter once another value has pinned the side, or the call is refused for what nothing pins.
     /// </summary>
-    private void Pin(HirCalling call, HirExpression argument, CkType declared, TypeParameter reached, ResolvedCall callee, CkType?[] pinned)
+    private Typed? Pin(HirCalling call, HirExpression argument, CkType declared, TypeParameter reached, ResolvedCall callee, CkType?[] pinned)
     {
         var actual = Refuse.Usable(argument.Accept(checker));
         Substitution.Pin(declared, callee.Inherited.Down(actual), pinned);
+        var typed = new Typed(argument, actual, declared);
+        if (pinned[reached.Index] is not null)
+        {
+            Meet(call, typed, reached, callee, pinned);
+            return null;
+        }
+
+        if (declared is UnionType)
+        {
+            return typed;
+        }
+
+        checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, callee, pinned)), pins: declared == reached);
+        return null;
+    }
+
+    /// <summary>
+    /// <paramref name="typed"/>, a value typed by itself, is exactly the type its parameter is at the types pinned,
+    /// and the type <paramref name="reached"/> is pinned to is one its guard allows.
+    /// </summary>
+    private void Meet(HirCalling call, Typed typed, TypeParameter reached, ResolvedCall callee, CkType?[] pinned)
+    {
+        var (argument, actual, declared) = typed;
         checker.RequireExpected(argument, actual, state.Scopes.Narrowed(Instance(call, declared, callee, pinned)), pins: declared == reached);
         if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, state.Program.Roster, state.Given, state.Sink) is { } refusal)
         {
             throw refusal;
         }
     }
+
+    /// <summary>A value passed, <see cref="Argument"/>, typed by itself as <see cref="Actual"/>, to its parameter's type, <see cref="Declared"/>.</summary>
+    private sealed record Typed(HirExpression Argument, CkType Actual, CkType Declared);
 
     /// <summary>The result of the function <paramref name="callee"/> calls at <paramref name="types"/>, the instance <paramref name="call"/> makes.</summary>
     private CkType Result(HirCalling call, ResolvedCall callee, IReadOnlyList<CkType> types) =>

@@ -11,7 +11,7 @@ mod Main
 // capacity, as it pins `places` of `Decimal<places>`. A `String<n>` is a `List<byte, n>`, so `name` passes its string
 // on to `count`, which pins U to byte and n to name's own n. `for` runs once per element: 3 of xs, 2 of bs and 5 of
 // s. 3 * 100 + 2 * 10 + 5 = 325.
-fn count<U, n: Size>(xs: List<U, n>) -> Int {
+fn count(xs: List<U, size: n>) -> Int {
   let mut c: Int = 0;
   for x in xs {
     mut c with c + 1;
@@ -19,7 +19,7 @@ fn count<U, n: Size>(xs: List<U, n>) -> Int {
   c
 }
 
-fn name<n: Size>(s: String<n>) -> Int = count(s)
+fn name(s: String<size: n>) -> Int = count(s)
 
 fn main() -> Int {
   let xs: List<Int, 3> = [10, 11, 11];
@@ -43,18 +43,18 @@ E0795: 21, 21
 // String<5>, and `name` at 5. Each takes its list by address, and holds c, x and the temporaries of its loop in
 // registers, so no frame takes a byte.
 check clean
-memory fn count<i64, 3>  size 0  align 1   count<i64, 3>_xs address in register, count<i64, 3>_c Int as i64 in register, count<i64, 3>_x i64 in register
-memory fn count<byte, 2>  size 0  align 1   count<byte, 2>_xs address in register, count<byte, 2>_c Int as i64 in register, count<byte, 2>_x byte in register
-memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int as i64 in register, count<byte, 5>_x byte in register
-memory fn name<5>  size 0  align 1   name<5>_s address in register
-// Every frame size is known, so the deepest call chain is too: the test, main, `name<5>` and `count<byte, 5>`. On the
+memory fn count<i64, n: 3>  size 0  align 1   count<i64, n: 3>_xs address in register, count<i64, n: 3>_c Int as i64 in register, count<i64, n: 3>_x i64 in register
+memory fn count<byte, n: 2>  size 0  align 1   count<byte, n: 2>_xs address in register, count<byte, n: 2>_c Int as i64 in register, count<byte, n: 2>_x byte in register
+memory fn count<byte, n: 5>  size 0  align 1   count<byte, n: 5>_xs address in register, count<byte, n: 5>_c Int as i64 in register, count<byte, n: 5>_x byte in register
+memory fn name<n: 5>  size 0  align 1   name<n: 5>_s address in register
+// Every frame size is known, so the deepest call chain is too: the test, main, `name<n: 5>` and `count<byte, n: 5>`. On the
 // stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves,
 // one per word slot up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them.
 // `runs`, the test, names one word, the Int `main` answers: 0 + 8 + 1 * 8. main holds xs, 32 bytes, bs, 3, and s, 6,
-// then its temporaries past the six registers from 48: 80 + 8 + 6 * 8. `name<5>` holds the address s, the address it
-// passes and the word `count` answers: 0 + 8 + 3 * 8. `count<byte, 5>` holds the address, c, x and its loop's occupancy
+// then its temporaries past the six registers from 48: 80 + 8 + 6 * 8. `name<n: 5>` holds the address s, the address it
+// passes and the word `count` answers: 0 + 8 + 3 * 8. `count<byte, n: 5>` holds the address, c, x and its loop's occupancy
 // word and counter: 0 + 8 + 5 * 8. 8 + 16 + 136 + 32 + 48 + 23 is 263.
-memory stack     263 B   entry 8, fn runs 16, fn main 136, fn name<5> 32, fn count<byte, 5> 48, crt 23
+memory stack     263 B   entry 8, fn runs 16, fn main 136, fn name<n: 5> 32, fn count<byte, n: 5> 48, crt 23
 returns: 325
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 263 - 23 is 240.

@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn first<T>(a: T, b: T) -> T = a
+fn first(a: T, b: T) -> T = a
 
-fn second<T>(a: T, b: T) -> T = b
+fn second(a: T, b: T) -> T = b
 
 // The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
 // by its type.

@@ -4,7 +4,7 @@ trait Weigh<T> {
     fn weigh(x: T) -> Int
 }
 
-impl<T> Weigh<Option<T>> {
+impl Weigh<Option<T>> {
     fn weigh(o: Option<T>) -> Int = 1
 }
 

@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /stdlib/Crash.ck
 mod Crash provides Assert
 
-fn that(condition: Bool) -> Unit = Floor::assert<Bool>(condition)
+fn that(condition: Bool) -> Unit = Floor::assert(condition)
 
-fn that(condition: Bool) -> Unit = Floor::assert<Bool>(condition)
+fn that(condition: Bool) -> Unit = Floor::assert(condition)
 
 # page: /Main.ck
 mod Main

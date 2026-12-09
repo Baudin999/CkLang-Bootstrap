@@ -61,7 +61,7 @@ check clean
 returns: 0
 
 // The machine's own reading of the Counter, an object of four cache lines: `received` at 0, its marks at 8 and 9, and
-// at 16 its OrderedMailbox of five calls of 32 bytes from 24, then at 184 the order they start in, a Ring<Int, 5> of
+// at 16 its OrderedMailbox of five calls of 32 bytes from 24, then at 184 the order they start in, a Ring<Int, size: 5> of
 // five Ints from 192 and its heads at 232 and 240. Before the first round serves it, start has posted five ticks into
 // the five calls in the order sent: every bit is set, call i holds the tick of n = i + 1 at 24 + 32 * i and is
 // Released, tag 1, at 48 + 32 * i, as a SendMessage leaves it; the order holds slot i in its slot i, its write head

@@ -28,4 +28,4 @@ check clean
 returns: 0
 flow sum 6:41 a::<i32> + b::<i32> fits -2147483648 to 2147483647  proven: the value lies in 0 to 510 by a holds 0 to 255 by its type; b holds 0 to 255 by its type
 flow product 8:46 a::<i32> * b::<i32> fits -2147483648 to 2147483647  proven: the value lies in 0 to 65025 by a holds 0 to 255 by its type; b holds 0 to 255 by its type
-frame fn main at return: both List<i32, 2> @0 (12) = bits @0 11, i32 @4 300, i32 @8 65025
+frame fn main at return: both List<i32, size: 2> @0 (12) = bits @0 11, i32 @4 300, i32 @8 65025

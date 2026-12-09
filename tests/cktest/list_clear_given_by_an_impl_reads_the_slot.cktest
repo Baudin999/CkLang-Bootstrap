@@ -9,8 +9,8 @@ mod Main
 
 trait Wipe<T> { fn clear(c: T) -> T }
 
-impl Wipe<List<Int, 4>> {
-   fn clear(c: List<Int, 4>) -> List<Int, 4> { c }
+impl Wipe<List<Int, size: 4>> {
+   fn clear(c: List<Int, size: 4>) -> List<Int, 4> { c }
 }
 
 // Where an impl beside the stdlib's `Collection` gives a list a `clear`, the roster holds two. The receiver of
@@ -25,4 +25,4 @@ fn main() -> Int {
 E0846: 13, 29
 
 # expected:
-check Option<List<Int as i64, 4>> has no method `clear`
+check Option<List<Int as i64, size: 4>> has no method `clear`

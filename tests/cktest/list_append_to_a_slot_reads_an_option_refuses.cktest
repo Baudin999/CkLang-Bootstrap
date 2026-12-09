@@ -19,4 +19,4 @@ fn main() -> Int {
 E0846: 7, 18
 
 # expected:
-check Option<List<Int as i64, 2>> has no method `append`
+check Option<List<Int as i64, size: 2>> has no method `append`

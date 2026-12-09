@@ -1,7 +1,7 @@
 mod Todo
 
 // The slots of a list of tasks.
-type Slots = List<Task, capacity>
+type Slots = List<Task, size: capacity>
 
 // The task as it is once the task of id `id` is done: that one is done, any other is as it was.
 fn finished(task: Task, id: Int) -> Task {

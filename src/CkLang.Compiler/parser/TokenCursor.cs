@@ -48,8 +48,8 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed, Err
     }
 
     /// <summary>
-    /// The `&gt;` that closes a type's arguments. A glyph made only of it, as `&gt;&gt;` in `Option&lt;String&lt;5&gt;&gt;`,
-    /// gives its first `&gt;` and leaves the rest as the current token.
+    /// The `&gt;` that closes a type's arguments. A glyph made only of it, as `&gt;&gt;` in `Option&lt;String&lt;size:
+    /// 5&gt;&gt;`, gives its first `&gt;` and leaves the rest as the current token.
     /// </summary>
     public Token ExpectClosing()
     {

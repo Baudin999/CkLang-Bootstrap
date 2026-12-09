@@ -9,7 +9,7 @@ mod Main
 
 // A String<5> is a List<byte, 5>, not a type of its own, so a parameter of one takes the other: `kind` takes the list
 // of bytes as it takes the string. 1 * 10 + 1.
-fn kind(x: String<5>) -> Int = 1
+fn kind(x: String<size: 5>) -> Int = 1
 
 fn main() -> Int {
    let bytes: List<byte, 5> = [104, 105];

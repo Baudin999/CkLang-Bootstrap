@@ -315,7 +315,7 @@ public sealed class Checking
             yield return new Step(impl.Trait, () => roster.Add(impl));
         }
 
-        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, program))).ToList();
+        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(Signed)).ToList();
         foreach (var fn in signed)
         {
             yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
@@ -351,10 +351,10 @@ public sealed class Checking
 
     /// <summary>
     /// The functions of <paramref name="item"/> whose signature a step writes: each method of a trait or an impl, each
-    /// operation of an effect, and each function of a mock. Every function a file declares is signed except a Floor leaf,
-    /// which is a stdlib function without a body: its types are read where it is applied.
+    /// operation of an effect, and each function of a mock. Every function a file declares is signed, a Floor leaf too,
+    /// whose parameters' types bind what a call of it pins.
     /// </summary>
-    private static IEnumerable<HirFn> Signed(HirItem item, bool program)
+    private static IEnumerable<HirFn> Signed(HirItem item)
     {
         if (item is HirTrait trait)
         {
@@ -371,7 +371,7 @@ public sealed class Checking
             return effect.Operations;
         }
 
-        if (item is HirFn fn && (program || fn.Body is not null))
+        if (item is HirFn fn)
         {
             return [fn];
         }

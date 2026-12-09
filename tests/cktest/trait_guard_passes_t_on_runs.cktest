@@ -23,11 +23,11 @@ impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
 impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
 impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
 
-fn measure<T>(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
+fn measure(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
 
-fn area<A>(a: A) where A is Area -> Int = a.area()
+fn area(a: A) where A is Area -> Int = a.area()
 
-fn both<U>(u: U) where U is Sides and Area -> Int = measure(u) + area(u)
+fn both(u: U) where U is Sides and Area -> Int = measure(u) + area(u)
 
 fn main() -> Int = both(Rect { width: 3, height: 4 }) + both(Square { side: 5 })
 

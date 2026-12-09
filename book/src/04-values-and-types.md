@@ -38,7 +38,7 @@ record Reading {
     valid: Bool,
     unit: Char,
     ratio: f64,
-    price: Decimal<2>
+    price: Decimal<places: 2>
 }
 
 const first: Reading = Reading {
@@ -73,7 +73,7 @@ fn main() -> Int = first.count
 `port` follows `small` at 10 and `unit` waits for 28:
 
 ```output 04-values-and-types/scalars memory Reading
-Reading   size 48  align 8   count Int as i64 @0, small i8 @8, port u16 @10, sample i32 @12, mask u64 @16, raw byte @24, valid Bool @25, unit Char @28, ratio f64 @32, price Decimal<2> @40
+Reading   size 48  align 8   count Int as i64 @0, small i8 @8, port u16 @10, sample i32 @12, mask u64 @16, raw byte @24, valid Bool @25, unit Char @28, ratio f64 @32, price Decimal<places: 2> @40
 ```
 
 The rest of the machine types lie in a second record. `Unit` takes no byte:
@@ -533,7 +533,7 @@ char-no-sum/Main.ck:5:30: error[E0728]: `+` goes through `Add`, and no impl of `
 
 ```ck 04-values-and-types/decimal/Main.ck#decimal
 // A price in cents: a Decimal<2> counts hundredths, exactly.
-fn total(price: Decimal<2>, count: Int) -> Decimal<2> = price * count
+fn total(price: Decimal<places: 2>, count: Int) -> Decimal<2> = price * count
 
 // 0.10 + 0.20 is 0.30 exactly, with no binary rounding, and 1.00 - 0.01 is 0.99.
 test fn tenths_add_up() -> Unit = Assert::that(0.10 + 0.20 == 0.30 && 1.00 - 0.01 == 0.99)

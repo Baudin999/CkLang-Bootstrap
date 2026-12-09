@@ -12,4 +12,7 @@ public interface IDeclaredType
 
     /// <summary>One type per type parameter of its declaration, as written.</summary>
     public IReadOnlyList<CkType> Arguments { get; }
+
+    /// <summary>The part each argument gives, as <see cref="DataType.Parts"/> says.</summary>
+    public IReadOnlyList<string?> Parts { get; }
 }

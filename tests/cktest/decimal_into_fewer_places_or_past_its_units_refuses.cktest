@@ -7,39 +7,39 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Money<currency: Size> { amount: Decimal<2> }
+record Money<currency: Size> { amount: Decimal<places: 2> }
 
-fn fewer(d: Decimal<3>) -> Decimal<2> = d::<Decimal<2>>
+fn fewer(d: Decimal<places: 3>) -> Decimal<2> = d::<Decimal<2>>
 
-fn past(d: Decimal<0>) -> Decimal<20> = d::<Decimal<20>>
+fn past(d: Decimal<places: 0>) -> Decimal<20> = d::<Decimal<20>>
 
-fn exchanged(m: Money<2>) -> Money<3> = m::<Money<3>>
+fn exchanged(m: Money<currency: 2>) -> Money<3> = m::<Money<3>>
 
-fn far(d: Decimal<0>) -> Decimal<39> = d::<Decimal<39>>
+fn far(d: Decimal<places: 0>) -> Decimal<39> = d::<Decimal<39>>
 
-fn farthest(d: Decimal<0>) -> Decimal<65535> = d::<Decimal<65535>>
+fn farthest(d: Decimal<places: 0>) -> Decimal<65535> = d::<Decimal<65535>>
 
 fn main() -> Int = 0
 
 # refusals
-E0886: 5, 41
-E0886: 7, 41
-E0702: 9, 41
-E0886: 11, 40
-E0886: 13, 48
+E0886: 5, 49
+E0886: 7, 49
+E0702: 9, 51
+E0886: 11, 48
+E0886: 13, 56
 
 # expected:
 // A Decimal of fewer places would round, so it is a named conversion. The type says so itself: the `widen` of its
 // impl of Widen bounds the places it converts into by those it has, and the places are known where the conversion is
 // written, whatever d holds, so the bound is held there, and nothing runs.
-check `Decimal<3>` does not widen into `Decimal<2>`: its `widen` needs `q >= p`
+check `Decimal<places: 3>` does not widen into `Decimal<places: 2>`: its `widen` needs `q >= p`
 // A Decimal<0> into a Decimal<20> would multiply its units by 10^20, past the 9223372036854775807 an i64 holds, so no
 // value but 0 would keep its place: the bound says at most 18 places are gained. It holds the same way at 39, past
 // 10^38, and at the greatest `Size`, and never runs a loop to find out.
-check `Decimal<0>` does not widen into `Decimal<20>`: its `widen` needs `q - p <= 18`
-check `Decimal<0>` does not widen into `Decimal<39>`: its `widen` needs `q - p <= 18`
-check `Decimal<0>` does not widen into `Decimal<65535>`: its `widen` needs `q - p <= 18`
+check `Decimal<places: 0>` does not widen into `Decimal<places: 20>`: its `widen` needs `q - p <= 18`
+check `Decimal<places: 0>` does not widen into `Decimal<places: 39>`: its `widen` needs `q - p <= 18`
+check `Decimal<places: 0>` does not widen into `Decimal<places: 65535>`: its `widen` needs `q - p <= 18`
 // A Money differs in its currency, a number no part holds, though a Decimal lies in it. Money has no impl of Widen, so
 // it does not say how its value is kept in another currency: a change of currency is a conversion with a rule, never a
 // coercion.
-check this is Money<2>, which does not convert into Money<3>: no part of it holds the number they differ in, and Money<2> has no impl of `Widen`
+check this is Money<currency: 2>, which does not convert into Money<currency: 3>: no part of it holds the number they differ in, and Money<currency: 2> has no impl of `Widen`

@@ -46,9 +46,9 @@ check clean
 // holds its own `xs` in its frame and names one word, the address it answers into: 5 + 8 + 1 * 8. The chain is the
 // test, main and `Fixed::four`: 8 + 16 + 120 + 21 + 23 is 188. The run takes it and raises nothing, and the bits byte
 // of the provider's `xs`, at the base of its frame, is the lowest byte it writes: 188 - 23 is 165.
-memory fn main   size 64  align 8   main_xs List<byte, 4> @0 (5), main_b byte in register, main_b byte @8, temporaries @16 (48)
-memory fn Fixed::four  size 5  align 1   Fixed::four_xs List<byte, 4> @0 (5)
+memory fn main   size 64  align 8   main_xs List<byte, size: 4> @0 (5), main_b byte in register, main_b byte @8, temporaries @16 (48)
+memory fn Fixed::four  size 5  align 1   Fixed::four_xs List<byte, size: 4> @0 (5)
 memory stack     188 B   entry 8, fn runs 16, fn main 120, fn Fixed::four 21, crt 23
-frame fn main at return: xs List<byte, 4> @0 (5) = bits @0 1111, u8 @1 1, u8 @2 2, u8 @3 3, u8 @4 4
+frame fn main at return: xs List<byte, size: 4> @0 (5) = bits @0 1111, u8 @1 1, u8 @2 2, u8 @3 3, u8 @4 4
 returns: 34
 touches: 165 B

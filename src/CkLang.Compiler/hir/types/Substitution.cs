@@ -7,9 +7,9 @@ namespace CkLang.Compiler.Hir.Types;
 /// parameter of its function. A type parameter whose function it does not hold, or which is not pinned yet, stays
 /// itself. A type that holds no type parameter is answered as it is. An instance of a generic record or data type at a
 /// type parameter, `Option&lt;T&gt;`, becomes the instance at its replaced arguments, `Option&lt;i64&gt;`, which the
-/// checker makes the first time it is named. A list at a value parameter, `List&lt;U, n&gt;`, becomes the list at the
-/// number n is replaced by, which prints as a list: an alias's name at a value parameter, as `String&lt;n&gt;`, names no
-/// instance.
+/// checker makes the first time it is named. A list at a value parameter, `List&lt;U, size: n&gt;`, becomes the list at
+/// the number n is replaced by, which prints as a list: an alias's name at a value parameter, as `String&lt;size:
+/// n&gt;`, names no instance.
 /// </summary>
 public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
 {
@@ -53,22 +53,53 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public static TypeParameter? Reached(CkType declared) => Pinning(declared).FirstOrDefault();
 
     /// <summary>
-    /// Each type parameter a call pins through a parameter of <paramref name="declared"/>: each of
-    /// <see cref="Reaching"/> outside a function type, so `Pair&lt;A, B&gt;` pins both. A function value is typed by the
-    /// parameter it is passed to, never by itself, so a call pins no type parameter through `Fn(T) -&gt; T`; another
-    /// parameter pins it.
+    /// Each type parameter a call pins through a parameter of <paramref name="declared"/> by the value's own type: each
+    /// of <see cref="Reaching"/> outside a function type, so `Pair&lt;A, B&gt;` pins both, and those of the one side of
+    /// a union that holds any, as `T` of `T or NoPath`. A function type pins its type parameters only once the others
+    /// give a lambda its parameters' types, so `Fn(T) -&gt; U` is none of these.
     /// </summary>
     public static IEnumerable<TypeParameter> Pinning(CkType declared)
     {
+        if (declared is UnionType union)
+        {
+            return Open(union) is { } side ? Pinning(side) : [];
+        }
+
         var shape = declared.Accept(Shapes.Instance);
-        return shape.Parameter is { } parameter ? [parameter] : shape.Typed ? shape.Parts.SelectMany(Pinning) : [];
+        if (shape.Parameter is { } parameter)
+        {
+            return [parameter];
+        }
+
+        if (!shape.Typed)
+        {
+            return [];
+        }
+
+        return shape.Parts.SelectMany(Pinning);
+    }
+
+    /// <summary>
+    /// The one side of <paramref name="union"/> that holds a type parameter, which a value passed pins with what it holds
+    /// beyond the other sides, as `T` of `T or NoPath`; null when no side holds one or more than one does, as `A or B`,
+    /// where nothing says which side a value is.
+    /// </summary>
+    public static CkType? Open(UnionType union)
+    {
+        var open = union.Sides.Where(Holds).ToList();
+        if (open is [var side])
+        {
+            return side;
+        }
+
+        return null;
     }
 
     /// <summary>
     /// Each type parameter <paramref name="type"/> holds, in the order <see cref="Pin"/> reaches them: `T` itself, the
-    /// element and the capacity of `List&lt;T, n&gt;`, each type argument of `Option&lt;T&gt;`, of `Pair&lt;T, U&gt;`
-    /// and of the data type of a variant, and each parameter and the result of `Fn(T) -&gt; U`. A type it reaches none
-    /// in holds none.
+    /// element and the capacity of `List&lt;T, size: n&gt;`, each type argument of `Option&lt;T&gt;`, of `Pair&lt;T,
+    /// U&gt;` and of the data type of a variant, and each parameter and the result of `Fn(T) -&gt; U`. A type it
+    /// reaches none in holds none.
     /// </summary>
     public static IEnumerable<TypeParameter> Reaching(CkType type)
     {
@@ -76,7 +107,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         return shape.Parameter is { } parameter ? [parameter] : shape.Parts.SelectMany(Reaching);
     }
 
-    /// <summary>Each size expression <paramref name="type"/> takes anywhere, as `a + b` of `List&lt;Decimal&lt;a + b&gt;, 3&gt;`.</summary>
+    /// <summary>Each size expression <paramref name="type"/> takes anywhere, as `a + b` of `List&lt;Decimal&lt;places: a + b&gt;, size: 3&gt;`.</summary>
     public static IEnumerable<ComputedSize> Computed(CkType type)
     {
         if (type is ComputedSize expression)
@@ -89,57 +120,18 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     /// <summary>
     /// The type parameters a call pins through <paramref name="declared"/>, the types of a function's parameters: each
-    /// of <see cref="Pinning"/>, and each value parameter a size expression matches once the others it names are
-    /// pinned, again until no more is, so `y: Decimal&lt;a + b&gt;, x: Decimal&lt;a&gt;` pins both. A size expression
-    /// left with a value parameter outside them is one a call would have to solve.
+    /// of <see cref="Pinning"/>. A size expression pins none: a pattern solves no equation, so a value parameter a size
+    /// expression alone names is one a call cannot pin.
     /// </summary>
-    public static HashSet<TypeParameter> Pinned(IReadOnlyList<CkType> declared)
-    {
-        var pinned = declared.SelectMany(Pinning).ToHashSet();
-        var expressions = declared.SelectMany(Computed).ToList();
-        var growing = true;
-        while (growing)
-        {
-            growing = false;
-            foreach (var expression in expressions)
-            {
-                if (Matched(expression, pinned.Contains) is { } matched)
-                {
-                    growing |= pinned.Add(matched);
-                }
-            }
-        }
-
-        return pinned;
-    }
-
-    /// <summary>
-    /// The one value parameter <paramref name="expression"/> pins once each other it names is <paramref name="pinned"/>:
-    /// one that stands alone in it, added or subtracted, as `n` of `n + 3` or of `64 - n`, which a known number undoes.
-    /// Null when none or more than one is left, or the one left stands in a product, which only division would undo.
-    /// </summary>
-    private static TypeParameter? Matched(ComputedSize expression, Func<TypeParameter, bool> pinned)
-    {
-        var free = expression.Parameters.Where(parameter => !pinned(parameter)).ToList();
-        if (free is not [var only])
-        {
-            return null;
-        }
-
-        if (expression.Value.Alone(only) is null)
-        {
-            return null;
-        }
-
-        return only;
-    }
+    public static HashSet<TypeParameter> Pinned(IReadOnlyList<CkType> declared) => declared.SelectMany(Pinning).ToHashSet();
 
     /// <summary>
     /// Whether <paramref name="inner"/> lies within <paramref name="outer"/>: <paramref name="outer"/> is
-    /// <paramref name="inner"/> with parts built around it or inside its parts, as `i64` lies within `Option&lt;i64&gt;`
-    /// and `Pair&lt;i64, Bool&gt;` within `Pair&lt;List&lt;i64, 2&gt;, Option&lt;Bool&gt;&gt;`. A number lies within every
-    /// number of its sign as far from 0 or further, and a variant within itself alone. Of every endless sequence of types,
-    /// some type lies within a later one, so a sequence in which none does ends.
+    /// <paramref name="inner"/> with parts built around it or inside its parts, as `i64` lies within
+    /// `Option&lt;i64&gt;` and `Pair&lt;i64, Bool&gt;` within `Pair&lt;List&lt;i64, size: 2&gt;,
+    /// Option&lt;Bool&gt;&gt;`. A number lies within every number of its sign as far from 0 or further, and a variant
+    /// within itself alone. Of every endless sequence of types, some type lies within a later one, so a sequence in
+    /// which none does ends.
     /// </summary>
     public static bool Within(CkType inner, CkType outer)
     {
@@ -236,21 +228,22 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// <summary>
     /// Pins each type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
     /// <paramref name="actual"/> at its place: `T` to the whole, and each part of a type, as the element and the
-    /// capacity of `List&lt;T, n&gt;`, to the part of a type of the same kind. A size expression is matched against the
-    /// number at its place, as <see cref="Match"/> says. A type that holds no type parameter is pinned by what it is,
-    /// `i64` for `Int`, so everything that takes its type from the pin, an instance's slot and a lambda's parameter,
-    /// spells it so.
+    /// capacity of `List&lt;T, size: n&gt;`, to the part of a type of the same kind, as each parameter and the result of
+    /// `Fn(T) -&gt; U`. The one side of a union that holds a type parameter is pinned as <see cref="Side"/> says. A size
+    /// expression pins nothing: a pattern solves no equation, so `n` of `n + 3` is pinned elsewhere or not at all. A
+    /// type that holds no type parameter is pinned by what it is, `i64` for `Int`, so everything that takes its type
+    /// from the pin, an instance's slot and a lambda's parameter, spells it so.
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
     {
-        if (declared is UnionType)
+        if (declared is UnionType union)
         {
+            Side(union, actual, pinned);
             return;
         }
 
-        if (declared is ComputedSize expression)
+        if (declared is ComputedSize)
         {
-            Match(expression, actual, pinned);
             return;
         }
 
@@ -272,75 +265,57 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     }
 
     /// <summary>
-    /// Pins each type parameter the declared type of each of <paramref name="pairs"/> reaches, as
-    /// <see cref="Pin(CkType, CkType, CkType?[])"/> does, again until no more is pinned, so a size expression whose other
-    /// value parameters a later pair pins is matched too.
+    /// Pins the one side of <paramref name="union"/> that holds a type parameter, <see cref="Open"/>, to what
+    /// <paramref name="actual"/> holds beyond the other sides: `T` of `T or NoPath` to `Int` where an `Int` is passed, and
+    /// where an `Int or NoPath` is. A value that is one of the other sides, as a `NoPath`, pins nothing; one that holds
+    /// several sides beyond them pins the side to their union.
     /// </summary>
-    public static void Pin(IReadOnlyList<(CkType Declared, CkType Actual)> pairs, CkType?[] pinned)
+    private static void Side(UnionType union, CkType actual, CkType?[] pinned)
     {
-        var count = -1;
-        while (count != pinned.Count(type => type is not null))
+        if (Open(union) is not { } open)
         {
-            count = pinned.Count(type => type is not null);
-            foreach (var (declared, actual) in pairs)
-            {
-                Pin(declared, actual, pinned);
-            }
+            return;
+        }
+
+        IReadOnlyList<CkType> given = [actual];
+        if (actual is UnionType sides)
+        {
+            given = sides.Sides;
+        }
+
+        var beyond = given.Where(side => !union.Sides.Contains(side)).ToList();
+        if (beyond is [var only])
+        {
+            Pin(open, only, pinned);
+            return;
+        }
+
+        if (beyond.Count > 1)
+        {
+            Pin(open, UnionType.Of(beyond, out _)!, pinned);
         }
     }
 
     /// <summary>
-    /// Pins the one value parameter <paramref name="expression"/> leaves free once <paramref name="pinned"/> stands for
-    /// the others, when it stands alone, added or subtracted, to what undoes the rest against <paramref name="actual"/>:
-    /// `n + 3` against 8 pins n to 5, and `64 - n` against 60 pins n to 4. The checker matches a size against a known
-    /// one but never solves an equation, so a value parameter in a product is never pinned through it: only division
-    /// would undo the product. Nor is one whose number the proofs cannot show is natural, as `m - 3` where `n + 3` meets
-    /// an `m`, or one its type does not hold: then the size does not match.
+    /// Pins each type parameter the declared type of each of <paramref name="pairs"/> reaches, as
+    /// <see cref="Pin(CkType, CkType, CkType?[])"/> does.
     /// </summary>
-    private static void Match(ComputedSize expression, CkType actual, CkType?[] pinned)
+    public static void Pin(IReadOnlyList<(CkType Declared, CkType Actual)> pairs, CkType?[] pinned)
     {
-        if (ComputedSize.Read(actual) is not { } given)
+        foreach (var (declared, actual) in pairs)
         {
-            return;
+            Pin(declared, actual, pinned);
         }
-
-        if (Matched(expression, parameter => pinned[parameter.Index] is not null) is not { } free)
-        {
-            return;
-        }
-
-        var known = ComputedSize.Required(expression.Over(parameter => pinned[parameter.Index] ?? parameter));
-        var (sign, others) = known.Alone(free)!.Value;
-        var from = given;
-        var taken = others;
-        if (sign < 0)
-        {
-            from = others;
-            taken = given;
-        }
-
-        if (!taken.AtMost(from))
-        {
-            return;
-        }
-
-        var number = ComputedSize.Of(from.Minus(taken), expression.Kind);
-        if (number is ComputedSize { Outside: true })
-        {
-            return;
-        }
-
-        pinned[free.Index] = number;
     }
 
     /// <summary>
     /// The type each first type of <paramref name="pairs"/> becomes under the one substitution of the type parameters
-    /// both sides reach that makes each pair one type, or null when none does: `Pair&lt;T, i64&gt;` and
-    /// `Pair&lt;i64, U&gt;` are both `Pair&lt;i64, i64&gt;`. A type parameter reached anywhere in the pairs is one type. A
-    /// size expression binds nothing and never makes two types differ: once the rest is bound, it and its pair are one
-    /// when both settle to one polynomial, and one with a value parameter still free may be any number, so it is one with
-    /// its pair: `Decimal&lt;a + b&gt;` is `Decimal&lt;9&gt;` where a is 7 and b is 2. A union is a set, whose sides
-    /// pair with no place, so it binds nothing either and settles as a size expression does.
+    /// both sides reach that makes each pair one type, or null when none does: `Pair&lt;T, i64&gt;` and `Pair&lt;i64,
+    /// U&gt;` are both `Pair&lt;i64, i64&gt;`. A type parameter reached anywhere in the pairs is one type. A size
+    /// expression binds nothing and never makes two types differ: once the rest is bound, it and its pair are one when
+    /// both settle to one polynomial, and one with a value parameter still free may be any number, so it is one with
+    /// its pair: `Decimal&lt;places: a + b&gt;` is `Decimal&lt;places: 9&gt;` where a is 7 and b is 2. A union is a
+    /// set, whose sides pair with no place, so it binds nothing either and settles as a size expression does.
     /// </summary>
     public static IReadOnlyList<CkType>? Unified(IReadOnlyList<(CkType First, CkType Second)> pairs)
     {
@@ -482,9 +457,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         !Holds(data) ? data : data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 
     /// <summary>
-    /// `Name&lt;n&gt;` of `newtype Name&lt;n: Size&gt; = String&lt;n&gt;` is the distinct type at its replaced arguments,
-    /// over its representation at them: the representation names what the arguments stand for, so `Name&lt;3&gt;` is over
-    /// `String&lt;3&gt;`.
+    /// `Name&lt;n&gt;` of `newtype Name&lt;n: Size&gt; = String&lt;size: n&gt;` is the distinct type at its replaced
+    /// arguments, over its representation at them: the representation names what the arguments stand for, so
+    /// `Name&lt;3&gt;` is over `String&lt;size: 3&gt;`.
     /// </summary>
     public CkType VisitDistinct(DistinctType distinct)
     {
@@ -539,7 +514,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     /// <summary>
     /// A type parameter with a field set is the type its impl names once the base is replaced by a type, as
-    /// `C&lt;size: n&gt;` is `List&lt;Int, 2&gt;` where C is `List&lt;Int, 8&gt;` and n is 2.
+    /// `C&lt;size: n&gt;` is `List&lt;Int, size: 2&gt;` where C is `List&lt;Int, size: 8&gt;` and n is 2.
     /// </summary>
     public CkType VisitSet(FieldSetType set) => set.At(set.Base.Accept(this), set.Value.Accept(this));
 
@@ -563,7 +538,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         public Shape VisitFloat(FloatType number) => new(null, number, []);
 
         /// <summary>
-        /// A list is its element and its capacity, a number a type takes, as `places` of `Decimal&lt;places&gt;` is.
+        /// A list is its element and its capacity, a number a type takes, as `places` of `Decimal&lt;places:
+        /// places&gt;` is.
         /// </summary>
         public Shape VisitList(ListType list) => new(null, ListType.ListName, list.Capacity is { } capacity ? [list.Element, capacity] : [list.Element]);
 
@@ -576,7 +552,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
         /// <summary>
         /// A distinct type is its declaration's, at its arguments. Its representation is what its arguments make of it,
-        /// so it is no part: `Name&lt;n&gt;` over `String&lt;n&gt;` pins n against `Name&lt;3&gt;` over `String&lt;3&gt;`.
+        /// so it is no part: `Name&lt;n&gt;` over `String&lt;size: n&gt;` pins n against `Name&lt;3&gt;` over
+        /// `String&lt;size: 3&gt;`.
         /// </summary>
         public Shape VisitDistinct(DistinctType distinct) => new(null, distinct.Name, distinct.Arguments);
 
@@ -597,8 +574,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         public Shape VisitValue(ValueArgument value) => new(null, value, []);
 
         /// <summary>
-        /// A size expression reaches its value parameters and is computed from them, so a call pins none of them through it
-        /// directly, only by matching; what it is one with, <see cref="Unified"/> settles once the rest is bound.
+        /// A size expression reaches its value parameters and is computed from them, so a call pins none of them through
+        /// it; what it is one with, <see cref="Unified"/> settles once the rest is bound.
         /// </summary>
         public Shape VisitSize(ComputedSize size) => new(null, (nameof(ComputedSize), size.Value, size.Kind), size.Parameters, Typed: false);
 

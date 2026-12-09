@@ -39,8 +39,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// The value the instance pins <paramref name="parameter"/>, a value parameter of its function, to, as 4 for `n` of
-    /// `List&lt;Int, n&gt;` at a `List&lt;Int, 4&gt;`, or `EUR` for `c` of `Till&lt;currency: c&gt;` at a `Till&lt;EUR&gt;`:
-    /// a read of it is that constant, a number or the variant it builds, and costs nothing at run time.
+    /// `List&lt;Int, size: n&gt;` at a `List&lt;Int, size: 4&gt;`, or `EUR` for `c` of `Till&lt;currency: c&gt;` at a
+    /// `Till&lt;EUR&gt;`: a read of it is that constant, a number or the variant it builds, and costs nothing at run
+    /// time.
     /// </summary>
     public ValueArgument Pinned(TypeParameterSymbol parameter)
     {
@@ -218,7 +219,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether <paramref name="call"/> lends a place to a mut parameter, which the checker found.</summary>
     public bool Lends(HirCalling call) => program.Read(call.Lends);
 
-    /// <summary>The leaf the call <paramref name="call"/> of `Floor::leaf&lt;T&gt;(…)` reaches, at its concrete types in this instance; null for any other call.</summary>
+    /// <summary>The leaf the call <paramref name="call"/> of `Floor::leaf(…)` reaches, at its concrete types in this instance; null for any other call.</summary>
     public ResolvedOperator? Floor(HirCall call) =>
         program.Read(call.Floor) is { } resolved ? resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) } : null;
 

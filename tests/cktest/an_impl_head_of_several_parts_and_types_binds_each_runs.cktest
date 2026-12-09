@@ -1,0 +1,52 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_head_of_several_parts_and_types_binds_each_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An impl's head binds every name that stands alone in it, a type where a type stands and a value where a part gives
+// it: `T`, `r` and `c` of a Grid, and `T` and `n` of a list inside an Option, a generic inside a generic. Each method
+// reads them, and each instance takes the impl at its own type and parts.
+record Grid<T, rows: Size, cols: Size> { cells: List<List<T, size: cols>, size: rows> }
+
+trait Shape<T> {
+   fn area(x: T) -> Int
+}
+
+impl Shape<Grid<T, rows: r, cols: c>> {
+   fn area(x: Grid<T, rows: r, cols: c>) -> Int = r * c
+}
+
+impl Shape<Option<List<T, size: n>>> {
+   fn area(x: Option<List<T, size: n>>) -> Int {
+      let slots: Int = n;
+      match x {
+      | Some(xs) => xs.pos() * 100 + slots
+      | None => slots
+      }
+   }
+}
+
+fn main() -> Int {
+   let g: Grid<Bool, rows: 2, cols: 3> = Grid { cells: [] };
+   let h: Grid<Int, rows: 4, cols: 5> = Grid { cells: [] };
+   let o: Option<List<Int, size: 7>> = Some([1, 2]);
+   let none: Option<List<byte, size: 9>> = None;
+   g.area() * 100000 + h.area() * 1000 + o.area() + none.area()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 31, 4
+E0795: 31, 4
+
+# expected:
+// g is 2 by 3, 6; h is 4 by 5, 20; o holds 2 of 7 slots, 207; none has 9 slots: 600000 + 20000 + 207 + 9.
+check clean
+returns: 620216

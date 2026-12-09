@@ -9,7 +9,7 @@ mod Main
 
 // A case of a match is settled by its subject, and its parts are the type's own: a String declares `size` alone, and
 // the refusal names the type as the case writes it.
-fn letters(w: String<3> or Int) -> Int = match w {
+fn letters(w: String<size: 3> or Int) -> Int = match w {
    | Int => 0
    | String<count: 3> => 1
 }

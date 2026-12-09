@@ -9,7 +9,8 @@ public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IR
 {
     public IReadOnlyList<HirVariant> Variants { get; } = variants;
 
-    public override CkType Instance(IReadOnlyList<CkType> arguments) => new DataType(Head.Name.Text, arguments);
+    public override CkType Instance(IReadOnlyList<CkType> arguments) =>
+        new DataType(Head.Name.Text, arguments) { Parts = DataType.PartsOf(Head.Generics?.Parameters ?? []) };
 
     /// <summary>The data type it declares, with its variants. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);

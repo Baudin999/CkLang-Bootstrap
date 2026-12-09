@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Todo
 
 // The slots of a list of tasks.
-type Slots = List<Task, capacity>
+type Slots = List<Task, size: capacity>
 
 // The task as it is once the task of id `id` is done: that one is done, any other is as it was.
 fn finished(task: Task, id: Int) -> Task {
@@ -56,7 +56,7 @@ const capacity: Int = 8;
 const title_size: Int = 16;
 
 // What a task is called.
-type Title = String<title_size>
+type Title = String<size: title_size>
 
 // What to add: the id and the title of a task, which starts open.
 record Entry { id: Int, title: Title }
@@ -65,7 +65,7 @@ record Entry { id: Int, title: Title }
 record Task { id: Int, title: Title, done: Bool }
 
 // A list of up to capacity tasks.
-newtype Tasks = List<Task, capacity>
+newtype Tasks = List<Task, size: capacity>
 
 // What a list of tasks can do: take a task, finish one and count the open ones.
 trait Checklist<T> {

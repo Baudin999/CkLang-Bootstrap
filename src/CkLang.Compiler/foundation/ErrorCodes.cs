@@ -181,11 +181,12 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/data_generic_none_needs_its_type_refuses.cktest and
-    /// tests/cktest/generic_fn_pins_no_type_through_a_union_side_refuses.cktest and
+    /// tests/cktest/a_call_that_pins_nothing_a_pattern_binds_refuses.cktest and
     /// tests/cktest/actor_stop_without_its_actor_refuses.cktest and
     /// tests/cktest/a_size_that_would_have_to_be_solved_refuses.cktest: a type argument nothing gives, as of a generic
-    /// data type's variant, or of a function at a call whose values pin it nowhere, as `w * h` against 12 pins neither,
-    /// and that does not write it after the name.
+    /// data type's variant, or of a function at a call whose values pin it nowhere: one the function declares, which
+    /// the call does not write after the name, as `w` of `cells: List&lt;Int, size: w * h&gt;`, or one its parameters
+    /// bind that no value gives, as `T` of `T or NoPath` where a `NoPath` is passed.
     /// </summary>
     public const string CannotInfer = "E0706";
 
@@ -218,8 +219,8 @@ public static class ErrorCodes
     /// tests/cktest/comprehension_destination_too_small_refuses.cktest,
     /// tests/cktest/coercion_into_a_smaller_bound_refuses.cktest and
     /// tests/cktest/a_value_parameter_capacity_holds_what_every_instance_holds.cktest: a value that measures more than
-    /// its declared size bound, as a `String&lt;32&gt;` coerced into a `String&lt;5&gt;`, or more in some instance, as
-    /// two elements into a `List&lt;Int, n&gt;`.
+    /// its declared size bound, as a `String&lt;size: 32&gt;` coerced into a `String&lt;size: 5&gt;`, or more in some
+    /// instance, as two elements into a `List&lt;Int, size: n&gt;`.
     /// </summary>
     public const string OverMeasure = "E0715";
 
@@ -460,11 +461,10 @@ public static class ErrorCodes
     public const string NewtypeOutsideItsPackage = "E0824";
 
     /// <summary>
-    /// tests/cktest/a_size_that_would_have_to_be_solved_refuses.cktest: a size expression written in a parameter's type
-    /// that a call would have to solve from its argument, as `a + b` where no other parameter pins `a`, of a value
-    /// parameter no call names: an impl's, its trait's or one a parameter's type binds. A size is matched only where one
-    /// value parameter is left, added or subtracted; a function's own value parameter a call leaves so is refused at the
-    /// call, with <see cref="CannotInfer"/>.
+    /// tests/cktest/a_size_that_would_have_to_be_solved_refuses.cktest: a size expression a parameter's type takes that
+    /// a call would have to solve from its argument, as the `n * 2` an alias `Twice&lt;n: n&gt;` gives, of a value
+    /// parameter no call names: an impl's, its trait's or one a parameter's type binds. A pattern solves no equation; a
+    /// function's own value parameter a call leaves unnamed is refused at the call, with <see cref="CannotInfer"/>.
     /// </summary>
     public const string SizeSolved = "E0825";
 
@@ -482,7 +482,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/an_alias_of_a_type_parameter_refuses.cktest: an alias that declares a type parameter, as `T` of
-    /// `type Pair&lt;T&gt; = List&lt;T, 2&gt;`, which is not delivered: an alias takes value parameters alone so far.
+    /// `type Pair&lt;T&gt; = List&lt;T, size: 2&gt;`, which is not delivered: an alias takes value parameters alone so
+    /// far.
     /// </summary>
     public const string TypeParameterOfAlias = "E0843";
 
@@ -513,7 +514,7 @@ public static class ErrorCodes
     /// <summary>
     /// tests/cktest/a_guard_names_traits_never_a_data_type_or_a_list.cktest: a guard that names a data type, a record,
     /// a newtype or a list, as `where T is Option` or `where T is List`, where a guard names traits and a function over
-    /// such a type writes it out, as `fn count&lt;U, n: Size&gt;(xs: List&lt;U, n&gt;)`.
+    /// such a type writes it out, as `fn count(xs: List&lt;U, size: n&gt;)`.
     /// </summary>
     public const string GuardNamesValueType = "E0850";
 
@@ -689,6 +690,47 @@ public static class ErrorCodes
     /// names a trait and gives it an argument by its position, as `Foo&lt;Point, bar: b&gt;`, whose meaning is not decided.
     /// </summary>
     public const string TraitByPosition = "E0880";
+
+    /// <summary>
+    /// tests/cktest/a_value_parameter_by_position_in_a_parameter_type_refuses.cktest: a value parameter given by its
+    /// position where the type is not set, as `List&lt;T, 3&gt;` of a parameter's type; and
+    /// tests/cktest/a_value_parameter_by_position_of_two_refuses.cktest: one given by its position of a type that takes
+    /// two, as `Buffer&lt;8, 4&gt;` of a `let`'s type.
+    /// </summary>
+    public const string ValueByPosition = "E1001";
+
+    /// <summary>
+    /// tests/cktest/a_function_that_declares_a_value_its_parameters_bind_refuses.cktest: a parameter a function's
+    /// `&lt;…&gt;` declares that a parameter's type names where it stands alone, as `T` and `n` of
+    /// `fn slots&lt;T, n: Size&gt;(c: List&lt;T, size: n&gt;)`, which the parameter binds.
+    /// </summary>
+    public const string BoundTwice = "E1002";
+
+    /// <summary>
+    /// tests/cktest/a_name_new_inside_a_size_operation_refuses.cktest: a name that names nothing yet inside an
+    /// operation a parameter's type or an impl's head gives a part, as `n` of `List&lt;T, size: n + 1&gt;`: a type that
+    /// reads binds a name only where it stands alone, and solves no equation.
+    /// </summary>
+    public const string BindsInOperation = "E1003";
+
+    /// <summary>
+    /// tests/cktest/a_type_parameter_by_name_refuses.cktest: a type parameter given by its name, as `T` of
+    /// `List&lt;T: Int, size: 3&gt;`: a type parameter is given by its position, and only a value parameter is named.
+    /// </summary>
+    public const string TypeParameterByName = "E1004";
+
+    /// <summary>
+    /// tests/cktest/a_guard_of_a_name_no_parameter_binds_refuses.cktest: a guard of a name no parameter's type and no
+    /// impl's head names, as `U` of `fn f(x: T) where U is i32`: a pattern defines a name, and a guard only guards it.
+    /// </summary>
+    public const string GuardOfNothing = "E1005";
+
+    /// <summary>
+    /// tests/cktest/a_generic_function_passed_with_nothing_to_pin_refuses.cktest: a generic function passed by its
+    /// name whose type parameter the types it is passed at pin nowhere, as `A` of `fn make(x: Int) -&gt; A`
+    /// passed as `Fn(Int) -&gt; U`: nothing says what it stands for.
+    /// </summary>
+    public const string PassedUnpinned = "E1006";
 
     /// <summary>
     /// tests/cktest/a_trait_field_of_a_type_with_no_impl_refuses.cktest: a parameter's type that reads a field of a trait

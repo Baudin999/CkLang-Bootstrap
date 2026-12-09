@@ -9,9 +9,9 @@ mod Main
 
 // The tail is a list literal, which `reversed` writes element by element at its caller's destination while it still
 // reads `xs`.
-fn reversed(xs: List<Int, 4>) -> List<Int, 4> = [last(xs, 3), last(xs, 2), last(xs, 1), last(xs, 0)]
+fn reversed(xs: List<Int, size: 4>) -> List<Int, 4> = [last(xs, 3), last(xs, 2), last(xs, 1), last(xs, 0)]
 
-fn last(xs: List<Int, 4>, i: Int) -> Int = match xs[i] { | Some(v) => v | None => 0 }
+fn last(xs: List<Int, size: 4>, i: Int) -> Int = match xs[i] { | Some(v) => v | None => 0 }
 
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3, 4];
@@ -38,4 +38,4 @@ check clean
 returns: 142
 // The frame at main's return, read from the running binary: `xs` holds its occupancy bits @0, every slot filled, and
 // its slots from @8, the result copied back whole, 4, 3, 2, 1.
-frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1111, i64 @8 4, i64 @16 3, i64 @24 2, i64 @32 1
+frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 1111, i64 @8 4, i64 @16 3, i64 @24 2, i64 @32 1

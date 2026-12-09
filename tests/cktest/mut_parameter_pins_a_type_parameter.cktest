@@ -22,7 +22,7 @@ impl Tally<Count> {
 }
 
 // The place lent to a mut parameter pins T as a receiver does, exactly its type: swap writes main's Pair<Int> where it lies.
-fn swap<T>(mut p: Pair<T>) -> Unit {
+fn swap(mut p: Pair<T>) -> Unit {
    let a: T = p.a;
    mut p.a with p.b;
    mut p.b with a;

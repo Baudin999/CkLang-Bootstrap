@@ -11,7 +11,7 @@ record Pair<A, B> { first: A, second: B }
 
 // swap takes any instance of Pair and builds the instance at its type arguments swapped: one instance of swap per
 // pair of types, each reading and writing the fields at its own offsets.
-fn swap<A, B>(p: Pair<A, B>) -> Pair<B, A> = Pair { first: p.second, second: p.first }
+fn swap(p: Pair<A, B>) -> Pair<B, A> = Pair { first: p.second, second: p.first }
 
 fn main() -> Int {
    let a: Pair<u8, Int> = Pair { first: 3, second: 40 };

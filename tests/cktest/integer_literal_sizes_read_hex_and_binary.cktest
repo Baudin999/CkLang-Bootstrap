@@ -32,5 +32,5 @@ E0795: 15, 4
 
 # expected:
 check clean
-memory List<i64, 16>
+memory List<i64, size: 16>
 returns: 22

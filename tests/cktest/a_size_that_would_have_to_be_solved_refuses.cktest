@@ -7,41 +7,47 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-trait Narrow<A, R> {
-   fn narrow(a: A) -> R
-}
+// A pattern solves no equation, a sum no more than a product: each of these declares what stands inside an operation
+// of its parameter's size, and a call that does not name it leaves it unpinned, whatever its argument's size.
+fn twice<n: Size>(xs: List<byte, size: 2 * n>) -> Int = 1
 
-// A product is never undone: a call of twice would have to halve its argument's size to find n, and sizes never divide,
-// so a call names n, as `twice<n: 2>(xs)` does.
-fn twice<n: Size>(xs: List<byte, 2 * n>) -> Int = 1
+fn more<n: Size>(xs: List<byte, size: n + 1>) -> Int = 1
 
-// Nor is an equation of two unknowns solved: w * h against 12 has many answers, so a call names both.
-fn grid<w: Size, h: Size>(cells: List<Int, w * h>) -> Int = 1
+fn grid<w: Size, h: Size>(cells: List<Int, size: w * h>) -> Int = 1
 
-// A sum of two value parameters of an impl, which no call names, leaves two unknowns, a and b, where it is declared.
-impl<a: Size, b: Size> Narrow<Decimal<a + b>, Decimal<a>> { fn narrow(x: Decimal<a + b>) -> Decimal<a> = x }
+// An alias is the type it names, so `Twice<n: n>` and `Next<n: n>` bind n where the type is the operation `n * 2` or
+// `n + 1`, which no call could undo: the parameter is refused where it is declared.
+type Twice<n: Size> = List<Int, size: n * 2>
 
-// An alias is the type it names, so a parameter of `Twice<n>` takes the product `2 * n` too.
-type Twice<n: Size> = List<Int, n * 2>
+type Next<n: Size> = List<Int, size: n + 1>
 
-fn doubled<n: Size>(x: Twice<n>) -> Int = 1
+fn doubled(x: Twice<n: n>) -> Int = 1
 
-fn halved(four: List<byte, 4>) -> Int = twice(four)
+fn next(x: Next<n: n>) -> Int = 1
 
-fn split(cells: List<Int, 12>) -> Int = grid(cells)
+fn halved(four: List<byte, size: 4>) -> Int = twice(four)
 
-fn undone(pair: List<Int, 2>) -> Int = doubled(pair)
+fn plus(four: List<byte, size: 4>) -> Int = more(four)
+
+fn split(cells: List<Int, size: 12>) -> Int = grid(cells)
+
+// Named, the size is checked: 3 + 1 is no 5.
+fn wrong(five: List<byte, size: 5>) -> Int = more<3>(five)
 
 fn main() -> Int = 0
 
 # refusals
-E0825: 15, 74
-E0706: 22, 41
-E0706: 24, 41
-E0706: 26, 40
+E0825: 17, 15
+E0825: 19, 12
+E0706: 21, 47
+E0706: 23, 45
+E0706: 25, 47
+E0702: 28, 54
 
 # expected:
-check the parameter type `Decimal<a + b>` of `narrow` takes the size `a + b`, which a call would have to solve for `a` from its argument
+check the parameter type `Twice<n: n>` of `doubled` takes the size `2 * n`, which a call would have to solve for `n` from its argument
+check the parameter type `Next<n: n>` of `next` takes the size `n + 1`, which a call would have to solve for `n` from its argument
 check no value this call passes pins `n` of `twice`, so the call writes it after the name
+check no value this call passes pins `n` of `more`, so the call writes it after the name
 check no value this call passes pins `w` of `grid`, so the call writes it after the name
-check no value this call passes pins `n` of `doubled`, so the call writes it after the name
+check this is List<byte, size: 5>, but List<byte, size: 4> is expected here

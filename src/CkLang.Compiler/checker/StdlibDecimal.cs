@@ -5,9 +5,9 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The one owner of what the stdlib's `Decimal` is to a fractional literal: the declaration found by its name, and the
-/// places it counts. A `Decimal&lt;places&gt;` is a count of units of 10^-places in its representation. It is found once,
-/// and handed on through <see cref="LanguageItems"/>. Everything else a decimal does the stdlib declares: the type in
-/// Types.ck, and its operators and how it widens in Prelude.ck.
+/// places it counts. A `Decimal&lt;places: places&gt;` is a count of units of 10^-places in its representation. It is
+/// found once, and handed on through <see cref="LanguageItems"/>. Everything else a decimal does the stdlib declares:
+/// the type in Types.ck, and its operators and how it widens in Prelude.ck.
 /// </summary>
 public sealed class StdlibDecimal(HirDistinct? declared)
 {

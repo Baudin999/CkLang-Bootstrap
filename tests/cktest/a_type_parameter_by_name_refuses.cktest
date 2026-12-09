@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_parameter_by_name_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A type parameter is given by its position, and only a value parameter is named by its part. So `T: Int` of a
+// `let`'s list is refused, and the help writes `List<Int, size: 3>`; so are `B: Bool` of a parameter's record type,
+// `T: Int` nested in an Option, and `A: Int` after a function's name at a call, which passes `A` since no parameter
+// pins it.
+record Pair<A, B> { a: A, b: B }
+
+fn second(p: Pair<Int, B: Bool>) -> Int = 0
+
+fn none<A>() -> Option<A> = None
+
+fn main() -> Int {
+   let xs: List<T: Int, size: 3> = [];
+   let o: Option<List<T: Int, size: 2>> = None;
+   let n: Option<Int> = none<A: Int>();
+   0
+}
+
+# refusals
+E1004: 9, 24
+E1004: 14, 17
+E1004: 15, 23
+E1004: 16, 30
+
+# expected:
+check `B: Bool` names `B` of `Pair`, a type parameter, which is given by its position
+check --verbose Give it by its position: `Pair<Int, Bool>`.
+check `T: Int` names `T` of `List`, a type parameter, which is given by its position
+check --verbose Give it by its position: `List<Int, size: 3>`.

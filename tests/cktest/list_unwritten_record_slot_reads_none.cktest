@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Person { name: String<6>, age: Int }
+record Person { name: String<size: 6>, age: Int }
 
 fn main() -> Int {
    let mut people: List<Person, 12> = [Person { name: "ada", age: 36 }];
@@ -37,4 +37,4 @@ returns: 1122
 // The frame at main's return, read from the running binary. A Person is its name's occupancy bits in a byte @0 and
 // its bytes @1, then its age @8, 16 bytes; the list of 12 holds its 12 bits in 2 bytes @0 and its slots from @8, 16
 // bytes apart. The slots no one wrote, 1 and 11, hold zero bytes in memory.
-frame fn main at return: people List<Person, 12> @0 (200) = bits @0 101000000000, bits @8 111000, bytes @9 "ada", i64 @16 36, bits @24 000000, i64 @32 0, bits @40 111000, bytes @41 "bob", i64 @48 4, bits @184 000000, i64 @192 0
+frame fn main at return: people List<Person, size: 12> @0 (200) = bits @0 101000000000, bits @8 111000, bytes @9 "ada", i64 @16 36, bits @24 000000, i64 @32 0, bits @40 111000, bytes @41 "bob", i64 @48 4, bits @184 000000, i64 @192 0

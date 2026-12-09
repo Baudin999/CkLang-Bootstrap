@@ -41,5 +41,5 @@ returns: 4400235
 // The frame at main's return, read from the running binary: xs with slots 0, 2, 3 and 5 filled, slot 1 keeping the 20
 // it held, and `doubled` with its first four slots filled in the order the loop visited them, the slots past them
 // zeroed.
-frame fn main at return: xs List<Int as i64, 6> @0 (56) = bits @0 101101, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40, i64 @48 60
-frame fn main at return: doubled List<Int as i64, 6> @56 (56) = bits @0 111100, i64 @8 20, i64 @16 60, i64 @24 80, i64 @32 120, i64 @40 0, i64 @48 0
+frame fn main at return: xs List<Int as i64, size: 6> @0 (56) = bits @0 101101, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40, i64 @48 60
+frame fn main at return: doubled List<Int as i64, size: 6> @56 (56) = bits @0 111100, i64 @8 20, i64 @16 60, i64 @24 80, i64 @32 120, i64 @40 0, i64 @48 0

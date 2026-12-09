@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_guard_of_a_name_no_parameter_binds_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A parameter's type defines a name, and a guard only guards what one defines: a guard of a name no parameter's type
+// names, a typo or a name the result alone writes, guards nothing and is refused where it is written, not at a call.
+fn typo(x: T) where U is i32 -> Int = 3
+
+fn only(x: Int) where T is i32 or i64 -> Int = x
+
+fn main() -> Int = 0
+
+# refusals
+E1005: 5, 21
+E1005: 7, 23
+
+# expected:
+check `typo` guards `U`, which none of its parameters' types names, so the guard guards nothing
+check --verbose Name `U` in a parameter's type, where it binds, as `x: U`, or drop the guard.
+check `only` guards `T`, which none of its parameters' types names, so the guard guards nothing

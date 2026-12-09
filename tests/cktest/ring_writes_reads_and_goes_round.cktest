@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // The answer of a write: 0 when the item went in, or the size a full ring reports.
-fn put(mut ring: Ring<Int, 3>, item: Int) -> Int {
+fn put(mut ring: Ring<Int, size: 3>, item: Int) -> Int {
    match ring.write(item) {
       | Unit => 0
       | full: RingFull => full.size
@@ -16,7 +16,7 @@ fn put(mut ring: Ring<Int, 3>, item: Int) -> Int {
 }
 
 // The item a read takes, or -1 when the ring is empty.
-fn take(mut ring: Ring<Int, 3>) -> Int {
+fn take(mut ring: Ring<Int, size: 3>) -> Int {
    match ring.read() {
       | Some(item) => item
       | None => -1
@@ -27,9 +27,9 @@ fn take(mut ring: Ring<Int, 3>) -> Int {
 // and 2, gives back 1, takes 3 and then 4 into slot 0, and reads every item out in the order written, 2, 3 and 4 from
 // slot 0, and then finds itself empty.
 fn main() -> Int {
-   let mut got: List<Int, 15> = [];
-   let mut round: Ring<Int, 3> = Ring { slots: [], write: 0, read: 0 };
-   let mut drained: Ring<Int, 3> = Ring { slots: [], write: 0, read: 0 };
+   let mut got: List<Int, size: 15> = [];
+   let mut round: Ring<Int, size: 3> = Ring { slots: [], write: 0, read: 0 };
+   let mut drained: Ring<Int, size: 3> = Ring { slots: [], write: 0, read: 0 };
    mut got[0] with put(round, 1);
    mut got[1] with put(round, 2);
    mut got[2] with put(round, 3);
@@ -60,11 +60,11 @@ returns: 15
 // fourth finds every slot filled and answers its size, 3; the read takes 1, the first item written; the write of 4 goes
 // into slot 0, which the read cleared. drained answers 0 for each write, gives back 1 and then 2, 3 and 4 in the order
 // written, and then reports none, -1.
-frame fn main at return: got List<Int as i64, 15> @0 (128) = bits @0 111111111111111, i64 @8 0, i64 @16 0, i64 @24 0, i64 @32 3, i64 @40 1, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 1, i64 @80 0, i64 @88 0, i64 @96 2, i64 @104 3, i64 @112 4, i64 @120 -1
-// A Ring<Int, 3> is its slots, a byte of bits and three Ints from @8, 32 bytes, then the write head @32 and the read
+frame fn main at return: got List<Int as i64, size: 15> @0 (128) = bits @0 111111111111111, i64 @8 0, i64 @16 0, i64 @24 0, i64 @32 3, i64 @40 1, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 1, i64 @80 0, i64 @88 0, i64 @96 2, i64 @104 3, i64 @112 4, i64 @120 -1
+// A Ring<Int, size: 3> is its slots, a byte of bits and three Ints from @8, 32 bytes, then the write head @32 and the read
 // head @40: 48 bytes. `round` holds 4 in slot 0 and 2 and 3 where they were written, every slot filled, and both heads
 // stand at slot 1: the write head went round past slot 2 and wrote slot 0, the read head moved past the slot it read.
-frame fn main at return: round Ring<Int as i64, 3> @128 (48) = bits @0 111, i64 @8 4, i64 @16 2, i64 @24 3, i64 @32 1, i64 @40 1
+frame fn main at return: round Ring<Int as i64, size: 3> @128 (48) = bits @0 111, i64 @8 4, i64 @16 2, i64 @24 3, i64 @32 1, i64 @40 1
 // `drained` read every item it held, and each read cleared its slot: no slot is filled. Its heads went round together
 // and stand at slot 1, where the next write and the next read go.
-frame fn main at return: drained Ring<Int as i64, 3> @176 (48) = bits @0 000, i64 @32 1, i64 @40 1
+frame fn main at return: drained Ring<Int as i64, size: 3> @176 (48) = bits @0 000, i64 @32 1, i64 @40 1

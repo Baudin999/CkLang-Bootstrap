@@ -4,7 +4,7 @@ mod Strings
 const space: byte = 32;
 
 // The words of a text, in the order they stand.
-type Words = List<String, 32>
+type Words = List<String, size: 32>
 
 // The words found so far with the word added in the first free slot. An empty word is no word and is not added. A word
 // is at most the 64 bytes of the text it was cut from, and the 32 entries hold every word such a text has, so the
@@ -66,12 +66,12 @@ fn count(text: String, target: byte) -> Int {
     found
 }
 
-fn sentence(first: String<8>, second: String<8>) -> String<17> {
+fn sentence(first: String<size: 8>, second: String<size: 8>) -> String<17> {
     let gap: String<1> = [space];
     first ++ gap ++ second
 }
 
-fn extend(text: String<8>, extra: String<8>) -> String<8> {
+fn extend(text: String<size: 8>, extra: String<size: 8>) -> String<8> {
     let mut grown: String<8> = text;
     match grown.append(extra) {
     | Unit => {}

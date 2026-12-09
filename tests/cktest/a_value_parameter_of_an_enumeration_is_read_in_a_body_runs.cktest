@@ -49,8 +49,8 @@ check clean
 returns: 12
 // Each instance is named by the variant it pins, and its frame holds no byte for it: the read is the variant's tag,
 // written as a constant where the value goes.
-memory fn code<USD>  size 0  align 1   code<USD>_t address in register
-memory fn priced<Ticket, EUR>  size 0  align 1   priced<Ticket, EUR>_x address in register
+memory fn code<c: USD>  size 0  align 1   code<c: USD>_t address in register
+memory fn priced<Ticket, c: EUR>  size 0  align 1   priced<Ticket, c: EUR>_x address in register
 // A Currency is its tag alone, a byte, since no variant carries a field: USD is 0 and EUR 1, in source order. main lays
 // out till and ticket, 8 bytes each, from @0, then a at @16 and b at @17, each a byte aligned to 1.
 memory main.a: Currency  size 1  align 1   tag u8 @0

@@ -829,7 +829,7 @@ Terms are in alphabetical order.
   (`CallGraph`).
 - **calling convention**: where the values of a call travel: the first words in argument registers, the rest in the
   caller's outgoing area (`CallWords`, `IrTarget`).
-- **capacity**: the number of slots a list holds, its `n` in `List<T, n>`. A list is stored inline at its capacity.
+- **capacity**: the number of slots a list holds, its `n` in `List<T, size: n>`. A list is stored inline at its capacity.
 - **check (run-time)**: a statement that tests a claim while the program runs and raises when it fails (`MirCheckFits`,
   `MirCheckBound`, or a leaf's own check).
 - **checker**: the step that types the program and settles what it means. `checker/`.
@@ -848,7 +848,7 @@ Terms are in alphabetical order.
 - **defect**: a diagnostic of kind `Compiler`: the compiler reached a state it should never reach.
 - **desugar**: rewrite sugar into core forms. The HIR builder does it.
 - **diagnostic**: one error or warning, with a kind, a place, a code, a message and a help text.
-- **distinct type**: a newtype with the representation of the type it names, such as `Decimal<places>`.
+- **distinct type**: a newtype with the representation of the type it names, such as `Decimal<places: p>`.
 - **effect**: a declared set of operations a function may use, written in its effect row. It is a contract.
 - **effect row**: the effects a function names after its parameters. The checker holds it to the effects the body uses.
 - **ELF**: the executable file format on Linux. `ld` writes it.
@@ -894,7 +894,7 @@ Terms are in alphabetical order.
 - **level**: one round of a recursion. `rec<N>` bounds the levels that run at once.
 - **lexer**: the step that turns text into tokens.
 - **LIR**: low-level IR. How the machine does it: slots, registers, frames, the calling convention and selected code.
-- **list**: a bounded array, `List<T, n>`, stored inline: occupancy bits first, then `n` element slots.
+- **list**: a bounded array, `List<T, size: n>`, stored inline: occupancy bits first, then `n` element slots.
 - **local**: a named or temporary value of a function. `MirLocalDeclaration`, then an `IrSlot` in LIR.
 - **lowering**: turning one representation into the next. HIR to MIR is tomir, MIR to LIR is tolir.
 - **meeting**: how one call meets one requirement of its callee. `Meetings`.
@@ -976,9 +976,10 @@ Terms are in alphabetical order.
 - **type table**: the one `TypeTable` of a program's concrete types, each with an id (`TypeId`). Built by tomir, owned
   by the MIR program, read by layout and tolir.
 - **union**: a type of one of several types, `A or B`. A union value stores its tag first, then its case. `UnionType`.
-- **value parameter**: a value a type takes, known when compiling: a number, such as `n` in `List<T, n>`, or a variant
-  of a data type whose variants carry nothing. Written `part: value`, as `String<size: n>`, or by its position. A fresh
-  name in a parameter's type binds it, and instances pin it. A body reads it as the constant its instance pins, a
+- **value parameter**: a value a type takes, known when compiling: a number, such as `n` in `List<T, size: n>`, or a
+  variant of a data type whose variants carry nothing. Written `part: value`, as `String<size: n>`; only where a type is
+  set and has exactly one value parameter may the value stand alone, as `String<16>` of a `let`'s type. A fresh name
+  that stands alone in a parameter's type binds it, and instances pin it. A body reads it as the constant its instance pins, a
   number or a variant.
 - **warning**: a diagnostic of kind `Warning`: the program builds, and what it does there may fail at run time.
 - **word**: the one unit values are counted in, 8 bytes. The widest integer formats, a scalar local's slot, and what a

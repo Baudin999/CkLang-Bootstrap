@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_that_passes_what_a_parameter_binds_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A parameter's type binds `T` and `n` of `first`, so its `<…>` declares nothing and a call passes nothing after its
+// name: the value passed pins both. `first<Int>` and `first<Int, 3>` pass what it binds, and so does `cut<2, 5>`,
+// whose `<…>` declares `k` alone; `cut<2>` passes `k`, which no parameter pins.
+fn first(xs: List<T, size: n>) -> Int = n
+
+fn cut<k: Size>(xs: List<T, size: n>) -> List<T, k> = []
+
+fn one(xs: List<Int, size: 3>) -> Int = first<Int>(xs)
+
+fn two(xs: List<Int, size: 3>) -> Int = first<Int, 3>(xs)
+
+fn three(xs: List<Int, size: 3>) -> Int = cut<2, 5>(xs).len()
+
+fn main() -> Int {
+   let xs: List<Int, size: 3> = [];
+   first(xs) + cut<2>(xs).len() + one(xs) + two(xs) + three(xs)
+}
+
+# refusals
+E0708: 10, 41
+E0708: 12, 41
+E0708: 14, 43
+
+# expected:
+check `first` takes 0 type arguments after its name, found 1
+check `first` takes 0 type arguments after its name, found 2
+check `cut` takes 1 type argument after its name, found 2

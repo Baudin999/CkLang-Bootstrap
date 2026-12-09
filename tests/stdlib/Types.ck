@@ -8,7 +8,7 @@
 // layer says how. Two depart from the old stdlib, for the list model:
 // `Collection` declares `len` as the slots, `pos` and `clear`, which takes a slot or none, and requires no
 // `Sized`, since `len()` is the one name of the slots; and `String` is an alias
-// of `List<byte, size>`, no newtype, since a string is a list of bytes and no
+// of `List<byte, size: size>`, no newtype, since a string is a list of bytes and no
 // type of its own.
 
 mod Types
@@ -30,10 +30,10 @@ trait Collection<T> {
    fn clear(mut c: T, slot: Int) -> Unit // slot `slot` emptied alone where it lies: `xs.clear(i);`
 }
 
-// A string is a list of bytes, not a type of its own: `String<5>` is
-// `List<byte, 5>`, and a type match cannot tell them apart.
-type String<size: Size> = List<byte, size>
-type String = String<64>                // bare `String` ≡ `String<64>` — LOCKED same-name
+// A string is a list of bytes, not a type of its own: `String<size: 5>` is
+// `List<byte, size: 5>`, and a type match cannot tell them apart.
+type String<size: Size> = List<byte, size: size>
+type String = String<size: 64>          // bare `String` ≡ `String<size: 64>` — LOCKED same-name
                                         // alias (owner, 2026-07-11): the name resolves BY
                                         // ARITY — bare `String` → this default `String<64>`,
                                         // `String<N>` → the alias at N.

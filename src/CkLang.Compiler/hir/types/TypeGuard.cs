@@ -7,9 +7,9 @@ namespace CkLang.Compiler.Hir.Types;
 /// nothing; a union of floor types, `i32 or i64`, <see cref="UnionGuard"/>; the traits it joins, `Area and Sides`, each
 /// of which a type has, <see cref="GivingGuard"/>; or a union of traits, `Area or Sides`, at least one of which a type
 /// has, <see cref="EitherGuard"/>. A guard never names a data type or a list: a function over one writes it out, as
-/// `Option&lt;U&gt;` or `List&lt;U, n&gt;`. Each form answers what a guard is by itself, and a site outside that tells
-/// the forms apart visits them through <see cref="ITypeGuardVisitor{T}"/>, so a new form is a compile error at each. An
-/// arm or a test names a narrower guard: a union of the one type it names, or the traits it joins.
+/// `Option&lt;U&gt;` or `List&lt;U, size: n&gt;`. Each form answers what a guard is by itself, and a site outside that
+/// tells the forms apart visits them through <see cref="ITypeGuardVisitor{T}"/>, so a new form is a compile error at
+/// each. An arm or a test names a narrower guard: a union of the one type it names, or the traits it joins.
 /// </summary>
 public abstract record TypeGuard
 {

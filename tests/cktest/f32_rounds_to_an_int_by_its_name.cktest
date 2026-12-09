@@ -24,11 +24,11 @@ test fn runs() -> Unit {
 // literal is, so each call proves the integer it rounds to fits the Int: no call warns, every check is removed, and
 // none raises.
 check clean
-flow main 7:33 half.truncate() for Prelude::Rounding<f32>::truncate requires Floor::ftrunc<f32>(a) fits i64  proven: the value is 2
-flow main 7:94 most.ceil() for Prelude::Rounding<f32>::ceil requires Floor::fceil<f32>(a) fits i64  proven: the value is 9223371487098961920
-flow Prelude::Rounding<f32>::ceil 142:33 Floor::fceil<f32>(a) fits -9223372036854775808 to 9223372036854775807  proven at every call
+flow main 7:33 half.truncate() for Prelude::Rounding<f32>::truncate requires Floor::ftrunc(a) fits i64  proven: the value is 2
+flow main 7:94 most.ceil() for Prelude::Rounding<f32>::ceil requires Floor::fceil(a) fits i64  proven: the value is 9223371487098961920
+flow Prelude::Rounding<f32>::ceil 142:33 Floor::fceil(a) fits -9223372036854775808 to 9223372036854775807  proven at every call
 returns: 0
 // rounded lies at main's frame's base: a byte of occupancy bits, then its Ints from offset 8. 2.5 rounds toward 0 to 2
 // and to the nearest, away from 0, to 3; -2.5 rounds down and to the nearest to -3. The largest binary32 below 2^63 is
 // 2^63 - 2^39, an integer, which every rounding keeps and the Int holds.
-frame fn main at return: rounded List<Int as i64, 5> @0 (48) = bits @0 11111, i64 @8 2, i64 @16 3, i64 @24 -3, i64 @32 -3, i64 @40 9223371487098961920
+frame fn main at return: rounded List<Int as i64, size: 5> @0 (48) = bits @0 11111, i64 @8 2, i64 @16 3, i64 @24 -3, i64 @32 -3, i64 @40 9223371487098961920

@@ -32,7 +32,7 @@ fn weight(heavy: Bool) -> Int =
 
 // ANCHOR: statement
 // A match whose value nothing reads is a statement: each arm runs for what it does.
-fn vowels(text: List<Char, 8>) -> Int {
+fn vowels(text: List<Char, size: 8>) -> Int {
     let mut count: Int = 0;
     for c in text {
         match kind(c) {

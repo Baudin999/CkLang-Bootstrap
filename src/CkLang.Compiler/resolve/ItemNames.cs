@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
@@ -105,7 +106,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     public bool VisitConst(HirConst constant)
     {
         var symbol = _state.Read(constant.Declares);
-        _types.Value(constant.Type, _file);
+        _types.Value(constant.Type, _file, TypePlace.Setting);
         _bodies.Expression(constant.Value, _file, symbol);
         return true;
     }
@@ -113,17 +114,26 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// <summary>The config file's value, of the record its type names, which the config file declares.</summary>
     public bool VisitConfig(HirConfig config)
     {
-        _types.Value(config.Type, _file);
+        _types.Value(config.Type, _file, TypePlace.Setting);
         _bodies.Data(config.Value, _file);
         return true;
     }
 
-    /// <summary>A record: its type parameters, and its fields' types, which read them.</summary>
+    /// <summary>
+    /// A record: its type parameters, and its fields' types, which read them; the types of a state's fields, which a
+    /// `let` writes, are set.
+    /// </summary>
     public bool VisitRecordDecl(HirRecordDecl record)
     {
         var scope = _file.Inner();
         Declare(record.Head.Generics, record.Name, scope);
-        Fields(record, scope);
+        var place = TypePlace.Naming;
+        if (record.State)
+        {
+            place = TypePlace.Setting;
+        }
+
+        Fields(record, scope, place);
         return true;
     }
 
@@ -149,7 +159,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 }
             }
 
-            Fields(variant, listed);
+            Fields(variant, listed, TypePlace.Naming);
         }
 
         return true;
@@ -169,7 +179,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         var scope = _file.Inner();
         Declare(trait.Head.Generics, trait.Head.Name, scope);
-        Guards(trait.Where, scope, trait.Head.Generics?.Parameters ?? [], trait.Head.Name.Text, taken: []);
+        Guards(trait.Where, scope, trait.Head.Generics?.Parameters ?? [], trait.Head.Name.Text, taken: [], binds: false);
         _state.Refusals.NoBounds(trait.Where);
         Fields(trait, scope);
         Composes(trait.Composes, trait.Head.Name, scope);
@@ -192,7 +202,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         _types.Fixed(impl, scope);
         foreach (var method in impl.Methods)
         {
-            Function(method, scope, taken: impl.Generics?.Parameters ?? []);
+            Function(method, scope, taken: _state.Read(impl.Bound));
         }
 
         return true;
@@ -200,7 +210,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// The head of <paramref name="impl"/>, read once, here or by a part that asks which traits a type implements: its
-    /// type parameters, the trait it implements and its `where`, in the scope it answers, which its methods read.
+    /// type parameters, its `where` and the trait it implements, in the scope it answers, which its methods read. The
+    /// trait's arguments read as a parameter's type does: a fresh name that stands alone binds a parameter of the impl,
+    /// a value parameter where a part gives it, as `p` of `impl Ord&lt;Decimal&lt;places: p&gt;&gt;`, and a type
+    /// parameter where a type stands, as `E` of `impl Cut&lt;List&lt;E, size: m&gt;&gt;`, which every method of it
+    /// takes. A guard of its `where` guards the name its head binds, as <see cref="Guards"/> says.
     /// </summary>
     private Scope Head(HirImpl impl)
     {
@@ -210,9 +224,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             _state.Bind(scope, field.Span, field.Name, _state.Read(field.Declares));
         }
 
-        var generics = impl.Generics?.Parameters ?? [];
-        Declare(impl.Generics, impl.Trait is HirNamedType named ? named.Name : null, scope);
-        _types.Trait(impl.Trait, scope, trait => _state.Refusals.Refuse(trait.Span, trait.Name, $"`{trait.Name.Text}` is no trait",
+        var bound = new List<HirTypeParameter>();
+        var waiting = Guards(impl.Where, scope, own: [], owner: null, taken: [], binds: true);
+        var guarded = new List<TypeParameterSymbol>();
+        var reading = TypePlace.Reading((named, part) => Bind(named, part, scope, bound, waiting, guarded), Parted(waiting));
+        _types.Trait(impl.Trait, scope, reading, trait => _state.Refusals.Refuse(trait.Span, trait.Name, $"`{trait.Name.Text}` is no trait",
             "Implement a trait the program or the stdlib declares.", ErrorCodes.ImplOfNoTrait));
         if (impl.Trait is not HirNamedType)
         {
@@ -220,10 +236,55 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 "Implement a trait the program or the stdlib declares, as `impl Area<Square> { … }`.", ErrorCodes.ImplOfNoTrait);
         }
 
-        Guards(impl.Where, scope, generics, owner: null, taken: []);
+        Settle(waiting, scope, owner: null, bound);
+        _state.Write(impl.Bound, bound);
         _state.Refusals.NoBounds(impl.Where);
         return scope;
     }
+
+    /// <summary>
+    /// Refuses each parameter <paramref name="generics"/>, the `&lt;…&gt;` of <paramref name="owner"/>, declares that
+    /// one of <paramref name="patterns"/> names where it stands alone, as `T` of `fn f&lt;T&gt;(x: T)` or `n` of
+    /// `fn slots&lt;n: Size&gt;(c: List&lt;Int, size: n&gt;)`: a type that reads binds such a name, so `&lt;…&gt;`
+    /// declares only what nothing there gives, as `n` of `fn cut&lt;n: Size&gt;`, which the caller passes. A name inside a size operation stands alone nowhere. Each
+    /// pattern comes with how a message names it, as "its parameter `c: List&lt;T, size: n&gt;`".
+    /// </summary>
+    private void Pinned(HirParameterList<HirTypeParameter>? generics, IReadOnlyList<(HirType Type, string Shown)> patterns, string owner)
+    {
+        var given = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (type, shown) in patterns)
+        {
+            var computed = new HashSet<HirNode>(ReferenceEqualityComparer.Instance);
+            foreach (var operation in type.Nodes.OfType<HirSizeOperation>())
+            {
+                computed.UnionWith(operation.Nodes);
+            }
+
+            foreach (var node in type.Nodes)
+            {
+                if (node is HirNamedType { Through: [], Arguments: null } named && !computed.Contains(named))
+                {
+                    given.TryAdd(named.Name.Text, shown);
+                }
+            }
+        }
+
+        foreach (var parameter in generics?.Parameters ?? [])
+        {
+            if (!given.TryGetValue(parameter.Name.Text, out var shown))
+            {
+                continue;
+            }
+
+            var name = parameter.Name.Text;
+            _state.Refusals.Refuse(parameter.Span, parameter.Name, $"{owner} declares `{name}`, which {shown} binds where it stands alone",
+                $"Drop `{Spans.Text(parameter.Span)}` from the `<…>` of {owner}: {shown} binds `{name}`.", ErrorCodes.BoundTwice);
+        }
+    }
+
+    /// <summary>The type of <paramref name="parameter"/>, a pattern, and how a message names it, as "its parameter `c: List&lt;T, size: n&gt;`".</summary>
+    private static (HirType Type, string Shown) Shown(HirValueParameter parameter) =>
+        (parameter.Type, $"its parameter `{parameter.Name.Text}: {HirPrinter.Written(parameter.Type)}`");
 
     /// <summary>
     /// A mock, which only a module that provides an effect holds: each field of its state, its value, then bound by its
@@ -283,14 +344,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         var scope = _file.Inner();
         Declare(alias.Head.Generics, alias.Name, scope);
-        _types.Value(alias.Target, scope);
+        _types.Value(alias.Target, scope, TypePlace.Naming);
     }
 
     public bool VisitDistinct(HirDistinct distinct)
     {
         var scope = _file.Inner();
         Declare(distinct.Head.Generics, distinct.Name, scope);
-        _types.Value(distinct.Representation, scope);
+        _types.Value(distinct.Representation, scope, TypePlace.Naming);
         return true;
     }
 
@@ -318,7 +379,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             if (attribute == witness)
             {
                 Implicit(witness.Type, scope);
-                _types.Trait(witness.Type, scope, trait => _state.Refusals.Refuse(trait.Span, trait.Name,
+                _types.Trait(witness.Type, scope, TypePlace.Naming, trait => _state.Refusals.Refuse(trait.Span, trait.Name,
                     $"the operator `{glyph}` names the trait `{trait.Name.Text}`, which no stdlib unit declares",
                     "Declare the trait in Prelude.ck, or name a declared one.", ErrorCodes.OperatorTraitUnknown));
             }
@@ -362,6 +423,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             _state.Write(fn.Bound, bound);
         }
 
+        Pinned(signature.Generics, [.. signature.Parameters.Parameters.Select(Shown)], $"`{fn.Name.Text}`");
         Row(signature.Row, fn.Name);
         if (fn.Body is { } block)
         {
@@ -374,20 +436,21 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// <summary>
     /// A signature's `where`, parameters and result, inside <paramref name="scope"/>, which holds its type parameters;
     /// answers the scope of its body, which holds its parameters, each owned by <paramref name="function"/>. A second
-    /// parameter of a name is refused: it declares
-    /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>, and none
-    /// of its impl's, <paramref name="taken"/>. Where <paramref name="bound"/> is given, its parameters' types read what
-    /// they are given, and bind a value parameter where they first name it, as <see cref="TypeNames.Pattern"/> says, and
-    /// a parameter's type that names a trait stands for a type parameter of its own, guarded by the trait; each type
-    /// parameter a trait guards holds each field of the trait as a value parameter of the function, as
-    /// <see cref="Fielded"/> declares them. Each joins <paramref name="bound"/>. All of them are read before any parameter
-    /// is bound, so a parameter never takes the name of a value parameter one binds.
+    /// parameter of a name is refused: it declares its own symbol, which no name reaches. Its `where` guards the type
+    /// parameters of <paramref name="own"/>, and none of its impl's, <paramref name="taken"/>. Where
+    /// <paramref name="bound"/> is given, its parameters' types read what they are given, and bind a value parameter
+    /// where they first name it, as <see cref="TypeNames.Pattern"/> says, and a parameter's type that names a trait
+    /// stands for a type parameter of its own, guarded by the trait; each type parameter a trait guards holds each
+    /// field of the trait as a value parameter of the function, as <see cref="Fielded"/> declares them. Each joins
+    /// <paramref name="bound"/>. A name its `where` guards is defined where a parameter's type first names it, never by
+    /// the guard, which guards it from there on. All of them are read before any parameter is bound, so a parameter
+    /// never takes the name of a value parameter one binds, and before its bounds, which compare the value parameters
+    /// they bind as well as those it declares, as `n` of `where n >= 2`.
     /// </summary>
     private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, IReadOnlyList<HirTypeParameter> taken,
         string owner, OwnerSymbol function, List<HirTypeParameter>? bound)
     {
-        Guards(signature.Where, scope, own, owner, taken);
-        Bounds(signature.Where, scope);
+        var waiting = Guards(signature.Where, scope, own, owner, taken, binds: bound is not null);
         var guarded = new List<TypeParameterSymbol>();
         if (bound is not null)
         {
@@ -403,12 +466,18 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         {
             if (bound is null)
             {
-                _types.Value(parameter.Type, scope);
+                _types.Value(parameter.Type, scope, TypePlace.Naming);
             }
             else
             {
-                _types.Pattern(parameter.Type, scope, (named, part) => Bind(named, part, scope, bound), (named, trait) => Stand(named, trait, bound, guarded));
+                _types.Pattern(parameter.Type, scope, (named, part) => Bind(named, part, scope, bound, waiting, guarded),
+                    (named, trait) => Stand(named, trait, bound, guarded), Parted(waiting));
             }
+        }
+
+        if (bound is not null)
+        {
+            Settle(waiting, scope, owner, bound);
         }
 
         foreach (var symbol in guarded)
@@ -416,6 +485,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             Fielded(symbol, bound!);
         }
 
+        Bounds(signature.Where, scope);
         var body = scope.Inner();
         _state.BindOnce(signature.Parameters.Parameters, body, parameter =>
         {
@@ -423,23 +493,119 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             return _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
         }, parameter => _state.Refusals.Parameter(parameter, $"`{owner}`"));
 
-        _types.Value(signature.Returns, scope);
+        _types.Value(signature.Returns, scope, TypePlace.Setting);
         return body;
     }
 
     /// <summary>
-    /// The value parameter <paramref name="named"/> declares where a parameter's type first names it, as `n` of
-    /// `String&lt;size: n&gt;`, bound as <paramref name="part"/>, the parameter of the type it gives, whose type it is
-    /// of, and bound in <paramref name="scope"/>, the scope of its function's type parameters, so each later type that
-    /// names it reads it. It joins <paramref name="bound"/>, the value parameters its function binds.
+    /// The parameter <paramref name="name"/>, written at <paramref name="at"/>, declares where a parameter's type, an
+    /// impl's head or a guard first names it: a value parameter where it gives <paramref name="part"/>, the parameter
+    /// of the type whose type it is of, as `n` of `String&lt;size: n&gt;`, and a type parameter where
+    /// <paramref name="part"/> is null, as `T` of `x: T`. It is bound in <paramref name="scope"/>, the scope of its
+    /// function's or its impl's type parameters, so each later type that names it reads it, and joins
+    /// <paramref name="bound"/>, the parameters they bind.
     /// </summary>
-    private Symbol Bind(HirNamedType named, HirTypeParameter part, Scope scope, List<HirTypeParameter> bound)
+    private Symbol Bind(HirSpan at, Token name, HirTypeParameter? part, Scope scope, List<HirTypeParameter> bound)
     {
-        var parameter = new HirTypeParameter(named.Span, named.Name, type: null) { Binds = part };
-        var symbol = _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, named.Name));
-        _state.Bind(scope, named.Span, named.Name, symbol);
+        var parameter = new HirTypeParameter(at, name, type: null) { Binds = part };
+        var symbol = _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, name));
+        _state.Bind(scope, at, name, symbol);
         bound.Add(parameter);
         return symbol;
+    }
+
+    /// <summary>
+    /// The parameter <paramref name="named"/> declares where a parameter's type or an impl's head first names it, as
+    /// <see cref="Bind(HirSpan, Token, HirTypeParameter?, Scope, List{HirTypeParameter})"/> says; a type parameter a
+    /// guard of <paramref name="waiting"/> names is guarded there, before the parts it is given are read, and holds its
+    /// traits' fields, so `n` of `C&lt;size: n&gt;` names the one `C` holds for `size`.
+    /// </summary>
+    private Symbol Bind(HirNamedType named, HirTypeParameter? part, Scope scope, List<HirTypeParameter> bound, List<HirGuard> waiting,
+        List<TypeParameterSymbol> guarded)
+    {
+        var symbol = Bind(named.Span, named.Name, part, scope, bound);
+        var guard = waiting.FirstOrDefault(guard => guard.Name.Text == named.Name.Text);
+        if (part is null && guard is not null && symbol is TypeParameterSymbol parameter)
+        {
+            waiting.Remove(guard);
+            Guard(guard, parameter, scope, guarded);
+        }
+
+        return symbol;
+    }
+
+    /// <summary>The names the guards of <paramref name="waiting"/> name, each of which a pattern binds with the parts its traits give it.</summary>
+    private static HashSet<string> Parted(IReadOnlyList<HirGuard> waiting) => [.. waiting.Select(guard => guard.Name.Text)];
+
+    /// <summary>
+    /// Each guard of <paramref name="waiting"/> no parameter's type or impl's head took where it bound the name guarded:
+    /// one of a name they bound some other way, a second guard or one of a value parameter, names what they bound. A
+    /// guard of a name none of them names is refused: a guard guards what a pattern defines, and defines nothing.
+    /// </summary>
+    private void Settle(IReadOnlyList<HirGuard> waiting, Scope scope, string? owner, List<HirTypeParameter> bound)
+    {
+        foreach (var guard in waiting)
+        {
+            var defined = bound.FirstOrDefault(parameter => parameter.Name.Text == guard.Name.Text);
+            if (defined is not null)
+            {
+                _state.Write(guard.Symbol, _state.Read(defined.Symbol));
+                Types(guard, scope);
+                continue;
+            }
+
+            var name = guard.Name.Text;
+            var message = $"`{owner}` guards `{name}`, which none of its parameters' types names, so the guard guards nothing";
+            var help = $"Name `{name}` in a parameter's type, where it binds, as `x: {name}`, or drop the guard.";
+            if (owner is null)
+            {
+                message = $"the impl guards `{name}`, which its head never names, so the guard guards nothing";
+                help = $"Name `{name}` in the impl's head, where it binds, or drop the guard.";
+            }
+
+            _state.Write(guard.Symbol, _state.Refusals.Refuse(guard.Span, guard.Name, message, help, ErrorCodes.GuardOfNothing));
+            Types(guard, scope);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="guard"/> guards <paramref name="parameter"/>, the type parameter defined for its name, which
+    /// holds the fields of the traits it lists from here on, and joins <paramref name="guarded"/>.
+    /// </summary>
+    private void Guard(HirGuard guard, TypeParameterSymbol parameter, Scope scope, List<TypeParameterSymbol> guarded)
+    {
+        _state.Write<Symbol>(guard.Symbol, parameter);
+        _state.Guard(parameter, Types(guard, scope));
+        _state.Hold(parameter);
+        guarded.Add(parameter);
+    }
+
+    /// <summary>
+    /// The type parameter <paramref name="guard"/> guards: one of <paramref name="own"/>; else refused, a type parameter
+    /// of the impl, <paramref name="taken"/>, as one.
+    /// </summary>
+    private Symbol Guarded(HirGuard guard, Scope scope, IReadOnlyList<HirTypeParameter> own, string? owner, IReadOnlyList<HirTypeParameter> taken)
+    {
+        var name = guard.Name;
+        if (own.Any(parameter => parameter.Name.Text == name.Text) && scope.Type(name.Text) is { } parameter)
+        {
+            return parameter;
+        }
+
+        if (taken.Any(parameter => parameter.Name.Text == name.Text))
+        {
+            return _state.Refusals.Refuse(guard.Span, name, $"`{name.Text}` is a type parameter of the impl, so the `where` of `{owner}` cannot guard it",
+                $"Guard a type parameter of `{owner}`, or test `{name.Text}` on an arm, as in `| Some(t) where {name.Text} is Area => …`.",
+                ErrorCodes.UnknownType);
+        }
+
+        var message = $"`{name.Text}` is no type parameter of `{owner}`, so it takes no guard";
+        if (owner is null)
+        {
+            message = $"`{name.Text}` is no type parameter here, so it takes no guard";
+        }
+
+        return _state.Refusals.Refuse(guard.Span, name, message, "Guard a type parameter, as in `where T is i32 or i64`.", ErrorCodes.UnknownType);
     }
 
     /// <summary>The traits <paramref name="guard"/> names among its types, whose fields the type parameter it guards has as parts.</summary>
@@ -491,42 +657,92 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// The guards of a `where`: each names one of <paramref name="own"/>, the type parameters of
-    /// <paramref name="owner"/>, and guards it once, and each type it lists is a type or a trait. A method's `where`
-    /// guards none of <paramref name="taken"/>, the type parameters of its impl.
+    /// The guards of a `where`, whose types each name a type or a trait: each names one of <paramref name="own"/>, the
+    /// type parameters of <paramref name="owner"/>, which it guards once; or, where <paramref name="binds"/>, a name that
+    /// names nothing yet, which a parameter's type or an impl's head defines, as `T` of `fn f(x: T) where T is i32`.
+    /// Those wait, in order, for <see cref="Settle"/>. A method's `where` guards none of <paramref name="taken"/>, the
+    /// type parameters of its impl.
     /// </summary>
-    private void Guards(HirWhere? where, Scope scope, IReadOnlyList<HirTypeParameter> own, string? owner, IReadOnlyList<HirTypeParameter> taken)
+    private List<HirGuard> Guards(HirWhere? where, Scope scope, IReadOnlyList<HirTypeParameter> own, string? owner, IReadOnlyList<HirTypeParameter> taken,
+        bool binds)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var waiting = new List<HirGuard>();
         foreach (var guard in where?.Guards ?? [])
         {
-            var name = guard.Name;
-            var guarded = _state.Write(guard.Symbol, own.Any(parameter => parameter.Name.Text == name.Text) && scope.Type(name.Text) is { } parameter
-                ? parameter
-                : taken.Any(parameter => parameter.Name.Text == name.Text) ? _state.Refusals.Refuse(guard.Span, name,
-                    $"`{name.Text}` is a type parameter of the impl, so the `where` of `{owner}` cannot guard it",
-                    $"Guard a type parameter `{owner}` declares, or test `{name.Text}` on an arm, as in `| Some(t) where {name.Text} is Area => …`.",
-                    ErrorCodes.UnknownType)
-                : _state.Refusals.Refuse(guard.Span, name, owner is null
-                    ? $"`{name.Text}` is no type parameter here, so it takes no guard"
-                    : $"`{name.Text}` is no type parameter of `{owner}`, so it takes no guard",
-                    $"Guard a type parameter it declares, as in `where T is i32 or i64`.", ErrorCodes.UnknownType));
-            if (guarded is TypeParameterSymbol && !seen.Add(name.Text))
+            if (binds && Waits(guard, scope, own, taken))
             {
-                _state.Refusals.Refuse(guard.Span, name, $"{(owner is null ? "the impl" : $"`{owner}`")} guards `{name.Text}` twice",
-                    $"Join every type `{name.Text}` may take in one guard with `or`.", ErrorCodes.GuardTwice);
-            }
-            _types.Guard(guard.First, scope);
-            foreach (var joined in guard.Joined)
-            {
-                _types.Guard(joined.Type, scope);
+                Twice(guard, seen, owner);
+                waiting.Add(guard);
+                continue;
             }
 
-            if (guarded is TypeParameterSymbol guardedParameter)
+            var guarded = _state.Write(guard.Symbol, Guarded(guard, scope, own, owner, taken));
+            var traits = Types(guard, scope);
+            if (guarded is not TypeParameterSymbol parameter)
             {
-                _state.Guard(guardedParameter, Traits(guard));
+                continue;
             }
+
+            Twice(guard, seen, owner);
+            _state.Guard(parameter, traits);
         }
+
+        return waiting;
+    }
+
+    /// <summary>
+    /// Reads the types <paramref name="guard"/> lists, each a type or a trait, in <paramref name="scope"/>, which holds
+    /// the name it guards, so a trait it applies may name it, as `Add&lt;T, T, T&gt;`; answers the traits among them.
+    /// </summary>
+    private List<TraitSymbol> Types(HirGuard guard, Scope scope)
+    {
+        _types.Guard(guard.First, scope);
+        foreach (var joined in guard.Joined)
+        {
+            _types.Guard(joined.Type, scope);
+        }
+
+        return Traits(guard);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="guard"/> names a name that names nothing yet, and no type parameter of its owner,
+    /// <paramref name="own"/>, nor of its impl, <paramref name="taken"/>: a parameter's type or an impl's head defines it.
+    /// </summary>
+    private bool Waits(HirGuard guard, Scope scope, IReadOnlyList<HirTypeParameter> own, IReadOnlyList<HirTypeParameter> taken)
+    {
+        var text = guard.Name.Text;
+        if (own.Any(parameter => parameter.Name.Text == text))
+        {
+            return false;
+        }
+
+        if (taken.Any(parameter => parameter.Name.Text == text))
+        {
+            return false;
+        }
+
+        return _types.Binds(text, scope);
+    }
+
+    /// <summary>Refuses <paramref name="guard"/> when a guard of one `where` before it, which <paramref name="seen"/> holds, guards its name.</summary>
+    private void Twice(HirGuard guard, HashSet<string> seen, string? owner)
+    {
+        var name = guard.Name;
+        if (seen.Add(name.Text))
+        {
+            return;
+        }
+
+        var who = $"`{owner}`";
+        if (owner is null)
+        {
+            who = "the impl";
+        }
+
+        _state.Refusals.Refuse(guard.Span, name, $"{who} guards `{name.Text}` twice", $"Join every type `{name.Text}` may take in one guard with `or`.",
+            ErrorCodes.GuardTwice);
     }
 
     /// <summary>
@@ -598,17 +814,17 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// each value parameter among them, as `Size` of `size: Size`. One declared twice is refused: it declares its own
     /// symbol, which no name reaches.
     /// </summary>
-    private void Declare(HirParameterList<HirTypeParameter>? generics, Token? owner, Scope scope)
+    private void Declare(HirParameterList<HirTypeParameter>? generics, Token owner, Scope scope)
     {
         _state.BindOnce(generics?.Parameters ?? [], scope, parameter =>
         {
             if (parameter.Type is { } type)
             {
-                _types.Value(type, scope);
+                _types.Value(type, scope, TypePlace.Naming);
             }
 
             return _state.TypeParameter(parameter);
-        }, parameter => _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice",
+        }, parameter => _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner.Text}` declares the type parameter `{parameter.Name.Text}` twice",
             "Give each type parameter its own name.", ErrorCodes.TypeParameterTwice));
     }
 
@@ -621,7 +837,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var named = new HashSet<string>((trait.Head.Generics?.Parameters ?? []).Select(parameter => parameter.Name.Text), StringComparer.Ordinal);
         foreach (var field in trait.Fields)
         {
-            _types.Value(field.Type!, scope);
+            _types.Value(field.Type!, scope, TypePlace.Naming);
             if (!named.Add(field.Name.Text))
             {
                 _state.Refusals.Refuse(field.Span, field.Name, $"`{trait.Head.Name.Text}` declares `{field.Name.Text}` twice",
@@ -630,12 +846,15 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
     }
 
-    /// <summary>The types of the fields of a record or a variant, which <paramref name="scope"/> reads; each field's symbol is its declaration's.</summary>
-    private void Fields(IHirRecord record, Scope scope)
+    /// <summary>
+    /// The types of the fields of a record or a variant, written at <paramref name="place"/>, which
+    /// <paramref name="scope"/> reads; each field's symbol is its declaration's.
+    /// </summary>
+    private void Fields(IHirRecord record, Scope scope, TypePlace place)
     {
         foreach (var field in record.Fields?.Parameters ?? [])
         {
-            _types.Value(field.Type, scope);
+            _types.Value(field.Type, scope, place);
         }
     }
 
@@ -644,7 +863,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         foreach (var trait in composes?.Traits ?? [])
         {
-            _types.Trait(trait, scope, named => _state.Refusals.Refuse(named.Span, named.Name,
+            _types.Trait(trait, scope, TypePlace.Naming, named => _state.Refusals.Refuse(named.Span, named.Name,
                 $"`{owner.Text}` composes `{named.Name.Text}`, which no stdlib unit declares", "Compose a declared trait.", ErrorCodes.UnknownComposedTrait));
         }
     }
@@ -673,7 +892,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
         else if (attribute is HirTypeAttribute type)
         {
-            _types.Value(type.Type, scope);
+            _types.Value(type.Type, scope, TypePlace.Naming);
         }
     }
 }

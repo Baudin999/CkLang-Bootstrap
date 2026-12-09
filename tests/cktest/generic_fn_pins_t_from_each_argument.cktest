@@ -9,7 +9,7 @@ mod Main
 
 record Point { x: Int, y: Int }
 
-fn id<T>(t: T) -> T = t
+fn id(t: T) -> T = t
 
 fn main() -> Int {
    let small: u8 = (20)::<u8>;

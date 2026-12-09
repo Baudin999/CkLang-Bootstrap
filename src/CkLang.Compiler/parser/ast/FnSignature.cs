@@ -4,10 +4,10 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `fn iadd&lt;T&gt;(a: T, b: T) where T is i8 or … effect Panic -> T`: a function's header, in the one order it is
-/// written, its recursion bound, its generics, its `where` clause and its effect row each when present. A receive of an
-/// actor writes what it takes in place of generics, `fn receive&lt;Add, 64&gt;(m: Add)`: the type of its message and
-/// the slots it reserves.
+/// `fn made&lt;n: Size&gt;(a: T) where T is i8 or … effect Panic -> List&lt;T, size: n&gt;`: a function's header, in
+/// the one order it is written, its recursion bound, its generics, its `where` clause and its effect row each when
+/// present. A receive of an actor writes what it takes in place of generics, `fn receive&lt;Add, 64&gt;(m: Add)`: the
+/// type of its message and the slots it reserves.
 /// </summary>
 public sealed class FnSignature(
     SourceText file,

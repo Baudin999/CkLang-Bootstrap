@@ -14,10 +14,10 @@ mod Main
 
 const cells: Int = Grid::side * Grid::side;
 
-record Board { marks: List<Int, cells>, turns: Int }
+record Board { marks: List<Int, size: cells>, turns: Int }
 
 // `third` takes a List<Int, 4>, and a list whose capacity the constant `cells` names is that type: cells is 4.
-fn third(xs: List<Int, 4>) -> Int {
+fn third(xs: List<Int, size: 4>) -> Int {
     match xs[2] {
     | Some(mark) => mark
     | None => -1
@@ -43,5 +43,5 @@ test fn runs() -> Unit {
 // bytes. Board holds the marks from @0 and turns, an Int, at @40: 48 bytes.
 check clean
 memory Board     size 48  align 8   marks.bits @0 (1), marks.items @8 (4 x 8), turns Int as i64 @40
-memory main.xs: List<Int as i64, 4>  size 40  align 8   bits @0 (1), items @8, stride 8
+memory main.xs: List<Int as i64, size: 4>  size 40  align 8   bits @0 (1), items @8, stride 8
 returns: 7

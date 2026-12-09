@@ -21,6 +21,6 @@ E0702: 6, 21
 E0728: 8, 27
 
 # expected:
-check `2.5` is a fractional literal, a Decimal<1>, and Int as i64 is expected here
-check --verbose Write it where a Decimal or a float type is expected, as in `let x: Decimal<1> = 2.5` or `let x: f64 = 2.5`.
-check `+` goes through `Add`, and no impl of `Add` takes Int as i64 and Decimal<1>
+check `2.5` is a fractional literal, a Decimal<places: 1>, and Int as i64 is expected here
+check --verbose Write it where a Decimal or a float type is expected, as in `let x: Decimal<places: 1> = 2.5` or `let x: f64 = 2.5`.
+check `+` goes through `Add`, and no impl of `Add` takes Int as i64 and Decimal<places: 1>

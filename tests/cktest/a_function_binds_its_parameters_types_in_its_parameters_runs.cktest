@@ -1,0 +1,69 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_function_binds_its_parameters_types_in_its_parameters_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A parameter's type is a pattern: a name that names no type binds a type parameter where a type stands, and a value
+// parameter where a part gives it, with no `<…>` before the parameters. A later parameter, the result and the body
+// read what an earlier one bound; a guard guards a name a parameter's type bound; a function type binds its parameters'
+// types and its result; a bound compares a value a part bound.
+record Pair<A, B> { a: A, b: B }
+
+fn first(xs: List<T, size: n>, fallback: T) -> T =
+   match xs[0] {
+   | Some(x) => x
+   | None => fallback
+   }
+
+fn second(p: Pair<A, B>) -> B = p.b
+
+fn deep(o: Option<Option<T>>, fallback: T) -> T =
+   match o {
+   | Some(inner) =>
+      match inner {
+      | Some(x) => x
+      | None => fallback
+      }
+   | None => fallback
+   }
+
+fn nested(p: Pair<Option<T>, List<U, size: n>>) -> Int = n
+
+fn widest(a: T) where T is i32 or i64 -> T = a
+
+fn apply(f: Fn(T) -> U, x: T) -> U = f(x)
+
+fn double(x: Int) -> Int = x * 2
+
+fn roomy(xs: List<Int, size: n>) where n >= 2 -> Int = n
+
+fn main() -> Int {
+   let xs: List<Int, size: 4> = [7];
+   let p: Pair<Bool, Int> = Pair { a: true, b: 20 };
+   let o: Option<Option<Int>> = Some(Some(300));
+   let q: Pair<Option<Bool>, List<byte, size: 5>> = Pair { a: None, b: [] };
+   let small: i32 = 4000;
+   first(xs, 0) + second(p) + deep(o, 0) + nested(q) * 10000 + widest(small)::<Int> + roomy(xs) + apply(double, 50000)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 43, 4
+E0795: 43, 4
+E0795: 43, 4
+E0795: 43, 4
+E0795: 43, 4
+E0795: 43, 4
+
+# expected:
+// first answers 7, second 20, deep 300, nested the 5 slots of q's list, 50000, widest keeps 4000 at i32, roomy the 4
+// slots of xs, and apply doubles 50000: 7 + 20 + 300 + 50000 + 4000 + 4 + 100000.
+check clean
+returns: 154331

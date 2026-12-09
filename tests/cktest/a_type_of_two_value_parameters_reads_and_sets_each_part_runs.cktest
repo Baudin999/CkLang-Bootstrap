@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_of_two_value_parameters_reads_and_sets_each_part_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A type of two value parameters names each by its part where it reads and where it is set: `grow` binds `h` and `t`
+// of the Buffer it takes and answers one whose head is 8 slots longer, and an impl's head binds both parts, so each
+// Buffer takes the impl at its own head and tail.
+record Buffer<head: Size, tail: Size> { front: List<byte, size: head>, back: List<byte, size: tail> }
+
+trait Measure<T> {
+   fn total(x: T) -> Int
+}
+
+impl Measure<Buffer<head: h, tail: t>> {
+   fn total(x: Buffer<head: h, tail: t>) -> Int = h * 100 + t
+}
+
+fn grow(b: Buffer<head: h, tail: t>) -> Buffer<head: h + 8, tail: t> = Buffer { front: [], back: b.back }
+
+fn main() -> Int {
+   let b: Buffer<head: 2, tail: 3> = Buffer { front: [1], back: [4, 5] };
+   let g: Buffer<head: 10, tail: 3> = grow(b);
+   g.total() * 1000 + b.total() + g.back.pos() * 10
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// g has a head of 2 + 8 = 10 and a tail of 3, 1003; b's is 2 and 3, 203; g keeps b's back, 2 bytes filled:
+// 1003000 + 203 + 20.
+check clean
+returns: 1003223

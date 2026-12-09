@@ -15,7 +15,7 @@ fn distance(to: Int) -> Int or NoPath = if to > 5 { NoPath { from: 1, to: to } }
 // ANCHOR: walls
 fn half(n: i32) -> i32 = n / 2
 fn wide(r: Int or NoPath or Closed) -> Int = 0
-fn id<T>(t: T) -> T = t
+fn id(t: T) -> T = t
 fn scale(k: Int, n: Int) -> Int = k * n
 
 // No i32 comes down, so half would never run.

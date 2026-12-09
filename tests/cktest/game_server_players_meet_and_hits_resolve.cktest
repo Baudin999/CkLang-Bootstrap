@@ -16,7 +16,7 @@ const mix: Int = 31;
 const column_weight: Int = 7;
 
 // The slots of a list of players, which holds seats of them.
-type Slots = List<Player, seats>
+type Slots = List<Player, size: seats>
 
 fn step(player: Player) -> Player {
     let mut stepped: Player = player;
@@ -71,7 +71,7 @@ const seats: Int = 4;
 record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
 
 // The players of a game, up to seats of them.
-newtype Players = List<Player, seats>
+newtype Players = List<Player, size: seats>
 
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {

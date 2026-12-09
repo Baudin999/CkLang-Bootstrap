@@ -26,6 +26,6 @@ returns: 31
 // A List<i16, 3> is its occupancy bits, one byte @0, then three i16 slots, each aligned to 2, @2, @4 and @6: 8 bytes,
 // aligned to 2. Tagged<List<i16, 3>> is its tag @0, then the list @2, its bits @2 and its slots from @4: 10 bytes,
 // aligned to 2.
-memory Tagged<List<i16, 3>>  size 10  align 2   tag u8 @0, value.bits @2 (1), value.items @4 (3 x 2)
+memory Tagged<List<i16, size: 3>>  size 10  align 2   tag u8 @0, value.bits @2 (1), value.items @4 (3 x 2)
 // The frame at main's return, read from the running binary: the tag, then the list, its three slots filled.
-frame fn main at return: held Tagged<List<i16, 3>> @0 (10) = u8 @0 2, bits @2 111, i16 @4 5, i16 @6 6, i16 @8 31
+frame fn main at return: held Tagged<List<i16, size: 3>> @0 (10) = u8 @0 2, bits @2 111, i16 @4 5, i16 @6 6, i16 @8 31

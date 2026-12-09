@@ -1,0 +1,59 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_that_pins_nothing_a_pattern_binds_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+record Gone { at: Int }
+
+type Miss = NoPath or Gone
+
+fn take(x: T or NoPath) -> Int = 0
+
+fn missing(x: T or Miss) -> Int = 0
+
+fn either(x: A or B) -> Int = 0
+
+fn make(f: Fn(T) -> Int) -> Int = 0
+
+// A NoPath is the other side of `T or NoPath`, so it holds nothing beyond it to pin T.
+fn other() -> Int = take(NoPath { from: 1, to: 2 })
+
+// A union of the other sides holds nothing beyond them either, written out or through an alias: one refusal, the same
+// as for a lone NoPath, and no mismatch.
+fn both() -> Int {
+   let m: NoPath or Gone = Gone { at: 1 };
+   missing(m)
+}
+
+fn named() -> Int {
+   let m: Miss = Gone { at: 1 };
+   missing(m)
+}
+
+// Two sides bind, so nothing says which side 3 is.
+fn sides() -> Int = either(3)
+
+// The lambda takes T, which only it could pin, and a lambda takes its parameters' types from the call.
+fn lambda() -> Int = make(x => 1)
+
+fn main() -> Int = 0
+
+# refusals
+E0706: 18, 21
+E0706: 24, 4
+E0706: 29, 4
+E0706: 33, 21
+E0706: 36, 22
+
+# expected:
+check no value this call passes pins `T`, which the parameters of `take` bind
+check --verbose Pass a value whose type gives `T`: a call never names what a parameter binds
+check no value this call passes pins `T`, which the parameters of `missing` bind
+check no value this call passes pins `A`, which the parameters of `either` bind
+check no value this call passes pins `T`, which the parameters of `make` bind

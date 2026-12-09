@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, size: 8>) -> Int {
    let mut n: Int = 0;
    for x in xs {
       if keep(x) {
@@ -17,7 +17,7 @@ fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
    n
 }
 
-fn any(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Bool = count(keep, xs) > 0
+fn any(keep: Fn(Int) -> Bool, xs: List<Int, size: 8>) -> Bool = count(keep, xs) > 0
 
 fn isEven(n: Int) -> Bool = n rem 2 == 0
 

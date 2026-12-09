@@ -129,7 +129,7 @@ Blank lines and lines starting with `//` are comments. Any other line fails
 the test.
 
 A `memory` line of a function's frame says where each named slot lives. A slot in memory is spelled at its offset in
-the frame, as `main_xs List<Int, 4> @0 (40)`. A slot in a register lives there for the whole function and takes no
+the frame, as `main_xs List<Int, size: 4> @0 (40)`. A slot in a register lives there for the whole function and takes no
 byte of the frame, so it has no offset, and is spelled `in register`, as `sum_total Int in register`: which register
 the allocator chose is not a rule of the language, so no line names it. A frame whose slots all live in registers is
 `size 0`. A parameter its caller passes on the stack is spelled at its offset in the incoming area, `incoming @0`,
@@ -242,9 +242,9 @@ more of its stack than the binary reserves, else the test fails.
 
 Three lines speak of what the Supervisor registers beside the stack, all from the compiler's account. A `memory actor`
 line is one actor the config lists, as `actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool
-@8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 5> @16, 8 B to fill its last line`: the one
-object of the record its state is, which lies on cache lines of its own, so its size is the record's rounded up to whole
-lines and its alignment a line's. Each field of its state lies at its offset, by its name: the ones the source writes,
+@8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, slots: 5> @16, 8 B to fill its last line`: the
+one object of the record its state is, which lies on cache lines of its own, so its size is the record's rounded up to
+whole lines and its alignment a line's. Each field of its state lies at its offset, by its name: the ones the source writes,
 then the marks the Supervisor sets, `actor.stopped` and `actor.crashed`, then each receive's mailbox, the one the config
 picks, which a send posts its message into; the bytes past the record that fill its last line end the line. A `memory
 Call<...>` line lays out one call a mailbox holds, as any record's line does. A `memory registered` line sums the
@@ -281,9 +281,10 @@ calls are no call sites.
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside main's module is labelled
 under its module, as the source writes the path to it: `fn Util::double`. An instance follows its declaration with what
-makes it that instance, in angle brackets: the concrete type of each type parameter or the number of each value
-parameter, then the function passed for each parameter of type `Fn`, each labelled the same way, as `fn keep<Point>`,
-`fn keep<2>`, `fn count<isOdd>` or `fn count<main.lambda1>`.
+makes it that instance, in angle brackets, spelled as every type spells its arguments: the concrete type of each type
+parameter by its position and the number of each value parameter named by its part, then the function passed for each
+parameter of type `Fn`, each labelled the same way, as `fn keep<Point>`, `fn front<n: 2>`, `fn count<isOdd>` or
+`fn count<main.lambda1>`.
 A type is spelled by what it is, never by an alias a call wrote, so an instance at `Int` is `fn keep<i64>`, and its
 slots of that type are `i64`. A lambda is its function's label, at the function's types, followed by `.lambdaN`, N
 counted from 1 in source order among the lambdas the function holds, as `fn main.lambda1` or `fn apply<i64>.lambda1`,
@@ -293,9 +294,9 @@ where a type parameter pins it, and as written where the lambda or the callee's 
 takes from a field of a data type or a record at a pinned type is the field's type, so it is spelled so too. A data type
 is one type however its arguments are written: `Option<Int>` and `Option<i64>` have one layout entry, `Option<i64>`,
 whichever the source names first, while a slot written `Option<Int>` keeps its alias, as `Option<Int as i64>`. A size is
-a value, so a size a constant names is spelled as its value: with `const cells: Int = 64;`, a slot written `List<Bool,
-cells>` is `List<Bool, 64>` in every `memory` and `frame` line, and a value parameter a call pins through it is `64`, as
-in `fn greet<64>`. A slot is labelled by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by
+a value, so a size a constant names is spelled as its value: with `const cells: Int = 64;`, a slot written
+`List<Bool, size: cells>` is `List<Bool, size: 64>` in every `memory` and `frame` line, and a value parameter a call
+pins through it is `64`, as in `fn greet<n: 64>`. A slot is labelled by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by
 the label of the function or lambda that holds it, as `main.lambda1.total`. An instance a recursion makes by passing a
 lambda of its own function, one level deeper, carries its depth from 2 on: last in its label, as `fn
 wrap<wrap<main.lambda1>.lambda1>#2`, and after the name of each of its slots, as `wrap<wrap<main.lambda1>.lambda1>_n#2`.

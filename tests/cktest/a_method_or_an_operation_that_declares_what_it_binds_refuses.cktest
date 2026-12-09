@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_method_or_an_operation_that_declares_what_it_binds_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main provides Store
+
+// Every function binds what its parameters' types name where it stands alone: a trait's method, an impl's method and
+// an effect's operation alike. So `U` of `each`, `m` of `fill` and `V` of `put` are declared a second time and
+// refused. A program declares no generics on a method or an operation yet, so each is refused for that too.
+trait Each<T> {
+   fn each<U>(x: T, y: U) -> Int
+}
+
+record Bag<size: Size> { items: List<Int, size: size> }
+
+trait Fill<T> {
+   fn fill(x: T, y: List<Int, size: m>) -> Int
+}
+
+impl Fill<Bag<size: n>> {
+   fn fill<m: Size>(x: Bag<size: n>, y: List<Int, size: m>) -> Int = n
+}
+
+effect Store {
+   fn put<V>(value: V) -> Unit
+}
+
+fn put(value: V) -> Unit {}
+
+fn main() -> Int = 0
+
+# refusals
+E0933: 7, 11
+E1002: 7, 12
+E0933: 17, 11
+E1002: 17, 12
+E0933: 21, 10
+E1002: 21, 11
+
+# expected:
+check `each` declares `U`, which its parameter `y: U` binds where it stands alone
+check --verbose Drop `U` from the `<…>` of `each`: its parameter `y: U` binds `U`.
+check `fill` declares `m`, which its parameter `y: List<Int, size: m>` binds where it stands alone
+check `put` declares `V`, which its parameter `value: V` binds where it stands alone

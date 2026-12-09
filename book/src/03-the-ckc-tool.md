@@ -82,7 +82,7 @@ list's numbers may pass the largest `Int`:
 mod Main
 
 // The numbers of a list, added up.
-fn total(xs: List<Int, 4>) -> Int {
+fn total(xs: List<Int, size: 4>) -> Int {
     let mut sum: Int = 0;
     for x in xs {
         mut sum with sum + x;

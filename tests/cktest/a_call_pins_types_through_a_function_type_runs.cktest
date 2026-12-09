@@ -1,0 +1,52 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_pins_types_through_a_function_type_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A function type is a pattern as any type is: `Fn(T) -> U` binds T and U, and a call pins them. A function passed by
+// its name, or a parameter of a function type passed on, pins both by its own type; a lambda takes its parameters'
+// types from what the other values pinned, and pins its result by what its body answers.
+fn apply(f: Fn(T) -> U, x: T) -> U = f(x)
+
+// Both lambdas come before x here: f waits for x to pin A and then pins B, and g waits for f to pin B and then pins C.
+fn chain(g: Fn(B) -> C, f: Fn(A) -> B, x: A) -> C = g(f(x))
+
+// Nothing but the function passed pins T.
+fn same(f: Fn(T) -> T) -> Int = 1
+
+fn inc(n: Int) -> Int = n + 1
+
+fn passed(f: Fn(Int) -> Int, x: Int) -> Int = apply(f, x)
+
+// A Bool a lambda answered is a Bool: U of `n => n > 2` is pinned to it, and kept reads it.
+fn kept(b: Bool) -> Int = if b { 1000 } else { 0 }
+
+fn main() -> Int {
+   let big: Bool = apply(n => n > 2, 5);
+   let small: Bool = apply(n => n > 2, 1);
+   let more: Int = apply(inc, 10);
+   let lifted: Int = apply(x => x + 1, 99);
+   let over: Int = chain(b => b + 1000, a => a * 50, 3);
+   more + lifted + over + same(inc) + passed(inc, 4) + kept(big) + kept(small)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// 5 > 2 holds and 1 > 2 does not, so main answers 11 + 100 + (3 * 50 + 1000) + 1 + 5 + 1000 + 0.
+check clean
+returns: 2267
+// Each instance holds what its call pinned, T first and then U, and then the function passed: the lambda n => n > 2
+// pins U to Bool, and inc pins both through its own type, inside passed as well as in main.
+memory fn apply<i64, Bool, main.lambda1>
+memory fn apply<i64, Bool, main.lambda2>
+memory fn apply<i64, i64, inc>
+memory fn apply<i64, i64, main.lambda3>
+memory fn chain<i64, i64, i64, main.lambda4, main.lambda5>
+memory fn same<i64, inc>

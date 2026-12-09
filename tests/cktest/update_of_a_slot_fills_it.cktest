@@ -31,4 +31,4 @@ check clean
 returns: 20
 // The frame at main's return, read from the running binary: slots 0 and 2 filled, slot 0 as built, slot 1 zero, and
 // slot 2 with the a the update wrote and the b it left zero.
-frame fn main at return: rs List<Row, 4> @0 (72) = bits @0 1010, i64 @8 1, i64 @16 1, i64 @24 0, i64 @32 0, i64 @40 5, i64 @48 0
+frame fn main at return: rs List<Row, size: 4> @0 (72) = bits @0 1010, i64 @8 1, i64 @16 1, i64 @24 0, i64 @32 0, i64 @40 5, i64 @48 0

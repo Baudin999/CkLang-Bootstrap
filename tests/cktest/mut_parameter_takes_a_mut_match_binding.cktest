@@ -32,4 +32,4 @@ test fn runs() -> Unit {
 check clean
 returns: 2
 // A List<Cell, 3> holds its occupancy bits in a byte, then three Cell slots of 8 bytes from @8: 32 bytes.
-frame fn main at return: cells List<Cell, 3> @0 (32) = bits @0 110, i64 @8 1, i64 @16 5
+frame fn main at return: cells List<Cell, size: 3> @0 (32) = bits @0 110, i64 @8 1, i64 @16 5

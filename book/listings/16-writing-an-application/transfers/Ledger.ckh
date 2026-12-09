@@ -7,7 +7,7 @@ const holders: Int = 8;
 record Account { id: Int, balance: Int }
 
 // The accounts of a ledger, up to holders of them.
-type Accounts = List<Account, holders>
+type Accounts = List<Account, size: holders>
 
 // The error of a number no account of the ledger has.
 record UnknownAccount { id: Int }

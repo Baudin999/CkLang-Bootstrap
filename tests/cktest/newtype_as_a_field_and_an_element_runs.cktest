@@ -46,5 +46,5 @@ returns: 42
 // apart. The list of two Legs holds its bits @0, then its slots from @8, 16 bytes apart, each a Leg as a Leg lies
 // alone.
 frame fn main at return: a Leg @0 (16) = i64 @0 30, u8 @8 7
-frame fn main at return: marks List<Meters, 3> @16 (32) = bits @0 111, i64 @8 10, i64 @16 20, i64 @24 30
-frame fn main at return: legs List<Leg, 2> @48 (40) = bits @0 11, i64 @8 30, u8 @16 7, i64 @24 20, u8 @32 5
+frame fn main at return: marks List<Meters, size: 3> @16 (32) = bits @0 111, i64 @8 10, i64 @16 20, i64 @24 30
+frame fn main at return: legs List<Leg, size: 2> @48 (40) = bits @0 11, i64 @8 30, u8 @16 7, i64 @24 20, u8 @32 5

@@ -9,7 +9,7 @@ mod Main
 
 // `Option<U>` takes every instance of Option, and each call pins U. A match on o is a match on a data type, closed:
 // it names each variant and no `_`. Some(4) answers 1, and None as an Option<Bool> 2. 1 * 10 + 2 = 12.
-fn kind<U>(o: Option<U>) -> Int {
+fn kind(o: Option<U>) -> Int {
   match o {
     | Some(x) => 1
     | None => 2

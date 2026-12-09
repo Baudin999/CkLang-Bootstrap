@@ -8,7 +8,7 @@ data Measure {
 }
 
 // The name of a probe, at most 8 bytes, and what it measured.
-record Label { name: String<8>, measure: Measure }
+record Label { name: String<size: 8>, measure: Measure }
 
 // The probe's position is 40 and 2: 42.
 // returns: 42

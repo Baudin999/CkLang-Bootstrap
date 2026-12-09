@@ -8,15 +8,15 @@ const deps: List<String> = [];
 mod Main
 
 // A sum adds numbers: each of its terms is a value parameter, and it stands where a type takes a number.
-fn typed<a: Size>(x: Decimal<a>) -> Decimal<a + Int> = x
+fn typed(x: Decimal<places: a>) -> Decimal<a + Int> = x
 
-fn boxed<a: Size, b: Size>(x: Decimal<a>, y: Decimal<b>) -> Option<a + b> = None
+fn boxed(x: Decimal<places: a>, y: Decimal<places: b>) -> Option<a + b> = None
 
 fn main() -> Int = 0
 
 # refusals
-E0778: 4, 49
-E0778: 6, 68
+E0778: 4, 48
+E0778: 6, 66
 
 # expected:
 check `Decimal` takes a size here, not a type

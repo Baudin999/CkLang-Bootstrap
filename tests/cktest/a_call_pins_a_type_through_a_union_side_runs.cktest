@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_call_pins_a_type_through_a_union_side_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+record Gone { at: Int }
+
+// The one side of a union that names a fresh name binds it, as T of `T or NoPath`, and a call pins it by what the value
+// passed holds beyond the other sides: an Int pins T to Int, and so does an `Int or NoPath`, whichever side it holds;
+// a `Bool or Gone or NoPath` pins T to `Bool or Gone`. Each is an instance of its own.
+fn take(x: T or NoPath) -> Int {
+   match x {
+   | NoPath => 0
+   | t: T => 1
+   }
+}
+
+fn main() -> Int {
+   let found: Int or NoPath = 5;
+   let missing: Int or NoPath = NoPath { from: 1, to: 2 };
+   let wide: Bool or Gone or NoPath = Gone { at: 3 };
+   take(3) + (take(found) * 10) + (take(missing) * 100) + (take(wide) * 1000)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// take(3) and take(found) hold their T, take(missing) holds NoPath, and take(wide) holds a Gone, its T: 1 + 10 + 0 + 1000.
+check clean
+returns: 1011
+// take(3), take(found) and take(missing) are one instance at i64; take(wide) is one at `Bool or Gone`.
+memory fn take<i64>
+memory fn take<Bool or Gone>

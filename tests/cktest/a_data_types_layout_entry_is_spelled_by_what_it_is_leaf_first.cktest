@@ -30,5 +30,5 @@ test fn runs() -> Unit {
 check clean
 memory Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
 memory Option<i64>::Some  size 8  align 8   value i64 @0
-memory fn main   size 80  align 8   main_a Option<i64> @0 (16), main_b Option<Int as i64> @16 (16), main_xs List<i64, 2> @32 (24), main_ys List<Int as i64, 2> @56 (24), main_v i64 in register
+memory fn main   size 80  align 8   main_a Option<i64> @0 (16), main_b Option<Int as i64> @16 (16), main_xs List<i64, size: 2> @32 (24), main_ys List<Int as i64, size: 2> @56 (24), main_v i64 in register
 returns: 4

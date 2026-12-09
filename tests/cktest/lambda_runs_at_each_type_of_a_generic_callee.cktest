@@ -9,9 +9,9 @@ mod Main
 
 record P { x: Int, y: Int }
 
-fn apply<T>(f: Fn(T) -> T, x: T) -> T = f(x)
+fn apply(f: Fn(T) -> T, x: T) -> T = f(x)
 
-fn twice<T>(f: Fn(T) -> T, x: T) -> T = apply(y => f(f(y)), x)
+fn twice(f: Fn(T) -> T, x: T) -> T = apply(y => f(f(y)), x)
 
 fn main() -> Int {
    let k: Int = 2;

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn total<T>(t: T)
+fn total(t: T)
   where T is Add<T, T, T>
   -> Int = 0
 

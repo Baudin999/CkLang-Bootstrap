@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 record Point { x: Int, y: Int }
-record Particle { name: String<6>, at: Point, mass: i16 }
+record Particle { name: String<size: 6>, at: Point, mass: i16 }
 data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
 
 fn area(s: Shape) -> Int = if s is Circle { s.r * s.r } else { 0 }
@@ -53,12 +53,12 @@ memory Shape::Square  size 8  align 8   side Int as i64 @0
 memory Shape::Dot  size 0  align 1
 memory Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
 memory weigh.heavy: Int as i64  size 8  align 8
-memory main.ps: List<Particle, 3>  size 104  align 8   bits @0 (1), items @8, stride 32
+memory main.ps: List<Particle, size: 3>  size 104  align 8   bits @0 (1), items @8, stride 32
 memory main.shape: Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
 memory main.light: Int as i64  size 8  align 8
 memory main.lighter: Int as i64  size 8  align 8
 memory main.shaped: Int as i64  size 8  align 8
-memory fn main   size 240  align 8   main_ps List<Particle, 3> @0 (104), main_shape Shape @104 (16), main_light Int as i64 in register, main_lighter Int as i64 in register, main_shaped Int as i64 in register, temporaries @120 (120)
+memory fn main   size 240  align 8   main_ps List<Particle, size: 3> @0 (104), main_shape Shape @104 (16), main_light Int as i64 in register, main_lighter Int as i64 in register, main_shaped Int as i64 in register, temporaries @120 (120)
 memory fn weigh  size 16  align 8   weigh_p address in register, weigh_heavy Int as i64 in register, temporaries @0 (16)
 memory fn area   size 0  align 1   area_s address in register
 // area(Circle 2) is 4: weigh(eve) is 1 + 4 + 5, weigh(kim) is 2 + 4 + 0, and a Square and a Dot are not circles.
@@ -66,5 +66,5 @@ returns: 16
 // The frame at main's return, read from the running binary. A Particle is its name's occupancy bits in a byte @0 and
 // its bytes @1, its point @8, x and y, and its mass i16 @24, 32 bytes; the list holds its bits in a byte @0, its first
 // two slots filled, and its slots from @8. The Square is its tag 1 @0 and its side @8.
-frame fn main at return: ps List<Particle, 3> @0 (104) = bits @0 110, bits @8 111000, bytes @9 "ada", i64 @16 1, i64 @24 2, i16 @32 10, bits @40 111000, bytes @41 "bob", i64 @48 3, i64 @56 4, i16 @64 20
+frame fn main at return: ps List<Particle, size: 3> @0 (104) = bits @0 110, bits @8 111000, bytes @9 "ada", i64 @16 1, i64 @24 2, i16 @32 10, bits @40 111000, bytes @41 "bob", i64 @48 3, i64 @56 4, i16 @64 20
 frame fn main at return: shape Shape @104 (16) = u8 @0 1, i64 @8 3

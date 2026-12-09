@@ -16,9 +16,9 @@ fn pair(p: Pair) -> Int =
    | r: Pair => r.a + r.b
    }
 
-fn list(l: List<Int, 2>) -> Int =
+fn list(l: List<Int, size: 2>) -> Int =
    match l {
-   | r: List<Int, 2> => (match r[0] { | Some(v) => v | None => 0 }) + match r[1] { | Some(v) => v | None => 0 }
+   | r: List<Int, size: 2> => (match r[0] { | Some(v) => v | None => 0 }) + match r[1] { | Some(v) => v | None => 0 }
    }
 
 fn main() -> Int {
@@ -32,7 +32,7 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 14, 25
+E0795: 14, 31
 E0795: 20, 4
 
 # expected:

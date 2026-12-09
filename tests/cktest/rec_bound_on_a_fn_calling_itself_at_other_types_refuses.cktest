@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn rec<3> hop<T>(t: T, n: Int)
+fn rec<3> hop(t: T, n: Int)
   where T is i32 or i64
   -> Int {
   match t {

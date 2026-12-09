@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // id is generic: its parameter's type is whatever a call pins, so it names no side for the step to take.
-fn id<T>(t: T) -> T = t
+fn id(t: T) -> T = t
 
 fn first() -> Int = 5 |> id
 

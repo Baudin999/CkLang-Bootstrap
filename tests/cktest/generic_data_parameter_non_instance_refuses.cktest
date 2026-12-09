@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // `Option<U>` takes the instances of Option alone, and an Int is none.
-fn kind<U>(o: Option<U>) -> Int = 1
+fn kind(o: Option<U>) -> Int = 1
 
 fn main() -> Int = kind(4)
 

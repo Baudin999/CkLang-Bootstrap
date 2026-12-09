@@ -7,17 +7,17 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `for i in n` counts to the n each instance pins: fill<3> runs three passes and fill<5> five, each writing the slot it
+// `for i in n` counts to the n each instance pins: fill<n: 3> runs three passes and fill<n: 5> five, each writing the slot it
 // counts to, so every slot of each list is filled and none past it.
-fn fill<n: Size>(mut xs: List<Int, n>) -> Unit {
+fn fill(mut xs: List<Int, size: n>) -> Unit {
    for i in n {
       mut xs[i] with i::<Int> * 10;
    }
 }
 
 fn main() -> Int {
-   let mut small: List<Int, 3> = [];
-   let mut large: List<Int, 5> = [];
+   let mut small: List<Int, size: 3> = [];
+   let mut large: List<Int, size: 5> = [];
    fill(small);
    fill(large);
    small.pos() + large.pos()
@@ -31,7 +31,7 @@ test fn runs() -> Unit {
 check clean
 // Each list is full after its own count of passes, so its first empty slot is its size: 3 + 5.
 returns: 8
-// A List<Int, 3> is a byte of bits and three Ints from @8, 32 bytes, at @0; a List<Int, 5> a byte of bits and five
+// A List<Int, size: 3> is a byte of bits and three Ints from @8, 32 bytes, at @0; a List<Int, size: 5> a byte of bits and five
 // Ints from @8, 48 bytes, at @32. Pass i writes i * 10 into slot i.
-frame fn main at return: small List<Int as i64, 3> @0 (32) = bits @0 111, i64 @8 0, i64 @16 10, i64 @24 20
-frame fn main at return: large List<Int as i64, 5> @32 (48) = bits @0 11111, i64 @8 0, i64 @16 10, i64 @24 20, i64 @32 30, i64 @40 40
+frame fn main at return: small List<Int as i64, size: 3> @0 (32) = bits @0 111, i64 @8 0, i64 @16 10, i64 @24 20
+frame fn main at return: large List<Int as i64, size: 5> @32 (48) = bits @0 11111, i64 @8 0, i64 @16 10, i64 @24 20, i64 @32 30, i64 @40 40

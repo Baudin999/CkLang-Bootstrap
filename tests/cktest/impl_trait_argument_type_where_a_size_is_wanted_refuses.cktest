@@ -15,14 +15,14 @@ trait Measured<T, size: Size> {
 
 record A { a: Int }
 
-impl Measured<A, A> {
+impl Measured<A, size: A> {
    fn measure(x: A) -> Int = x.a
 }
 
 fn main() -> Int = 0
 
 # refusals
-E0778: 11, 18
+E0778: 11, 24
 
 # expected:
 check `Measured` takes a size here, not a type

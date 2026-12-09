@@ -9,7 +9,7 @@ mod Main
 
 data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
 
-fn total(f: Fn(Int) -> Int, xs: List<Int, 4>) -> Int {
+fn total(f: Fn(Int) -> Int, xs: List<Int, size: 4>) -> Int {
    let mut n: Int = 0;
    for x in xs {
       mut n with n + f(x);

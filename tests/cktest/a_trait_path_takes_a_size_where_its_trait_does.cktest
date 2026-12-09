@@ -13,7 +13,7 @@ trait Measured<T, size: Size> {
 
 record A { a: Int }
 
-impl Measured<A, 16> { fn measure(x: A) -> Int = x.a }
+impl Measured<A, size: 16> { fn measure(x: A) -> Int = x.a }
 
 // A path that names the impl by its types gives `size` a type, `Int`, which is no size.
 fn main() -> Int = Measured<A, Int>::measure(A { a: 1 })

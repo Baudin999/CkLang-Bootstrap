@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, size: 4>) -> Int {
    let mut n: Int = 0;
    for x in xs {
       if keep(x) {
@@ -19,7 +19,7 @@ fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
 
 fn isHigh(n: Int) effect Meter -> Bool = n > Meter::reading(1)
 
-fn tally(xs: List<Int, 4>) effect Meter -> Int = count(isHigh, xs)
+fn tally(xs: List<Int, size: 4>) effect Meter -> Int = count(isHigh, xs)
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 5, 3, 7];

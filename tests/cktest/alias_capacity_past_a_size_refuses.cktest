@@ -9,7 +9,7 @@ mod Main
 
 // An alias's value parameter may be of a wider type than a list's capacity, a `Size`: the number each use gives it must
 // still be a `Size` where it gives the list its capacity.
-type Big<n: u32> = List<Int, n>
+type Big<n: u32> = List<Int, size: n>
 
 fn main() -> Int {
    let b: Big<70000> = [];
@@ -17,7 +17,7 @@ fn main() -> Int {
 }
 
 # refusals
-E0792: 5, 30
+E0792: 5, 36
 
 # expected:
 check `List` takes a `Size as u16` for `size`, and `n`, 70000, is no `Size as u16`

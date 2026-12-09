@@ -16,7 +16,7 @@ const birth: Int = 3;
 const survival: Int = 2;
 
 // The slots of a grid: a filled slot is a live cell.
-type Slots = List<Bool, cells>
+type Slots = List<Bool, size: cells>
 
 fn index(x: Int, y: Int) -> Int = y * side + x
 
@@ -84,7 +84,7 @@ const side: Int = 8;
 const cells: Int = side * side;
 
 // The cells of the world, row by row. A filled slot is a live cell.
-newtype Grid = List<Bool, cells>
+newtype Grid = List<Bool, size: cells>
 
 // Where a cell lies: the column x and the row y, both counted from 0.
 record Cell { x: Int, y: Int }

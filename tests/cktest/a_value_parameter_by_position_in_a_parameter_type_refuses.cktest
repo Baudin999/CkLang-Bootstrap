@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_by_position_in_a_parameter_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A parameter's type reads what it is given, so each value parameter is named by its part there, even of a type that
+// takes one alone: `List<Int, 3>` is refused at the 3, and the help writes `List<Int, size: 3>`. A pattern reads too.
+fn first(xs: List<Int, 3>) -> Int = 0
+
+fn kind(x: Int or String<size: 4>) -> Int =
+   match x {
+   | String<4> => 1
+   | Int => 0
+   }
+
+fn main() -> Int = 0
+
+# refusals
+E1001: 5, 24
+E1001: 9, 13
+
+# expected:
+check `3` gives `size` of `List` by its position, and only a type that is set, as a `let`'s or a result's, gives its one value parameter by its position
+check --verbose Name it by its part: `List<Int, size: 3>`.
+check --verbose Name it by its part: `String<size: 4>`.

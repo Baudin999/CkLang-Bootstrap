@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // The scores of a round, a newtype over the list that holds them.
-newtype Scores = List<Int, 3>
+newtype Scores = List<Int, size: 3>
 
 // A coercion between a newtype and its representation changes no byte, so the literal coerced into Scores is still
 // built of literals, and the constant's bytes are the list's.

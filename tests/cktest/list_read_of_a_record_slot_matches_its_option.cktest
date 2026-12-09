@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Address { street: String<16>, house_number: Int }
-record Person { first_name: String<8>, age: Int, address: Address }
+record Address { street: String<size: 16>, house_number: Int }
+record Person { first_name: String<size: 8>, age: Int, address: Address }
 
 // A slot holds the whole record in place, so `people[i]` is an `Option<Person>`: `Some` binds a copy of the record a
 // filled slot holds, and `people[2]` is `None` until something is written there.

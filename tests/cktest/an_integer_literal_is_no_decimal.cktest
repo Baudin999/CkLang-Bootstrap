@@ -17,5 +17,5 @@ fn main() -> Int {
 E0702: 5, 28
 
 # expected:
-check `3` is an integer literal, an integer, and Decimal<2> is expected here
+check `3` is an integer literal, an integer, and Decimal<places: 2> is expected here
 check --verbose Write it with its point, as `3.00`.

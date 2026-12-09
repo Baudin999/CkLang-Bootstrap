@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
-/// `Int` or `List&lt;Person, 12&gt;`: a type by its name, with the arguments it carries; `Todo::Task` names it through
-/// the module that declares it, and `Game::Net::Socket::Conn` through the module's full name.
+/// `Int` or `List&lt;Person, size: 12&gt;`: a type by its name, with the arguments it carries; `Todo::Task` names it
+/// through the module that declares it, and `Game::Net::Socket::Conn` through the module's full name.
 /// </summary>
 public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirTypeArgument>? arguments, IReadOnlyList<Token>? through = null) : HirType(span)
 {

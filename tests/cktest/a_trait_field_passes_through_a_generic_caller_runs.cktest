@@ -20,7 +20,7 @@ impl Foo<Point> { bar: 3 }
 
 fn getBar(f: Foo<bar: b>) -> Int { b }
 
-fn outer<C>(c: C) where C is Foo -> Int = getBar(c)
+fn outer(c: C) where C is Foo -> Int = getBar(c)
 
 fn plain(f: Foo) -> Int = getBar(f)
 
@@ -35,7 +35,7 @@ test fn runs() -> Unit {
 check clean
 returns: 33
 // Each instance is named by the type it takes and the bar it holds; the sum is known when compiling.
-memory fn outer<Point, 3>  size 0  align 1   outer<Point, 3>_c address in register
-memory fn plain<Point, 3>  size 0  align 1   plain<Point, 3>_f address in register
-memory fn getBar<Point, 3>  size 0  align 1   getBar<Point, 3>_f address in register
+memory fn outer<Point, bar: 3>  size 0  align 1   outer<Point, bar: 3>_c address in register
+memory fn plain<Point, bar: 3>  size 0  align 1   plain<Point, bar: 3>_f address in register
+memory fn getBar<Point, b: 3>  size 0  align 1   getBar<Point, b: 3>_f address in register
 flow main 20:20 outer(Point { x: 1 }) * 10 + plain(Point { x: 1 }) fits -9223372036854775808 to 9223372036854775807  proven: the value is 33

@@ -8,12 +8,12 @@ const deps: List<String> = [];
 mod Main
 
 // A guard of floor types lists Floor leaves, each a type a type parameter may be; a union is no floor type.
-fn keep<T>(t: T) where T is i32 or (Int or Bool) -> T = t
+fn keep(t: T) where T is i32 or (Int or Bool) -> T = t
 
 fn main() -> Int = 0
 
 # refusals
-E0851: 4, 37
+E0851: 4, 34
 
 # expected:
 check `Int as i64 or Bool` is no floor type, and a guard lists floor types so far

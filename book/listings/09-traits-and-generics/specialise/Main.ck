@@ -18,7 +18,7 @@ trait Weigh<T> {
 
 // One impl answers Weigh at every Option<T>. Its arm `where T is Area` tests T: inside it T is Area, so t has an area.
 // Each instance decides the test once, while compiling.
-impl<T> Weigh<Option<T>> {
+impl Weigh<Option<T>> {
     fn weigh(o: Option<T>) -> Int {
         match o {
         | Some(t) where T is Area => t.area()

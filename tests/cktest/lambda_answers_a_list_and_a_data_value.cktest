@@ -9,7 +9,7 @@ mod Main
 
 data Shape { | Circle { r: Int } | Square { side: Int } }
 
-fn list(f: Fn(Int) -> List<Int, 3>, n: Int) -> List<Int, 3> = f(n)
+fn list(f: Fn(Int) -> List<Int, size: 3>, n: Int) -> List<Int, 3> = f(n)
 
 fn shape(f: Fn(Int) -> Shape, n: Int) -> Shape = f(n)
 
@@ -39,6 +39,6 @@ E0795: 14, 38
 check clean
 memory fn list<main.lambda1>  size 0  align 1   list<main.lambda1>_n Int as i64 in register
 memory fn shape<main.lambda2>  size 0  align 1   shape<main.lambda2>_n Int as i64 in register
-frame fn main at return: xs List<Int as i64, 3> @0 (32) = bits @0 11, i64 @8 2, i64 @16 12
+frame fn main at return: xs List<Int as i64, size: 3> @0 (32) = bits @0 11, i64 @8 2, i64 @16 12
 frame fn main at return: s Shape @32 (16) = u8 @0 1, i64 @8 15
 returns: 43

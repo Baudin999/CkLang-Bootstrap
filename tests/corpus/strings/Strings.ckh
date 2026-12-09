@@ -11,8 +11,8 @@ fn reverse(text: String) -> String
 fn count(text: String, target: byte) -> Int
 
 // The first, a space and the second, as a new string that holds the slots of all three.
-fn sentence(first: String<8>, second: String<8>) -> String<17>
+fn sentence(first: String<size: 8>, second: String<size: 8>) -> String<17>
 
 // The text with the extra bytes appended into its free slots. When they do not all fit, nothing is written and the text
 // comes back as it was.
-fn extend(text: String<8>, extra: String<8>) -> String<8>
+fn extend(text: String<size: 8>, extra: String<size: 8>) -> String<8>

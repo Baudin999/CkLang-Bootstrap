@@ -14,8 +14,8 @@ data Pair<T, U> {
 
 trait Describe<T> { fn describe(x: T) -> Int }
 
-impl<T> Describe<Pair<T, i64>> { fn describe(p: Pair<T, i64>) -> Int = 1 }
-impl<U> Describe<Pair<i64, U>> { fn describe(p: Pair<i64, U>) -> Int = 2 }
+impl Describe<Pair<T, i64>> { fn describe(p: Pair<T, i64>) -> Int = 1 }
+impl Describe<Pair<i64, U>> { fn describe(p: Pair<i64, U>) -> Int = 2 }
 
 fn main() -> Int {
   let p: Pair<i64, i64> = Neither;
@@ -23,9 +23,9 @@ fn main() -> Int {
 }
 
 # refusals
-E0709: 11, 9
+E0709: 11, 6
 
 # expected:
 // Neither impl covers the other, but both are at `Pair<i64, i64>`, so the
 // second is a second answer there, refused at its declaration.
-check Main.ck:11:9: error[E0709]: `Describe<Pair<i64, U>>` overlaps `Describe<Pair<T, i64>>` at `Describe<Pair<i64, i64>>`; one impl answers each trait at each type
+check Main.ck:11:6: error[E0709]: `Describe<Pair<i64, U>>` overlaps `Describe<Pair<T, i64>>` at `Describe<Pair<i64, i64>>`; one impl answers each trait at each type

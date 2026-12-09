@@ -15,7 +15,7 @@ trait Weighed<T, n: u64> {
 
 record A { a: Int }
 
-impl Weighed<A, 5000000000> {
+impl Weighed<A, n: 5000000000> {
    fn weigh(x: A) -> Int = x.a
 }
 

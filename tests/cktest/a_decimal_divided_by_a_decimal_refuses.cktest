@@ -18,4 +18,4 @@ fn main() -> Int {
 E0728: 6, 33
 
 # expected:
-check `/` goes through `Div`, and no impl of `Div` takes Decimal<2> and Decimal<2>
+check `/` goes through `Div`, and no impl of `Div` takes Decimal<places: 2> and Decimal<places: 2>

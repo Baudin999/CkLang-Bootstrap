@@ -43,7 +43,45 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
     /// type, written or taken from fn, and a body that answers fn's result. Its scope is fenced: the lambda reads the
     /// scopes around it and never writes them.
     /// </summary>
-    public void Lambda(HirLambda lambda, FnType fn)
+    public void Lambda(HirLambda lambda, FnType fn) => Typed(lambda, fn, answers: fn.Result);
+
+    /// <summary>
+    /// A lambda passed to a parameter of type <paramref name="fn"/> whose result the call pins by what the lambda's body
+    /// answers: one parameter per parameter of fn, each of its type, and a body typed by itself. Answers its result.
+    /// </summary>
+    public CkType Answered(HirLambda lambda, FnType fn) => Typed(lambda, fn, answers: null).Result;
+
+    /// <summary>
+    /// The type a function value <paramref name="value"/> has by itself: a function passed by its name that has no type
+    /// parameter has its parameters' types and its result, and a parameter of a function type its type. Null for any
+    /// other value, a generic function among them, which is <see cref="At"/> the types it is passed.
+    /// </summary>
+    public FnType? Own(HirExpression value)
+    {
+        var symbol = Named.Of(value, state.Phase);
+        if (Named.Function(symbol) is { } function)
+        {
+            if (Generic(function))
+            {
+                return null;
+            }
+
+            return Signature(function);
+        }
+
+        if (Named.Parameter(symbol) is { } parameter && state.Read(parameter.Stored) is FnType fn)
+        {
+            return fn;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The lambda passed as <paramref name="fn"/>, its body answering <paramref name="answers"/>, or what it answers by
+    /// itself where that is null. Its scope is fenced: it reads the scopes around it and never writes them.
+    /// </summary>
+    private FnType Typed(HirLambda lambda, FnType fn, CkType? answers)
     {
         if (lambda.Parameters.Count != fn.Parameters.Count)
         {
@@ -57,14 +95,25 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
             Bind(parameter.Stored, parameter.Type, type, $"`{fn}`", LambdaTypeHelp);
         }
 
+        var result = answers;
         arithmetic.Answering(null, () =>
         {
             choices.Open(lambda.Body);
-            checker.Expect(choices.Tail(lambda.Body, LambdaWithoutValue), fn.Result);
+            var tail = choices.Tail(lambda.Body, LambdaWithoutValue);
+            if (answers is null)
+            {
+                result = Refuse.Usable(tail.Accept(checker));
+            }
+            else
+            {
+                checker.Expect(tail, answers);
+            }
         });
         state.Scopes.Pop();
         state.Scopes.Pop();
-        state.Typed(lambda, fn);
+        var typed = new FnType(fn.Parameters, result!);
+        state.Typed(lambda, typed);
+        return typed;
     }
 
     /// <summary>
@@ -73,7 +122,7 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
     /// the parameter calls the function, which the call graph writes once every function is read. A `Fn` type has no mut
     /// parameter, so a function with one is passed as none: a call of the `Fn` would lend it no place.
     /// </summary>
-    public void Pass(HirName name, HirFn function, FnType fn)
+    public IReadOnlyList<CkType> Pass(HirName name, HirFn function, FnType fn)
     {
         calls.RequireNoTest(name, function);
         var mut = function.Signature.Parameters.Parameters.FirstOrDefault(parameter => parameter.IsMut);
@@ -83,8 +132,7 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
                 $"Call `{name.Name.Text}` itself, on the place it writes.", ErrorCodes.MutParameterAsFn);
         }
 
-        var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => Refuse.Usable(state.Program.Read(parameter.Stored)))],
-            Refuse.Usable(state.Program.Read(function.Signature.Result)));
+        var (signature, types) = At(name, function, fn.Parameters);
         if (signature != fn)
         {
             throw Refuse.At(state.Sink, name.Span, $"`{name.Name.Text}` is `{signature}`, but it is passed as `{fn}`",
@@ -93,7 +141,60 @@ public sealed class Lambdas(CheckerState state, TypeChecker checker, Calls calls
         }
 
         state.Typed(name, fn);
+        return types;
     }
+
+    /// <summary>The generic function <paramref name="value"/> names by its name, or null for any other value.</summary>
+    public HirFn? GenericFunction(HirExpression value)
+    {
+        var function = Named.Function(Named.Of(value, state.Phase));
+        if (function is null || !Generic(function))
+        {
+            return null;
+        }
+
+        return function;
+    }
+
+    /// <summary>
+    /// <paramref name="function"/>, passed by its <paramref name="name"/> where its parameters take
+    /// <paramref name="parameters"/>, and the types its type parameters stand for there: none where it has none, and
+    /// for a generic function those its parameters' types pin from them, as a call pins them from its values, so `fn
+    /// id(x: A) -&gt; A` passed where an Int goes in is `Fn(i64) -&gt; i64`. One its parameters leave unpinned is refused
+    /// at the call, naming it: nothing says what it stands for.
+    /// </summary>
+    public (FnType Type, IReadOnlyList<CkType> Types) At(HirName name, HirFn function, IReadOnlyList<CkType> parameters)
+    {
+        var signature = Signature(function);
+        if (!Generic(function))
+        {
+            return (signature, []);
+        }
+
+        var generics = state.Program.Read(function.Generics)!;
+        var pinned = new CkType?[generics.Count];
+        Substitution.Pin([.. signature.Parameters.Zip(parameters)], pinned);
+        var loose = Array.IndexOf(pinned, null);
+        if (loose >= 0)
+        {
+            var named = name.Name.Text;
+            throw Refuse.At(state.Sink, name.Span, $"`{named}` is passed as a function, and nothing it is passed pins `{generics[loose].Name}` of it",
+                $"Pass a function whose parameters' types give `{generics[loose].Name}`, or a lambda that calls `{named}`.", ErrorCodes.PassedUnpinned);
+        }
+
+        IReadOnlyList<CkType> types = [.. pinned.Select(type => type!)];
+        checker.Written.Instantiate(function, Substitution.At(function, types), [function.Signature], name.Span,
+            $"`{function.Name.Text}` at `{string.Join(", ", types)}`");
+        return ((FnType)Substitution.Of(signature, function, types), types);
+    }
+
+    /// <summary>Whether <paramref name="function"/> has type parameters.</summary>
+    private bool Generic(HirFn function) => state.Program.Read(function.Generics) is { Count: > 0 };
+
+    /// <summary>The type of <paramref name="function"/> passed as a value: its parameters' types and its result.</summary>
+    private FnType Signature(HirFn function) =>
+        new([.. function.Signature.Parameters.Parameters.Select(parameter => Refuse.Usable(state.Program.Read(parameter.Stored)))],
+            Refuse.Usable(state.Program.Read(function.Signature.Result)));
 
     /// <summary>
     /// Binds a parameter of a lambda, whose type is <paramref name="written"/> where it writes one, to

@@ -64,7 +64,7 @@ record Sample { x1: Int, x2: Int, label: Int }
 record Model { w1: Int, w2: Int, bias: Int }
 
 // The samples training reads, up to batch of them.
-type Samples = List<Sample, batch>
+type Samples = List<Sample, size: batch>
 
 // What a line can do: put a sample on a side and count the samples it puts right.
 trait Classifier<T> {

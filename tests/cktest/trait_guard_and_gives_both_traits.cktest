@@ -23,7 +23,7 @@ impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
 impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
 impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
 
-fn measure<T>(t: T)
+fn measure(t: T)
   where T is Area and Sides
   -> Int = t.area() + t.sides()
 

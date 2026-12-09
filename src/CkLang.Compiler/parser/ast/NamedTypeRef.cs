@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// A type by its name: `Int`, or `List&lt;Person, 12&gt;` with its arguments, or `Fn(Int) -&gt; Bool`, the type of a
-/// lambda, with its <see cref="Function"/> signature. A type of another module is named through it, `Todo::Task` or
+/// A type by its name: `Int`, or `List&lt;Person, size: 12&gt;` with its arguments, or `Fn(Int) -&gt; Bool`, the type
+/// of a lambda, with its <see cref="Function"/> signature. A type of another module is named through it, `Todo::Task` or
 /// `Game::Net::Socket::Conn`: <see cref="Through"/> holds each name before the type's own with the `::` after it, and
 /// none when the name stands alone.
 /// </summary>

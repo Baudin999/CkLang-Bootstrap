@@ -38,5 +38,5 @@ returns: 42
 // bytes apart. The lets lie in source order, each copy the Square of side 40, and the list keeps its one filled slot.
 frame fn main at return: a Shape @0 (16) = u8 @0 1, i64 @8 40
 frame fn main at return: b Shape @16 (16) = u8 @0 1, i64 @8 40
-frame fn main at return: c List<Shape, 2> @32 (40) = bits @0 10, u8 @8 1, i64 @16 40
+frame fn main at return: c List<Shape, size: 2> @32 (40) = bits @0 10, u8 @8 1, i64 @16 40
 frame fn main at return: d Shape @72 (16) = u8 @0 1, i64 @8 40

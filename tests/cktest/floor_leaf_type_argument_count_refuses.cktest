@@ -37,8 +37,8 @@ impl Add<i64, u8, i64> { fn add(a: i64, n: u8) -> i64 = Floor::iadd<i64, u8>(a, 
 
 // The append StdioConsole writes its lines with.
 trait Append<A, B> { fn append(mut a: A, b: B) -> Unit or CollectionFull }
-impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
-   fn append(mut c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
+impl Append<List<T, size: n>, List<T, size: m>> {
+   fn append(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or CollectionFull = Floor::appended(c, items)
 }
 
 # page: /stdlib/Rings.ck
@@ -63,10 +63,10 @@ mod MonotonicClock
 // This test's stdlib core lacks what the clock is built on: the unit is empty.
 
 # refusals
-E0708: 9, 64
+E0708: 9, 57
 
 # expected:
-// Floor.ckh declares `iadd<T>`, one type parameter. An impl body that gives
-// the leaf two is refused once, where the body gives them, and not again
-// where an operator resolves to it.
-check Prelude.ck:9:64: error[E0708]: `Floor::iadd` takes 1 type argument, and this call gives it 2
+// Floor.ckh declares `iadd(a: T, b: T)`, whose parameters bind T, so a call
+// passes it no type argument. An impl body that gives the leaf two is refused
+// once, where the body gives them, and not again where an operator resolves to it.
+check Prelude.ck:9:57: error[E0708]: `iadd` takes 0 type arguments after its name, found 2

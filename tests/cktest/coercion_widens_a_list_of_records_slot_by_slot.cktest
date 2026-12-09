@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Packet<n: Size> { id: Int, body: List<Int, n> }
+record Packet<n: Size> { id: Int, body: List<Int, size: n> }
 
 fn main() -> Int {
    let packets: List<Packet<2>, 2> = [Packet { id: 1, body: [3] }];
@@ -33,5 +33,5 @@ returns: 4
 // List<Packet<4>, 3> holds its slots from @8, 48 bytes apart: 152 bytes. The widened list fills slot 0 with the widened
 // packet, its id, the bit of its body's slot 0 and its value kept and every slot past it 0, and slots 1 and 2 are
 // empty and hold 0.
-frame fn main at return: packets List<Packet<2>, 2> @0 (72) = bits @0 10, i64 @8 1, bits @16 10, i64 @24 3
-frame fn main at return: wide List<Packet<4>, 3> @72 (152) = bits @0 100, i64 @8 1, bits @16 1000, i64 @24 3, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @104 0, i64 @112 0
+frame fn main at return: packets List<Packet<n: 2>, size: 2> @0 (72) = bits @0 10, i64 @8 1, bits @16 10, i64 @24 3
+frame fn main at return: wide List<Packet<n: 4>, size: 3> @72 (152) = bits @0 100, i64 @8 1, bits @16 1000, i64 @24 3, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @104 0, i64 @112 0

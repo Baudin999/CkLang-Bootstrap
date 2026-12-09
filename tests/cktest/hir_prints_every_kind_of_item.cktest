@@ -13,7 +13,7 @@ data Shape<T> { | Circle { r: T } | Square }
 
 trait Area<T> composes Collection<T> { fn area(shape: T) -> Int }
 
-impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int = 1 }
+impl Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int = 1 }
 
 type Count = u16
 
@@ -33,7 +33,7 @@ newtype Feet = Int
 
 fn far(f: Feet) -> Feet = f
 
-type Words<n: Size> = List<u16, n>
+type Words<n: Size> = List<u16, size: n>
 
 # page: /config.dev.ck
 config { effects: [ Quad { provider: Main } ] }
@@ -42,7 +42,7 @@ config { effects: [ Quad { provider: Main } ] }
 E0938: 1, 19
 E0301: 5, 31
 E0933: 7, 15
-E0946: 9, 25
+E0946: 9, 22
 E0933: 13, 1
 E0933: 15, 1
 E0933: 17, 1
@@ -55,7 +55,7 @@ E0933: 17, 1
 hir mod Main provides Quad
 hir data Shape<T> { | Circle { r: T } | Square }
 hir trait Area<T> composes Collection<T> { fn area(shape: T) -> Int }
-hir impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int { 1 } }
+hir impl Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int { 1 } }
 hir type Count = u16
 hir newtype Meters<size: Size>
 hir newtype tiny { size: 8, signed: true, float: false }
@@ -63,7 +63,7 @@ hir operator infix + { precedence: 9, trait: Add<A, B, R> } (a: A, b: B) -> R { 
 hir effect Quad { fn four() -> List<byte, 4> }
 hir const limit: i8 = -5;
 hir newtype Feet = Int
-hir type Words<n: Size> = List<u16, n>
+hir type Words<n: Size> = List<u16, size: n>
 hir data QuadProvider { | Main }
 hir config: Config = Config { effects: [Quad { provider: Main }] }
 hir --symbols Main.ck:1:19 Quad -> effect Quad Main.ck:19:8

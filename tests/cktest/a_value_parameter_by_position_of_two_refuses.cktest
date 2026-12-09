@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_by_position_of_two_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A type of two value parameters names each by its part, even where it is set: `Buffer<8, 4>` would not say which
+// part moves, so both values are refused, each at itself.
+record Buffer<head: Size, tail: Size> { front: List<byte, size: head>, back: List<byte, size: tail> }
+
+fn main() -> Int {
+   let b: Buffer<8, 4> = Buffer { front: [], back: [] };
+   0
+}
+
+# refusals
+E1001: 8, 18
+E1001: 8, 21
+
+# expected:
+check `8` gives `head` of `Buffer` by its position, and `Buffer` takes 2 value parameters, so each is named by its part
+check --verbose Name it by its part: `Buffer<head: 8, 4>`.
+check --verbose Name it by its part: `Buffer<8, tail: 4>`.

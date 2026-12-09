@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // A type arm narrows `t`, not the written result T: no written integer type is above the literal, so it is an Int.
-fn five<T>(t: T)
+fn five(t: T)
   where T is i32 or i64
   -> T {
   match t {

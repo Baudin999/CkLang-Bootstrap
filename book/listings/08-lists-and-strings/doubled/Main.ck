@@ -2,12 +2,12 @@ mod Main
 
 // ANCHOR: doubled
 // One element per element of xs, written straight into the list the caller receives.
-fn doubled(xs: List<Int, 4>) -> List<Int, 4> = [for n in xs => n * 2]
+fn doubled(xs: List<Int, size: 4>) -> List<Int, 4> = [for n in xs => n * 2]
 // ANCHOR_END: doubled
 
 // ANCHOR: big
 // `if` keeps the elements it holds for. The capacity stays 5; the list fills as many slots as it kept.
-fn big(xs: List<Int, 5>) -> List<Int, 5> = [for n in xs if n > 2 => n]
+fn big(xs: List<Int, size: 5>) -> List<Int, 5> = [for n in xs if n > 2 => n]
 // ANCHOR_END: big
 
 // ANCHOR: main

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Util.ckh
 mod Util
 
-fn keep<T>(value: T) -> T
+fn keep(value: T) -> T
 
 fn larger(x: Int) -> Int
 
@@ -16,7 +16,7 @@ mod Util
 
 const least: Int = 30;
 
-fn keep<T>(value: T) -> T = value
+fn keep(value: T) -> T = value
 
 fn larger(x: Int) -> Int = Util::above(x, Util::least)
 

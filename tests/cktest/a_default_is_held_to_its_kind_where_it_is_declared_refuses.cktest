@@ -27,4 +27,4 @@ E0792: 9, 25
 # expected:
 check `Box` takes a `Size as u16` for `n`, and `"x"` is no `Size as u16`
 check `Byte` takes a `u8` for `b`, and `300` is no `u8`
-check `Named` takes a `String as List<byte, 64>` for `s`, and `5` is no `String as List<byte, 64>`
+check `Named` takes a `String as List<byte, size: 64>` for `s`, and `5` is no `String as List<byte, size: 64>`

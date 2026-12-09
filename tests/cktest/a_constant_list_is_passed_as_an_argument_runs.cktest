@@ -9,7 +9,7 @@ mod Main
 
 const weights: List<Int, 3> = [4, 5, 6];
 
-fn second(xs: List<Int, 3>) -> Int {
+fn second(xs: List<Int, size: 3>) -> Int {
    match xs[1] { | Some(v) => v | None => 0 }
 }
 

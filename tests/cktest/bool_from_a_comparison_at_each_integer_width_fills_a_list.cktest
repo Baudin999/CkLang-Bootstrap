@@ -54,5 +54,5 @@ returns: 53
 // 4 slots of one byte each from @1: 5 bytes at align 1, after the fourth parameter, which no register holds. In
 // each list every slot is filled, and each Bool's byte is 1 for true and 0 for false, in the order the literal writes
 // them.
-frame fn signed at return: xs List<Bool, 4> @8 (5) = bits @0 1111, u8 @1 1, u8 @2 0, u8 @3 1, u8 @4 0
-frame fn unsigned at return: xs List<Bool, 4> @8 (5) = bits @0 1111, u8 @1 1, u8 @2 1, u8 @3 0, u8 @4 0
+frame fn signed at return: xs List<Bool, size: 4> @8 (5) = bits @0 1111, u8 @1 1, u8 @2 0, u8 @3 1, u8 @4 0
+frame fn unsigned at return: xs List<Bool, size: 4> @8 (5) = bits @0 1111, u8 @1 1, u8 @2 1, u8 @3 0, u8 @4 0

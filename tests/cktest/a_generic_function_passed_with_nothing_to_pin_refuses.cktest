@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_generic_function_passed_with_nothing_to_pin_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// either's parameter binds A and B on two sides, so an Int it is passed says which of them it is nowhere: the call
+// cannot instantiate it, and refuses it, naming what is left.
+fn apply(f: Fn(T) -> U, x: T) -> U = f(x)
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int = f(f(x))
+
+fn either(x: A or B) -> Int = 1
+
+fn first() -> Int = apply(either, 5)
+
+fn second() -> Int = twice(either, 5)
+
+fn main() -> Int = 0
+
+# refusals
+E1006: 11, 27
+E1006: 13, 28
+
+# expected:
+check `either` is passed as a function, and nothing it is passed pins `A` of it
+check --verbose Pass a function whose parameters' types give `A`, or a lambda that calls `either`.

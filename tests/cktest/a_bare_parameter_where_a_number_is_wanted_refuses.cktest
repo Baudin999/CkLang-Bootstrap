@@ -9,17 +9,19 @@ mod Main
 
 trait Weight<T> { fn weight(x: T) -> Int }
 
-// A bare parameter is a type parameter, and `Decimal` takes a number for its places: a value parameter is marked by its
-// type, as `p: Size`.
-impl<p> Weight<Decimal<p>> { fn weight(x: Decimal<p>) -> Int = 1 }
+record Pair<A, B> { a: A, b: B }
+
+// `T` binds a type where it stands first, and `Decimal` takes a number for its places: a name that binds a type stands
+// for no number where it is read again.
+impl Weight<Pair<T, Decimal<places: T>>> { fn weight(x: Pair<T, Decimal<places: T>>) -> Int = 1 }
 
 fn main() -> Int = 0
 
 # refusals
-E0778: 7, 24
-E0778: 7, 51
+E0778: 9, 37
+E0778: 9, 81
 
 # expected:
-// Each place that writes `Decimal<p>` is refused, the impl's head and its method's parameter.
-check `Decimal` takes a size here, and `p` is a type parameter, which stands for a type
-check --verbose Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<Decimal<p>>`.
+// Each place that writes `Decimal<places: T>` is refused, the impl's head and its method's parameter.
+check `Decimal` takes a size here, and `T` is a type parameter, which stands for a type
+check --verbose Write a size, as in `8`, or a value parameter a part binds, as `p` of `impl Area<Decimal<places: p>>`.

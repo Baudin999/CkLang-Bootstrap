@@ -10,13 +10,13 @@ mod Main
 // Generics, a `where` clause with floor types and with traits joined by `and`, an effect row, a coercion, a type
 // test negated and on joined traits, a path through a data type and through an instance, every kind of pattern, and an
 // integer's sign each print as written.
-fn pick<T, U>(a: T, b: U) where T is i8 or i16, U is Area and Sides effect Quad, Log -> T = a
+fn pick(a: T, b: U) where T is i8 or i16, U is Area and Sides effect Quad, Log -> T = a
 
 fn narrow(x: Int) -> u8 = x::<u8>
 
 fn round(s: Shape) -> Bool = s is not Circle
 
-fn traits<T>(t: T) where T is Area or Sides -> Bool = t is Area and Sides
+fn traits(t: T) where T is Area or Sides -> Bool = t is Area and Sides
 
 fn paths() -> Int {
     let s: Shape = Shape::Square;
@@ -33,29 +33,28 @@ fn cases(s: Shape, o: Option<Int>) -> Int {
 fn main() -> Int = 0
 
 # refusals
-E0301: 6, 54
-E0301: 6, 63
+E0301: 6, 48
+E0301: 6, 57
+E0506: 6, 70
 E0506: 6, 76
-E0506: 6, 82
-E0301: 10, 13
 E0301: 10, 39
-E0301: 12, 31
-E0301: 12, 39
-E0301: 12, 60
-E0301: 12, 69
+E0301: 12, 28
+E0301: 12, 36
+E0301: 12, 57
+E0301: 12, 66
 E0301: 15, 12
 E0933: 15, 20
-E0301: 20, 13
 E0301: 21, 30
+E0702: 21, 30
 E0301: 21, 50
 
 # expected:
 // The HIR prints as written before any name resolves. The program declares none of `Shape`, `Circle`, `Area`, `Sides`,
 // `Quad` and `Log`, so each is refused where it is written: the types and traits E0301, the effects of the row E0506,
 // and `Shape::Square` read as a value, a path through no type, at 15:20.
-hir fn pick<T, U>(a: T, b: U) where T is i8 or i16, U is Area and Sides effect Quad, Log -> T { a }
+hir fn pick(a: T, b: U) where T is i8 or i16, U is Area and Sides effect Quad, Log -> T { a }
 hir fn narrow(x: Int) -> u8 { x::<u8> }
 hir fn round(s: Shape) -> Bool { (s is not Circle) }
-hir fn traits<T>(t: T) where T is Area or Sides -> Bool { (t is Area and Sides) }
+hir fn traits(t: T) where T is Area or Sides -> Bool { (t is Area and Sides) }
 hir fn paths() -> Int { let s: Shape = Shape::Square; let o: Option<Int> = Option<Int>::None; -3 }
 hir fn cases(s: Shape, o: Option<Int>) -> Int { let a: Int = match s { | Circle { r } => { r } | Shape::Square => { 0 } }; let b: Int = match o { | Some(v) => { v } | n: Option<Int> => { -1 } }; match a { | 0 => { 1 } | _ => { 2 } } }

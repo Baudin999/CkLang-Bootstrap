@@ -74,8 +74,8 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// <summary>
     /// The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that
     /// method, found through the one roster of the stdlib's impls and the program's. Refused when none takes them, and
-    /// when the instance of the method the application makes is, as `Decimal&lt;65535&gt; * Decimal&lt;1&gt;` would take
-    /// 65536 places.
+    /// when the instance of the method the application makes is, as `Decimal&lt;places: 65535&gt; * Decimal&lt;places:
+    /// 1&gt;` would take 65536 places.
     /// </summary>
     public ImplMethod Answer(HirApply application, IReadOnlyList<CkType> operands)
     {
@@ -133,8 +133,8 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
 
     /// <summary>
     /// What the method of <paramref name="answer"/> answers over <paramref name="operands"/>: its result with each type
-    /// and value parameter of a generic impl the part of its operand at its place, as `p` of `Decimal&lt;p&gt;` is 2 over a
-    /// `Decimal&lt;2&gt;`, read at the newtype that inherits it.
+    /// and value parameter of a generic impl the part of its operand at its place, as `p` of `Decimal&lt;places: p&gt;`
+    /// is 2 over a `Decimal&lt;places: 2&gt;`, read at the newtype that inherits it.
     /// </summary>
     private CkType Answers(ImplMethod answer, IReadOnlyList<CkType> operands)
     {

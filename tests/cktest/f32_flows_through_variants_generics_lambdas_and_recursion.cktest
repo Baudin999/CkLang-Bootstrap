@@ -11,7 +11,7 @@ data Shape { | Circle { r: f32 } | Square { side: f32 } }
 
 fn area(s: Shape) -> f32 = match s { | Circle { r } => r * r * 3.0 | Square { side } => side * side }
 
-fn id<T>(x: T) -> T = x
+fn id(x: T) -> T = x
 
 fn apply(f: Fn(f32) -> f32, x: f32) -> f32 = f(x)
 

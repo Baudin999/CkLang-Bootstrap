@@ -7,11 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-type Label<n: Size> = String<n>
+type Label<n: Size> = String<size: n>
 
-newtype Name<n: Size> = String<n>
+newtype Name<n: Size> = String<size: n>
 
-type Wide = String<8>
+type Wide = String<size: 8>
 
 newtype Meters = Int
 
@@ -22,11 +22,11 @@ type Span = Meters
 newtype Count = Steps
 
 // A side that converts into two sides of the target has no one place there, whatever names the sides are written by.
-fn ambiguous(s: Label<3>) -> Label<5> or Wide = s::<Label<5> or Wide>
+fn ambiguous(s: Label<n: 3>) -> Label<5> or Wide = s::<Label<5> or Wide>
 
-fn named(s: Name<3>) -> Name<5> or Name<8> = s::<Name<5> or Name<8>>
+fn named(s: Name<n: 3>) -> Name<5> or Name<8> = s::<Name<5> or Name<8>>
 
-fn sides(u: Name<3> or Int) -> Name<5> or Name<8> or Int = u::<Name<5> or Name<8> or Int>
+fn sides(u: Name<n: 3> or Int) -> Name<5> or Name<8> or Int = u::<Name<5> or Name<8> or Int>
 
 // An alias is the type it names, so these unions name one type on two sides.
 fn twice(n: Int) -> Steps or Int = n
@@ -36,7 +36,7 @@ fn spanned(m: Meters) -> Meters or Span = m
 // A newtype is a type of its own, apart from its representation and from another newtype over it: three sides.
 fn apart(c: Count) -> Count or Meters or Int = c
 
-fn flat<T>(t: T) -> T or Meters = t
+fn flat(t: T) -> T or Meters = t
 
 // Where T is `Span or Bool`, `T or Meters` names Meters twice; where T is Count, the union has two sides.
 fn flattened(u: Span or Bool) -> Int {
@@ -59,13 +59,13 @@ fn arms(u: Int or Bool) -> Int = match u {
 
 // A newtype over a union converts by its union, side by side: Answer<3> fits both Answer<5> and Answer<8>, and inside
 // Pair<3> the side String<3> fits both String<5> and String<8> of a Pair<5>.
-newtype Answer<n: Size> = String<n> or Int
+newtype Answer<n: Size> = String<size: n> or Int
 
-newtype Pair<n: Size> = String<n> or String<8>
+newtype Pair<n: Size> = String<size: n> or String<size: 8>
 
-fn answers(a: Answer<3>) -> Answer<5> or Answer<8> = a::<Answer<5> or Answer<8>>
+fn answers(a: Answer<n: 3>) -> Answer<5> or Answer<8> = a::<Answer<5> or Answer<8>>
 
-fn paired(p: Pair<3>) -> Pair<5> = p::<Pair<5>>
+fn paired(p: Pair<n: 3>) -> Pair<5> = p::<Pair<5>>
 
 // An alias of a union adds its sides to a union that names it, so `Either or Bool` names Bool twice.
 type Either = Meters or Bool
@@ -75,24 +75,24 @@ fn flattens(e: Either) -> Either or Bool = e
 fn main() -> Int = 0
 
 # refusals
-E0858: 18, 49
-E0858: 20, 46
-E0858: 22, 60
+E0858: 18, 52
+E0858: 20, 49
+E0858: 22, 63
 E0804: 25, 30
 E0804: 27, 36
 E0804: 36, 28
 E0721: 49, 6
-E0858: 59, 54
-E0858: 61, 36
+E0858: 59, 57
+E0858: 61, 39
 E0804: 66, 37
 
 # expected:
-check this is `Label<3> as List<byte, 3>`, which converts into `Label<5> as List<byte, 5>` and `Wide as List<byte, 8>`, both sides of `Label<5> as List<byte, 5> or Wide as List<byte, 8>`
-check this is `Name<3>`, which converts into `Name<5>` and `Name<8>`, both sides of `Name<5> or Name<8>`
-check this is `Name<3> or Int as i64`, whose side `Name<3>` converts into `Name<5>` and `Name<8>`, both sides of `Name<5> or Name<8> or Int as i64`
+check this is `Label<n: 3> as List<byte, size: 3>`, which converts into `Label<n: 5> as List<byte, size: 5>` and `Wide as List<byte, size: 8>`, both sides of `Label<n: 5> as List<byte, size: 5> or Wide as List<byte, size: 8>`
+check this is `Name<n: 3>`, which converts into `Name<n: 5>` and `Name<n: 8>`, both sides of `Name<n: 5> or Name<n: 8>`
+check this is `Name<n: 3> or Int as i64`, whose side `Name<n: 3>` converts into `Name<n: 5>` and `Name<n: 8>`, both sides of `Name<n: 5> or Name<n: 8> or Int as i64`
 check the union `Steps or Int` names `Int as i64` twice, and a union is the set of its sides
 check the union `Meters or Span` names `Span as Meters` twice, and a union is the set of its sides
-check this is `Answer<3>`, which converts into `Answer<5>` and `Answer<8>`, both sides of `Answer<5> or Answer<8>`
-check this is `String<3> as List<byte, 3> or String<8> as List<byte, 8>`, whose side `String<3> as List<byte, 3>` converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8>`
+check this is `Answer<n: 3>`, which converts into `Answer<n: 5>` and `Answer<n: 8>`, both sides of `Answer<n: 5> or Answer<n: 8>`
+check this is `String<size: 3> as List<byte, size: 3> or String<size: 8> as List<byte, size: 8>`, whose side `String<size: 3> as List<byte, size: 3>` converts into `String<size: 5> as List<byte, size: 5>` and `String<size: 8> as List<byte, size: 8>`, both sides of `String<size: 5> as List<byte, size: 5> or String<size: 8> as List<byte, size: 8>`
 check the union `Either or Bool` names `Bool` twice, and a union is the set of its sides
 check this makes `flat` at `Meters or Bool`, where the union `T or Meters` names `Meters` twice, and a union is the set of its sides

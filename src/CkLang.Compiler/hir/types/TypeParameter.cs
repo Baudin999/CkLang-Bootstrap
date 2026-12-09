@@ -3,15 +3,16 @@ using CkLang.Compiler.Hir.Nodes;
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// `T` in `fn id&lt;T&gt;(t: T) -&gt; T`: a type parameter of a generic function, or of an impl, `impl&lt;T&gt;`, whose every
+/// `T` in `fn id(t: T) -&gt; T`: a type parameter of a generic function, or of an impl, `impl Id&lt;T&gt;`, whose every
 /// method takes it first, ahead of its own, known by its <see cref="Owner"/>, the <see cref="HirFn"/> or
-/// <see cref="HirImpl"/> that declares it, and <see cref="Index"/>, its place among the type parameters of each function
-/// that takes it, of the <see cref="Arity"/> its owner's list holds. A newtype's value parameter, as `n` of
-/// `newtype Name&lt;n: Size&gt; = String&lt;n&gt;`, is one where its representation is checked at its declaration. The body is checked once, with T standing for every type a call
-/// may give it. T gets nothing for free: an unguarded T is held, passed and returned and nothing else, except inside a
-/// test that proves a trait of it, `if t is Area` or an arm's `where T is Area`, which each specialisation decides. Its
-/// <see cref="Guard"/> gives T what it names, in one of the forms <see cref="TypeGuard"/> lists. Each call pins T to the
-/// type its arguments have, and lowering specialises the body to that type.
+/// <see cref="HirImpl"/> that declares it, and <see cref="Index"/>, its place among the type parameters of each
+/// function that takes it, of the <see cref="Arity"/> its owner's list holds. A newtype's value parameter, as `n` of
+/// `newtype Name&lt;n: Size&gt; = String&lt;size: n&gt;`, is one where its representation is checked at its
+/// declaration. The body is checked once, with T standing for every type a call may give it. T gets nothing for free:
+/// an unguarded T is held, passed and returned and nothing else, except inside a test that proves a trait of it, `if t
+/// is Area` or an arm's `where T is Area`, which each specialisation decides. Its <see cref="Guard"/> gives T what it
+/// names, in one of the forms <see cref="TypeGuard"/> lists. Each call pins T to the type its arguments have, and
+/// lowering specialises the body to that type.
 /// </summary>
 public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string Name, TypeGuard Guard) : CkType
 {
@@ -25,8 +26,8 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
     };
 
     /// <summary>
-    /// The type of the value this parameter stands for when it is a value parameter, marked by its type, an integer type
-    /// or an enumeration, as `Size` for `p` of `impl&lt;p: Size&gt; Add&lt;Decimal&lt;p&gt;, …&gt;`; null for a type
+    /// The type of the value this parameter stands for when it is a value parameter, marked by its type, an integer
+    /// type or an enumeration, as `Size` for `p` of `impl Add&lt;Decimal&lt;places: p&gt;, …&gt;`; null for a type
     /// parameter, which is written bare. A value parameter is pinned to a <see cref="ValueArgument"/>, never to a type.
     /// </summary>
     public CkType? Value { get; init; }

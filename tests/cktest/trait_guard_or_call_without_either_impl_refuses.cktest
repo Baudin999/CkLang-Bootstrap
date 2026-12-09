@@ -21,7 +21,7 @@ impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
 
 record Dot { x: Int }
 
-fn describe<T>(t: T)
+fn describe(t: T)
   where T is Area or Sides
   -> Int {
   match t {

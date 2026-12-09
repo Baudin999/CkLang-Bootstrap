@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // Whether slot i of xs holds true: every slot is written, so None never comes.
-fn holds<n: Size>(xs: List<Bool, n>, i: Int) -> Bool = match xs[i] { | Some(b) => b | None => false }
+fn holds(xs: List<Bool, size: n>, i: Int) -> Bool = match xs[i] { | Some(b) => b | None => false }
 
 // The composites below 1000: f runs 2 to 31, the last whose square is below 1000, and 2 strikes the most, 4 to 998.
 fn base_composites() -> List<Bool, 1000> {
@@ -31,7 +31,7 @@ fn base_composites() -> List<Bool, 1000> {
 // The primes from low to low + 49999. Every composite below a million has a prime factor below 1000, so each prime p
 // below 1000 strikes its multiples in the window, from the first at or past both low and p * p, which leaves p itself.
 // 2 strikes the most, 25000.
-fn count_window(low: Int, small: List<Bool, 1000>) -> Int {
+fn count_window(low: Int, small: List<Bool, size: 1000>) -> Int {
    let mut struck: List<Bool, 50000> = [];
    for i in 50000 { mut struck[i] with false; }
    let mut p: Int = 2;
@@ -79,5 +79,5 @@ check clean
 returns: 78498
 // A List<Bool, N> holds its N occupancy bits in the fewest bytes that hold them, 125 for 1000 and 6250 for 50000, then
 // N slots of one byte each: N / 8 + N bytes, aligned to 1.
-memory main.small: List<Bool, 1000>  size 1125  align 1   bits @0 (125), items @125, stride 1
-memory count_window.struck: List<Bool, 50000>  size 56250  align 1   bits @0 (6250), items @6250, stride 1
+memory main.small: List<Bool, size: 1000>  size 1125  align 1   bits @0 (125), items @125, stride 1
+memory count_window.struck: List<Bool, size: 50000>  size 56250  align 1   bits @0 (6250), items @6250, stride 1

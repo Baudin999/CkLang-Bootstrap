@@ -9,7 +9,7 @@ mod Main
 
 // Each local is owned by the function whose body declares it, a lambda's parameter by the function the lambda is
 // written in. A lambda captures each local of that function its body reads from outside it, once, and no function.
-fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, size: 8>) -> Int {
    let mut n: Int = 0;
    for x in xs {
       if keep(x) {

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn pick<T>(xs: List<T, 3>, x: T) -> T = x
+fn pick(xs: List<T, size: 3>, x: T) -> T = x
 
 fn main() -> Int = pick(5, 1)
 
@@ -17,4 +17,4 @@ E0702: 5, 25
 # expected:
 // A number passed where a list of T is taken pins nothing, so the refusal
 // names the type the parameter declares, with its T unpinned.
-check Main.ck:5:25: error[E0702]: this is Int as i64, but List<T, 3> is expected here
+check Main.ck:5:25: error[E0702]: this is Int as i64, but List<T, size: 3> is expected here

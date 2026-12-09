@@ -12,11 +12,11 @@ trait Describe<T> { fn describe(x: T) -> Int }
 // A trait is how a function takes any type that holds it: one impl gives `Describe` to a list of Int of every
 // capacity, its n pinned by each receiver, and `where T is Describe` takes such a list. xs.describe() is 3, and
 // twice(ys) reaches the impl at List<Int, 2>, 2. 3 + 2 * 10 = 23.
-impl<n: Size> Describe<List<Int, n>> {
-  fn describe(xs: List<Int, n>) -> Int = xs.len()
+impl Describe<List<Int, size: n>> {
+  fn describe(xs: List<Int, size: n>) -> Int = xs.len()
 }
 
-fn twice<T>(x: T) where T is Describe -> Int = x.describe()
+fn twice(x: T) where T is Describe -> Int = x.describe()
 
 fn main() -> Int {
   let xs: List<Int, 3> = [1, 2, 3];
@@ -34,7 +34,7 @@ test fn runs() -> Unit {
 // The impl's method has one instance per n, at 3 and at 2, and `twice` one at List<i64, 2>. Each takes its list by
 // address, in a register, so no frame takes a byte.
 check clean
-memory fn Describe<List<Int, n>>::describe<3>  size 0  align 1   Describe<List<Int, n>>::describe<3>_xs address in register
-memory fn Describe<List<Int, n>>::describe<2>  size 0  align 1   Describe<List<Int, n>>::describe<2>_xs address in register
-memory fn twice<List<i64, 2>>  size 0  align 1   twice<List<i64, 2>>_x address in register
+memory fn Describe<List<Int, size: n>>::describe<n: 3>  size 0  align 1   Describe<List<Int, size: n>>::describe<n: 3>_xs address in register
+memory fn Describe<List<Int, size: n>>::describe<n: 2>  size 0  align 1   Describe<List<Int, size: n>>::describe<n: 2>_xs address in register
+memory fn twice<List<i64, size: 2>>  size 0  align 1   twice<List<i64, size: 2>>_x address in register
 returns: 23

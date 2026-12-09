@@ -1,0 +1,53 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_generic_function_passed_as_a_value_is_pinned_by_the_call_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A call pins from its values, and a generic function passed by its name is instantiated by the call too: apply's x
+// pins T to Int, so id goes in at A = Int and answers Int, which pins U. Each place it goes in makes its own instance:
+// at Bool beside it, and under the `Fn(Int) -> Int` twice writes.
+fn apply(f: Fn(T) -> U, x: T) -> U = f(x)
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int = f(f(x))
+
+fn id(x: A) -> A = x
+
+fn wrap(x: A) -> Option<A> = Some(x)
+
+fn kept(b: Bool) -> Int = if b { 1000 } else { 0 }
+
+fn main() -> Int {
+   let a: Int = apply(id, 5);
+   let yes: Bool = apply(id, true);
+   let no: Bool = apply(id, false);
+   let c: Int = twice(id, 7);
+   let w: Option<Int> = apply(wrap, 3);
+   let d: Int = match w { | Some(v) => v | None => 0 };
+   a + c + d + kept(yes) + kept(no)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 23, 4
+E0795: 23, 4
+E0795: 23, 4
+
+# expected:
+// 5 + 7 + 3 + 1000 + 0.
+check clean
+returns: 1015
+// Each instance of id and wrap is the one the call that passes it pins, and is passed as that instance.
+memory fn apply<i64, i64, id<i64>>
+memory fn apply<Bool, Bool, id<Bool>>
+memory fn twice<id<i64>>
+memory fn apply<i64, Option<i64>, wrap<i64>>
+memory fn id<i64>
+memory fn id<Bool>
+memory fn wrap<i64>

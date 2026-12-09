@@ -11,19 +11,20 @@ namespace CkLang.Compiler.Resolve;
 /// alias of one name, as `String`, are told apart by whether type arguments are written. A type written through a
 /// module, `Todo::Task`, is the type that module declares, and no other. Bare or through its module, another module
 /// writes a type, a trait or a constant only when a header declares it, and a header names only what headers declare,
-/// as <see cref="ResolverState.Reach"/> holds. A trait is no such type. Where a trait stands, after `impl`, `composes` or `trait:`, a name
-/// is a trait. A guard's types may be either. A type argument written as a bare name that names no type may be a size
-/// that names a module constant, `cells` of its own module or `Life::cells` of another, read as a constant reads in an
-/// expression. A type argument named by its part, `size: n`, names a parameter its type declares, or else a field of a
-/// trait the type has, which a trait declares as a value parameter of every type that implements it: the traits a
-/// type parameter's guard names, the trait a parameter's type names, or the traits a type's impls implement, written
-/// through its trait, `Foo::x: n`, where two of them declare one name. Where an argument gives a value parameter, a
-/// name may also be a variant of the parameter's type, bare or through its data type, as `Currency::USD`, and in a
-/// parameter's type a name that names nothing yet binds a value parameter of its function. A parameter's type that
-/// names a trait, as `Foo&lt;bar: b&gt;`, stands for a type parameter of its function the trait guards; a trait stands
-/// as no other type.
-/// Each place refuses a name that is none of these as the checker does there today. It reads the types of one file,
-/// whose paths name the modules of its side.
+/// as <see cref="ResolverState.Reach"/> holds. A trait is no such type. Where a trait stands, after `impl`, `composes`
+/// or `trait:`, a name is a trait. A guard's types may be either. A type argument written as a bare name that names no
+/// type may be a size that names a module constant, `cells` of its own module or `Life::cells` of another, read as a
+/// constant reads in an expression. A type argument named by its part, `size: n`, names a parameter its type declares,
+/// or else a field of a trait the type has, which a trait declares as a value parameter of every type that implements
+/// it: the traits a type parameter's guard names, the trait a parameter's type names, or the traits a type's impls
+/// implement, written through its trait, `Foo::x: n`, where two of them declare one name. Where an argument gives a
+/// value parameter, a name may also be a variant of the parameter's type, bare or through its data type, as
+/// `Currency::USD`, and in a parameter's type or an impl's head a name that names nothing yet binds a value parameter
+/// of its function or impl. A value parameter is named by its part wherever its type is written, but where
+/// <see cref="TypePlace"/> sets a type that takes one alone, as `String&lt;16&gt;` of a `let`'s type. A
+/// parameter's type that names a trait, as `Foo&lt;bar: b&gt;`, stands for a type parameter of its function the trait
+/// guards; a trait stands as no other type. Each place refuses a name that is none of these as the checker does there
+/// today. It reads the types of one file, whose paths name the modules of its side.
 /// </summary>
 public sealed class TypeNames(ResolverState state, HirFile file)
 {
@@ -33,26 +34,27 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
     private const string SizeHelp =
         "A type argument is a type, a size such as `8`, or a constant of an integer type that names a size, as `cells` of `const cells: Int = 64;`. "
-        + "A parameter's type alone binds a name it writes first, as `n` of `fn greet(name: String<size: n>)`.";
+        + "A parameter's type and an impl's head alone bind a name a part gives first, as `n` of `fn greet(name: String<size: n>)`.";
 
-    private const string UnknownHelp = "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.";
-
-    /// <summary>A type where a value's type stands, as a field's, a result's or a `let`'s.</summary>
-    public void Value(HirType type, Scope scope) => Value(type, scope, bind: null);
+    private const string UnknownHelp = "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<size: N>, List<T, size: N> and the records and data types you declare so far.";
 
     /// <summary>
-    /// A type where a parameter's type stands, which reads what it is given: a name a value part takes that names nothing
-    /// yet binds, as `n` of `String&lt;size: n&gt;`, by what <paramref name="bind"/> declares for it, of the type of the
-    /// part, and every later type that names it reads that one. A name that is known keeps its meaning and constrains.
-    /// A type that names a trait, bare or with parts, as `Foo&lt;bar: b&gt;`, stands for the type parameter
-    /// <paramref name="stand"/> declares for it, whose parts are the trait's fields. It takes no argument by its position:
-    /// what `Foo&lt;Point&gt;` means there is not decided.
+    /// A type where a parameter's type stands, which reads what it is given: a name that names nothing yet binds where
+    /// it stands alone, by what <paramref name="bind"/> declares for it, a value parameter of the type of the part that
+    /// gives it, as `n` of `String&lt;size: n&gt;`, or a type parameter where a type stands, as `T` of `x: T`, and
+    /// every later type that names it reads that one. A name that is known keeps its meaning and constrains. A type
+    /// that names a trait, bare or with parts, as `Foo&lt;bar: b&gt;`, stands for the type parameter
+    /// <paramref name="stand"/> declares for it, whose parts are the trait's fields. It takes no argument by its
+    /// position: what `Foo&lt;Point&gt;` means there is not decided. A name of <paramref name="parted"/>, which a guard
+    /// names, binds with the parts its traits give it, as `C` of `C&lt;size: n&gt;`.
     /// </summary>
-    public void Pattern(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol> bind, Func<HirNamedType, TraitSymbol, TypeParameterSymbol> stand)
+    public void Pattern(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter?, Symbol> bind, Func<HirNamedType, TraitSymbol, TypeParameterSymbol> stand,
+        IReadOnlySet<string> parted)
     {
+        var place = TypePlace.Reading(bind, parted);
         if (type is not HirNamedType { Through: [] } named || Of(named, scope) is not null || BareTrait(named) is not TraitSymbol trait)
         {
-            Value(type, scope, bind);
+            Value(type, scope, place);
             return;
         }
 
@@ -63,17 +65,86 @@ public sealed class TypeNames(ResolverState state, HirFile file)
                 $"`{name}` stands for the type of the value passed, and takes its fields alone, each by its part",
                 $"Name each field of `{name}` by its part, as `{name}<field: n>`; what an argument by its position means there is not decided.",
                 ErrorCodes.TraitByPosition));
-            Arguments(named.Name, named.Arguments, refused, scope, bind);
+            Arguments(named.Name, named.Arguments, refused, scope, place);
             return;
         }
 
         _state.Write(named.Symbol, trait);
-        Arguments(named.Name, named.Arguments, stand(named, trait), scope, bind);
+        Arguments(named.Name, named.Arguments, stand(named, trait), scope, place);
     }
 
-    /// <summary>A type where a value's type stands, which binds as <paramref name="bind"/> declares where it is given.</summary>
-    private void Value(HirType type, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol>? bind) =>
-        Named(type, scope, named => Reached(named, scope) ?? Standing(named) ?? Unknown(named), bind);
+    /// <summary>
+    /// A type where a value's type stands, as a field's, a result's or a `let`'s, written at <paramref name="place"/>;
+    /// a name that names nothing binds a type parameter where the place reads, as <see cref="Fresh"/> says.
+    /// </summary>
+    public void Value(HirType type, Scope scope, TypePlace place) =>
+        Named(type, scope, named => Known(named, scope, place) ?? Standing(named) ?? Fresh(named, place) ?? Unknown(named), place);
+
+    /// <summary>
+    /// The type <paramref name="named"/> names as this file reaches it, as <see cref="Reached"/> finds it, or null where
+    /// <paramref name="place"/> binds it, as <see cref="Foreign"/> says.
+    /// </summary>
+    private Symbol? Known(HirNamedType named, Scope scope, TypePlace place)
+    {
+        if (Of(named, scope) is not { } type || Shadowed(type, place))
+        {
+            return null;
+        }
+
+        return _state.Reach(file, named.Span, named.Name, type);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="type"/> means nothing where <paramref name="place"/> binds: it is <see cref="Foreign"/>
+    /// to this file, so the name binds there as a name that names nothing does.
+    /// </summary>
+    private bool Shadowed(Symbol type, TypePlace place) => place.Bind is not null && Foreign(type);
+
+    /// <summary>
+    /// Whether a pattern of this file binds <paramref name="name"/>, a name written bare where a type stands: when it
+    /// names no type, or one <see cref="Foreign"/> to this file.
+    /// </summary>
+    public bool Binds(string name, Scope scope)
+    {
+        var type = Of(name, generic: false, scope);
+        return type is null || Foreign(type);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="type"/> is the program's while this file is the stdlib's: a stdlib file reads the
+    /// program's types where it names them, as an actor's, but its patterns know the stdlib's types alone, so a
+    /// program's `T` gives the `T` of a stdlib pattern no meaning.
+    /// </summary>
+    private bool Foreign(Symbol type)
+    {
+        if (file.Side == HirSide.Project)
+        {
+            return false;
+        }
+
+        return _state.Declarations.OwnerOf(type)?.Side == HirSide.Project;
+    }
+
+    /// <summary>
+    /// The type parameter <paramref name="named"/>, a bare name that names nothing, binds where
+    /// <paramref name="place"/> reads, as `T` of `x: T` or of `impl Cut&lt;List&lt;T, size: m&gt;&gt;`, or with its
+    /// parts given where a guard gives it parts, as `C` of `C&lt;size: n&gt;`; null where it binds nothing, and for a
+    /// name written through a module or given other arguments, which names a type that must be known.
+    /// </summary>
+    private Symbol? Fresh(HirNamedType named, TypePlace place)
+    {
+        if (place.Bind is not { } bind || named.Through.Count > 0)
+        {
+            return null;
+        }
+
+        if (named.Arguments is not null && !place.Parted.Contains(named.Name.Text))
+        {
+            return null;
+        }
+
+        return bind(named, null);
+    }
 
     /// <summary>
     /// The refusal of <paramref name="named"/>, a trait where a value's type stands, other than a parameter's: a value
@@ -123,7 +194,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             }
 
             _state.Write(part.Symbol, field);
-            part.Value.Accept(new Argument(this, scope, new Valued(field.Field, null), null));
+            part.Value.Accept(new Argument(this, scope, new Valued(field.Field, null), TypePlace.Naming));
         }
     }
 
@@ -131,11 +202,11 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     public void Guard(HirType type, Scope scope) => Named(type, scope, named =>
         BareTrait(named) ?? Reached(named, scope) ?? _state.Refusals.Refuse(named.Span,
             $"`{named.Name.Text}` is no trait and no type", "Guard with a trait the program or the stdlib declares, or with floor types.",
-            ErrorCodes.UnknownType), bind: null);
+            ErrorCodes.UnknownType), TypePlace.Naming);
 
-    /// <summary>A trait, refused by <paramref name="unknown"/> when its name is no trait.</summary>
-    public void Trait(HirType type, Scope scope, Func<HirNamedType, UnresolvedSymbol> unknown) =>
-        Named(type, scope, named => BareTrait(named) ?? unknown(named), bind: null);
+    /// <summary>A trait, written at <paramref name="place"/>, refused by <paramref name="unknown"/> when its name is no trait.</summary>
+    public void Trait(HirType type, Scope scope, TypePlace place, Func<HirNamedType, UnresolvedSymbol> unknown) =>
+        Named(type, scope, named => BareTrait(named) ?? unknown(named), place);
 
     /// <summary>
     /// The trait a name written bare names, as this file reaches it; a name written through a module names none, since a
@@ -160,31 +231,36 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// Each type among <paramref name="arguments"/>, which <paramref name="owner"/>, written <paramref name="name"/>,
     /// takes, where a value's type stands; a size written as a number names nothing, and one written as a name names a
     /// module constant. One named by its part names a parameter <paramref name="owner"/> declares; one given by its
-    /// position gives the parameter at it. Where that parameter is a value parameter, a name may also be a variant of
-    /// its type, and, where the argument names its part and <paramref name="bind"/> is given, a bare name that names
-    /// nothing yet binds: an argument given by its position binds nothing, as it bound nothing before parts were
-    /// written. The types an argument carries bind as their own parts say.
+    /// position gives the parameter at it, and a value parameter of a type given by its position is refused unless
+    /// <paramref name="place"/> sets the type and the type declares that one value parameter alone, as
+    /// <see cref="ByPosition"/> says. Where that parameter is a value parameter, a name may also be a variant of its
+    /// type, and, where the argument names its part and the place binds, a bare name that names nothing yet binds: an
+    /// argument given by its position binds nothing. The types an argument carries are written at the same place.
     /// </summary>
-    public void Arguments(Token name, IReadOnlyList<HirTypeArgument>? arguments, Symbol owner, Scope scope,
-        Func<HirNamedType, HirTypeParameter, Symbol>? bind = null)
+    public void Arguments(Token name, IReadOnlyList<HirTypeArgument>? arguments, Symbol owner, Scope scope, TypePlace place)
     {
         var parameters = Parameters(owner);
         var written = arguments ?? [];
         for (var index = 0; index < written.Count; index++)
         {
             var parameter = parameters?.ElementAtOrDefault(index);
-            Func<HirNamedType, HirTypeParameter, Symbol>? binds = null;
+            Func<HirNamedType, HirTypeParameter?, Symbol>? binds = null;
             if (written[index] is HirPart part)
             {
                 parameter = Part(name, part, owner, parameters);
                 if (parameter is null)
                 {
                     Refused(part, _state.Read(part.Symbol));
-                    Unbound(part, scope, bind);
+                    Unbound(part, scope, place.Bind);
                     continue;
                 }
 
-                binds = Held(part, owner, scope) ?? bind;
+                if (parameter.Type is null)
+                {
+                    ByName(name, written, part);
+                }
+
+                binds = Held(part, owner, scope) ?? place.Bind;
             }
 
             Valued? valued = null;
@@ -193,15 +269,127 @@ public sealed class TypeNames(ResolverState state, HirFile file)
                 valued = new Valued(parameter, binds);
             }
 
-            written[index].Given.Accept(new Argument(this, scope, valued, bind));
+            if (written[index] is not HirPart)
+            {
+                ByPosition(name, written, index, owner, parameters, place);
+            }
+
+            written[index].Given.Accept(new Argument(this, scope, valued, place));
         }
+    }
+
+    /// <summary>
+    /// Refuses what <paramref name="arguments"/> give at <paramref name="index"/> by its position when it is a value
+    /// parameter of <paramref name="owner"/>, a type written <paramref name="name"/> that declares
+    /// <paramref name="parameters"/>, unless <paramref name="place"/> sets the type and the type declares that one
+    /// value parameter alone, as `String&lt;16&gt;` of a `let`'s type: a value parameter is named by its part,
+    /// and the help writes the type that way. A function's own are given by their position, as `cut&lt;3&gt;`.
+    /// </summary>
+    private void ByPosition(Token name, IReadOnlyList<HirTypeArgument> arguments, int index, Symbol owner,
+        IReadOnlyList<HirTypeParameter>? parameters, TypePlace place)
+    {
+        if (parameters?.ElementAtOrDefault(index) is not { Type: not null } parameter)
+        {
+            return;
+        }
+
+        if (owner is FunctionSymbol or TraitMethodSymbol or OpenMethodSymbol)
+        {
+            return;
+        }
+
+        var values = parameters.Count(each => each.Type is not null);
+        if (place.Sets && values == 1)
+        {
+            return;
+        }
+
+        var given = arguments[index];
+        var part = parameter.Name.Text;
+        var written = Rewritten(name, arguments, given, part, Text(given.Span));
+        var reason = $"`{name.Text}` takes {Plural.Of(values, "value parameter")}, so each is named by its part";
+        if (values == 1)
+        {
+            reason = "only a type that is set, as a `let`'s or a result's, gives its one value parameter by its position";
+        }
+
+        _state.Refusals.Refuse(given.Span, $"`{Text(given.Span)}` gives `{part}` of `{name.Text}` by its position, and {reason}",
+            $"Name it by its part: `{written}`.", ErrorCodes.ValueByPosition);
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="part"/>, one of <paramref name="arguments"/> that names a type parameter of the type
+    /// written <paramref name="name"/>, as `T` of `List&lt;T: Int, size: 3&gt;`: a type parameter is given by its
+    /// position, and the help writes the type that way.
+    /// </summary>
+    private void ByName(Token name, IReadOnlyList<HirTypeArgument> arguments, HirPart part)
+    {
+        var written = Rewritten(name, arguments, part, null, Text(part.Value.Span));
+        _state.Refusals.Refuse(part.Span, part.Name, $"`{Text(part.Span)}` names `{part.Name.Text}` of `{name.Text}`, a type parameter, which is given by its position",
+            $"Give it by its position: `{written}`.", ErrorCodes.TypeParameterByName);
+    }
+
+    /// <summary>
+    /// The type written <paramref name="name"/> at <paramref name="arguments"/> as they are written, but
+    /// <paramref name="given"/>, which gives <paramref name="value"/> named by <paramref name="part"/>, or by its
+    /// position where that is null, spelled as <see cref="TypeSpelling.Applied"/> spells every type.
+    /// </summary>
+    private static string Rewritten(Token name, IReadOnlyList<HirTypeArgument> arguments, HirTypeArgument given, string? part, string value)
+    {
+        var parts = new List<string?>();
+        var written = new List<string>();
+        foreach (var argument in arguments)
+        {
+            if (argument == given)
+            {
+                parts.Add(part);
+                written.Add(value);
+                continue;
+            }
+
+            parts.Add(null);
+            written.Add(Text(argument.Span));
+        }
+
+        return TypeSpelling.Applied(name.Text, parts, written);
+    }
+
+    private static string Text(HirSpan span) => span.File.Slice(span.Span);
+
+    /// <summary>
+    /// What <paramref name="valued"/> gives inside <paramref name="operation"/>: the same value parameter, where a name
+    /// new there is refused and not bound, as `n` of `List&lt;T, size: n + 1&gt;`. A type that reads binds a name only
+    /// where it stands alone, and solves no equation. The name is bound to its refusal in <paramref name="scope"/>, so
+    /// a body that reads it stops with the refusal reported once.
+    /// </summary>
+    private Valued? Inside(Valued? valued, HirSizeOperation operation, Scope scope)
+    {
+        if (valued?.Bind is null)
+        {
+            return valued;
+        }
+
+        var written = Text(operation.Span);
+        var part = valued.Parameter.Name.Text;
+        return valued with
+        {
+            Bind = (named, _) =>
+            {
+                var name = named.Name.Text;
+                var refused = _state.Refusals.Refuse(named.Span, named.Name,
+                    $"`{name}` is new in `{written}`, and a type that reads binds a name only where it stands alone as a part's value",
+                    $"Bind it alone, as `{part}: {name}`, and compute `{written}` where a type is set.", ErrorCodes.BindsInOperation);
+                _state.Bind(scope, named.Span, named.Name, refused);
+                return refused;
+            },
+        };
     }
 
     /// <summary>
     /// A value parameter, as `size: Size`, that a type argument gives, and what binds a bare name there that names
     /// nothing yet, or null where none binds.
     /// </summary>
-    private sealed record Valued(HirTypeParameter Parameter, Func<HirNamedType, HirTypeParameter, Symbol>? Bind);
+    private sealed record Valued(HirTypeParameter Parameter, Func<HirNamedType, HirTypeParameter?, Symbol>? Bind);
 
     /// <summary>
     /// Writes <paramref name="refused"/>, the refusal of <paramref name="part"/>, which names no part of its type, into
@@ -235,7 +423,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// field, as `b` of `C&lt;bar: b&gt;` names the one `C` holds for `bar`. Null for any other part, whose fresh name
     /// declares a value parameter of its own.
     /// </summary>
-    private Func<HirNamedType, HirTypeParameter, Symbol>? Held(HirPart part, Symbol owner, Scope scope)
+    private Func<HirNamedType, HirTypeParameter?, Symbol>? Held(HirPart part, Symbol owner, Scope scope)
     {
         if (owner is not TypeParameterSymbol guarded || !_state.Holds(guarded))
         {
@@ -259,7 +447,7 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     /// Binds the name <paramref name="part"/>, refused, would have bound where a parameter's type reads it, as `n` of
     /// `FooBar&lt;x: n&gt;`, to its refusal as a value, so a body that reads it stops with the refusal reported once.
     /// </summary>
-    private void Unbound(HirPart part, Scope scope, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
+    private void Unbound(HirPart part, Scope scope, Func<HirNamedType, HirTypeParameter?, Symbol>? bind)
     {
         if (bind is null || part.Value is not HirNamedType { Through: [], Arguments: null } named)
         {
@@ -586,26 +774,27 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     private static bool Generic(Symbol type) => SymbolNames.Of(type)?.Head?.Generics is not null;
 
     private UnresolvedSymbol Unknown(HirNamedType named) => _state.Refusals.Refuse(named.Span,
-        $"the type `{named.Span.File.Slice(named.Span.Span)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
+        $"the type `{Text(named.Span)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
-    /// A type argument or a number of a size it computes: a type, or, when it is a name without type arguments that names
-    /// no type, the module constant it names as a size, `cells`, which the scope binds, or `Life::cells`, which its
-    /// module declares. Where it gives <paramref name="valued"/>, a value parameter, it may also be a value of the
-    /// parameter's type, as <see cref="Given"/> says. The types it carries bind as <paramref name="bind"/> declares, where
-    /// it is given. Refused when it is none of these.
+    /// A type argument or a number of a size it computes: a type, or, when it is a name without type arguments that
+    /// names no type, the module constant it names as a size, `cells`, which the scope binds, or `Life::cells`, which
+    /// its module declares. Where it gives <paramref name="valued"/>, a value parameter, it may also be a value of the
+    /// parameter's type, as <see cref="Given"/> says, and where it gives none a name new there binds a type parameter
+    /// where <paramref name="place"/> reads. The types it carries are written at <paramref name="place"/>. Refused when
+    /// it is none of these.
     /// </summary>
-    private void TypeOrSize(HirType type, Scope scope, Valued? valued, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
+    private void TypeOrSize(HirType type, Scope scope, Valued? valued, TypePlace place)
     {
         if (type is not HirNamedType { Arguments: null } named)
         {
-            Value(type, scope, bind);
+            Value(type, scope, place);
             return;
         }
 
-        if (Of(named, scope) is not null)
+        if (Of(named, scope) is { } known && !Shadowed(known, place))
         {
-            Value(named, scope, bind);
+            Value(named, scope, place);
             return;
         }
 
@@ -621,7 +810,13 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return;
         }
 
-        var refused = _state.Refusals.Refuse(named.Span, $"`{named.Span.File.Slice(named.Span.Span)}` names no type and no constant",
+        if (valued is null && Fresh(named, place) is { } fresh)
+        {
+            _state.Write(named.Symbol, fresh);
+            return;
+        }
+
+        var refused = _state.Refusals.Refuse(named.Span, $"`{Text(named.Span)}` names no type and no constant",
             SizeHelp, ErrorCodes.UnknownType);
         _state.Write(named.Symbol, refused);
     }
@@ -753,19 +948,19 @@ public sealed class TypeNames(ResolverState state, HirFile file)
     }
 
     /// <summary>
-    /// Writes what <paramref name="resolve"/> answers for a named type, and resolves every type it carries where a value's
-    /// type stands, binding as <paramref name="bind"/> declares where it is given.
+    /// Writes what <paramref name="resolve"/> answers for a named type, and resolves every type it carries where a
+    /// value's type stands, written at <paramref name="place"/>.
     /// </summary>
-    private void Named(HirType type, Scope scope, Func<HirNamedType, Symbol> resolve, Func<HirNamedType, HirTypeParameter, Symbol>? bind) =>
-        type.Accept(new Walk(this, scope, resolve, bind));
+    private void Named(HirType type, Scope scope, Func<HirNamedType, Symbol> resolve, TypePlace place) =>
+        type.Accept(new Walk(this, scope, resolve, place));
 
-    private sealed class Walk(TypeNames names, Scope scope, Func<HirNamedType, Symbol> resolve, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
+    private sealed class Walk(TypeNames names, Scope scope, Func<HirNamedType, Symbol> resolve, TypePlace place)
         : IHirTypeVisitor<bool>
     {
         public bool VisitNamed(HirNamedType type)
         {
             var symbol = names._state.Write(type.Symbol, resolve(type));
-            names.Arguments(type.Name, type.Arguments, symbol, scope, bind);
+            names.Arguments(type.Name, type.Arguments, symbol, scope, place);
             return true;
         }
 
@@ -790,16 +985,16 @@ public sealed class TypeNames(ResolverState state, HirFile file)
             return true;
         }
 
-        /// <summary>A type inside one, where a value's type stands, which binds as its outer type does.</summary>
-        private void Value(HirType type) => names.Value(type, scope, bind);
+        /// <summary>A type inside one, where a value's type stands, at the place of its outer type.</summary>
+        private void Value(HirType type) => names.Value(type, scope, place);
     }
 
-    private sealed class Argument(TypeNames names, Scope scope, Valued? valued, Func<HirNamedType, HirTypeParameter, Symbol>? bind)
+    private sealed class Argument(TypeNames names, Scope scope, Valued? valued, TypePlace place)
         : IHirTypeArgumentVisitor<bool>
     {
         public bool VisitType(HirType type)
         {
-            names.TypeOrSize(type, scope, valued, bind);
+            names.TypeOrSize(type, scope, valued, place);
             return true;
         }
 
@@ -807,11 +1002,15 @@ public sealed class TypeNames(ResolverState state, HirFile file)
 
         public bool VisitText(HirText text) => true;
 
-        /// <summary>Each number of an operation names what a type argument would, a value parameter or a constant where it holds.</summary>
+        /// <summary>
+        /// Each number of an operation names what a type argument would, a value parameter or a constant where it
+        /// holds; a name new there binds nothing, as <see cref="TypeNames.Inside"/> refuses it.
+        /// </summary>
         public bool VisitOperation(HirSizeOperation operation)
         {
-            operation.Left.Accept(this);
-            operation.Right.Accept(this);
+            var inside = new Argument(names, scope, names.Inside(valued, operation, scope), place);
+            operation.Left.Accept(inside);
+            operation.Right.Accept(inside);
             return true;
         }
 

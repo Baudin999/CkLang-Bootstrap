@@ -11,7 +11,7 @@ data Currency { | USD | EUR }
 
 data Length { | Metre | Foot }
 
-record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+record Money<currency: Currency, places: Size> { amount: Decimal<places: places> }
 
 // `Metre` is a Length, and `currency` takes a Currency.
 fn convert(m: Money<currency: Metre, places: 2>) -> Int = 0

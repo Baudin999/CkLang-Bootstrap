@@ -7,14 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn id<T>(t: T) -> T = t
+fn id(t: T) -> T = t
 
-fn pass<U>(u: U) -> U {
+fn pass(u: U) -> U {
    let a: U = id(u);
    id(id(a))
 }
 
-fn pick<T>(a: T, b: T, first: Bool) -> T = if first { a } else { b }
+fn pick(a: T, b: T, first: Bool) -> T = if first { a } else { b }
 
 fn main() -> Int {
    let small: u8 = (20)::<u8>;

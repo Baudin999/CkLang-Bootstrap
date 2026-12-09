@@ -19,11 +19,11 @@ impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
 impl Area<Circle> { fn area(c: Circle) -> Int = 3 * c.r * c.r }
 impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
 
-fn total<U>(u: U)
+fn total(u: U)
   where U is Area
   -> Int = u.area()
 
-fn area_or_zero<T>(t: T)
+fn area_or_zero(t: T)
   where T is Area or Sides
   -> Int {
   if t is Area { total(t) } else { 0 }

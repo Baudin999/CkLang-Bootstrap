@@ -25,5 +25,5 @@ test fn runs() -> Unit {
 // it does of any float: nothing warns, and its check is removed. 0 / 0 is a NaN, which fails `x >= 0.0`, so it never
 // reaches the rounding, and `guarded` answers -1.
 check clean
-flow guarded 4:32 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  proven: the value lies in 0 to 999 by the test x >= 0.0 at 4:7; the test x < 1000.0 at 4:19
+flow guarded 4:32 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc(a) fits i64  proven: the value lies in 0 to 999 by the test x >= 0.0 at 4:7; the test x < 1000.0 at 4:19
 returns: -1

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
@@ -18,7 +19,7 @@ public sealed class DecimalLiterals(StdlibDecimal decimals, TypeResolver resolve
 
     /// <summary>
     /// The `Decimal` <paramref name="literal"/> takes with no slot to give it a type: as many places as it writes
-    /// digits after its point, so `0.15` is a `Decimal&lt;2&gt;` and `2.` a `Decimal&lt;0&gt;`.
+    /// digits after its point, so `0.15` is a `Decimal&lt;places: 2&gt;` and `2.` a `Decimal&lt;places: 0&gt;`.
     /// </summary>
     public DistinctType Unplaced(HirFraction literal) =>
         decimals.Declared is { } declared ? resolver.Distinct(declared, [new ValueArgument(FractionLiterals.Places(literal.Literal))])
@@ -27,8 +28,8 @@ public sealed class DecimalLiterals(StdlibDecimal decimals, TypeResolver resolve
 
     /// <summary>
     /// The count of units <paramref name="literal"/> writes in <paramref name="type"/>, a `Decimal`, which its
-    /// representation must hold: a literal of fewer places pads, so `0.5` in a `Decimal&lt;2&gt;` is 50, and one of more
-    /// is refused, since `::&lt;T&gt;` and a literal lose nothing.
+    /// representation must hold: a literal of fewer places pads, so `0.5` in a `Decimal&lt;places: 2&gt;` is 50, and
+    /// one of more is refused, since `::&lt;T&gt;` and a literal lose nothing.
     /// </summary>
     public Int128 Units(HirFraction literal, DistinctType type)
     {
@@ -38,7 +39,8 @@ public sealed class DecimalLiterals(StdlibDecimal decimals, TypeResolver resolve
         {
             throw Refuse.At(sink, literal.Span,
                 $"`{Spans.Text(literal.Span)}` writes {Plural.Of(written, "place")} after its point, and `{type}` holds {Plural.Of(places, "place")}",
-                $"Write at most {places} digits after the point, or take a `{StdlibDecimal.Name}<{written}>`; a literal is never rounded.", ErrorCodes.PastItsPlaces);
+                $"Write at most {places} digits after the point, or take a `{TypeSpelling.Applied(type.Name, type.Parts, [written.ToString(CultureInfo.InvariantCulture)])}`; a literal is never rounded.",
+                ErrorCodes.PastItsPlaces);
         }
 
         var units = FractionLiterals.Units(literal.Literal, places);

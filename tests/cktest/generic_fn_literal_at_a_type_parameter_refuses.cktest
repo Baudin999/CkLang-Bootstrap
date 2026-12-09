@@ -7,16 +7,16 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn second<U>(a: U, b: U) -> U = b
+fn second(a: U, b: U) -> U = b
 
-fn pick<T>(t: T) -> T = second(t, 200)
+fn pick(t: T) -> T = second(t, 200)
 
 fn main() -> Int = pick(7)
 
 # refusals
-E0702: 5, 35
+E0702: 5, 32
 
 # expected:
 // Outside any arm T is a type parameter, so the literal beside t is no T, as
 // before a literal waited for the type its parameter is pinned to.
-check Main.ck:5:35: error[E0702]: this is Int as i64, but T is expected here
+check Main.ck:5:32: error[E0702]: this is Int as i64, but T is expected here

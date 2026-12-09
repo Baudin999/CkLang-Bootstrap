@@ -7,14 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn total<T>(t: T) where T is Add -> T = t
+fn total(t: T) where T is Add -> T = t
 
 fn main() -> Int = total(1)
 
 # refusals
-E0933: 3, 30
+E0933: 3, 27
 
 # expected:
 // A trait of several type parameters is guarded by its application, as in
 // `T is Add<T, T, T>`, which is not delivered yet.
-check Main.ck:3:30: error[E0933]: `Add` takes 3 type parameters, and a guard names a trait of one alone so far: not delivered yet
+check Main.ck:3:27: error[E0933]: `Add` takes 3 type parameters, and a guard names a trait of one alone so far: not delivered yet

@@ -10,14 +10,14 @@ mod Main
 trait Area<T> { fn area(shape: T) -> Int }
 trait Describe<T> { fn describe(x: T) -> Int }
 
-impl<T> Describe<Option<T>> where T is Area { fn describe(o: Option<T>) -> Int = 1 }
+impl Describe<Option<T>> where T is Area { fn describe(o: Option<T>) -> Int = 1 }
 
 fn main() -> Int = 0
 
 # refusals
-E0946: 6, 29
+E0946: 6, 26
 
 # expected:
 // One impl per trait and type; a type test on an arm specialises it, never a
 // guarded impl.
-check Main.ck:6:29: error[E0946]: an impl takes no `where`: one impl answers each trait at each type, and a type test on an arm specialises it
+check Main.ck:6:26: error[E0946]: an impl takes no `where`: one impl answers each trait at each type, and a type test on an arm specialises it

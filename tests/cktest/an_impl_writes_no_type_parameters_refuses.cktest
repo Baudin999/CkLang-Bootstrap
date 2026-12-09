@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_writes_no_type_parameters_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An impl's head binds every name that stands alone in it, so an impl declares nothing before its head: `impl<E>`
+// is no impl the grammar knows, and the head alone binds `E`, as `impl Slots<List<E, size: m>>`.
+trait Slots<T> {
+   fn slots(x: T) -> Int
+}
+
+impl<E> Slots<List<E, size: m>> {
+   fn slots(x: List<E, size: m>) -> Int = m
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0156: 9, 5
+
+# expected:
+check expected a type name, found `<`

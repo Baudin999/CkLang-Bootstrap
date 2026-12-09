@@ -72,12 +72,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _lending = new Lending(_state, _writes);
         _traits = new TraitCalls(program.Roster, _state.Given, program.Phase, sink);
         _decimals = new DecimalLiterals(program.Items.Decimal, resolver, sink);
-        _floors = new FloorCalls(resolver, program, _lending, () => Written, (value, type) => Expect(value, type), sink);
         _arithmetic = new ArithmeticCalls(program, segment => Written.Resolve(segment), (value, type) => Expect(value, type), sink);
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, _writes, traits);
         _sends = new Sends(program.Roster, traits, sink);
         _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _lending, _sends);
+        _floors = new FloorCalls(program, _calls);
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
         _pipes = new Pipes(_state, this, _choices);
         _bounds = new Bounds(_state, this);
@@ -474,8 +474,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// A string literal no place gives a bound is a string of its own length, as `"ab" ++ "cde"` is a `String&lt;5&gt;`.
-    /// Where a place gives it a bound it takes that one, as <see cref="FitsList"/> says.
+    /// A string literal no place gives a bound is a string of its own length, as `"ab" ++ "cde"` is a `String&lt;size:
+    /// 5&gt;`. Where a place gives it a bound it takes that one, as <see cref="FitsList"/> says.
     /// </summary>
     public CkType VisitString(HirString literal)
     {
@@ -495,7 +495,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (list.Elements.Count == 0)
         {
-            throw Refuse.At(_sink, list.Span, "an empty list literal has no element type", "Bind it with a type, as in `let xs: List<Int, 4> = [];`.",
+            throw Refuse.At(_sink, list.Span, "an empty list literal has no element type", "Bind it with a type, as in `let xs: List<Int, size: 4> = [];`.",
                 ErrorCodes.CannotInfer);
         }
 
@@ -746,10 +746,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// `Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name. A call through a
+    /// `none::&lt;Int&gt;()` converts a path; the type arguments belong on its last name. A call through a
     /// data type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, a named arithmetic function answers its
     /// arithmetic's value, cut back by `wrap` or `clamp` or with the error of its first claim that fails by `checked`, as
-    /// <see cref="ArithmeticCalls"/> types it. `Floor::slots&lt;T, n&gt;(c)` is a leaf of every list, and `xs.len()`
+    /// <see cref="ArithmeticCalls"/> types it. `Floor::slots(c)` is a leaf of every list, and `xs.len()`
     /// reaches that leaf in place through the impl of `Collection` every list has, as <see cref="Calls"/> types it.
     /// </summary>
     public CkType VisitCall(HirCall call)
@@ -863,7 +863,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 throw lacking;
             }
 
-            throw Refuse.At(_sink, index.Target, "only a List is read by `[index]` so far", "Index a value of type List<T, N>.", ErrorCodes.NotDelivered);
+            throw Refuse.At(_sink, index.Target, "only a List is read by `[index]` so far", "Index a value of type List<T, size: N>.", ErrorCodes.NotDelivered);
         }
 
         Expect(index.Index, _program.Items.Int);
@@ -908,6 +908,38 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             expression.Passes.Write(Phase, new Passing.On(parameter));
         }
     }
+
+    /// <summary>
+    /// <paramref name="lambda"/>, passed to <paramref name="fn"/>, a parameter of a function type whose result the call
+    /// pins by what the lambda's body answers, which it answers; it writes that it passes the lambda, as
+    /// <see cref="Fits"/> does.
+    /// </summary>
+    internal CkType Answered(HirLambda lambda, FnType fn)
+    {
+        var result = _lambdas.Answered(lambda, fn);
+        lambda.Passes.Write(Phase, new Passing.Lambda(lambda));
+        return result;
+    }
+
+    /// <summary>The type <paramref name="value"/>, a function by its name or a parameter of a function type, has by itself; null for any other value.</summary>
+    internal FnType? Own(HirExpression value) => _lambdas.Own(value);
+
+    /// <summary>
+    /// The type <paramref name="value"/>, a generic function passed by its name where its parameters take
+    /// <paramref name="parameters"/>, has there; null for any other value.
+    /// </summary>
+    internal FnType? Instantiated(HirExpression value, IReadOnlyList<CkType> parameters)
+    {
+        if (value is not HirName name || _lambdas.GenericFunction(value) is not { } function)
+        {
+            return null;
+        }
+
+        return _lambdas.At(name, function, parameters).Type;
+    }
+
+    /// <summary>Whether <paramref name="value"/> names a generic function, which is passed at the types the call gives its parameters.</summary>
+    internal bool Generic(HirExpression value) => _lambdas.GenericFunction(value) is not null;
 
     /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
     internal void RequireExpected(HirExpression expression, CkType actual, CkType expected, bool pins = false)
@@ -1118,8 +1150,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (expected is FnType contract && literal is HirName name && Named.Function(Named.Of(name, Phase)) is { } function)
         {
-            _lambdas.Pass(name, function, contract);
-            literal.Passes.Write(Phase, new Passing.Function(function));
+            var types = _lambdas.Pass(name, function, contract);
+            literal.Passes.Write(Phase, new Passing.Function(function, types));
             return true;
         }
 

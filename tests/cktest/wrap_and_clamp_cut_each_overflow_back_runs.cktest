@@ -64,17 +64,17 @@ returns: 0
 //
 // 2^31 - 1 + 1 is 2^31, past i32 above: it wraps to -2^31 and clamps to 2^31 - 1. -2^31 - 1 passes it below: it wraps
 // to 2^31 - 1 and clamps to -2^31. The differences 2^31 - 1 - -1 and -2^31 - 1 cut the same way; 2 + 3 and 7 - 10 fit.
-frame fn main at return: sums List<i32, 6> @0 (28) = bits @0 111111, i32 @4 -2147483648, i32 @8 2147483647, i32 @12 5, i32 @16 2147483647, i32 @20 -2147483648, i32 @24 5
-frame fn main at return: differences List<i32, 6> @28 (28) = bits @0 111111, i32 @4 -2147483648, i32 @8 2147483647, i32 @12 -3, i32 @16 2147483647, i32 @20 -2147483648, i32 @24 -3
+frame fn main at return: sums List<i32, size: 6> @0 (28) = bits @0 111111, i32 @4 -2147483648, i32 @8 2147483647, i32 @12 5, i32 @16 2147483647, i32 @20 -2147483648, i32 @24 5
+frame fn main at return: differences List<i32, size: 6> @28 (28) = bits @0 111111, i32 @4 -2147483648, i32 @8 2147483647, i32 @12 -3, i32 @16 2147483647, i32 @20 -2147483648, i32 @24 -3
 // 16 * 8 is 128, past i8's 127: it wraps to 128 - 256, -128, and clamps to 127. 16 * -9 is -144, past its -128: it
 // wraps to -144 + 256, 112, and clamps to -128.
-frame fn main at return: products List<i8, 6> @56 (7) = bits @0 111111, i8 @1 -128, i8 @2 112, i8 @3 -12, i8 @4 127, i8 @5 -128, i8 @6 -12
+frame fn main at return: products List<i8, size: 6> @56 (7) = bits @0 111111, i8 @1 -128, i8 @2 112, i8 @3 -12, i8 @4 127, i8 @5 -128, i8 @6 -12
 // 2^62 * 2 is 2^63, past i64's 2^63 - 1: it wraps to -2^63 and clamps to 2^63 - 1. 2^62 * -3 is -3 * 2^62, below its
 // -2^63: it wraps to 2^64 - 3 * 2^62, 2^62, and clamps to -2^63.
-frame fn main at return: wides List<i64, 6> @64 (56) = bits @0 111111, i64 @8 -9223372036854775808, i64 @16 4611686018427387904, i64 @24 -30, i64 @32 9223372036854775807, i64 @40 -9223372036854775808, i64 @48 -30
+frame fn main at return: wides List<i64, size: 6> @64 (56) = bits @0 111111, i64 @8 -9223372036854775808, i64 @16 4611686018427387904, i64 @24 -30, i64 @32 9223372036854775807, i64 @40 -9223372036854775808, i64 @48 -30
 // The negation of -2^63 is 2^63, past 2^63 - 1: it wraps back to -2^63 and clamps to 2^63 - 1. A signed negation
 // passes its type above alone, and an unsigned type holds no negation.
-frame fn main at return: negations List<i64, 4> @120 (40) = bits @0 1111, i64 @8 -9223372036854775808, i64 @16 -5, i64 @24 9223372036854775807, i64 @32 -5
+frame fn main at return: negations List<i64, size: 4> @120 (40) = bits @0 1111, i64 @8 -9223372036854775808, i64 @16 -5, i64 @24 9223372036854775807, i64 @32 -5
 // 3 - 5 is -2, below u8's 0: it wraps to 254 and clamps to 0. 200 + 100 is 300, past its 255: it wraps to 44 and
 // clamps to 255.
-frame fn main at return: bytes List<u8, 4> @160 (5) = bits @0 1111, u8 @1 254, u8 @2 44, u8 @3 0, u8 @4 255
+frame fn main at return: bytes List<u8, size: 4> @160 (5) = bits @0 1111, u8 @1 254, u8 @2 44, u8 @3 0, u8 @4 255

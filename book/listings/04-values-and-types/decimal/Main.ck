@@ -2,7 +2,7 @@ mod Main
 
 // ANCHOR: decimal
 // A price in cents: a Decimal<2> counts hundredths, exactly.
-fn total(price: Decimal<2>, count: Int) -> Decimal<2> = price * count
+fn total(price: Decimal<places: 2>, count: Int) -> Decimal<2> = price * count
 
 // 0.10 + 0.20 is 0.30 exactly, with no binary rounding, and 1.00 - 0.01 is 0.99.
 test fn tenths_add_up() -> Unit = Assert::that(0.10 + 0.20 == 0.30 && 1.00 - 0.01 == 0.99)

@@ -7,9 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The impl at A writes a parameter of an unknown type, so its method answers no
-// call: `b.show()` reaches the impl at B alone, never an ambiguity. The refusal
-// is reported once, where `Bogus` is written.
+// The impl at A writes its parameter as `Bogus`, a new name, which binds a type
+// parameter, so its method is not the trait's and answers no call: `b.show()`
+// reaches the impl at B alone, never an ambiguity. The refusal is reported once,
+// at the method.
 trait Shows<T> {
    fn show(x: T) -> Int
 }
@@ -31,5 +32,5 @@ fn main() -> Int {
 }
 
 # refusals
-E0301: 14, 15
+E0941: 15, 7
 

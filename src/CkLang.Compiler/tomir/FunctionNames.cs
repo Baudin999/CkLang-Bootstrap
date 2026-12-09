@@ -1,5 +1,7 @@
+using CkLang.Compiler.Checker;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -39,6 +41,7 @@ public sealed class FunctionNames
     public MirFunctionName Of(FunctionInstance instance) => Of(instance.Function, instance.Lambda) with
     {
         Types = [.. instance.Types.Select(type => type.ToString())],
+        Parts = DataType.PartsOf(TypeResolver.TypeParameters(instance.Function)),
         Passed = Passed(instance, instance.Function.Signature.Parameters.Parameters),
         Called = Passed(instance, instance.Held.OfType<HirLambdaParameter>()),
         Depth = instance.Depth,

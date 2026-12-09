@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn square(a: Decimal<2>) -> Decimal<4> = a * a
+fn square(a: Decimal<places: 2>) -> Decimal<4> = a * a
 
 fn main() -> Int {
    let large: Decimal<2> = 3037000500.00;

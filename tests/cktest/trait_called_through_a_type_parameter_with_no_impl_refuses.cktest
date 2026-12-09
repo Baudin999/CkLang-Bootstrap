@@ -18,13 +18,13 @@ impl Area<Square> {
   fn area(shape: Square) -> Int = shape.side
 }
 
-fn measure<T>(shape: T) -> Int = Area<T>::area(shape)
+fn measure(shape: T) -> Int = Area<T>::area(shape)
 
 fn main() -> Int = measure(Point { x: 1 })
 
 # refusals
-E0918: 14, 34
+E0918: 14, 31
 
 # expected:
 // measure names Area at its own T, so each specialisation finds the impl at the type it pins: at Point there is none.
-check Main.ck:14:34: error[E0918]: `Area<Point>` has no impl
+check Main.ck:14:31: error[E0918]: `Area<Point>` has no impl

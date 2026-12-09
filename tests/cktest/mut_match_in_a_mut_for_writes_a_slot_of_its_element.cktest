@@ -37,4 +37,4 @@ returns: 9
 // The frame at main's return, read from the running binary. A List<Int, 2> holds its bits in a byte, then two Int
 // slots from @8: 24 bytes. A List<List<Int, 2>, 2> holds its bits in a byte, then two rows from @8: 56 bytes. Row 0
 // is 1, 9; row 1 keeps 3 in slot 0 and its empty slot 1 untouched.
-frame fn main at return: rows List<List<Int as i64, 2>, 2> @0 (56) = bits @0 11, bits @8 11, i64 @16 1, i64 @24 9, bits @32 10, i64 @40 3
+frame fn main at return: rows List<List<Int as i64, size: 2>, size: 2> @0 (56) = bits @0 11, bits @8 11, i64 @16 1, i64 @24 9, bits @32 10, i64 @40 3

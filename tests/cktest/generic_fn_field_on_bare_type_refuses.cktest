@@ -9,14 +9,14 @@ mod Main
 
 record Point { x: Int, y: Int }
 
-fn across<T>(t: T) -> Int = t.x
+fn across(t: T) -> Int = t.x
 
 fn main() -> Int = across(Point { x: 42, y: 0 })
 
 # refusals
-E0957: 5, 29
+E0957: 5, 26
 
 # expected:
 // A field read on an unguarded T is refused at the declaration, even though
 // the one call passes a record that has the field.
-check Main.ck:5:29: error[E0957]: `t` is a `T`, an unguarded type parameter, which has no field `x`: it gets nothing for free
+check Main.ck:5:26: error[E0957]: `t` is a `T`, an unguarded type parameter, which has no field `x`: it gets nothing for free

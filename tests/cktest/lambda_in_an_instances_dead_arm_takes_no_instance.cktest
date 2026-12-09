@@ -9,7 +9,7 @@ mod Main
 
 fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
 
-fn at<T>(t: T, k: Int) where T is i32 or i64 -> Int {
+fn at(t: T, k: Int) where T is i32 or i64 -> Int {
   match t {
     | i32 => apply(n => n + k, 1)
     | i64 => apply(n => n * k, 2)

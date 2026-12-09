@@ -2,7 +2,7 @@ mod Main
 
 // ANCHOR: sum
 // `for` visits the filled slots in order and skips the empty ones.
-fn sum(xs: List<Int, 6>) -> Int {
+fn sum(xs: List<Int, size: 6>) -> Int {
     let mut total: Int = 0;
     for x in xs {
         mut total with total + x;
@@ -13,7 +13,7 @@ fn sum(xs: List<Int, 6>) -> Int {
 
 // ANCHOR: weighted
 // `for (x, i)` gives each value with its slot.
-fn weighted(xs: List<Int, 6>) -> Int {
+fn weighted(xs: List<Int, size: 6>) -> Int {
     let mut total: Int = 0;
     for (x, i) in xs {
         mut total with total + x * i;

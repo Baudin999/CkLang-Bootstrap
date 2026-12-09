@@ -172,9 +172,7 @@ public static class ImplSignatures
     /// <summary>
     /// The type each type parameter of <paramref name="declared"/> stands at: each of <paramref name="arguments"/> in
     /// place of its trait's at its place; then, when <paramref name="answer"/> is given, each of its own in place of the
-    /// trait method's own it answers, as <see cref="OwnPlaces"/> pairs them, and each it binds in a parameter's type in
-    /// place of the one the trait method binds at the same place among those, which the comparison of the two
-    /// signatures holds; else none.
+    /// trait method's own it answers, as <see cref="OwnPlaces"/> pairs them; else none.
     /// </summary>
     private static IReadOnlyList<CkType?> At(HirFn declared, HirFn? answer, IReadOnlyList<CkType> arguments, HirPhase phase)
     {
@@ -196,27 +194,20 @@ public static class ImplSignatures
             at[own[index]] = answered[places[index]];
         }
 
-        var bound = arguments.Count + own.Count;
-        var answeredBound = TypeResolver.Taken(answer).Count + own.Count;
-        for (var index = 0; bound + index < at.Length; index++)
-        {
-            at[bound + index] = answered.ElementAtOrDefault(answeredBound + index);
-        }
-
         return at;
     }
 
     /// <summary>
     /// The place among the type parameters of <paramref name="answer"/> of each type parameter of its own that
-    /// <paramref name="declared"/>, a trait's method, declares, in order: <paramref name="answer"/> is the method of an
-    /// impl that answers it, which declares its own in the same places, or <paramref name="declared"/> itself, and each
-    /// takes those of its impl or its trait first. Null when <paramref name="answer"/> declares another count of its own,
-    /// whose signature its impl is refused for.
+    /// <paramref name="declared"/>, a trait's method, holds, as <see cref="Own"/> counts them, in order:
+    /// <paramref name="answer"/> is the method of an impl that answers it, which holds its own in the same places, or
+    /// <paramref name="declared"/> itself, and each takes those of its impl or its trait first. Null when
+    /// <paramref name="answer"/> holds another count of its own, whose signature its impl is refused for.
     /// </summary>
     public static IReadOnlyList<int>? OwnPlaces(HirFn declared, HirFn answer)
     {
-        var own = declared.Signature.Generics?.Parameters.Count ?? 0;
-        if ((answer.Signature.Generics?.Parameters.Count ?? 0) != own)
+        var own = Own(declared);
+        if (Own(answer) != own)
         {
             return null;
         }
@@ -224,6 +215,12 @@ public static class ImplSignatures
         var first = TypeResolver.Taken(answer).Count;
         return [.. Enumerable.Range(first, own)];
     }
+
+    /// <summary>
+    /// How many type parameters <paramref name="method"/> holds of its own: those its `&lt;…&gt;` declares, then those
+    /// its parameters' types bind, as `U` of `fn map(x: T, u: U)`.
+    /// </summary>
+    private static int Own(HirFn method) => (method.Signature.Generics?.Parameters.Count ?? 0) + method.Bound.Value.Count;
 
     /// <summary>
     /// The places <see cref="OwnPlaces"/> gives of <paramref name="answer"/>, a method that answers

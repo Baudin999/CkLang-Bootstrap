@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Person { name: String<8>, age: Int }
+record Person { name: String<size: 8>, age: Int }
 
 // A list that lies in a slot, or in a field of one, is cleared and appended to where it lies, through the slot a
 // `mut match` binds: `rows[1]` loses its slot 0 and gains 5 there, the first empty slot, and the name of `people[0]` is
@@ -55,5 +55,5 @@ returns: 511
 // The frame at main's return, read from the running binary: slot 1 of `rows` holds both its slots filled again, 5 in
 // slot 0, and the name of `people[0]` holds one filled slot, the byte 66, `B`. `people` lies at 96, past `filled.count`
 // at 88, a count of filled slots that a list operation keeps in the frame.
-frame fn main at return: rows List<List<Int as i64, 4>, 2> @0 (88) = bits @0 11, bits @8 1100, i64 @16 1, i64 @24 2, bits @48 1100, i64 @56 5, i64 @64 4
-frame fn main at return: people List<Person, 2> @96 (56) = bits @0 10, bits @8 10000000, bytes @9 "B", i64 @24 36
+frame fn main at return: rows List<List<Int as i64, size: 4>, size: 2> @0 (88) = bits @0 11, bits @8 1100, i64 @16 1, i64 @24 2, bits @48 1100, i64 @56 5, i64 @64 4
+frame fn main at return: people List<Person, size: 2> @96 (56) = bits @0 10, bits @8 10000000, bytes @9 "B", i64 @24 36

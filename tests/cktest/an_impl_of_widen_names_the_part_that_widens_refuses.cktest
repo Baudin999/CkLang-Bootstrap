@@ -18,29 +18,29 @@ record Dial<scale: u8> { units: i32 }
 
 record Meter<scale: u8, range: u8> { units: i32 }
 
-impl<s: u8> Widen<Gauge<s>> {
-   fn widen<q: u8>(x: Gauge<s>) -> Gauge<q> = Gauge { units: x.units }
+impl Widen<Gauge<scale: 3>> {
+   fn widen<q: u8>(x: Gauge<scale: 3>) -> Gauge<q> = Gauge { units: x.units }
 }
 
-impl<s: u8> Widen<Dial<scale: s>> {
+impl Widen<Dial<scale: s>> {
    fn widen<q: Size>(x: Dial<scale: s>) -> Dial<scale: s> = x
 }
 
-impl<s: u8> Widen<Meter<range: 4, scale: s>> {
+impl Widen<Meter<range: 4, scale: s>> {
    fn widen<q: u8>(x: Meter<range: 4, scale: s>) -> Meter<scale: q, range: q> = Meter { units: x.units }
 }
 
 # refusals
-E0884: 9, 13
+E0884: 9, 6
 E0884: 14, 7
 E0884: 18, 7
 
 # expected:
 // A stdlib page declares these, as a method of a program declares no type parameters yet. An impl of Widen names the
-// part that widens in its head, the one it leaves open, by name. Gauge's head gives its scale by position, so it names
-// no part, though Gauge has one alone.
-check `Widen<Gauge<s>>` names no part that widens: its head names by name the one part of Gauge<s> its `widen` sets, given a type parameter of the impl
+// part that widens in its head, the one it leaves open, by name. Gauge's head sets its scale to 3, so it leaves no part
+// open, though Gauge has one alone.
+check `Widen<Gauge<scale: 3>>` names no part that widens: its head names by name the one part of Gauge<scale: 3> its `widen` sets, given a type parameter of the impl
 // `q` takes the kind of the part that widens: Dial's scale is a u8, and its `widen` declares q a Size.
 check `Widen<Dial<scale: s>>::widen` declares no one value parameter of its own of the kind of `scale`, u8, which it sets
 // `widen` answers T with the part that widens set to q, and every other part as it is: Meter's range stays 4.
-check `Widen<Meter<range: 4, scale: s>>::widen` is `(Meter<s, 4>) -> Meter<q, q>`, but `Widen` declares it as `(Meter<s, 4>) -> Meter<q, 4>`: T with `scale` set to q
+check `Widen<Meter<range: 4, scale: s>>::widen` is `(Meter<scale: s, range: 4>) -> Meter<scale: q, range: q>`, but `Widen` declares it as `(Meter<scale: s, range: 4>) -> Meter<scale: q, range: 4>`: T with `scale` set to q

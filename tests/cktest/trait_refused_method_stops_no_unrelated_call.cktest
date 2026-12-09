@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The impl at A writes a parameter of an unknown type, so its `show` answers
-// no call. A call on a C, which no impl of any trait covers, is still refused
+// The impl at A writes its parameter as `Bogus`, a new name, which binds a type
+// parameter, so its `show` is not the trait's and answers no call. A call on a C, which no impl of any trait covers, is still refused
 // as a call of a method C lacks, and a call on an A stops on the refusal
 // reported already.
 trait Shows<T> {
@@ -30,5 +30,5 @@ fn main() -> Int {
 }
 
 # refusals
-E0301: 15, 15
+E0941: 15, 7
 E0846: 22, 6

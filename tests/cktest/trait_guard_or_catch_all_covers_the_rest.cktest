@@ -19,7 +19,7 @@ impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
 impl Area<Circle> { fn area(c: Circle) -> Int = 3 * c.r * c.r }
 impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
 
-fn area_or_seven<T>(t: T)
+fn area_or_seven(t: T)
   where T is Area or Sides
   -> Int {
   match t {

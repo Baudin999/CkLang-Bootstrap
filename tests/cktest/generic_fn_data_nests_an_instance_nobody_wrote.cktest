@@ -7,13 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn wrap<T>(t: T) -> Option<Option<T>> {
+fn wrap(t: T) -> Option<Option<T>> {
   let inner: Option<T> = Some(t);
   let outer: Option<Option<T>> = Some(inner);
   outer
 }
 
-fn depth<T>(o: Option<Option<T>>) -> Int {
+fn depth(o: Option<Option<T>>) -> Int {
   match o {
     | Some(i) => match i {
       | Some(_) => 2

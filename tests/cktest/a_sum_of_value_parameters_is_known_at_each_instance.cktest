@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Products { square: Decimal<4>, mixed: Decimal<3> }
+record Products { square: Decimal<places: 4>, mixed: Decimal<places: 3> }
 
-fn product<a: Size, b: Size>(x: Decimal<a>, y: Decimal<b>) -> Decimal<a + b> = x * y
+fn product(x: Decimal<places: a>, y: Decimal<places: b>) -> Decimal<a + b> = x * y
 
 fn main() -> Int {
    let made: Products = Products { square: product(0.05, 0.05), mixed: product(2.50, 1.5) };
@@ -32,9 +32,9 @@ E0802: 9, 40
 // product, whose result is `Decimal<a + b>` too, so the body answers the result at every instance.
 check clean
 // Each instance is labelled by the numbers it pins a and b to, and takes its parameters at their places.
-memory fn product<2, 2>  size 0  align 1   product<2, 2>_x Decimal<2> in register, product<2, 2>_y Decimal<2> in register
-memory fn product<2, 1>  size 0  align 1   product<2, 1>_x Decimal<2> in register, product<2, 1>_y Decimal<1> in register
-memory main.made: Products  size 16  align 8   square Decimal<4> @0, mixed Decimal<3> @8
+memory fn product<a: 2, b: 2>  size 0  align 1   product<a: 2, b: 2>_x Decimal<places: 2> in register, product<a: 2, b: 2>_y Decimal<places: 2> in register
+memory fn product<a: 2, b: 1>  size 0  align 1   product<a: 2, b: 1>_x Decimal<places: 2> in register, product<a: 2, b: 1>_y Decimal<places: 1> in register
+memory main.made: Products  size 16  align 8   square Decimal<places: 4> @0, mixed Decimal<places: 3> @8
 returns: 1
 // The frame at main's return, read from the running binary: the return value of each instance in its field, as its
 // units, 5 * 5 is 25 and 250 * 15 is 3750.

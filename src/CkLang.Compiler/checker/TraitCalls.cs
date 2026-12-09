@@ -86,9 +86,9 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
 
     /// <summary>
     /// The leaf of every list a call of <paramref name="function"/> is in place, or null when the call calls it: a
-    /// method of a stdlib impl whose body is the leaf over its first parameter, as
-    /// `fn len(c: List&lt;T, n&gt;) -> Int = Floor::slots&lt;T, n&gt;(c)`, whose body the checker read before any program's.
-    /// `xs.len()`, `Collection::len(xs)` and `Collection&lt;List&lt;Int, 4&gt;, 4&gt;::len(xs)` each find it.
+    /// method of a stdlib impl whose body is the leaf over its first parameter, as `fn len(c: List&lt;T, size: n&gt;)
+    /// -> Int = Floor::slots(c)`, whose body the checker read before any program's. `xs.len()`,
+    /// `Collection::len(xs)` and `Collection&lt;List&lt;Int, size: 4&gt;, 4&gt;::len(xs)` each find it.
     /// </summary>
     public ListMethod? Leaf(HirFn function)
     {
@@ -154,7 +154,8 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         var trait = given.Given!;
         var name = given.Function.Name.Text;
-        var held = roster.Impl(trait, key.Types) ?? throw Refuse.At(sink, given.At!, $"`{trait.Head.Name.Text}<{key}>` has no impl",
+        var applied = DataType.Applied(trait.Head.Name.Text, trait.Head.Generics?.Parameters ?? [], key.Types);
+        var held = roster.Impl(trait, key.Types) ?? throw Refuse.At(sink, given.At!, $"`{applied}` has no impl",
             "Call the trait at types it is implemented for.", ErrorCodes.NoTraitImpl);
         var method = held.Impl.Methods.First(candidate => candidate.Name.Text == name && candidate.Signature.Parameters.Parameters.Count == given.Arguments.Count);
         return Keyed(held, method, given.Arguments, key.Types);

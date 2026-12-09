@@ -4,7 +4,7 @@ mod Main
 record Sample { level: i32, high: Bool }
 
 // The last three samples a probe took.
-record Window { samples: List<Sample, 3>, levels: List<i16, 4> }
+record Window { samples: List<Sample, size: 3>, levels: List<i16, size: 4> }
 
 const window: Window = Window {
     samples: [Sample { level: 40, high: false }, Sample { level: 2, high: true }],

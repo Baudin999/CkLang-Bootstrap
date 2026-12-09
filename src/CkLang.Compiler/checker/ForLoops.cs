@@ -103,6 +103,6 @@ public sealed class ForLoops(CheckerState state)
 
         private ReportedRefusal Refused(CkType other) => Refuse.At(sink, over.Iterable,
             $"this is {other}, and a `for` iterates a sized list, a positive integer known at compile time or an integer value parameter",
-            "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.", ErrorCodes.NotIterable);
+            "Iterate a `List<T, size: N>`, or a number such as `for i in 12`, which runs i from 0 to 11.", ErrorCodes.NotIterable);
     }
 }

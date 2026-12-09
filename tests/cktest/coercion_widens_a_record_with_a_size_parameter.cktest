@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Packet<n: Size> { id: Int, body: List<Int, n> }
+record Packet<n: Size> { id: Int, body: List<Int, size: n> }
 
-fn grown(p: Packet<2>) -> Packet<4> = p::<Packet<4>>
+fn grown(p: Packet<n: 2>) -> Packet<4> = p::<Packet<4>>
 
 fn main() -> Int {
    let small: Packet<2> = Packet { id: 7, body: [3, 5] };
@@ -36,6 +36,6 @@ returns: 112
 // Int @0, then body @8, a List<Int, n> that holds its n occupancy bits in a byte @0 and its n slots from @8, 8 bytes
 // apart. A Packet<2> takes 8 + 24 = 32 bytes and a Packet<4> 8 + 40 = 48. The widened record keeps id, its body keeps
 // the bits of slots 0 and 1, set, and their values, and slots 2 and 3 are empty and hold 0.
-frame fn main at return: small Packet<2> @0 (32) = i64 @0 7, bits @8 11, i64 @16 3, i64 @24 5
-frame fn main at return: large Packet<4> @32 (48) = i64 @0 7, bits @8 1100, i64 @16 3, i64 @24 5, i64 @32 0, i64 @40 0
-frame fn main at return: returned Packet<4> @80 (48) = i64 @0 7, bits @8 1100, i64 @16 3, i64 @24 5, i64 @32 0, i64 @40 0
+frame fn main at return: small Packet<n: 2> @0 (32) = i64 @0 7, bits @8 11, i64 @16 3, i64 @24 5
+frame fn main at return: large Packet<n: 4> @32 (48) = i64 @0 7, bits @8 1100, i64 @16 3, i64 @24 5, i64 @32 0, i64 @40 0
+frame fn main at return: returned Packet<n: 4> @80 (48) = i64 @0 7, bits @8 1100, i64 @16 3, i64 @24 5, i64 @32 0, i64 @40 0

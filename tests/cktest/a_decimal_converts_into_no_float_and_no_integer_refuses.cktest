@@ -7,18 +7,18 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn real(d: Decimal<2>) -> f64 = d::<f64>
+fn real(d: Decimal<places: 2>) -> f64 = d::<f64>
 
-fn narrow(d: Decimal<2>) -> i32 = d::<i32>
+fn narrow(d: Decimal<places: 2>) -> i32 = d::<i32>
 
 fn main() -> Int = 0
 
 # refusals
-E0702: 3, 33
-E0702: 5, 35
+E0702: 3, 41
+E0702: 5, 43
 
 # expected:
 // A Decimal converts into a float or an integer only by a named conversion that says how it rounds; a Decimal<2> is a
 // newtype over i64 alone, and into a Decimal of more places only by the rescale of decimal_widens_into_more_places_runs.
-check this is Decimal<2>, which does not convert into f64
-check this is Decimal<2>, which does not convert into i32
+check this is Decimal<places: 2>, which does not convert into f64
+check this is Decimal<places: 2>, which does not convert into i32

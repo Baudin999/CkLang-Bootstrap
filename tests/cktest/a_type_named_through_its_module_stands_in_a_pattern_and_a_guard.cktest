@@ -16,7 +16,7 @@ fn value(a: Units::Age) -> Int = match a {
    | v: Units::Age => v::<Int>
 }
 
-fn same<T>(x: T) where T is Units::Age -> T = x
+fn same(x: T) where T is Units::Age -> T = x
 
 fn main() -> Int = value(same(42::<Units::Age>))
 

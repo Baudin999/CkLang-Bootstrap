@@ -9,7 +9,7 @@ mod Main
 
 record Arc { src: Int, dst: Int }
 
-fn fold(step: Fn(Int, Int) -> Int, xs: List<Int, 4>) -> Int {
+fn fold(step: Fn(Int, Int) -> Int, xs: List<Int, size: 4>) -> Int {
    let mut acc: Int = 0;
    for x in xs {
       mut acc with step(acc, x);
@@ -17,7 +17,7 @@ fn fold(step: Fn(Int, Int) -> Int, xs: List<Int, 4>) -> Int {
    acc
 }
 
-fn count(keep: Fn(Arc) -> Bool, arcs: List<Arc, 4>) -> Int {
+fn count(keep: Fn(Arc) -> Bool, arcs: List<Arc, size: 4>) -> Int {
    let mut n: Int = 0;
    for a in arcs {
       if keep(a) {
@@ -28,7 +28,7 @@ fn count(keep: Fn(Arc) -> Bool, arcs: List<Arc, 4>) -> Int {
 }
 
 // The lambda reads `v`, a parameter of `above`.
-fn above(arcs: List<Arc, 4>, v: Int) -> Int = count(a => a.src > v, arcs)
+fn above(arcs: List<Arc, size: 4>, v: Int) -> Int = count(a => a.src > v, arcs)
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2, 3, 4];

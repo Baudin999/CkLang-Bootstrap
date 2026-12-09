@@ -15,11 +15,11 @@ impl Scale<u8> { fn scale(t: u8) -> Int = t::<Int> }
 
 impl Scale<i32> { fn scale(t: i32) -> Int = t::<Int> }
 
-fn wide<T>(x: T) where T is Scale -> Int {
+fn wide(x: T) where T is Scale -> Int {
    if x.scale() > 200 { 1 } else { 0 }
 }
 
-fn narrow<T>(x: T) where T is Scale -> Int {
+fn narrow(x: T) where T is Scale -> Int {
    if x.scale() > 300 { 2 } else { 0 }
 }
 

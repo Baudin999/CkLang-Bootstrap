@@ -3,7 +3,7 @@ mod Main
 // ANCHOR: fill
 // `n` is the size of the list, a value parameter each call pins, so `for i in n` counts to the size of the list passed:
 // 3 rounds for a List<Int, 3>, 5 for a List<Int, 5>.
-fn fill<n: Size>(mut xs: List<Int, n>) -> Unit {
+fn fill(mut xs: List<Int, size: n>) -> Unit {
     for i in n {
         mut xs[i] with i::<Int> * 10;
     }

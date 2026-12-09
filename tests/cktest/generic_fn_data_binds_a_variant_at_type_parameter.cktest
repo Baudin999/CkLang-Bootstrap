@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn get<T>(o: Option<T>, d: T) -> T {
+fn get(o: Option<T>, d: T) -> T {
   match o {
     | s: Some => s.value
     | None => d

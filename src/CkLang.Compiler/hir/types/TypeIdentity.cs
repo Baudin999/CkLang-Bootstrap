@@ -2,9 +2,9 @@ namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
 /// A type as what it is, never by the alias a source wrote for it or the module it named it through, so two equal types
-/// print the same: an integer or a float by its Floor leaf, `i64` for `Int`; a list as `List&lt;T, N&gt;`, a string as
-/// `List&lt;byte, N&gt;`; a data type or a record at its arguments as they are; a variant under its data type as it
-/// is. A type parameter, a value parameter and a size expression are what they are already.
+/// print the same: an integer or a float by its Floor leaf, `i64` for `Int`; a list as `List&lt;T, size: N&gt;`, a
+/// string as `List&lt;byte, size: N&gt;`; a data type or a record at its arguments as they are; a variant under its
+/// data type as it is. A type parameter, a value parameter and a size expression are what they are already.
 /// </summary>
 public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 {

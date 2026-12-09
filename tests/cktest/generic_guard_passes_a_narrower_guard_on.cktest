@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn width<T>(t: T)
+fn width(t: T)
   where T is i32 or i64
   -> Int {
   match t {
@@ -16,9 +16,9 @@ fn width<T>(t: T)
   }
 }
 
-fn narrow<U>(u: U) where U is i32 -> Int = width(u)
+fn narrow(u: U) where U is i32 -> Int = width(u)
 
-fn wide<U>(u: U) where U is i32 or i8 -> Int = 0
+fn wide(u: U) where U is i32 or i8 -> Int = 0
 
 fn main() -> Int = narrow(1::<i32>) + width(1) + wide(1::<i8>)
 

@@ -19,7 +19,7 @@ fn same(a: String<size: n>, b: String<size: n>) -> Int = a.pos() + b.pos()
 fn blank() -> String<size: 4> = "ab"
 
 // A part binds wherever it stands in a parameter's type, inside a type given by its position too.
-fn listed(xs: List<String<size: n>, 2>) -> Int = xs.pos()
+fn listed(xs: List<String<size: n>, size: 2>) -> Int = xs.pos()
 
 fn main() -> Int {
    let hi: String<size: 2> = "hi";
@@ -49,9 +49,9 @@ check clean
 returns: 8742
 // greet binds n where its parameter's type first names it, so each call pins it as a declared `<n: Size>` is pinned:
 // the instance at 2 answers a String<8>.
-memory fn greet<2>
+memory fn greet<n: 2>
 // A String<n> lays out as its List<byte, n>: n bits from @0, a byte for each 8 or fewer, then n bytes, aligned to 1.
 // The size is part of the type and takes no byte of the value. main's aggregates lie in source order from @0: hi (3),
 // yo (3), greeting (9), sixteen (2 + 16, from @15) and empty (5, from @33).
-frame fn main at return: greeting String<8> as List<byte, 8> @6 (9) = bits @0 11111111, bytes @1 "hi hello"
-frame fn main at return: empty String<4> as List<byte, 4> @33 (5) = bits @0 1100, bytes @1 "ab", u8 @3 0, u8 @4 0
+frame fn main at return: greeting String<size: 8> as List<byte, size: 8> @6 (9) = bits @0 11111111, bytes @1 "hi hello"
+frame fn main at return: empty String<size: 4> as List<byte, size: 4> @33 (5) = bits @0 1100, bytes @1 "ab", u8 @3 0, u8 @4 0

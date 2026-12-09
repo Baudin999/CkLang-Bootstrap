@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Prices { half: Decimal<3>, owed: Decimal<3>, sum: Decimal<3> }
+record Prices { half: Decimal<places: 3>, owed: Decimal<places: 3>, sum: Decimal<places: 3> }
 
 fn main() -> Int {
    // A literal in a Decimal<3> slot takes its 3 places: `0.5` pads to 0.500, and the operator over literals alone

@@ -83,9 +83,9 @@ E0795: 39, 23
 check clean
 returns: 0
 
-// The Counter's OrderedMailbox of four calls of 32 bytes and its order, a Ring<Int, 4> of 56 bytes, is 192 bytes at
+// The Counter's OrderedMailbox of four calls of 32 bytes and its order, a Ring<Int, size: 4> of 56 bytes, is 192 bytes at
 // 16, to 208, and 48 bytes fill its fourth cache line.
-memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 4> @16, 48 B to fill its last line
+memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, slots: 4> @16, 48 B to fill its last line
 
 // When the Counter's turn halts it, it is marked crashed, `received` is still 100, and the four ticks still wait in
 // its four calls, at 24, 56, 88 and 120, each Released, tag 1, as a SendMessage leaves it.

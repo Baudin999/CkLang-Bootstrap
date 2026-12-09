@@ -17,9 +17,9 @@ fn read() effect Meter -> Int
 
 fn rec<8> count(n: Int) -> Int
 
-fn pick<T>(x: T) where T is i32 -> Int
+fn pick(x: T) where T is i32 -> Int
 
-fn keep<T>(x: T) -> Int
+fn keep(x: T) -> Int
 
 # page: /Util.ck
 mod Util
@@ -30,9 +30,9 @@ fn read() -> Int = 3
 
 fn rec<9> count(n: Int) -> Int = if n <= 0 { 0 } else { count(n - 1) }
 
-fn pick<T>(x: T) -> Int = 1
+fn pick(x: T) -> Int = 1
 
-fn keep<T>(x: T) where T is i32 -> Int = 1
+fn keep(x: T) where T is i32 -> Int = 1
 
 # page: /Main.ck
 mod Main

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Point { x: i8, marks: List<i16, 2> }
+record Point { x: i8, marks: List<i16, size: 2> }
 
 // The world answers each `World::` operation, and no proof assumes what it answers: the proofs know its answer only
 // by its type.

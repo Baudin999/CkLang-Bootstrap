@@ -49,5 +49,5 @@ returns: 95
 // The frame at main's return, read from the running binary. A List<Int, 4> holds its occupancy bits in a byte, then
 // four Int slots from @8: 40 bytes. A Person is age @0 and height @8, and a List<Person, 4> holds four of them from @8:
 // 72 bytes. main's named lists lie first, in source order: xs @0 and people @40, each slot as the loop wrote it whole.
-frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1110, i64 @8 2, i64 @16 4, i64 @24 6
-frame fn main at return: people List<Person, 4> @40 (72) = bits @0 1100, i64 @8 2, i64 @16 10, i64 @24 3, i64 @32 20
+frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 1110, i64 @8 2, i64 @16 4, i64 @24 6
+frame fn main at return: people List<Person, size: 4> @40 (72) = bits @0 1100, i64 @8 2, i64 @16 10, i64 @24 3, i64 @32 20

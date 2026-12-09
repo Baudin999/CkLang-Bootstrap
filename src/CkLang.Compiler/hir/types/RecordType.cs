@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Types;
@@ -18,6 +19,9 @@ public sealed record RecordType(string Declared, IReadOnlyList<CkType> Arguments
 
     /// <summary>The data type of a variant, `Option&lt;Int&gt;` of `Option&lt;Int&gt;::Some`; null for a record.</summary>
     public DataType? Union { get; init; }
+
+    /// <summary>The part each argument gives, as <see cref="DataType.Parts"/> says.</summary>
+    public IReadOnlyList<string?> Parts { get; init; } = [];
 
     /// <summary>
     /// The variant named <paramref name="variant"/> of <paramref name="union"/>, printed by its path, as
@@ -44,6 +48,6 @@ public sealed record RecordType(string Declared, IReadOnlyList<CkType> Arguments
             return Declared;
         }
 
-        return DataType.Applied(Declared, Arguments.Select(part));
+        return TypeSpelling.Applied(Declared, Parts, [.. Arguments.Select(part)]);
     }
 }

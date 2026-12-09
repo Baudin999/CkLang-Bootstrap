@@ -1,7 +1,7 @@
 mod Main
 
 // The last four altitudes a probe measured, and how many of them it has measured so far.
-record Track { altitudes: List<i32, 4>, measured: Int }
+record Track { altitudes: List<i32, size: 4>, measured: Int }
 
 const empty: Track = Track { altitudes: [], measured: 0 };
 

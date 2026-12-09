@@ -5,7 +5,7 @@ record Player { score: Int, bonus: Int }
 
 // In a `mut for` the loop variable is the element where it lies, and the body writes with `=`: each player's score
 // doubles in place, and `given` counts the bonuses handed out.
-fn reward(mut players: List<Player, 4>) -> Int {
+fn reward(mut players: List<Player, size: 4>) -> Int {
     let mut given: Int = 0;
     mut for p in players {
         p.score = p.score * 2;

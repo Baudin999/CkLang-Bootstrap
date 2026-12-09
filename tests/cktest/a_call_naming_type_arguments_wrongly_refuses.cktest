@@ -20,18 +20,18 @@ trait Back<T> {
 # page: /Main.ck
 mod Main
 
-fn grid<w: Size, h: Size>(cells: List<Int, w * h>) -> Int = w * 10 + h
+fn grid<w: Size, h: Size>(cells: List<Int, size: w * h>) -> Int = w * 10 + h
 
-fn least<T>(a: T, b: T) where T is Ord -> T = if a.lt(b) { a } else { b }
+fn least(a: T, b: T) where T is Ord -> T = if a.lt(b) { a } else { b }
 
 record Spot { x: Int }
 
 // A call names a part its function declares, at most one argument per type parameter, and a type its guard admits.
-fn unknown(cells: List<Int, 12>) -> Int = grid<d: 3, h: 4>(cells)
+fn unknown(cells: List<Int, size: 12>) -> Int = grid<d: 3, h: 4>(cells)
 
-fn many(cells: List<Int, 12>) -> Int = grid<3, 4, 1>(cells)
+fn many(cells: List<Int, size: 12>) -> Int = grid<3, 4, 1>(cells)
 
-fn unguarded(a: Spot) -> Spot = least<Spot>(a, a)
+fn unguarded(a: Spot) -> Spot = least(a, a)
 
 // A Spot is no collection, so it has no Cut.
 fn shortened(a: Spot) -> Spot = a.cut<2>()
@@ -51,8 +51,8 @@ fn taken(a: Spot) -> Int = a.grab<2>()
 fn main() -> Int = 0
 
 # refusals
-E0871: 10, 48
-E0708: 12, 40
+E0871: 10, 54
+E0708: 12, 46
 E0702: 14, 39
 E0846: 17, 35
 E0702: 24, 6
@@ -61,7 +61,7 @@ E0883: 29, 30
 # expected:
 check `grid` declares no part `d`
 check `grid` takes 2 type arguments after its name, found 3
-check `Spot`, written after the name, pins `T` to Spot, which has no impl `Ord<Spot>`, and `least` takes `T` as Ord
+check this argument pins `T` to Spot, which has no impl `Ord<Spot>`, and `least` takes `T` as Ord
 check Spot has no method `cut`
 check `Slots<Bool>` gives `T` the type Bool, and `Slots` takes `T` as Collection
 check `grab` names type arguments, and the methods `grab` of `Front`, `Back` declare other type parameters, so which one it names is not known before its receiver's type is

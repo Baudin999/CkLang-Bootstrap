@@ -20,10 +20,10 @@ public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The representation where each value parameter stands for itself, as `Decimal&lt;p&gt;` of
-    /// `newtype Price&lt;p: Size&gt; = Decimal&lt;p&gt;`, which the checker resolves once, the first time it names the
-    /// newtype. It holds null where the declaration was refused, so each place that names it resolves it again and meets
-    /// the refusal itself.
+    /// The representation where each value parameter stands for itself, as `Decimal&lt;places: p&gt;` of `newtype
+    /// Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;`, which the checker resolves once, the first time it names the
+    /// newtype. It holds null where the declaration was refused, so each place that names it resolves it again and
+    /// meets the refusal itself.
     /// </summary>
     public Slot<CkType?> Standing { get; } = new(HirPass.Check, null);
 

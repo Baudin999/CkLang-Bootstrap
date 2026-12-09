@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // `i >= 0` and `i < xs.len()` bound the index on the branch they guard, so `xs[i]` needs no check there.
-fn pick(xs: List<Int, 5>, i: Int) -> Int {
+fn pick(xs: List<Int, size: 5>, i: Int) -> Int {
    if i >= 0 {
       if i < xs.len() { match xs[i] { | Some(v) => v | None => 0 } } else { 0 }
    } else { 0 }

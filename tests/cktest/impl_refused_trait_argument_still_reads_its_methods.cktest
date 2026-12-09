@@ -9,17 +9,17 @@ mod Main
 
 // The impl's trait argument is refused, which leaves the impl out of the
 // roster alone: its method's signature is still read, and its unknown
-// parameter type is reported too.
+// result type is reported too.
 trait Shows<T> {
    fn show(x: T) -> Int
 }
 
 impl Shows<5> {
-   fn show(x: Bogus) -> Int = 1
+   fn show(x: Int) -> Bogus = 1
 }
 
 fn main() -> Int = 0
 
 # refusals
 E0778: 10, 12
-E0301: 11, 15
+E0301: 11, 23

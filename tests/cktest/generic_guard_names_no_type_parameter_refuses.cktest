@@ -7,13 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn keep<T>(t: T) where U is i32 -> T = t
+fn keep(t: T) where Int is i32 -> T = t
 
 fn main() -> Int = keep(1)
 
 # refusals
-E0301: 3, 24
+E0301: 3, 21
 
 # expected:
-// A guard names a type parameter of its function.
-check Main.ck:3:24: error[E0301]: `U` is no type parameter of `keep`, so it takes no guard
+// A guard names a type parameter of its function, or a name new there, which it binds: `Int` is a known type.
+check Main.ck:3:21: error[E0301]: `Int` is no type parameter of `keep`, so it takes no guard

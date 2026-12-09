@@ -79,40 +79,40 @@ trait Mailbox<B, M, F, R> {
    fn take(mut box: B, slot: Int) -> Option<R>
 }
 
-// n slots, each free or holding one call.
-record UnorderedMailbox<M, F, R, n: Size> { calls: List<Call<M, F, R>, n> }
+// Its slots, each free or holding one call.
+record UnorderedMailbox<M, F, R, slots: Size> { calls: List<Call<M, F, R>, size: slots> }
 
 // The same slots, and the order of the calls still to start: a ring of their slots, in the order they were sent. It is
 // never full, since it holds at most one index for each slot.
-record OrderedMailbox<M, F, R, n: Size> { calls: List<Call<M, F, R>, n>, order: Ring<Int, n> }
+record OrderedMailbox<M, F, R, slots: Size> { calls: List<Call<M, F, R>, size: slots>, order: Ring<Int, size: slots> }
 
-impl<M, F, R, n: Size> Mailbox<UnorderedMailbox<M, F, R, n>, M, F, R> {
-   fn empty() -> UnorderedMailbox<M, F, R, n> = UnorderedMailbox { calls: [] }
+impl Mailbox<UnorderedMailbox<M, F, R, slots: n>, M, F, R> {
+   fn empty() -> UnorderedMailbox<M, F, R, slots: n> = UnorderedMailbox { calls: [] }
 
-   fn post(mut box: UnorderedMailbox<M, F, R, n>, mailbox: Int, message: M) -> MailTicket or MailboxFull =
+   fn post(mut box: UnorderedMailbox<M, F, R, slots: n>, mailbox: Int, message: M) -> MailTicket or MailboxFull =
       ticketed(mailbox, posted(box.calls, message))
 
    // Starts, in slot order, each call waiting when the walk reaches its slot.
-   fn turn<A>(mut box: UnorderedMailbox<M, F, R, n>) where A is Actor -> Unit {
-      walk<A, M, F, R, n>(box.calls, CallStep::Resume);
-      walk<A, M, F, R, n>(box.calls, CallStep::Start);
+   fn turn<A>(mut box: UnorderedMailbox<M, F, R, slots: n>) where A is Actor -> Unit {
+      walk<A>(box.calls, CallStep::Resume);
+      walk<A>(box.calls, CallStep::Start);
    }
 
-   fn flush(mut box: UnorderedMailbox<M, F, R, n>) -> Unit = flushed(box.calls)
+   fn flush(mut box: UnorderedMailbox<M, F, R, slots: n>) -> Unit = flushed(box.calls)
 
-   fn waits(box: UnorderedMailbox<M, F, R, n>, slot: Int) -> Bool = waiting(box.calls, slot)
+   fn waits(box: UnorderedMailbox<M, F, R, slots: n>, slot: Int) -> Bool = waiting(box.calls, slot)
 
-   fn release(mut box: UnorderedMailbox<M, F, R, n>, slot: Int) -> Unit = released(box.calls, slot)
+   fn release(mut box: UnorderedMailbox<M, F, R, slots: n>, slot: Int) -> Unit = released(box.calls, slot)
 
-   fn take(mut box: UnorderedMailbox<M, F, R, n>, slot: Int) -> Option<R> = taken(box.calls, slot)
+   fn take(mut box: UnorderedMailbox<M, F, R, slots: n>, slot: Int) -> Option<R> = taken(box.calls, slot)
 }
 
-impl<M, F, R, n: Size> Mailbox<OrderedMailbox<M, F, R, n>, M, F, R> {
-   fn empty() -> OrderedMailbox<M, F, R, n> = OrderedMailbox { calls: [], order: Ring { slots: [], write: 0, read: 0 } }
+impl Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R> {
+   fn empty() -> OrderedMailbox<M, F, R, slots: n> = OrderedMailbox { calls: [], order: Ring { slots: [], write: 0, read: 0 } }
 
    // The call goes behind the calls still to start. The ring has room for it: it holds one index for each call still
    // to start, and the call took a free slot of the mailbox.
-   fn post(mut box: OrderedMailbox<M, F, R, n>, mailbox: Int, message: M) -> MailTicket or MailboxFull {
+   fn post(mut box: OrderedMailbox<M, F, R, slots: n>, mailbox: Int, message: M) -> MailTicket or MailboxFull {
       let answer: Int or MailboxFull = posted(box.calls, message);
       match answer {
          | at: Int => {
@@ -127,30 +127,30 @@ impl<M, F, R, n: Size> Mailbox<OrderedMailbox<M, F, R, n>, M, F, R> {
    // Starts the calls waiting when the turn begins, in the order they were sent, so a call sent during the turn starts
    // in the next. Once the actor stops or crashes, the calls still to start keep their order, for a restarted actor to
    // run.
-   fn turn<A>(mut box: OrderedMailbox<M, F, R, n>) where A is Actor -> Unit {
-      walk<A, M, F, R, n>(box.calls, CallStep::Resume);
+   fn turn<A>(mut box: OrderedMailbox<M, F, R, slots: n>) where A is Actor -> Unit {
+      walk<A>(box.calls, CallStep::Resume);
       let queued: Int = box.order.count();
       for each in n {
          if each::<Int> < queued && running<A>() {
             match box.order.read() {
-               | Some(slot) => stepped<A, M, F, R, n>(box.calls, slot, CallStep::Start)
+               | Some(slot) => stepped<A>(box.calls, slot, CallStep::Start)
                | None => {}
             }
          }
       }
    }
 
-   fn flush(mut box: OrderedMailbox<M, F, R, n>) -> Unit = flushed(box.calls)
+   fn flush(mut box: OrderedMailbox<M, F, R, slots: n>) -> Unit = flushed(box.calls)
 
-   fn waits(box: OrderedMailbox<M, F, R, n>, slot: Int) -> Bool = waiting(box.calls, slot)
+   fn waits(box: OrderedMailbox<M, F, R, slots: n>, slot: Int) -> Bool = waiting(box.calls, slot)
 
-   fn release(mut box: OrderedMailbox<M, F, R, n>, slot: Int) -> Unit = released(box.calls, slot)
+   fn release(mut box: OrderedMailbox<M, F, R, slots: n>, slot: Int) -> Unit = released(box.calls, slot)
 
-   fn take(mut box: OrderedMailbox<M, F, R, n>, slot: Int) -> Option<R> = taken(box.calls, slot)
+   fn take(mut box: OrderedMailbox<M, F, R, slots: n>, slot: Int) -> Option<R> = taken(box.calls, slot)
 }
 
 // The message copied into the first free slot as a call to start, and the slot; `MailboxFull` when no slot is free.
-fn posted<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, message: M) -> Int or MailboxFull {
+fn posted(mut calls: List<Call<M, F, R>, size: n>, message: M) -> Int or MailboxFull {
    let at: Int = calls.pos();
    if at < calls.len() {
       let ready: F = Frames<F>::ready();
@@ -185,7 +185,7 @@ fn open(state: CallState) -> Bool {
 }
 
 // Whether the call waits to start: still to end, at the start of its frame.
-fn starts<M, F, R>(call: Call<M, F, R>) -> Bool {
+fn starts(call: Call<M, F, R>) -> Bool {
    if open(call.state) {
       match Frames<F>::standing(call.frame) {
          | Ready => true
@@ -198,7 +198,7 @@ fn starts<M, F, R>(call: Call<M, F, R>) -> Bool {
 }
 
 // Whether the call stands at an await, still to end.
-fn paused<M, F, R>(call: Call<M, F, R>) -> Bool {
+fn paused(call: Call<M, F, R>) -> Bool {
    if open(call.state) {
       match Frames<F>::standing(call.frame) {
          | Ready => false
@@ -211,7 +211,7 @@ fn paused<M, F, R>(call: Call<M, F, R>) -> Bool {
 }
 
 // Whether the call stands at an await whose answer came, so it goes on.
-fn resumes<M, F, R>(call: Call<M, F, R>) -> Bool {
+fn resumes(call: Call<M, F, R>) -> Bool {
    if paused(call) {
       !Frames<F>::waits(call.frame, call.ticket)
    } else {
@@ -224,20 +224,20 @@ fn resumes<M, F, R>(call: Call<M, F, R>) -> Bool {
 data CallStep { | Start | Resume }
 
 // Runs, in slot order and while actor A takes calls, each call `step` runs.
-fn walk<A, M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, step: CallStep) where A is Actor -> Unit {
+fn walk<A>(mut calls: List<Call<M, F, R>, size: n>, step: CallStep) where A is Actor -> Unit {
    for at in n {
       if running<A>() {
-         stepped<A, M, F, R, n>(calls, at::<Int>, step);
+         stepped<A>(calls, at::<Int>, step);
       }
    }
 }
 
 // Runs the call in `slot` when `step` runs it, and frees the slot when the call ended with no awaiter.
-fn stepped<A, M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int, step: CallStep) where A is Actor -> Unit {
+fn stepped<A>(mut calls: List<Call<M, F, R>, size: n>, slot: Int, step: CallStep) where A is Actor -> Unit {
    let mut frees: Bool = false;
    mut match calls[slot] {
       | Some(call) => {
-         mut frees with due<A, M, F, R>(call, step);
+         mut frees with due<A>(call, step);
       }
       | None => {}
    }
@@ -249,16 +249,16 @@ fn stepped<A, M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int, st
 }
 
 // Runs the call when `step` runs it, and answers whether it ended with no awaiter.
-fn due<A, M, F, R>(mut call: Call<M, F, R>, step: CallStep) where A is Actor -> Bool {
+fn due<A>(mut call: Call<M, F, R>, step: CallStep) where A is Actor -> Bool {
    if runs(call, step) {
-      run<A, M, F, R>(call)
+      run<A>(call)
    } else {
       false
    }
 }
 
 // Whether `step` runs the call.
-fn runs<M, F, R>(call: Call<M, F, R>, step: CallStep) -> Bool {
+fn runs(call: Call<M, F, R>, step: CallStep) -> Bool {
    match step {
       | Start => starts(call)
       | Resume => resumes(call)
@@ -269,7 +269,7 @@ fn runs<M, F, R>(call: Call<M, F, R>, step: CallStep) -> Bool {
 // stopped during it, its mailbox was emptied, and the slot the call awaits is let go. When A crashed during it, the
 // call ends flushed wherever it stands, and the slot it awaits is let go. Otherwise the call stopped at an await keeps
 // its slot, the call whose await will never be answered ends flushed, and the call that ended keeps its answer.
-fn run<A, M, F, R>(mut call: Call<M, F, R>) where A is Actor -> Bool {
+fn run<A>(mut call: Call<M, F, R>) where A is Actor -> Bool {
    let message: M = call.message;
    let answer: R = Receive<A, M, F, R>::receive(message, call);
    if Actor<A>::stopped() {
@@ -294,7 +294,7 @@ fn run<A, M, F, R>(mut call: Call<M, F, R>) where A is Actor -> Bool {
 
 // The call, still to end, ended in `state`, and whether its slot frees: it does when the awaiter let it go, and the
 // call keeps its answer for the awaiter otherwise. A call that ended already stays as it ended.
-fn ended<M, F, R>(mut call: Call<M, F, R>, state: CallState) -> Bool {
+fn ended(mut call: Call<M, F, R>, state: CallState) -> Bool {
    match call.state {
       | Live => {
          mut call.state with state;
@@ -307,7 +307,7 @@ fn ended<M, F, R>(mut call: Call<M, F, R>, state: CallState) -> Bool {
 }
 
 // Ends each call paused at an await with no answer, and lets go of the slot it awaits. A call still to start stays.
-fn flushed<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>) -> Unit {
+fn flushed(mut calls: List<Call<M, F, R>, size: n>) -> Unit {
    for at in n {
       let slot: Int = at::<Int>;
       let mut ends: Bool = false;
@@ -325,7 +325,7 @@ fn flushed<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>) -> Unit {
 }
 
 // Ends the call flushed when it stands at an await, and lets go of the slot it awaits; answers whether its slot frees.
-fn flushes<M, F, R>(mut call: Call<M, F, R>) -> Bool {
+fn flushes(mut call: Call<M, F, R>) -> Bool {
    if paused(call) {
       Frames<F>::release(call.frame, call.ticket);
       ended(call, CallState::Flushed)
@@ -335,7 +335,7 @@ fn flushes<M, F, R>(mut call: Call<M, F, R>) -> Bool {
 }
 
 // Whether the call in `slot` is still to end; an empty slot holds none.
-fn waiting<M, F, R, n: Size>(calls: List<Call<M, F, R>, n>, slot: Int) -> Bool {
+fn waiting(calls: List<Call<M, F, R>, size: n>, slot: Int) -> Bool {
    match calls[slot] {
       | Some(call) => open(call.state)
       | None => false
@@ -344,7 +344,7 @@ fn waiting<M, F, R, n: Size>(calls: List<Call<M, F, R>, n>, slot: Int) -> Bool {
 
 // The call in `slot` let go by its awaiter: a call still to end frees its slot when it ends, and one that ended frees
 // it now.
-fn released<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int) -> Unit {
+fn released(mut calls: List<Call<M, F, R>, size: n>, slot: Int) -> Unit {
    match calls[slot] {
       | Some(call) => {
          if open(call.state) {
@@ -358,7 +358,7 @@ fn released<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int) -> U
 }
 
 // The answer of the call in `slot`, which frees the slot: none when the call ended flushed, or the slot is empty.
-fn taken<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int) -> Option<R> {
+fn taken(mut calls: List<Call<M, F, R>, size: n>, slot: Int) -> Option<R> {
    match calls[slot] {
       | Some(call) => {
          calls.clear(slot);
@@ -369,7 +369,7 @@ fn taken<M, F, R, n: Size>(mut calls: List<Call<M, F, R>, n>, slot: Int) -> Opti
 }
 
 // The answer of the call when it ended with one.
-fn answered<M, F, R>(call: Call<M, F, R>) -> Option<R> {
+fn answered(call: Call<M, F, R>) -> Option<R> {
    match call.state {
       | Live => None
       | Released => None

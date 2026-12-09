@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn width<T>(t: T)
+fn width(t: T)
   where T is i32 or i64
   -> Int {
   if t is i32 {

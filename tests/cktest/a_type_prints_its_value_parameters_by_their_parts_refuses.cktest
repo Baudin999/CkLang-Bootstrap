@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_prints_its_value_parameters_by_their_parts_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A message prints a type as the source writes it where it reads: each value parameter named by its part, each type
+// parameter by its position, through a record, a list and a newtype alike.
+record Bag<T, size: Size> { items: List<T, size: size> }
+
+newtype Name<n: Size> = String<size: n>
+
+fn bag(b: Bag<Int, size: 3>) -> Int = 0
+
+fn list(xs: List<Bool, size: 2>) -> Int = 0
+
+fn name(s: Name<n: 4>) -> Int = 0
+
+fn one() -> Int {
+   let b: Bag<Bool, size: 3> = Bag { items: [] };
+   bag(b)
+}
+
+fn two() -> Int {
+   let xs: List<Int, size: 2> = [];
+   list(xs)
+}
+
+fn three() -> Int {
+   let s: Name<n: 5> = "fives"::<String<5>>::<Name<5>>;
+   name(s)
+}
+
+fn main() -> Int = one() + two() + three()
+
+# refusals
+E0702: 17, 8
+E0702: 22, 9
+E0702: 27, 9
+
+# expected:
+check this is Bag<Bool, size: 3>, but Bag<Int as i64, size: 3> is expected here
+check this is List<Int as i64, size: 2>, but List<Bool, size: 2> is expected here
+check this is Name<n: 5>, but Name<n: 4> is expected here

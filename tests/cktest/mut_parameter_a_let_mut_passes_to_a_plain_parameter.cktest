@@ -27,7 +27,7 @@ fn passed(k: Fn(Account) -> Int, account: Account) -> Int {
    k(account)
 }
 
-fn emptied(xs: List<Int, 4>) -> Int {
+fn emptied(xs: List<Int, size: 4>) -> Int {
    xs.pos()
 }
 
@@ -57,4 +57,4 @@ returns: 4
 // declared, each at its alignment: a, 8 bytes aligned to 8, at 0; xs, its occupancy byte and then four Ints from 8,
 // 40 bytes aligned to 8, at 8.
 frame fn main at return: a Account @0 (8) = i64 @0 10
-frame fn main at return: xs List<Int as i64, 4> @8 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 2
+frame fn main at return: xs List<Int as i64, size: 4> @8 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 2

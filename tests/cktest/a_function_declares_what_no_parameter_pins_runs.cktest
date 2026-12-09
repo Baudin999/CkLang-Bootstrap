@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_function_declares_what_no_parameter_pins_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A function's `<…>` declares only what no parameter's type binds, which the caller passes after its name by
+// position: `n` of `made`, which only its result names, and `k` of `shorter`, whose parameter binds `T` and `m`
+// itself. A value that stands only in a sum is declared too, as `k` of `grown`: a pattern solves no equation, so the
+// call names it, and the check asks for a list of k + 1 slots.
+fn made<n: Size>() -> List<Int, n> = []
+
+fn shorter<k: Size>(xs: List<T, size: m>) -> List<T, k> = []
+
+fn grown<k: Size>(xs: List<Int, size: k + 1>) -> Int = k
+
+fn main() -> Int {
+   let xs: List<Bool, size: 6> = [];
+   let five: List<Int, size: 5> = [];
+   made<3>().len() * 100 + shorter<2>(xs).len() * 10 + grown<4>(five)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// made<3> holds 3 slots, shorter<2> 2, and grown<4> takes the 5 slots of k + 1 and answers 4: 300 + 20 + 4.
+check clean
+returns: 324

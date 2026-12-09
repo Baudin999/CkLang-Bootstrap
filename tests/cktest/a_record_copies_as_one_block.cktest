@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Tag { label: String<6>, n: i16 }
+record Tag { label: String<size: 6>, n: i16 }
 
 fn main() -> Int {
    let a: Tag = Tag { label: "abc", n: (39)::<i16> };
@@ -31,7 +31,7 @@ test fn runs() -> Unit {
 // bytes and those 12, at their alignment of 2.
 check clean
 memory Tag       size 10  align 2   label.bits @0 (1), label.bytes @1 (6), n i16 @8
-memory fn main   size 54  align 2   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, 2> @20 (22), temporaries @42 (12)
+memory fn main   size 54  align 2   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, size: 2> @20 (22), temporaries @42 (12)
 returns: 42
 // The frame at main's return, read from the running binary. A Tag is its label's occupancy bits in a byte @0 and its
 // bytes @1, then n i16 @8, 10 bytes at align 2; the list of 2 holds its bits in a byte @0, then its slots from @2, 10
@@ -39,4 +39,4 @@ returns: 42
 // slots filled after its slot 1 was written. The label's first empty slot is 3: 3 + 39.
 frame fn main at return: a Tag @0 (10) = bits @0 111000, bytes @1 "abc", i16 @8 39
 frame fn main at return: b Tag @10 (10) = bits @0 111000, bytes @1 "abc", i16 @8 39
-frame fn main at return: c List<Tag, 2> @20 (22) = bits @0 11, bits @2 111000, bytes @3 "abc", i16 @10 39, bits @12 111000, bytes @13 "abc", i16 @20 39
+frame fn main at return: c List<Tag, size: 2> @20 (22) = bits @0 11, bits @2 111000, bytes @3 "abc", i16 @10 39, bits @12 111000, bytes @13 "abc", i16 @20 39

@@ -10,12 +10,12 @@ mod Main
 newtype Wide<n: u64> = Int
 
 // `p` stands for a `Size`, and `Wide` takes a `u64`: a value parameter stands for one number of one type.
-fn both<p: Size>(d: Decimal<p>, w: Wide<p>) -> Int = 0
+fn both(d: Decimal<places: p>, w: Wide<n: p>) -> Int = 0
 
 fn main() -> Int = 0
 
 # refusals
-E0822: 6, 41
+E0822: 6, 43
 
 # expected:
 check `p` stands for a `Size as u16`, and `Wide` takes a `u64` for `n`

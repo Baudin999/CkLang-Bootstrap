@@ -14,7 +14,7 @@ record Rect { width: Int, height: Int }
 
 impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
 
-impl<T> Describe<Option<T>> {
+impl Describe<Option<T>> {
   fn describe(o: Option<T>) -> Int {
     match o {
       | Some(t) where T is Area => t.area()

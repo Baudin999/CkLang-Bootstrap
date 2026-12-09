@@ -31,8 +31,8 @@ trait Collection<T> {
    fn clear(mut c: T, slot: Int) -> Unit
 }
 
-type String<size: Size> = List<byte, size>
-type String = String<64>
+type String<size: Size> = List<byte, size: size>
+type String = String<size: 64>
 
 newtype List<T, size: Size>
 

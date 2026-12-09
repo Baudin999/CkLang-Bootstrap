@@ -17,7 +17,7 @@ impl Area<Strip> {
 
 // ANCHOR: bigger
 // `where T is Area` admits every type with an impl of Area, and the body calls it.
-fn bigger<T>(shape: T, than: Int) where T is Area -> Bool = shape.area() > than
+fn bigger(shape: T, than: Int) where T is Area -> Bool = shape.area() > than
 // ANCHOR_END: bigger
 
 // ANCHOR: main

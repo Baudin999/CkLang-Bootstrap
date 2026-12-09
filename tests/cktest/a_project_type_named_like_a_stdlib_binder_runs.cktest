@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_project_type_named_like_a_stdlib_binder_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The stdlib's patterns know the stdlib's types alone. A project type named n, m, p, T or E gives the `n` of
+// `List<T, size: n>`, the `m` of a concatenation, the `p` of `Decimal<places: p>`, a `T` or an `E` of a stdlib pattern
+// no meaning: each binds there as a name that names nothing does, in a value's part as in a type's place, so lists,
+// `++` and Decimal work beside them.
+record n { c: Int }
+
+record m { c: Int }
+
+record p { c: Int }
+
+record T { c: Int }
+
+record E { c: Int }
+
+fn main() -> Int {
+   let xs: List<Int, size: 4> = [1, 2];
+   let ys: List<Int, size: 2> = [3];
+   let both: List<Int, size: 6> = xs ++ ys;
+   let greeting: String<size: 8> = "hi" ++ " there";
+   let price: Decimal<2> = 1.25;
+   let more: Decimal<2> = price + 2.50;
+   let cents: Int = if more == 3.75 { 100 } else { 0 };
+   let own: Int = n { c: 1 }.c + m { c: 2 }.c + p { c: 3 }.c + T { c: 4 }.c + E { c: 5 }.c;
+   both.len() + greeting.len() * 10 + cents + own * 1000
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean

@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_type_prints_by_its_parts_in_memory_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The compiler prints a type as the source writes it where it reads: each value parameter by its part, each type
+// parameter by its position. The memory report names the list, the record, the newtype and the record of two parts
+// that way, though `let` set two of them by the shorthand.
+record Bag<size: Size> { items: List<Int, size: size> }
+
+record Buffer<head: Size, tail: Size> { front: List<byte, size: head>, back: List<byte, size: tail> }
+
+newtype Code<n: Size> = String<size: n>
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1];
+   let b: Bag<size: 2> = Bag { items: [3] };
+   let c: Code<3> = "abc"::<String<3>>::<Code<3>>;
+   let f: Buffer<head: 1, tail: 2> = Buffer { front: [], back: [5] };
+   let s: String<size: 3> = c::<String<3>>;
+   xs.pos() + b.items.pos() * 10 + s.pos() * 100 + f.back.pos() * 1000
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// xs holds 1, b's items 1, s the 3 bytes of "abc" and f's back 1: 1 + 10 + 300 + 1000.
+check clean
+returns: 1311
+memory main_xs List<Int as i64, size: 4>
+memory main_b Bag<size: 2>
+memory main_c Code<n: 3>
+memory main_f Buffer<head: 1, tail: 2>
+memory main_s String<size: 3> as List<byte, size: 3>

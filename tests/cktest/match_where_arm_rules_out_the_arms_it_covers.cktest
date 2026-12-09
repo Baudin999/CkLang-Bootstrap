@@ -13,21 +13,21 @@ record Rect { width: Int, height: Int }
 
 impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
 
-fn fallback<T>(t: T) -> Int {
+fn fallback(t: T) -> Int {
   match t {
     | _ where T is Area => 2
     | _ => 1
   }
 }
 
-fn measure<T>(t: T) -> Int {
+fn measure(t: T) -> Int {
   match t {
     | _ where T is Area => t.area()
     | _ => fallback(t)
   }
 }
 
-fn kind<T>(o: Option<T>) -> Int {
+fn kind(o: Option<T>) -> Int {
   match o {
     | Some(t) where T is Area => t.area()
     | Some(t) => fallback(t)

@@ -23,12 +23,12 @@ impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
 impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
 impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
 
-fn measure<T>(t: T) where T is Area and Sides and Perimeter -> Int = t.area()
+fn measure(t: T) where T is Area and Sides and Perimeter -> Int = t.area()
 
 fn main() -> Int = measure(Rect { width: 3, height: 4 })
 
 # refusals
-E0301: 19, 51
+E0301: 19, 48
 
 # expected:
-check Main.ck:19:51: error[E0301]: `Perimeter` is no trait and no type
+check Main.ck:19:48: error[E0301]: `Perimeter` is no trait and no type

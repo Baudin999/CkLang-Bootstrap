@@ -8,24 +8,25 @@ const deps: List<String> = [];
 mod Main
 
 // Name is a type of its own over a String, Label another name for a String, and Tag a newtype over that alias.
-newtype Name<n: Size> = String<n>
+newtype Name<n: Size> = String<size: n>
 
-type Label<n: Size> = String<n>
+type Label<n: Size> = String<size: n>
 
-newtype Tag<n: Size> = Label<n>
+newtype Tag<n: Size> = Label<n: n>
 
-newtype Price<p: Size> = Decimal<p>
+newtype Price<p: Size> = Decimal<places: p>
 
 // A call pins a value parameter through a newtype as it does through a String or a record: Name<n> takes a Name<2>,
 // so n is 2, and `n + m` and `n + 2` are the sizes each instance computes.
-fn joined<n: Size, m: Size>(a: Name<n>, b: Name<m>) -> Name<n + m> = (a::<String<n>> ++ b::<String<m>>)::<Name<n + m>>
+fn joined(a: Name<n: n>, b: Name<n: m>) -> Name<n + m> = (a::<String<n>> ++ b::<String<m>>)::<Name<n + m>>
 
-fn grown<n: Size>(a: Tag<n>) -> Tag<n + 2> = a::<Tag<n + 2>>
+fn grown(a: Tag<n: n>) -> Tag<n + 2> = a::<Tag<n + 2>>
 
-// A size is matched against a known one through an alias and a newtype alike: Label<n + 3> against a Label<8> makes n 5.
-fn matched<n: Size>(a: Label<n + 3>, b: Name<n + 3>) -> Int = 1
+// A size inside an operation is named by the call, through an alias and a newtype alike: the call names n 5, so a
+// Label<8> and a Name<8> are what it takes.
+fn matched<n: Size>(a: Label<n: n + 3>, b: Name<n: n + 3>) -> Int = 1
 
-fn finer<p: Size>(a: Price<p>) -> Price<p + 1> = a::<Price<p + 1>>
+fn finer(a: Price<p: p>) -> Price<p + 1> = a::<Price<p + 1>>
 
 fn main() -> Int {
    let a: Name<2> = "ab"::<Name<2>>;
@@ -40,7 +41,7 @@ fn main() -> Int {
    let price: Price<1> = half::<Price<1>>;
    let fine: Price<2> = finer(price);
    let back: Decimal<2> = fine::<Decimal<2>>;
-   let found: Int = matched(eight, name);
+   let found: Int = matched<5>(eight, name);
    let kept: Int = if back == 2.50 { 10 } else { 0 };
    text.pos() + found + kept
 }
@@ -50,7 +51,7 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0802: 37, 48
+E0802: 38, 48
 
 # expected:
 // joined makes "abcde", whose five slots are full, so its first empty slot is 5, and matched answers 1. finer widens
@@ -62,6 +63,6 @@ returns: 16
 // in a byte from @0 and n bytes from @1, aligned to 1. main's aggregates lie in source order from @0: a (3), b (4),
 // joint (6), tag (4), long (6), eight (9), name (9), and text (6) last. long is tag widened into two more slots, empty
 // and 0.
-frame fn main at return: joint Name<5> @7 (6) = bits @0 11111, bytes @1 "abcde"
-frame fn main at return: long Tag<5> @17 (6) = bits @0 11100, bytes @1 "fgh", u8 @4 0, u8 @5 0
-frame fn main at return: text String<5> as List<byte, 5> @41 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: joint Name<n: 5> @7 (6) = bits @0 11111, bytes @1 "abcde"
+frame fn main at return: long Tag<n: 5> @17 (6) = bits @0 11100, bytes @1 "fgh", u8 @4 0, u8 @5 0
+frame fn main at return: text String<size: 5> as List<byte, size: 5> @41 (6) = bits @0 11111, bytes @1 "abcde"

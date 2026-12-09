@@ -10,7 +10,7 @@ mod Main
 record Point { x: Int, y: Int }
 
 // A Row has a List<Int, 2>'s bytes and a Place a Point's: the memory report lays each out as its representation.
-newtype Row = List<Int, 2>
+newtype Row = List<Int, size: 2>
 
 newtype Place = Point
 

@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_name_new_inside_a_size_operation_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A type that reads binds a name only where it stands alone: a pattern reads a value and solves no equation. So `n` is
+// refused inside `n + 1`, `m` inside `2 * m` of a nested type, `k` inside an impl's head, and `p` inside `p - 1`
+// though `q` stands alone beside it. A name bound alone before reads in a sum after it, as `w` in `w + 1`.
+trait Slots<T> {
+   fn slots(x: T) -> Int
+}
+
+record Bag<size: Size> { items: List<Int, size: size> }
+
+fn grown(xs: List<Int, size: n + 1>) -> Int = 0
+
+fn nested(o: Option<List<Int, size: 2 * m>>) -> Int = 0
+
+fn both(a: Bag<size: p - 1>, b: Bag<size: q>) -> Int = q
+
+fn read(a: Bag<size: w>, b: Bag<size: w + 1>) -> Int = w
+
+impl Slots<Bag<size: k * 2>> {
+   fn slots(x: Bag<size: k * 2>) -> Int = 0
+}
+
+fn main() -> Int = 0
+
+# refusals
+E1003: 12, 30
+E1003: 14, 41
+E1003: 16, 22
+E1003: 20, 22
+E1003: 21, 26
+
+# expected:
+check `n` is new in `n + 1`, and a type that reads binds a name only where it stands alone as a part's value
+check --verbose Bind it alone, as `size: n`, and compute `n + 1` where a type is set.
+check `m` is new in `2 * m`, and a type that reads binds a name only where it stands alone as a part's value
+check `k` is new in `k * 2`, and a type that reads binds a name only where it stands alone as a part's value

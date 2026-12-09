@@ -9,7 +9,7 @@ mod Main
 
 // The arm `| i32 =>` rules i32 out of T for the arms after it, so `| _ =>` leaves T one member, i64, and `t * 3`
 // is an i64. An arm rules out what the arms before it name, as the else of `if t is i32` does.
-fn width<T>(t: T)
+fn width(t: T)
   where T is i32 or i64
   -> Int {
   match t {

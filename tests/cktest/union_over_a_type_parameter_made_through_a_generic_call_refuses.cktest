@@ -9,12 +9,12 @@ mod Main
 
 record NoPath { from: Int, to: Int }
 
-fn wrap<T>(t: T) -> Int {
+fn wrap(t: T) -> Int {
    let r: T or NoPath = t;
    0
 }
 
-fn through<U>(u: U) -> Int = wrap(u)
+fn through(u: U) -> Int = wrap(u)
 
 // `through` at NoPath runs `wrap` at NoPath, whose `T or NoPath` names NoPath twice. The refusal points at the call that
 // wrote the type, here, not at `wrap(u)`, which holds U.

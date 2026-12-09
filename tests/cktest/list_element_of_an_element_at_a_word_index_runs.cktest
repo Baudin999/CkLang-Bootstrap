@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn cell(rows: List<List<Int, 2>, 3>, i: Int, j: Int) -> Int = match rows[i] {
+fn cell(rows: List<List<Int, size: 2>, size: 3>, i: Int, j: Int) -> Int = match rows[i] {
    | Some(row) => match row[j] { | Some(v) => v | None => 0 }
    | None => 0
 }

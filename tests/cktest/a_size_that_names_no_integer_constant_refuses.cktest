@@ -11,11 +11,11 @@ const flag: Bool = true;
 const below: Int = -1;
 const cells: Int = 4;
 
-fn flagged(xs: List<Int, flag>) -> Int = 1
+fn flagged(xs: List<Int, size: flag>) -> Int = 1
 
-fn negative(xs: List<Int, below>) -> Int = 1
+fn negative(xs: List<Int, size: below>) -> Int = 1
 
-fn unknown(xs: List<Int, nothing>) -> Int = 1
+fn unknown() -> List<Int, nothing> = []
 
 fn typed(x: Option<cells>) -> Int = 1
 
@@ -25,23 +25,23 @@ fn local() -> Int {
     1
 }
 
-fn other(xs: List<Int, Main::nothing>) -> Int = 1
+fn other(xs: List<Int, size: Main::nothing>) -> Int = 1
 
-fn mismatched(xs: List<Int, cells>) -> List<Int, 5> = xs
+fn mismatched(xs: List<Int, size: cells>) -> List<Int, 5> = xs
 
-fn widened<a: Size>(x: Decimal<a>) -> Decimal<a + flag> = x * 0.01
+fn widened(x: Decimal<places: a>) -> Decimal<a + flag> = x * 0.01
 
 fn main() -> Int = 0
 
 # refusals
-E0857: 7, 26
-E0792: 9, 27
-E0301: 11, 26
+E0857: 7, 32
+E0792: 9, 33
+E0301: 11, 27
 E0821: 13, 20
 E0301: 17, 23
-E0301: 21, 24
-E0702: 23, 55
-E0857: 25, 51
+E0301: 21, 30
+E0702: 23, 61
+E0857: 25, 50
 
 # expected:
 // A size names a constant of an integer type, alone or as a term of a sum. `flag` is a Bool, -1 is no Size, which takes 0 to 65535, `nothing` and
@@ -52,4 +52,4 @@ check `flag` names the constant `flag`, a `Bool`, and a size is an integer
 check `List` takes a `Size as u16` for `size`, and `below`, -1, is no `Size as u16`
 check `nothing` names no type and no constant
 check `cells` is a constant, which stands for a number, and a type is wanted here
-check this is List<Int as i64, 4>, but List<Int as i64, 5> is expected here
+check this is List<Int as i64, size: 4>, but List<Int as i64, size: 5> is expected here

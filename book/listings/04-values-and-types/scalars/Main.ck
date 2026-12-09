@@ -11,7 +11,7 @@ record Reading {
     valid: Bool,
     unit: Char,
     ratio: f64,
-    price: Decimal<2>
+    price: Decimal<places: 2>
 }
 
 const first: Reading = Reading {

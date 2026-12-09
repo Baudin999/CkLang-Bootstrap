@@ -18,12 +18,12 @@ record Slot<T> { held: T or NoPath }
 
 // At each instance `T or NoPath` is a data type with a variant per side, and it is flat: where T is `Int or Gone`, it
 // is `Int or Gone or NoPath`, three sides, and t, a value of the smaller union, takes its side's tag in the larger one.
-fn wrap<T>(t: T, far: Bool) -> T or NoPath {
+fn wrap(t: T, far: Bool) -> T or NoPath {
    if far { NoPath { from: 0, to: 9 } } else { t }
 }
 
 // A match over the union names the side T by its type.
-fn or_else<T>(r: T or NoPath, fallback: T) -> T {
+fn or_else(r: T or NoPath, fallback: T) -> T {
    match r {
    | NoPath => fallback
    | t: T => t
@@ -31,26 +31,26 @@ fn or_else<T>(r: T or NoPath, fallback: T) -> T {
 }
 
 // Whether the union holds a value of T, whichever sides T has in this instance.
-fn present<T>(r: T or NoPath, like: T) -> Bool = r is T
+fn present(r: T or NoPath, like: T) -> Bool = r is T
 
 // A test narrows r to the side T, whichever sides T has in this instance, and the narrowed r is a value of T.
-fn narrowed<T>(r: T or NoPath, fallback: T) -> T {
+fn narrowed(r: T or NoPath, fallback: T) -> T {
    if r is T { r } else { fallback }
 }
 
 // A test that rules NoPath out leaves r the side T.
-fn ruled_out<T>(r: T or NoPath, fallback: T) -> T {
+fn ruled_out(r: T or NoPath, fallback: T) -> T {
    if r is NoPath { fallback } else { r }
 }
 
 // A union has any number of sides, any of them a type parameter, and each instance flattens it: where T is Bool and U
 // is `Int or Gone`, this is `NoPath or Bool or Late or Int or Gone`, five sides.
-fn four<T, U>(t: T, u: U, pick: Int) -> NoPath or T or Late or U {
+fn four(t: T, u: U, pick: Int) -> NoPath or T or Late or U {
    if pick == 0 { t } else if pick == 1 { u } else { Late { by: pick } }
 }
 
 // Two type parameters are two sides, where they stand at two types.
-fn either<T, U>(t: T, u: U, first: Bool) -> T or U {
+fn either(t: T, u: U, first: Bool) -> T or U {
    if first { t } else { u }
 }
 

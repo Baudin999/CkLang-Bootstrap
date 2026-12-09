@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn both<T>(a: T, b: T) -> T = a
+fn both(a: T, b: T) -> T = a
 
 fn main() -> Int {
    let small: u8 = (1)::<u8>;

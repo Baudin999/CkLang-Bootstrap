@@ -18,9 +18,9 @@ trait Pick<T> {
 // At each instance a union over a type parameter is a data type with a variant per side, and a data type names each
 // variant once. An instance that gives two sides one type is refused where it is made, and the sides are never
 // collapsed: the call, the type and the impl below each make `NoPath or NoPath`.
-fn wrap<T>(t: T) -> T or NoPath = t
+fn wrap(t: T) -> T or NoPath = t
 
-fn either<T, U>(t: T, u: U) -> T or U = t
+fn either(t: T, u: U) -> T or U = t
 
 fn called() -> Int {
    let r: NoPath = wrap(NoPath { from: 0, to: 1 });
@@ -41,7 +41,7 @@ fn paired() -> Int {
 
 // Every pair of sides is held apart, however far apart they stand: where U is NoPath, the first side and the last are
 // one type.
-fn four<T, U>(t: T, u: U) -> NoPath or T or Bool or U = t
+fn four(t: T, u: U) -> NoPath or T or Bool or U = t
 
 fn apart() -> Int {
    let r: Int = four(1, NoPath { from: 0, to: 1 });

@@ -17,5 +17,5 @@ fn main() -> Int {
 E0823: 5, 28
 
 # expected:
-check `0.125` writes 3 places after its point, and `Decimal<2>` holds 2 places
-check --verbose Write at most 2 digits after the point, or take a `Decimal<3>`; a literal is never rounded.
+check `0.125` writes 3 places after its point, and `Decimal<places: 2>` holds 2 places
+check --verbose Write at most 2 digits after the point, or take a `Decimal<places: 3>`; a literal is never rounded.

@@ -335,7 +335,7 @@ still builds, and each unproven operation keeps a check that crashes the run whe
 mod Main
 
 // The mean of the filled slots of a list.
-fn average(xs: List<Int, 4>) -> Int {
+fn average(xs: List<Int, size: 4>) -> Int {
     let mut sum: Int = 0;
     let mut count: Int = 0;
     for x in xs {
@@ -583,6 +583,12 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0998 | A marked literal, as `12#`, whose marker no claim of the stdlib's `Literal` owns. | `a_marked_literal_no_claim_owns_refuses` |
 | E0999 | A claim of the stdlib's `Literal` on a marker an earlier claim already owns: a marker has one owner. | `a_marker_claimed_twice_refuses` |
 | E1000 | A claim of the stdlib's `Literal` on a marker the lexer never reads after a literal's digits, as `"x+"`, whose `+` is an operator's glyph. | `a_claim_on_a_marker_no_literal_is_written_with_refuses` |
+| E1001 | A value parameter given by its position where the type is not set, as `List<T, 3>` of a parameter's type, or of a type that takes two, as `Buffer<8, 4>`: a value parameter is named by its part, `List<T, size: 3>`, and stands alone only where a type is set and takes one. | `a_value_parameter_by_position_in_a_parameter_type_refuses` |
+| E1002 | A name a function's `<...>` declares that a parameter's type binds, as `T` of `fn id<T>(t: T)`: the parameter binds it, and the `<...>` holds only what no parameter pins. | `a_function_that_declares_a_value_its_parameters_bind_refuses` |
+| E1003 | A name new inside an operation that a parameter's type or an impl's head gives a part, as `n` of `List<T, size: n + 1>`: a pattern binds a name only where it stands alone, and solves no equation. | `a_name_new_inside_a_size_operation_refuses` |
+| E1004 | A type parameter given by its name, as `T` of `List<T: Int, size: 3>`: a type parameter is given by its position, and only a value parameter is named. | `a_type_parameter_by_name_refuses` |
+| E1005 | A guard of a name no parameter's type and no impl's head names, as `U` of `fn f(x: T) where U is i32`: a pattern defines a name, and a guard only guards it. | `a_guard_of_a_name_no_parameter_binds_refuses` |
+| E1006 | A generic function passed by its name whose type parameter nothing it is passed for pins, as `A` of `fn make(x: Int) -> A` passed where a parameter takes `Fn(Int) -> U`. | `a_generic_function_passed_with_nothing_to_pin_refuses` |
 
 
 ## The tool's own codes

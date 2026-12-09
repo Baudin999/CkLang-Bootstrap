@@ -67,15 +67,15 @@ returns: 0
 // receive is a Call<Tick, Unit, Unit>: its message, a Tick of 8 bytes, at 0; the ticket it would wait on, two Ints, at
 // 8; its state, a data of four variants that hold nothing, one tag byte, at 24; its frame and its answer, both Unit,
 // none, at 25: 25 bytes, 32 with the alignment of Int. The default mailbox is an OrderedMailbox of 5 slots: its calls,
-// a byte of five bits and five calls of 32 bytes from 8, to 168, then the order its calls start in, a Ring<Int, 5>: a
+// a byte of five bits and five calls of 32 bytes from 8, to 168, then the order its calls start in, a Ring<Int, size: 5>: a
 // byte of bits, five Ints from 8 to 48, the write head at 48 and the read head at 56, 64 bytes, at 168. The mailbox is
 // 232 bytes, to 248: the actor lies on cache lines of its own, aligned to 64, four of them, 8 bytes filling the fourth,
 // so the Supervisor registers 256 bytes.
 memory Tick      size 8  align 8   n Int as i64 @0
 memory Call<Tick, Unit, Unit>  size 32  align 8   message Tick @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Unit @25 (0), answer Unit @25 (0), 7 B tail padding
-memory Ring<i64, 5>  size 64  align 8   slots.bits @0 (1), slots.items @8 (5 x 8), write Int as i64 @48, read Int as i64 @56
-memory OrderedMailbox<Tick, Unit, Unit, 5>  size 232  align 8   calls.bits @0 (1), calls.items @8 (5 x 32), order Ring<Int as i64, 5> @168 (64)
-memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, 5> @16, 8 B to fill its last line
+memory Ring<i64, size: 5>  size 64  align 8   slots.bits @0 (1), slots.items @8 (5 x 8), write Int as i64 @48, read Int as i64 @56
+memory OrderedMailbox<Tick, Unit, Unit, slots: 5>  size 232  align 8   calls.bits @0 (1), calls.items @8 (5 x 32), order Ring<Int as i64, size: 5> @168 (64)
+memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, slots: 5> @16, 8 B to fill its last line
 memory registered  256 B   actor Counter 256
 
 // The machine's own reading of the Counter, the object of 256 bytes that lies in the program. Before the first round
@@ -94,5 +94,5 @@ state Counter (256) at return of fn main.mocked: i64 @0 5, u8 @8 1, u8 @9 0, bit
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
 // the Supervisor's rounds down to the Counter's serve, its mailbox's turn, which starts each call, the receive it runs
 // and the mocked Console's line. The whole memory is that stack and the 256 bytes the Supervisor registers.
-memory stack     2361 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 64, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, n>, M, F, R>::turn<Tick, Unit, Unit, 5, Counter>.mocked 152, fn Mailboxes::walk<Counter, Tick, Unit, Unit, 5>.mocked 64, fn Mailboxes::stepped<Counter, Tick, Unit, Unit, 5>.mocked 72, fn Mailboxes::due<Counter, Tick, Unit, Unit>.mocked 64, fn Mailboxes::run<Counter, Tick, Unit, Unit>.mocked 184, fn Counting::Receive<Counter, Tick, Unit, Unit>::receive.mocked 144, fn RoundRobin::stop<Counter> 8, fn Counting::Actor<Counter>::flush 24, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, n>, M, F, R>::flush<Tick, Unit, Unit, 5> 24, fn Mailboxes::flushed<Tick, Unit, Unit, 5> 72, fn Mailboxes::flushes<Tick, Unit, Unit> 72, fn Mailboxes::paused<Tick, Unit, Unit> 72, fn Mailboxes::open 48, crt 23
+memory stack     2361 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::start.mocked 16, fn RoundRobin::round.mocked 16, fn Actors::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 64, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R>::turn<Tick, Unit, Unit, n: 5, Counter>.mocked 152, fn Mailboxes::walk<Counter, Tick, Unit, Unit, n: 5>.mocked 64, fn Mailboxes::stepped<Counter, Tick, Unit, Unit, n: 5>.mocked 72, fn Mailboxes::due<Counter, Tick, Unit, Unit>.mocked 64, fn Mailboxes::run<Counter, Tick, Unit, Unit>.mocked 184, fn Counting::Receive<Counter, Tick, Unit, Unit>::receive.mocked 144, fn RoundRobin::stop<Counter> 8, fn Counting::Actor<Counter>::flush 24, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R>::flush<Tick, Unit, Unit, n: 5> 24, fn Mailboxes::flushed<Tick, Unit, Unit, n: 5> 72, fn Mailboxes::flushes<Tick, Unit, Unit> 72, fn Mailboxes::paused<Tick, Unit, Unit> 72, fn Mailboxes::open 48, crt 23
 memory memory    2617 B   stack 2361, registered 256

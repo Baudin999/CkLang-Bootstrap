@@ -22,7 +22,7 @@ impl Area<Strip> {
   fn area(shape: Strip) -> Int = shape.length * shape.width
 }
 
-fn measure<T>(shape: T) -> Int = Area<T>::area(shape)
+fn measure(shape: T) -> Int = Area<T>::area(shape)
 
 fn main() -> Int = measure(Square { side: 3 }) + measure(Strip { length: 4, width: 5 })
 

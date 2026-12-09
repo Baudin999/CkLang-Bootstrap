@@ -4,7 +4,7 @@ mod Prices
 const tax: Int = 20;
 
 // What an item is called.
-type Name = String<Limits::name_size>
+type Name = String<size: Limits::name_size>
 
 // An item on sale and its price in cents.
 record Item { name: Name, cents: Int }
@@ -21,7 +21,7 @@ trait Priced<T> {
 }
 
 // The basket's prices added up, with the tax, in cents.
-fn total(items: List<Item, Limits::basket>) -> Int
+fn total(items: List<Item, size: Limits::basket>) -> Int
 
 // What a payment adds to the total: nothing for cash, the card's fee for a card.
 fn surcharge(pay: Payment) -> Int

@@ -78,7 +78,7 @@ public static class Named
 
     /// <summary>
     /// The constant <paramref name="node"/> reads: an expression that reads one, or a size of a type that names one, as
-    /// `cells` of `List&lt;Bool, cells&gt;`; null for any other node.
+    /// `cells` of `List&lt;Bool, size: cells&gt;`; null for any other node.
     /// </summary>
     public static HirConst? Constant(HirNode node)
     {
@@ -96,8 +96,8 @@ public static class Named
     }
 
     /// <summary>
-    /// The constant a size of a type names, as `cells` of `List&lt;Bool, cells&gt;` or `Life::cells`, which the resolver
-    /// bound to it; null for a type of any kind.
+    /// The constant a size of a type names, as `cells` of `List&lt;Bool, size: cells&gt;` or `Life::cells`, which the
+    /// resolver bound to it; null for a type of any kind.
     /// </summary>
     public static HirConst? Constant(HirNamedType size) => (size.Symbol.Value as ConstSymbol)?.Const;
 

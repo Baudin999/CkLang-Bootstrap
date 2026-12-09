@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn total(xs: List<f64, 4>) -> f64 {
+fn total(xs: List<f64, size: 4>) -> f64 {
    let mut sum: f64 = 0.0;
    for x in xs {
       mut sum with sum + x;
@@ -37,4 +37,4 @@ returns: 42
 // fewest bytes that hold them: one byte @0 for 4 slots, the first three set. Its elements follow at their own
 // alignment, 8, so the first lies @8 and each next one 8 bytes on. Four slots of 8 after 8 bytes take 40. xs is the
 // only named slot of main's frame in memory, at its base. Its fourth slot was never written, so no part names it.
-frame fn main at return: xs List<f64, 4> @0 (40) = bits @0 1110, f64 @8 1.5, f64 @16 4.5, f64 @24 0.125
+frame fn main at return: xs List<f64, size: 4> @0 (40) = bits @0 1110, f64 @8 1.5, f64 @16 4.5, f64 @24 0.125

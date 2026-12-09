@@ -4,4 +4,4 @@ mod Cart
 const capacity: Int = 4;
 
 // What the lines of a cart cost together, with the tax added.
-fn checkout(lines: List<Item, capacity>) -> Int
+fn checkout(lines: List<Item, size: capacity>) -> Int

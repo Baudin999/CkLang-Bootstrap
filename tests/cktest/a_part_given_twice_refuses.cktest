@@ -7,15 +7,15 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+record Buffer<head: Size, tail: Size> { front: List<byte, size: head>, back: List<byte, size: tail> }
 
 // 2 gives the head by its position, and `head: 3` gives it again by its name.
-fn first(b: Buffer<2, head: 3>) -> Int = 0
+fn first(b: Buffer<head: 2, head: 3>) -> Int = 0
 
 fn main() -> Int = 0
 
 # refusals
-E0872: 6, 23
+E0872: 6, 29
 
 # expected:
 check `Buffer` is given its part `head` twice

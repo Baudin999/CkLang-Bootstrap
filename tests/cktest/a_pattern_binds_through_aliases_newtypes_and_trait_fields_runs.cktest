@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_pattern_binds_through_aliases_newtypes_and_trait_fields_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A parameter's type binds through every kind of type: `n` of an alias's value parameter, `n` of a newtype's value
+// parameter, and `n` of the field `size` of Collection, which `C` is guarded by and which the guard binds.
+type Row<size: Size> = List<Int, size: size>
+
+newtype Name<n: Size> = String<size: n>
+
+fn filled(xs: Row<size: n>) -> Int = n
+
+fn named(s: Name<n: n>) -> Int = n
+
+fn sized(c: C<size: n>) where C is Collection -> Int = n
+
+fn main() -> Int {
+   let xs: Row<size: 3> = [1, 2];
+   let s: Name<n: 6> = "six"::<String<6>>::<Name<6>>;
+   let ys: List<Int, size: 9> = [];
+   filled(xs) * 100 + named(s) * 10 + sized(ys)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// xs has 3 slots, s 6 bytes and ys 9 slots: 300 + 60 + 9.
+check clean
+returns: 369

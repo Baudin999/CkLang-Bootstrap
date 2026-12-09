@@ -11,7 +11,7 @@ trait Describe<T> { fn describe(x: T) -> Int }
 
 record Rect { width: Int, height: Int }
 
-impl<T> Describe<Option<T>> {
+impl Describe<Option<T>> {
   fn describe(o: Option<T>) -> Int {
     match o {
       | Some(t) => 2
@@ -20,10 +20,10 @@ impl<T> Describe<Option<T>> {
   }
 }
 
-fn kinds<U>(x: Option<U>)
+fn kinds(x: Option<U>)
   -> Int = x.describe()
 
-fn twice<T>(x: T)
+fn twice(x: T)
   where T is Describe
   -> Int = x.describe() * 2
 

@@ -7,7 +7,7 @@ const smallest: Int = 2;
 const multiples: Int = sieve / 2;
 
 // A filled slot is a number marked composite: the sieve covers the numbers 0 to 99.
-type Sieve = List<Bool, sieve>
+type Sieve = List<Bool, size: sieve>
 
 fn primes_below(limit: Int) -> Int {
     let mut composite: Sieve = [];

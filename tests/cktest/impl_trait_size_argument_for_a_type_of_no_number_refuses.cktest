@@ -15,14 +15,14 @@ trait Marked<T, n: Bool> {
 
 record A { a: Int }
 
-impl Marked<A, 3> {
+impl Marked<A, n: 3> {
    fn mark(x: A) -> Int = x.a
 }
 
 fn main() -> Int = 0
 
 # refusals
-E0792: 11, 16
+E0792: 11, 19
 
 # expected:
 check `Marked` takes a `Bool` for `n`, and `3` is no `Bool`

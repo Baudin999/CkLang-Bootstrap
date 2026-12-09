@@ -19,7 +19,7 @@ fn make(id: Int) -> Task = Task { id: id, done: false }
 # page: /Main.ck
 mod Main
 
-record Board { first: Todo::Task, tasks: List<Todo::Task, 2> }
+record Board { first: Todo::Task, tasks: List<Todo::Task, size: 2> }
 
 fn id_of(task: Todo::Task) -> Int = task.id
 

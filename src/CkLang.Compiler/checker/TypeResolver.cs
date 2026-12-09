@@ -10,22 +10,23 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Turns a written type into a checked one, by the symbol the resolver wrote for its name: a declared record or data
-/// type, a scalar or an alias the stdlib declares, or `List&lt;T, N&gt;` when the stdlib declares it, and
-/// `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64` leaf, printed as
-/// `Int as i64`. A generic record or data type at type arguments, `Pair&lt;Int, Bool&gt;` or `Option&lt;Int&gt;`, is a type of
-/// its own, made once per instantiation the first time it is named; inside it a type parameter names its argument. An
-/// instance at a type parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation
-/// names its concrete instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt; Bool`,
-/// the type of a lambda, is a function parameter's type alone. A type parameter names what the resolver of the place
-/// it is read binds its declaration to. A size that names a module constant, `cells` of `List&lt;Bool, cells&gt;`, is
-/// the number the constant holds, as <see cref="Constants"/> reads it, so the type is the one the number writes.
+/// type, a scalar or an alias the stdlib declares, or `List&lt;T, size: N&gt;` when the stdlib declares it, and
+/// `String&lt;size: N&gt;`, its name for `List&lt;byte, size: N&gt;`. An alias is transparent: `Int` is the `i64` leaf,
+/// printed as `Int as i64`. A generic record or data type at type arguments, `Pair&lt;Int, Bool&gt;` or
+/// `Option&lt;Int&gt;`, is a type of its own, made once per instantiation the first time it is named; inside it a type
+/// parameter names its argument. An instance at a type parameter, `Option&lt;T&gt;` in a generic function, is made the
+/// same way, and each specialisation names its concrete instance through <see cref="Instanced"/>, so it is never laid
+/// out itself. `Fn(Int) -&gt; Bool`, the type of a lambda, is a function parameter's type alone. A type parameter names
+/// what the resolver of the place it is read binds its declaration to. A size that names a module constant, `cells` of
+/// `List&lt;Bool, size: cells&gt;`, is the number the constant holds, as <see cref="Constants"/> reads it, so the type
+/// is the one the number writes.
 /// </summary>
 public sealed class TypeResolver
 {
     private const string TypeArgumentWord = "type argument";
 
     private const string UnknownHelp =
-        "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.";
+        "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<size: N>, List<T, size: N> and the records and data types you declare so far.";
 
     private readonly StdlibTypes _stdlib;
     private readonly HirPhase _phase;
@@ -199,8 +200,9 @@ public sealed class TypeResolver
     /// <summary>
     /// Holds the type of each of <paramref name="typed"/>, expressions of one function with the types the checker gave
     /// them, at <paramref name="instance"/>, the types of one instance of it, which the program makes at
-    /// <paramref name="at"/> and a refusal names <paramref name="name"/>: one whose size there is a number its type does
-    /// not hold, as `x * x` of a `Decimal&lt;40000&gt;` takes 80000 places, is refused at <paramref name="at"/>.
+    /// <paramref name="at"/> and a refusal names <paramref name="name"/>: one whose size there is a number its type
+    /// does not hold, as `x * x` of a `Decimal&lt;places: 40000&gt;` takes 80000 places, is refused at
+    /// <paramref name="at"/>.
     /// </summary>
     public void RequireSizes(IEnumerable<(HirNode Expression, CkType Type)> typed, Substitution instance, HirSpan at, string name)
     {
@@ -285,11 +287,11 @@ public sealed class TypeResolver
 
     /// <summary>
     /// <paramref name="type"/> with <paramref name="field"/>, which <paramref name="part"/> names, set to the value the
-    /// part gives, as `C&lt;size: n&gt;` of a result: of a type parameter, which a trait of it declares the field of, the
-    /// type its instance makes, a <see cref="FieldSetType"/>; of any other type, the type the impl of the trait at it names
-    /// with the field at that value, as `List&lt;Int, 8&gt;` with `size` set to 2 is `List&lt;Int, 2&gt;`. A type with no
-    /// impl of the trait is refused, and so is one whose impl fixes the field at another value than a value parameter of
-    /// its own, at the instance that makes it, or where it is written.
+    /// part gives, as `C&lt;size: n&gt;` of a result: of a type parameter, which a trait of it declares the field of,
+    /// the type its instance makes, a <see cref="FieldSetType"/>; of any other type, the type the impl of the trait at
+    /// it names with the field at that value, as `List&lt;Int, size: 8&gt;` with `size` set to 2 is `List&lt;Int, size:
+    /// 2&gt;`. A type with no impl of the trait is refused, and so is one whose impl fixes the field at another value
+    /// than a value parameter of its own, at the instance that makes it, or where it is written.
     /// </summary>
     private CkType Set(CkType type, HirNamedType named, HirPart part, TraitFieldSymbol field)
     {
@@ -319,7 +321,7 @@ public sealed class TypeResolver
         }
 
         throw Refused(named, $"{setting}, and the impl of `{name}` at {type} fixes it at {held}",
-            $"A field takes another value only where its impl fixes it at a value parameter of its own, as `size: n` of `impl<E, n: Size> Collection<List<E, n>>`.",
+            $"A field takes another value only where its impl fixes it at a value parameter of its own, as `size: n` of `impl Collection<List<E, size: n>>`.",
             ErrorCodes.FieldFixed);
     }
 
@@ -448,7 +450,7 @@ public sealed class TypeResolver
             {
                 throw Refuse.At(_sink, at,
                     $"`{parameter.Name.Text}` is a value parameter, which stands for a number, and a type is wanted here",
-                    $"Write `{parameter.Name.Text}` where a type takes a number, as in `Decimal<{parameter.Name.Text}>`, and a type here.",
+                    $"Write `{parameter.Name.Text}` where a type takes a number, as in `Decimal<places: {parameter.Name.Text}>`, and a type here.",
                     ErrorCodes.ValueAsType);
             }
 
@@ -463,7 +465,7 @@ public sealed class TypeResolver
         if (symbol is DistinctSymbol { Distinct: { Head.Generics: { } parameters } distinct })
         {
             var values = Values(distinct.Name.Text, parameters.Parameters, arguments ?? [], at);
-            var making = Making(at, $"`{distinct.Name.Text}<{string.Join(", ", values)}>`");
+            var making = Making(at, $"`{DataType.Applied(distinct.Name.Text, parameters.Parameters, values)}`");
             return Binding(_bound, making).Distinct(distinct, values);
         }
 
@@ -577,16 +579,17 @@ public sealed class TypeResolver
     {
         if (!SizedTypes.Includes(resolved))
         {
-            throw Refuse.At(_sink, at, $"`{resolved}` has no capacity, so it cannot be stored", "Write the most elements it may hold, as in `List<Int, 8>`.", ErrorCodes.NoCapacity);
+            throw Refuse.At(_sink, at, $"`{resolved}` has no capacity, so it cannot be stored", "Write the most elements it may hold, as in `List<Int, size: 8>`.", ErrorCodes.NoCapacity);
         }
 
         return resolved;
     }
 
     /// <summary>
-    /// The type a case of a match names, `i32`, `Shape` or `List&lt;i64, 8&gt;`, written with <paramref name="arguments"/>
-    /// at <paramref name="at"/>: the type among what <paramref name="settled"/> may be, where the resolver left it open
-    /// beside the variants and traits of its name. One a place <paramref name="stored"/> must carry every capacity.
+    /// The type a case of a match names, `i32`, `Shape` or `List&lt;i64, size: 8&gt;`, written with
+    /// <paramref name="arguments"/> at <paramref name="at"/>: the type among what <paramref name="settled"/> may be,
+    /// where the resolver left it open beside the variants and traits of its name. One a place
+    /// <paramref name="stored"/> must carry every capacity.
     /// </summary>
     public CkType Case(Symbol settled, IReadOnlyList<HirTypeArgument>? arguments, HirSpan at, bool stored)
     {
@@ -811,13 +814,13 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// This resolver for the head of <paramref name="impl"/>, `Describe&lt;Option&lt;T&gt;&gt;` of `impl&lt;T&gt;`, in
-    /// which each type parameter it declares names itself, owned by it and unguarded. They are written into it once, so
-    /// its head and its methods name the same ones.
+    /// This resolver for the head of <paramref name="impl"/>, `Describe&lt;Option&lt;T&gt;&gt;`, which binds `T`, in
+    /// which each type parameter it takes names itself, owned by it and guarded as its `where` says. They are written
+    /// into it once, so its head and its methods name the same ones.
     /// </summary>
     public TypeResolver Within(HirImpl impl)
     {
-        var generics = impl.Generics?.Parameters ?? [];
+        var generics = impl.Bound.Value;
         if (!impl.TypeParameters.Holds(_phase))
         {
             var guards = Guards(impl.Where?.Guards ?? []);
@@ -834,18 +837,18 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The type parameters <paramref name="fn"/> takes, in the order of its <see cref="HirFn.Generics"/>: first its
-    /// impl's, as `T` of `impl&lt;T&gt;`, or its trait's, as `T` of `trait Double&lt;T&gt;`, whose value parameters, as
-    /// `size: Size`, name no type, then its own, as `U` of `fn map&lt;U&gt;`, and last those its parameters' types bind,
-    /// as `n` of `fn greet(name: String&lt;size: n&gt;)`.
+    /// impl's, as `T` of `impl Describe&lt;Option&lt;T&gt;&gt;`, or its trait's, as `T` of `trait Double&lt;T&gt;`,
+    /// whose value parameters, as `size: Size`, name no type, then its own, as `n` of `fn made&lt;n: Size&gt;()`, and
+    /// last those its guards and its parameters' types bind, as `T` and `n` of `fn first(xs: List&lt;T, size: n&gt;)`.
     /// </summary>
     public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) => [.. Taken(fn), .. fn.Signature.Generics?.Parameters ?? [], .. fn.Bound.Value];
 
     /// <summary>The type parameters <paramref name="fn"/> takes from its impl or its trait.</summary>
     public static IReadOnlyList<HirTypeParameter> Taken(HirFn fn)
     {
-        if (fn.Declares.Value is ImplMethodSymbol { Impl.Generics.Parameters: var generics })
+        if (fn.Declares.Value is ImplMethodSymbol { Impl: var impl })
         {
-            return generics;
+            return impl.Bound.Value;
         }
 
         if (fn.Declares.Value is TraitMethodSymbol { Trait.Head.Generics.Parameters: var declared })
@@ -1052,8 +1055,8 @@ public sealed class TypeResolver
         }
         else
         {
-            var declared = string.Join(", ", parameters.Select(parameter => parameter.Type is { } type ? $"{parameter.Name.Text}: {Spans.Text(type.Span)}" : parameter.Name.Text));
-            form = $"fn f<{declared}>(x: {DataType.Applied(head.Name.Text, parameters.Select(parameter => parameter.Name.Text))})";
+            var applied = DataType.Applied(head.Name.Text, parameters, [.. parameters.Select(parameter => parameter.Name.Text)]);
+            form = $"fn f(x: {applied})";
         }
 
         throw Refuse.At(_sink, written.Span,
@@ -1257,7 +1260,7 @@ public sealed class TypeResolver
         {
             throw Refuse.At(_sink, at,
                 $"`{owner}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
-                $"Write one type argument per parameter, as in `{DataType.Applied(owner, parameters.Select(parameter => parameter.Name.Text))}`.",
+                $"Write one type argument per parameter, as in `{DataType.Applied(owner, parameters, [.. parameters.Select(parameter => parameter.Name.Text)])}`.",
                 ErrorCodes.TypeArity);
         }
 
@@ -1468,7 +1471,7 @@ public sealed class TypeResolver
         if (bound is TypeParameter { Value: null })
         {
             throw Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, and `{Spans.Text(written.Span)}` is a type parameter, which stands for a type",
-                $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
+                $"Write a size, as in `8`, or a value parameter a part binds, as `p` of `impl Area<{owner}<{parameter.Name.Text}: p>>`.",
                 ErrorCodes.TypeArgumentKind);
         }
 
@@ -1652,15 +1655,15 @@ public sealed class TypeResolver
     /// <summary>
     /// The type <paramref name="alias"/>, which declares the value parameters <paramref name="parameters"/>, names at
     /// <paramref name="arguments"/>, written at <paramref name="at"/>: its target with each parameter its number, under
-    /// its name and those numbers, as `String&lt;5&gt;`. Each is a number, a value parameter, as `n` of
-    /// `fn name&lt;n: Size&gt;(s: String&lt;n&gt;)`, which each instance pins, or a size expression, as `n + m` of
-    /// `String&lt;n + m&gt;`, which each instance computes.
+    /// its name and those numbers, as `String&lt;size: 5&gt;`. Each is a number, a value parameter, as `n` of `fn
+    /// name(s: String&lt;size: n&gt;)`, which the parameter binds and each instance pins, or a size expression, as `n +
+    /// m` of `String&lt;size: n + m&gt;`, which each instance computes.
     /// </summary>
     private CkType Expand(HirAlias alias, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan at)
     {
         Parameters(alias, parameters);
         var values = Values(alias.Name.Text, parameters, arguments, at);
-        var named = $"{alias.Name.Text}<{string.Join(", ", values)}>";
+        var named = DataType.Applied(alias.Name.Text, parameters, values);
         var bound = parameters.Zip(values).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second);
         return Binding(bound, Making(at, $"`{named}`")).Expanded(alias, named);
     }
@@ -1930,8 +1933,8 @@ public sealed class TypeResolver
     /// <summary>
     /// The distinct type <paramref name="distinct"/> declares at <paramref name="arguments"/>, one number per value
     /// parameter, over its representation, a type a place may store, in which each value parameter stands for its
-    /// number, as `n` of `newtype Name&lt;n: Size&gt; = String&lt;n&gt;`. It carries the representation where each
-    /// value parameter stands for itself, which the newtype resolves once.
+    /// number, as `n` of `newtype Name&lt;n: Size&gt; = String&lt;size: n&gt;`. It carries the representation where
+    /// each value parameter stands for itself, which the newtype resolves once.
     /// </summary>
     public DistinctType Distinct(HirDistinct distinct, IReadOnlyList<CkType> arguments)
     {
@@ -1960,7 +1963,7 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The list <paramref name="written"/> names at <paramref name="type"/>, each argument in the place of its part:
-    /// `List&lt;T&gt;`, a bare list, or `List&lt;T, size&gt;`.
+    /// `List&lt;T&gt;`, a bare list, or `List&lt;T, size: size&gt;`.
     /// </summary>
     private CkType ResolveList(HirSpan type, IReadOnlyList<HirTypeArgument> written) =>
         Placed(ListType.ListName, _stdlib.Newtype(ListType.ListName)!.Head.Generics!.Parameters, written) switch
@@ -1972,9 +1975,10 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The capacity <paramref name="capacity"/> writes for a list, a number of the type of the list's own value
-    /// parameter, `Size`, as `Decimal&lt;places&gt;` takes one: a size, a value parameter of `Size`, which each instance
-    /// pins, the number an alias's value parameter is bound to, the number a module constant holds, which `Size` must
-    /// hold, or a size computed from those, as `n + m` of `List&lt;T, n + m&gt;`, which each instance computes.
+    /// parameter, `Size`, as `Decimal&lt;places: places&gt;` takes one: a size, a value parameter of `Size`, which each
+    /// instance pins, the number an alias's value parameter is bound to, the number a module constant holds, which
+    /// `Size` must hold, or a size computed from those, as `n + m` of `List&lt;T, size: n + m&gt;`, which each instance
+    /// computes.
     /// </summary>
     private CkType Capacity(HirTypeArgument capacity)
     {

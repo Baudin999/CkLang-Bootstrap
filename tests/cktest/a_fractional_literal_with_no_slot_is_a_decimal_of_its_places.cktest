@@ -9,7 +9,7 @@ mod Main
 
 record Box<T> { value: T }
 
-fn boxed<T>(t: T) -> Box<T> = Box { value: t }
+fn boxed(t: T) -> Box<T> = Box { value: t }
 
 fn main() -> Int {
    // A literal passed to `T` has no slot to take a type from: `0.15` writes two places, so it is a Decimal<2> and T
@@ -29,7 +29,7 @@ test fn runs() -> Unit {
 // counts hundredths, so the box of `0.15` holds 15 units, and the box of `2.` in a Decimal<0> holds 2.
 check clean
 returns: 17
-memory fn boxed<Decimal<2>>
-memory fn boxed<Decimal<0>>
-frame fn main at return: cents Box<Decimal<2>> @0 (8) = i64 @0 15
-frame fn main at return: whole Box<Decimal<0>> @8 (8) = i64 @0 2
+memory fn boxed<Decimal<places: 2>>
+memory fn boxed<Decimal<places: 0>>
+frame fn main at return: cents Box<Decimal<places: 2>> @0 (8) = i64 @0 15
+frame fn main at return: whole Box<Decimal<places: 0>> @8 (8) = i64 @0 2

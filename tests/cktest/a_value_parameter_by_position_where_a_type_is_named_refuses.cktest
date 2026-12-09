@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_by_position_where_a_type_is_named_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Only a type that is set gives its one value parameter by its position. A field's type, an alias's target, a
+// newtype's representation, an impl's head and a parameter's type nested in another name the part: each `3` here is
+// refused, and the help writes the type with the part named.
+record Bag { items: List<Int, 3> }
+
+type Three = List<Int, 3>
+
+newtype Code = String<3>
+
+trait Slots<T> {
+   fn slots(x: T) -> Int
+}
+
+impl Slots<List<Bool, 3>> {
+   fn slots(x: List<Bool, size: 3>) -> Int = 3
+}
+
+fn first(o: Option<List<Int, 3>>) -> Int = 0
+
+fn main() -> Int {
+   let kept: Option<List<Int, 3>> = None;
+   first(kept)
+}
+
+# refusals
+E1001: 6, 31
+E1001: 8, 24
+E1001: 10, 23
+E1001: 16, 23
+E1001: 20, 30
+
+# expected:
+check `3` gives `size` of `List` by its position, and only a type that is set, as a `let`'s or a result's, gives its one value parameter by its position
+check --verbose Name it by its part: `List<Int, size: 3>`.
+check --verbose Name it by its part: `String<size: 3>`.
+check --verbose Name it by its part: `List<Bool, size: 3>`.

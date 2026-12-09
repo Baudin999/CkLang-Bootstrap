@@ -48,6 +48,6 @@ check clean
 memory fn nested<main.lambda1>.lambda1  size 0  align 1   nested<main.lambda1>.lambda1_m Int as i64 in register
 memory fn nested<main.lambda1>.lambda2  size 0  align 1   nested<main.lambda1>.lambda2_k Int as i64 in register
 memory stack     391 B   entry 8, fn runs 16, fn main 48, fn nested<main.lambda1> 32, fn apply<nested<main.lambda1>.lambda1> 32, fn nested<main.lambda1>.lambda1 56, fn apply<nested<main.lambda1>.lambda2> 40, fn nested<main.lambda1>.lambda2 56, fn main.lambda1 80, crt 23
-frame fn main at return: ys List<Int as i64, 2> @0 (24) = bits @0 11, i64 @8 7, i64 @16 9
+frame fn main at return: ys List<Int as i64, size: 2> @0 (24) = bits @0 11, i64 @8 7, i64 @16 9
 returns: 70
 touches: 368 B

@@ -11,7 +11,7 @@ mod Main
 // and the argument pins `map`'s own `U`, so `6` is no mismatch with `U`. Each
 // specialisation reaches the impl's `map`, whose own `U` the call's argument pins
 // there as it pinned the trait's.
-fn through<S>(s: S) where S is Box -> Int = s.map(6)
+fn through(s: S) where S is Box -> Int = s.map(6)
 
 fn main() -> Int {
    let x: Int = 5;
@@ -53,8 +53,8 @@ trait Collection<T> {
 
 // A string is a list of bytes, not a type of its own: `String<5>` is
 // `List<byte, 5>`, and a type match cannot tell them apart.
-type String<size: Size> = List<byte, size>
-type String = String<64>                // bare `String` ≡ `String<64>` — LOCKED same-name
+type String<size: Size> = List<byte, size: size>
+type String = String<size: 64>                // bare `String` ≡ `String<64>` — LOCKED same-name
                                         // alias (owner, 2026-07-11): the name resolves BY
                                         // ARITY — bare `String` → this default `String<64>`,
                                         // `String<N>` → the alias at N.
@@ -68,15 +68,15 @@ newtype List<T, size: Size>
 data Option<T> { | Some<T> | None }
 
 trait Box<T> {
-   fn map<U>(x: T, u: U) -> U
+   fn map(x: T, u: U) -> U
 }
 
 impl Box<i64> {
-   fn map<U>(x: i64, u: U) -> U = u
+   fn map(x: i64, u: U) -> U = u
 }
 
-impl<T> Box<Option<T>> {
-   fn map<U>(x: Option<T>, u: U) -> U = u
+impl Box<Option<T>> {
+   fn map(x: Option<T>, u: U) -> U = u
 }
 
 // The stdlib's exact fractional number, which the Prelude's Decimal impls name.

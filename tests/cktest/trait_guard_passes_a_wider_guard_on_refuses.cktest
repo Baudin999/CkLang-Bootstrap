@@ -23,15 +23,15 @@ impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
 impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
 impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
 
-fn measure<T>(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
+fn measure(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
 
-fn area<A>(a: A) where A is Area -> Int = measure(a)
+fn area(a: A) where A is Area -> Int = measure(a)
 
 fn main() -> Int = area(Rect { width: 3, height: 4 })
 
 # refusals
-E0702: 21, 51
+E0702: 21, 48
 
 # expected:
 // A may lack Sides, which measure's guard needs.
-check Main.ck:21:51: error[E0702]: this argument pins `T` to A, but `measure` takes `T` as Area and Sides
+check Main.ck:21:48: error[E0702]: this argument pins `T` to A, but `measure` takes `T` as Area and Sides

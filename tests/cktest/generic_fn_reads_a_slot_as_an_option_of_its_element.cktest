@@ -9,7 +9,7 @@ mod Main
 
 // In a function over `List<U, n>`, `xs[i]` is an `Option<U>`, which it answers as its result; each instance reads the
 // slot of its own element type.
-fn slot<U, n: Size>(xs: List<U, n>, i: Int) -> Option<U> {
+fn slot(xs: List<U, size: n>, i: Int) -> Option<U> {
    xs[i]
 }
 

@@ -11,7 +11,7 @@ record Pair { first: Char, second: Char }
 
 data Glyph { | Mark { c: Char } | Blank }
 
-fn id<T>(x: T) -> T = x
+fn id(x: T) -> T = x
 
 fn next(c: Char) -> Char = c
 
@@ -47,6 +47,6 @@ returns: 42
 // @16; a, b and the call results live in registers.
 frame fn main at return: p Pair @0 (8) = u32 @0 120, u32 @4 10
 frame fn main at return: g Glyph @8 (8) = u8 @0 0, u32 @4 8364
-frame fn main at return: xs List<Char, 3> @16 (16) = bits @0 111, u32 @4 97, u32 @8 233, u32 @12 128512
+frame fn main at return: xs List<Char, size: 3> @16 (16) = bits @0 111, u32 @4 97, u32 @8 233, u32 @12 128512
 memory main_p Pair @0 (8)
-memory main_xs List<Char, 3> @16 (16)
+memory main_xs List<Char, size: 3> @16 (16)

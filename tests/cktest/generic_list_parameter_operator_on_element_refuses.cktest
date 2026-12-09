@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // The element U of a `List<U, n>` is an unguarded type parameter, which gets nothing for free.
-fn sum<U, n: Size>(xs: List<U, n>) -> Int {
+fn sum(xs: List<U, size: n>) -> Int {
   let mut c: Int = 0;
   for x in xs {
     mut c with x + 1;

@@ -9,21 +9,21 @@ mod Main
 
 // `Option<U>` is a data type in every instance, so a match on it is closed: no `_`, and no arm binding the whole value,
 // whether arms before it leave variants or none.
-fn left<U>(o: Option<U>) -> Int {
+fn left(o: Option<U>) -> Int {
   match o {
   | Some(x) => 1
   | _ => 2
   }
 }
 
-fn bound<U>(o: Option<U>) -> Int {
+fn bound(o: Option<U>) -> Int {
   match o {
   | None => 1
   | d: Option<U> => 2
   }
 }
 
-fn none<U>(o: Option<U>) -> Int {
+fn none(o: Option<U>) -> Int {
   match o {
   | Some(x) => 1
   | None => 2

@@ -13,7 +13,8 @@ namespace CkLang.Compiler.Resolve;
 /// reaches a module through its namespace, `Game::Net::Socket::foo`, and from a file in a folder through a neighbour's
 /// short name too, `Socket::foo`, as <see cref="ModuleTable.First"/> finds it. A function, a constant or a type of a module that
 /// another module names through its path is one a header of it declares. A name of a path after one that is refused
-/// holds the same refusal.
+/// holds the same refusal. The types a path writes are set in an expression and named in a pattern, as
+/// <see cref="TypePlace"/> says.
 /// </summary>
 public sealed class PathNames(ResolverState state, TypeNames types, HirFile file)
 {
@@ -31,8 +32,9 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// </summary>
     public void Value(HirPath path, Scope scope)
     {
+        var place = TypePlace.Setting;
         var member = path.Segments[^1];
-        if (member.Arguments is null && Entered(path.Segments, 1, scope) is { } entered)
+        if (member.Arguments is null && Entered(path.Segments, 1, scope, place) is { } entered)
         {
             if (entered is not ModuleSymbol module)
             {
@@ -44,15 +46,15 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             {
                 var refused = state.Refusals.Refuse(member.Span, member.Name,
                     $"the module `{module.Name}` declares no constant `{member.Name.Text}`", "Read a constant the module declares.", ErrorCodes.NoConstant);
-                Write(member, refused, scope);
+                Write(member, refused, scope, place);
                 return;
             }
 
-            Write(member, state.Reach(file, member.Span, member.Name, constant), scope);
+            Write(member, state.Reach(file, member.Span, member.Name, constant), scope, place);
             return;
         }
 
-        Variant(path.Segments, path.Span, scope, _ => NoValue(path, scope));
+        Variant(path.Segments, path.Span, scope, place, _ => NoValue(path, scope));
     }
 
     /// <summary>
@@ -111,7 +113,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// as `Todo` of `Todo::Task` for one or of `Box::Mark::On` for two, entered as <see cref="Enter"/> enters it: the
     /// module, or the refusal of a namespace there. Null when the names before those reach no module or namespace.
     /// </summary>
-    private Symbol? Entered(IReadOnlyList<HirPathSegment> path, int left, Scope scope)
+    private Symbol? Entered(IReadOnlyList<HirPathSegment> path, int left, Scope scope, TypePlace place)
     {
         var through = Through(path);
         if (through.Count == 0 || through.Count != path.Count - left)
@@ -119,7 +121,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             return null;
         }
 
-        return Enter(path, through, scope);
+        return Enter(path, through, scope, place);
     }
 
     /// <summary>
@@ -127,11 +129,11 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// last one is; a namespace there is refused at the name after it, which names no module in it, and every later
     /// name holds that refusal.
     /// </summary>
-    private Symbol Enter(IReadOnlyList<HirPathSegment> path, IReadOnlyList<Symbol> through, Scope scope)
+    private Symbol Enter(IReadOnlyList<HirPathSegment> path, IReadOnlyList<Symbol> through, Scope scope, TypePlace place)
     {
         for (var index = 0; index < through.Count; index++)
         {
-            Write(path[index], through[index], scope);
+            Write(path[index], through[index], scope, place);
         }
 
         if (through[^1] is ModuleSymbol module)
@@ -145,7 +147,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             "Name a module of the namespace: a file in its folder, or a folder in it with its own module.", ErrorCodes.UnknownModule);
         foreach (var segment in path.Skip(through.Count))
         {
-            Write(segment, refused, scope);
+            Write(segment, refused, scope, place);
         }
 
         return refused;
@@ -168,12 +170,13 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// <summary>The variant a pattern names through its data type, `Shape::Circle { r }`.</summary>
     public Symbol Pattern(IReadOnlyList<HirPathSegment> path, HirSpan pattern, Scope scope)
     {
-        if (Entered(path, 1, scope) is { } entered)
+        var place = TypePlace.Naming;
+        if (Entered(path, 1, scope, place) is { } entered)
         {
-            return ModuleCase(path[^1], entered, scope);
+            return ModuleCase(path[^1], entered, scope, place);
         }
 
-        return Variant(path, pattern, scope, owner => Undeclared(owner));
+        return Variant(path, pattern, scope, place, owner => Undeclared(owner));
     }
 
     /// <summary>
@@ -181,7 +184,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// pattern or after `is` through <paramref name="entered"/>, the module before it or its refusal: the type the
     /// module declares, open as a bare type is.
     /// </summary>
-    private Symbol ModuleCase(HirPathSegment member, Symbol entered, Scope scope)
+    private Symbol ModuleCase(HirPathSegment member, Symbol entered, Scope scope, TypePlace place)
     {
         if (entered is not ModuleSymbol module)
         {
@@ -191,16 +194,16 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         var type = types.Of(module.Name, member.Name.Text, generic: member.Arguments is not null);
         if (type is null)
         {
-            return Write(member, NoTypeIn(module, member), scope);
+            return Write(member, NoTypeIn(module, member), scope, place);
         }
 
         if (state.Reach(file, member.Span, member.Name, type) is UnresolvedSymbol refused)
         {
-            return Write(member, refused, scope);
+            return Write(member, refused, scope, place);
         }
 
         var open = new OpenCaseSymbol([type]);
-        return Write(member, open, scope);
+        return Write(member, open, scope, place);
     }
 
     private UnresolvedSymbol NoTypeIn(ModuleSymbol module, HirPathSegment member) => state.Refusals.Refuse(member.Span, member.Name,
@@ -212,7 +215,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// </summary>
     public Symbol Record(HirRecord record, Scope scope)
     {
-        if (Entered(record.Name, 1, scope) is { } entered)
+        var place = TypePlace.Setting;
+        if (Entered(record.Name, 1, scope, place) is { } entered)
         {
             var member = record.Name[^1];
             if (entered is not ModuleSymbol module)
@@ -223,18 +227,18 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             var declared = _modules.Types(module.Name, member.Name.Text).OfType<RecordSymbol>().FirstOrDefault();
             if (declared is null)
             {
-                return Write(member, NoTypeIn(module, member), scope);
+                return Write(member, NoTypeIn(module, member), scope, place);
             }
 
-            return Write(member, state.Reach(file, member.Span, member.Name, declared), scope);
+            return Write(member, state.Reach(file, member.Span, member.Name, declared), scope, place);
         }
 
         if (record.Name is not [var bare])
         {
-            return Variant(record.Name, record.Span, scope, Undeclared);
+            return Variant(record.Name, record.Span, scope, place, Undeclared);
         }
 
-        return Write(bare, Bare(bare), scope);
+        return Write(bare, Bare(bare), scope, place);
     }
 
     /// <summary>
@@ -284,32 +288,33 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// </summary>
     public void Callee(HirPath path, HirSpan call, Scope scope)
     {
+        var place = TypePlace.Setting;
         var segments = path.Segments;
         var through = Through(segments);
         if (segments is [var only])
         {
-            Write(only, Named(only, scope), scope);
+            Write(only, Named(only, scope), scope, place);
         }
         else if (through.Count > 0)
         {
-            ModuleMember(path, through, call, scope);
+            ModuleMember(path, through, call, scope, place);
         }
         else if (segments is [var data, _] && NamesData(data))
         {
-            Variant(segments, call, scope, Undeclared);
+            Variant(segments, call, scope, place, Undeclared);
         }
         else if (Declarations.Trait(segments[0].Name.Text) is { } trait)
         {
-            Method(path, state.Reach(file, segments[0].Span, segments[0].Name, trait), scope);
+            Method(path, state.Reach(file, segments[0].Span, segments[0].Name, trait), scope, place);
         }
         else if (Arithmetic(segments, scope) is ({ } type, var spelling))
         {
-            Write(segments[0], type, scope);
-            Write(segments[1], new ArithmeticSymbol(spelling), scope);
+            Write(segments[0], type, scope, place);
+            Write(segments[1], new ArithmeticSymbol(spelling), scope, place);
         }
         else
         {
-            Function(path, scope);
+            Function(path, scope, place);
         }
     }
 
@@ -332,15 +337,15 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// `Cut::cut&lt;2&gt;`: the trait, and the method it declares of that name. Only the impl that
     /// answers the call depends on types; the method is settled here. A method the trait does not declare is refused.
     /// </summary>
-    private void Method(HirPath path, Symbol reached, Scope scope)
+    private void Method(HirPath path, Symbol reached, Scope scope, TypePlace place)
     {
         var segments = path.Segments;
-        Write(segments[0], reached, scope);
+        Write(segments[0], reached, scope, place);
         if (reached is not TraitSymbol trait)
         {
             foreach (var segment in segments.Skip(1))
             {
-                Write(segment, reached, scope);
+                Write(segment, reached, scope, place);
             }
 
             return;
@@ -349,7 +354,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         var member = Member(path, trait);
         foreach (var segment in segments.Skip(1))
         {
-            Write(segment, member, scope);
+            Write(segment, member, scope, place);
         }
     }
 
@@ -403,10 +408,10 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// names: the function the module declares, `Game::Net::Socket::foo`, or a variant of a data type it declares,
     /// `Box::Mark::On`.
     /// </summary>
-    private void ModuleMember(HirPath path, IReadOnlyList<Symbol> through, HirSpan call, Scope scope)
+    private void ModuleMember(HirPath path, IReadOnlyList<Symbol> through, HirSpan call, Scope scope, TypePlace place)
     {
         var segments = path.Segments;
-        if (Enter(segments, through, scope) is not ModuleSymbol module)
+        if (Enter(segments, through, scope, place) is not ModuleSymbol module)
         {
             return;
         }
@@ -414,13 +419,13 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         var left = segments.Count - through.Count;
         if (left == 2)
         {
-            ThroughModuleVariant(segments, module, through.Count, scope);
+            ThroughModuleVariant(segments, module, through.Count, scope, place);
             return;
         }
 
         if (left == 1)
         {
-            Write(segments[^1], ModuleFunction(module, segments[^1]), scope);
+            Write(segments[^1], ModuleFunction(module, segments[^1]), scope, place);
             return;
         }
 
@@ -428,12 +433,12 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             "A call's path is `Module::function`, `Namespace::Module::function` or `Effect::operation`.", ErrorCodes.NoFunction);
         foreach (var segment in segments.Skip(through.Count))
         {
-            Write(segment, refused, scope);
+            Write(segment, refused, scope, place);
         }
     }
 
     /// <summary>`Effect::operation`, an effect's operation; a path that starts at no effect and no module is refused.</summary>
-    private void Function(HirPath path, Scope scope)
+    private void Function(HirPath path, Scope scope, TypePlace place)
     {
         var segments = path.Segments;
         var owner = segments[0];
@@ -443,20 +448,20 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             $"cannot find module or effect `{owner.Name.Text}`",
             "Name a module of this project, or an effect one of its modules declares.",
             ErrorCodes.UnknownModule);
-        Write(owner, named, scope);
+        Write(owner, named, scope, place);
         if (segments is not [_, var member])
         {
             var refused = named is UnresolvedSymbol ? named : state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no function",
                 "A call's path is `Module::function`, `Namespace::Module::function` or `Effect::operation`.", ErrorCodes.NoFunction);
             foreach (var segment in segments.Skip(1))
             {
-                Write(segment, refused, scope);
+                Write(segment, refused, scope, place);
             }
 
             return;
         }
 
-        Write(member, Member(named, member), scope);
+        Write(member, Member(named, member), scope, place);
     }
 
     /// <summary>
@@ -497,16 +502,17 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// `Data::Variant` or `Data&lt;T&gt;::Variant`, which names no variant in any other shape, refused at
     /// <paramref name="at"/>; an owner that names no type at all is refused by <paramref name="undeclared"/>.
     /// </summary>
-    private Symbol Variant(IReadOnlyList<HirPathSegment> path, HirSpan at, Scope scope, Func<HirPathSegment, UnresolvedSymbol> undeclared)
+    private Symbol Variant(IReadOnlyList<HirPathSegment> path, HirSpan at, Scope scope, TypePlace place,
+        Func<HirPathSegment, UnresolvedSymbol> undeclared)
     {
-        if (Entered(path, 2, scope) is { } entered)
+        if (Entered(path, 2, scope, place) is { } entered)
         {
             if (entered is not ModuleSymbol declaring)
             {
                 return entered;
             }
 
-            return ThroughModuleVariant(path, declaring, path.Count - 2, scope);
+            return ThroughModuleVariant(path, declaring, path.Count - 2, scope, place);
         }
 
         if (path is not [var owner, { Arguments: null } member])
@@ -515,7 +521,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
             var refused = state.Refusals.Refuse(at, $"`{Text(written)}` names no variant", VariantHelp, ErrorCodes.UnknownType);
             foreach (var segment in path)
             {
-                Write(segment, refused, scope);
+                Write(segment, refused, scope, place);
             }
 
             return refused;
@@ -523,8 +529,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
 
         var named = Owner(owner, member, scope, undeclared);
         var data = Data(named, owner, member);
-        Write(owner, Written(named, data), scope);
-        return Write(member, Variant(data, owner.Span, member), scope);
+        Write(owner, Written(named, data), scope, place);
+        return Write(member, Variant(data, owner.Span, member), scope, place);
     }
 
     /// <summary>
@@ -560,7 +566,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// `Box::Mark::On` or `Game::Box::Mark::On`: the variant of the data type <paramref name="module"/>, which the first
     /// <paramref name="through"/> names of <paramref name="path"/> name, declares, the way `Mark::On` names it bare.
     /// </summary>
-    private Symbol ThroughModuleVariant(IReadOnlyList<HirPathSegment> path, ModuleSymbol module, int through, Scope scope)
+    private Symbol ThroughModuleVariant(IReadOnlyList<HirPathSegment> path, ModuleSymbol module, int through, Scope scope,
+        TypePlace place)
     {
         var typed = path[through];
         var variantName = path[through + 1];
@@ -568,14 +575,14 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         if (declared.Count == 0)
         {
             var refused = NoTypeIn(module, typed);
-            Write(typed, refused, scope);
-            return Write(variantName, refused, scope);
+            Write(typed, refused, scope, place);
+            return Write(variantName, refused, scope, place);
         }
 
         var named = state.Reach(file, typed.Span, typed.Name, Preferred(declared));
         var data = Data(named, typed, variantName);
-        Write(typed, Written(named, data), scope);
-        return Write(variantName, Variant(data, HirPathSegment.SpanOf(path.Take(through + 1).ToList()), variantName), scope);
+        Write(typed, Written(named, data), scope, place);
+        return Write(variantName, Variant(data, HirPathSegment.SpanOf(path.Take(through + 1).ToList()), variantName), scope, place);
     }
 
     /// <summary>
@@ -626,11 +633,14 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     private UnresolvedSymbol Undeclared(HirPathSegment owner) => state.Refusals.Refuse(owner.Span, owner.Name,
         $"no data type named `{owner.Name.Text}` is declared", "Declare it with `data`, or check the name.", ErrorCodes.UnknownType);
 
-    /// <summary>Writes <paramref name="symbol"/> into <paramref name="segment"/>, and resolves the types it carries.</summary>
-    private Symbol Write(HirPathSegment segment, Symbol symbol, Scope scope)
+    /// <summary>
+    /// Writes <paramref name="symbol"/> into <paramref name="segment"/>, and resolves the types it carries at
+    /// <paramref name="place"/>.
+    /// </summary>
+    private Symbol Write(HirPathSegment segment, Symbol symbol, Scope scope, TypePlace place)
     {
         state.Write(segment.Symbol, symbol);
-        types.Arguments(segment.Name, segment.Arguments, symbol, scope);
+        types.Arguments(segment.Name, segment.Arguments, symbol, scope, place);
         return symbol;
     }
 

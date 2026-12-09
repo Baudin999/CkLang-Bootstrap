@@ -7,12 +7,12 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn kept(t: String<32>) -> Int {
+fn kept(t: String<size: 32>) -> Int {
    let copy: String<32> = t;
    match copy[4] { | Some(b) => b::<Int> | None => 0 }
 }
 
-fn grown(s: String<5>) -> String<32> = s::<String<32>>
+fn grown(s: String<size: 5>) -> String<32> = s::<String<32>>
 
 fn main() -> Int {
    let s: String<5> = "hello";
@@ -38,7 +38,7 @@ returns: 114
 // its 5 bytes from @1: 6 bytes. A String<32> holds its 32 bits in 4 bytes @0 and its 32 bytes from @4: 36 bytes. The
 // coerced string carries the source's bits, its first five slots filled and every other bit clear, and the bytes of
 // "hello", and each of the 27 bytes past them holds 0: each was written, under both paints.
-frame fn main at return: s String<5> as List<byte, 5> @0 (6) = bits @0 11111, bytes @1 "hello"
-frame fn main at return: t String<32> as List<byte, 32> @6 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0
-frame fn main at return: u String<32> as List<byte, 32> @42 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0
-frame fn kept at return: copy String<32> as List<byte, 32> @0 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0
+frame fn main at return: s String<size: 5> as List<byte, size: 5> @0 (6) = bits @0 11111, bytes @1 "hello"
+frame fn main at return: t String<size: 32> as List<byte, size: 32> @6 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0
+frame fn main at return: u String<size: 32> as List<byte, size: 32> @42 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0
+frame fn kept at return: copy String<size: 32> as List<byte, size: 32> @0 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0

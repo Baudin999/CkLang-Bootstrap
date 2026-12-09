@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Hir.Checked;
 /// its first empty slot; its slots emptied where it lies, all or one; the list side by side with
 /// <paramref name="Items"/>, a new list of both capacities; the filled items of <paramref name="Items"/> written into its
 /// free slots where it lies; or its bytes before its first empty slot written to stdout, when it is a list of bytes.
-/// `Floor::slots&lt;T, n&gt;(c)` is the leaf itself, and `xs.len()` reaches it in place, through the method the
+/// `Floor::slots(c)` is the leaf itself, and `xs.len()` reaches it in place, through the method the
 /// stdlib's impl of `Collection` gives every list. A clear empties every slot, or the one slot <paramref name="Slot"/>
 /// when it has one, as `xs.clear(i)` does. A clear and an append take their list as a mut parameter, so the call lends
 /// the list, which the leaf writes where it lies.

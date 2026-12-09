@@ -43,6 +43,6 @@ E0795: 10, 15
 check clean
 memory fn twice<main.lambda1>.lambda1  size 0  align 1   twice<main.lambda1>.lambda1_m Int as i64 in register
 memory stack     343 B   entry 8, fn runs 16, fn main 72, fn twice<main.lambda1> 40, fn apply<twice<main.lambda1>.lambda1> 40, fn twice<main.lambda1>.lambda1 48, fn main.lambda1 96, crt 23
-frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1110, i64 @8 10, i64 @16 20, i64 @24 30
+frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 1110, i64 @8 10, i64 @16 20, i64 @24 30
 returns: 51
 touches: 320 B

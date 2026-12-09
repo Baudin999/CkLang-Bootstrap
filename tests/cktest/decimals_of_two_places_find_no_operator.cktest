@@ -7,18 +7,18 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn sum(a: Decimal<2>, b: Decimal<3>) -> Decimal<3> = a + b
+fn sum(a: Decimal<places: 2>, b: Decimal<places: 3>) -> Decimal<3> = a + b
 
-fn scaled(n: Int, a: Decimal<2>) -> Decimal<2> = n * a
+fn scaled(n: Int, a: Decimal<places: 2>) -> Decimal<2> = n * a
 
 fn main() -> Int = 0
 
 # refusals
-E0728: 3, 56
-E0728: 5, 52
+E0728: 3, 72
+E0728: 5, 60
 
 # expected:
 // `+` takes two decimals of the same places and keeps them, so a Decimal<2> meets no Decimal<3>. A Decimal times an
 // Int is a Decimal, and the Prelude gives no impl with the Int first.
-check `+` goes through `Add`, and no impl of `Add` takes Decimal<2> and Decimal<3>
-check `*` goes through `Mul`, and no impl of `Mul` takes Int as i64 and Decimal<2>
+check `+` goes through `Add`, and no impl of `Add` takes Decimal<places: 2> and Decimal<places: 3>
+check `*` goes through `Mul`, and no impl of `Mul` takes Int as i64 and Decimal<places: 2>

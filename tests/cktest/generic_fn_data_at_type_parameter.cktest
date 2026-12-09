@@ -7,14 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn first<T>(xs: List<T, 4>) -> Option<T> {
+fn first(xs: List<T, size: 4>) -> Option<T> {
   match xs[0] {
     | Some(v) => Some(v)
     | None => None
   }
 }
 
-fn or_else<T>(o: Option<T>, fallback: T) -> T {
+fn or_else(o: Option<T>, fallback: T) -> T {
   match o {
     | Some(v) => v
     | None => fallback

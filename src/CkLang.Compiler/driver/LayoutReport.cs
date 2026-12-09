@@ -17,8 +17,8 @@ namespace CkLang.Compiler.Driver;
 /// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type, and alike
 /// for a union, each side in the order of its tags,
 /// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
-/// `fn main   size 56  align 8   main_values List&lt;Int, 2&gt; @0 (24), main_n Int in register, temporaries @24 (32)`. Every
-/// type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
+/// `fn main   size 56  align 8   main_values List&lt;Int, size: 2&gt; @0 (24), main_n Int in register, temporaries @24 (32)`.
+/// Every type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
 /// answer for that id; every name is printed as the source writes it. Each line is an entry of a <see cref="MemoryMap"/>,
 /// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print. Each actor
 /// the config lists is a <see cref="MemoryActor"/> of the map, its fields, its mailboxes among them, laid out as their

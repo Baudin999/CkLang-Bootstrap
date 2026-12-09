@@ -33,7 +33,7 @@ fn through(v: FooBar<Foo::x: n, Bar::x: High>) -> Int { n }
 // A type's own value parameter keeps the bare name over a trait field of that name, which is written through its trait.
 record Tag<x: Int> { v: Int }
 
-impl<k: Int> Foo<Tag<k>> { x: 9 }
+impl Foo<Tag<x: k>> { x: 9 }
 
 fn own(t: Tag<x: m, Foo::x: f>) -> Int { m * 10 + f }
 
@@ -53,7 +53,7 @@ test fn runs() -> Unit {
 check clean
 returns: 5529
 // own's instance is named by tag's own x, 2, then by the 9 its impl of Foo fixes, and both reads are known when compiling.
-flow own<2, 9> 31:42 m * 10 + f fits -9223372036854775808 to 9223372036854775807  proven: the value is 29
+flow own<m: 2, f: 9> 31:42 m * 10 + f fits -9223372036854775808 to 9223372036854775807  proven: the value is 29
 flow main 36:4 viaTrait(fb) * 1000 + through(fb) * 100 + own(tag) fits -9223372036854775808 to 9223372036854775807  proven: the value is 5529
 // A trait prints its fields before its methods, an impl the values it fixes, and a part its trait when written through it.
 hir trait Foo<T> { x: Int }
@@ -62,4 +62,4 @@ hir fn through(v: FooBar<Foo::x: n, Bar::x: High>) -> Int { n }
 // Tag's bare x is its own value parameter; Foo::x is the field Foo declares.
 hir --symbols Main.ck:31:15 x -> type parameter x Main.ck:27:12
 hir --symbols Main.ck:31:26 x -> field Foo::x Main.ck:7:4
-hir --symbols Main.ck:29:28 x -> field Foo::x Main.ck:7:4
+hir --symbols Main.ck:29:23 x -> field Foo::x Main.ck:7:4

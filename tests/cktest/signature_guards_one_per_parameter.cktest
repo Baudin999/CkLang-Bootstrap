@@ -12,7 +12,7 @@ fn main() -> Int = 0
 # page: /stdlib/Guards.ck
 mod Guards
 
-fn pick<T, U>(t: T, u: U)
+fn pick(t: T, u: U)
   where T is i8 or i16,
         U is i32 or i64
   effect Assert

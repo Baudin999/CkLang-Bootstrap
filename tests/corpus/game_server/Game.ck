@@ -9,7 +9,7 @@ const mix: Int = 31;
 const column_weight: Int = 7;
 
 // The slots of a list of players, which holds seats of them.
-type Slots = List<Player, seats>
+type Slots = List<Player, size: seats>
 
 fn step(player: Player) -> Player {
     let mut stepped: Player = player;

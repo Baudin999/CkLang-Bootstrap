@@ -9,7 +9,7 @@ mod Main
 
 // A string is a list of bytes, so `s[i]` answers an `Option<byte>`: `Some` with the byte of a filled slot, `None` past
 // the bytes written.
-fn byte_at(s: String<4>, i: Int) -> Int {
+fn byte_at(s: String<size: 4>, i: Int) -> Int {
    match s[i] {
       | Some(b) => b::<Int>
       | None => 0

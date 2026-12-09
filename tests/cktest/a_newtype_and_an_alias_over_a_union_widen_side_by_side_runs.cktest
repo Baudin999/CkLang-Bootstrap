@@ -10,7 +10,7 @@ mod Main
 newtype Meters = Int
 
 // Answer is a type of its own over a union of two sides, one of them sized by its value parameter.
-newtype Answer<n: Size> = String<n> or Int
+newtype Answer<n: Size> = String<size: n> or Int
 
 // Either is another name for a union, so a union that names it as a side holds its sides, flat.
 type Either = Meters or Bool
@@ -23,7 +23,7 @@ fn main() -> Int {
    let either: Either = 5::<Meters>;
    let wider: Meters or Bool or Int = either::<Either or Int>;
    let letters: Int = match big::<String<8> or Int> {
-   | text: String<8> => text.pos()
+   | text: String<size: 8> => text.pos()
    | Int => 10
    };
    let meters: Int = match wider {
@@ -50,7 +50,7 @@ returns: 103
 // tag in the order of how each spells its identity, ordinal: List<byte, 8> (0) before i64 (1), and Bool (0) before
 // Meters (1) and i64 (2). The aggregates lie in source order: ada @0 (4), word @8 (16), small @24 (16), big @40 (24),
 // either @64 (16) and wider @80 (16). The widened string keeps its letters, and its slots past them are empty and 0.
-frame fn main at return: word String<3> as List<byte, 3> or Int as i64 @8 (16) = u8 @0 0, bits @8 111, bytes @9 "ada"
-frame fn main at return: small Answer<3> @24 (16) = u8 @0 0, bits @8 111, bytes @9 "ada"
-frame fn main at return: big Answer<8> @40 (24) = u8 @0 0, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: word String<size: 3> as List<byte, size: 3> or Int as i64 @8 (16) = u8 @0 0, bits @8 111, bytes @9 "ada"
+frame fn main at return: small Answer<n: 3> @24 (16) = u8 @0 0, bits @8 111, bytes @9 "ada"
+frame fn main at return: big Answer<n: 8> @40 (24) = u8 @0 0, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
 frame fn main at return: wider Meters or Bool or Int as i64 @80 (16) = u8 @0 1, i64 @8 5

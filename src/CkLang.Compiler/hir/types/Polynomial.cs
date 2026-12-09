@@ -128,27 +128,6 @@ public sealed class Polynomial : IEquatable<Polynomial>
         return sum;
     }
 
-    /// <summary>
-    /// This polynomial as `sign * parameter + others`, where <paramref name="parameter"/> stands in one term alone, added or
-    /// subtracted, and in no other term: the form a known number undoes by adding and subtracting, never by dividing.
-    /// Null when <paramref name="parameter"/> stands in a product or more than once.
-    /// </summary>
-    public (BigInteger Sign, Polynomial Others)? Alone(TypeParameter parameter)
-    {
-        var holding = Terms.Where(term => term.Factors.Contains(parameter)).ToList();
-        if (holding is not [{ Factors: [_] } only])
-        {
-            return null;
-        }
-
-        if (BigInteger.Abs(only.Coefficient) != 1)
-        {
-            return null;
-        }
-
-        return (only.Coefficient, Normal([.. Terms.Where(term => term != only)]));
-    }
-
     private Polynomial Scaled(BigInteger by) => Normal([.. Terms.Select(term => term with { Coefficient = term.Coefficient * by })]);
 
     /// <summary>The normal form of the sum of <paramref name="terms"/>.</summary>

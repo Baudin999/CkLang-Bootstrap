@@ -296,7 +296,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public MirFirstEmpty Position(StoredList list) => new(list.At);
 
     /// <summary>
-    /// `Floor::stdout&lt;n&gt;(bytes)`: the bytes of the list before its first empty slot, written to standard output
+    /// `Floor::stdout(bytes)`: the bytes of the list before its first empty slot, written to standard output
     /// from where its first slot lies.
     /// </summary>
     public void Output(HirExpression bytes)

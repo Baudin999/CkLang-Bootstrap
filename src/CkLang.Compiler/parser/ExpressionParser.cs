@@ -485,7 +485,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
 
     /// <summary>
     /// The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>. A path
-    /// that names <paramref name="cases"/>, after `is` or in a pattern, names a type, as `List&lt;i64, 8&gt;`, too.
+    /// that names <paramref name="cases"/>, after `is` or in a pattern, names a type, as `List&lt;i64, size: 8&gt;`,
+    /// too.
     /// </summary>
     private List<PathSegment> ParseSegments(string first, bool cases = false) =>
         paths.Segments(first, () => ParseSegmentArguments(cases));

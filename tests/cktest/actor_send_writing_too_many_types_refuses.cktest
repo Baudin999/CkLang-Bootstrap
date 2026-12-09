@@ -38,5 +38,6 @@ actor Counter {
 E0708: 7, 5
 
 # expected:
-// SendMessage takes the actor and the message's type; the message pins the second, so a third has nothing to pin.
-check Counting.ck:7:5: error[E0708]: `SendMessage` takes 2 type arguments after its name, found 3
+// SendMessage takes the actor after its name; its parameter binds the message's type, which the message pins, so a
+// second and a third have nothing to name.
+check Counting.ck:7:5: error[E0708]: `SendMessage` takes 1 type argument after its name, found 3

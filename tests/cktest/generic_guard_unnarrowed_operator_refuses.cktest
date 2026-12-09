@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn twice<T>(t: T)
+fn twice(t: T)
   where T is i32 or i64
   -> T = t + t
 

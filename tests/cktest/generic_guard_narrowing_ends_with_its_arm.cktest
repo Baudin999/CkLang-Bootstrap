@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn twice<T>(t: T, u: T)
+fn twice(t: T, u: T)
   where T is i32 or i64
   -> T {
   let s: T = match t {

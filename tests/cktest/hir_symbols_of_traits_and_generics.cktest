@@ -13,7 +13,7 @@ trait Double<T> { fn twice(t: T) -> T }
 
 impl Double<Int> { fn twice(t: Int) -> Int = t + t }
 
-fn keep<T>(t: T) where T is Double -> T = t.twice()
+fn keep(t: T) where T is Double -> T = t.twice()
 
 fn main() -> Int = Double::twice(keep(21))
 
@@ -23,10 +23,14 @@ fn main() -> Int = Double::twice(keep(21))
 // sum and nothing warns.
 check clean
 hir --symbols Main.ck:7:6 Double -> trait Double Main.ck:5:7
-hir --symbols Main.ck:9:9 T -> type parameter T Main.ck:9:9
-hir --symbols Main.ck:9:24 T -> type parameter T Main.ck:9:9
-hir --symbols Main.ck:9:29 Double -> trait Double Main.ck:5:7
-hir --symbols Main.ck:9:39 T -> type parameter T Main.ck:9:9
-hir --symbols Main.ck:9:45 twice -> open method Double::twice Main.ck:5:22
+hir --symbols Main.ck:5:14 T -> type parameter T Main.ck:5:14
+hir --symbols Main.ck:5:14 T -> type parameter T Main.ck:5:14
+hir --symbols Main.ck:5:7 Double -> trait Double Main.ck:5:7
+hir --symbols Main.ck:5:14 T -> type parameter T Main.ck:5:14
+// keep's `T` is defined where its parameter's type names it, and its guard and its result name that one.
+hir --symbols Main.ck:9:12 T -> type parameter T Main.ck:9:12
+hir --symbols Main.ck:9:21 T -> type parameter T Main.ck:9:12
+hir --symbols Main.ck:9:36 T -> type parameter T Main.ck:9:12
+hir --symbols Main.ck:9:42 twice -> open method Double::twice Main.ck:5:22
 hir --symbols Main.ck:11:28 twice -> method Double::twice Main.ck:5:22
 hir --symbols Main.ck:11:34 keep -> function keep Main.ck:9:4

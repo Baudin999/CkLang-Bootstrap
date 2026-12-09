@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Ints = List<Int, 2>
+newtype Ints = List<Int, size: 2>
 
 // `xs::<Ints>` converts a list into the newtype Ints, a side of `Ints or Bool`, so written where the union is expected
 // it is a value of that side and takes its tag: the match takes the Ints arm and answers the list's first empty slot.

@@ -34,7 +34,7 @@ mod RoundRobin provides Supervisor
 
 fn start() -> Unit {
    Roster<Listed>::start();
-   Floor::repeat<Bool>(() => Roster<Listed>::serve())
+   Floor::repeat(() => Roster<Listed>::serve())
 }
 
 fn stop<A>() where A is Actor -> Unit {
@@ -47,12 +47,12 @@ fn restart<A>() where A is Actor -> Unit {
    Actor<A>::reset()
 }
 
-fn SendMessage<A, M>(message: M) where A is Actor -> Unit {
-   let ticket: MailTicket = Ask<A, M>(message);
+fn SendMessage<A>(message: M) where A is Actor -> Unit {
+   let ticket: MailTicket = Ask<A>(message);
    Release<A>(ticket)
 }
 
-fn Ask<A, M>(message: M) where A is Actor -> MailTicket {
+fn Ask<A>(message: M) where A is Actor -> MailTicket {
    if Actor<A>::stopped() {
       undelivered()
    } else {
@@ -97,9 +97,9 @@ fn Release<A>(ticket: MailTicket) where A is Actor -> Unit {
 }
 
 # refusals
-E0917: 5, 24
+E0917: 5, 18
 
 # expected:
 // repeat calls its round again and again from the loop it is, which passes no closure, so the round is a function
 // named by its name.
-check RoundRobin.ck:5:24: error[E0917]: `() => Roster<Listed>::serve()` is no function named by its name, which `Floor::repeat` calls round after round
+check RoundRobin.ck:5:18: error[E0917]: `() => Roster<Listed>::serve()` is no function named by its name, which `Floor::repeat` calls round after round

@@ -7,15 +7,15 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Priced<p: Size> { amount: Decimal<p>, count: Int }
+record Priced<p: Size> { amount: Decimal<places: p>, count: Int }
 
-record Kept { tenths: Decimal<1>, thousandths: Decimal<3>, called: Decimal<3>, constant: Decimal<3> }
+record Kept { tenths: Decimal<places: 1>, thousandths: Decimal<places: 3>, called: Decimal<places: 3>, constant: Decimal<places: 3> }
 
 const hundredths: Decimal<2> = 0.25;
 
 const widened: Decimal<3> = hundredths::<Decimal<3>>;
 
-fn same(a: Decimal<3>, b: Decimal<3>) -> Bool = a == b
+fn same(a: Decimal<places: 3>, b: Decimal<places: 3>) -> Bool = a == b
 
 fn main() -> Int {
    let tenths: Decimal<1> = 1.5;
@@ -76,8 +76,8 @@ returns: 127
 // whole_cents @16; a Priced, a Decimal and an Int, 16 bytes: row @24, wide_row @40; a List<Decimal<1>, 2>, its
 // occupancy bits in a byte and two slots from @8, 24 bytes: list @56; a List<Decimal<2>, 3>, 32 bytes: wide_list @80;
 // and kept @112.
-frame fn main at return: owed_exactly Decimal<2> @0 (8) = i64 @0 -250
-frame fn main at return: whole_cents Decimal<2> @16 (8) = i64 @0 700
-frame fn main at return: wide_row Priced<3> @40 (16) = i64 @0 500, i64 @8 4
-frame fn main at return: wide_list List<Decimal<2>, 3> @80 (32) = bits @0 11000000, i64 @8 10, i64 @16 20, i64 @24 0
+frame fn main at return: owed_exactly Decimal<places: 2> @0 (8) = i64 @0 -250
+frame fn main at return: whole_cents Decimal<places: 2> @16 (8) = i64 @0 700
+frame fn main at return: wide_row Priced<p: 3> @40 (16) = i64 @0 500, i64 @8 4
+frame fn main at return: wide_list List<Decimal<places: 2>, size: 3> @80 (32) = bits @0 11000000, i64 @8 10, i64 @16 20, i64 @24 0
 frame fn main at return: kept Kept @112 (32) = i64 @0 15, i64 @8 1500, i64 @16 1500, i64 @24 250

@@ -1,6 +1,6 @@
 mod Main
 
-fn at(xs: List<Int, 4>, i: Int) -> Int =
+fn at(xs: List<Int, size: 4>, i: Int) -> Int =
     match xs[i] {
     | Some(v) => v
     | None => 100

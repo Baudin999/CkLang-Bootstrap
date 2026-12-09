@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // The else of `t is i32` rules i32 out of T, so `t is i32` there is decided before it runs: it never holds.
-fn kind<T>(t: T)
+fn kind(t: T)
   where T is i32 or i64 or u8
   -> Int = if t is i32 { 1 } else { if t is i32 { 2 } else { 3 } }
 

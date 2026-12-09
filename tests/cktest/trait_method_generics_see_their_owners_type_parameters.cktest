@@ -17,28 +17,28 @@ effect Console {
 }
 
 trait Box<T> {
-   fn map<U>(x: T, u: U) -> U
+   fn map(x: T, u: U) -> U
 }
 
 impl Box<i64> {
-   fn map<U>(x: i64, u: U) -> U = u
+   fn map(x: i64, u: U) -> U = u
 }
 
-impl<T> Box<Option<T>> {
-   fn map<U>(x: Option<T>, u: U) -> U = u
+impl Box<Option<T>> {
+   fn map(x: Option<T>, u: U) -> U = u
 }
 
 trait Pick<S> {
-   fn pick<U>(u: U, t: T) -> U
+   fn pick(u: U) -> T
 }
 
 # refusals
-E0301: 20, 24
+E0301: 20, 21
 
 # expected:
 // This Terminal.ck is the stdlib's with two traits and two impls more; only a stdlib unit declares a method with type
-// parameters of its own. Each method declares its own `U` and still sees its owner's `T`: in `Box`, `x: T` names the
-// trait's T, and in the generic impl, `Option<T>` names the impl's T, so neither is refused. `Pick` declares `S` and
-// no `T`, so its method's `T` names nothing in scope and is refused where it is written, line 20, column 24: the one
-// refusal, while each `U` names the method's own.
-check Terminal.ck:20:24: error[E0301]: the type `T` is not known here
+// parameters of its own. Each method binds its own `U` where its parameter names it and still reads its owner's `T`:
+// in `Box`, `x: T` names the trait's T, and in the generic impl, `Option<T>` names the impl's T, so neither is refused.
+// `Pick` declares `S` and no `T`, and no parameter of its method binds one, so the result's `T` names nothing in scope
+// and is refused where it is written, line 20, column 21: the one refusal.
+check Terminal.ck:20:21: error[E0301]: the type `T` is not known here

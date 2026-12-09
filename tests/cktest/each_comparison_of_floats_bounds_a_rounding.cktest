@@ -56,19 +56,19 @@ E0790: 34, 21
 // `x > 1.0` moves the low end past 1, to the next binary64 above it, which rounds up to 2; `x <= 5.5` keeps 5.5, which
 // rounds up to 6.
 check clean
-flow above 4:29 x.ceil() for Prelude::Rounding<f64>::ceil requires Floor::fceil<f64>(a) fits i64  proven: the value lies in 2 to 6 by the test x > 1.0 at 4:7; the test x <= 5.5 at 4:18
+flow above 4:29 x.ceil() for Prelude::Rounding<f64>::ceil requires Floor::fceil(a) fits i64  proven: the value lies in 2 to 6 by the test x > 1.0 at 4:7; the test x <= 5.5 at 4:18
 // `x == 2.5` that holds leaves x the one number 2.5, which rounds to 3.
-flow equal 8:18 x.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is 3 by the test x == 2.5 at 8:7
+flow equal 8:18 x.round() for Prelude::Rounding<f64>::round requires Floor::fround(a) fits i64  proven: the value is 3 by the test x == 2.5 at 8:7
 // `x != 2.5` that fails says x equals 2.5, a number, so it rounds to 3 too.
-flow same 12:29 x.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is 3 by the test x != 2.5 at 12:7
+flow same 12:29 x.round() for Prelude::Rounding<f64>::round requires Floor::fround(a) fits i64  proven: the value is 3 by the test x != 2.5 at 12:7
 // `x != 2.5` that holds holds of a NaN and of every other number, so it bounds nothing: the claim passes on to main,
 // which knows no more of `small`, and the call warns where it starts.
-flow apart 16:18 x.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  passed on to the callers of apart
-flow main 34:21 apart(small) for apart requires Floor::fround<f64>(a) fits i64 in Prelude::Rounding<f64>::round  checked at run time
+flow apart 16:18 x.round() for Prelude::Rounding<f64>::round requires Floor::fround(a) fits i64  passed on to the callers of apart
+flow main 34:21 apart(small) for apart requires Floor::fround(a) fits i64 in Prelude::Rounding<f64>::round  checked at run time
 // -0 and 0 are one number, so `x > -0.0` leaves x above 0, and `x < 1.0` below 1: x truncates to 0 alone.
-flow signed 20:29 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  proven: the value is 0 by the test x > -0.0 at 20:7; the test x < 1.0 at 20:19
+flow signed 20:29 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc(a) fits i64  proven: the value is 0 by the test x > -0.0 at 20:7; the test x < 1.0 at 20:19
 // An f32 below 1000 is at most the binary32 below it, which truncates to 999, as the binary64 below 1000 does.
-flow narrow 24:32 x.truncate() for Prelude::Rounding<f32>::truncate requires Floor::ftrunc<f32>(a) fits i64  proven: the value lies in 0 to 999 by the test x >= 0.0 at 24:7; the test x < 1000.0 at 24:19
+flow narrow 24:32 x.truncate() for Prelude::Rounding<f32>::truncate requires Floor::ftrunc(a) fits i64  proven: the value lies in 0 to 999 by the test x >= 0.0 at 24:7; the test x < 1000.0 at 24:19
 // half is 2.5, which rounds up and to the nearest to 3; small is 0.5, which rounds to the nearest, away from 0, to 1
 // and truncates to 0; wide is 999.5, which truncates to 999. Every result is as expected, so main returns 1.
 returns: 1

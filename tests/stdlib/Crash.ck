@@ -3,4 +3,4 @@
 
 mod Crash provides Assert
 
-fn that(condition: Bool) -> Unit = Floor::assert<Bool>(condition)
+fn that(condition: Bool) -> Unit = Floor::assert(condition)

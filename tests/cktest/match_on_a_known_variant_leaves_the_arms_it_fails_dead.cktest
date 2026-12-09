@@ -13,12 +13,12 @@ record Rect { width: Int, height: Int }
 
 impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
 
-fn weigh<T>(t: T) -> Int {
+fn weigh(t: T) -> Int {
    let one: Int = 1;
    one + sum(t)
 }
 
-fn sum<T>(t: T) -> Int {
+fn sum(t: T) -> Int {
    let o: Option<T> = Some(t);
    match o {
    | Some(x) where T is Area => x.area()

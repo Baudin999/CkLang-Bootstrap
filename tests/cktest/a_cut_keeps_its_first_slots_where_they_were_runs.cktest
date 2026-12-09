@@ -7,11 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-type Row = List<Int, 4>
+type Row = List<Int, size: 4>
 
 // A type parameter guarded by Collection and Cut cuts through Cut, and its answer is its own type with `size` set to
 // n, which the call names.
-fn shorten<C, n: Size>(c: C) where C is Collection and Cut -> C<size: n> { c.cut<n>() }
+fn shorten<n: Size>(c: C) where C is Collection and Cut -> C<size: n> { c.cut<n>() }
 
 fn main() -> Int {
    let s: String<3> = "hello".cut<3>();
@@ -43,8 +43,8 @@ returns: 23
 // byte of bits at @1. The lets lie in source order: s @0 (4), xs @8 (72), ys @80 (24), zs @104 (104), ws @208 (24),
 // row @232 (40) and rs @272 (32). The cuts keep their first slots where they were; zs's slots past xs's 8 are empty and
 // 0, and rs's slot 1, emptied in the row, is empty and 0, as a cut writes only the slots it keeps filled.
-frame fn main at return: s String<3> as List<byte, 3> @0 (4) = bits @0 111, bytes @1 "hel"
-frame fn main at return: ys List<Int as i64, 2> @80 (24) = bits @0 11, i64 @8 1, i64 @16 2
-frame fn main at return: zs List<Int as i64, 12> @104 (104) = bits @0 111000000000, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 0, i64 @80 0, i64 @88 0, i64 @96 0
-frame fn main at return: ws List<Int as i64, 2> @208 (24) = bits @0 11, i64 @8 1, i64 @16 2
-frame fn main at return: rs List<Int as i64, 3> @272 (32) = bits @0 101, i64 @8 4, i64 @16 0, i64 @24 6
+frame fn main at return: s String<size: 3> as List<byte, size: 3> @0 (4) = bits @0 111, bytes @1 "hel"
+frame fn main at return: ys List<Int as i64, size: 2> @80 (24) = bits @0 11, i64 @8 1, i64 @16 2
+frame fn main at return: zs List<Int as i64, size: 12> @104 (104) = bits @0 111000000000, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 0, i64 @80 0, i64 @88 0, i64 @96 0
+frame fn main at return: ws List<Int as i64, size: 2> @208 (24) = bits @0 11, i64 @8 1, i64 @16 2
+frame fn main at return: rs List<Int as i64, size: 3> @272 (32) = bits @0 101, i64 @8 4, i64 @16 0, i64 @24 6

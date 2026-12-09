@@ -1,0 +1,53 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_head_binds_its_type_parameters_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An impl's head is a pattern for types as for values: `T`, `U` and `n` of `Describe<Pair<T, List<U, size: n>>>`
+// name nothing, so the head binds all three, with no `impl<…>` before it, and each method reads them. A head that
+// names a known type, as `Square`, is the impl at that type. Each instance takes the impl at its own types and size.
+trait Describe<T> {
+   fn describe(x: T) -> Int
+}
+
+record Pair<A, B> { a: A, b: B }
+
+record Square { side: Int }
+
+impl Describe<Square> {
+   fn describe(x: Square) -> Int = x.side * x.side
+}
+
+impl Describe<Pair<T, List<U, size: n>>> {
+   fn describe(x: Pair<T, List<U, size: n>>) -> Int {
+      let slots: Int = n;
+      slots * 10 + x.b.pos()
+   }
+}
+
+fn main() -> Int {
+   let p: Pair<Bool, List<Int, size: 3>> = Pair { a: true, b: [1, 2] };
+   let q: Pair<Int, List<byte, size: 5>> = Pair { a: 1, b: [] };
+   let o: Square = Square { side: 7 };
+   p.describe() * 10000 + q.describe() * 100 + o.describe()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 29, 4
+E0795: 29, 4
+E0795: 29, 4
+E0795: 29, 27
+
+# expected:
+// p's list has 3 slots and 2 filled, 32; q's 5 slots and none filled, 50; the square's area is 49:
+// 320000 + 5000 + 49.
+check clean
+returns: 325049

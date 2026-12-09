@@ -49,6 +49,6 @@ test fn runs() -> Unit {
 # expected:
 check clean
 returns: 0
-frame fn main at return: narrow List<u8, 1> @0 (2) = bits @0 1, u8 @1 4
-frame fn main at return: pinned List<i8, 1> @2 (2) = bits @0 1, i8 @1 127
-frame fn main at return: words List<i64, 2> @8 (24) = bits @0 11, i64 @8 -9223372036854775808, i64 @16 -9223372036854775808
+frame fn main at return: narrow List<u8, size: 1> @0 (2) = bits @0 1, u8 @1 4
+frame fn main at return: pinned List<i8, size: 1> @2 (2) = bits @0 1, i8 @1 127
+frame fn main at return: words List<i64, size: 2> @8 (24) = bits @0 11, i64 @8 -9223372036854775808, i64 @16 -9223372036854775808

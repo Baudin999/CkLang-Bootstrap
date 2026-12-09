@@ -38,9 +38,9 @@ no memory Collection<
 // Main's frame holds xs at @0, s after it at @40, and rows at the next word, @48; a and b live in registers. Its
 // temporaries, the Option each read of a slot of rows answers among them, depend on which words the registers hold, so
 // no line pins them.
-memory main_xs List<Int as i64, 4> @0 (40), main_s String<5> as List<byte, 5> @40 (6), main_a Int as i64 in register, main_b Int as i64 in register, main_rows List<List<Int as i64, 4>, 3> @48 (128)
+memory main_xs List<Int as i64, size: 4> @0 (40), main_s String<size: 5> as List<byte, size: 5> @40 (6), main_a Int as i64 in register, main_b Int as i64 in register, main_rows List<List<Int as i64, size: 4>, size: 3> @48 (128)
 // The frame at main's return, read from the running binary: the clear of xs emptied its bits where they lie, and each
 // clear of a slot of rows emptied the list there where it lies; every list keeps its bytes. rows keeps its three slots
 // filled, each a list of 4 at a stride of 40 from @8.
-frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 2, i64 @24 3
-frame fn main at return: rows List<List<Int as i64, 4>, 3> @48 (128) = bits @0 111, bits @8 0000, i64 @16 1, i64 @24 2, bits @48 0000, i64 @56 3, bits @88 1010, i64 @96 4, i64 @104 5, i64 @112 6
+frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 2, i64 @24 3
+frame fn main at return: rows List<List<Int as i64, size: 4>, size: 3> @48 (128) = bits @0 111, bits @8 0000, i64 @16 1, i64 @24 2, bits @48 0000, i64 @56 3, bits @88 1010, i64 @96 4, i64 @104 5, i64 @112 6

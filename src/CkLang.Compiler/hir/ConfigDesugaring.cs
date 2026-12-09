@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Hir;
 /// declares beside it, so the language reads and checks the value as it does every value. The config file is the module
 /// `config`, which no other file reaches, and it holds these types and its value:
 /// <code>
-/// record Config { effects: List&lt;EffectConfig, 2&gt;, actors: List&lt;ActorConfig, 1&gt; }
+/// record Config { effects: List&lt;EffectConfig, size: 2&gt;, actors: List&lt;ActorConfig, size: 1&gt; }
 /// data ConsoleProvider { | StdioConsole }
 /// data MeterProvider { | Gauge | Doubled }
 /// data EffectConfig { | Console { provider: ConsoleProvider } | Meter { provider: MeterProvider } }
@@ -125,9 +125,9 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
         return [make.Record(ConfigType, fields), .. types];
     }
 
-    /// <summary>`List&lt;element, capacity&gt;`.</summary>
+    /// <summary>`List&lt;element, size: capacity&gt;`.</summary>
     private static HirNamedType List(Synthesis make, string element, int capacity) =>
-        make.Type(ListType.ListName, [make.Type(element), make.Size(capacity.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+        make.List(make.Type(element), make.Size(capacity.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>
     /// Refuses each part of <paramref name="value"/> that is not data: data is a record or a list of data, a variant by

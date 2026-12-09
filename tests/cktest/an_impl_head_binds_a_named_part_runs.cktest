@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_head_binds_a_named_part_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An impl's head is a pattern: `size: n` binds n for the whole impl, with no `impl<n: Size>` before it, and each
+// method reads it. A Bag of 3 slots and a Bag of 5 are two types, and each takes the impl at its own n.
+trait Slots<T> {
+   fn slots(x: T) -> Int
+   fn grown(x: T) -> Int
+}
+
+record Bag<size: Size> { items: List<Int, size: size> }
+
+impl Slots<Bag<size: n>> {
+   fn slots(x: Bag<size: n>) -> Int = n
+   fn grown(x: Bag<size: n>) -> Int {
+      let wider: List<Int, size: n + 2> = [];
+      wider.len()
+   }
+}
+
+fn main() -> Int {
+   let three: Bag<3> = Bag { items: [1, 2] };
+   let five: Bag<size: 5> = Bag { items: [] };
+   three.slots() * 1000 + five.slots() * 100 + three.grown() * 10 + five.grown()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// three's n is 3 and five's 5; grown counts the slots of a list of n + 2, 5 and 7: 3000 + 500 + 50 + 7.
+check clean
+returns: 3557

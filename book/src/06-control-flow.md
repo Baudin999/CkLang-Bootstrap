@@ -91,7 +91,7 @@ A match whose value nothing reads is a statement: each arm does its work, and `{
 
 ```ck 06-control-flow/match/Main.ck#statement
 // A match whose value nothing reads is a statement: each arm runs for what it does.
-fn vowels(text: List<Char, 8>) -> Int {
+fn vowels(text: List<Char, size: 8>) -> Int {
     let mut count: Int = 0;
     for c in text {
         match kind(c) {
@@ -175,7 +175,7 @@ bound of its own:
 ```ck 06-control-flow/for/Main.ck#list
 // `for x in xs` visits each filled slot of a list, in order. The list's size bounds the loop, so it needs no bound of
 // its own.
-fn sum(xs: List<Int, 8>) -> Int {
+fn sum(xs: List<Int, size: 8>) -> Int {
     let mut total: Int = 0;
     for x in xs {
         mut total with total + x;
@@ -200,7 +200,7 @@ for/Main.ck:48:20: warning[E0795]: `triangle() + sum([1, 2, 3, 4, 5, 6])` may ov
 
 ```ck 06-control-flow/for/Main.ck#index
 // `for (x, i) in xs` binds each element and the index of its slot.
-fn weighted(xs: List<Int, 8>) -> Int {
+fn weighted(xs: List<Int, size: 8>) -> Int {
     let mut total: Int = 0;
     for (x, i) in xs {
         mut total with total + x * i;
@@ -233,13 +233,13 @@ ok    for::counts
 tests: 3 passed, 0 failed
 ```
 
-n may also be an integer value parameter, such as the size `n` of a `List<Int, n>`. Each call pins it, so each call
-counts to its own list's size. [Traits and generics](09-traits-and-generics.md) covers value parameters:
+n may also be an integer value parameter, such as the size `n` of a `List<Int, size: n>`, which the parameter's type
+binds. Each call pins it, so each call counts to its own list's size. [Traits and generics](09-traits-and-generics.md) covers value parameters:
 
 ```ck 06-control-flow/for-size/Main.ck#fill
 // `n` is the size of the list, a value parameter each call pins, so `for i in n` counts to the size of the list passed:
 // 3 rounds for a List<Int, 3>, 5 for a List<Int, 5>.
-fn fill<n: Size>(mut xs: List<Int, n>) -> Unit {
+fn fill(mut xs: List<Int, size: n>) -> Unit {
     for i in n {
         mut xs[i] with i::<Int> * 10;
     }
@@ -299,7 +299,7 @@ record Player { score: Int, bonus: Int }
 
 // In a `mut for` the loop variable is the element where it lies, and the body writes with `=`: each player's score
 // doubles in place, and `given` counts the bonuses handed out.
-fn reward(mut players: List<Player, 4>) -> Int {
+fn reward(mut players: List<Player, size: 4>) -> Int {
     let mut given: Int = 0;
     mut for p in players {
         p.score = p.score * 2;

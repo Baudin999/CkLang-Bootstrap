@@ -38,4 +38,4 @@ E0795: 15, 24
 check clean
 returns: 603
 // The frame at main's return, read from the running binary: slots 3 and 4 filled with 10 and 3.
-frame fn main at return: xs List<Int as i64, 6> @0 (56) = bits @0 111110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 10, i64 @40 3
+frame fn main at return: xs List<Int as i64, size: 6> @0 (56) = bits @0 111110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 10, i64 @40 3

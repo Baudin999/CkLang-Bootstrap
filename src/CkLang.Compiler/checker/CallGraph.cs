@@ -375,7 +375,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public FunctionInstance? Passed(HirExpression argument, FunctionInstance caller) => Passes(argument) switch
     {
         Passing.Lambda lambda => Within(caller, lambda.Written),
-        Passing.Function function => InRun(FunctionInstance.Of(function.Named), caller.Mocked),
+        Passing.Function function => InRun(function.Instance, caller.Mocked),
         Passing.On on => caller.Bound(on.Parameter),
         _ => null,
     };
@@ -612,12 +612,13 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>
-    /// Makes <paramref name="instance"/>, which the last of <paramref name="sites"/> calls, once: <paramref name="resolver"/>
-    /// resolves each type its function writes that an instance makes again at its types, and holds the type of each
-    /// expression of its body there, so a union that names one type on two sides, a subtraction that falls below zero
-    /// a size its type does not hold, as `x * x` of a `Decimal&lt;40000&gt;`, and a bound of its `where` its value
-    /// parameters do not hold, as `q - p &lt;= 18` of the `widen` that makes a `Decimal&lt;20&gt;` of a `Decimal&lt;0&gt;`, are refused at the last call of the chain
-    /// that wrote its types, the call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath`
+    /// Makes <paramref name="instance"/>, which the last of <paramref name="sites"/> calls, once:
+    /// <paramref name="resolver"/> resolves each type its function writes that an instance makes again at its types,
+    /// and holds the type of each expression of its body there, so a union that names one type on two sides, a
+    /// subtraction that falls below zero a size its type does not hold, as `x * x` of a `Decimal&lt;places: 40000&gt;`,
+    /// and a bound of its `where` its value parameters do not hold, as `q - p &lt;= 18` of the `widen` that makes a
+    /// `Decimal&lt;places: 20&gt;` of a `Decimal&lt;places: 0&gt;`, are refused at the last call of the chain that
+    /// wrote its types, the call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath`
     /// through `wrap(u)` in `f`. A root takes no type parameter, so the first call of every chain is one.
     /// </summary>
     private void Instantiate(FunctionInstance instance, List<CallSite> sites, CheckedProgram program, TypeResolver resolver)

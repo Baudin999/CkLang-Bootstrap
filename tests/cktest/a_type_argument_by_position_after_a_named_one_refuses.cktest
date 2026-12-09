@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+record Buffer<head: Size, tail: Size> { front: List<byte, size: head>, back: List<byte, size: tail> }
 
 // A part says where its argument goes, and a position says so only before the first part is named: the 4 after
 // `head: 8` goes nowhere.

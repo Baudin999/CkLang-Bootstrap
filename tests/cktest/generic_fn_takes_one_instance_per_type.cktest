@@ -9,7 +9,7 @@ mod Main
 
 record Point { x: Int, y: Int }
 
-fn keep<T>(t: T) -> T {
+fn keep(t: T) -> T {
    let held: T = t;
    held
 }

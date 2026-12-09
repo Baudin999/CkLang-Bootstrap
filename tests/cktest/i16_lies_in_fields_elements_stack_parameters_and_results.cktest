@@ -17,7 +17,7 @@ fn fold(a: i16, b: i16, c: i16, d: i16, e: i16, f: i16, g: i16) -> i16 = a ^ b ^
 fn relay(low: i16) -> i16 = fold(1, 2, 4, 8, 16, 32, low)
 
 // A slot read through its Option.
-fn at(xs: List<i16, 4>, i: Int) -> i16 = match xs[i] { | Some(v) => v | None => 0 }
+fn at(xs: List<i16, size: 4>, i: Int) -> i16 = match xs[i] { | Some(v) => v | None => 0 }
 
 fn digits(a: Int, b: Int, c: Int, d: Int) -> Int = (a * 1000000000) + (b * 1000000) + ((c * 1000) + d)
 
@@ -54,4 +54,4 @@ returns: -32735233033768
 // The first call of fold is relay's for the record's field, so g holds -32705 at fold's first entry.
 frame fn fold at entry: g i16 incoming @0 (8) = i16 @0 -32705
 frame fn main at return: s Sample @0 (16) = u8 @0 255, i16 @2 -32768, i64 @8 -9223372036854775808
-frame fn main at return: xs List<i16, 4> @16 (10) = bits @0 1110, i16 @2 32767, i16 @4 -1, i16 @6 -32768
+frame fn main at return: xs List<i16, size: 4> @16 (10) = bits @0 1110, i16 @2 32767, i16 @4 -1, i16 @6 -32768

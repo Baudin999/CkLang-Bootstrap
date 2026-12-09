@@ -7,14 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Till { total: Decimal<2>, change: Decimal<2>, doubled: Decimal<2> }
+record Till { total: Decimal<places: 2>, change: Decimal<places: 2>, doubled: Decimal<places: 2> }
 
 record Order { lt: Bool, le: Bool, gt: Bool, ge: Bool, eq: Bool, ne: Bool }
 
-fn till(price: Decimal<2>, paid: Decimal<2>, tip: Decimal<2>) -> Till =
+fn till(price: Decimal<places: 2>, paid: Decimal<places: 2>, tip: Decimal<places: 2>) -> Till =
    Till { total: price + tip, change: paid - price, doubled: price * 2 }
 
-fn order(a: Decimal<2>, b: Decimal<2>) -> Order =
+fn order(a: Decimal<places: 2>, b: Decimal<places: 2>) -> Order =
    Order { lt: a < b, le: a <= b, gt: a > b, ge: a >= b, eq: a == b, ne: a != b }
 
 fn main() -> Int {

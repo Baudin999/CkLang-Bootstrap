@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Person { age: Int, xs: List<Int, 4> }
+record Person { age: Int, xs: List<Int, size: 4> }
 
 // The limit of `mut p { … }` binds only names declared outside the region, so the counter `i` declared inside it is
 // written freely. The loop writes four slots of p.xs, each 1: 4 * 10 + 4.

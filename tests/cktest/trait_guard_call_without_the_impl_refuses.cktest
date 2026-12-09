@@ -27,7 +27,7 @@ record Circle { radius: Int }
 
 impl Area<Circle> { fn area(c: Circle) -> Int = 3 * c.radius * c.radius }
 
-fn measure<T>(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
+fn measure(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
 
 fn main() -> Int = measure(Circle { radius: 2 })
 

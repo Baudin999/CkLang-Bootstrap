@@ -38,8 +38,8 @@ trait Collection<T> {
 
 // A string is a list of bytes, not a type of its own: `String<5>` is
 // `List<byte, 5>`, and a type match cannot tell them apart.
-type String<size: Size> = List<byte, size>
-type String = String<64>                // bare `String` ≡ `String<64>` — LOCKED same-name
+type String<size: Size> = List<byte, size: size>
+type String = String<size: 64>          // bare `String` ≡ `String<64>` — LOCKED same-name
                                         // alias (owner, 2026-07-11): the name resolves BY
                                         // ARITY — bare `String` → this default `String<64>`,
                                         // `String<N>` → the alias at N.
@@ -80,8 +80,8 @@ trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
 
 // The append StdioConsole writes its lines with.
 trait Append<A, B> { fn append(mut a: A, b: B) -> Unit or CollectionFull }
-impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
-   fn append(mut c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
+impl Append<List<T, size: n>, List<T, size: m>> {
+   fn append(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or CollectionFull = Floor::appended(c, items)
 }
 
 # page: /Main.ck

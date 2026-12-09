@@ -20,5 +20,5 @@ E0728: 5, 30
 E0728: 7, 32
 
 # expected:
-check `<<` goes through `Shl`, and no impl of `Shl` takes Decimal<2> and Decimal<2>
-check `>>` goes through `Shr`, and no impl of `Shr` takes Decimal<2> and Decimal<2>
+check `<<` goes through `Shl`, and no impl of `Shl` takes Decimal<places: 2> and Decimal<places: 2>
+check `>>` goes through `Shr`, and no impl of `Shr` takes Decimal<places: 2> and Decimal<places: 2>

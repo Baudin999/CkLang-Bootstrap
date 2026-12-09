@@ -24,5 +24,5 @@ test fn runs() -> Unit {
 // 1 stay filled, and slot 1 holds 2 halved.
 check clean
 returns: 2
-memory fn main   size 56  align 8   main_xs List<Int as i64, 4> @0 (40), main_n i64 in register, temporaries @40 (16)
-frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1100, i64 @8 1, i64 @16 1
+memory fn main   size 56  align 8   main_xs List<Int as i64, size: 4> @0 (40), main_n i64 in register, temporaries @40 (16)
+frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 1100, i64 @8 1, i64 @16 1

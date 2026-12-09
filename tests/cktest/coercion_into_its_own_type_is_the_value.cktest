@@ -9,11 +9,11 @@ mod Main
 
 record Point { x: Int, y: Int }
 
-record Priced { amount: Decimal<2>, letter: Char }
+record Priced { amount: Decimal<places: 2>, letter: Char }
 
 fn sum(p: Point) -> Int = p.x + p.y
 
-fn same(xs: List<Int, 2>) -> List<Int, 2> = xs::<List<Int, 2>>
+fn same(xs: List<Int, size: 2>) -> List<Int, 2> = xs::<List<Int, 2>>
 
 fn main() -> Int {
    let p: Point = Point { x: 3, y: 4 };
@@ -57,8 +57,8 @@ returns: 22
 // align 8. Each copy holds what its source holds: 1.25 is 125 hundredths and 'a' is 97.
 frame fn main at return: p Point @0 (16) = i64 @0 3, i64 @8 4
 frame fn main at return: q Point @16 (16) = i64 @0 3, i64 @8 4
-frame fn main at return: xs List<Int as i64, 2> @32 (24) = bits @0 11, i64 @8 5, i64 @16 6
-frame fn main at return: ys List<Int as i64, 2> @56 (24) = bits @0 11, i64 @8 5, i64 @16 6
+frame fn main at return: xs List<Int as i64, size: 2> @32 (24) = bits @0 11, i64 @8 5, i64 @16 6
+frame fn main at return: ys List<Int as i64, size: 2> @56 (24) = bits @0 11, i64 @8 5, i64 @16 6
 frame fn main at return: o Option<Int as i64> @80 (16) = u8 @0 0, i64 @8 9
 frame fn main at return: r Option<Int as i64> @96 (16) = u8 @0 0, i64 @8 9
 frame fn main at return: priced Priced @112 (16) = i64 @0 125, u32 @8 97

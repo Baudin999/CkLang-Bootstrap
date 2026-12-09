@@ -10,9 +10,9 @@ mod Main
 record Tally { passes: Int, ran: Int }
 
 // `while<n>` takes at most the n each instance pins. The loop runs until it has written every slot, which takes n
-// passes, so the bound of each instance is exact: count<2> stops after 2 passes and count<4> after 4, and neither
+// passes, so the bound of each instance is exact: count<n: 2> stops after 2 passes and count<n: 4> after 4, and neither
 // reaches the raise a pass past the bound would meet.
-fn count<n: Size>(mut xs: List<Int, n>, mut tally: Tally) -> Unit {
+fn count(mut xs: List<Int, size: n>, mut tally: Tally) -> Unit {
    let mut at: Int = 0;
    while<n> xs.pos() < xs.len() {
       mut xs[at] with at;
@@ -23,8 +23,8 @@ fn count<n: Size>(mut xs: List<Int, n>, mut tally: Tally) -> Unit {
 }
 
 fn main() -> Int {
-   let mut two: List<Int, 2> = [];
-   let mut four: List<Int, 4> = [];
+   let mut two: List<Int, size: 2> = [];
+   let mut four: List<Int, size: 4> = [];
    let mut tally: Tally = Tally { passes: 0, ran: 0 };
    count(two, tally);
    count(four, tally);
@@ -43,10 +43,10 @@ E0795: 15, 23
 // A field of a Tally may hold any Int, so each count of it warns; `at` moves by 1 a pass, which the bound keeps within
 // n, so it does not.
 check clean
-// Two passes for the List<Int, 2> and four for the List<Int, 4>.
+// Two passes for the List<Int, size: 2> and four for the List<Int, size: 4>.
 returns: 6
-// A Tally is passes @0 and ran @8, 16 bytes: six passes over two runs. A List<Int, 2> is a byte of bits and two Ints
-// from @8, 24 bytes; a List<Int, 4> is 40 bytes. Each pass wrote its count into its slot.
+// A Tally is passes @0 and ran @8, 16 bytes: six passes over two runs. A List<Int, size: 2> is a byte of bits and two Ints
+// from @8, 24 bytes; a List<Int, size: 4> is 40 bytes. Each pass wrote its count into its slot.
 frame fn main at return: tally Tally @64 (16) = i64 @0 6, i64 @8 2
-frame fn main at return: two List<Int as i64, 2> @0 (24) = bits @0 11, i64 @8 0, i64 @16 1
-frame fn main at return: four List<Int as i64, 4> @24 (40) = bits @0 1111, i64 @8 0, i64 @16 1, i64 @24 2, i64 @32 3
+frame fn main at return: two List<Int as i64, size: 2> @0 (24) = bits @0 11, i64 @8 0, i64 @16 1
+frame fn main at return: four List<Int as i64, size: 4> @24 (40) = bits @0 1111, i64 @8 0, i64 @16 1, i64 @24 2, i64 @32 3

@@ -3,7 +3,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`type Int = i64`, or `type String&lt;size: Size&gt; = List&lt;byte, size&gt;` at the value parameters its head declares.</summary>
+/// <summary>`type Int = i64`, or `type String&lt;size: Size&gt; = List&lt;byte, size: size&gt;` at the value parameters its head declares.</summary>
 public sealed class HirAlias(HirSpan span, HirTypeHead<HirTypeParameter> head, HirType target) : HirItem(span)
 {
     public HirTypeHead<HirTypeParameter> Head { get; } = head;

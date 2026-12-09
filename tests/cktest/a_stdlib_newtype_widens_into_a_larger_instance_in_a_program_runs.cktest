@@ -20,11 +20,11 @@ test fn runs() -> Unit {
 # page: /stdlib/Tagging.ck
 mod Tagging
 
-newtype Name<n: Size> = String<n>
+newtype Name<n: Size> = String<size: n>
 
 effect Tags {
    fn ada() -> Name<3>
-   fn first(name: Name<8>) -> Int
+   fn first(name: Name<n: 8>) -> Int
 }
 
 # page: /stdlib/Namer.ck
@@ -35,7 +35,7 @@ fn ada() -> Name<3> {
    text::<Name<3>>
 }
 
-fn first(name: Name<8>) -> Int {
+fn first(name: Name<n: 8>) -> Int {
    let text: String<8> = name::<String<8>>;
    match text[0] { | Some(c) => c::<Int> | None => 0 }
 }

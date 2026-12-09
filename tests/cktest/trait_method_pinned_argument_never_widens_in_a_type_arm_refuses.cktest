@@ -15,7 +15,7 @@ impl Same<i16> { fn same(a: i16, b: i16) -> Bool = a == b }
 
 impl Same<u8> { fn same(a: u8, b: u8) -> Bool = a == b }
 
-fn f<T>(t: T, a: u8, c: Bool)
+fn f(t: T, a: u8, c: Bool)
   where T is i16 or u8
   -> Bool {
   match t {

@@ -20,11 +20,11 @@ test fn runs() -> Unit {
 # page: /stdlib/Tilling.ck
 mod Tilling
 
-newtype Money<p: Size> = Decimal<p>
+newtype Money<p: Size> = Decimal<places: p>
 
 effect Tills {
    fn price() -> Money<1>
-   fn thousandths(m: Money<3>) -> Int
+   fn thousandths(m: Money<p: 3>) -> Int
 }
 
 # page: /stdlib/Till.ck
@@ -35,7 +35,7 @@ fn price() -> Money<1> {
    d::<Money<1>>
 }
 
-fn thousandths(m: Money<3>) -> Int {
+fn thousandths(m: Money<p: 3>) -> Int {
    let d: Decimal<3> = m::<Decimal<3>>;
    if d == 1.500 { 1500 } else { 15 }
 }

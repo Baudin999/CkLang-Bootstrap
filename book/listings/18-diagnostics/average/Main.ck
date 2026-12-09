@@ -1,7 +1,7 @@
 mod Main
 
 // The mean of the filled slots of a list.
-fn average(xs: List<Int, 4>) -> Int {
+fn average(xs: List<Int, size: 4>) -> Int {
     let mut sum: Int = 0;
     let mut count: Int = 0;
     for x in xs {

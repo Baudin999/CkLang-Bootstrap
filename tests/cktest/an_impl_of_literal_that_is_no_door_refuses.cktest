@@ -55,7 +55,7 @@ record Unlevelled { n: Int }
 
 // A door runs on one literal at one type.
 impl Literal<Level> {
-   fn from<T>(n: T) -> Level or Unlevelled { Unlevelled { n: 0 } }
+   fn from<T>(n: Int) -> Level or Unlevelled { Unlevelled { n: 0 } }
 }
 
 # refusals

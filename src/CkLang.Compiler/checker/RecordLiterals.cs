@@ -24,6 +24,9 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 {
+    /// <summary>What a help writes for a value parameter's number, which it cannot know.</summary>
+    private const string Elided = "…";
+
     /// <summary>
     /// `Person { … }`, or a variant by its path, as `ManyOption&lt;u8, Bool&gt;::Some { … }`, or `ManyOption::Some { … }`
     /// once <paramref name="inferred"/> gave its type arguments.
@@ -210,9 +213,27 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             ? call.Arguments is [var only] ? [(RecordDeclarations.ValueField, only)] : throw ArgumentCount(call)
             : [.. ((HirRecord)literal).Fields.Select(init => (init.Name.Text, init.Value))];
 
-    /// <summary>How the generic record or data type <paramref name="name"/> prints at its type arguments in a help, as `Pair&lt;Int, Bool&gt;`.</summary>
-    private string Applied(string name) =>
-        DataType.Applied(name, state.Program.Records.Generic(name)!.Head.Generics!.Parameters.Select(_ => LanguageNames.Int));
+    /// <summary>
+    /// How the generic record or data type <paramref name="name"/> prints at its arguments in a help, as
+    /// `Pair&lt;Int, Int&gt;`: `Int` for each type parameter, and `…` for each value parameter, named by its part.
+    /// </summary>
+    private string Applied(string name)
+    {
+        var parameters = state.Program.Records.Generic(name)!.Head.Generics!.Parameters;
+        var arguments = new List<string>();
+        foreach (var parameter in parameters)
+        {
+            if (parameter.Type is null)
+            {
+                arguments.Add(LanguageNames.Int);
+                continue;
+            }
+
+            arguments.Add(Elided);
+        }
+
+        return DataType.Applied(name, parameters, arguments);
+    }
 
     /// <summary>The generic data type the first name of a path names, as `Option`, or null.</summary>
     private static HirData? Generic(HirPathSegment owner) => owner.Symbol.Value is DataSymbol { Data: { Head.Generics: not null } data } ? data : null;

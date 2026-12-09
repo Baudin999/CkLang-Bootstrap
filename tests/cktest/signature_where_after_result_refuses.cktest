@@ -7,14 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn pick<T>(t: T) -> T where T is i8 = t
+fn pick(t: T) -> T where T is i8 = t
 
 fn main() -> Int = 0
 
 # refusals
-E0156: 3, 23
+E0156: 3, 20
 
 # expected:
 // A `where` comes before `->`: the old order, the guards after the result, is
 // refused, not also accepted.
-check Main.ck:3:23: error[E0156]: expected `=`, a block or the next item: a `where` and an effect row come before `->`, found `where`
+check Main.ck:3:20: error[E0156]: expected `=`, a block or the next item: a `where` and an effect row come before `->`, found `where`

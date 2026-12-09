@@ -12,11 +12,11 @@ newtype Scaled<by: Size> = Int
 trait Weight<T> { fn weight(x: T) -> Int }
 
 // `b` is a value parameter, marked by its type: each impl instance has its own number.
-impl<b: Size> Weight<Scaled<b>> { fn weight(x: Scaled<b>) -> Int = x::<Int> }
+impl Weight<Scaled<by: b>> { fn weight(x: Scaled<by: b>) -> Int = x::<Int> }
 
-fn keep<p: Size>(d: Decimal<p>) -> Decimal<p> = d
+fn keep(d: Decimal<places: p>) -> Decimal<p> = d
 
-record Kept { short: Decimal<1>, long: Decimal<3> }
+record Kept { short: Decimal<places: 1>, long: Decimal<places: 3> }
 
 fn main() -> Int {
    let a: Scaled<2> = 5::<Scaled<2>>;
@@ -40,8 +40,8 @@ E0802: 18, 42
 check clean
 hir newtype Scaled<by: Size> = Int
 returns: 9
-memory fn Weight<Scaled<b>>::weight<2>
-memory fn Weight<Scaled<b>>::weight<3>
-memory fn keep<1>
-memory fn keep<3>
+memory fn Weight<Scaled<by: b>>::weight<b: 2>
+memory fn Weight<Scaled<by: b>>::weight<b: 3>
+memory fn keep<p: 1>
+memory fn keep<p: 3>
 frame fn main at return: k Kept @0 (16) = i64 @0 25, i64 @8 125

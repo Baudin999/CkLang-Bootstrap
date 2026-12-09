@@ -10,7 +10,7 @@ mod Main
 record Totals { count: u16, sum: i32, largest: i32 }
 
 // Walks the readings once: the running sum after each, and how many there are, their sum and the largest.
-fn running(xs: List<i32, 6>) -> Int {
+fn running(xs: List<i32, size: 6>) -> Int {
    let mut sums: List<i64, 6> = [];
    let mut totals: Totals = Totals { count: 0, sum: 0, largest: -2147483648 };
    for x in xs {
@@ -56,6 +56,6 @@ check clean
 returns: 50912
 // The frames read from the running binary: at running's return, every running sum the loop appended, each into the
 // first empty slot, and the record it wrote field by field; at main's, the readings the loop walked, unchanged.
-frame fn running at return: sums List<i64, 6> @8 (56) = bits @0 111110, i64 @8 5, i64 @16 2, i64 @24 14, i64 @32 7, i64 @40 9
+frame fn running at return: sums List<i64, size: 6> @8 (56) = bits @0 111110, i64 @8 5, i64 @16 2, i64 @24 14, i64 @32 7, i64 @40 9
 frame fn running at return: totals Totals @64 (12) = u16 @0 5, i32 @4 9, i32 @8 12
-frame fn main at return: xs List<i32, 6> @0 (28) = bits @0 111110, i32 @4 5, i32 @8 -3, i32 @12 12, i32 @16 -7, i32 @20 2
+frame fn main at return: xs List<i32, size: 6> @0 (28) = bits @0 111110, i32 @4 5, i32 @8 -3, i32 @12 12, i32 @16 -7, i32 @20 2

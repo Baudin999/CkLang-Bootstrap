@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-type Label<n: Size> = String<n>
+type Label<n: Size> = String<size: n>
 
-newtype Name<n: Size> = String<n>
+newtype Name<n: Size> = String<size: n>
 
 newtype Meters = Int
 
@@ -29,12 +29,12 @@ fn main() -> Int {
    let wider: Name<8> or Steps = named::<Name<8> or Steps>;
    let counted: Count or Meters or Steps = 7::<Count>;
    let letters: Int = match wide {
-   | text: Label<8> => text.pos()
+   | text: Label<n: 8> => text.pos()
    | Meters => 10
    | Bool => 20
    };
    let names: Int = match wider {
-   | Name<8> => 100
+   | Name<n: 8> => 100
    | Steps => 200
    };
    let counts: Int = match counted {
@@ -62,6 +62,6 @@ returns: 1103
 // List<byte, 8> (1) and Meters (2); Name<8> (0) before i64 (1); and Count (0) before Meters (1) and i64 (2). The
 // aggregates lie in source order: ada @0 (4), word @8 (16), wide @24 (24), bob @48 (4), named @56 (16), wider @72 (24)
 // and counted @96 (16). A widened string keeps its letters and its slots past them are empty and hold 0.
-frame fn main at return: wide Label<8> as List<byte, 8> or Meters or Bool @24 (24) = u8 @0 1, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
-frame fn main at return: wider Name<8> or Steps as i64 @72 (24) = u8 @0 0, bits @8 11100000, bytes @9 "bob", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: wide Label<n: 8> as List<byte, size: 8> or Meters or Bool @24 (24) = u8 @0 1, bits @8 11100000, bytes @9 "ada", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
+frame fn main at return: wider Name<n: 8> or Steps as i64 @72 (24) = u8 @0 0, bits @8 11100000, bytes @9 "bob", u8 @12 0, u8 @13 0, u8 @14 0, u8 @15 0, u8 @16 0
 frame fn main at return: counted Count or Meters or Steps as i64 @96 (16) = u8 @0 0, i64 @8 7

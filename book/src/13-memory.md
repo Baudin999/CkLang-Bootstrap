@@ -92,7 +92,7 @@ data Measure {
 }
 
 // The name of a probe, at most 8 bytes, and what it measured.
-record Label { name: String<8>, measure: Measure }
+record Label { name: String<size: 8>, measure: Measure }
 
 // The probe's position is 40 and 2: 42.
 // returns: 42
@@ -131,7 +131,7 @@ mod Main
 record Sample { level: i32, high: Bool }
 
 // The last three samples a probe took.
-record Window { samples: List<Sample, 3>, levels: List<i16, 4> }
+record Window { samples: List<Sample, size: 3>, levels: List<i16, size: 4> }
 
 const window: Window = Window {
     samples: [Sample { level: 40, high: false }, Sample { level: 2, high: true }],
@@ -222,7 +222,7 @@ and every local by its function's name and its own:
 mod Main
 
 // The bytes of a list, added up. Four bytes of at most 255 add up to at most 1020, so the sum never overflows.
-fn total(levels: List<u8, 4>) -> Int {
+fn total(levels: List<u8, size: 4>) -> Int {
     let mut sum: Int = 0;
     for level in levels {
         mut sum with sum + level::<Int>;
@@ -239,19 +239,19 @@ fn main() -> Int {
 ```
 
 ```output 13-memory/frames memory levels
-main.levels: List<u8, 4>  size 5  align 1   bits @0 (1), items @1, stride 1
+main.levels: List<u8, size: 4>  size 5  align 1   bits @0 (1), items @1, stride 1
 ```
 
 ```output 13-memory/frames memory main
-fn main   size 16  align 8   main_levels List<u8, 4> @0 (5), main_levels address in register, main_sum Int as i64 in register, main_level u8 in register, main_slot.at Int as i64 in register, temporaries @8 (8)
+fn main   size 16  align 8   main_levels List<u8, size: 4> @0 (5), main_levels address in register, main_sum Int as i64 in register, main_level u8 in register, main_slot.at Int as i64 in register, temporaries @8 (8)
 ```
 
 `ckc memory` lays out the program as `ckc build` compiles it, with the optimisations on. `total` is called from one
 place, so its body runs inside `main` and its locals are `main`'s: `main_sum` is the `sum` of `total`. Read the frame
 from left to right:
 
-- `main_levels List<u8, 4> @0 (5)`: the list lies in the frame at offset 0 and takes 5 bytes, its byte of bits and 4
-  items of 1 byte.
+- `main_levels List<u8, size: 4> @0 (5)`: the list lies in the frame at offset 0 and takes 5 bytes, its byte of bits
+  and 4 items of 1 byte.
 - `main_levels address in register`: the parameter `levels` of `total` is the address of that list, and it lives in
   a register.
 - `main_sum`, `main_level` and `main_slot.at`, the loop's place in the list, each live in a register for the whole

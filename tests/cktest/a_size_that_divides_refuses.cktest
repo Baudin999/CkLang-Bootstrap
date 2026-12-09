@@ -9,12 +9,12 @@ mod Main
 
 // Sizes are natural numbers, and their arithmetic has a sum, a product and a subtraction but no division: a quotient
 // would round. The grammar refuses `/` wherever a size is written, at the `/`.
-fn halve<n: Size>(xs: List<byte, n>) -> List<byte, n / 2> = []
+fn halve(xs: List<byte, size: n>) -> List<byte, n / 2> = []
 
 fn main() -> Int = 0
 
 # refusals
-E0866: 5, 54
+E0866: 5, 51
 
 # expected:
 check `/` divides a size, and sizes have no division

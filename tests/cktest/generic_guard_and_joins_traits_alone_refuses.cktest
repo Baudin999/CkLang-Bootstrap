@@ -7,13 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn keep<T>(t: T) where T is i32 and i64 -> T = t
+fn keep(t: T) where T is i32 and i64 -> T = t
 
 fn main() -> Int = 0
 
 # refusals
-E0958: 3, 33
+E0958: 3, 30
 
 # expected:
 // `and` gives both, and no type is two floor types.
-check Main.ck:3:33: error[E0958]: `and` joins traits in a guard, and `i64` is no trait: a type is never two floor types at once
+check Main.ck:3:30: error[E0958]: `and` joins traits in a guard, and `i64` is no trait: a type is never two floor types at once

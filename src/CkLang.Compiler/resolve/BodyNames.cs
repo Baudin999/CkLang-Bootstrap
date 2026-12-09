@@ -77,7 +77,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         var binding = let.Binding;
         if (binding.Type is { } type)
         {
-            _types.Value(type, _scope);
+            _types.Value(type, _scope, TypePlace.Setting);
         }
 
         binding.Value.Accept(this);
@@ -241,7 +241,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         {
             if (parameter.Type is { } type)
             {
-                _types.Value(type, _scope);
+                _types.Value(type, _scope, TypePlace.Naming);
             }
 
             _state.Write(parameter.Owner, Owner);
@@ -408,7 +408,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     public Symbol? VisitCoercion(HirCoercion coercion)
     {
         coercion.Value.Accept(this);
-        _types.Value(coercion.Target, _scope);
+        _types.Value(coercion.Target, _scope, TypePlace.Setting);
         return null;
     }
 
@@ -432,13 +432,13 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         else if (call.Callee is HirCoercion { Value: HirPath converted } coercion)
         {
             _paths.Callee(converted, call.Span, _scope);
-            _types.Value(coercion.Target, _scope);
+            _types.Value(coercion.Target, _scope, TypePlace.Setting);
         }
         else if (call.Callee is HirField method)
         {
             var target = method.Target.Accept(this);
             var symbol = _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : Methods(method));
-            _types.Arguments(method.Name, method.Arguments, symbol, _scope);
+            _types.Arguments(method.Name, method.Arguments, symbol, _scope, TypePlace.Setting);
         }
         else
         {
@@ -569,12 +569,12 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     }
 
     /// <summary>
-    /// `Some(v)`, `Circle { r }`, `Shape::Circle { r }` or `Some(Circle { r })`: the variant, and each pattern it holds,
-    /// which binds its own names. A variant named bare is open, and so is a type with its arguments,
-    /// `List&lt;i64, 3&gt;`, a member of the subject's guard, and a record, `NoPath { from }`, a side of the subject's
-    /// union. Through its data type the variant is settled, and each field in braces must be one it declares; named
-    /// bare, a field no variant or record of its name declares is refused, since the subject's type can settle none. A
-    /// field named twice is refused, and its name alone declares its own binding, which no name reaches.
+    /// `Some(v)`, `Circle { r }`, `Shape::Circle { r }` or `Some(Circle { r })`: the variant, and each pattern it
+    /// holds, which binds its own names. A variant named bare is open, and so is a type with its arguments,
+    /// `List&lt;i64, size: 3&gt;`, a member of the subject's guard, and a record, `NoPath { from }`, a side of the
+    /// subject's union. Through its data type the variant is settled, and each field in braces must be one it declares;
+    /// named bare, a field no variant or record of its name declares is refused, since the subject's type can settle
+    /// none. A field named twice is refused, and its name alone declares its own binding, which no name reaches.
     /// </summary>
     public bool VisitVariant(HirVariantPattern pattern)
     {
@@ -691,7 +691,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         var symbol = _state.Write(bare.Symbol, Cases(bare.Span, bare.Name, [
             .. bare.Arguments is null ? Declarations.Variants(bare.Name.Text) : [],
             .. _types.Of(bare.Name.Text, generic: bare.Arguments is not null, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
-        _types.Arguments(bare.Name, bare.Arguments, symbol, _scope);
+        _types.Arguments(bare.Name, bare.Arguments, symbol, _scope, TypePlace.Naming);
         return symbol;
     }
 
@@ -710,7 +710,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         }
         else if (pattern.Type is { } type)
         {
-            _types.Value(type, _scope);
+            _types.Value(type, _scope, TypePlace.Naming);
         }
 
         Declare(pattern, pattern.Name, new BindingSymbol(pattern, pattern.Name));

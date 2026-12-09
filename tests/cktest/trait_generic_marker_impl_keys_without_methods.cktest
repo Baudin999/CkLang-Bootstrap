@@ -9,9 +9,9 @@ mod Main
 
 trait Tagged<T> {}
 
-impl<T> Tagged<Option<T>> {}
+impl Tagged<Option<T>> {}
 
-fn tagged<T>(x: T)
+fn tagged(x: T)
   where T is Tagged
   -> Int = 7
 

@@ -9,7 +9,7 @@ mod Main
 
 // The tests bound j, then j is written before the access: the write kills what they proved, so `xs[j]` keeps its
 // check, which raises on j = 6.
-fn pick(xs: List<Int, 5>, i: Int) -> Int {
+fn pick(xs: List<Int, size: 5>, i: Int) -> Int {
    let mut j: Int = i;
    if j >= 0 {
       if j < xs.len() {

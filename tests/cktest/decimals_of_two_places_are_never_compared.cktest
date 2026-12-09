@@ -14,4 +14,4 @@ E0728: 3, 27
 
 # expected:
 // `0.2` is a Decimal<1> and `0.20` a Decimal<2>: a Decimal equals a Decimal of its places alone.
-check `==` goes through `Equals`, and no impl of `Equals` takes Decimal<1> and Decimal<2>
+check `==` goes through `Equals`, and no impl of `Equals` takes Decimal<places: 1> and Decimal<places: 2>

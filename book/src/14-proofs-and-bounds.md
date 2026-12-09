@@ -85,7 +85,7 @@ numbers. The first adds bytes, the second Ints:
 mod Main
 
 // Four bytes added up: each is at most 255, so the sum is at most 1020.
-fn bytes(levels: List<u8, 4>) -> Int {
+fn bytes(levels: List<u8, size: 4>) -> Int {
     let mut sum: Int = 0;
     for level in levels {
         mut sum with sum + level::<Int>;
@@ -94,7 +94,7 @@ fn bytes(levels: List<u8, 4>) -> Int {
 }
 
 // Four Ints added up: two of them may already pass the largest Int.
-fn words(levels: List<Int, 4>) -> Int {
+fn words(levels: List<Int, size: 4>) -> Int {
     let mut sum: Int = 0;
     for level in levels {
         mut sum with sum + level;
@@ -213,7 +213,7 @@ crashes the run when the index lies outside the capacity:
 mod Main
 
 // The level in slot i, or 0. The test keeps i inside the list.
-fn guarded(levels: List<Int, 4>, i: Int) -> Int {
+fn guarded(levels: List<Int, size: 4>, i: Int) -> Int {
     if i >= 0 && i < levels.len() {
         match levels[i] { | Some(v) => v | None => 0 }
     } else {
@@ -222,7 +222,7 @@ fn guarded(levels: List<Int, 4>, i: Int) -> Int {
 }
 
 // The level in slot i, or 0. Nothing here keeps i inside the list.
-fn bare(levels: List<Int, 4>, i: Int) -> Int = match levels[i] { | Some(v) => v | None => 0 }
+fn bare(levels: List<Int, size: 4>, i: Int) -> Int = match levels[i] { | Some(v) => v | None => 0 }
 
 // The probe answers slot 1, which holds 20, so both functions answer 20.
 // returns: 42
@@ -235,7 +235,7 @@ fn main() effect Sensor -> Int {
 
 ```output 14-proofs-and-bounds/index flow
 guarded 6:15 levels[i] inside 4  proven: the index lies in 0 to 3 by the test i >= 0 at 5:8; the test i < levels.len() at 5:18
-bare 13:54 levels[i] inside 4  checked at run time
+bare 13:60 levels[i] inside 4  checked at run time
 bare requires levels[i] inside 4
 main 20:31 bare(levels, at) for bare requires levels[i] inside 4  checked at run time
 ```

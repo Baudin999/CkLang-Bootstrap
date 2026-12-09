@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // The program writes the arm's type, and the arm answers its i32 as T.
-fn five<T>(t: T)
+fn five(t: T)
   where T is i32 or i64
   -> T {
   match t {

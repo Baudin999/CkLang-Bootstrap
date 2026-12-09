@@ -13,7 +13,8 @@ newtype Grade = u8
 
 record TooLarge { by: Int }
 
-// The door takes a type no one declared: the name is refused, and the impl with it.
+// The door takes `Nope`, a name no one declared, which its parameter binds as a type parameter, as any parameter's
+// type does: a door takes an integer literal, so the door is refused.
 impl Literal<Percent> {
    fn from(n: Nope) -> Percent or TooLarge { TooLarge { by: 0 } }
 }
@@ -30,8 +31,9 @@ fn main() -> Int {
 }
 
 # refusals
-E0301: 11, 15
-E0301: 16, 32
+E0930: 12, 7
+E0301: 17, 32
 
 # expected:
+check `Literal<Percent>::from` takes Nope, and a door takes an integer literal
 check the type `Nope` is not known here

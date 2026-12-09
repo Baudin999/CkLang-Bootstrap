@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The impl at A writes a parameter of an unknown type, so its `wrap` answers no
-// call. The trait declares `wrap` to take an `Option<T>`, so the impl at A
+// The impl at A writes its parameter as `Bogus`, a new name, which binds a type
+// parameter, so its `wrap` is not the trait's and answers no call. The trait declares `wrap` to take an `Option<T>`, so the impl at A
 // would take an `Option<A>`: `o.wrap()` stops on the refusal reported already,
 // and only a call on a C, which no impl covers, is refused as a method C lacks.
 trait Wrap<T> {
@@ -30,5 +30,5 @@ fn main() -> Int {
 }
 
 # refusals
-E0301: 15, 15
+E0941: 15, 7
 E0846: 18, 37

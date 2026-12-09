@@ -90,6 +90,6 @@ public sealed partial class StateLine
         return Disagreement(_parts, reading, 0, _bytes, $"at {Pause.Spelled}", $"`{_name}`");
     }
 
-    [GeneratedRegex(@"^state (?<name>\S+) \((?<bytes>\d+)\) at (?:exit|(?<point>entry|return) of fn (?<function>.+?)): (?<parts>.+)$")]
+    [GeneratedRegex(@"^state (?<name>\S+) \((?<bytes>\d+)\) at (?:exit|(?<point>entry|return) of fn (?<function>.+)): (?<parts>.+)$")]
     private static partial Regex State();
 }

@@ -70,7 +70,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitTrait(HirTrait trait) => $"trait {Head(trait.Head)}{Composes(trait.Composes)}{Where(trait.Where)} {Members(trait.Fields.Select(Parameter), trait.Methods)}";
 
     /// <summary>An impl, and the state its methods read, `with state Counter`, when it names one.</summary>
-    public string VisitImpl(HirImpl impl) => $"impl{Generics(impl.Generics)} {Type(impl.Trait)}{Where(impl.Where)}"
+    public string VisitImpl(HirImpl impl) => $"impl {Type(impl.Trait)}{Where(impl.Where)}"
         + (impl.State is { } state ? $" with state {state.Name.Text}" : string.Empty) + $" {Members(impl.Fields.Select(VisitPart), impl.Methods)}";
 
     /// <summary>A type as the source would write it, without marks: `Area&lt;Rect&gt;`.</summary>

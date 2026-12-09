@@ -2,7 +2,7 @@ mod Main
 
 // ANCHOR: width
 // `where T is i32 or i64` lets T be one of two types. The match tests which one t is, and each call keeps its one arm.
-fn width<T>(t: T)
+fn width(t: T)
     where T is i32 or i64
     -> Int {
     match t {

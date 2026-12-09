@@ -602,7 +602,7 @@ A step must be exact about what reaches it. Each of these is refused where it is
 ```ck 07-data-and-unions/pipe-walls/Main.ck#walls
 fn half(n: i32) -> i32 = n / 2
 fn wide(r: Int or NoPath or Closed) -> Int = 0
-fn id<T>(t: T) -> T = t
+fn id(t: T) -> T = t
 fn scale(k: Int, n: Int) -> Int = k * n
 
 // No i32 comes down, so half would never run.

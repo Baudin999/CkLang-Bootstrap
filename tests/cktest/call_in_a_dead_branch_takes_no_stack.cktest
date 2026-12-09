@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn keep<T>(x: T) -> T = x
+fn keep(x: T) -> T = x
 
 fn main() -> Int {
    let n: Int = 4;

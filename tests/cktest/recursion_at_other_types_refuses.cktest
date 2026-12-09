@@ -7,12 +7,12 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn rec<3> wrap<T>(x: T, n: Int) -> Int = if n == 0 { 0 } else { wrap(Option::Some(x), n - 1) }
+fn rec<3> wrap(x: T, n: Int) -> Int = if n == 0 { 0 } else { wrap(Option::Some(x), n - 1) }
 
 fn main() -> Int = wrap(1, 2)
 
 # refusals
-E0906: 3, 65
+E0906: 3, 62
 
 # expected:
 // main runs wrap at i64, whose self-call runs it at `Option<i64>`, which holds the i64 of the instance above it on the

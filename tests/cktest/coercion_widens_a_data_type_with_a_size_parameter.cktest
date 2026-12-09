@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 data Reply<n: Size> {
-   | Full<n> { code: Int, body: List<Int, n> }
+   | Full<n> { code: Int, body: List<Int, size: n> }
    | Empty
 }
 
@@ -48,7 +48,7 @@ returns: 11
 // so a Reply<2> takes 40 bytes and a Reply<4> 56. The widened Full keeps its tag, its code, the bit of slot 0 and its
 // value, and slots 2 and 3 of its body, past the bound of Reply<2>, are empty and hold 0. The widened Empty is its tag
 // alone.
-frame fn main at return: full Reply<2> @0 (40) = u8 @0 0, i64 @8 4, bits @16 10, i64 @24 6
-frame fn main at return: empty Reply<2> @40 (40) = u8 @0 1
-frame fn main at return: wide Reply<4> @80 (56) = u8 @0 0, i64 @8 4, bits @16 1000, i64 @24 6, i64 @40 0, i64 @48 0
-frame fn main at return: none Reply<4> @136 (56) = u8 @0 1
+frame fn main at return: full Reply<n: 2> @0 (40) = u8 @0 0, i64 @8 4, bits @16 10, i64 @24 6
+frame fn main at return: empty Reply<n: 2> @40 (40) = u8 @0 1
+frame fn main at return: wide Reply<n: 4> @80 (56) = u8 @0 0, i64 @8 4, bits @16 1000, i64 @24 6, i64 @40 0, i64 @48 0
+frame fn main at return: none Reply<n: 4> @136 (56) = u8 @0 1

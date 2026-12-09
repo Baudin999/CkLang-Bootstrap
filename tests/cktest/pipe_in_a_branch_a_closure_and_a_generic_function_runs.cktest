@@ -26,7 +26,7 @@ fn closure(k: Int) -> Int = apply(x => (x |> (n: Int) => n / 2 + k / 4 |> half),
 fn through(f: Fn(Int) -> Int or NoPath, x: Int) -> Int or NoPath = x |> f |> half
 
 // A lambda step's parameter may name a type parameter: each instance takes the side its type argument makes.
-fn keep<T>(x: T) -> T = x |> (y: T) => y
+fn keep(x: T) -> T = x |> (y: T) => y
 
 fn main() -> Int {
    let near: Int or NoPath = branch(4);

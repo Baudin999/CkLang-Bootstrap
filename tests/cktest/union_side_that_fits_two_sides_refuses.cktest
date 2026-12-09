@@ -7,23 +7,23 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn both(u: String<3> or Int) -> String<5> or String<8> or Int = u::<String<5> or String<8> or Int>
+fn both(u: String<size: 3> or Int) -> String<5> or String<8> or Int = u::<String<5> or String<8> or Int>
 
-fn three(u: String<3> or Bool) -> String<5> or String<8> or Bool = u::<String<5> or String<8> or Bool>
+fn three(u: String<size: 3> or Bool) -> String<5> or String<8> or Bool = u::<String<5> or String<8> or Bool>
 
-fn value(s: String<3>) -> String<5> or String<8> = s::<String<5> or String<8>>
+fn value(s: String<size: 3>) -> String<5> or String<8> = s::<String<5> or String<8>>
 
 fn main() -> Int = 0
 
 # refusals
-E0858: 3, 65
-E0858: 5, 68
-E0858: 7, 52
+E0858: 3, 71
+E0858: 5, 74
+E0858: 7, 58
 
 # expected:
 // A String<3> fits both a String<5> and a String<8>, so it has no one place in the larger union, and the refusal names
 // both sides. It holds for a union of any number of sides: the Int or the Bool beside it changes nothing.
-check this is `String<3> as List<byte, 3> or Int as i64`, whose side `String<3> as List<byte, 3>` converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8> or Int as i64`
-check this is `String<3> as List<byte, 3> or Bool`, whose side `String<3> as List<byte, 3>` converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8> or Bool`
+check this is `String<size: 3> as List<byte, size: 3> or Int as i64`, whose side `String<size: 3> as List<byte, size: 3>` converts into `String<size: 5> as List<byte, size: 5>` and `String<size: 8> as List<byte, size: 8>`, both sides of `String<size: 5> as List<byte, size: 5> or String<size: 8> as List<byte, size: 8> or Int as i64`
+check this is `String<size: 3> as List<byte, size: 3> or Bool`, whose side `String<size: 3> as List<byte, size: 3>` converts into `String<size: 5> as List<byte, size: 5>` and `String<size: 8> as List<byte, size: 8>`, both sides of `String<size: 5> as List<byte, size: 5> or String<size: 8> as List<byte, size: 8> or Bool`
 // A value that is no union is the one side it is, so the refusal speaks of the value.
-check this is `String<3> as List<byte, 3>`, which converts into `String<5> as List<byte, 5>` and `String<8> as List<byte, 8>`, both sides of `String<5> as List<byte, 5> or String<8> as List<byte, 8>`
+check this is `String<size: 3> as List<byte, size: 3>`, which converts into `String<size: 5> as List<byte, size: 5>` and `String<size: 8> as List<byte, size: 8>`, both sides of `String<size: 5> as List<byte, size: 5> or String<size: 8> as List<byte, size: 8>`

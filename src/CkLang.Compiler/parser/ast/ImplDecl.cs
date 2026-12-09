@@ -4,15 +4,14 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `impl Add&lt;i64, i64, i64&gt; { fn add(…) -> i64 = … }`: its generics when present, as in `impl&lt;T&gt;`, the trait
-/// it implements, at its arguments, a `where` clause when one is written, and its members in the order written: the
-/// value it fixes for each field of its trait, as `bar: 3`, and its methods, each of which takes the impl's generics as
+/// `impl Add&lt;i64, i64, i64&gt; { fn add(…) -> i64 = … }`: the trait it implements, at its arguments, whose names
+/// bind its type parameters, a `where` clause when one is written, and its members in the order written: the value it
+/// fixes for each field of its trait, as `bar: 3`, and its methods, each of which takes the impl's type parameters as
 /// its own.
 /// </summary>
 public sealed class ImplDecl(
     SourceText file,
     Token keyword,
-    ParameterList? generics,
     TypeRef trait,
     WhereClause? where,
     Token open,
@@ -20,8 +19,6 @@ public sealed class ImplDecl(
     Token close) : Item(file)
 {
     public Token Keyword { get; } = keyword;
-
-    public ParameterList? Generics { get; } = generics;
 
     public TypeRef Trait { get; } = trait;
 
@@ -41,5 +38,5 @@ public sealed class ImplDecl(
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitImpl(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Generics, Trait, Where, Open, .. Members, Close];
+    public override IEnumerable<object?> Parts() => [Keyword, Trait, Where, Open, .. Members, Close];
 }

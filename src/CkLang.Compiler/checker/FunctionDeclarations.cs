@@ -73,11 +73,11 @@ public static class FunctionDeclarations
 
     /// <summary>
     /// Each size expression a parameter of <paramref name="fn"/> writes in its type names only value parameters a call
-    /// pins, <paramref name="pinned"/>: through another parameter, as `z: Decimal&lt;a + b&gt;` beside
-    /// `x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;`, by matching it, as `n` of `xs: List&lt;T, n + 3&gt;`, or by naming
-    /// it after the function's name, as `grid&lt;3, 4&gt;(cells)` names `w` and `h` of `cells: List&lt;Int, w * h&gt;`.
-    /// One left naming a value parameter no call pins is refused: a call would have to solve it from its argument, and
-    /// the checker matches a size but never solves an equation, as `a * b` against 12.
+    /// pins, <paramref name="pinned"/>: through another parameter, where it stands alone, as `z: Decimal&lt;places: a +
+    /// b&gt;` beside `x: Decimal&lt;places: a&gt;, y: Decimal&lt;places: b&gt;`, or by naming it after the function's
+    /// name, as `front&lt;2&gt;(xs)` names `n` of `xs: List&lt;Int, size: n + 3&gt;`. One left naming a value parameter
+    /// no call pins is refused, as the `n` an alias's `n * 2` gives: a call would have to solve it from its argument,
+    /// and a pattern solves no equation.
     /// </summary>
     private static void RequireMatched(HirFn fn, IReadOnlyList<(HirValueParameter Parameter, CkType Type)> parameters, HashSet<TypeParameter> pinned,
         ErrorSink sink)
@@ -93,7 +93,7 @@ public static class FunctionDeclarations
 
                 throw Refuse.At(sink, parameter.Type.Span,
                     $"the parameter type `{Spans.Text(parameter.Type.Span)}` of `{fn.Name.Text}` takes the size `{size}`, which a call would have to solve for `{loose.Name}` from its argument",
-                    $"A size is matched only where one value parameter is left, added or subtracted, as `n + 3` against 8; pin `{loose.Name}` by another parameter, as `y: List<T, {loose.Name}>`, declare it among the function's own for a call to name, or write the size where it is computed, as the result.",
+                    $"A pattern solves no equation: pin `{loose.Name}` by another parameter where it stands alone, as `y: List<T, size: {loose.Name}>`, declare it among the function's own for a call to name, or write the size where it is computed, as the result.",
                     ErrorCodes.SizeSolved);
             }
         }

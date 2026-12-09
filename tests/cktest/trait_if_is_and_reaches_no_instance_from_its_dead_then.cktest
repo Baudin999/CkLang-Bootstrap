@@ -13,9 +13,9 @@ record Rect { width: Int, height: Int }
 
 impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
 
-fn area_of<U>(u: U) where U is Area -> Int = u.area()
+fn area_of(u: U) where U is Area -> Int = u.area()
 
-fn area_if<T>(t: T, n: Int) -> Int {
+fn area_if(t: T, n: Int) -> Int {
   let zero: Int = 0;
   if t is Area && n > 0 { area_of(t) } else { zero }
 }

@@ -5,8 +5,9 @@ namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
 /// `T`, or a value parameter written among type parameters, `size: Size`: a type parameter a data type, a trait, a
-/// newtype, a function or an impl declares. A value parameter a function's parameter type binds, as `n` of
-/// `fn greet(name: String&lt;size: n&gt;)`, is one too, which the resolver makes where the name is first written.
+/// newtype, a function or an impl declares. A value parameter a function's parameter type or an impl's head binds, as
+/// `n` of `fn greet(name: String&lt;size: n&gt;)`, is one too, which the resolver makes where the name is first
+/// written.
 /// </summary>
 public sealed class HirTypeParameter(HirSpan span, Token name, HirType? type, HirTypeArgument? fallback = null) : HirParameter(span, name)
 {

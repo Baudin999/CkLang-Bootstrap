@@ -7,41 +7,41 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Packet<n: Size> { id: Int, body: List<Int, n> }
+record Packet<n: Size> { id: Int, body: List<Int, size: n> }
 
 data Reply<n: Size> {
-   | Full<n> { code: Int, body: List<Int, n> }
+   | Full<n> { code: Int, body: List<Int, size: n> }
    | Empty
 }
 
-newtype Name<n: Size> = String<n>
+newtype Name<n: Size> = String<size: n>
 
 newtype Scaled<by: Size> = Int
 
-fn packet(p: Packet<4>) -> Packet<2> = p::<Packet<2>>
+fn packet(p: Packet<n: 4>) -> Packet<2> = p::<Packet<2>>
 
-fn reply(r: Reply<4>) -> Reply<2> = r::<Reply<2>>
+fn reply(r: Reply<n: 4>) -> Reply<2> = r::<Reply<2>>
 
-fn name(n: Name<8>) -> Name<3> = n::<Name<3>>
+fn name(n: Name<n: 8>) -> Name<3> = n::<Name<3>>
 
-fn scaled(s: Scaled<2>) -> Scaled<3> = s::<Scaled<3>>
+fn scaled(s: Scaled<by: 2>) -> Scaled<3> = s::<Scaled<3>>
 
 fn main() -> Int = 0
 
 # refusals
-E0715: 14, 40
-E0715: 16, 37
-E0715: 18, 34
-E0702: 20, 40
+E0715: 14, 43
+E0715: 16, 40
+E0715: 18, 37
+E0702: 20, 44
 
 # expected:
 // A record, a data type and a newtype convert by the list rule part by part, so an instance whose list takes a smaller
 // bound does not convert, and the refusal names the field that would drop slots: `body` of the record, `body` of the
 // variant Full, and the newtype's own string.
-check the part `body`, a List<Int as i64, 4>, has 4 slots, more than the 2 of List<Int as i64, 2>
-check the part `Full.body`, a List<Int as i64, 4>, has 4 slots, more than the 2 of List<Int as i64, 2>
-check this String<8> as List<byte, 8> has 8 slots, more than the 3 of String<3> as List<byte, 3>
+check the part `body`, a List<Int as i64, size: 4>, has 4 slots, more than the 2 of List<Int as i64, size: 2>
+check the part `Full.body`, a List<Int as i64, size: 4>, has 4 slots, more than the 2 of List<Int as i64, size: 2>
+check this String<size: 8> as List<byte, size: 8> has 8 slots, more than the 3 of String<size: 3> as List<byte, size: 3>
 check --verbose `::<T>` loses nothing; keep what fits of `body` with the named conversion `slice` before the coercion.
 // A Scaled<2> and a Scaled<3> are both an Int: the number they differ in lies in no part, so it says what the value
 // means, and `::<T>` does not change it.
-check this is Scaled<2>, which does not convert into Scaled<3>: no part of it holds the number they differ in
+check this is Scaled<by: 2>, which does not convert into Scaled<by: 3>: no part of it holds the number they differ in

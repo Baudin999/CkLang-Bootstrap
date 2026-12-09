@@ -7,13 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-type Label<n: Size> = String<n>
+type Label<n: Size> = String<size: n>
 
 // Under `++` each operand keeps its own bound, so a string literal there is as long as it is written: beside a
 // Label<3> as beside the String<3> it names. An alias never changes what the type does.
-fn aliased(s: Label<3>) -> String<5> = s ++ "ab"
+fn aliased(s: Label<n: 3>) -> String<5> = s ++ "ab"
 
-fn plain(s: String<3>) -> String<5> = s ++ "ab"
+fn plain(s: String<size: 3>) -> String<5> = s ++ "ab"
 
 fn main() -> Int {
    let s: Label<3> = "xyz";
@@ -29,6 +29,6 @@ test fn runs() -> Unit {
 # expected:
 check clean
 returns: 55
-frame fn main at return: s Label<3> as List<byte, 3> @0 (4) = bits @0 111, bytes @1 "xyz"
-frame fn main at return: a String<5> as List<byte, 5> @4 (6) = bits @0 11111, bytes @1 "xyzab"
-frame fn main at return: p String<5> as List<byte, 5> @10 (6) = bits @0 11111, bytes @1 "xyzab"
+frame fn main at return: s Label<n: 3> as List<byte, size: 3> @0 (4) = bits @0 111, bytes @1 "xyz"
+frame fn main at return: a String<size: 5> as List<byte, size: 5> @4 (6) = bits @0 11111, bytes @1 "xyzab"
+frame fn main at return: p String<size: 5> as List<byte, size: 5> @10 (6) = bits @0 11111, bytes @1 "xyzab"

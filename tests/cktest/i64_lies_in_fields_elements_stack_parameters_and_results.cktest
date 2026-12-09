@@ -19,7 +19,7 @@ fn relay(low: i64) -> i64 = fold(1, 2, 4, 8, 16, 32, low)
 fn hit(holds: Bool, value: Int) -> Int = if holds { value } else { 0 }
 
 // A slot read through its Option.
-fn at(xs: List<i64, 4>, i: Int) -> i64 = match xs[i] { | Some(v) => v | None => 0 }
+fn at(xs: List<i64, size: 4>, i: Int) -> i64 = match xs[i] { | Some(v) => v | None => 0 }
 
 fn main() -> Int {
    let s: Sample = Sample { mark: 255, value: relay(-9223372036854775745), after: 4294967295 };
@@ -55,4 +55,4 @@ returns: 15
 // The first call of fold is relay's for the record's field, so g holds -9223372036854775745 at fold's first entry.
 frame fn fold at entry: g i64 incoming @0 (8) = i64 @0 -9223372036854775745
 frame fn main at return: s Sample @0 (24) = u8 @0 255, i64 @8 -9223372036854775808, u32 @16 4294967295
-frame fn main at return: xs List<i64, 4> @24 (40) = bits @0 1110, i64 @8 9223372036854775807, i64 @16 -1, i64 @24 -9223372036854775808
+frame fn main at return: xs List<i64, size: 4> @24 (40) = bits @0 1110, i64 @8 9223372036854775807, i64 @16 -1, i64 @24 -9223372036854775808

@@ -25,5 +25,5 @@ E0790: 5, 48
 // The guard bounds the numbers alone, so the rounding still warns where its call starts. 0 / 0 is a NaN: it fails both
 // tests, reaches the rounding, and its check raises before main returns.
 check clean
-flow main 5:48 nan.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  checked at run time
+flow main 5:48 nan.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc(a) fits i64  checked at run time
 crashes: 101

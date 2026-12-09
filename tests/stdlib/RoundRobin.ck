@@ -3,8 +3,8 @@
 // roster's `serve`, which `round` calls; the Floor leaf `repeat` calls `round` again and again. `stop<A>` flushes each
 // call of A stopped at an await, then halts A, which empties its mailboxes, so the calls still to start are flushed
 // too. `restart<A>` flushes each call of A stopped at an await, then resets A's fields to their declared values; its
-// mailboxes survive, so the calls still to start run on the fresh fields. `Ask<A, M>` posts the message into A's
-// mailbox for M and answers the ticket of its call, and `SendMessage<A, M>` asks and lets go of the ticket at once, so
+// mailboxes survive, so the calls still to start run on the fresh fields. `Ask<A>` posts the message into A's
+// mailbox for M and answers the ticket of its call, and `SendMessage<A>` asks and lets go of the ticket at once, so
 // the call frees its slot when it ends. A send to a stopped A is dropped. A send that finds A's mailbox full crashes A,
 // not the sender, as A's `crash` says: A is marked crashed and its next turn begins with `restart<A>`, or `stop<A>`
 // when the config does not restart A, so a call of A that runs while it crashes runs to its end on its own fields.
@@ -17,7 +17,7 @@ mod RoundRobin provides Supervisor
 
 fn start() -> Unit {
    Roster<Listed>::start();
-   Floor::repeat<Bool>(round)
+   Floor::repeat(round)
 }
 
 fn round() -> Bool = Roster<Listed>::serve()
@@ -32,12 +32,12 @@ fn restart<A>() where A is Actor -> Unit {
    Actor<A>::reset()
 }
 
-fn SendMessage<A, M>(message: M) where A is Actor -> Unit {
-   let ticket: MailTicket = Ask<A, M>(message);
+fn SendMessage<A>(message: M) where A is Actor -> Unit {
+   let ticket: MailTicket = Ask<A>(message);
    Release<A>(ticket)
 }
 
-fn Ask<A, M>(message: M) where A is Actor -> MailTicket {
+fn Ask<A>(message: M) where A is Actor -> MailTicket {
    if Actor<A>::stopped() {
       undelivered()
    } else {

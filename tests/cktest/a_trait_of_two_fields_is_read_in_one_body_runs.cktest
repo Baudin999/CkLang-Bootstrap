@@ -37,6 +37,6 @@ test fn runs() -> Unit {
 check clean
 returns: 96
 // The instance at a Microphone is named by the two values its impl fixes, and its product is known when compiling.
-flow samplesPerSecond<Microphone, 48000, 2> 17:63 r * c fits -9223372036854775808 to 9223372036854775807  proven: the value is 96000
+flow samplesPerSecond<Microphone, r: 48000, c: 2> 17:63 r * c fits -9223372036854775808 to 9223372036854775807  proven: the value is 96000
 // The fields take no byte of a Microphone: it is its gain alone.
 memory Microphone  size 8  align 8   gain Int as i64 @0

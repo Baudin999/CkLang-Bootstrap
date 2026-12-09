@@ -8,7 +8,7 @@ impl Priced<Item> {
     fn price(x: Item) -> Int = taxed(x.cents)
 }
 
-fn total(items: List<Item, Limits::basket>) -> Int {
+fn total(items: List<Item, size: Limits::basket>) -> Int {
     let mut sum: Int = 0;
     for item in items {
         mut sum with sum + item.price();

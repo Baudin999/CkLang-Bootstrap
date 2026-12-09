@@ -19,4 +19,4 @@ fn main() -> Int {
 E0846: 7, 7
 
 # expected:
-check List<Int as i64, 4> has no method `clear` of 3 parameters
+check List<Int as i64, size: 4> has no method `clear` of 3 parameters

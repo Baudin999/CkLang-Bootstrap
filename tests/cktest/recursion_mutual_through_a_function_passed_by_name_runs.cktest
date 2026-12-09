@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn rec<3> count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+fn rec<3> count(keep: Fn(Int) -> Bool, xs: List<Int, size: 4>) -> Int {
    let mut n: Int = 0;
    for x in xs {
       if keep(x) {

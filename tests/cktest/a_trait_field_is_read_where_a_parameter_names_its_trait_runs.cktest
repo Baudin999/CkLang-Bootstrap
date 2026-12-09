@@ -45,7 +45,7 @@ returns: 49
 // instance at a Point is named by the 3 its impl fixes.
 flow main 26:4 getBar(p) + getBar(q) fits -9223372036854775808 to 9223372036854775807  proven: the value is 43
 flow main 26:4 getBar(p) + getBar(q) + twice(p) fits -9223372036854775808 to 9223372036854775807  proven: the value is 49
-flow twice<Point, 3> 21:35 getBar(f) + b fits -9223372036854775808 to 9223372036854775807  proven: the value is 6
+flow twice<Point, b: 3> 21:35 getBar(f) + b fits -9223372036854775808 to 9223372036854775807  proven: the value is 6
 // A field of a trait takes no byte of the value: a Point is its two Ints, 16 bytes aligned to 8, and a Pair its one.
 memory Point     size 16  align 8   x Int as i64 @0, y Int as i64 @8
 memory Pair      size 8  align 8   a Int as i64 @0

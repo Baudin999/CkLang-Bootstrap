@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn grow(d: Decimal<0>) -> Decimal<2> = d::<Decimal<2>>
+fn grow(d: Decimal<places: 0>) -> Decimal<2> = d::<Decimal<2>>
 
 // The world answers `World::most()`, and no proof assumes what it answers: the proofs know it by its type alone.
 fn main() effect World -> Int {

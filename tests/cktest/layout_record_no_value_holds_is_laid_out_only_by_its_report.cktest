@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Halves { low: List<List<Int, 65535>, 4000>, high: List<List<Int, 65535>, 4000> }
+record Halves { low: List<List<Int, size: 65535>, size: 4000>, high: List<List<Int, size: 65535>, size: 4000> }
 
 fn main() -> Int = 7
 

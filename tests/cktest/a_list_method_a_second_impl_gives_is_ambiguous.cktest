@@ -9,8 +9,8 @@ mod Main
 
 trait Measure<T> { fn len(c: T) -> Int }
 
-impl Measure<List<Int, 4>> {
-   fn len(c: List<Int, 4>) -> Int = 7
+impl Measure<List<Int, size: 4>> {
+   fn len(c: List<Int, size: 4>) -> Int = 7
 }
 
 // A list has `len` through the stdlib's impl of `Collection`, found in the roster like any impl's method, so an impl
@@ -24,4 +24,4 @@ fn main() -> Int {
 E0729: 13, 7
 
 # expected:
-check method `len` is ambiguous: declared by Collection<List<E, n>>, Measure<List<Int, 4>>
+check method `len` is ambiguous: declared by Collection<List<E, size: n>>, Measure<List<Int, size: 4>>

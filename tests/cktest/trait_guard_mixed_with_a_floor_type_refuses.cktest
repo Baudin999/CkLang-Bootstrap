@@ -23,12 +23,12 @@ impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
 impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
 impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
 
-fn measure<T>(t: T) where T is i32 or Area -> Int = 0
+fn measure(t: T) where T is i32 or Area -> Int = 0
 
 fn main() -> Int = measure(1::<i32>)
 
 # refusals
-E0933: 19, 39
+E0933: 19, 36
 
 # expected:
-check Main.ck:19:39: error[E0933]: the guard of `T` mixes floor types and traits, and `Area` is a trait: not delivered yet
+check Main.ck:19:36: error[E0933]: the guard of `T` mixes floor types and traits, and `Area` is a trait: not delivered yet

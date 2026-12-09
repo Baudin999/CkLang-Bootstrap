@@ -55,4 +55,4 @@ check clean
 returns: 9
 // Till<Cur::USD> is Till<Currency::USD>, one type, so till is given to same as it is. Its currency is part of its type
 // and takes no byte: a Till<USD> is its count alone, an i64.
-memory main.same: Till<USD>  size 8  align 8
+memory main.same: Till<currency: USD>  size 8  align 8

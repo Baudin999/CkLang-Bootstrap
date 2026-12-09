@@ -55,8 +55,8 @@ effect Supervisor {
    fn start() -> Unit
    fn stop<A>() where A is Actor -> Unit
    fn restart<A>() where A is Actor -> Unit
-   fn SendMessage<A, M>(message: M) where A is Actor -> Unit
-   fn Ask<A, M>(message: M) where A is Actor -> MailTicket
+   fn SendMessage<A>(message: M) where A is Actor -> Unit
+   fn Ask<A>(message: M) where A is Actor -> MailTicket
    fn Waits<A>(ticket: MailTicket) where A is Actor -> Bool
    fn TakeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R>
    fn Release<A>(ticket: MailTicket) where A is Actor -> Unit

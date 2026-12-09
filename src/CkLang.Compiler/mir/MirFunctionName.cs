@@ -1,4 +1,5 @@
 using System.Globalization;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Mir;
 
@@ -17,9 +18,6 @@ namespace CkLang.Compiler.Mir;
 public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, string? Trait, string Name)
 {
     private const string PathJoiner = "::";
-    private const string Open = "<";
-    private const string Close = ">";
-    private const string Separator = ", ";
     private const string LambdaPart = ".lambda";
     private const string DepthMarker = "#";
     private const string SlotJoiner = "_";
@@ -28,6 +26,9 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     public bool Qualified { get; init; }
 
     public IReadOnlyList<string> Types { get; init; } = [];
+
+    /// <summary>The part each of <see cref="Types"/> gives, a value parameter's name, as `n` of `front&lt;n: 5&gt;`, or null for a type parameter.</summary>
+    public IReadOnlyList<string?> Parts { get; init; } = [];
 
     public IReadOnlyList<MirFunctionName> Passed { get; init; } = [];
 
@@ -61,7 +62,8 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
 
     /// <summary>
     /// The function as <paramref name="declared"/> spells its declaration, followed by what makes it this instance: its
-    /// types, then the functions passed to it, each spelled the same way, as `keep&lt;Point&gt;`, `count&lt;isOdd&gt;`
+    /// types, each value parameter's named by its part as every type spells it, then the functions passed to it, each
+    /// spelled the same way, as `keep&lt;Point&gt;`, `front&lt;n: 5&gt;`, `count&lt;isOdd&gt;`
     /// or `count&lt;main.lambda1&gt;`; a lambda follows its function, at the function's types, as `main.lambda1`, and
     /// the functions passed to its own parameters follow it, as `main.lambda1&lt;give&gt;`. A depth past 1 is marked
     /// last, as `wrap&lt;wrap&lt;main.lambda1&gt;.lambda1&gt;#2`.
@@ -86,17 +88,28 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
     /// <summary>The function as <see cref="Spelled"/> spells it, without the marker of its depth.</summary>
     private string Unmarked(Func<MirFunctionName, string> declared)
     {
-        var instance = Instance(declared(this), [.. Types, .. Passed.Select(passed => passed.Spelled(declared))]);
+        var instance = Instance(declared(this), Parts, [.. Types, .. Passed.Select(passed => passed.Spelled(declared))]);
         if (Lambda is not { } lambda)
         {
             return instance;
         }
 
         var written = $"{instance}{LambdaPart}{lambda.ToString(CultureInfo.InvariantCulture)}";
-        return Instance(written, [.. Called.Select(called => called.Spelled(declared))]);
+        return Instance(written, [], [.. Called.Select(called => called.Spelled(declared))]);
     }
 
-    /// <summary><paramref name="declared"/> followed by <paramref name="arguments"/> in angle brackets, or alone when there are none.</summary>
-    private static string Instance(string declared, IReadOnlyList<string> arguments) =>
-        arguments.Count == 0 ? declared : $"{declared}{Open}{string.Join(Separator, arguments)}{Close}";
+    /// <summary>
+    /// <paramref name="declared"/> at <paramref name="arguments"/>, each named by its part of <paramref name="parts"/>
+    /// where it has one, as <see cref="TypeSpelling.Applied"/>
+    /// spells every type, or alone when there are none.
+    /// </summary>
+    private static string Instance(string declared, IReadOnlyList<string?> parts, IReadOnlyList<string> arguments)
+    {
+        if (arguments.Count == 0)
+        {
+            return declared;
+        }
+
+        return TypeSpelling.Applied(declared, parts, arguments);
+    }
 }

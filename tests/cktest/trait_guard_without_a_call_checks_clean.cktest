@@ -11,7 +11,7 @@ trait Tag<T> {
    fn tag(t: T) -> Int
 }
 
-fn f<T>(x: T) where T is Tag -> Int = x.tag()
+fn f(x: T) where T is Tag -> Int = x.tag()
 
 fn main() -> Int = 0
 

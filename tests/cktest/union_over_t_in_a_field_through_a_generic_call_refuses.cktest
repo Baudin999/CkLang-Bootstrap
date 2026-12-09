@@ -11,7 +11,7 @@ record NoPath { from: Int, to: Int }
 
 record Slot<T> { held: T or NoPath }
 
-fn keep<U>(u: U) -> Int {
+fn keep(u: U) -> Int {
    let s: Slot<U> = Slot { held: u };
    0
 }

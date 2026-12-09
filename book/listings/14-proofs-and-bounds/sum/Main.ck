@@ -1,7 +1,7 @@
 mod Main
 
 // Four bytes added up: each is at most 255, so the sum is at most 1020.
-fn bytes(levels: List<u8, 4>) -> Int {
+fn bytes(levels: List<u8, size: 4>) -> Int {
     let mut sum: Int = 0;
     for level in levels {
         mut sum with sum + level::<Int>;
@@ -10,7 +10,7 @@ fn bytes(levels: List<u8, 4>) -> Int {
 }
 
 // Four Ints added up: two of them may already pass the largest Int.
-fn words(levels: List<Int, 4>) -> Int {
+fn words(levels: List<Int, size: 4>) -> Int {
     let mut sum: Int = 0;
     for level in levels {
         mut sum with sum + level;

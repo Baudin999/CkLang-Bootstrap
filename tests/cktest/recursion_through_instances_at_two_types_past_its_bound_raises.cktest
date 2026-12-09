@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn rec<4> flip<T>(t: T, n: Int) where T is i32 or i64 -> Int {
+fn rec<4> flip(t: T, n: Int) where T is i32 or i64 -> Int {
   match t {
     | i32 => if n == 0 { 1 } else { flip(n, n - 1) }
     | i64 => if n == 0 {

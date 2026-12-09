@@ -10,7 +10,7 @@ record Account { id: Int, balance: Int }
 record Transfer { from: Int, to: Int, amount: Int }
 
 // The accounts of a ledger, up to holders of them.
-newtype Accounts = List<Account, holders>
+newtype Accounts = List<Account, size: holders>
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
 // short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one

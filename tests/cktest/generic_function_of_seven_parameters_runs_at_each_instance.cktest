@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn seven<T>(a: T, b: T, c: T, d: T, e: T, f: T, g: T) -> T = g
+fn seven(a: T, b: T, c: T, d: T, e: T, f: T, g: T) -> T = g
 
 fn main() -> Int {
    let x: Int = seven(1, 2, 3, 4, 5, 6, 40);

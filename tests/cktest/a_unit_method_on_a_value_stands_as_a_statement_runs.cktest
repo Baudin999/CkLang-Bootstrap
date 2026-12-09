@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Greeter { name: String<8> }
+record Greeter { name: String<size: 8> }
 
 trait Make<T> {
   fn init() -> T

@@ -9,7 +9,7 @@ mod Main
 
 fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
 
-fn sum(f: Fn(Int) -> Int, xs: List<Int, 4>) -> Int {
+fn sum(f: Fn(Int) -> Int, xs: List<Int, size: 4>) -> Int {
    let mut total: Int = 0;
    for x in xs {
       mut total with total + f(x);
@@ -17,7 +17,7 @@ fn sum(f: Fn(Int) -> Int, xs: List<Int, 4>) -> Int {
    total
 }
 
-fn shifted(f: Fn(Int) -> Int, xs: List<Int, 4>) -> Int = sum(x => apply(f, x) + 1, xs)
+fn shifted(f: Fn(Int) -> Int, xs: List<Int, size: 4>) -> Int = sum(x => apply(f, x) + 1, xs)
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2, 3];
@@ -55,6 +55,6 @@ E0795: 8, 30
 check clean
 memory fn apply<main.lambda1>  size 0  align 1   apply<main.lambda1>_n Int as i64 in register
 memory stack     279 B   entry 8, fn runs 16, fn main 64, fn shifted<main.lambda1> 32, fn sum<shifted<main.lambda1>.lambda1> 56, fn shifted<main.lambda1>.lambda1 32, fn apply<main.lambda1> 24, fn main.lambda1 24, crt 23
-frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3
+frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 1110, i64 @8 1, i64 @16 2, i64 @24 3
 returns: 63
 touches: 256 B

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn second<T>(a: T, b: T) -> T = b
+fn second(a: T, b: T) -> T = b
 
 // No value but literals takes T, so T is Int, and 300 fits it.
 fn main() -> Int {

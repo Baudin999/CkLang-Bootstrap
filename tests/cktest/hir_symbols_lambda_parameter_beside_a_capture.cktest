@@ -9,7 +9,7 @@ mod Main
 
 // A name a lambda declares is its own, so a read of it is no capture. A `let` binds after its value, so `u + v` reads
 // the local outside and captures it. A lambda's parameter named unlike any local captures nothing.
-fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, size: 4>) -> Int {
     let mut n: Int = 0;
     for x in xs {
         if keep(x) {

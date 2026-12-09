@@ -1,6 +1,6 @@
 mod Calculator
 
-type Stack = List<Int, depth>
+type Stack = List<Int, size: depth>
 
 // The two numbers on top of the stack, the top one on the right, and the stack without them.
 record Pair { left: Int, right: Int, rest: Stack }
@@ -59,7 +59,7 @@ fn step(stack: Stack, token: Token, at: Int) -> Stack or StackEmpty or StackFull
     }
 }
 
-fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer {
+fn evaluate(tokens: List<Token, size: 16>) -> Int or StackEmpty or StackFull or NoAnswer {
     let mut stack: Stack = [];
     let mut failed: Bool = false;
     let mut error: StackEmpty or StackFull = StackEmpty { at: 0 };

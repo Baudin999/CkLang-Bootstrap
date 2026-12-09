@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_size_inside_an_operation_is_named_by_the_call_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A pattern solves no equation: n of `n + 3` stands inside an operation, so no value pins it, and front declares it in
+// its `<…>` for the call to name, as `front<2>(xs)`; the check then asks for an xs of size 2 + 3, and `64 - n` asks
+// for 60 where the call names 4. split's part binds a, which whole's `a + b` reads: part pins a to 1, and the call
+// names b, so whole must be a `Decimal<places: 3>`.
+fn front<n: Size>(xs: List<Int, size: n + 3>) -> List<Int, n> = []
+
+fn room<n: Size>(xs: List<Int, size: 64 - n>) -> List<Int, n> = []
+
+fn split<b: Size>(part: Decimal<places: a>, whole: Decimal<places: a + b>) -> List<Int, b> = []
+
+fn main() -> Int {
+   let xs: List<Int, 5> = [1];
+   let ys: List<Int, 60> = [];
+   let f: List<Int, 2> = front<2>(xs);
+   let r: List<Int, 4> = room<4>(ys);
+   let s: List<Int, 2> = split<2>(0.5, 0.125);
+   (f.len() * 100) + ((r.len() * 10) + s.len())
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+returns: 242
+// Each instance is labelled by the numbers it holds, each named by its part: what its `<…>` declares first, then what
+// its parameters bind.
+memory fn front<n: 2>
+memory fn room<n: 4>
+memory fn split<b: 2, a: 1>

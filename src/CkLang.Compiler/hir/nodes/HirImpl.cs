@@ -3,15 +3,13 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
-/// `impl&lt;T&gt; Add&lt;…&gt; where … { bar: 3 fn add(…) … }`: the value it fixes for each field of its trait, and its
+/// `impl Add&lt;…&gt; where … { bar: 3 fn add(…) … }`: the value it fixes for each field of its trait, and its
 /// methods. An impl an `actor` desugars into names the actor's state, whose fields its methods read and write by their
 /// bare names.
 /// </summary>
-public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? generics, HirType trait, HirWhere? @where, IReadOnlyList<HirPart> fields,
+public sealed class HirImpl(HirSpan span, HirType trait, HirWhere? @where, IReadOnlyList<HirPart> fields,
     IReadOnlyList<HirFn> methods, HirState? state = null) : HirItem(span)
 {
-    public HirParameterList<HirTypeParameter>? Generics { get; } = generics;
-
     public HirType Trait { get; } = trait;
 
     /// <summary>
@@ -32,6 +30,12 @@ public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? ge
     public HirState? State { get; } = state;
 
     /// <summary>
+    /// The type parameters its head binds where it first names them, as `p` of `impl Ord&lt;Decimal&lt;places:
+    /// p&gt;&gt;` and `E` of `impl Cut&lt;List&lt;E, size: m&gt;&gt;`. The resolver makes them.
+    /// </summary>
+    public Slot<IReadOnlyList<HirTypeParameter>> Bound { get; } = new(HirPass.Resolve, []);
+
+    /// <summary>
     /// Its type parameters, each owned by it, which every method of it takes first, ahead of its own. The checker writes
     /// it once, so its head and its methods name the same type parameters; a tree it refused holds null.
     /// </summary>
@@ -49,9 +53,9 @@ public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? ge
     /// </summary>
     public Slot<IReadOnlyList<CkType>?> Values { get; } = new(HirPass.Check, null);
 
-    protected override IEnumerable<HirNode?> Parts() => [Generics, Trait, Where, .. Fields, .. Methods];
+    protected override IEnumerable<HirNode?> Parts() => [Trait, Where, .. Fields, .. Methods];
 
-    protected override IEnumerable<IHirSlot> Slots() => [TypeParameters, Arguments, Values];
+    protected override IEnumerable<IHirSlot> Slots() => [Bound, TypeParameters, Arguments, Values];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitImpl(this);
 }

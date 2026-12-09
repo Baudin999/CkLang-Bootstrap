@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn other<T>(o: Option<T>, b: T) -> T = b
+fn other(o: Option<T>, b: T) -> T = b
 
 fn main() -> Int {
    let small: u8 = (7)::<u8>;

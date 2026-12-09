@@ -26,9 +26,9 @@ mod Readings
 
 record Reading<precision: u8> { units: i32, sensor: u8 }
 
-record Row<precision: u8> { reading: Reading<precision>, count: Int }
+record Row<precision: u8> { reading: Reading<precision: precision>, count: Int }
 
-impl<p: u8> Widen<Reading<precision: p>> {
+impl Widen<Reading<precision: p>> {
    fn widen<q: u8>(x: Reading<precision: p>) -> Reading<precision: q> {
       let mut units: i32 = x.units;
       let mut scale: u8 = p;
@@ -55,7 +55,7 @@ returns: 3
 // The frame at main's return, read from the running binary. A Reading is an i32 and a u8, aligned to 4: 8 bytes. A Row
 // is a Reading and an Int, aligned to 8: 16 bytes. main's values lie in source order, each at its alignment: coarse @0,
 // fine @8, row @16, wide @32.
-frame fn main at return: coarse Reading<1> @0 (8) = i32 @0 15, u8 @4 7
-frame fn main at return: fine Reading<3> @8 (8) = i32 @0 1500, u8 @4 7
-frame fn main at return: row Row<1> @16 (16) = i32 @0 15, u8 @4 7, i64 @8 2
-frame fn main at return: wide Row<3> @32 (16) = i32 @0 1500, u8 @4 7, i64 @8 2
+frame fn main at return: coarse Reading<precision: 1> @0 (8) = i32 @0 15, u8 @4 7
+frame fn main at return: fine Reading<precision: 3> @8 (8) = i32 @0 1500, u8 @4 7
+frame fn main at return: row Row<precision: 1> @16 (16) = i32 @0 15, u8 @4 7, i64 @8 2
+frame fn main at return: wide Row<precision: 3> @32 (16) = i32 @0 1500, u8 @4 7, i64 @8 2

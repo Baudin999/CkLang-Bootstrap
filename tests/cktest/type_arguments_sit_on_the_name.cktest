@@ -31,14 +31,16 @@ trait Ord<T> { fn lt(a: T, b: T) -> Bool }
 trait Show<T> { fn show(x: T) -> String }
 trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
 
-// `Floor::iadd::<i64>` converts the path `Floor::iadd`; type arguments are
-// written on the name they belong to, `Floor::iadd<i64>`.
-impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor::iadd::<i64>(a, b) }
+fn kept<T>(a: i64) -> i64 = a
+
+// `Prelude::kept::<i64>` converts the path `Prelude::kept`; type arguments
+// are written on the name they belong to, `Prelude::kept<i64>`.
+impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Prelude::kept::<i64>(a) }
 
 // The append StdioConsole writes its lines with.
 trait Append<A, B> { fn append(mut a: A, b: B) -> Unit or CollectionFull }
-impl<T, n: Size, m: Size> Append<List<T, n>, List<T, m>> {
-   fn append(mut c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull = Floor::appended<T, n, m>(c, items)
+impl Append<List<T, size: n>, List<T, size: m>> {
+   fn append(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or CollectionFull = Floor::appended(c, items)
 }
 
 # page: /stdlib/Rings.ck
@@ -63,7 +65,7 @@ mod MonotonicClock
 // This test's stdlib core lacks what the clock is built on: the unit is empty.
 
 # refusals
-E0955: 11, 59
+E0955: 13, 59
 
 # expected:
-check Prelude.ck:11:59: error[E0955]: `Floor::iadd::<i64>` converts a path; type arguments sit on the name, as in `Floor::iadd<i64>(…)`
+check Prelude.ck:13:59: error[E0955]: `Prelude::kept::<i64>` converts a path; type arguments sit on the name, as in `Prelude::kept<i64>(…)`

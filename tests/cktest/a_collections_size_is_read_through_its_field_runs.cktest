@@ -15,7 +15,7 @@ fn count<C>(c: C<size: n>) where C is Collection -> Int { n }
 fn total(c: Collection<size: n>) -> Int { n }
 
 // A value parameter a function declares is read in its body the same way.
-fn slots<k: Size>(xs: List<Int, k>) -> Int { k }
+fn slots(xs: List<Int, size: k>) -> Int { k }
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2];
@@ -36,5 +36,5 @@ flow main 16:4 count(xs) * 100 fits -9223372036854775808 to 9223372036854775807 
 flow main 16:4 count(xs) * 100 + total(s) * 10 + slots([1, 2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value is 473
 // A list's size takes no byte beyond its slots: xs is its 4 occupancy bits in a byte, its 4 Ints from the next word,
 // 8 + 4 * 8, 40 bytes. slots at 3 holds its list's address in a register and nothing in its frame: k is no slot.
-memory main.xs: List<Int as i64, 4>  size 40  align 8   bits @0 (1), items @8, stride 8
-memory fn slots<3>  size 0  align 1   slots<3>_xs address in register
+memory main.xs: List<Int as i64, size: 4>  size 40  align 8   bits @0 (1), items @8, stride 8
+memory fn slots<k: 3>  size 0  align 1   slots<k: 3>_xs address in register

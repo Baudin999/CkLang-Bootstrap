@@ -4,8 +4,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `mock { let mut lines: List&lt;String, 16&gt; = []; fn line(text: String) -> Unit { … } }`: the stand-in a provider
-/// holds beside its real operations, its state as `let` fields and a function for each operation, each in source order.
+/// `mock { let mut lines: List&lt;String, size: 16&gt; = []; fn line(text: String) -> Unit { … } }`: the stand-in a
+/// provider holds beside its real operations, its state as `let` fields and a function for each operation, each in
+/// source order.
 /// </summary>
 public sealed class MockBlock(SourceText file, Token keyword, Token open, IReadOnlyList<Node> members, Token close) : Item(file)
 {

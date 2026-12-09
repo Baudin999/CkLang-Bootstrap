@@ -8,15 +8,15 @@ const deps: List<String> = [];
 mod Main
 
 // A Price is a type of its own over a Decimal, Cost is another name for a Decimal, and Fine another name for a Price.
-newtype Price<p: Size> = Decimal<p>
+newtype Price<p: Size> = Decimal<places: p>
 
-type Cost<p: Size> = Decimal<p>
+type Cost<p: Size> = Decimal<places: p>
 
-type Fine = Price<3>
+type Fine = Price<p: 3>
 
-record Bill<p: Size> { total: Price<p>, count: Int }
+record Bill<p: Size> { total: Price<p: p>, count: Int }
 
-record Pair { fine: Fine, cost: Cost<2> }
+record Pair { fine: Fine, cost: Cost<p: 2> }
 
 fn main() -> Int {
    let tenths: Cost<1> = 1.5;
@@ -53,7 +53,7 @@ returns: 1
 // its two slots from @8, 24 bytes. main's aggregates lie in source order: pair @0, bill @16, wide @32, prices @48,
 // wider @72. Every widened Price holds 1.5 in its own places, and the widened list's empty slot holds 0.
 frame fn main at return: pair Pair @0 (16) = i64 @0 1500, i64 @8 150
-frame fn main at return: bill Bill<1> @16 (16) = i64 @0 15, i64 @8 2
-frame fn main at return: wide Bill<3> @32 (16) = i64 @0 1500, i64 @8 2
-frame fn main at return: prices List<Price<1>, 2> @48 (24) = bits @0 10, i64 @8 15, i64 @16 0
-frame fn main at return: wider List<Price<2>, 2> @72 (24) = bits @0 10, i64 @8 150, i64 @16 0
+frame fn main at return: bill Bill<p: 1> @16 (16) = i64 @0 15, i64 @8 2
+frame fn main at return: wide Bill<p: 3> @32 (16) = i64 @0 1500, i64 @8 2
+frame fn main at return: prices List<Price<p: 1>, size: 2> @48 (24) = bits @0 10, i64 @8 15, i64 @16 0
+frame fn main at return: wider List<Price<p: 2>, size: 2> @72 (24) = bits @0 10, i64 @8 150, i64 @16 0

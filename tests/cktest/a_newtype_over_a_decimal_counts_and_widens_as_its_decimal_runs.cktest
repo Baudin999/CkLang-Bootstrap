@@ -10,9 +10,9 @@ mod Main
 // A Price declares no impl, so it has every impl a Decimal has, read at Price: `+` of two Price<1> answers a Price<1>,
 // `*` of two answers a Price<2>, `/` by an Int a Price<1>, and `::<Price<3>>` calls the Decimal's `widen`, which answers
 // a Price<3>.
-newtype Price<p: Size> = Decimal<p>
+newtype Price<p: Size> = Decimal<places: p>
 
-record Bill { total: Price<3>, area: Price<2>, half: Price<1> }
+record Bill { total: Price<p: 3>, area: Price<p: 2>, half: Price<p: 1> }
 
 fn main() -> Int {
    let unit: Price<1> = (1.5)::<Price<1>>;

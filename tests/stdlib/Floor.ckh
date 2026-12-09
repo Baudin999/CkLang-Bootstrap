@@ -34,50 +34,50 @@ type    usize      = u64
 // refused: the one instruction alone (FNV-1a multiplies in that ring). `ineg`
 // is signed alone: the negation of MIN raises `Overflow`, and an unsigned type
 // holds no negation. ──
-fn iadd<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
-fn isub<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
-fn imul<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
-fn ineg<T>(a: T) where T is i8 or i16 or i32 or i64 -> T
+fn iadd(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+fn isub(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+fn imul(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+fn ineg(a: T) where T is i8 or i16 or i32 or i64 -> T
 
 // ── Integer divide & remainder — signed/unsigned split. A zero divisor raises
 // `IntegerBound::DivideByZero` (V5, Bounds.ck); the signed `MIN / -1` raises
 // `Overflow`. ──
-fn sdiv<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
-fn udiv<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
-fn srem<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
-fn urem<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
+fn sdiv(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
+fn udiv(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
+fn srem(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
+fn urem(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
 
 // ── Integer comparison — eq/ne sign-blind; ordering split. The u-family also
 // accepts Bool/bit (owner, 2026-07-23): a type-ACCEPTANCE widening of the same
 // 1:1 leaf (false < true, 0 < 1 as unsigned words), never a new opcode. ──
-fn ieq<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn ine<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn slt<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn sle<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn sgt<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn sge<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
-fn ult<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn ule<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn ugt<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
-fn uge<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn ieq(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn ine(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn slt(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn sle(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn sgt(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn sge(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn ult(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn ule(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn ugt(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn uge(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
 
 // ── Float arithmetic & comparison — IEEE 754's operations over binary32, f32,
 // and binary64, f64: each answer rounded to the nearest value of its type, a
 // NaN or an infinity where IEEE 754 answers one, never a raise. A comparison
 // of a NaN holds for `fne` alone. `fsqrt` is IEEE 754's squareRoot, correctly
 // rounded, and a NaN for a float below -0. ──
-fn fadd<F>(a: F, b: F) where F is f32 or f64 -> F
-fn fsub<F>(a: F, b: F) where F is f32 or f64 -> F
-fn fmul<F>(a: F, b: F) where F is f32 or f64 -> F
-fn fdiv<F>(a: F, b: F) where F is f32 or f64 -> F
-fn fneg<F>(a: F) where F is f32 or f64 -> F
-fn feq<F>(a: F, b: F) where F is f32 or f64 -> Bool
-fn fne<F>(a: F, b: F) where F is f32 or f64 -> Bool
-fn flt<F>(a: F, b: F) where F is f32 or f64 -> Bool
-fn fle<F>(a: F, b: F) where F is f32 or f64 -> Bool
-fn fgt<F>(a: F, b: F) where F is f32 or f64 -> Bool
-fn fge<F>(a: F, b: F) where F is f32 or f64 -> Bool
-fn fsqrt<F>(a: F) where F is f32 or f64 -> F
+fn fadd(a: F, b: F) where F is f32 or f64 -> F
+fn fsub(a: F, b: F) where F is f32 or f64 -> F
+fn fmul(a: F, b: F) where F is f32 or f64 -> F
+fn fdiv(a: F, b: F) where F is f32 or f64 -> F
+fn fneg(a: F) where F is f32 or f64 -> F
+fn feq(a: F, b: F) where F is f32 or f64 -> Bool
+fn fne(a: F, b: F) where F is f32 or f64 -> Bool
+fn flt(a: F, b: F) where F is f32 or f64 -> Bool
+fn fle(a: F, b: F) where F is f32 or f64 -> Bool
+fn fgt(a: F, b: F) where F is f32 or f64 -> Bool
+fn fge(a: F, b: F) where F is f32 or f64 -> Bool
+fn fsqrt(a: F) where F is f32 or f64 -> F
 
 // ── Float to integer — the integer a float rounds to, each leaf named by how it
 // drops the fraction: `ftrunc` toward 0, `ffloor` down, `fceil` up, and `fround`
@@ -85,22 +85,22 @@ fn fsqrt<F>(a: F) where F is f32 or f64 -> F
 // integer past the i64, and a NaN or an infinity, which round to no integer,
 // raise `RoundedPastType`: the lowering tests the integral float before it
 // converts. ──
-fn ftrunc<F>(a: F) where F is f32 or f64 -> i64
-fn ffloor<F>(a: F) where F is f32 or f64 -> i64
-fn fceil<F>(a: F) where F is f32 or f64 -> i64
-fn fround<F>(a: F) where F is f32 or f64 -> i64
+fn ftrunc(a: F) where F is f32 or f64 -> i64
+fn ffloor(a: F) where F is f32 or f64 -> i64
+fn fceil(a: F) where F is f32 or f64 -> i64
+fn fround(a: F) where F is f32 or f64 -> i64
 
 // ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split. A shift
 // moves the bit pattern of `T`; its amount `N` is any integer type, and an
 // amount outside `0..size` of `T` raises `IntegerBound::ShiftPastWidth` (V5,
 // Bounds.ck). ──
-fn band<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn bor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn bxor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn bnot<T>(a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn ishl<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn sshr<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn band(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn bor(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn bxor(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn bnot(a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn ishl(a: T, n: N) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn sshr(a: T, n: N) where T is i8 or i16 or i32 or i64, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn ushr(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 
 // ── Lists — the leaves of every list, at its element type and its slots: its
 // slots, known at compile time; its first empty slot, where an append writes,
@@ -110,16 +110,16 @@ fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N i
 // first empty one first, or nothing written and the free slots and the items
 // needed answered when they do not all fit. A leaf that writes its list takes it
 // mut. ──
-fn slots<T, n: Size>(c: List<T, n>) -> Int
-fn first_empty<T, n: Size>(c: List<T, n>) -> Int
-fn cleared<T, n: Size>(mut c: List<T, n>) -> Unit
-fn cleared_at<T, n: Size>(mut c: List<T, n>, slot: Int) -> Unit
-fn concatenated<T, n: Size, m: Size>(a: List<T, n>, b: List<T, m>) -> List<T, n + m>
-fn appended<T, n: Size, m: Size>(mut c: List<T, n>, items: List<T, m>) -> Unit or CollectionFull
+fn slots(c: List<T, size: n>) -> Int
+fn first_empty(c: List<T, size: n>) -> Int
+fn cleared(mut c: List<T, size: n>) -> Unit
+fn cleared_at(mut c: List<T, size: n>, slot: Int) -> Unit
+fn concatenated(a: List<T, size: n>, b: List<T, size: m>) -> List<T, n + m>
+fn appended(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or CollectionFull
 
 // ── Stdout — the bytes of a list before its first empty slot, written to the
 // program's standard output, fd 1, by Linux's write through the crt. ──
-fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
+fn stdout(bytes: List<byte, size: n>) -> Unit
 
 // ── Clock — Linux's monotonic clock, CLOCK_MONOTONIC, which counts on from a point fixed at boot and never steps
 // back. A `Timespec` is a time on it, as the kernel lays it out: the whole seconds and the nanoseconds past them.
@@ -133,12 +133,12 @@ fn sleepUntil(at: Timespec) -> Unit
 // ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
 // fails logs and crashes the program, which nothing traps; one that holds does
 // nothing. ──
-fn assert<B>(condition: B) where B is Bool -> Unit
+fn assert(condition: Bool) -> Unit
 
 // ── Repeat — calls the function `round` names, and calls it again while it
 // answers true, and no more once it answers false: the one loop without a
 // bound, which the Supervisor repeats its rounds with. ──
-fn repeat<B>(round: Fn() -> B) where B is Bool -> Unit
+fn repeat(round: Fn() -> Bool) -> Unit
 
 // ── `Unit` — the leaf of no bits, which the old stdlib named and never declared.
 // Its one value is what a block that ends without a value answers, as the body

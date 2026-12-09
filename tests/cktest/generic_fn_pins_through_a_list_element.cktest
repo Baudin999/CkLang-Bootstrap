@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn first<T>(xs: List<T, 3>, fallback: T) -> T = match xs[0] { | Some(v) => v | None => fallback }
+fn first(xs: List<T, size: 3>, fallback: T) -> T = match xs[0] { | Some(v) => v | None => fallback }
 
-fn apply<T>(t: T, f: Fn(T) -> T) -> T = f(t)
+fn apply(t: T, f: Fn(T) -> T) -> T = f(t)
 
 fn main() -> Int {
    let xs: List<u8, 3> = [(20)::<u8>, (1)::<u8>];

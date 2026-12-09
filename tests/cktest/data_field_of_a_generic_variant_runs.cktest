@@ -11,7 +11,7 @@ mod Main
 // it in each instance it is called at.
 fn above(o: Option<Int>) -> Int = if o is Some && o.value > 3 { o.value } else { 0 }
 
-fn either<T>(o: Option<T>, fallback: T) -> T = if o is Some { o.value } else { fallback }
+fn either(o: Option<T>, fallback: T) -> T = if o is Some { o.value } else { fallback }
 
 fn main() -> Int {
    let a: Int = above(Some(5)) + above(Some(2));

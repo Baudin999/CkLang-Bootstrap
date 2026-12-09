@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn at(xs: List<Int, 4>, i: Int) -> Int = match xs[i] { | Some(v) => v | None => 0 }
+fn at(xs: List<Int, size: 4>, i: Int) -> Int = match xs[i] { | Some(v) => v | None => 0 }
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2];
@@ -26,5 +26,5 @@ E0795: 7, 4
 // at run time. `at(xs, 1)` reads slot 1, and `at(xs, 9)`, outside the capacity, raises
 // `IndexBound::ReadOutsideBounds` before any element is read; untrapped, the program exits 101.
 check clean
-flow at 3:48 xs[i] inside 4  checked at run time
+flow at 3:54 xs[i] inside 4  checked at run time
 crashes: 101

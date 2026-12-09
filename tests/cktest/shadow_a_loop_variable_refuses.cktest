@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // A loop's variable is a name like any other: `n` already means the parameter, so the loop may not take it.
-fn total(n: Int, xs: List<Int, 4>) -> Int {
+fn total(n: Int, xs: List<Int, size: 4>) -> Int {
   let mut sum: Int = n;
   for n in xs {
     mut sum with sum + n;

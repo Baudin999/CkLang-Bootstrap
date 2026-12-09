@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn clear(xs: List<Int, 4>) -> Int {
+fn clear(xs: List<Int, size: 4>) -> Int {
    mut xs[0] with 0;
    0
 }

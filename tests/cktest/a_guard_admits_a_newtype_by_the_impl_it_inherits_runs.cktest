@@ -13,9 +13,9 @@ newtype Meters = Int
 
 record Pick { far: Meters, near: Meters }
 
-fn larger<T>(a: T, b: T) where T is Ord -> T = if a.gt(b) { a } else { b }
+fn larger(a: T, b: T) where T is Ord -> T = if a.gt(b) { a } else { b }
 
-fn smaller<T>(a: T, b: T) where T is Ord -> T = if a.gt(b) { b } else { a }
+fn smaller(a: T, b: T) where T is Ord -> T = if a.gt(b) { b } else { a }
 
 fn main() -> Int {
    let short: Meters = 19::<Meters>;

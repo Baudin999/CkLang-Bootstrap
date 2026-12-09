@@ -29,6 +29,6 @@ returns: 2
 // The frame at main's return, read from the running binary. The list of 3 holds its bits in a byte @0 and its slots
 // from @8, 8 bytes apart, 32 bytes. An Option<Int> is its tag in a byte, `Some` 0 and `None` 1 in the order Types.ck
 // declares them, then the payload @8, 16 bytes. `empty` holds the tag of None alone: its payload is never written.
-frame fn main at return: xs List<Int as i64, 3> @0 (32) = bits @0 110, i64 @8 40, i64 @16 2
+frame fn main at return: xs List<Int as i64, size: 3> @0 (32) = bits @0 110, i64 @8 40, i64 @16 2
 frame fn main at return: filled Option<Int as i64> @32 (16) = u8 @0 0, i64 @8 2
 frame fn main at return: empty Option<Int as i64> @48 (16) = u8 @0 1

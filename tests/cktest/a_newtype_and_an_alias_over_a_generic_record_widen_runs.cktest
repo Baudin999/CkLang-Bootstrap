@@ -7,12 +7,12 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Buffer<n: Size> { text: String<n>, count: Int }
+record Buffer<n: Size> { text: String<size: n>, count: Int }
 
 // Boxed is a type of its own over a Buffer, and Held another name for one.
-newtype Boxed<n: Size> = Buffer<n>
+newtype Boxed<n: Size> = Buffer<n: n>
 
-type Held<n: Size> = Buffer<n>
+type Held<n: Size> = Buffer<n: n>
 
 fn main() -> Int {
    let buffer: Buffer<2> = Buffer { text: "ab", count: 2 };
@@ -37,6 +37,6 @@ returns: 4
 // bytes, @0, and its count, an Int, @8, 16 bytes at align 8 for every n up to 7; a Boxed<n> lays out as its Buffer<n>.
 // The aggregates lie in source order: buffer @0, boxed @16, roomy @32, held @48 and larger @64. Each widened string
 // keeps its letters, and its slots past them are empty and 0.
-frame fn main at return: boxed Boxed<2> @16 (16) = bits @0 11, bytes @1 "ab", i64 @8 2
-frame fn main at return: roomy Boxed<5> @32 (16) = bits @0 11000, bytes @1 "ab", u8 @3 0, u8 @4 0, u8 @5 0, i64 @8 2
-frame fn main at return: larger Buffer<6> @64 (16) = bits @0 110000, bytes @1 "ab", u8 @3 0, u8 @4 0, u8 @5 0, u8 @6 0, i64 @8 2
+frame fn main at return: boxed Boxed<n: 2> @16 (16) = bits @0 11, bytes @1 "ab", i64 @8 2
+frame fn main at return: roomy Boxed<n: 5> @32 (16) = bits @0 11000, bytes @1 "ab", u8 @3 0, u8 @4 0, u8 @5 0, i64 @8 2
+frame fn main at return: larger Buffer<n: 6> @64 (16) = bits @0 110000, bytes @1 "ab", u8 @3 0, u8 @4 0, u8 @5 0, u8 @6 0, i64 @8 2

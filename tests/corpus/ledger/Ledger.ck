@@ -1,7 +1,7 @@
 mod Ledger
 
 // The slots of a list of accounts, which holds holders of them.
-type Slots = List<Account, holders>
+type Slots = List<Account, size: holders>
 
 fn find(accounts: Accounts, id: Int) -> Option<Account> {
     let mut found: Option<Account> = None;

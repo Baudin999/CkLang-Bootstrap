@@ -6,7 +6,7 @@
 
 mod Rings
 
-record Ring<T, n: Size> { slots: List<T, n>, write: Int, read: Int }
+record Ring<T, size: Size> { slots: List<T, size: size>, write: Int, read: Int }
 
 // What a write to a full ring answers: the slots the ring has, every one of them filled.
 record RingFull { size: Int }
@@ -23,8 +23,8 @@ trait Queue<Q, T> {
    fn count(q: Q) -> Int
 }
 
-impl<T, n: Size> Queue<Ring<T, n>, T> {
-   fn write(mut ring: Ring<T, n>, item: T) -> Unit or RingFull {
+impl Queue<Ring<T, size: n>, T> {
+   fn write(mut ring: Ring<T, size: n>, item: T) -> Unit or RingFull {
       match ring.slots[ring.write] {
          | Some(_) => RingFull { size: ring.slots.len() }
          | None => {
@@ -34,7 +34,7 @@ impl<T, n: Size> Queue<Ring<T, n>, T> {
       }
    }
 
-   fn read(mut ring: Ring<T, n>) -> Option<T> {
+   fn read(mut ring: Ring<T, size: n>) -> Option<T> {
       let at: Int = ring.read;
       match ring.slots[at] {
          | Some(item) => {
@@ -46,7 +46,7 @@ impl<T, n: Size> Queue<Ring<T, n>, T> {
       }
    }
 
-   fn count(ring: Ring<T, n>) -> Int {
+   fn count(ring: Ring<T, size: n>) -> Int {
       let mut filled: Int = 0;
       for _ in ring.slots {
          mut filled with filled + 1;

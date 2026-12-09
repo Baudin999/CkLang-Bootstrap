@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-impl<T> Add<Option<T>, Option<T>, i64> { fn add(a: Option<T>, b: Option<T>) -> i64 = 1 }
+impl Add<Option<T>, Option<T>, i64> { fn add(a: Option<T>, b: Option<T>) -> i64 = 1 }
 impl Add<Option<i64>, Option<i32>, i64> { fn add(a: Option<i64>, b: Option<i32>) -> i64 = 2 }
 
 fn main() -> Int {

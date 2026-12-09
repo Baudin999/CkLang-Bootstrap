@@ -4,7 +4,7 @@ mod Sorting
 const halvings: Int = 4;
 
 // The slots of a list of numbers.
-type Slots = List<Int, slots>
+type Slots = List<Int, size: slots>
 
 // The sorted list with x placed before the first element above it: the elements at or below x, then x, then the
 // elements above it. When the sorted list fills every slot, x finds none, and the list is as it was; sort never asks

@@ -43,5 +43,5 @@ returns: 92
 // 32 bytes. A List<List<Int, 3>, 2> holds two of them from @8: 72 bytes, and `l` two of those from @8: 152 bytes.
 // So l[0] lies at @8, l[0][0] at @16, l[0][1] at @48, l[1] at @80, l[1][0] at @88 and l[1][1] at @120. Only l[0][1]
 // moved: it holds 2 and 9. `inner` is a copy of it, @152.
-frame fn main at return: l List<List<List<Int as i64, 3>, 2>, 2> @0 (152) = bits @0 11, bits @8 11, bits @16 100, i64 @24 1, bits @48 110, i64 @56 2, i64 @64 9, bits @80 11, bits @88 100, i64 @96 3, bits @120 100, i64 @128 4
-frame fn main at return: inner List<Int as i64, 3> @152 (32) = bits @0 110, i64 @8 2, i64 @16 9
+frame fn main at return: l List<List<List<Int as i64, size: 3>, size: 2>, size: 2> @0 (152) = bits @0 11, bits @8 11, bits @16 100, i64 @24 1, bits @48 110, i64 @56 2, i64 @64 9, bits @80 11, bits @88 100, i64 @96 3, bits @120 100, i64 @128 4
+frame fn main at return: inner List<Int as i64, size: 3> @152 (32) = bits @0 110, i64 @8 2, i64 @16 9

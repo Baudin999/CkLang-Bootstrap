@@ -19,7 +19,7 @@ fn make(id: Int) -> Task = Task { id: id }
 # page: /Main.ck
 mod Main
 
-fn same(a: List<Todo::Task, 8>) -> List<Todo::Task, 8> = a::<List<Todo::Task, 8>>
+fn same(a: List<Todo::Task, size: 8>) -> List<Todo::Task, 8> = a::<List<Todo::Task, 8>>
 
 fn main() -> Int {
    let tasks: List<Todo::Task, 8> = [Todo::make(40), Todo::make(2)];

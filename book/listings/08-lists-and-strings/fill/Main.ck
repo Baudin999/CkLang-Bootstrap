@@ -4,7 +4,7 @@ mod Main
 // `append` writes the filled items of its argument into the free slots of the list, where the list lies. It answers
 // Unit, or CollectionFull when the items do not all fit, and then writes nothing. `mut xs` lends the caller's list to
 // this function, which writes it in place.
-fn push(mut xs: List<Int, 4>, x: Int) -> Bool =
+fn push(mut xs: List<Int, size: 4>, x: Int) -> Bool =
     match xs.append([x]) {
     | Unit => true
     | CollectionFull => false

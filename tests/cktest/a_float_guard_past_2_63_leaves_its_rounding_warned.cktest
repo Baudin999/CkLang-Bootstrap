@@ -23,6 +23,6 @@ E0790: 5, 48
 // Past both tests x is a number from 0 up to below 10^19, which truncates to as much as 10^19 - 2048, past the
 // greatest Int, 2^63 - 1. The guard bounds x, but not inside the Int, so the rounding still warns where its call starts.
 check clean
-flow main 5:48 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc<f64>(a) fits i64  checked at run time
+flow main 5:48 x.truncate() for Prelude::Rounding<f64>::truncate requires Floor::ftrunc(a) fits i64  checked at run time
 // 1.5 * 2 is 3 exactly, which truncates to 3, an Int, so the check passes.
 returns: 3

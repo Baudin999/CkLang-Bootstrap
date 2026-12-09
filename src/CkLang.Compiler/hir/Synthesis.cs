@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir;
@@ -30,7 +31,7 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     {
         var typed = new HirTypeHead<HirTypeParameter>(head, name, generics: null);
         var declared = new HirParameterList<HirFieldDecl>(Span, Word(Open), [.. fields.Select(field => field.Field)]);
-        var record = new HirRecordDecl(Span, typed, declared);
+        var record = new HirRecordDecl(Span, typed, declared, state: true);
         return new HirState(Span, name, fields, record);
     }
 
@@ -122,6 +123,12 @@ public sealed class Synthesis(SourceText file, TextSpan span)
 
     public HirSize Size(string digits) => new(Span, new Token(TokenKind.Integer, string.Empty, span.Start, digits, span));
 
+    /// <summary>`part: value`, a type argument named by the part of its type it gives.</summary>
+    public HirPart Part(string part, HirTypeArgument value) => new(Span, trait: null, Word(part), value);
+
+    /// <summary>`List&lt;element, size: slots&gt;`, a list of <paramref name="slots"/> slots of <paramref name="element"/>.</summary>
+    public HirNamedType List(HirType element, HirSize slots) => Type(ListType.ListName, [element, Part(ListType.SizePart, slots)]);
+
     public HirPathSegment Segment(string name, IReadOnlyList<HirTypeArgument>? arguments = null) => new(Span, Word(name), arguments);
 
     /// <summary>`Owner::member(arguments)`, a call through a path of two names.</summary>
@@ -183,5 +190,5 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     public HirValueParameter Parameter(string name, HirType type) => new(Span, null, Word(name), type);
 
     /// <summary>`impl Trait&lt;…&gt; { methods }`, whose methods read and write the fields of <paramref name="state"/> by their bare names.</summary>
-    public HirImpl Impl(HirNamedType trait, IReadOnlyList<HirFn> methods, HirState? state) => new(Span, generics: null, trait, where: null, fields: [], methods, state);
+    public HirImpl Impl(HirNamedType trait, IReadOnlyList<HirFn> methods, HirState? state) => new(Span, trait, where: null, fields: [], methods, state);
 }

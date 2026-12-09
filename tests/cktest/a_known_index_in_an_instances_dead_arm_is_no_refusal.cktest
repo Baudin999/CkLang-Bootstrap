@@ -10,7 +10,7 @@ mod Main
 // A known index is held to the capacity of each instance it runs in. At T = i32 the i64 arm is dead, so its read
 // xs[5] never runs at n = 3 and is no refusal there; the one instance that runs it, at T = i64, has n = 8, where 5 lies
 // inside. at(a, xs) answers 1 and at(b, ys) the slot 5 of ys, 6: 1 + 6 = 7.
-fn at<T, n: Size>(t: T, xs: List<Int, n>) where T is i32 or i64 -> Int {
+fn at(t: T, xs: List<Int, size: n>) where T is i32 or i64 -> Int {
   match t {
     | i32 => 1
     | i64 => match xs[5] { | Some(v) => v | None => 0 }

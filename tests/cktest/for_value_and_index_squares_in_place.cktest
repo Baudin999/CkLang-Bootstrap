@@ -39,4 +39,4 @@ check clean
 returns: 306
 // The frame at main's return, read from the running binary: xs at its base, its occupancy bits in a byte, every slot
 // filled, and four Int slots from @8, each squared in place.
-frame fn main at return: xs List<Int as i64, 4> @0 (40) = bits @0 1111, i64 @8 1, i64 @16 4, i64 @24 9, i64 @32 16
+frame fn main at return: xs List<Int as i64, size: 4> @0 (40) = bits @0 1111, i64 @8 1, i64 @16 4, i64 @24 9, i64 @32 16

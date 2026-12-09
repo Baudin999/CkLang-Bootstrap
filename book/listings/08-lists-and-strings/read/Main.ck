@@ -2,7 +2,7 @@ mod Main
 
 // ANCHOR: at
 // A read of a slot answers an Option: Some of its value when the slot is filled, None when it is empty.
-fn at(xs: List<Int, 4>, i: Int) -> Int =
+fn at(xs: List<Int, size: 4>, i: Int) -> Int =
     match xs[i] {
     | Some(v) => v
     | None => 100

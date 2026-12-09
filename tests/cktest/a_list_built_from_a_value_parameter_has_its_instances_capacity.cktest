@@ -11,7 +11,7 @@ mod Main
 // `kept` and its result are List<Int, 3> where xs is, and `ones` builds a list of n ones, one per element of its
 // argument, which `List<Int, n>` holds in every instance. kept(xs) holds 5, 7, 9; ys[0] is written with the value slot 1 of xs holds, 7, so
 // the result holds 7, 7, 9, and ones(bs) holds 1, 1. 7 + 7 + 9 + 1 + 1 = 25.
-fn kept<U, n: Size>(xs: List<U, n>) -> List<U, n> {
+fn kept(xs: List<U, size: n>) -> List<U, n> {
   let mut ys: List<U, n> = xs;
   match xs[1] {
     | Some(v) => mut ys[0] with v
@@ -20,7 +20,7 @@ fn kept<U, n: Size>(xs: List<U, n>) -> List<U, n> {
   ys
 }
 
-fn ones<U, n: Size>(xs: List<U, n>) -> List<Int, n> = [for x in xs => 1]
+fn ones(xs: List<U, size: n>) -> List<Int, n> = [for x in xs => 1]
 
 fn main() -> Int {
   let xs: List<Int, 3> = [5, 7, 9];
@@ -46,15 +46,15 @@ E0795: 25, 16
 E0795: 28, 16
 
 # expected:
-// The local ys of `kept<i64, 3>` is a List<i64, 3>: its occupancy bits in the word at 0, then three i64 slots from 8, 32
+// The local ys of `kept<i64, n: 3>` is a List<i64, 3>: its occupancy bits in the word at 0, then three i64 slots from 8, 32
 // bytes. When `kept` returns, all three slots are filled and hold 7, 7 and 9.
-// `kept<i64, 3>` takes xs by address and holds ys, a List<i64, 3> of 32 bytes, in its frame, the one local in memory,
+// `kept<i64, n: 3>` takes xs by address and holds ys, a List<i64, 3> of 32 bytes, in its frame, the one local in memory,
 // and the Option<i64> its read of xs[1] answers among its temporaries.
-// `ones<byte, 2>` takes xs by address and holds x, a byte, in a register, and so `collect.at`, the slot its
+// `ones<byte, n: 2>` takes xs by address and holds x, a byte, in a register, and so `collect.at`, the slot its
 // comprehension writes next, and `slot.at`, the slot of xs it reads; it builds its result where its caller holds it,
 // so its frame takes no byte.
 check clean
-memory fn kept<i64, 3>  size 48  align 8   kept<i64, 3>_xs address in register, kept<i64, 3>_ys List<i64, 3> @0 (32), kept<i64, 3>_v i64 in register, temporaries @32 (16)
-memory fn ones<byte, 2>  size 0  align 1   ones<byte, 2>_xs address in register, ones<byte, 2>_collect.at Int as i64 in register, ones<byte, 2>_x byte in register, ones<byte, 2>_slot.at Int as i64 in register
-frame fn kept<i64, 3> at return: ys List<i64, 3> @0 (32) = bits @0 111, i64 @8 7, i64 @16 7, i64 @24 9
+memory fn kept<i64, n: 3>  size 48  align 8   kept<i64, n: 3>_xs address in register, kept<i64, n: 3>_ys List<i64, size: 3> @0 (32), kept<i64, n: 3>_v i64 in register, temporaries @32 (16)
+memory fn ones<byte, n: 2>  size 0  align 1   ones<byte, n: 2>_xs address in register, ones<byte, n: 2>_collect.at Int as i64 in register, ones<byte, n: 2>_x byte in register, ones<byte, n: 2>_slot.at Int as i64 in register
+frame fn kept<i64, n: 3> at return: ys List<i64, size: 3> @0 (32) = bits @0 111, i64 @8 7, i64 @16 7, i64 @24 9
 returns: 25

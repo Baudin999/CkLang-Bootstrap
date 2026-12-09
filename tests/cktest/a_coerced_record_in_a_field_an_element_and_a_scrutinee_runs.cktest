@@ -47,4 +47,4 @@ check clean
 returns: 18
 frame fn main at return: o Place @0 (16) = i64 @0 3, i64 @8 4
 frame fn main at return: h Holder @16 (24) = i64 @0 5, i64 @8 6, i64 @16 7
-frame fn main at return: ps List<Place, 2> @40 (40) = bits @0 11, i64 @8 8, i64 @16 9, i64 @24 5, i64 @32 6
+frame fn main at return: ps List<Place, size: 2> @40 (40) = bits @0 11, i64 @8 8, i64 @16 9, i64 @24 5, i64 @32 6

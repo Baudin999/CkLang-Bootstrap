@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, size: 8>) -> Int {
    let mut n: Int = 0;
    for x in xs {
       if keep(x) {
@@ -18,7 +18,7 @@ fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
 }
 
 // `any` passes its own lambda on to `count`.
-fn any(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Bool = count(keep, xs) > 0
+fn any(keep: Fn(Int) -> Bool, xs: List<Int, size: 8>) -> Bool = count(keep, xs) > 0
 
 fn main() -> Int {
    let xs: List<Int, 8> = [1, 5, 3, 7, 2];

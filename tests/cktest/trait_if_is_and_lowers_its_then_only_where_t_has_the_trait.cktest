@@ -13,7 +13,7 @@ record Rect { width: Int, height: Int }
 
 impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
 
-fn area_if<T>(t: T, n: Int) -> Int {
+fn area_if(t: T, n: Int) -> Int {
   let zero: Int = 0;
   if t is Area && n > 0 { t.area() } else { zero }
 }

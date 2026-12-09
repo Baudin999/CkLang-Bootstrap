@@ -4,10 +4,10 @@ namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
 /// `C&lt;size: n&gt;` of a result or a `let`: <see cref="Base"/>, a type parameter a trait guards, with the field
-/// <see cref="Field"/> of <see cref="Trait"/> set to <see cref="Value"/>. A field a trait declares is a value parameter of
-/// every type that implements it, so the type is the one the impl at the type the base stands for names with its field
-/// at the value: once a substitution makes the base that type, <see cref="Impls"/> answers it, as `List&lt;Int, 8&gt;`
-/// with `size` set to 2 is `List&lt;Int, 2&gt;`. Until then it stays itself, and spells its part as
+/// <see cref="Field"/> of <see cref="Trait"/> set to <see cref="Value"/>. A field a trait declares is a value parameter
+/// of every type that implements it, so the type is the one the impl at the type the base stands for names with its
+/// field at the value: once a substitution makes the base that type, <see cref="Impls"/> answers it, as `List&lt;Int,
+/// size: 8&gt;` with `size` set to 2 is `List&lt;Int, size: 2&gt;`. Until then it stays itself, and spells its part as
 /// <see cref="Written"/>, as `Foo::x` where two traits declare an `x`. The impls are where it asks and the spelling is
 /// how it was written, no part of what it is: two are one type when their base, their field and their value are.
 /// </summary>

@@ -9,19 +9,19 @@ mod Main
 
 data Currency { | USD | EUR }
 
-record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+record Money<currency: Currency, places: Size> { amount: Decimal<places: places> }
 
 // convert takes Money in USD alone: the currency is part of the type, so Money in EUR is another type.
 fn convert(m: Money<currency: USD, places: p>) -> Money<currency: EUR, places: p> = Money { amount: m.amount }
 
 fn main() -> Int {
    let euros: Money<currency: EUR, places: 2> = Money { amount: 1.50 };
-   let again: Money<EUR, 2> = convert(euros);
+   let again: Money<currency: EUR, places: 2> = convert(euros);
    0
 }
 
 # refusals
-E0702: 12, 39
+E0702: 12, 57
 
 # expected:
-check this is Money<EUR, 2>, but Money<USD, 2> is expected here
+check this is Money<currency: EUR, places: 2>, but Money<currency: USD, places: 2> is expected here

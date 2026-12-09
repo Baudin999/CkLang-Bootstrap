@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Box { xs: List<Int, n>, count: Int }
+record Box { xs: List<Int, size: n>, count: Int }
 
 const origin: Box = Box { xs: [], count: 3 };
 const n: Int = origin.count;

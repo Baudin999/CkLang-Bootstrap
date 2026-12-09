@@ -4,7 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `effect Quad { fn four() -> List&lt;byte, 4&gt; }`: an effect and its operations, each a signature without a body.
+/// `effect Quad { fn four() -> List&lt;byte, size: 4&gt; }`: an effect and its operations, each a signature without a
+/// body.
 /// </summary>
 public sealed class EffectDecl(
     SourceText file,

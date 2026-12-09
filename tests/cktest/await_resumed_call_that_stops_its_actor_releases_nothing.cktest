@@ -77,7 +77,7 @@ returns: 0
 // The Asker's call is the Go at 0, the ticket at 8, its state at 24 and the frame at 25, its tag alone: 32 bytes, at
 // 16 in its object, after the mailbox's bit at 8; the mailbox's order follows at 48.
 memory Call<Go, Asker.frame0, Unit>  size 32  align 8   message Go @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Asker.frame0 @25 (1), answer Unit @26 (0), 6 B tail padding
-memory actor Asker  size 128  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Go, Asker.frame0, Unit, 1> @8, 48 B to fill its last line
+memory actor Asker  size 128  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Go, Asker.frame0, Unit, slots: 1> @8, 48 B to fill its last line
 
 // When the flush begins, the Go's call is held, bit 0 set, the Go of key 1 at 16 and the ticket of the Store's slot 0
 // of its mailbox 0 at 24 and 32; its state at 40 is Released, 1, since the start sent the Go with a SendMessage, and

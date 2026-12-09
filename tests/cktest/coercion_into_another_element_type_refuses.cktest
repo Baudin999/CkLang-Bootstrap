@@ -7,15 +7,15 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn narrower(wide: List<i64, 4>) -> List<i32, 4> = wide::<List<i32, 4>>
+fn narrower(wide: List<i64, size: 4>) -> List<i32, 4> = wide::<List<i32, 4>>
 
-fn other(flags: List<Bool, 4>) -> List<Int, 4> = flags::<List<Int, 4>>
+fn other(flags: List<Bool, size: 4>) -> List<Int, 4> = flags::<List<Int, 4>>
 
 fn main() -> Int = 0
 
 # refusals
-E0801: 3, 51
-E0702: 5, 50
+E0801: 3, 57
+E0702: 5, 56
 
 # expected:
 // A list's elements convert by the rule its value would: an i64 does not convert into an i32, which holds less, and a

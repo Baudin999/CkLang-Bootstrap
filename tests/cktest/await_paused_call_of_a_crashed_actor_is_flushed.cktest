@@ -107,9 +107,9 @@ returns: 0
 // The Asker's receive answers and awaits, so its call is the Query at 0, the ticket of the Get it waits on at 8, its
 // state's tag at 24, its frame's tag at 25, and the answer at 32: 40 bytes. The Asker's object holds `asked` at 0,
 // `stopped` at 1, `actor.crashed` at 2, and its mailbox at 8: its bit at 8, its one call from 16, and its order, a
-// Ring<Int, 1> of 32 bytes, at 56, to 88: two cache lines.
+// Ring<Int, size: 1> of 32 bytes, at 56, to 88: two cache lines.
 memory Call<Query, Asker.frame0, i64>  size 40  align 8   message Query @0 (8), ticket MailTicket @8 (16), state CallState @24 (1), frame Asker.frame0 @25 (1), answer i64 @32
-memory actor Asker  size 128  align 64   asked Bool @0, actor.stopped Bool @1, actor.crashed Bool @2, actor.mail0 OrderedMailbox<Query, Asker.frame0, Int as i64, 1> @8, 40 B to fill its last line
+memory actor Asker  size 128  align 64   asked Bool @0, actor.stopped Bool @1, actor.crashed Bool @2, actor.mail0 OrderedMailbox<Query, Asker.frame0, Int as i64, slots: 1> @8, 40 B to fill its last line
 
 // When the Asker's reset returns, `asked` is false again and its one call still holds the Query the Caller awaits,
 // key 1 at 16, ended flushed, its state Flushed, 3, at 40, for the Caller to take.

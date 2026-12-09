@@ -20,7 +20,7 @@ fn half(v: u64) -> u64 = v / 2
 fn top(p: Pair) -> u64 = p.high
 
 // A slot read through its Option.
-fn at(xs: List<u64, 3>, i: Int) -> u64 = match xs[i] { | Some(v) => v | None => 0 }
+fn at(xs: List<u64, size: 3>, i: Int) -> u64 = match xs[i] { | Some(v) => v | None => 0 }
 
 // The world answers `World::hide`, and no proof assumes what it answers: the value is known at run time alone.
 fn main() effect World -> Int {
@@ -57,4 +57,4 @@ returns: 63
 // The frame at main's return, read from the running binary: every bit of each u64 lies in memory, the record's low u32
 // @0 and high u64 @8, and the list's occupancy bits @0, one byte, and its slots from @8.
 frame fn main at return: p Pair @0 (16) = u32 @0 4294967295, u64 @8 18446744073709551615
-frame fn main at return: xs List<u64, 3> @16 (32) = bits @0 111, u64 @8 9223372036854775808, u64 @16 1, u64 @24 18446744073709551614
+frame fn main at return: xs List<u64, size: 3> @16 (32) = bits @0 111, u64 @8 9223372036854775808, u64 @16 1, u64 @24 18446744073709551614

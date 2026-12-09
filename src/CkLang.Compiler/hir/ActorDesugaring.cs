@@ -19,8 +19,8 @@ namespace CkLang.Compiler.Hir;
 /// </code>
 /// is the record `Asker` of its state: `seen` and, apart from any name a program writes, `actor.stopped`,
 /// `actor.crashed`, whether it crashed and waits for its restart, and one mailbox for each receive, of the impl the
-/// config picks, `actor.mail0: OrderedMailbox&lt;Go, Asker.frame0, Int, 8&gt;`, which starts as its impl's `empty()`.
-/// Its calls are `Call&lt;Go, Asker.frame0, Int&gt;`. The frame of a receive that awaits is a data value whose tag is
+/// config picks, `actor.mail0: OrderedMailbox&lt;Go, Asker.frame0, Int, slots: 8&gt;`, which starts as its impl's
+/// `empty()`. Its calls are `Call&lt;Go, Asker.frame0, Int&gt;`. The frame of a receive that awaits is a data value whose tag is
 /// the await point a call stopped at; its first variant stands for no await, the variant of each await point holds the
 /// locals the call keeps across it, which the source declares without fields and the compiler lays out once it knows
 /// them, and its last stands for a call that never goes on. A receive that never awaits keeps its frame in Unit:
@@ -112,6 +112,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private const string FrameField = "frame";
     private const string MailboxField = "mailbox";
     private const string SlotField = "slot";
+
+    /// <summary>The part of a mailbox that says how many calls it holds, as Mailboxes.ck declares it.</summary>
+    private const string SlotsPart = "slots";
 
     /// <summary>Where a call stands in its frame, as the variants of Mailboxes.ck's `Standing` name it.</summary>
     private const string Unpaused = "Ready";
@@ -292,9 +295,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         public HirNamedType Call(Receiving receive) => Make.Type(CallRecord, Kept(receive));
 
         /// <summary>
-        /// The mailbox of <paramref name="receive"/>, `OrderedMailbox&lt;M, F, R, N&gt;`, of N slots.
+        /// The mailbox of <paramref name="receive"/>, `OrderedMailbox&lt;M, F, R, slots: N&gt;`, of N slots.
         /// </summary>
-        public HirNamedType Mailbox(Receiving receive) => Make.Type(Chosen, [.. Kept(receive), Make.Size(receive.Slots)]);
+        public HirNamedType Mailbox(Receiving receive) => Make.Type(Chosen, [.. Kept(receive), Make.Part(SlotsPart, Make.Size(receive.Slots))]);
 
         /// <summary>`Mailbox&lt;B, M, F, R&gt;`, the trait at the mailbox of <paramref name="receive"/>.</summary>
         public HirPathSegment Trait(Receiving receive) => Make.Segment(MailboxTrait, [Mailbox(receive), .. Kept(receive)]);

@@ -3,7 +3,7 @@ mod Main
 // ANCHOR: join
 // `++` makes a list of both sizes: a String<3> and a String<4> make a String<7>. Slot i of the answer is slot i of the
 // first, and slot 3 + j is slot j of the second. It changes neither.
-fn join(first: String<3>, second: String<4>) -> String<7> = first ++ second
+fn join(first: String<size: 3>, second: String<size: 4>) -> String<7> = first ++ second
 // ANCHOR_END: join
 
 // ANCHOR: main

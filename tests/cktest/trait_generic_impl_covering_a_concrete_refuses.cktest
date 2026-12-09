@@ -10,14 +10,14 @@ mod Main
 trait Describe<T> { fn describe(x: T) -> Int }
 
 impl Describe<Option<Int>> { fn describe(o: Option<Int>) -> Int = 2 }
-impl<T> Describe<Option<T>> { fn describe(o: Option<T>) -> Int = 1 }
+impl Describe<Option<T>> { fn describe(o: Option<T>) -> Int = 1 }
 
 fn main() -> Int = 0
 
 # refusals
-E0709: 6, 9
+E0709: 6, 6
 
 # expected:
 // A generic impl declared after a concrete one it covers is the second answer
 // at that key, and names the impl it covers.
-check Main.ck:6:9: error[E0709]: `Describe<Option<T>>` covers `Describe<Option<Int>>`, which is already implemented; one impl answers each trait at each type
+check Main.ck:6:6: error[E0709]: `Describe<Option<T>>` covers `Describe<Option<Int>>`, which is already implemented; one impl answers each trait at each type

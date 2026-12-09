@@ -13,12 +13,12 @@ record Rect { width: Int, height: Int }
 
 impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
 
-fn area_or_one<T>(t: T) -> Int {
+fn area_or_one(t: T) -> Int {
   let one: Int = 1;
   if t is Area { t.area() } else { one }
 }
 
-fn sum<T>(o: Option<T>) -> Int {
+fn sum(o: Option<T>) -> Int {
   let zero: Int = 0;
   match o {
     | Some(t) where T is Area => t.area() + 100

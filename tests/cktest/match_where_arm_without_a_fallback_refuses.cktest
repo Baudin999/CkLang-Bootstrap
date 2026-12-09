@@ -9,7 +9,7 @@ mod Main
 
 trait Area<T> { fn area(shape: T) -> Int }
 
-fn sum<T>(o: Option<T>) -> Int {
+fn sum(o: Option<T>) -> Int {
   match o {
     | Some(t) where T is Area => t.area()
     | None => 0

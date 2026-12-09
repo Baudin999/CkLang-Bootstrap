@@ -11,7 +11,7 @@ trait Area<T> { fn area(t: T) -> Int }
 
 trait Sides<T> { fn sides(t: T) -> Int }
 
-fn pick<T, U>(o: Option<T>, u: U) -> Int {
+fn pick(o: Option<T>, u: U) -> Int {
    match o {
    | Some(t) where T is Area, U is Sides => 1
    | _ => 0

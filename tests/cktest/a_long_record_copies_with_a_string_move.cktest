@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Page { body: String<605>, n: i16, mark: u8 }
+record Page { body: String<size: 605>, n: i16, mark: u8 }
 
 fn main() -> Int {
    let a: Page = Page { body: "abcdefghij", n: (30)::<i16>, mark: (2)::<u8> };
@@ -36,4 +36,4 @@ returns: 42
 // slots from @2. Each body has its first ten slots filled.
 frame fn main at return: a Page @0 (686) = bits @0 1111111111000000, bytes @76 "abcdefghij", i16 @682 30, u8 @684 2
 frame fn main at return: b Page @686 (686) = bits @0 1111111111000000, bytes @76 "abcdefghij", i16 @682 30, u8 @684 2
-frame fn main at return: c List<Page, 2> @1372 (1374) = bits @0 11, bits @2 1111111111000000, bytes @78 "abcdefghij", i16 @684 30, u8 @686 2, bits @688 1111111111000000, bytes @764 "abcdefghij", i16 @1370 30, u8 @1372 2
+frame fn main at return: c List<Page, size: 2> @1372 (1374) = bits @0 11, bits @2 1111111111000000, bytes @78 "abcdefghij", i16 @684 30, u8 @686 2, bits @688 1111111111000000, bytes @764 "abcdefghij", i16 @1370 30, u8 @1372 2

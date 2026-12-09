@@ -13,28 +13,29 @@ public sealed record Refusal(string Message, string? Help, string Code);
 
 /// <summary>
 /// The instance of a type's `widen` that a conversion calls: <see cref="Method"/> of <see cref="Impl"/>, the impl of
-/// `Widen` at the type the value is of, at <see cref="Types"/>, one per type parameter of the method, the impl's then its
-/// own, as `widen` of `impl&lt;p: Size&gt; Widen&lt;Decimal&lt;p&gt;&gt;` at 1 and 3 turns a `Decimal&lt;1&gt;` into a
-/// `Decimal&lt;3&gt;`.
+/// `Widen` at the type the value is of, at <see cref="Types"/>, one per type parameter of the method, the impl's then
+/// its own, as `widen` of `impl Widen&lt;Decimal&lt;places: p&gt;&gt;` at 1 and 3 turns a `Decimal&lt;places: 1&gt;`
+/// into a `Decimal&lt;places: 3&gt;`.
 /// </summary>
 public sealed record Widener(HirImpl Impl, HirFn Method, IReadOnlyList<CkType> Types);
 
 /// <summary>
-/// The one rule by which a value of one type converts into another and loses nothing, which the checker holds `::&lt;T&gt;`
-/// to and the lowering follows part by part. A number converts into an integer or a float type that holds every value
-/// of it exactly: i16 into i64, i16 and f32 into f32 and f64. Any other pair of number types loses information one way,
-/// as a float into an integer, f64 into f32 or i32 into f32, so a named conversion says how it rounds. A union converts
-/// into a union by its sides: a side that is a side of the target stays it, and any other goes to the one side of the
-/// target it converts into, so `String&lt;3&gt; or Int` converts into `String&lt;8&gt; or Int`; a side that converts into
-/// two sides of the target has no one place there, and a side that converts into none would be lost. A value that is no
-/// union converts into a union as the one side it is. A list, a string among them, takes a bound at least its own, and
-/// its elements follow this rule. A value converts into another instance of its type as the type says through the
-/// stdlib's trait `Widen` where it has an impl of it, its own or the one a newtype inherits from its representation,
-/// whose `widen` the conversion calls, as a `Decimal&lt;1&gt;` converts into a `Decimal&lt;3&gt;` with its units, 15 for
-/// 1.5, turned into 1500. Else a record converts field by field, a data type variant by variant and field by field, and
-/// a newtype by its representation. Two instances whose every part is the same type differ in a number no part holds,
-/// whose encoding only the type knows, so a type with no `widen` that answers the other does not convert in such a
-/// number. The compiler knows the trait by its name, and no type by its name.
+/// The one rule by which a value of one type converts into another and loses nothing, which the checker holds
+/// `::&lt;T&gt;` to and the lowering follows part by part. A number converts into an integer or a float type that holds
+/// every value of it exactly: i16 into i64, i16 and f32 into f32 and f64. Any other pair of number types loses
+/// information one way, as a float into an integer, f64 into f32 or i32 into f32, so a named conversion says how it
+/// rounds. A union converts into a union by its sides: a side that is a side of the target stays it, and any other goes
+/// to the one side of the target it converts into, so `String&lt;size: 3&gt; or Int` converts into `String&lt;size:
+/// 8&gt; or Int`; a side that converts into two sides of the target has no one place there, and a side that converts
+/// into none would be lost. A value that is no union converts into a union as the one side it is. A list, a string
+/// among them, takes a bound at least its own, and its elements follow this rule. A value converts into another
+/// instance of its type as the type says through the stdlib's trait `Widen` where it has an impl of it, its own or the
+/// one a newtype inherits from its representation, whose `widen` the conversion calls, as a `Decimal&lt;places: 1&gt;`
+/// converts into a `Decimal&lt;places: 3&gt;` with its units, 15 for 1.5, turned into 1500. Else a record converts
+/// field by field, a data type variant by variant and field by field, and a newtype by its representation. Two
+/// instances whose every part is the same type differ in a number no part holds, whose encoding only the type knows, so
+/// a type with no `widen` that answers the other does not convert in such a number. The compiler knows the trait by its
+/// name, and no type by its name.
 /// </summary>
 public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? widen, HirPhase phase)
 {
@@ -84,7 +85,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
         {
             return Refuse.At(sink, impl.Trait.Span,
                 $"`{impl.Written}` names no part that widens: its head names by name the one part of {head} its `{MethodName}` sets, given a type parameter of the impl",
-                $"Name the part that widens in the head, as `impl<p: Size> {LanguageNames.Widen}<Decimal<places: p>>`.", ErrorCodes.WidenImpl);
+                $"Name the part that widens in the head, as `impl {LanguageNames.Widen}<Decimal<places: p>>`.", ErrorCodes.WidenImpl);
         }
 
         if (Own(declared, answer, phase) is not { } q || q.Value != open.Kind)
@@ -208,18 +209,26 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     {
         public override string ToString()
         {
-            var name = Of is DistinctType newtype ? newtype.Name : ((IDeclaredType)Of).Declared;
-            return $"{name}<{string.Join(", ", Arguments)}>";
+            var (name, parts) = Head(Of);
+            return TypeSpelling.Applied(name, parts, [.. Arguments.Select(argument => argument.ToString())]);
         }
+
+        /// <summary>The name of the declaration <paramref name="type"/> is an instance of, and the part each of its arguments gives.</summary>
+        private static (string Name, IReadOnlyList<string?> Parts) Head(CkType type) => type switch
+        {
+            DistinctType newtype => (newtype.Name, newtype.Parts),
+            IDeclaredType declared => (declared.Declared, declared.Parts),
+            _ => throw new InvalidOperationException($"compiler bug: `{type}` is no instance of a newtype, a record or a data type"),
+        };
     }
 
     /// <summary>
-    /// The `widen` a value of <paramref name="from"/> calls as it converts into <paramref name="into"/>, another instance
-    /// of its type, where the type says how through `Widen`: the one of the impl of `Widen` at <paramref name="from"/>,
-    /// its own or the one it inherits from its representation, at the instance whose answer is <paramref name="into"/>,
-    /// as a `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;p&gt;` widens into a `Price&lt;3&gt;` through
-    /// the `widen` of its Decimal. Null where they are no such pair, the stdlib declares no `Widen`, the type has no impl
-    /// of it, or its `widen` answers no <paramref name="into"/>.
+    /// The `widen` a value of <paramref name="from"/> calls as it converts into <paramref name="into"/>, another
+    /// instance of its type, where the type says how through `Widen`: the one of the impl of `Widen` at
+    /// <paramref name="from"/>, its own or the one it inherits from its representation, at the instance whose answer is
+    /// <paramref name="into"/>, as a `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;`
+    /// widens into a `Price&lt;3&gt;` through the `widen` of its Decimal. Null where they are no such pair, the stdlib
+    /// declares no `Widen`, the type has no impl of it, or its `widen` answers no <paramref name="into"/>.
     /// </summary>
     public Widener? Encoding(CkType from, CkType into)
     {

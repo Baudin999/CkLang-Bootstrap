@@ -45,7 +45,7 @@ A slot may be empty, so `xs[i]` answers an `Option` of the element: `Some` of it
 
 ```ck 08-lists-and-strings/read/Main.ck#at
 // A read of a slot answers an Option: Some of its value when the slot is filled, None when it is empty.
-fn at(xs: List<Int, 4>, i: Int) -> Int =
+fn at(xs: List<Int, size: 4>, i: Int) -> Int =
     match xs[i] {
     | Some(v) => v
     | None => 100
@@ -88,7 +88,7 @@ a list's slots:
 ```ck 08-lists-and-strings/checked/Main.ck
 mod Main
 
-fn at(xs: List<Int, 4>, i: Int) -> Int =
+fn at(xs: List<Int, size: 4>, i: Int) -> Int =
     match xs[i] {
     | Some(v) => v
     | None => 100
@@ -126,7 +126,7 @@ each value too:
 
 ```ck 08-lists-and-strings/loops/Main.ck#sum
 // `for` visits the filled slots in order and skips the empty ones.
-fn sum(xs: List<Int, 6>) -> Int {
+fn sum(xs: List<Int, size: 6>) -> Int {
     let mut total: Int = 0;
     for x in xs {
         mut total with total + x;
@@ -137,7 +137,7 @@ fn sum(xs: List<Int, 6>) -> Int {
 
 ```ck 08-lists-and-strings/loops/Main.ck#weighted
 // `for (x, i)` gives each value with its slot.
-fn weighted(xs: List<Int, 6>) -> Int {
+fn weighted(xs: List<Int, size: 6>) -> Int {
     let mut total: Int = 0;
     for (x, i) in xs {
         mut total with total + x * i;
@@ -170,7 +170,7 @@ lands in the caller's list:
 // `append` writes the filled items of its argument into the free slots of the list, where the list lies. It answers
 // Unit, or CollectionFull when the items do not all fit, and then writes nothing. `mut xs` lends the caller's list to
 // this function, which writes it in place.
-fn push(mut xs: List<Int, 4>, x: Int) -> Bool =
+fn push(mut xs: List<Int, size: 4>, x: Int) -> Bool =
     match xs.append([x]) {
     | Unit => true
     | CollectionFull => false
@@ -259,14 +259,14 @@ list is built in between:
 
 ```ck 08-lists-and-strings/doubled/Main.ck#doubled
 // One element per element of xs, written straight into the list the caller receives.
-fn doubled(xs: List<Int, 4>) -> List<Int, 4> = [for n in xs => n * 2]
+fn doubled(xs: List<Int, size: 4>) -> List<Int, 4> = [for n in xs => n * 2]
 ```
 
 An `if` after the source keeps only the elements it holds for:
 
 ```ck 08-lists-and-strings/doubled/Main.ck#big
 // `if` keeps the elements it holds for. The capacity stays 5; the list fills as many slots as it kept.
-fn big(xs: List<Int, 5>) -> List<Int, 5> = [for n in xs if n > 2 => n]
+fn big(xs: List<Int, size: 5>) -> List<Int, 5> = [for n in xs if n > 2 => n]
 ```
 
 The braces around the body are optional, and a body of more than one statement takes them:
@@ -320,7 +320,7 @@ answer is slot `i` of `a`, filled or empty, and slot `n + j` is slot `j` of `b`:
 ```ck 08-lists-and-strings/concat/Main.ck#join
 // `++` makes a list of both sizes: a String<3> and a String<4> make a String<7>. Slot i of the answer is slot i of the
 // first, and slot 3 + j is slot j of the second. It changes neither.
-fn join(first: String<3>, second: String<4>) -> String<7> = first ++ second
+fn join(first: String<size: 3>, second: String<size: 4>) -> String<7> = first ++ second
 ```
 
 ```ck 08-lists-and-strings/concat/Main.ck#main

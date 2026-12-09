@@ -18,7 +18,7 @@ public sealed record ImplMethod(HeldImpl Held, HirFn Method);
 /// <summary>
 /// The impls of the stdlib and the program, one roster for both, by the trait each implements. It checks, as each
 /// impl is added, that the impl matches its trait, and that no two impls hold one key: the trait at the same types,
-/// where an alias is the type it names. A generic impl, `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;`, holds the key
+/// where an alias is the type it names. A generic impl, `impl Describe&lt;Option&lt;T&gt;&gt;`, holds the key
 /// of every instance it covers, so a concrete impl at one of them is a second impl of that key; one at a bare type
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
 /// operator names, the resolver settled. A newtype has every impl its representation has, read at it, unless it
@@ -123,9 +123,10 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     }
 
     /// <summary>
-    /// The type each type parameter of the impl <paramref name="held"/> takes where the types <paramref name="key"/> name
-    /// it, as `Collection&lt;List&lt;Int, 4&gt;&gt;` pins `E` to Int and `n` to 4: its key, read at the impl, reaches each.
-    /// They come first among the type parameters of each of its methods, and a method's own follow them.
+    /// The type each type parameter of the impl <paramref name="held"/> takes where the types <paramref name="key"/>
+    /// name it, as `Collection&lt;List&lt;Int, size: 4&gt;&gt;` pins `E` to Int and `n` to 4: its key, read at the
+    /// impl, reaches each. They come first among the type parameters of each of its methods, and a method's own follow
+    /// them.
     /// </summary>
     public IReadOnlyList<CkType> Pinned(HeldImpl held, IReadOnlyList<CkType> key)
     {
@@ -152,8 +153,8 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// <summary>
     /// The value the impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, a
     /// concrete type, fixes for <paramref name="field"/>: what its body writes, at the types its key pins its type
-    /// parameters to, as `size: n` of `impl&lt;E, n: Size&gt; Collection&lt;List&lt;E, n&gt;&gt;` is 4 at a
-    /// `List&lt;Int, 4&gt;`. Null when no impl of the trait holds at the type.
+    /// parameters to, as `size: n` of `impl Collection&lt;List&lt;E, size: n&gt;&gt;` is 4 at a
+    /// `List&lt;Int, size: 4&gt;`. Null when no impl of the trait holds at the type.
     /// </summary>
     public CkType? Field(HirTrait trait, CkType at, HirTypeParameter field)
     {
@@ -168,13 +169,14 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     }
 
     /// <summary>
-    /// <paramref name="at"/>, a type the impl of <paramref name="trait"/>, a trait of one type parameter, holds at, with
-    /// <paramref name="field"/> set to <paramref name="value"/>: the type the impl's head names where the value parameter
-    /// it fixes the field at takes the value, as `List&lt;Int, 8&gt;` with `size` set to 2 is `List&lt;Int, 2&gt;` through
-    /// `impl&lt;E, n: Size&gt; Collection&lt;List&lt;E, n&gt;&gt; { size: n }`. A field the impl fixes at a value of its
-    /// own, as `bar: 3`, is set to that value alone, which leaves the type as it is. An inherited impl names it at the
-    /// representation, read at the newtype: `newtype Name = String&lt;8&gt;` with `size` set to 8 is a Name, and set to 2
-    /// a `String&lt;2&gt;`. Null when no impl of the trait holds at the type, or it fixes the field at another value.
+    /// <paramref name="at"/>, a type the impl of <paramref name="trait"/>, a trait of one type parameter, holds at,
+    /// with <paramref name="field"/> set to <paramref name="value"/>: the type the impl's head names where the value
+    /// parameter it fixes the field at takes the value, as `List&lt;Int, size: 8&gt;` with `size` set to 2 is
+    /// `List&lt;Int, size: 2&gt;` through `impl Collection&lt;List&lt;E, size: n&gt;&gt; { size: n }`. A field the impl
+    /// fixes at a value of its own, as `bar: 3`, is set to that value alone, which leaves the type as it is. An
+    /// inherited impl names it at the representation, read at the newtype: `newtype Name = String&lt;size: 8&gt;` with
+    /// `size` set to 8 is a Name, and set to 2 a `String&lt;size: 2&gt;`. Null when no impl of the trait holds at the
+    /// type, or it fixes the field at another value.
     /// </summary>
     public CkType? Set(HirTrait trait, CkType at, HirTypeParameter field, CkType value)
     {
@@ -473,7 +475,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         {
             return Refuse.At(sink, impl.Trait.Span,
                 $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
-                $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.", ErrorCodes.NotDelivered);
+                $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl {name}<Option<{blanket}>>`.", ErrorCodes.NotDelivered);
         }
 
         if (impls.Clash(key, generic) is not ({ } earlier, var at))
@@ -481,10 +483,18 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             return null;
         }
 
-        var already = impl.Generics is not null && earlier.Impl.Generics is null
-            ? $"`{written}` covers `{earlier.Impl.Written}`, which is already implemented"
-            : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{written}` is already implemented"
-            : $"`{written}` overlaps `{earlier.Impl.Written}` at `{name}<{string.Join(Separator, at)}>`";
+        var overlap = DataType.Applied(name, trait.Head.Generics?.Parameters ?? [], at);
+        var already = $"`{written}` overlaps `{earlier.Impl.Written}` at `{overlap}`";
+        if (Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key))
+        {
+            already = $"`{written}` is already implemented";
+        }
+
+        if (generic && !earlier.Generic)
+        {
+            already = $"`{written}` covers `{earlier.Impl.Written}`, which is already implemented";
+        }
+
         return Refuse.At(sink, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
             "Remove this impl, or implement the trait at another type.", ErrorCodes.DuplicateImpl);
     }

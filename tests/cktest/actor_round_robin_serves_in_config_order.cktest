@@ -61,8 +61,8 @@ returns: 0
 
 // Each actor is a record of 80 bytes, its stopped and crashed marks at 0 and 1 and at 8 its mailbox of one slot, an
 // OrderedMailbox: a byte of bits and one call at 8, a call that takes a Ball and neither answers nor awaits, the Ball,
-// its ticket, its state's tag and its Unit frame and answer, 32 bytes, to 40; then its order, a Ring<Int, 1> of a byte
+// its ticket, its state's tag and its Unit frame and answer, 32 bytes, to 40; then its order, a Ring<Int, size: 1> of a byte
 // of bits, one Int at 8 and its heads at 16 and 24, 32 bytes: 72 bytes. Each lies on cache lines of its own, two of
 // them: the two never share a line, and 48 bytes fill the last of each.
-memory actor Ping  size 128  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Ball, Unit, Unit, 1> @8, 48 B to fill its last line
+memory actor Ping  size 128  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Ball, Unit, Unit, slots: 1> @8, 48 B to fill its last line
 memory registered  256 B   actor Ping 128, actor Pong 128

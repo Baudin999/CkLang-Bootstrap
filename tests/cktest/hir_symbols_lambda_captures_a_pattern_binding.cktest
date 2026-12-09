@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // A lambda written in a match arm captures the names its pattern binds, a local of its function like any other.
-fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, size: 4>) -> Int {
     let mut n: Int = 0;
     for x in xs {
         if keep(x) {

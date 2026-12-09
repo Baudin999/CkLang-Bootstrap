@@ -11,9 +11,9 @@ mod Main
 // and `cut` List's Cut's, which keeps a Name's first slots as the list it is: the answer is a String<2>, since only a
 // String<8> reads as a Name. A parameter whose type names Collection reads its field `size` through the same impl: a
 // Name's size is 8.
-newtype Name = String<8>
+newtype Name = String<size: 8>
 
-record Tag { name: Name, short: String<2>, slots: Int, size: Int }
+record Tag { name: Name, short: String<size: 2>, slots: Int, size: Int }
 
 fn size(c: Collection<size: n>) -> Int { n }
 

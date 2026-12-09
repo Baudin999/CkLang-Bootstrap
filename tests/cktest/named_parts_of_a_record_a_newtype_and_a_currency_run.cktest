@@ -7,17 +7,17 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+record Buffer<head: Size, tail: Size> { front: List<byte, size: head>, back: List<byte, size: tail> }
 
-newtype Name<n: Size> = String<n>
+newtype Name<n: Size> = String<size: n>
 
-type Label<n: Size> = String<n>
+type Label<n: Size> = String<size: n>
 
 data Currency { | USD | EUR }
 
 // A value parameter may be of any type whose values are known when compiling: a size, or a variant of a data type
 // whose variants carry nothing.
-record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+record Money<currency: Currency, places: Size> { amount: Decimal<places: places> }
 
 // An alias of an enumeration is that enumeration, so a value parameter may be of it too.
 type Cur = Currency
@@ -36,19 +36,19 @@ fn label(a: Label<n: k>) -> Int = a.pos()
 fn convert(m: Money<currency: USD, places: p>, rate: Decimal<places: r>) -> Money<currency: EUR, places: p + r> = Money { amount: m.amount * rate }
 
 // A case of a match names a part as a type does.
-fn letters(w: String<3> or Int) -> Int = match w {
+fn letters(w: String<size: 3> or Int) -> Int = match w {
    | Int => 0
    | text: String<size: 3> => text.pos()
 }
 
 fn main() -> Int {
    let b: Buffer<head: 2, tail: 1> = Buffer { front: "ab", back: "c" };
-   let grown: Buffer<2, 3> = grow(b);
+   let grown: Buffer<head: 2, tail: 3> = grow(b);
    let name: Name<n: 3> = "abc"::<Name<3>>;
    let long: Name<4> = longer(name);
    let tag: Label<n: 5> = "tag";
    let price: Money<currency: Currency::USD, places: 2> = Money { amount: 19.99 };
-   let euros: Money<EUR, 6> = convert(price, 0.9231);
+   let euros: Money<currency: EUR, places: 6> = convert(price, 0.9231);
    let kept: Int = if euros.amount == 18.452769 { 1 } else { 0 };
    let till: Till<currency: Currency::EUR> = Till { count: 1 };
    let ada: String<3> = "ada";
@@ -76,9 +76,9 @@ returns: 9
 // Decimal<6>, an i64 of millionths. main's aggregates lie in source order from @0: b (5), grown (7, from @5), name (4),
 // long (5), tag (6), then price, euros and till, 8 each, aligned to 8 from @32. A Till<EUR> is its count alone, an i64:
 // its currency, of the alias Cur, is part of its type as Money's is.
-memory main.grown: Buffer<2, 3>  size 7  align 1
-memory main.euros: Money<EUR, 6>  size 8  align 8
-memory main.till: Till<EUR>  size 8  align 8
-frame fn main at return: grown Buffer<2, 3> @5 (7) = bits @0 11, bytes @1 "ab", bits @3 100, bytes @4 "c", u8 @5 0, u8 @6 0
-frame fn main at return: euros Money<EUR, 6> @40 (8) = i64 @0 18452769
-frame fn main at return: till Till<EUR> @48 (8) = i64 @0 1
+memory main.grown: Buffer<head: 2, tail: 3>  size 7  align 1
+memory main.euros: Money<currency: EUR, places: 6>  size 8  align 8
+memory main.till: Till<currency: EUR>  size 8  align 8
+frame fn main at return: grown Buffer<head: 2, tail: 3> @5 (7) = bits @0 11, bytes @1 "ab", bits @3 100, bytes @4 "c", u8 @5 0, u8 @6 0
+frame fn main at return: euros Money<currency: EUR, places: 6> @40 (8) = i64 @0 18452769
+frame fn main at return: till Till<currency: EUR> @48 (8) = i64 @0 1

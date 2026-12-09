@@ -30,17 +30,17 @@ test fn runs() -> Unit {
 // a NaN and an infinity do. Each local holds the one float its literal is, so the proofs round it themselves and each
 // call proves the claim: nothing warns, the checks are removed, and nothing raises.
 check clean
-flow Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64
-flow main 9:76 half.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is 3
-flow main 10:25 below.floor() for Prelude::Rounding<f64>::floor requires Floor::ffloor<f64>(a) fits i64  proven: the value is -3
-flow main 11:90 under.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is 0
-flow main 11:105 least.round() for Prelude::Rounding<f64>::round requires Floor::fround<f64>(a) fits i64  proven: the value is -9223372036854775808
+flow Prelude::Rounding<f64>::round requires Floor::fround(a) fits i64
+flow main 9:76 half.round() for Prelude::Rounding<f64>::round requires Floor::fround(a) fits i64  proven: the value is 3
+flow main 10:25 below.floor() for Prelude::Rounding<f64>::floor requires Floor::ffloor(a) fits i64  proven: the value is -3
+flow main 11:90 under.round() for Prelude::Rounding<f64>::round requires Floor::fround(a) fits i64  proven: the value is 0
+flow main 11:105 least.round() for Prelude::Rounding<f64>::round requires Floor::fround(a) fits i64  proven: the value is -9223372036854775808
 returns: 0
 // Each list lies in main's frame in source order: a byte of occupancy bits, then its Ints from offset 8. 2.5 lies
 // halfway between 2 and 3: toward 0 and down is 2, up and to the nearest away from 0 is 3. -2.5 mirrors it: toward 0
 // and up is -2, down and to the nearest away from 0 is -3.
-frame fn main at return: halves List<Int as i64, 8> @0 (72) = bits @0 11111111, i64 @8 2, i64 @16 2, i64 @24 3, i64 @32 3, i64 @40 -2, i64 @48 -3, i64 @56 -2, i64 @64 -3
+frame fn main at return: halves List<Int as i64, size: 8> @0 (72) = bits @0 11111111, i64 @8 2, i64 @16 2, i64 @24 3, i64 @32 3, i64 @40 -2, i64 @48 -3, i64 @56 -2, i64 @64 -3
 // -2.7 rounds toward 0 and up to -2, and down and to the nearest to -3. 0.49999999999999994 is the binary64 just below
 // a half, 0.5 - 2^-54, so it rounds to the nearest 0, though adding 0.5 to it rounds to 1. -2^63 is a binary64 and
 // the least Int, so it rounds to itself.
-frame fn main at return: others List<Int as i64, 6> @72 (56) = bits @0 111111, i64 @8 -2, i64 @16 -3, i64 @24 -2, i64 @32 -3, i64 @40 0, i64 @48 -9223372036854775808
+frame fn main at return: others List<Int as i64, size: 6> @72 (56) = bits @0 111111, i64 @8 -2, i64 @16 -3, i64 @24 -2, i64 @32 -3, i64 @40 0, i64 @48 -9223372036854775808

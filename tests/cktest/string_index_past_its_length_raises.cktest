@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn byte_at(s: String<4>, i: Int) -> Int = match s[i] { | Some(b) => b::<Int> | None => 0 }
+fn byte_at(s: String<size: 4>, i: Int) -> Int = match s[i] { | Some(b) => b::<Int> | None => 0 }
 
 fn main() -> Int {
    let s: String<4> = "abcd";
@@ -24,5 +24,5 @@ test fn runs() -> Unit {
 // takes its first branch, which reads index 4, the length: outside the slots, so the check raises
 // `IndexBound::ReadOutsideBounds` before any byte is read, and an untrapped raise ends the run with 101.
 check clean
-flow byte_at 3:49 s[i] inside 4  checked at run time
+flow byte_at 3:55 s[i] inside 4  checked at run time
 crashes: 101

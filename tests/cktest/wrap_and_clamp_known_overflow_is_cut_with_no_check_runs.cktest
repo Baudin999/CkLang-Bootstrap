@@ -36,4 +36,4 @@ flow wrapped 6:31 127 + 1 fits -128 to 127  fails, answered without a check: the
 flow clamped 8:32 127 + 1 fits -128 to 127  fails, answered without a check: the value is 128
 flow wraps 12:47 a + 100 fits -128 to 127  fails, answered without a check: the value lies in 201 to 227 by the test a > 100 at 12:28; a holds -128 to 127 by its type
 flow clamps 14:49 a + 100 fits -128 to 127  fails, answered without a check: the value lies in 201 to 227 by the test a > 100 at 14:29; a holds -128 to 127 by its type
-frame fn main at return: cut List<i8, 4> @0 (5) = bits @0 1111, i8 @1 -128, i8 @2 127, i8 @3 -46, i8 @4 127
+frame fn main at return: cut List<i8, size: 4> @0 (5) = bits @0 1111, i8 @1 -128, i8 @2 127, i8 @3 -46, i8 @4 127

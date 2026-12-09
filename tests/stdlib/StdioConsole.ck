@@ -30,5 +30,5 @@ fn line(text: String) -> Unit {
    | Unit => {}
    | CollectionFull => {}
    }
-   Floor::stdout<line_bytes>(written)
+   Floor::stdout(written)
 }

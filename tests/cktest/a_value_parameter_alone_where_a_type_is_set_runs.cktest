@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_alone_where_a_type_is_set_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Where a type is set, a `let`'s type or a result, and it takes one value parameter, the value may stand alone:
+// `String<16>` is `String<size: 16>`, and `List<Int, 3>` is `List<Int, size: 3>`.
+fn blank() -> String<6> = "blank"
+
+fn three() -> List<Int, 3> = [4, 5, 6]
+
+fn main() -> Int {
+   let s: String<16> = "sixteen";
+   let named: String<size: 16> = s;
+   let b: String<size: 6> = blank();
+   let xs: List<Int, size: 3> = three();
+   named.pos() * 10 + b.pos() + xs.len()
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// named holds the 7 bytes of "sixteen", b the 5 of "blank", and xs has 3 slots: 70 + 5 + 3.
+check clean
+returns: 78

@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // An alias names another type: one whose target is itself, at any numbers, has no values.
-type Loop<n: Size> = Loop<n>
+type Loop<n: Size> = Loop<n: n>
 
 fn main() -> Int {
    let l: Loop<2> = [];

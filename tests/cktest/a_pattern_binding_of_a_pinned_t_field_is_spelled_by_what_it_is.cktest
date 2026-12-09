@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn keep<T>(o: Option<T>, fallback: T) -> T {
+fn keep(o: Option<T>, fallback: T) -> T {
   match o {
     | Option::Some(v) => v
     | Option::None => fallback

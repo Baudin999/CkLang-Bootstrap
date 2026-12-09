@@ -14,8 +14,8 @@ data Pair<T, U> {
 
 trait Describe<T> { fn describe(x: T) -> Int }
 
-impl<T> Describe<Pair<T, i64>> { fn describe(p: Pair<T, i64>) -> Int = 1 }
-impl<T> Describe<Pair<T, i32>> { fn describe(p: Pair<T, i32>) -> Int = 2 }
+impl Describe<Pair<T, i64>> { fn describe(p: Pair<T, i64>) -> Int = 1 }
+impl Describe<Pair<T, i32>> { fn describe(p: Pair<T, i32>) -> Int = 2 }
 
 fn main() -> Int {
   let p: Pair<Bool, i64> = Neither;

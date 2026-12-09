@@ -7,13 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// f and g each declare an `a` and a `b`, at the same places. Inside g, f's a is pinned to g's b, and f's `a + b` is
-// matched against g's `b + 1`: the polynomial keeps f's b and g's b apart, so f's b is 1. main pins g's a to 2 and its b
-// to 3, so f runs at a = 3, b = 1, and r has 1 slot.
-fn f<a: Size, b: Size>(x: List<Int, a>, y: List<Int, a + b>) -> List<Int, b> = []
+// f and g each have an `a` and a `b`, at the same places. Inside g, f's a is pinned to g's b and the call names f's b,
+// 1, so f's y must be `a + b` at them, g's `b + 1`: the polynomial keeps f's b and g's b apart. main pins g's a to 2 and
+// its b to 3, so f runs at a = 3, b = 1, and r has 1 slot.
+fn f<b: Size>(x: List<Int, size: a>, y: List<Int, size: a + b>) -> List<Int, b> = []
 
-fn g<a: Size, b: Size>(w: List<Int, a>, xs: List<Int, b>, ys: List<Int, b + 1>) -> Int {
-   let r: List<Int, 1> = f(xs, ys);
+fn g(w: List<Int, size: a>, xs: List<Int, size: b>, ys: List<Int, size: b + 1>) -> Int {
+   let r: List<Int, 1> = f<1>(xs, ys);
    r.len()
 }
 
@@ -31,6 +31,7 @@ test fn runs() -> Unit {
 # expected:
 check clean
 returns: 1
-// Each instance is labelled by the numbers it pins its value parameters to.
-memory fn g<2, 3>
-memory fn f<3, 1>
+// Each instance is labelled by the numbers it holds, each named by its part: what its `<…>` declares first, then what
+// its parameters bind.
+memory fn g<a: 2, b: 3>
+memory fn f<b: 1, a: 3>

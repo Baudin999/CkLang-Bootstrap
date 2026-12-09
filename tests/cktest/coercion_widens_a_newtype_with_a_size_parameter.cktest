@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Name<n: Size> = String<n>
+newtype Name<n: Size> = String<size: n>
 
 fn main() -> Int {
    let short: Name<3> = "ada"::<Name<3>>;
@@ -28,5 +28,5 @@ returns: 97
 // The frame at main's return, read from the running binary. A Name<n> lays out as its String<n>: its n bits in a byte
 // @0 and its n bytes from @1. The widened Name<8> keeps the bits of slots 0 to 2, set, and the bytes of "ada", and its
 // slots 3 to 7 are empty and hold 0.
-frame fn main at return: short Name<3> @0 (4) = bits @0 111, bytes @1 "ada"
-frame fn main at return: long Name<8> @4 (9) = bits @0 11100000, bytes @1 "ada", u8 @4 0, u8 @5 0, u8 @6 0, u8 @7 0, u8 @8 0
+frame fn main at return: short Name<n: 3> @0 (4) = bits @0 111, bytes @1 "ada"
+frame fn main at return: long Name<n: 8> @4 (9) = bits @0 11100000, bytes @1 "ada", u8 @4 0, u8 @5 0, u8 @6 0, u8 @7 0, u8 @8 0

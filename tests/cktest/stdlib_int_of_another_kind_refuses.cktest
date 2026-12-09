@@ -15,8 +15,8 @@ mod Types
 type Int = Bool
 type Size = u16
 
-type String<size: Size> = List<byte, size>
-type String = String<64>
+type String<size: Size> = List<byte, size: size>
+type String = String<size: 64>
 
 newtype List<T, size: Size>
 
@@ -32,9 +32,9 @@ newtype byte { size:  8, signed: false, float: false }
 newtype Char { size: 32, signed: false, float: false }
 newtype Unit { size: 0, signed: false, float: false }
 
-fn stdout<n: Size>(bytes: List<byte, n>) -> Unit
-fn assert<B>(condition: B) where B is Bool -> Unit
-fn repeat<B>(round: Fn() -> B) where B is Bool -> Unit
+fn stdout(bytes: List<byte, size: n>) -> Unit
+fn assert(condition: B) where B is Bool -> Unit
+fn repeat(round: Fn() -> B) where B is Bool -> Unit
 
 # page: /stdlib/Prelude.ck
 mod Prelude
@@ -59,7 +59,7 @@ operator infix ++ {
 mod StdioConsole provides Console
 
 // The provider of `Console`, which writes the text alone: these units declare no append.
-fn line(text: String) -> Unit = Floor::stdout<64>(text)
+fn line(text: String) -> Unit = Floor::stdout(text)
 
 # page: /stdlib/Rings.ck
 mod Rings

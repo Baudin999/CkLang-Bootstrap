@@ -29,8 +29,8 @@ returns: 6
 // A list holds one occupancy bit per slot in the fewest bytes that hold them, none for 0 slots and 8192 for 65535, then
 // its slots from the element's alignment, 8 bytes apart: List<Int, 0> takes no byte and List<Int, 65535> takes
 // 8192 + 65535 * 8 = 532472.
-memory main.none: List<Int as i64, 0>  size 0  align 8   bits @0 (0), items @0, stride 8
-memory main.most: List<Int as i64, 65535>  size 532472  align 8   bits @0 (8192), items @8192, stride 8
+memory main.none: List<Int as i64, size: 0>  size 0  align 8   bits @0 (0), items @0, stride 8
+memory main.most: List<Int as i64, size: 65535>  size 532472  align 8   bits @0 (8192), items @8192, stride 8
 // The frame at main's return, read from the running binary: none takes no byte, so no part of it is read, and most
 // lies @0, its first three slots filled.
-frame fn main at return: most List<Int as i64, 65535> @0 (532472) = bits @0 11100000, i64 @8192 1, i64 @8200 2, i64 @8208 3
+frame fn main at return: most List<Int as i64, size: 65535> @0 (532472) = bits @0 11100000, i64 @8192 1, i64 @8200 2, i64 @8208 3

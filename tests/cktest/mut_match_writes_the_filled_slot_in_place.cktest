@@ -41,4 +41,4 @@ returns: 3
 // The frame at main's return, read from the running binary. A Person is age @0 and height @8, 16 bytes, and a
 // List<Person, 3> holds its occupancy bits in a byte, then three Person slots from @8: 56 bytes. Slot 0 is as written,
 // slot 1 holds what the first match wrote where it lies, and slot 2 what the second match's `None` arm wrote.
-frame fn main at return: people List<Person, 3> @0 (56) = bits @0 111, i64 @8 10, i64 @16 1, i64 @24 21, i64 @32 5, i64 @40 7, i64 @48 8
+frame fn main at return: people List<Person, size: 3> @0 (56) = bits @0 111, i64 @8 10, i64 @16 1, i64 @24 21, i64 @32 5, i64 @40 7, i64 @48 8

@@ -9,7 +9,7 @@ mod Main
 
 fn apply(g: Fn(Int) -> Int, n: Int) -> Int = g(n)
 
-fn show<T>(t: T, n: Int)
+fn show(t: T, n: Int)
   where T is i32 or i64
   -> Int {
   match t {

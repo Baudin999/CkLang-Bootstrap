@@ -9,7 +9,7 @@ mod Main
 
 // An alias may declare value parameters, as the stdlib's `String<size: Size>` does: `Row<3>` is `List<Int, 3>`, the
 // same type, which prints the name it was written as. Its first empty slot is 3: 6 + 3.
-type Row<n: Size> = List<Int, n>
+type Row<n: Size> = List<Int, size: n>
 
 fn main() -> Int {
    let r: Row<3> = [4, 5, 6];
@@ -26,5 +26,5 @@ E0795: 10, 4
 
 # expected:
 check clean
-memory main.r: Row<3> as List<i64, 3>  size 32  align 8   bits @0 (1), items @8, stride 8
+memory main.r: Row<n: 3> as List<i64, size: 3>  size 32  align 8   bits @0 (1), items @8, stride 8
 returns: 9

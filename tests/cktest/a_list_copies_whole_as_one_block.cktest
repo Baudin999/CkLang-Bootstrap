@@ -30,7 +30,7 @@ returns: 22
 // bytes @0, then its slots from @8192, 4 bytes apart: 270332 bytes, aligned to 4. The list of two such lists holds its
 // bits in a byte @0 and its slots from @4, 270332 bytes apart. Each copy holds its first three slots filled with 5, 7
 // and 9.
-frame fn main at return: xs List<i32, 65535> @0 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9
-frame fn main at return: ys List<i32, 65535> @270332 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9
-frame fn main at return: rows List<List<i32, 65535>, 2> @540664 (540668) = bits @0 11, bits @4 11100000, i32 @8196 5, i32 @8200 7, i32 @8204 9, bits @270336 11100000, i32 @278528 5, i32 @278532 7, i32 @278536 9
-frame fn main at return: zs List<i32, 65535> @1081332 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9
+frame fn main at return: xs List<i32, size: 65535> @0 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9
+frame fn main at return: ys List<i32, size: 65535> @270332 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9
+frame fn main at return: rows List<List<i32, size: 65535>, size: 2> @540664 (540668) = bits @0 11, bits @4 11100000, i32 @8196 5, i32 @8200 7, i32 @8204 9, bits @270336 11100000, i32 @278528 5, i32 @278532 7, i32 @278536 9
+frame fn main at return: zs List<i32, size: 65535> @1081332 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9

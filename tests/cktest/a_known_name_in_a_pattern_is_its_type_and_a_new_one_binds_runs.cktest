@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_known_name_in_a_pattern_is_its_type_and_a_new_one_binds_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// In a pattern a name that is a known type is that type, and any other name binds a type parameter, a misspelt one
+// too: `Count<List<String, size: m>>` is an impl at lists of String alone, and `Count<Option<Strng>>` one at every
+// Option, so a Bool and an Int option take it alike. A parameter's type follows the same rule.
+trait Count<T> {
+   fn count(x: T) -> Int
+}
+
+impl Count<List<String, size: m>> {
+   fn count(x: List<String, size: m>) -> Int = m
+}
+
+impl Count<Option<Strng>> {
+   fn count(x: Option<Strng>) -> Int = 1
+}
+
+fn known(s: String) -> Int = s.pos()
+
+fn any(x: Strng) -> Int = 1000
+
+fn main() -> Int {
+   let words: List<String, size: 4> = [];
+   let flag: Option<Bool> = None;
+   let number: Option<Int> = Some(5);
+   words.count() + flag.count() + number.count() + known("abc") + any(true) + any(3)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 26, 4
+E0795: 26, 4
+E0795: 26, 4
+
+# expected:
+// words has 4 slots; each option counts 1; "abc" is 3 bytes; any answers 1000 twice: 4 + 1 + 1 + 3 + 2000.
+check clean
+returns: 2009

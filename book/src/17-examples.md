@@ -94,7 +94,7 @@ const smallest: Int = 2;
 const multiples: Int = sieve / 2;
 
 // A filled slot is a number marked composite: the sieve covers the numbers 0 to 99.
-type Sieve = List<Bool, sieve>
+type Sieve = List<Bool, size: sieve>
 
 fn primes_below(limit: Int) -> Int {
     let mut composite: Sieve = [];
@@ -183,11 +183,11 @@ fn reverse(text: String) -> String
 fn count(text: String, target: byte) -> Int
 
 // The first, a space and the second, as a new string that holds the slots of all three.
-fn sentence(first: String<8>, second: String<8>) -> String<17>
+fn sentence(first: String<size: 8>, second: String<size: 8>) -> String<17>
 
 // The text with the extra bytes appended into its free slots. When they do not all fit, nothing is written and the text
 // comes back as it was.
-fn extend(text: String<8>, extra: String<8>) -> String<8>
+fn extend(text: String<size: 8>, extra: String<size: 8>) -> String<8>
 ```
 
 `String<8>` is a string of 8 bytes. `++` joins two lists slot by slot into a list of both sizes, so `String<8> ++
@@ -219,7 +219,7 @@ mod Sorting
 const slots: Int = 12;
 
 // A list of up to slots numbers.
-newtype Numbers = List<Int, slots>
+newtype Numbers = List<Int, size: slots>
 
 // What a list of numbers can do: put itself in order and find a number in it.
 trait Sortable<T> {
@@ -252,7 +252,7 @@ const capacity: Int = 8;
 const title_size: Int = 16;
 
 // What a task is called.
-type Title = String<title_size>
+type Title = String<size: title_size>
 
 // What to add: the id and the title of a task, which starts open.
 record Entry { id: Int, title: Title }
@@ -261,7 +261,7 @@ record Entry { id: Int, title: Title }
 record Task { id: Int, title: Title, done: Bool }
 
 // A list of up to capacity tasks.
-newtype Tasks = List<Task, capacity>
+newtype Tasks = List<Task, size: capacity>
 
 // What a list of tasks can do: take a task, finish one and count the open ones.
 trait Checklist<T> {
@@ -328,7 +328,7 @@ record Account { id: Int, balance: Int }
 record Transfer { from: Int, to: Int, amount: Int }
 
 // The accounts of a ledger, up to holders of them.
-newtype Accounts = List<Account, holders>
+newtype Accounts = List<Account, size: holders>
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
 // short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
@@ -375,7 +375,7 @@ data Side {
 record Order { id: Int, price: Int, qty: Int }
 
 // The resting orders of one side.
-type Orders = List<Order, depth>
+type Orders = List<Order, size: depth>
 
 // The resting orders of each side and the volume traded so far.
 record Book { bids: Orders, asks: Orders, filled: Int }
@@ -461,7 +461,7 @@ const side: Int = 8;
 const cells: Int = side * side;
 
 // The cells of the world, row by row. A filled slot is a live cell.
-newtype Grid = List<Bool, cells>
+newtype Grid = List<Bool, size: cells>
 
 // Where a cell lies: the column x and the row y, both counted from 0.
 record Cell { x: Int, y: Int }
@@ -501,7 +501,7 @@ record Sample { x1: Int, x2: Int, label: Int }
 record Model { w1: Int, w2: Int, bias: Int }
 
 // The samples training reads, up to batch of them.
-type Samples = List<Sample, batch>
+type Samples = List<Sample, size: batch>
 
 // What a line can do: put a sample on a side and count the samples it puts right.
 trait Classifier<T> {
@@ -564,14 +564,14 @@ mod Cart
 const capacity: Int = 4;
 
 // What the lines of a cart cost together, with the tax added.
-fn checkout(lines: List<Item, capacity>) -> Int
+fn checkout(lines: List<Item, size: capacity>) -> Int
 ```
 
 ```ck 17-examples/shop/Shop/Cart/Cart.ck
 mod Cart
 
 // Line is the neighbour Shop::Cart::Line in this folder, and the tax stands one folder up, so its path names it in full.
-fn checkout(lines: List<Item, capacity>) -> Int {
+fn checkout(lines: List<Item, size: capacity>) -> Int {
     let mut sum: Int = 0;
     for line in lines {
         mut sum with sum + Line::cost(line);
@@ -621,7 +621,7 @@ const seats: Int = 4;
 record Player { id: Int, x: Int, y: Int, dx: Int, dy: Int, health: Int }
 
 // The players of a game, up to seats of them.
-newtype Players = List<Player, seats>
+newtype Players = List<Player, size: seats>
 
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {
@@ -983,7 +983,7 @@ record NoAnswer { left: Int }
 
 // Runs the tokens in order and answers the one number left on the stack. `at` in an error is the slot of the token
 // that failed.
-fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer
+fn evaluate(tokens: List<Token, size: 16>) -> Int or StackEmpty or StackFull or NoAnswer
 
 // The text with the number after it, as "numbers left on the stack: 2". When the number's digits do not fit in the 64
 // bytes a String holds, the text comes back without them.
@@ -993,7 +993,7 @@ fn failure(text: String, number: Int) -> String
 ```ck 17-examples/rpn/Calculator.ck
 mod Calculator
 
-type Stack = List<Int, depth>
+type Stack = List<Int, size: depth>
 
 // The two numbers on top of the stack, the top one on the right, and the stack without them.
 record Pair { left: Int, right: Int, rest: Stack }
@@ -1052,7 +1052,7 @@ fn step(stack: Stack, token: Token, at: Int) -> Stack or StackEmpty or StackFull
     }
 }
 
-fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer {
+fn evaluate(tokens: List<Token, size: 16>) -> Int or StackEmpty or StackFull or NoAnswer {
     let mut stack: Stack = [];
     let mut failed: Bool = false;
     let mut error: StackEmpty or StackFull = StackEmpty { at: 0 };

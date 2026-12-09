@@ -3,13 +3,13 @@ using System.Numerics;
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// `n + m`, `w * h` or `64 - n` of `List&lt;T, 64 - n&gt;`: a number a type takes, computed from value parameters and
-/// numbers by `+`, `*` and `-`, of the integer type <see cref="Kind"/> the value parameter it stands for declares. Sizes
-/// are natural numbers, and the arithmetic over them is a commutative semiring with a subtraction that stands only where
-/// what it takes away is at most what it takes it from. The type is its polynomial alone, so `b + a` is `a + b` and
-/// `n - 3 + 3` is `n`: a subtraction is no part of it but an obligation of the declaration that writes it, which the
-/// checker holds where each instance of the declaration is made. Once every value parameter is pinned it is the number
-/// it reduces to, a <see cref="ValueArgument"/>; one that reduces to a number its kind does not hold is
+/// `n + m`, `w * h` or `64 - n` of `List&lt;T, size: 64 - n&gt;`: a number a type takes, computed from value parameters
+/// and numbers by `+`, `*` and `-`, of the integer type <see cref="Kind"/> the value parameter it stands for declares.
+/// Sizes are natural numbers, and the arithmetic over them is a commutative semiring with a subtraction that stands
+/// only where what it takes away is at most what it takes it from. The type is its polynomial alone, so `b + a` is `a +
+/// b` and `n - 3 + 3` is `n`: a subtraction is no part of it but an obligation of the declaration that writes it, which
+/// the checker holds where each instance of the declaration is made. Once every value parameter is pinned it is the
+/// number it reduces to, a <see cref="ValueArgument"/>; one that reduces to a number its kind does not hold is
 /// <see cref="Outside"/>, which the checker refuses where it stands.
 /// </summary>
 public sealed record ComputedSize : CkType

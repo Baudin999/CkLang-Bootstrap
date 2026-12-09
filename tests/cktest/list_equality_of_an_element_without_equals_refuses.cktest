@@ -21,4 +21,4 @@ fn main() -> Int {
 E0728: 10, 9
 
 # expected:
-check no impl of `Equals` takes List<Point, 2> and List<Point, 2>
+check no impl of `Equals` takes List<Point, size: 2> and List<Point, size: 2>

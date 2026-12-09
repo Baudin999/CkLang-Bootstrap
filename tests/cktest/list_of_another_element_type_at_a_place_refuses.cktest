@@ -19,4 +19,4 @@ E0702: 5, 27
 # expected:
 // A place expects its type: only a written `::<T>` says a list does not convert
 // yet.
-check Main.ck:5:27: error[E0702]: this is List<u8, 3>, but List<Int as i64, 3> is expected here
+check Main.ck:5:27: error[E0702]: this is List<u8, size: 3>, but List<Int as i64, size: 3> is expected here

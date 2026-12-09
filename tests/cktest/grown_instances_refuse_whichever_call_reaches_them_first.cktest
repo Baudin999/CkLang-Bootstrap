@@ -15,9 +15,9 @@ trait Step<T> { fn step(x: T) -> Int }
 
 impl Step<i64> { fn step(x: i64) -> Int = grow(Option::Some(x)) }
 
-impl<T> Step<Option<T>> { fn step(x: Option<T>) -> Int = 7 }
+impl Step<Option<T>> { fn step(x: Option<T>) -> Int = 7 }
 
-fn grow<T>(t: T)
+fn grow(t: T)
   where T is Step
   -> Int = t.step()
 

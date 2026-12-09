@@ -7,13 +7,16 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn pair<T, T>(a: T, b: T) -> T = a
+fn none<T, T>() -> Option<T> = None
 
-fn main() -> Int = pair(1, 2)
+fn main() -> Int {
+   let o: Option<Int> = none<Int, Int>();
+   0
+}
 
 # refusals
 E0813: 3, 12
 
 # expected:
 // Two type parameters of one function never share a name.
-check Main.ck:3:12: error[E0813]: `pair` declares the type parameter `T` twice
+check Main.ck:3:12: error[E0813]: `none` declares the type parameter `T` twice

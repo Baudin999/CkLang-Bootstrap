@@ -12,26 +12,26 @@ mod Main
 // is a `List<Int, n>`, whose subtraction is an obligation of kept held at each call, here at n = 3. j holds a's two
 // Ints and b's one from slot 2, so its first empty slot is 3; f has 2 * 3 slots, w 2 * 3 + 2, s 2 and k 3:
 // 3 * 10000 + 6 * 1000 + 8 * 100 + 2 * 10 + 3.
-record Grid<w: Size, h: Size> { cells: List<Int, w * h> }
+record Grid<w: Size, h: Size> { cells: List<Int, size: w * h> }
 
-fn joined<n: Size, m: Size>(a: List<Int, n>, b: List<Int, m>) -> List<Int, m + n> = a ++ b
+fn joined(a: List<Int, size: n>, b: List<Int, size: m>) -> List<Int, m + n> = a ++ b
 
-fn flat<w: Size, h: Size>(g: Grid<w, h>) -> List<Int, h * w> = g.cells
+fn flat(g: Grid<w: w, h: h>) -> List<Int, h * w> = g.cells
 
-fn widened<n: Size, m: Size>(a: List<Int, n>, b: List<Int, m>) -> List<Int, n + m * n> {
+fn widened(a: List<Int, size: n>, b: List<Int, size: m>) -> List<Int, n + m * n> {
    let wide: List<Int, n * m + n> = [];
    wide
 }
 
-fn same<n: Size>(a: List<Int, n>) -> List<Int, n + 2 - 2> = a
+fn same(a: List<Int, size: n>) -> List<Int, n + 2 - 2> = a
 
-fn kept<n: Size>(xs: List<Int, n - 3 + 3>) -> List<Int, n> = xs
+fn kept<n: Size>(xs: List<Int, size: n - 3 + 3>) -> List<Int, n> = xs
 
 fn main() -> Int {
    let a: List<Int, 2> = [1, 2];
    let b: List<Int, 3> = [3];
    let j: List<Int, 5> = joined(a, b);
-   let g: Grid<2, 3> = Grid { cells: [4, 5, 6, 7, 8, 9] };
+   let g: Grid<w: 2, h: 3> = Grid { cells: [4, 5, 6, 7, 8, 9] };
    let f: List<Int, 6> = flat(g);
    let w: List<Int, 8> = widened(a, b);
    let s: List<Int, 2> = same(a);

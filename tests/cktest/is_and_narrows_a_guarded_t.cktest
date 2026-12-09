@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // The right of `t is i32 && …` is checked where T is i32, so `t + t` adds two i32s.
-fn big<T>(t: T)
+fn big(t: T)
   where T is i32 or i64
   -> Int = if t is i32 && t + t > 4 { 1 } else { 0 }
 

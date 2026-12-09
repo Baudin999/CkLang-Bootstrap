@@ -10,7 +10,7 @@ mod Main
 // n is the capacity of each instance, so a known index is held to it there: at List<Int, 3> the read xs[5] would raise
 // every time it runs, as it would on a List<Int, 3> written out, so the instance that pins n to 3 is refused. At
 // List<Int, 8> it lies inside.
-fn at<U, n: Size>(xs: List<U, n>) -> Option<U> = xs[5]
+fn at(xs: List<U, size: n>) -> Option<U> = xs[5]
 
 fn main() -> Int {
   let long: List<Int, 8> = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -20,7 +20,7 @@ fn main() -> Int {
 }
 
 # refusals
-E0756: 6, 53
+E0756: 6, 47
 
 # expected:
 check index 5 is outside the declared size bound 3 in the instance of `at` at U = i64, n = 3

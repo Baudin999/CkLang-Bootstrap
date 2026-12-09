@@ -9,7 +9,7 @@ mod Main
 
 // A Decimal shifts its units by an Int's count of bits, through its own Shl and Shr: 1.00 << 2 doubles it twice, and
 // 4.00 >> 1 halves it.
-record Shifted { up: Decimal<2>, down: Decimal<2> }
+record Shifted { up: Decimal<places: 2>, down: Decimal<places: 2> }
 
 fn main() -> Int {
    let one: Decimal<2> = 1.00;

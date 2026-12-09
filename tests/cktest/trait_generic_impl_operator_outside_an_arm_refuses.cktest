@@ -10,7 +10,7 @@ mod Main
 trait Area<T> { fn area(shape: T) -> Int }
 trait Describe<T> { fn describe(x: T) -> Int }
 
-impl<T> Describe<Option<T>> {
+impl Describe<Option<T>> {
   fn describe(o: Option<T>) -> Int {
     match o {
       | Some(t) where T is Area => t.area()

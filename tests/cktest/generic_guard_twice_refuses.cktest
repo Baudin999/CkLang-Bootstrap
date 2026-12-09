@@ -7,16 +7,18 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn keep<T>(t: T) where T is i32, T is i64 -> T = t
+fn keep(t: T) where T is i32, T is i64 -> T = t
 
 fn main() -> Int = keep(1)
 
 # refusals
-E0960: 3, 34
+E0960: 3, 31
 
 # expected:
-// One guard per type parameter: its members are joined by `or`.
-check Main.ck:3:34: error[E0960]: `keep` guards `T` twice
-hir --symbols Main.ck:3:24 T -> type parameter T Main.ck:3:9
-hir --symbols Main.ck:3:34 T -> type parameter T Main.ck:3:9
-hir --symbols refusal error[E0960] at Main.ck:3:34: `keep` guards `T` twice
+// One guard per type parameter: its members are joined by `or`. `T` is defined where the parameter's type first names
+// it, and both guards name that one.
+check Main.ck:3:31: error[E0960]: `keep` guards `T` twice
+hir --symbols Main.ck:3:12 T -> type parameter T Main.ck:3:12
+hir --symbols Main.ck:3:21 T -> type parameter T Main.ck:3:12
+hir --symbols Main.ck:3:31 T -> type parameter T Main.ck:3:12
+hir --symbols refusal error[E0960] at Main.ck:3:31: `keep` guards `T` twice

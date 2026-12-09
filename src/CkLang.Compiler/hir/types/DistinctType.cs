@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Hir.Types;
@@ -5,11 +6,11 @@ namespace CkLang.Compiler.Hir.Types;
 /// <summary>
 /// A distinct type the program declares over a representation, `newtype Meters = Int`, known by its name and, for one
 /// that declares value parameters, `newtype Decimal&lt;places: Size&gt; = i64`, the number it takes for each, so
-/// `Decimal&lt;2&gt;` and `Decimal&lt;3&gt;` are two types. It has the representation's size, alignment and values, and
-/// every impl of its representation, read at it, as <see cref="Inheritance"/> says, unless it declares an impl of that
-/// trait itself; no field or conversion of its representation reaches it, so a Meters is not an Int. `::&lt;T&gt;`
-/// coerces a value into it from its representation and out of it into its representation, inside the package that
-/// declares it alone.
+/// `Decimal&lt;places: 2&gt;` and `Decimal&lt;places: 3&gt;` are two types. It has the representation's size, alignment
+/// and values, and every impl of its representation, read at it, as <see cref="Inheritance"/> says, unless it declares
+/// an impl of that trait itself; no field or conversion of its representation reaches it, so a Meters is not an Int.
+/// `::&lt;T&gt;` coerces a value into it from its representation and out of it into its representation, inside the
+/// package that declares it alone.
 /// </summary>
 public sealed record DistinctType(string Name, CkType Representation, IReadOnlyList<CkType> Arguments) : CkType
 {
@@ -21,8 +22,9 @@ public sealed record DistinctType(string Name, CkType Representation, IReadOnlyL
 
     /// <summary>
     /// The representation where each value parameter stands for itself, a type parameter of <see cref="Declaration"/>,
-    /// as `Decimal&lt;p&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;p&gt;`: every instance's representation is it at
-    /// that instance's arguments. Of a newtype that declares none, it is the representation. No part of what the type is.
+    /// as `Decimal&lt;places: p&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;`: every instance's
+    /// representation is it at that instance's arguments. Of a newtype that declares none, it is the representation. No
+    /// part of what the type is.
     /// </summary>
     public required CkType Standing { get; init; }
 
@@ -56,8 +58,9 @@ public sealed record DistinctType(string Name, CkType Representation, IReadOnlyL
 
     /// <summary>
     /// The newtype of <paramref name="from"/> and <paramref name="into"/> when one is a newtype and the other its
-    /// representation, either way round, else null: of `Decimal&lt;1&gt;` and `newtype Price&lt;p: Size&gt; =
-    /// Decimal&lt;p&gt;` at 1 it is the Price, whose representation the Decimal is, though the Decimal is a newtype too.
+    /// representation, either way round, else null: of `Decimal&lt;places: 1&gt;` and `newtype Price&lt;p: Size&gt; =
+    /// Decimal&lt;places: p&gt;` at 1 it is the Price, whose representation the Decimal is, though the Decimal is a
+    /// newtype too.
     /// </summary>
     public static DistinctType? Wrapping(CkType from, CkType into)
     {
@@ -81,5 +84,16 @@ public sealed record DistinctType(string Name, CkType Representation, IReadOnlyL
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitDistinct(this);
 
-    protected override string Spelled(Func<CkType, string> part) => Arguments.Count == 0 ? Name : DataType.Applied(Name, Arguments.Select(part));
+    protected override string Spelled(Func<CkType, string> part)
+    {
+        if (Arguments.Count == 0)
+        {
+            return Name;
+        }
+
+        return TypeSpelling.Applied(Name, Parts, [.. Arguments.Select(part)]);
+    }
+
+    /// <summary>The part each argument gives, as <see cref="DataType.Parts"/> says, of its declaration's parameters.</summary>
+    public IReadOnlyList<string?> Parts => DataType.PartsOf(Declaration.Head.Generics?.Parameters ?? []);
 }

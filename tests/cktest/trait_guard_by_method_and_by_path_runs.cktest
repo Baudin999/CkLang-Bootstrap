@@ -15,7 +15,7 @@ record Rect { width: Int, height: Int }
 
 impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
 
-fn twice<T>(t: T) where T is Area -> Int = t.area() + Area::area(t)
+fn twice(t: T) where T is Area -> Int = t.area() + Area::area(t)
 
 fn main() -> Int = twice(Rect { width: 6, height: 7 })
 
@@ -38,8 +38,8 @@ test fn runs() -> Unit {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 167 - 23 is 144.
 check clean
-hir --symbols Main.ck:11:46 area -> open method Area::area Main.ck:4:7
-hir --symbols Main.ck:11:61 area -> method Area::area Main.ck:4:7
+hir --symbols Main.ck:11:43 area -> open method Area::area Main.ck:4:7
+hir --symbols Main.ck:4:7 area -> method Area::area Main.ck:4:7
 memory fn twice<Rect>  size 0  align 1   twice<Rect>_t address in register
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
 memory stack     167 B   entry 8, fn runs 16, fn main 40, fn twice<Rect> 56, fn Area<Rect>::area 24, crt 23
