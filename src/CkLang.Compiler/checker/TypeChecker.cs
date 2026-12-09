@@ -966,21 +966,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// once its branches or arms took it, written into it. Null for any other value, which its own type types. A branch
     /// that <paramref name="pins"/> a type parameter answers it only when it is it.
     /// </summary>
-    /// <summary>
-    /// <paramref name="literal"/> typed as <paramref name="expected"/> when it takes its type from it, as
-    /// <see cref="Fits"/> says, and answers that type; else null, and nothing is typed. A pipe types its first value so
-    /// when the first step takes it whole, as the direct call types its argument.
-    /// </summary>
-    internal CkType? Literal(HirExpression literal, CkType expected)
-    {
-        if (Fits(literal, expected))
-        {
-            return expected;
-        }
-
-        return null;
-    }
-
     internal CkType? Fitted(HirExpression expression, CkType expected, bool pins = false)
     {
         if (expected is FnType fn && expression is HirIf { Operator: false } or HirMatch)
@@ -1027,7 +1012,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// bare into its data type, a lambda or a function by its name into a parameter of type `Fn`, which writes what it
     /// passes, or a literal into a list.
     /// </summary>
-    private bool Fits(HirExpression literal, CkType expected)
+    internal bool Fits(HirExpression literal, CkType expected)
     {
         if (expected is UnionType union && union.Sides.Where(Number).ToList() is [var side] && ExpectedLiterals.LiteralsAlone(literal))
         {

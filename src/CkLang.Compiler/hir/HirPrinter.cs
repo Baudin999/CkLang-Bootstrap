@@ -158,7 +158,11 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string FieldValues(IEnumerable<HirFieldValue> fields) =>
         $"{{ {string.Join(Separator, fields.Select(field => Mark(field, $"{field.Name.Text}: {Expression(field.Value)}")))} }}";
 
-    public string VisitLambda(HirLambda lambda) => $"({string.Join(Separator, lambda.Parameters.Select(Parameter))}) => {Block(lambda.Body)}";
+    public string VisitLambda(HirLambda lambda) => Lambda(lambda.Parameters, lambda.Body);
+
+    /// <summary>A lambda, or a lambda step, as written: its parameters in parentheses, then its body after `=&gt;`.</summary>
+    private string Lambda(IReadOnlyList<HirLambdaParameter> parameters, HirBlock body) =>
+        $"({string.Join(Separator, parameters.Select(Parameter))}) => {Block(body)}";
 
     /// <summary>An `if`; a written operator's `if`, as `a &amp;&amp; b` is, in parentheses as an applied operator is, with its glyph when spans show.</summary>
     public string VisitIf(HirIf conditional)
@@ -197,7 +201,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     {
         if (step is HirLambdaStep lambda)
         {
-            return $"({string.Join(Separator, lambda.Parameters.Select(Parameter))}) => {Block(lambda.Body)}";
+            return Lambda(lambda.Parameters, lambda.Body);
         }
 
         return Expression(((HirNamedStep)step).Call);

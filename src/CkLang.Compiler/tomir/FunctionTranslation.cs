@@ -659,7 +659,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     private void Into(MirLocal target, HirExpression value, CkType type)
     {
-        if (value is not HirPipe && Choose(value) is null)
+        var choose = Choose(value);
+        if (value is not HirPipe && choose is null)
         {
             Fitted(Visit(value), value, type).Into(target, _frame);
             return;
@@ -672,7 +673,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _pipes.Into(pipe, tail => Into(into, tail, chosen), into);
         }
-        else if (Choose(value) is { } choose)
+        else if (choose is not null)
         {
             choose(tail => Into(into, Word(tail), chosen));
         }

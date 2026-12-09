@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_lambda_step_writing_outside_it_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A lambda step keeps a lambda's fence: it reads the scopes around it and never writes them, as a lambda does.
+fn outer() -> Int {
+   let mut total: Int = 0;
+   3 |> (n: Int) => { mut total with n; n }
+}
+
+// A mut parameter of the function around it lies outside the step too.
+fn lent(mut count: Int) -> Int = 3 |> (n: Int) => { mut count with n; n }
+
+// A `let mut` in the step's own body is its own to write.
+fn own() -> Int = 3 |> (n: Int) => {
+   let mut inner: Int = 0;
+   mut inner with n;
+   inner
+}
+
+fn main() -> Int = own()
+
+# refusals
+E0789: 6, 27
+E0789: 10, 57
+
+# expected:
+// Each write is refused once, at the name it writes.
+check `total` lies outside this lambda, which reads the scope around it and never writes it
+check `count` lies outside this lambda, which reads the scope around it and never writes it

@@ -91,7 +91,7 @@ public sealed class Scopes
     private IEnumerable<Scope> Unfenced => _stack.TakeWhile(scope => scope.Fenced is null);
 
     /// <summary>The innermost lambda around the scope read now, or null.</summary>
-    public HirLambda? Fenced => _stack.FirstOrDefault(scope => scope.Fenced is not null)?.Fenced;
+    public IHirFenced? Fenced => _stack.FirstOrDefault(scope => scope.Fenced is not null)?.Fenced;
 
     /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
     public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing));
@@ -123,7 +123,7 @@ public sealed class Scopes
     public void Enter(HirFn fn) => _stack.Push(new(fn, Live, Narrowing));
 
     /// <summary>Opens the fenced scope of <paramref name="lambda"/>, written in the function read now.</summary>
-    public void Fence(HirLambda lambda) => _stack.Push(new(Caller, Live, Narrowing, Fenced: lambda));
+    public void Fence(IHirFenced fenced) => _stack.Push(new(Caller, Live, Narrowing, Fenced: fenced));
 
     /// <summary>
     /// Opens the scope of the variables of <paramref name="over"/>, which walks its list; the body of a `mut for` is an
@@ -165,7 +165,7 @@ public sealed class Scopes
     public IReadOnlySet<object> RuledOut(object subject) => Narrowing.RuledOut(subject);
 
     /// <summary>One scope: what holds where it is read.</summary>
-    private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, HirLambda? Fenced = null,
+    private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, IHirFenced? Fenced = null,
         HirExpression? Held = null, IReadOnlyList<HirName>? Matched = null, HirRegion? Region = null, HirOver? Over = null,
         SlotArm? Arm = null);
 

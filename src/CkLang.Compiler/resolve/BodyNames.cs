@@ -206,17 +206,27 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// </summary>
     public Symbol? VisitLambda(HirLambda lambda)
     {
+        _state.Write(lambda.Owner, Owner);
+        Fenced(lambda, lambda.Parameters, lambda.Body);
+        return null;
+    }
+
+    /// <summary>
+    /// The code of a lambda or a lambda step: its parameters open a scope inside the one it is written in, and its body
+    /// one more, and it captures each local of its declaration its body reads from outside it, as each lambda around it
+    /// does.
+    /// </summary>
+    private void Fenced(IHirFenced fenced, IReadOnlyList<HirLambdaParameter> parameters, HirBlock body)
+    {
         var outer = _scope;
         _scope = outer.Inner();
-        _state.Write(lambda.Owner, Owner);
         var frame = (Fence: _scope, Captured: new List<Symbol>());
         _lambdas.Add(frame);
-        LambdaParameters(lambda.Parameters);
-        Block(lambda.Body);
+        LambdaParameters(parameters);
+        Block(body);
         _lambdas.RemoveAt(_lambdas.Count - 1);
-        _state.Write(lambda.Captures, frame.Captured);
+        _state.Write(fenced.Captures, frame.Captured);
         _scope = outer;
-        return null;
     }
 
     /// <summary>The parameters of a lambda or a lambda step, each declared once in the scope open now, owned by the declaration it is written in.</summary>
@@ -513,11 +523,9 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-    /// <summary>A pipe: its first value, then each step, a lambda or the call of a function by its name.</summary>
     /// <summary>
-    /// A pipe: its first value, then each step. A step by its name is its call. A lambda step's parameters open a scope
-    /// inside the one it is written in, and its body one more, as a lambda's do; it is code of the function around it,
-    /// so a local its body reads from outside is no capture of its own, and is one of a lambda around the pipe.
+    /// A pipe: its first value, then each step. A step by its name is its call. A lambda step is fenced as a lambda is:
+    /// it captures what its body reads from outside it, which it never writes.
     /// </summary>
     public Symbol? VisitPipe(HirPipe pipe)
     {
@@ -526,7 +534,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         {
             if (step is HirLambdaStep lambda)
             {
-                LambdaStep(lambda);
+                Fenced(lambda, lambda.Parameters, lambda.Body);
             }
             else
             {
@@ -537,14 +545,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-    private void LambdaStep(HirLambdaStep step)
-    {
-        var outer = _scope;
-        _scope = outer.Inner();
-        LambdaParameters(step.Parameters);
-        Block(step.Body);
-        _scope = outer;
-    }
 
     /// <summary>The value coming down a pipe names nothing.</summary>
     public Symbol? VisitPiped(HirPiped piped) => null;

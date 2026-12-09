@@ -10,8 +10,9 @@ namespace CkLang.Compiler.Checker;
 /// Checks a pipe, `distance(g, 1, 6) |&gt; double |&gt; describe`. Each step is a plain call on the value coming down,
 /// never a `Fn` value. A function by its name takes one parameter and declares no type parameter, and its call on that
 /// value is checked as the direct call is, so a mut parameter lends the chain's first value as `f(a)` lends `a`. A lambda
-/// step takes one parameter of the type it writes, and its body is code of the function around it: it answers in a
-/// scope inside the one it is written in, and its arithmetic answers its failures as the code around it does.
+/// step takes one parameter of the type it writes, and its body is code of the function around it, whose arithmetic
+/// answers its failures as the code around it does; it keeps a lambda's fence, reading the scopes around it and never
+/// writing them.
 /// <para>
 /// The parameter's type picks what a step takes. Of a union coming down, it names whole sides, one or several, each of
 /// them coming down, and the step takes exactly those; every other side skips the rest of the chain as it is. A value
@@ -59,9 +60,15 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
     /// </summary>
     private CkType First(HirExpression operand, CkType? declared)
     {
-        if (declared is not null && declared is not UnionType && checker.Literal(operand, declared) is { } literal)
+        if (declared is null or UnionType)
         {
-            return literal;
+            return Refuse.Usable(operand.Accept(checker));
+        }
+
+        var typed = checker.Fits(operand, declared);
+        if (typed)
+        {
+            return declared;
         }
 
         return Refuse.Usable(operand.Accept(checker));
@@ -238,9 +245,11 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
 
         var lambda = (HirLambdaStep)step;
         var written = declared ?? throw new InvalidOperationException("compiler bug: a lambda step whose parameter writes no type was let through");
+        state.Scopes.Fence(lambda);
         state.Write(lambda.Parameters[0].Stored, written);
         choices.Open(lambda.Body);
         var answer = Refuse.Usable(choices.Tail(lambda.Body, StepWithoutValue).Accept(checker));
+        state.Scopes.Pop();
         state.Scopes.Pop();
         return answer;
     }

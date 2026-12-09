@@ -3,7 +3,7 @@ using CkLang.Compiler.Hir.Symbols;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`(a, b: Int) =&gt; { … }`: its parameters, each of which may leave out its type, and its body, which answers a value.</summary>
-public sealed class HirLambda(HirSpan span, IReadOnlyList<HirLambdaParameter> parameters, HirBlock body) : HirExpression(span)
+public sealed class HirLambda(HirSpan span, IReadOnlyList<HirLambdaParameter> parameters, HirBlock body) : HirExpression(span), IHirFenced
 {
     public IReadOnlyList<HirLambdaParameter> Parameters { get; } = parameters;
 

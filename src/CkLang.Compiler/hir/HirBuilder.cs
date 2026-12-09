@@ -466,8 +466,13 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private HirFieldValue Field(FieldInit field) => new(Spans.Of(field), field.Name, Expression(field.Value));
 
-    public HirExpression VisitLambda(LambdaExpression lambda) =>
-        new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false));
+    public HirExpression VisitLambda(LambdaExpression lambda) => new HirLambda(Spans.Of(lambda), LambdaParameters(lambda), LambdaBody(lambda));
+
+    /// <summary>The parameters of a lambda, or of a lambda step.</summary>
+    private static IReadOnlyList<HirLambdaParameter> LambdaParameters(LambdaExpression lambda) => [.. lambda.Parameters.Select(LambdaParameter)];
+
+    /// <summary>The body of a lambda, or of a lambda step, which answers a value.</summary>
+    private HirBlock LambdaBody(LambdaExpression lambda) => Block(lambda.Body, valueless: false);
 
     /// <summary>
     /// A pipe: its first value, then each step, a lambda's parameters and body run in place, or a function by its name
@@ -496,7 +501,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     {
         if (step is LambdaExpression lambda)
         {
-            return new HirLambdaStep(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false));
+            return new HirLambdaStep(Spans.Of(lambda), LambdaParameters(lambda), LambdaBody(lambda));
         }
 
         return new HirNamedStep(span, new HirCall(span, Expression(step), [new HirPiped(piped)]));
