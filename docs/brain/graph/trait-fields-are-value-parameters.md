@@ -13,8 +13,10 @@ field: each impl fixes its value, and it belongs to the type. A field in a recor
 time.
 
 Every value parameter is written `part: value` inside the type's angle brackets. A fresh name binds it, a read; a known
-value sets it, a write. A name bound where it first appears needs no declaration in the function's `<…>`; `<n: Size>`
-stays for a value parameter nothing pins, as in `cut`.
+value sets it, a write. A value parameter is never written by position: `Decimal<places: p>`, not `Decimal<p>`. Type
+parameters stay positional and come first, value parameters follow by name: `Foo<T, U, foo: f, bar: b>`. A name bound
+where it first appears needs no declaration in the function's or the impl's `<…>`; `<n: Size>` stays for a value
+parameter nothing pins, as in `cut`.
 
 The place decides what the form does, as it does for a record, where `Moved { accounts: after }` reads in a match arm
 and builds in an expression. A parameter's type is a pattern: it reads, or, where the value is known, it constrains. A
@@ -76,6 +78,15 @@ fn pairUp(xs: List<T, size: n>) -> List<(T, T), size: n> { ... }
 fn concat(a: String<size: n>, b: String<size: m>) -> String<size: n + m> { a ++ b }
 ```
 
+An impl head is a pattern too: `places: p` binds `p` for the whole impl, with no `impl<p: Size>` before it:
+
+```
+impl Ord<Decimal<places: p>> {
+    fn lt(a: Decimal<places: p>, b: Decimal<places: p>) -> Bool = ...
+}
+impl Something<Foo<T, U, foo: f, bar: b>> { ... }
+```
+
 A size, set:
 
 ```
@@ -86,7 +97,7 @@ fn blank() -> String<size: 16> { [] }
 A type with two value parameters, each named, so a change says which one moves:
 
 ```
-record Buffer<head: Size, tail: Size> { front: List<byte, head>, back: List<byte, tail> }
+record Buffer<head: Size, tail: Size> { front: List<byte, size: head>, back: List<byte, size: tail> }
 
 fn grow(b: Buffer<head: h, tail: t>) -> Buffer<head: h + 8, tail: t> { ... }
 ```
@@ -95,7 +106,7 @@ A value parameter of a data type, a currency, and places, read and set at once:
 
 ```
 data Currency { | USD | EUR }
-record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+record Money<currency: Currency, places: Size> { amount: Decimal<places: places> }
 
 fn convert(m: Money<currency: USD, places: p>, rate: Decimal<places: r>) -> Money<currency: EUR, places: p + r>
 ```
