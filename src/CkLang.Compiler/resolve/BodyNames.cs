@@ -545,7 +545,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-
     /// <summary>The value coming down a pipe names nothing.</summary>
     public Symbol? VisitPiped(HirPiped piped) => null;
 

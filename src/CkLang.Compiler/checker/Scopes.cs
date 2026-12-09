@@ -90,7 +90,7 @@ public sealed class Scopes
     /// <summary>Each scope around the scope read now, out to the innermost lambda, whose body lies in none of them.</summary>
     private IEnumerable<Scope> Unfenced => _stack.TakeWhile(scope => scope.Fenced is null);
 
-    /// <summary>The innermost lambda around the scope read now, or null.</summary>
+    /// <summary>The innermost lambda or lambda step around the scope read now, or null.</summary>
     public IHirFenced? Fenced => _stack.FirstOrDefault(scope => scope.Fenced is not null)?.Fenced;
 
     /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
@@ -122,7 +122,7 @@ public sealed class Scopes
     /// <summary>Opens the scope of the body of <paramref name="fn"/>.</summary>
     public void Enter(HirFn fn) => _stack.Push(new(fn, Live, Narrowing));
 
-    /// <summary>Opens the fenced scope of <paramref name="lambda"/>, written in the function read now.</summary>
+    /// <summary>Opens the fenced scope of <paramref name="fenced"/>, a lambda or a lambda step, written in the function read now.</summary>
     public void Fence(IHirFenced fenced) => _stack.Push(new(Caller, Live, Narrowing, Fenced: fenced));
 
     /// <summary>
