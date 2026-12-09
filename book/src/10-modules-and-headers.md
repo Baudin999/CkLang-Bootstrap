@@ -27,8 +27,8 @@ const name: String = "shop";
 const deps: List<String> = [];
 ```
 
-`ckc` checks `project.ck` as any module, and uses neither const. A project gets its code from its own directory and the stdlib alone, and a `project.ck` of its
-`mod` line alone builds:
+`ckc` checks `project.ck` as any module, and uses neither const. A project gets its code from its own directory and
+the stdlib alone, and a `project.ck` of its `mod` line alone builds:
 
 ```ck 10-modules-and-headers/plain/project.ck
 mod Project
