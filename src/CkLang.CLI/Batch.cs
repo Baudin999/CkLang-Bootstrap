@@ -69,7 +69,7 @@ public sealed class Batch
         var batch = new Batch(commands, here.Here, printedTo, directory, stdlib, startup);
         IReadOnlyList<int> indices = [.. Enumerable.Range(0, commands.Length)];
         var worker = new PoolWorker<int, int>(batch.Command, null);
-        var statuses = Pool<int, int>.Started(indices, _ => worker);
+        var statuses = Pool<int, int>.Started(indices, _ => false, _ => worker);
         foreach (var status in statuses)
         {
             here.Output.WriteLine(status.GetAwaiter().GetResult());

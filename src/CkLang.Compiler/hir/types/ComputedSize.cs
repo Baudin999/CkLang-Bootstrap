@@ -30,7 +30,7 @@ public sealed record ComputedSize : CkType
     public IReadOnlyList<TypeParameter> Parameters => Value.Parameters;
 
     /// <summary>Whether every value parameter is pinned and the number it reduces to is one <see cref="Kind"/> does not hold.</summary>
-    public bool Outside => Value.Constant is { } number && !Holds(Kind, number);
+    public bool Outside => Value.Constant is { } number && !Kind.Format.Holds(number);
 
     /// <summary>Whether it is <see cref="Outside"/> below zero, where no size stands.</summary>
     public bool Below => Outside && Value.Constant < 0;
@@ -41,7 +41,7 @@ public sealed record ComputedSize : CkType
     /// </summary>
     public static CkType Of(Polynomial value, IntegerType kind)
     {
-        if (value.Constant is { } number && Holds(kind, number))
+        if (value.Constant is { } number && kind.Format.Holds(number))
         {
             return new ValueArgument((Int128)number);
         }
@@ -76,9 +76,6 @@ public sealed record ComputedSize : CkType
         var value = Value.Over(parameter => Required(replace(parameter)));
         return Of(value, Kind);
     }
-
-    /// <summary>Whether <paramref name="kind"/> holds <paramref name="number"/>, of any size.</summary>
-    private static bool Holds(IntegerType kind, BigInteger number) => number >= kind.Min && number <= kind.Max;
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitSize(this);
 

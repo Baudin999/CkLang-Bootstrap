@@ -83,7 +83,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     /// <summary><paramref name="value"/>, exact however large, when <paramref name="integer"/> holds it; else refused at <paramref name="at"/>.</summary>
     public static Int128 FitExact(BigInteger value, IntegerType integer, HirSpan at, ErrorSink sink)
     {
-        if (value < integer.Min || value > integer.Max)
+        if (!integer.Format.Holds(value))
         {
             throw DoesNotFit(value, integer, at, sink);
         }
@@ -242,7 +242,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
                 "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
         }
 
-        if (answer >= type.Min && answer <= type.Max)
+        if (type.Format.Holds(answer.Value))
         {
             return (Int128)answer;
         }

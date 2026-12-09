@@ -28,9 +28,6 @@ public sealed class RunFrames
         public int At;
     }
 
-    /// <summary>Whether a frame is left.</summary>
-    public bool Any => _count > 0;
-
     /// <summary>The function the top frame runs.</summary>
     public MirFunction Function => _frames[_count - 1].Function;
 

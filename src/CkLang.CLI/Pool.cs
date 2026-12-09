@@ -2,8 +2,8 @@ namespace CkLang.CLI;
 
 /// <summary>
 /// Runs items at once, on one worker thread per CPU the process may use, each worker taking the next item no worker
-/// took until none is left, in the order they start in, and answers each item's result in the order given, as it
-/// completes. A worker opens on its own thread before it takes an item and closes what it holds once none is left; one
+/// took until none is left, the items a caller marks first before the rest, and answers each item's result in the order
+/// given, as it completes. A worker opens on its own thread before it takes an item and closes what it holds once none is left; one
 /// that does not open takes none, so the others run every item. What running an item throws is that item's result alone.
 /// </summary>
 internal sealed class Pool<TItem, TResult>
@@ -30,22 +30,17 @@ internal sealed class Pool<TItem, TResult>
 
     /// <summary>
     /// Starts the workers over <paramref name="items"/>, each opened by <paramref name="open"/> on its own thread, given
-    /// its number counted from 0, and answers each item's result, in the order given, which they start in.
+    /// its number counted from 0, and answers each item's result, in the order given. The items
+    /// <paramref name="first"/> marks are taken before the rest, so a long item never trails them; each part keeps the
+    /// order given.
     /// </summary>
-    public static IReadOnlyList<Task<TResult>> Started(IReadOnlyList<TItem> items, Func<int, PoolWorker<TItem, TResult>?> open) =>
-        Started(items, items.Select(_ => false).ToList(), open);
-
-    /// <summary>
-    /// Starts the workers over <paramref name="items"/> as <see cref="Started(IReadOnlyList{TItem}, Func{int, PoolWorker{TItem, TResult}?})"/>
-    /// does, each item <paramref name="first"/> marks started before every other, so a long item never trails the rest.
-    /// </summary>
-    public static IReadOnlyList<Task<TResult>> Started(IReadOnlyList<TItem> items, IReadOnlyList<bool> first,
+    public static IReadOnlyList<Task<TResult>> Started(IReadOnlyList<TItem> items, Func<TItem, bool> first,
         Func<int, PoolWorker<TItem, TResult>?> open)
     {
         var starts = new List<int>();
         for (var index = 0; index < items.Count; index++)
         {
-            if (first[index])
+            if (first(items[index]))
             {
                 starts.Add(index);
             }
@@ -53,7 +48,7 @@ internal sealed class Pool<TItem, TResult>
 
         for (var index = 0; index < items.Count; index++)
         {
-            if (!first[index])
+            if (!first(items[index]))
             {
                 starts.Add(index);
             }
