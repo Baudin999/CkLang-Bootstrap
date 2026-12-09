@@ -16,7 +16,7 @@ record Pick { slot: Int, order: Order }
 
 // What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
 // nothing took, and the volume traded.
-record Fill { resting: Orders, left: Int, volume: Int }
+record Fill { resting: Orders, left: u32, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
@@ -57,7 +57,7 @@ fn crosses(resting: Order, incoming: Order, side: Side) -> Bool =
 
 fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     let mut book: Orders = resting;
-    let mut left: Int = incoming.qty;
+    let mut left: u32 = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
     // Each pass trades with one order and clears it, or ends.
@@ -66,8 +66,8 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
         | None => { mut meeting with false; }
         | Some(pick) => {
             if crosses(pick.order, incoming, side) {
-                let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
-                mut volume with volume + take;
+                let take: u32 = if left < pick.order.qty { left } else { pick.order.qty };
+                mut volume with volume + take::<Int>;
                 mut left with left - take;
                 if take == pick.order.qty {
                     book.clear(pick.slot);
@@ -127,9 +127,9 @@ data Side {
   | Sell
 }
 
-// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
-// arrival.
-record Order { id: Int, price: Int, qty: Int }
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units, a u32, never below 0.
+// Ids grow with arrival.
+record Order { id: Int, price: Int, qty: u32 }
 
 // The resting orders of one side.
 type Orders = List<Order, size: depth>
@@ -180,7 +180,6 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 63, 33
 E0795: 64, 31
 E0795: 68, 50
 

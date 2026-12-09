@@ -9,7 +9,7 @@ record Pick { slot: Int, order: Order }
 
 // What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
 // nothing took, and the volume traded.
-record Fill { resting: Orders, left: Int, volume: Int }
+record Fill { resting: Orders, left: u32, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
@@ -50,7 +50,7 @@ fn crosses(resting: Order, incoming: Order, side: Side) -> Bool =
 
 fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     let mut book: Orders = resting;
-    let mut left: Int = incoming.qty;
+    let mut left: u32 = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
     // Each pass trades with one order and clears it, or ends.
@@ -59,8 +59,8 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
         | None => { mut meeting with false; }
         | Some(pick) => {
             if crosses(pick.order, incoming, side) {
-                let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
-                mut volume with volume + take;
+                let take: u32 = if left < pick.order.qty { left } else { pick.order.qty };
+                mut volume with volume + take::<Int>;
                 mut left with left - take;
                 if take == pick.order.qty {
                     book.clear(pick.slot);

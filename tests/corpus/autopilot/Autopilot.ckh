@@ -17,5 +17,6 @@ trait Flying<T> {
 // The craft's error against the target height after 300 steps, 30 seconds, from rest on the ground.
 fn fly(gains: Gains, target: f64) -> f64
 
-// The error's size in thousandths, rounded to the nearest whole. A size past the Int raises.
+// The error's size in thousandths, rounded to the nearest whole. A size past the Int, or no number, reads as the Int's
+// largest.
 fn rounded_thousandths(error: f64) -> Int

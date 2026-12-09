@@ -16,7 +16,7 @@ record Pick { slot: Int, order: Order }
 
 // What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
 // nothing took, and the volume traded.
-record Fill { resting: Orders, left: Int, volume: Int }
+record Fill { resting: Orders, left: u32, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
@@ -57,7 +57,7 @@ fn crosses(resting: Order, incoming: Order, side: Side) -> Bool =
 
 fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     let mut book: Orders = resting;
-    let mut left: Int = incoming.qty;
+    let mut left: u32 = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
     // Each pass trades with one order and clears it, or ends.
@@ -66,8 +66,8 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
         | None => { mut meeting with false; }
         | Some(pick) => {
             if crosses(pick.order, incoming, side) {
-                let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
-                mut volume with volume + take;
+                let take: u32 = if left < pick.order.qty { left } else { pick.order.qty };
+                mut volume with volume + take::<Int>;
                 mut left with left - take;
                 if take == pick.order.qty {
                     book.clear(pick.slot);
@@ -127,9 +127,9 @@ data Side {
   | Sell
 }
 
-// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
-// arrival.
-record Order { id: Int, price: Int, qty: Int }
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units, a u32, never below 0.
+// Ids grow with arrival.
+record Order { id: Int, price: Int, qty: u32 }
 
 // The resting orders of one side.
 type Orders = List<Order, size: depth>
@@ -180,7 +180,6 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 63, 33
 E0795: 64, 31
 E0795: 68, 50
 
@@ -191,20 +190,22 @@ E0795: 68, 50
 // and rests 6 as an ask in the first empty ask slot, slot 0: volume 4. Buy 7 at 103 for 20 meets the lowest ask, 98 in
 // slot 0, takes 6, then 101 in slot 1, takes 2, then 102 in slot 2, takes 5, and rests 7 as a bid in bid slot 0: volume
 // 13. 6 + 4 + 13 = 23.
-// Each `volume + take`, `left - take` and `pick.order.qty - take` is an Int sum or difference the proofs do not bound,
-// so each warns; `book.filled + met.volume` is inside `Int::clamp`, which stops it at the Int's edge, and warns not. `fill` makes at most 9 passes: each trades with one order and
-// clears it or ends, a side holds at most 8 orders, and a ninth pass finds none, so while<9> holds. No two orders
-// here share a price, so arrival order does not decide anything yet: see order_book_serves_equal_prices_in_arrival_order.
+// A quantity is a u32. `left - take` and `pick.order.qty - take` are u32 differences, and `take` is the smaller of
+// `left` and the resting quantity, but the proofs keep no fact between two values, so both warn. `volume + take` sums
+// u32s into an Int over at most 9 passes, so it fits; `book.filled + met.volume` is inside `Int::clamp`, which stops it
+// at the Int's edge, so it does not warn. `fill` makes at most 9 passes: each trades with one order and clears it or
+// ends, a side holds at most 8 orders, and a ninth pass finds none, so while<9> holds. No two orders here share a
+// price, so arrival order does not decide anything yet: see order_book_serves_equal_prices_in_arrival_order.
 //
-// An Order is three Ints, 24 bytes. A List<Order, 8> is its 8 bits in 1 byte, then 8 slots of stride 24 from @8: 200.
-// A Book is bids @0 (200), asks @200 (200) and filled @400: 408. A Fill is a list @0 (200), left @200 and volume @208:
-// 216.
+// An Order is two Ints and a u32, 24 bytes at the Int's alignment. A List<Order, 8> is its 8 bits in 1 byte, then 8
+// slots of stride 24 from @8: 200. A Book is bids @0 (200), asks @200 (200) and filled @400: 408. A Fill is a list @0
+// (200), left @200 and volume @208: 216.
 check clean
 returns: 23
-memory Order     size 24  align 8   id Int as i64 @0, price Int as i64 @8, qty Int as i64 @16
+memory Order     size 24  align 8   id Int as i64 @0, price Int as i64 @8, qty u32 @16
 memory Book      size 408  align 8   bids.bits @0 (1), bids.items @8 (8 x 24), asks.bits @200 (1), asks.items @208 (8 x 24), filled Int as i64 @400
-memory Fill      size 216  align 8   resting.bits @0 (1), resting.items @8 (8 x 24), left Int as i64 @200, volume Int as i64 @208
+memory Fill      size 216  align 8   resting.bits @0 (1), resting.items @8 (8 x 24), left u32 @200, volume Int as i64 @208
 // The frame at main's return: the bids hold only slot 0, the order 7 at 103 for 7. The asks hold no order, and slots
 // 0, 1 and 2 keep the last order each held, which a clear leaves in place: 6 at 98 for 6, 2 at 101 for 2 and 3 at 102
 // for 5. filled is 23.
-frame fn main at return: book OrderBook::Book @0 (408) = bits @0 10000000, i64 @8 7, i64 @16 103, i64 @24 7, bits @200 00000000, i64 @208 6, i64 @216 98, i64 @224 6, i64 @232 2, i64 @240 101, i64 @248 2, i64 @256 3, i64 @264 102, i64 @272 5, i64 @400 23
+frame fn main at return: book OrderBook::Book @0 (408) = bits @0 10000000, i64 @8 7, i64 @16 103, u32 @24 7, bits @200 00000000, i64 @208 6, i64 @216 98, u32 @224 6, i64 @232 2, i64 @240 101, u32 @248 2, i64 @256 3, i64 @264 102, u32 @272 5, i64 @400 23

@@ -1,8 +1,5 @@
 # The warnings of corpus programs the gate allows, each one a gap in the compiler, not in the program. A line is the
 # place and code as `ckc test` prints them, then the gap. scripts/test.sh fails on every other warning of a corpus
 # program, and on a line here the compile no longer gives, so a fix in the compiler removes its line.
-tests/corpus/autopilot/Autopilot.ck:36:5: warning[E0790] a size past the Int is a reading that clamps, but `Int::clamp` and `Int::checked` do not answer the claim of a rounding, which lies in Prelude's `Rounding<f64>::round`
-tests/corpus/orbit/Main.ck:8:20: warning[E0790] a period past the Int is a bound the program matches, but `Int::checked` does not answer the claim of a rounding, which lies in Prelude's `Rounding<f64>::truncate`
-tests/corpus/order_book/OrderBook.ck:63:33: warning[E0795] the proofs keep no fact between two values: what the passes took and what is left sum to the incoming quantity, so `volume + take` never passes it
-tests/corpus/order_book/OrderBook.ck:64:31: warning[E0795] the proofs keep no fact between two values: `take` is at most `left`, so `left - take` is 0 or more
-tests/corpus/order_book/OrderBook.ck:68:50: warning[E0795] the proofs keep no fact between two values: `take` is at most the resting quantity, so `pick.order.qty - take` is 0 or more
+tests/corpus/order_book/OrderBook.ck:64:31: warning[E0795] the proofs keep no fact between two values: `take` is the smaller of `left` and the resting quantity, so `left - take` is 0 or more
+tests/corpus/order_book/OrderBook.ck:68:50: warning[E0795] the proofs keep no fact between two values: `take` is the smaller of `left` and the resting quantity, so `pick.order.qty - take` is 0 or more

@@ -121,8 +121,8 @@ tests: 1 passed, 0 failed
 ```
 
 Before its tests it prints the warnings of the project's compile, as `ckc check` prints them; a warning fails no
-test. It takes several paths at once. A `.cktest` file is a test of the compiler
-itself, in the format of the compiler's own test suite; you will not need one to write programs.
+test. It takes several paths at once. A `.cktest` file is a test of the compiler itself, in the format of the
+compiler's own test suite; you will not need one to write programs.
 
 ## memory
 

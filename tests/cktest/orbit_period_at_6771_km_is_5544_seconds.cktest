@@ -28,24 +28,25 @@ mod Main
 // The space station's distance from the centre of the Earth, in metres.
 const station: f64 = 6771000.0;
 
-// The space station's orbit takes 5544 whole seconds, about 92 minutes. A period past the Int raises.
-fn main() -> Int = Orbit::period(station).truncate()
+// What main answers for a period no Int counts in whole seconds: one past the Int, or no number.
+const uncounted: Int = -1;
+
+fn main() -> Int {
+    let period: f64 = Orbit::period(station);
+    if period >= 0.0 && period < 9223372036854775808.0 { period.truncate() } else { uncounted }
+}
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0790: 7, 20
-
 # expected:
 // Kepler's third law gives the period of a circular orbit: T = 2 pi * sqrt(r^3 / mu). At r = 6771000 m, mu being
 // 398600441800000 m^3 / s^2, r^3 is 3.10426e20, over mu 778790.5, whose square root is 882.491, and 2 pi times that is
 // 5544.855 seconds. `truncate` cuts the fraction off toward 0: 5544.
-// The proofs know no value of a float that a function computes, so they cannot show that the period rounds to an Int
-// rather than past it: the claim is what `truncate` requires of its caller, main is the entry, and it warns where the
-// rounding's leaf starts, at the call of `Orbit::period`, line 7 column 20. This period does round to an Int, so
-// nothing raises. The product, the quotient and the square root are f64 arithmetic, which never warns.
+// The proofs know no value of a float that a function computes, but main tests the period before it rounds: past both
+// tests it lies in 0 up to below 2^63, which truncates inside the Int, so the rounding is proven and nothing warns.
+// The product, the quotient and the square root are f64 arithmetic, which never warns.
 //
 // Every local of the function is a scalar that is never addressed, so it lives in a register and no frame holds a
 // byte.

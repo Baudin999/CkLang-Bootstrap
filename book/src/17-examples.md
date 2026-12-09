@@ -395,9 +395,9 @@ data Side {
   | Sell
 }
 
-// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
-// arrival.
-record Order { id: Int, price: Int, qty: Int }
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units, a u32, never below 0.
+// Ids grow with arrival.
+record Order { id: Int, price: Int, qty: u32 }
 
 // The resting orders of one side.
 type Orders = List<Order, size: depth>
@@ -442,6 +442,9 @@ const steps: Int = 300;
 // A size in metres is counted in thousandths.
 const thousandths: f64 = 1000.0;
 
+// The reading of a size the Int does not hold: its largest.
+const largest: Int = 9223372036854775807;
+
 impl Flying<Craft> {
     fn step(craft: Craft, gains: Gains, target: f64) -> Craft {
         let error: f64 = target - craft.height;
@@ -463,12 +466,14 @@ fn fly(gains: Gains, target: f64) -> f64 {
 
 fn rounded_thousandths(error: f64) -> Int {
     let size: f64 = if error < 0.0 { -error } else { error };
-    (size * thousandths).round()
+    let scaled: f64 = size * thousandths;
+    if scaled >= 0.0 && scaled < 9223372036854775808.0 { scaled.round() } else { largest }
 }
 ```
 
 `for tick in steps` loops `steps` times. A float becomes an `Int` through a named rounding, here `round`, which says
-how the fraction is lost.
+how the fraction is lost. The test before it keeps every float it rounds from 0 up to below 2^63, inside the Int, so
+the compiler proves the rounding; a size past that, or no number, reads as the Int's largest.
 
 **Try:** change the gains in `Main.ck` and watch the error grow or shrink. A pure P controller, `ki: 0.0, kd: 0.0`, is
 a good start.
@@ -570,10 +575,19 @@ mod Main
 // The space station's distance from the centre of the Earth, in metres.
 const station: f64 = 6771000.0;
 
-// The space station's orbit takes 5544 whole seconds, about 92 minutes. A period past the Int raises.
+// What main answers for a period no Int counts in whole seconds: one past the Int, or no number.
+const uncounted: Int = -1;
+
+// The space station's orbit takes 5544 whole seconds, about 92 minutes.
 // returns: 5544
-fn main() -> Int = Orbit::period(station).truncate()
+fn main() -> Int {
+    let period: f64 = Orbit::period(station);
+    if period >= 0.0 && period < 9223372036854775808.0 { period.truncate() } else { uncounted }
+}
 ```
+
+`main` tests the period before it truncates it, so every period it truncates fits the Int and the compiler proves
+it; a period past the Int, or no number, is `uncounted`.
 
 **Try:** compute the period of a geostationary orbit, at 42164000 metres. It is close to one sidereal day, 86164
 seconds.

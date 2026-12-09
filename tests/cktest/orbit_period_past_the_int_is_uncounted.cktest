@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "orbit_period_past_the_int_crashes";
+const name: String = "orbit_period_past_the_int_is_uncounted";
 const deps: List<String> = [];
 
 # page: /Orbit.ck
@@ -28,19 +28,21 @@ mod Main
 // A radius of 10^17 metres, a tenth of a light-year, is far past any orbit of the Earth.
 const far: f64 = 100000000000000000.0;
 
-fn main() -> Int = Orbit::period(far).truncate()
+// What main answers for a period no Int counts in whole seconds: one past the Int, or no number.
+const uncounted: Int = -1;
+
+fn main() -> Int {
+    let period: f64 = Orbit::period(far);
+    if period >= 0.0 && period < 9223372036854775808.0 { period.truncate() } else { uncounted }
+}
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0790: 6, 20
-
 # expected:
 // At 10^17 m, r^3 is 10^51 and over mu, 398600441800000, 2.509e36; its root is 1.584e18 and 2 pi times that is
-// 9.952e18 seconds. The greatest Int is 9223372036854775807, 9.223e18, so the period rounds to no Int: `truncate`
-// raises. The warning is the one every rounding of a computed float gets, at the call of `Orbit::period`, line 6
-// column 20.
+// 9.952e18 seconds. That is past 2^63, 9.223e18, so the period fails main's test, is not rounded, and main answers
+// `uncounted`, -1. Nothing crashes and nothing warns: the test keeps every period it truncates inside the Int.
 check clean
-crashes: 101
+returns: -1

@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "autopilot_that_runs_away_crashes";
+const name: String = "autopilot_that_runs_away_reads_the_ints_largest";
 const deps: List<String> = [];
 
 # page: /Autopilot.ck
@@ -18,6 +18,9 @@ const steps: Int = 300;
 
 // A size in metres is counted in thousandths.
 const thousandths: f64 = 1000.0;
+
+// The reading of a size the Int does not hold: its largest.
+const largest: Int = 9223372036854775807;
 
 impl Flying<Craft> {
     fn step(craft: Craft, gains: Gains, target: f64) -> Craft {
@@ -40,7 +43,8 @@ fn fly(gains: Gains, target: f64) -> f64 {
 
 fn rounded_thousandths(error: f64) -> Int {
     let size: f64 = if error < 0.0 { -error } else { error };
-    (size * thousandths).round()
+    let scaled: f64 = size * thousandths;
+    if scaled >= 0.0 && scaled < 9223372036854775808.0 { scaled.round() } else { largest }
 }
 
 # page: /Autopilot.ckh
@@ -63,13 +67,14 @@ trait Flying<T> {
 // The craft's error against the target height after 300 steps, 30 seconds, from rest on the ground.
 fn fly(gains: Gains, target: f64) -> f64
 
-// The error's size in thousandths, rounded to the nearest whole. A size past the Int raises.
+// The error's size in thousandths, rounded to the nearest whole. A size past the Int, or no number, reads as the Int's
+// largest.
 fn rounded_thousandths(error: f64) -> Int
 
 # page: /Main.ck
 mod Main
 
-// A negative gain pushes the craft away from the target, so the error grows past what `rounded_thousandths` rounds.
+// A negative gain pushes the craft away from the target, so the error grows past what the Int counts in thousandths.
 const gains: Autopilot::Gains = Gains { kp: -2.0, ki: 0.0, kd: 0.0 };
 
 const target: f64 = 100.0;
@@ -80,16 +85,12 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0790: 36, 5
-
 # expected:
 // With kp -2 and no other gain the thrust is -2 error, so the craft is pushed away from the target. Continuing the step
 // as a differential equation, the error e obeys e'' = 2 e - 0.5 e', whose roots r^2 + 0.5 r - 2 = 0 are one positive,
 // 1.19, so e grows like e^(1.19 t), by a factor near 10^15 in 30 seconds: the error ends near 2.5 * 10^17 metres, which
-// is 2.5 * 10^20 thousandths. The greatest Int is 9223372036854775807, 9.2 * 10^18, so the size rounds to no Int and
-// `round` raises. The warning is the one every rounding of a computed float gets: size is a local that a test on the
-// parameter picks, so the claim is no requirement of the callers and warns where it is written, line 36 column 5 of
-// Autopilot.ck. f64 arithmetic itself never raises.
+// is 2.5 * 10^20 thousandths. That is past 2^63, so `rounded_thousandths` does not round it and reads the size as the
+// Int's largest, 9223372036854775807, which main returns. Nothing crashes and nothing warns: the test before the
+// rounding keeps every float it rounds inside the Int.
 check clean
-crashes: 101
+returns: 9223372036854775807

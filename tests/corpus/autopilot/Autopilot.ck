@@ -12,6 +12,9 @@ const steps: Int = 300;
 // A size in metres is counted in thousandths.
 const thousandths: f64 = 1000.0;
 
+// The reading of a size the Int does not hold: its largest.
+const largest: Int = 9223372036854775807;
+
 impl Flying<Craft> {
     fn step(craft: Craft, gains: Gains, target: f64) -> Craft {
         let error: f64 = target - craft.height;
@@ -33,5 +36,6 @@ fn fly(gains: Gains, target: f64) -> f64 {
 
 fn rounded_thousandths(error: f64) -> Int {
     let size: f64 = if error < 0.0 { -error } else { error };
-    (size * thousandths).round()
+    let scaled: f64 = size * thousandths;
+    if scaled >= 0.0 && scaled < 9223372036854775808.0 { scaled.round() } else { largest }
 }

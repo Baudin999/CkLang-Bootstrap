@@ -9,9 +9,9 @@ data Side {
   | Sell
 }
 
-// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
-// arrival.
-record Order { id: Int, price: Int, qty: Int }
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units, a u32, never below 0.
+// Ids grow with arrival.
+record Order { id: Int, price: Int, qty: u32 }
 
 // The resting orders of one side.
 type Orders = List<Order, size: depth>

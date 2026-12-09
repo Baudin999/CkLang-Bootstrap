@@ -30,39 +30,42 @@ public static class Tests
     /// <summary>One test given: a project's directory, or a compiler test by file and name.</summary>
     private abstract record Given
     {
-        /// <summary>What it came to, run against <paramref name="worker"/>'s stdlib and toolchain: its warnings and its results, with why each failed, empty when it passed.</summary>
-        public abstract Tested Results(Worker worker, string? binaries);
+        /// <summary>
+        /// Its run against <paramref name="worker"/>'s stdlib and toolchain: its warnings and each of its tests, with
+        /// why each failed, empty when it passed.
+        /// </summary>
+        public abstract TestsRun Run(Worker worker, string? binaries);
     }
 
     /// <summary>A project's directory, whose `test fn`s run as <see cref="ProjectTests"/> runs them, main linked under <c>binaries</c> when given.</summary>
     private sealed record GivenProject(string Directory) : Given
     {
-        public override Tested Results(Worker worker, string? binaries) =>
+        public override TestsRun Run(Worker worker, string? binaries) =>
             new ProjectTests(Directory, worker.Stdlib, worker.Toolchain, binaries).Run();
     }
 
     /// <summary>A compiler test, by its file and its name, held to its expectations.</summary>
     private sealed record GivenTest(string File, string Name) : Given
     {
-        public override Tested Results(Worker worker, string? binaries)
+        public override TestsRun Run(Worker worker, string? binaries)
         {
             var failures = new TestRun(CkTest.Read(File, Name), worker.Stdlib, worker.Toolchain).Failed();
-            return new Tested(string.Empty, [new TestResult(Name, failures)]);
+            return new TestsRun(string.Empty, [new TestResult(Name, failures)]);
         }
     }
 
     /// <summary>What one worker compiles against: the stdlib every worker shares, and its own toolchain.</summary>
     private sealed record Worker(CompiledStdlib Stdlib, Toolchain Toolchain);
 
-    /// <summary>The tests given, which the workers take one at a time, and each one's results, in the order given.</summary>
+    /// <summary>The tests given, which the workers take one at a time, and each one's run, in the order given.</summary>
     private sealed class Queue(IReadOnlyList<Given> given)
     {
         private int _taken = -1;
 
         public IReadOnlyList<Given> Given => given;
 
-        public IReadOnlyList<TaskCompletionSource<Tested>> Results { get; } =
-            [.. given.Select(_ => new TaskCompletionSource<Tested>())];
+        public IReadOnlyList<TaskCompletionSource<TestsRun>> Runs { get; } =
+            [.. given.Select(_ => new TaskCompletionSource<TestsRun>())];
 
         /// <summary>The index of the next test no worker took, or null when none is left.</summary>
         public int? Take()
@@ -117,13 +120,13 @@ public static class Tests
             var queue = Started(given, first, options.Output);
             var passed = 0;
             var failed = 0;
-            foreach (var result in queue.Results)
+            foreach (var pending in queue.Runs)
             {
-                var done = result.Task.GetAwaiter().GetResult();
-                Console.Error.Write(done.Warnings);
-                foreach (var tested in done.Results)
+                var run = pending.Task.GetAwaiter().GetResult();
+                Console.Error.Write(run.Warnings);
+                foreach (var test in run.Tests)
                 {
-                    if (Report(tested))
+                    if (Report(test))
                     {
                         passed++;
                         continue;
@@ -194,14 +197,14 @@ public static class Tests
         using var toolchain = worker.Toolchain;
         while (queue.Take() is { } index)
         {
-            var result = queue.Results[index];
+            var run = queue.Runs[index];
             try
             {
-                result.SetResult(queue.Given[index].Results(worker, binaries));
+                run.SetResult(queue.Given[index].Run(worker, binaries));
             }
             catch (Exception thrown)
             {
-                result.SetException(thrown);
+                run.SetException(thrown);
             }
         }
     }
@@ -223,19 +226,19 @@ public static class Tests
         }
     }
 
-    /// <summary>Prints the test <paramref name="tested"/>: `ok`, or `FAIL` with each of its failures; answers whether it passed.</summary>
-    private static bool Report(TestResult tested)
+    /// <summary>Prints the test <paramref name="test"/>: `ok`, or `FAIL` with each of its failures; answers whether it passed.</summary>
+    private static bool Report(TestResult test)
     {
-        if (tested.Failures.Count == 0)
+        if (test.Failures.Count == 0)
         {
-            Console.WriteLine(Pass + tested.Name);
+            Console.WriteLine(Pass + test.Name);
             return true;
         }
 
-        foreach (var failure in tested.Failures)
+        foreach (var failure in test.Failures)
         {
             var lines = failure.Split('\n');
-            Console.Error.WriteLine($"{Fail}{tested.Name}: {lines[0]}");
+            Console.Error.WriteLine($"{Fail}{test.Name}: {lines[0]}");
             foreach (var line in lines.Skip(1))
             {
                 Console.Error.WriteLine(Detail + line);

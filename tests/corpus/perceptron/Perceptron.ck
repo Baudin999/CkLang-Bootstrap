@@ -27,7 +27,6 @@ impl Classifier<Model> {
 // Each epoch walks the samples and nudges the weights toward every one it gets wrong. Training stops at the first
 // epoch with no mistake.
 fn train(samples: Samples) -> Model {
-    let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
     let mut w1: Int = 0;
     let mut w2: Int = 0;
     let mut bias: Int = 0;
@@ -35,15 +34,15 @@ fn train(samples: Samples) -> Model {
     while<epochs> mistakes > 0 {
         mut mistakes with 0;
         for sample in samples {
+            let model: Model = Model { w1: w1::<i32>, w2: w2::<i32>, bias: bias::<i32> };
             let label: Int = sample.label::<Int>;
             if model.predict(sample) != label {
                 mut w1 with w1 + label * sample.x1::<Int>;
                 mut w2 with w2 + label * sample.x2::<Int>;
                 mut bias with bias + label;
-                mut model with Model { w1: w1::<i32>, w2: w2::<i32>, bias: bias::<i32> };
                 mut mistakes with mistakes + 1;
             }
         }
     }
-    model
+    Model { w1: w1::<i32>, w2: w2::<i32>, bias: bias::<i32> }
 }

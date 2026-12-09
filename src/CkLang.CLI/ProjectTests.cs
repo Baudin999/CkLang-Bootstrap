@@ -25,7 +25,7 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
     /// each test's binary is linked from that one program; a project that does not check, or does not lower, is one
     /// failed result of its own name, and so is one whose HIR breaks an invariant or whose `main` does not link.
     /// </summary>
-    public Tested Run()
+    public TestsRun Run()
     {
         var project = Path.TrimEndingDirectorySeparator(directory);
         var output = new StringWriter();
@@ -47,7 +47,8 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
         });
         if (status != 0 || checkedProject is null || lir is null)
         {
-            return new Tested(string.Empty, [new TestResult(project, [$"the project does not check:\n{output}".TrimEnd('\n'), .. broken])]);
+            var refused = $"the project does not check:\n{output}".TrimEnd('\n');
+            return new TestsRun(string.Empty, [new TestResult(project, [refused, .. broken])]);
         }
 
         var results = new List<TestResult>();
@@ -66,7 +67,7 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
             results.Add(Ran(project, checkedProject, lir, test));
         }
 
-        return new Tested(output.ToString(), results);
+        return new TestsRun(output.ToString(), results);
     }
 
     /// <summary>

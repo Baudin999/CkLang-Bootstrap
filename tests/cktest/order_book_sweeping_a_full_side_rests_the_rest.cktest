@@ -16,7 +16,7 @@ record Pick { slot: Int, order: Order }
 
 // What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
 // nothing took, and the volume traded.
-record Fill { resting: Orders, left: Int, volume: Int }
+record Fill { resting: Orders, left: u32, volume: Int }
 
 fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
 
@@ -57,7 +57,7 @@ fn crosses(resting: Order, incoming: Order, side: Side) -> Bool =
 
 fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
     let mut book: Orders = resting;
-    let mut left: Int = incoming.qty;
+    let mut left: u32 = incoming.qty;
     let mut volume: Int = 0;
     let mut meeting: Bool = true;
     // Each pass trades with one order and clears it, or ends.
@@ -66,8 +66,8 @@ fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
         | None => { mut meeting with false; }
         | Some(pick) => {
             if crosses(pick.order, incoming, side) {
-                let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
-                mut volume with volume + take;
+                let take: u32 = if left < pick.order.qty { left } else { pick.order.qty };
+                mut volume with volume + take::<Int>;
                 mut left with left - take;
                 if take == pick.order.qty {
                     book.clear(pick.slot);
@@ -127,9 +127,9 @@ data Side {
   | Sell
 }
 
-// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
-// arrival.
-record Order { id: Int, price: Int, qty: Int }
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units, a u32, never below 0.
+// Ids grow with arrival.
+record Order { id: Int, price: Int, qty: u32 }
 
 // The resting orders of one side.
 type Orders = List<Order, size: depth>
@@ -180,7 +180,6 @@ test fn runs() -> Unit {
 }
 
 # warnings
-E0795: 63, 33
 E0795: 64, 31
 E0795: 68, 50
 
@@ -193,4 +192,4 @@ check clean
 returns: 8
 // The frame at main's return: the bids hold order 9 at 110 for 2 in slot 0; the asks hold no order, and each slot keeps
 // the last order it held, which a clear leaves in place.
-frame fn main at return: book OrderBook::Book @0 (408) = bits @0 10000000, i64 @8 9, i64 @16 110, i64 @24 2, bits @200 00000000, i64 @208 1, i64 @216 100, i64 @224 1, i64 @232 2, i64 @240 101, i64 @248 1, i64 @256 3, i64 @264 102, i64 @272 1, i64 @280 4, i64 @288 103, i64 @296 1, i64 @304 5, i64 @312 104, i64 @320 1, i64 @328 6, i64 @336 105, i64 @344 1, i64 @352 7, i64 @360 106, i64 @368 1, i64 @376 8, i64 @384 107, i64 @392 1, i64 @400 8
+frame fn main at return: book OrderBook::Book @0 (408) = bits @0 10000000, i64 @8 9, i64 @16 110, u32 @24 2, bits @200 00000000, i64 @208 1, i64 @216 100, u32 @224 1, i64 @232 2, i64 @240 101, u32 @248 1, i64 @256 3, i64 @264 102, u32 @272 1, i64 @280 4, i64 @288 103, u32 @296 1, i64 @304 5, i64 @312 104, u32 @320 1, i64 @328 6, i64 @336 105, u32 @344 1, i64 @352 7, i64 @360 106, u32 @368 1, i64 @376 8, i64 @384 107, u32 @392 1, i64 @400 8

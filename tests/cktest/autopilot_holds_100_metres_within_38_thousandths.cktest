@@ -19,6 +19,9 @@ const steps: Int = 300;
 // A size in metres is counted in thousandths.
 const thousandths: f64 = 1000.0;
 
+// The reading of a size the Int does not hold: its largest.
+const largest: Int = 9223372036854775807;
+
 impl Flying<Craft> {
     fn step(craft: Craft, gains: Gains, target: f64) -> Craft {
         let error: f64 = target - craft.height;
@@ -40,7 +43,8 @@ fn fly(gains: Gains, target: f64) -> f64 {
 
 fn rounded_thousandths(error: f64) -> Int {
     let size: f64 = if error < 0.0 { -error } else { error };
-    (size * thousandths).round()
+    let scaled: f64 = size * thousandths;
+    if scaled >= 0.0 && scaled < 9223372036854775808.0 { scaled.round() } else { largest }
 }
 
 # page: /Autopilot.ckh
@@ -63,7 +67,8 @@ trait Flying<T> {
 // The craft's error against the target height after 300 steps, 30 seconds, from rest on the ground.
 fn fly(gains: Gains, target: f64) -> f64
 
-// The error's size in thousandths, rounded to the nearest whole. A size past the Int raises.
+// The error's size in thousandths, rounded to the nearest whole. A size past the Int, or no number, reads as the Int's
+// largest.
 fn rounded_thousandths(error: f64) -> Int
 
 # page: /Main.ck
@@ -81,9 +86,6 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0790: 36, 5
-
 # expected:
 // Each step reads the error e = target - height and moves the craft by `interval`, a tenth of a second: the error's sum
 // over time gains e * 0.1, the thrust is 6 e + 1 integral + 2 slope with slope the change of e over 0.1, and the climb
@@ -92,11 +94,9 @@ E0790: 36, 5
 // is 38.286 thousandths, and `round` takes it to the nearest whole, 38: main returns 38. Each f64 operation is IEEE
 // 754's, rounded to the nearest binary64 in the order written, so the last step's values below are bit for bit those of
 // the same operations on binary64: climb rate -0.006856694750670377, error summed 0.2176110638628289 and the error read
-// in the last step, -0.038971971084777124. f64 arithmetic never raises, so only the rounding warns: the proofs know no
-// bound of `size * thousandths`, since an error is any f64 here, so `round` requires it to round to an Int. `size` is a
-// local that a test on the parameter picks, not an expression of the parameter alone, so the claim is no requirement
-// of the callers: it warns where it is written, at the start of `(size * thousandths)`, line 36 column 5 of
-// Autopilot.ck.
+// in the last step, -0.038971971084777124. f64 arithmetic never raises. The proofs know no bound of `scaled`, since an
+// error is any f64 here, but `rounded_thousandths` tests it before it rounds: past both tests it lies in 0 up to below
+// 2^63, which rounds inside the Int, so the rounding is proven and nothing warns.
 //
 // A Gains is three f64, 24 bytes. A Craft is four f64, 32 bytes.
 check clean
