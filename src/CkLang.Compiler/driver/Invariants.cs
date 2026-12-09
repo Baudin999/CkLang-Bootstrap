@@ -27,32 +27,18 @@ public static class Invariants
     ];
 
     /// <summary>
-    /// Each invariant in the order above, each held on its own: its violations, none when it holds, and what it threw,
-    /// which <see cref="Report"/> reports.
+    /// Each invariant the project breaks, in the order above, with its violations, each held on its own. What one
+    /// threw is reported into the project's sink, a defect of the compiler with no place: an invariant holds the whole
+    /// HIR, so no one node was being worked on.
     /// </summary>
-    public static IReadOnlyList<Held> Hold(Project project) =>
-        [.. Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project)))];
-
-    /// <summary>
-    /// Reports into the project's sink what holding the invariants threw, each a defect of the compiler with no place:
-    /// an invariant holds the whole HIR, so no one node was being worked on.
-    /// </summary>
-    public static void Report(IReadOnlyList<Held> held, Project project)
+    public static IReadOnlyList<Held> Broken(Project project)
     {
+        var held = Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project))).ToList();
         foreach (var thrown in held.Select(rule => rule.Thrown).OfType<Exception>())
         {
             project.Sink.Report(thrown, null);
         }
-    }
 
-    /// <summary>
-    /// Each invariant the project breaks, in the order above, with its violations, once each is held on its own; what
-    /// one threw is reported into the project's sink, as <see cref="Report"/> reports it.
-    /// </summary>
-    public static IReadOnlyList<Held> Broken(Project project)
-    {
-        var held = Hold(project);
-        Report(held, project);
         return [.. held.Where(rule => rule.Violations.Count > 0)];
     }
 

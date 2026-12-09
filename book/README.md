@@ -107,10 +107,11 @@ mistake/Main.ck:5:20: error[E0702]: this is Bool, but Int as i64 is expected her
 ````
 
 The gate runs `ckc check mistake --verbose` in `listings/03-the-ckc-tool`, in the container, through one `ckc batch`
-that runs every such command, and the body must be exactly what it prints, stdout and stderr together. The target may name a file of the listing, as
-`03-the-ckc-tool/square/Main.ck roundtrip`. For `run` the body is the program's stdout alone: the report ckc writes
-on stderr holds times, which change from run to run. The gate shows the stdout of its own run of the listing's
-binary, so a `run` block names a listing the gate runs and no other argument. `memory --html` writes a file and opens it, so no block shows it.
+that runs every such command, and the body must be exactly what it prints, stdout and stderr together. The target may
+name a file of the listing, as `03-the-ckc-tool/square/Main.ck roundtrip`. For `run` the body is the program's stdout
+alone: the report ckc writes on stderr holds times, which change from run to run. The gate shows the stdout of its own
+run of the listing's binary, so a `run` block names a listing the gate runs and no other argument. `memory --html`
+writes a file and opens it, so no block shows it.
 
 **`sh`**: the commands the reader types. The gate does not check them. Show what they print in an `output` block,
 never in the `sh` block.
