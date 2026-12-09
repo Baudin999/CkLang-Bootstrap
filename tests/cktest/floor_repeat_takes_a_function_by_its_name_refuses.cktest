@@ -53,6 +53,8 @@ fn Waits<A>(ticket: MailTicket) where A is Actor -> Bool = Actor<A>::waits(ticke
 
 fn TakeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> = Answered<A, M, R>::take(ticket.slot)
 
+fn Release<A>(ticket: MailTicket) where A is Actor -> Unit = Actor<A>::release(ticket)
+
 # refusals
 E0917: 5, 24
 

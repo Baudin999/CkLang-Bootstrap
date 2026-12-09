@@ -74,10 +74,10 @@ check clean
 returns: 0
 
 // The Store never awaits, so its slot holds no frame and no ticket, and its receive answers an Int, so the slot is the
-// plex of one call that answers: the Get, 8 bytes at 0; whether it ended at 8;
+// plex of one call that answers: the Get, 8 bytes at 0; whether it ended at 8; whether its awaiter released it at 9;
 // its answer at 16: 24 bytes. Its object holds the table, a List<Int, 4> of one byte of bits and four Ints from 8, 40
 // bytes; `stopped` at 40; the ring at 48, its bits at 48 and its slot at 56, to 80: two cache lines, 128 bytes.
-memory Store.slot0  size 24  align 8   message Get @0 (8), ended Bool @8, answer Int as i64 @16
+memory Store.slot0  size 24  align 8   message Get @0 (8), ended Bool @8, released Bool @9, answer Int as i64 @16
 memory actor Store  size 128  align 64   table List<Int as i64, 4> @0, stopped Bool @40, ring Get @48 (32: 1 slot x 24 @56, bits @48 (1)), 48 B to fill its last line
 
 // The Asker answers Unit, so its slot keeps no answer, and it awaits, so the slot holds the ticket of the send it
@@ -99,9 +99,9 @@ memory registered  192 B   actor Store 128, actor Asker 64
 // not stopped.
 state Asker (64) at entry of fn Asking::Receive<Store, Get, Int, Store.slot0, 1>::receive.mocked: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1
 // The Store holds the Get the Asker sent in its one slot, bit 0 set, the Get of key 1 at 56, not ended, a Bool at 64
-// false, and its table as it was declared, its four bits set and the four Ints from 8. No call
-// has answered, so the answer at 72 holds no value yet and the line does not name it.
-state Store (128) at entry of fn Asking::Receive<Store, Get, Int, Store.slot0, 1>::receive.mocked: bits @0 1111, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40, u8 @40 0, bits @48 1, i64 @56 1, u8 @64 0
+// false, not released, a Bool at 65 false, and its table as it was declared, its four bits set and the four Ints from
+// 8. No call has answered, so the answer at 72 holds no value yet and the line does not name it.
+state Store (128) at entry of fn Asking::Receive<Store, Get, Int, Store.slot0, 1>::receive.mocked: bits @0 1111, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40, u8 @40 0, bits @48 1, i64 @56 1, u8 @64 0, u8 @65 0
 // When the run ends, the Asker has stopped both actors, and every slot is free.
 state Asker (64) at exit: u8 @0 1, bits @8 0
 state Store (128) at exit: u8 @40 1, bits @48 0

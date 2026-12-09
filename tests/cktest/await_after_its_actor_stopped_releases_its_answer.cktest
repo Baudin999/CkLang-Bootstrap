@@ -1,0 +1,81 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_after_its_actor_stopped_releases_its_answer";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Asker {}, Store {}, Prober {} ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get", "get", "get", "probed 2", "probed 3"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Int }
+record Get { key: Int }
+record Probe { key: Int }
+
+actor Store {
+  fn receive<Get, 2>(get: Get) effect Console -> Int {
+    Console::line("get");
+    get.key
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    Supervisor::SendMessage<Prober>(Probe { key: 2 });
+    Supervisor::SendMessage<Prober>(Probe { key: 3 });
+    Supervisor::stop<Asker>();
+    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    Console::line("answered");
+  }
+}
+
+actor Prober {
+  fn receive<Probe, 2>(probe: Probe) effect Supervisor, Console -> Unit {
+    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: probe.key });
+    match answer {
+      | 2 => Console::line("probed 2")
+      | _ => Console::line("probed 3")
+    }
+    if probe.key == 3 {
+      Supervisor::stop<Store>();
+      Supervisor::stop<Prober>();
+    } else {
+    }
+  }
+}
+
+# expected:
+// Round 1: the Asker's Go sends the Prober two Probes and stops the Asker, then sends the Store a Get of key 1, into
+// slot 0 of its ring of 2, and waits on it. Its actor stopped, so the call never goes on: the Supervisor releases the
+// slot it waits on while the Get is still to start. The Store runs the Get, which writes `get`, drops the answer and
+// frees the slot once its turn is done. The Prober starts both Probes, and both Gets fit the Store's ring of 2.
+// Round 2: the Store answers both, and the Prober takes 2 and 3; the Probe of key 3 stops the Store and the Prober.
+// The Asker never writes `answered`.
+check clean
+returns: 0
+
+// When the Prober's first Probe starts, the Store has run the released Get and freed its slot: both bits are clear.
+state Store (128) at entry of fn Asking::Receive<Prober, Probe, Unit, Prober.slot0, 2>::receive.mocked: u8 @0 0, bits @8 00
+// When the run ends, the Store has stopped with every slot free.
+state Store (128) at exit: u8 @0 1, bits @8 00
