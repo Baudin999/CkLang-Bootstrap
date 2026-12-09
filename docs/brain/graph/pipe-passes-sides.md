@@ -70,12 +70,13 @@ The arms are the ones a union match already has: `s: String` binds the side by i
 be handled; the pipe's syntax adds no rule of its own.
 
 A pipe stands as a statement, as a call does, when the chain's whole type is `Unit`: a step that does something
-beyond answering carries an effect, and an effectful call is a statement.
+beyond answering carries an effect, and an effectful call is a statement. The effect is named only where it is used,
+on `log`; `report` names none.
 
 ```
 fn log(n: Int) effect Log -> Unit = ...
 
-fn report(n: Int) effect Log -> Unit {
+fn report(n: Int) -> Unit {
    n |> log;
 }
 ```
