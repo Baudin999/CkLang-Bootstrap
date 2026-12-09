@@ -1,0 +1,72 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_a_call_that_ended_in_its_turn_does_not_start_again";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Asker, Store ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["get", "answered", "done"]);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Int }
+record Done { key: Int }
+record Get { key: Int }
+
+actor Store {
+  fn receive<Get, 1>(get: Get) effect Console -> Int {
+    Console::line("get");
+    get.key
+  }
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::SendMessage<Asker>(Go { key: 1 });
+  }
+
+  fn receive<Done, 1>(done: Done) effect Supervisor, Console -> Unit {
+    Console::line("done");
+    Supervisor::stop<Store>();
+    Supervisor::stop<Asker>();
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    Console::line("answered");
+    Supervisor::SendMessage<Asker>(Done { key: 0 });
+  }
+}
+
+# expected:
+// Round 1: the Asker's Go sends the Store a Get and waits in its one slot; the Store writes `get` and answers. Round 2:
+// the Go goes on, writes `answered`, sends the Asker a Done and ends, in the walk that runs on waiting calls. Its slot
+// is freed before the turn starts any call, so the starts find the ring empty and the Go runs once. Round 3: the Done
+// writes `done` and stops both actors.
+check clean
+returns: 0
+
+// The Asker's Done ring is its one slot of the Done, 8 bytes, at 8, its bits at 8 and its slot at 16. Its Go ring
+// holds a slot of the Go at 0, the ticket at 8 and the frame at 24, its tag alone: 32 bytes, at 24, its bits at 24 and
+// its slot at 32, to 64: one cache line.
+memory actor Asker  size 64  align 64   stopped Bool @0, ring Done @8 (16: 1 slot x 8 @16, bits @8 (1)), ring Go @24 (40: 1 slot x 32 @32, bits @24 (1))
+
+// When the Done starts, the Go ring is empty: the Go that ended in round 2 freed its slot and did not start again.
+state Asker (64) at entry of fn Asking::Receive<Asker, Done, Unit, Asker.slot0, 1>::receive.mocked: u8 @0 0, bits @8 1, bits @24 0

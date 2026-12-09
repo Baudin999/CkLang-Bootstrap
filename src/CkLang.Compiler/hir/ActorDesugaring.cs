@@ -31,10 +31,11 @@ namespace CkLang.Compiler.Hir;
 /// once it knows them, so the frame takes what its largest await point keeps; its last stands for a call that never
 /// goes on. The program holds the state once, as one object; and these impls, each of whose methods reads and writes
 /// that state by its bare names. Its `serve` keeps `actor.freed0`, the slots of the calls that ended whose answer
-/// nobody takes, and clears them once the turn is done. Its `halt` flushes every call, so each call stopped at an await
-/// of an actor has the Supervisor release the slot its ticket names, whose answer it will never take. The call that
-/// runs while its actor halts is at no await, `await.0`: one that went on from an await took its answer, and its entry
-/// wrote the tag back where the slot lies, so the walk finds no ticket for it:
+/// nobody takes, and clears them before the starts and once the turn is done, so no call that ended in the turn starts
+/// again. Its `halt` flushes every call, so each call stopped at an await of an actor has the Supervisor release the
+/// slot its ticket names, whose answer it will never take. The call that runs while its actor halts is at no await,
+/// `await.0`: one that went on from an await took its answer, and its entry wrote the tag back where the slot lies, so
+/// the walk finds no ticket for it:
 /// <code>
 /// impl Actor&lt;Asker&gt; {
 ///   fn start() … { … }                                         // the actor's own, or one that does nothing
@@ -351,9 +352,10 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// One turn of the ring of <paramref name="receive"/>, while the actor runs: first the walk of its slots that runs
     /// on each call stopped at an await once the Supervisor sees the slot it waits on filled, for a receive that
     /// awaits; then the start of each call sent before the turn, in the order they were sent, which the ring's queue
-    /// keeps; and once the turn is done, the slot of each call that ended freed. A receive that answers keeps the slot
-    /// of an answer until the awaiting call takes it, and frees only one the Supervisor released. A call sent during
-    /// the turn starts in the next.
+    /// keeps. A call that ended frees its slot before the starts, when it ended in the walk, or once the turn is done,
+    /// so no call that ended this turn starts again. A receive that answers keeps the slot of an answer until the
+    /// awaiting call takes it, and frees only one the Supervisor released. A call sent during the turn starts in the
+    /// next.
     /// </summary>
     private static IReadOnlyList<HirStatement> Turn(Synthesis make, string name, Receiving receive)
     {
@@ -365,12 +367,27 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         {
             var resumes = make.When(make.Name(Stopped), make.Block([]), make.Block(Due(make, name, receive)));
             turn.Add(make.MutFor(Slot, At, make.Name(mail), make.Block([resumes])));
+            turn.AddRange(Frees(make, receive));
         }
 
         turn.AddRange(Starts(make, name, receive));
-        var clear = make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)));
-        turn.Add(make.For(At, make.Name(freed), make.Block([clear])));
+        turn.AddRange(Frees(make, receive));
         return turn;
+    }
+
+    /// <summary>
+    /// The slot of each call of <paramref name="receive"/> that ended since the last of these freed, and the list of
+    /// them emptied, so no slot is freed twice:
+    /// <code>
+    /// for actor.at in actor.freedI { mut actor.mailI with actor.mailI.clear(actor.at); }
+    /// mut actor.freedI with [];
+    /// </code>
+    /// </summary>
+    private static IReadOnlyList<HirStatement> Frees(Synthesis make, Receiving receive)
+    {
+        var (mail, freed) = (Mail + receive.Index, Freed + receive.Index);
+        var clear = make.Write(make.Name(mail), Cleared(make, mail, make.Name(At)));
+        return [make.For(At, make.Name(freed), make.Block([clear])), make.Write(make.Name(freed), new HirList(make.Span, []))];
     }
 
     /// <summary>
@@ -581,10 +598,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     }
 
     /// <summary>
-    /// The end of a call: the slot freed once the turn is done, unless the receive answers and the call that awaits it
-    /// still holds its ticket: then its answer is written, which that call takes. A call that answers is marked ended
-    /// either way, so the starts of the turn never run it again. A slot the Supervisor released has no awaiter, so its
-    /// answer is dropped and the slot freed.
+    /// The end of a call: its slot freed, unless the receive answers and the call that awaits it still holds its
+    /// ticket: then the call is marked ended and its answer written, which that call takes. A slot the Supervisor
+    /// released has no awaiter, so its answer is dropped and the slot freed.
     /// </summary>
     private static IReadOnlyList<HirStatement> Ended(Synthesis make, Receiving receive)
     {
@@ -595,11 +611,11 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             return [free];
         }
 
-        var answer = make.Write(make.Field(make.Name(Slot), AnswerField), make.Name(Answer));
-        return [
+        var answered = make.Block([
             make.Write(make.Field(make.Name(Slot), EndedField), make.Bool(true)),
-            make.When(make.Field(make.Name(Slot), ReleasedField), make.Block([free]), make.Block([answer])),
-        ];
+            make.Write(make.Field(make.Name(Slot), AnswerField), make.Name(Answer)),
+        ]);
+        return [make.When(make.Field(make.Name(Slot), ReleasedField), make.Block([free]), answered)];
     }
 
     /// <summary>`actor.mailN.clear(slot)`, the ring with the slot <paramref name="slot"/> names freed.</summary>
