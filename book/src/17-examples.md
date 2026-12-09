@@ -253,10 +253,10 @@ trait Sortable<T> {
 ```
 
 A `newtype` is a new type over the same bytes, so a `Numbers` is no plain list: it takes the trait's methods, called as
-`numbers.sort().search(wanted)`. `Numbers` derives nothing, so it inherits none of the list's impls; chapter 4 teaches
-`derive`. `Sorting.ck` reads the list through `xs::<Slots>`, which converts a `Numbers` to the list it holds: in
-`[for y in sorted::<Slots> if y <= x => y]` it builds the list of the elements at or below `x`, and it indexes and asks
-`pos` of `sorted::<Slots>`.
+`numbers.sort().search(wanted)`. `Numbers` derives nothing, so it inherits none of the list's impls;
+[Values and types](04-values-and-types.md) teaches `derive`. `Sorting.ck` reads the list through `xs::<Slots>`, which
+converts a `Numbers` to the list it holds. `[for y in sorted::<Slots> if y <= x => y]` builds the list of the elements
+at or below `x`. `Sorting.ck` also indexes `sorted::<Slots>` and asks it for `pos`.
 
 **Try:** search for a number that is not in the list, and pin the `-1` main answers then.
 
