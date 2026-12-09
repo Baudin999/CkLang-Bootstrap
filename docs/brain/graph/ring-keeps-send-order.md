@@ -5,25 +5,30 @@ named-by: claude
 born: 2026-12-09
 session: b946faf9-7b0e-4510-80ef-dad4698fcba8
 ---
-# A ring starts its calls in the order they were sent, through a queue over its slots, because a paused call holds its slot
+# A Mailbox takes any free slot; an OrderedMailbox, the default, also keeps the order of its calls and starts them oldest first
 
-A send takes the first free slot of the receive's ring. Slots free up out of order, because a call paused at an await keeps
-its locals and await point in its own slot until its answer comes. So slot order is not arrival order, and the ring keeps a
-queue: a head and a tail on the actor and a next in each slot. A turn first goes on with the paused calls whose answer is
-filled, then starts the calls sent before the turn, oldest first. A ring of one slot needs no queue.
+A receive's calls live in a mailbox of N slots. A call paused at an await keeps its slot, its frame, until its answer
+comes and the call ends, so slots free up out of order.
 
-Today a turn reaches the head's slot by walking the ring, which costs N steps per start and N squared per turn, because
-reading mail[head] gives a copy, not the slot itself as a place to write into. The fix is that place form in the language,
-binding a filled list slot as a place in a match on xs[i]; then a turn costs N.
+- `Mailbox`: a send takes any free slot, and the mailbox is full only when every slot is held. A turn starts calls in
+  slot order, so two messages from one sender may run in the other order.
+- `OrderedMailbox`: a Mailbox plus a queue of slot indexes in send order; a turn pops the index of the next call. Two
+  messages from one sender run in the order they were sent.
 
-We weighed freeing a slot when its call starts, keeping paused frames in a pool of their own. We kept the ring as the frames:
-one bounded thing, full means N calls busy, instead of two things that can each be full.
+OrderedMailbox is the default. The config picks the other per actor:
+`config { actors: [ Ping, Pong { mailbox: Mailbox } ] }`.
+
+A plain `Ring` is a different thing: a write head and a read head, strict order, and the next slot must be free. It
+fits a mailbox badly, because a paused call would block the write head while other slots are free.
 
 ## Why
-Messages from one sender must never overtake each other; a newer message that runs before an older one is a bug nobody can
-see in the code that sends them.
+The user: "the power of a mailbox is take a free slot", and giving up processing order is acceptable there. Order is
+kept in a separate queue only where it is wanted: "make OrderedMailbox the default, let's configure it in the config".
+Erlang and Akka keep two messages from one sender in order, and programs lean on that without noticing; a newer message
+that runs first is a bug nobody sees in the code that sends.
 
 ## Edges
 - refines -> mailbox-ring-is-frames
 - refines -> receive-ring-per-message
 - relates-to -> list-model
+- relates-to -> inbox-overflow-crashes
