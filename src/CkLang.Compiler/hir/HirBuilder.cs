@@ -466,16 +466,14 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private HirFieldValue Field(FieldInit field) => new(Spans.Of(field), field.Name, Expression(field.Value));
 
-    public HirExpression VisitLambda(LambdaExpression lambda) => Lambda(lambda, step: false);
-
-    /// <summary>A lambda, which a pipe calls in place when it is a <paramref name="step"/>.</summary>
-    private HirLambda Lambda(LambdaExpression lambda, bool step) =>
-        new(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false), step);
+    public HirExpression VisitLambda(LambdaExpression lambda) =>
+        new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false));
 
     /// <summary>
-    /// A pipe: its first value, then each step, a lambda, or a function by its name written as its call on the value
-    /// coming down, a <see cref="HirPiped"/> whose span is the chain up to the step. Each step's span is synthetic and runs
-    /// from the chain's start to the step's end, so it holds that value.
+    /// A pipe: its first value, then each step, a lambda's parameters and body run in place, or a function by its name
+    /// written as its call on the value coming down, a <see cref="HirPiped"/> whose span is the chain up to the step. A
+    /// step by its name spans from the chain's start to its own end, synthetic, so it holds that value; a lambda step
+    /// spans the lambda it is written as.
     /// </summary>
     public HirExpression VisitPipe(PipeExpression pipe)
     {
@@ -486,14 +484,22 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         foreach (var step in pipe.Steps)
         {
             var span = Spans.Synthetic(pipe.File, new TextSpan(start, step.Span.End));
-            HirExpression built = step.Step is LambdaExpression lambda
-                ? Lambda(lambda, step: true)
-                : new HirCall(span, Expression(step.Step), [new HirPiped(Spans.Synthetic(pipe.File, new TextSpan(start, coming)))]);
-            steps.Add(new HirPipeStep(span, built));
+            steps.Add(Step(step.Step, span, Spans.Synthetic(pipe.File, new TextSpan(start, coming))));
             coming = step.Span.End;
         }
 
         return new HirPipe(Spans.Of(pipe), operand, steps);
+    }
+
+    /// <summary>The step <paramref name="step"/> writes: a lambda step, or a call spanning <paramref name="span"/> on the value coming down, which spans <paramref name="piped"/>.</summary>
+    private HirPipeStep Step(Expression step, HirSpan span, HirSpan piped)
+    {
+        if (step is LambdaExpression lambda)
+        {
+            return new HirLambdaStep(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false));
+        }
+
+        return new HirNamedStep(span, new HirCall(span, Expression(step), [new HirPiped(piped)]));
     }
 
     public HirExpression VisitIf(IfExpression conditional) => If(conditional, valueless: false);

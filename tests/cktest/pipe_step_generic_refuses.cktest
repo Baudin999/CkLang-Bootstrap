@@ -7,16 +7,22 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// make is generic in a value parameter its parameter does not pin, so its one parameter picks no side.
+// id is generic: its parameter's type is whatever a call pins, so it names no side for the step to take.
+fn id<T>(t: T) -> T = t
+
+fn first() -> Int = 5 |> id
+
+// make is generic in a value parameter its parameter does not pin, and is refused the same.
 fn make<n: Size>(x: Int) -> Int = x
 
-fn first() -> Int = 5 |> make
+fn second() -> Int = 5 |> make
 
 fn main() -> Int = 0
 
 # refusals
 E0990: 6, 26
+E0990: 11, 27
 
 # expected:
-// The generic step is refused once, at its name.
+// Each generic step is refused once, at its name.
 check is generic, so its parameter names no side for the step to take

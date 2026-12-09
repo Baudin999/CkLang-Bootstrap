@@ -10,12 +10,15 @@ namespace CkLang.Compiler.Checker;
 /// Checks a pipe, `distance(g, 1, 6) |&gt; double |&gt; describe`. Each step is a plain call on the value coming down,
 /// never a `Fn` value. A function by its name takes one parameter and declares no type parameter, and its call on that
 /// value is checked as the direct call is, so a mut parameter lends the chain's first value as `f(a)` lends `a`. A lambda
-/// takes one parameter of the type it writes, and its body answers in a fenced scope, which reads the scopes around and
-/// never writes them, as a lambda's does. It is code of the function it is written in, so its arithmetic answers its
-/// failures as the code around it does, inside `T::checked(e)` too. The parameter's type picks the step's sides: it names whole sides of the value
-/// coming down, one or several, each of them coming down, and the step takes exactly those. Every other side skips the
-/// rest of the chain as it is. A value that is no union is one side. The chain answers the last step's answer and every
-/// side that skipped, as one flat union in which a type that comes out from two places is one side.
+/// step takes one parameter of the type it writes, and its body is code of the function around it: it answers in a
+/// scope inside the one it is written in, and its arithmetic answers its failures as the code around it does.
+/// <para>
+/// The parameter's type picks what a step takes. Of a union coming down, it names whole sides, one or several, each of
+/// them coming down, and the step takes exactly those; every other side skips the rest of the chain as it is. A value
+/// that is no union is one side, which the step takes whole as the direct call takes its argument: a literal typed by
+/// the parameter, an integer that widens into it. The chain answers the last step's answer and every side that
+/// skipped, as one flat union in which a type that comes out from two places is one side.
+/// </para>
 /// </summary>
 public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choices)
 {
@@ -24,68 +27,127 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
     /// <summary>The type of <paramref name="pipe"/>: the last step's answer and every side a step skipped, each once.</summary>
     public CkType Check(HirPipe pipe)
     {
-        var coming = Refuse.Usable(pipe.Operand.Accept(checker));
+        var first = pipe.Steps[0];
+        var parameter = Parameter(first);
+        var coming = First(pipe.Operand, parameter.Type);
         var skipped = new List<CkType>();
         foreach (var step in pipe.Steps)
         {
-            var takes = state.Write(step.Takes, Takes(step, coming));
-            foreach (var side in UnionType.SidesOf(coming))
+            if (step != first)
             {
-                if (!UnionType.SidesOf(takes).Contains(side) && !skipped.Contains(side))
-                {
-                    skipped.Add(side);
-                }
+                parameter = Parameter(step);
             }
 
-            var whole = step == pipe.Steps[0] && takes == coming ? pipe.Operand : null;
-            coming = state.Write(step.Answers, Answer(step, takes, whole));
+            var takes = state.Write(step.Takes, Takes(parameter, coming));
+            Skip(coming, takes, skipped);
+            HirExpression? whole = null;
+            if (step == first && takes == coming)
+            {
+                whole = pipe.Operand;
+            }
+
+            coming = state.Write(step.Answers, Answer(step, parameter.Type, takes, whole));
         }
 
         return state.Typed(pipe, UnionType.Joined([.. UnionType.SidesOf(coming), .. skipped]));
     }
 
     /// <summary>
-    /// The sides <paramref name="step"/> takes of a value of <paramref name="coming"/>: what its parameter names, which
-    /// names at least one side coming down and no side that does not.
+    /// The type of <paramref name="operand"/>, the chain's first value: typed by <paramref name="declared"/>, the first
+    /// step's parameter, where that is no union and the operand a literal that takes its type from it, as the direct
+    /// call's argument would be; else typed by itself.
     /// </summary>
-    private CkType Takes(HirPipeStep step, CkType coming)
+    private CkType First(HirExpression operand, CkType? declared)
     {
-        var (takes, at) = Parameter(step);
-        if (takes is null)
+        if (declared is not null && declared is not UnionType && checker.Literal(operand, declared) is { } literal)
+        {
+            return literal;
+        }
+
+        return Refuse.Usable(operand.Accept(checker));
+    }
+
+    /// <summary>Adds to <paramref name="skipped"/> each side of <paramref name="coming"/> a step that <paramref name="takes"/> leaves, once.</summary>
+    private static void Skip(CkType coming, CkType takes, List<CkType> skipped)
+    {
+        var taken = UnionType.SidesOf(takes);
+        foreach (var side in UnionType.SidesOf(coming))
+        {
+            if (taken.Contains(side) || skipped.Contains(side))
+            {
+                continue;
+            }
+
+            skipped.Add(side);
+        }
+    }
+
+    /// <summary>
+    /// What a step whose parameter is <paramref name="parameter"/> takes of a value of <paramref name="coming"/>: a value
+    /// that is no union whole, when it meets a parameter that is no union; else the sides the parameter names, at least
+    /// one side coming down and no side that does not. A step by a name that names no function takes all, and its call
+    /// refuses it.
+    /// </summary>
+    private CkType Takes((CkType? Type, HirSpan At) parameter, CkType coming)
+    {
+        if (parameter.Type is not { } declared)
         {
             return coming;
         }
 
+        if (coming is not UnionType && declared is not UnionType)
+        {
+            RequireMeets(declared, coming, parameter.At);
+            return coming;
+        }
+
+        RequireSides(declared, coming, parameter.At);
+        return declared;
+    }
+
+    /// <summary>Refuses a step of a parameter of <paramref name="declared"/> unless <paramref name="coming"/>, no union, meets it as a call's argument does.</summary>
+    private void RequireMeets(CkType declared, CkType coming, HirSpan at)
+    {
+        if (TypeChecker.Meets(coming, declared, pins: false))
+        {
+            return;
+        }
+
+        throw Refuse.At(state.Sink, at, $"this step takes {declared}, and {coming} coming down is no value of it, so it would never run",
+            $"Take {coming}, or a type it widens into.", ErrorCodes.PipeStepTakesNoSide);
+    }
+
+    /// <summary>Refuses a step whose parameter of <paramref name="declared"/> names no side of <paramref name="coming"/>, or names a side that does not come down.</summary>
+    private void RequireSides(CkType declared, CkType coming, HirSpan at)
+    {
         var sides = UnionType.SidesOf(coming);
-        var named = UnionType.SidesOf(takes);
+        var named = UnionType.SidesOf(declared);
         if (!named.Any(sides.Contains))
         {
-            throw Refuse.At(state.Sink, at, $"this step takes {takes}, which is no side of {coming} coming down, so it would never run",
+            throw Refuse.At(state.Sink, at, $"this step takes {declared}, which is no side of {coming} coming down, so it would never run",
                 $"Take one of the sides coming down: {string.Join(", ", sides)}.", ErrorCodes.PipeStepTakesNoSide);
         }
 
         if (named.FirstOrDefault(side => !sides.Contains(side)) is { } absent)
         {
-            throw Refuse.At(state.Sink, at, $"this step takes {takes}, and {absent} is no side of {coming} coming down",
+            throw Refuse.At(state.Sink, at, $"this step takes {declared}, and {absent} is no side of {coming} coming down",
                 $"Name only sides coming down: {string.Join(", ", sides)}.", ErrorCodes.PipeStepTakesAbsentSide);
         }
-
-        return takes;
     }
 
     /// <summary>
     /// The type of the one parameter of <paramref name="step"/> and where it is written, refused when the step takes
-    /// another count of parameters, is generic, or is a lambda whose parameter writes no type. A step by a name that
+    /// another count of parameters, is generic, or is a lambda step whose parameter writes no type. A step by a name that
     /// names no function has none, and its call refuses it.
     /// </summary>
     private (CkType? Type, HirSpan At) Parameter(HirPipeStep step)
     {
-        if (step.Lambda is { } lambda)
+        if (step is HirLambdaStep lambda)
         {
             return (Written(lambda), lambda.Span);
         }
 
-        var callee = ((HirCall)step.Step).Callee;
+        var callee = ((HirNamedStep)step).Call.Callee;
         if (Function(callee) is not { } function)
         {
             return (Applied(callee), callee.Span);
@@ -108,11 +170,11 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
         return (Refuse.Usable(state.Program.Read(parameters[0].Stored)), callee.Span);
     }
 
-    /// <summary>The type <paramref name="lambda"/>'s one parameter writes, which picks the sides it takes.</summary>
-    private CkType Written(HirLambda lambda)
+    /// <summary>The type <paramref name="step"/>'s one parameter writes, which picks what it takes.</summary>
+    private CkType Written(HirLambdaStep step)
     {
-        RequireOne(lambda.Parameters.Count, lambda.Span);
-        var parameter = lambda.Parameters[0];
+        RequireOne(step.Parameters.Count, step.Span);
+        var parameter = step.Parameters[0];
         if (parameter.Type is not { } type)
         {
             throw Refuse.At(state.Sink, parameter.Span, parameter.Name, $"the lambda step's parameter `{parameter.Name.Text}` writes no type, which picks the sides it takes",
@@ -161,28 +223,25 @@ public sealed class Pipes(CheckerState state, TypeChecker checker, Choices choic
     }
 
     /// <summary>
-    /// What <paramref name="step"/> answers on the sides it <paramref name="takes"/>: a lambda's body, its parameter bound
-    /// to them, or the call of the function by its name on the value coming down, which <paramref name="whole"/>, the
-    /// chain's first value taken whole, is where it is one.
+    /// What <paramref name="step"/> answers on what it <paramref name="takes"/>: the call of the function by its name on
+    /// the value coming down, which <paramref name="whole"/>, the chain's first value taken whole, is where it is one; or
+    /// a lambda step's body, its parameter of <paramref name="declared"/>, the type it writes.
     /// </summary>
-    private CkType Answer(HirPipeStep step, CkType takes, HirExpression? whole)
+    private CkType Answer(HirPipeStep step, CkType? declared, CkType takes, HirExpression? whole)
     {
-        if (step.Lambda is not { } lambda)
+        if (step is HirNamedStep named)
         {
-            var call = (HirCall)step.Step;
-            var piped = (HirPiped)call.Arguments[0];
-            state.Typed(piped, takes);
-            state.Write(piped.Whole, whole);
-            return Refuse.Usable(call.Accept(checker));
+            state.Typed(named.Piped, takes);
+            state.Write(named.Piped.Whole, whole);
+            return Refuse.Usable(named.Call.Accept(checker));
         }
 
-        state.Scopes.Fence(lambda);
-        state.Write(lambda.Parameters[0].Stored, takes);
+        var lambda = (HirLambdaStep)step;
+        var written = declared ?? throw new InvalidOperationException("compiler bug: a lambda step whose parameter writes no type was let through");
+        state.Write(lambda.Parameters[0].Stored, written);
         choices.Open(lambda.Body);
         var answer = Refuse.Usable(choices.Tail(lambda.Body, StepWithoutValue).Accept(checker));
         state.Scopes.Pop();
-        state.Scopes.Pop();
-        state.Typed(lambda, new FnType([takes], answer));
         return answer;
     }
 }

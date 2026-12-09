@@ -39,11 +39,11 @@ fn leg(dst: Int, id: Int) -> Leg = Leg { route: distance(dst) |> double |> plan,
 fn main() -> Int {
    // A chain is the value of a let, and an argument.
    let held: Trip or NoPath = distance(1) |> double |> plan;
+   let stored: Leg = leg(9, 5);
+   let far: Int = km(stored.route);
    let passed: Int = km(distance(2) |> double |> plan);
    let returned: Int = km(route(3));
    let matched: Int = label(4) + label(8);
-   let stored: Leg = leg(9, 5);
-   let far: Int = km(stored.route);
    if km(held) == 6 && passed == 12 && returned == 18 && matched == 24 && far == -9 { 1 } else { 0 }
 }
 
@@ -57,8 +57,8 @@ E0795: 20, 40
 E0795: 24, 10
 E0795: 30, 49
 E0795: 34, 31
-E0795: 35, 25
-E0795: 37, 23
+E0795: 37, 25
+E0795: 39, 23
 
 # expected:
 // The proofs bound no value read out of a union's side or a record's field, through a pipe as through a written
@@ -67,7 +67,8 @@ check clean
 // held is Trip { km: 6, legs: 1 }, passed 12, returned 18, matched 24 + 0, and far the -9 of the NoPath the Leg holds.
 // main answers 1 when all five hold.
 returns: 1
-// The Leg holds its union @0, 24 bytes, NoPath's tag 0 and Trip's 1, then its id @24: 32 bytes. held lies @0, the
-// union the argument's chain writes @24, and stored @48.
+// The values stored in bytes lie first in main's frame, in source order at their alignment. held, a `Trip or NoPath`,
+// is a u8 tag, NoPath's 0 and Trip's 1, and its payload @8, room for 16 bytes: 24 bytes @0. A Leg holds that union @0,
+// then its id @24: 32 bytes, so stored lies @24.
 frame fn main at return: held Trip or NoPath @0 (24) = u8 @0 1, i64 @8 6, i64 @16 1
-frame fn main at return: stored Leg @48 (32) = u8 @0 0, i64 @8 1, i64 @16 9, i64 @24 5
+frame fn main at return: stored Leg @24 (32) = u8 @0 0, i64 @8 1, i64 @16 9, i64 @24 5

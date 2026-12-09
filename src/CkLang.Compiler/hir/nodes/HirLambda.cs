@@ -3,17 +3,11 @@ using CkLang.Compiler.Hir.Symbols;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`(a, b: Int) =&gt; { … }`: its parameters, each of which may leave out its type, and its body, which answers a value.</summary>
-public sealed class HirLambda(HirSpan span, IReadOnlyList<HirLambdaParameter> parameters, HirBlock body, bool step) : HirExpression(span)
+public sealed class HirLambda(HirSpan span, IReadOnlyList<HirLambdaParameter> parameters, HirBlock body) : HirExpression(span)
 {
     public IReadOnlyList<HirLambdaParameter> Parameters { get; } = parameters;
 
     public HirBlock Body { get; } = body;
-
-    /// <summary>
-    /// Whether it is a step of a pipe, which the pipe calls in place on the value coming down: its body is code of the
-    /// function it is written in, and it has no instance of its own.
-    /// </summary>
-    public bool Step { get; } = step;
 
     /// <summary>
     /// The declaration it is written in: a function, an operation, a trait's or an impl's method, an operator, or a

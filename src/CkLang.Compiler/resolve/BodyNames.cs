@@ -211,7 +211,17 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         _state.Write(lambda.Owner, Owner);
         var frame = (Fence: _scope, Captured: new List<Symbol>());
         _lambdas.Add(frame);
-        _state.BindOnce(lambda.Parameters, _scope, parameter =>
+        LambdaParameters(lambda.Parameters);
+        Block(lambda.Body);
+        _lambdas.RemoveAt(_lambdas.Count - 1);
+        _state.Write(lambda.Captures, frame.Captured);
+        _scope = outer;
+        return null;
+    }
+
+    /// <summary>The parameters of a lambda or a lambda step, each declared once in the scope open now, owned by the declaration it is written in.</summary>
+    private void LambdaParameters(IReadOnlyList<HirLambdaParameter> parameters) =>
+        _state.BindOnce(parameters, _scope, parameter =>
         {
             if (parameter.Type is { } type)
             {
@@ -221,13 +231,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             _state.Write(parameter.Owner, Owner);
             return _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
         }, parameter => _state.Refusals.Parameter(parameter, LambdaOwner));
-
-        Block(lambda.Body);
-        _lambdas.RemoveAt(_lambdas.Count - 1);
-        _state.Write(lambda.Captures, frame.Captured);
-        _scope = outer;
-        return null;
-    }
 
     /// <summary>An `if`, and for an operator's `if` the operator it stands for.</summary>
     public Symbol? VisitIf(HirIf conditional)
@@ -511,15 +514,36 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     }
 
     /// <summary>A pipe: its first value, then each step, a lambda or the call of a function by its name.</summary>
+    /// <summary>
+    /// A pipe: its first value, then each step. A step by its name is its call. A lambda step's parameters open a scope
+    /// inside the one it is written in, and its body one more, as a lambda's do; it is code of the function around it,
+    /// so a local its body reads from outside is no capture of its own, and is one of a lambda around the pipe.
+    /// </summary>
     public Symbol? VisitPipe(HirPipe pipe)
     {
         pipe.Operand.Accept(this);
         foreach (var step in pipe.Steps)
         {
-            step.Step.Accept(this);
+            if (step is HirLambdaStep lambda)
+            {
+                LambdaStep(lambda);
+            }
+            else
+            {
+                ((HirNamedStep)step).Call.Accept(this);
+            }
         }
 
         return null;
+    }
+
+    private void LambdaStep(HirLambdaStep step)
+    {
+        var outer = _scope;
+        _scope = outer.Inner();
+        LambdaParameters(step.Parameters);
+        Block(step.Body);
+        _scope = outer;
     }
 
     /// <summary>The value coming down a pipe names nothing.</summary>

@@ -653,13 +653,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// <paramref name="value"/> as a value of <paramref name="type"/> written into <paramref name="target"/>, checked to
     /// fit as <see cref="Converted"/> checks it. A value whose last step writes a local writes the target itself, each
-    /// branch or arm of a choice its tail, and any other value is copied in. A choice that narrows writes a temporary of
-    /// its own type, which is checked before the target takes it. The target is written last, so a value that reads it
-    /// reads what it held before.
+    /// branch or arm of a choice its tail, a pipe its last step's answer and each side that skips, and any other value is
+    /// copied in. A choice that narrows writes a temporary of its own type, which is checked before the target takes it.
+    /// The target is written last, so a value that reads it reads what it held before.
     /// </summary>
     private void Into(MirLocal target, HirExpression value, CkType type)
     {
-        if (Choose(value) is not { } choose)
+        if (value is not HirPipe && Choose(value) is null)
         {
             Fitted(Visit(value), value, type).Into(target, _frame);
             return;
@@ -668,7 +668,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var chosen = _state.TypeOf(value);
         var narrow = Narrowing(value, type);
         var into = narrow is null ? target : _frame.NewLocal(null, chosen);
-        choose(tail => Into(into, Word(tail), chosen));
+        if (value is HirPipe pipe)
+        {
+            _pipes.Into(pipe, tail => Into(into, tail, chosen), into);
+        }
+        else if (Choose(value) is { } choose)
+        {
+            choose(tail => Into(into, Word(tail), chosen));
+        }
+
         if (narrow is not null)
         {
             _frame.CheckFits(new MirRead(into), narrow, value.Span);
@@ -732,17 +740,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm, then hands on its
-    /// tail, null for a block that ends without a value and answers Unit; or how a pipe no side skips runs its steps,
-    /// then hands on its last step's answer; else null. A pipe a side skips is written where its value lies, as
-    /// <see cref="Store"/> writes it.
+    /// tail, null for a block that ends without a value and answers Unit; else null.
     /// </summary>
     private Action<Action<HirExpression?>>? Choose(HirExpression value)
     {
-        if (value is HirPipe pipe)
-        {
-            return tail => _pipes.Run(pipe, tail);
-        }
-
         Action<Action<HirBlock>>? choose = value is HirIf conditional ? each => _branches.Branch(conditional, each)
             : value is HirMatch match ? each => _matches.Match(match, each)
             : null;
@@ -763,7 +764,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through
     /// the pointer it passes and each branch or arm its own tail. A pipe writes its last step's answer there, and each
-    /// side that skips a step with its tag in the chain's union, as <see cref="PipeTranslation"/> says. Any other value, a call that builds a variant among
+    /// side that skips a step, as <see cref="PipeTranslation"/> says. Any other value, a call that builds a variant among
     /// them, is filled in by its type. A value coerced into its own type, or a newtype's into or out of its
     /// representation, is that value, written as its own type in the same bytes. A call is an operator application that
     /// calls a program's impl method too. `T::checked(e)` writes its value or its error, as
@@ -808,9 +809,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _calls.Into(call, at);
         }
-        else if (value is HirPipe pipe)
+        else if (stored && value is HirPipe pipe)
         {
-            _pipes.Run(pipe, tail => Store(tail, type, at), at, type as UnionType);
+            _pipes.Into(pipe, tail => Store(tail, type, at), at, type);
         }
         else if (stored && Choose(value) is { } choose)
         {
@@ -894,6 +895,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (value is HirAwait awaited)
         {
             _awaits.Answer(awaited);
+        }
+        else if (value is HirPipe pipe)
+        {
+            _pipes.Perform(pipe, Perform);
         }
         else if (value is not null && Choose(value) is { } choose)
         {

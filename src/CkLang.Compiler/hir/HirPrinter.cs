@@ -1,3 +1,4 @@
+using System.Text;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Lexer;
 
@@ -177,7 +178,30 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     /// A pipe in parentheses, as an applied operator is: its first value, then each step after its `|&gt;`. A step by its
     /// name is its call on the value coming down, which prints as `_`.
     /// </summary>
-    public string VisitPipe(HirPipe pipe) => $"({Expression(pipe.Operand)}{string.Concat(pipe.Steps.Select(step => $" |> {Mark(step, Expression(step.Step))}"))})";
+    public string VisitPipe(HirPipe pipe)
+    {
+        var printed = new StringBuilder("(");
+        printed.Append(Expression(pipe.Operand));
+        foreach (var step in pipe.Steps)
+        {
+            printed.Append(" |> ");
+            printed.Append(Mark(step, Step(step)));
+        }
+
+        printed.Append(')');
+        return printed.ToString();
+    }
+
+    /// <summary>A step: a lambda step as the lambda it is written as, a step by its name as its call.</summary>
+    private string Step(HirPipeStep step)
+    {
+        if (step is HirLambdaStep lambda)
+        {
+            return $"({string.Join(Separator, lambda.Parameters.Select(Parameter))}) => {Block(lambda.Body)}";
+        }
+
+        return Expression(((HirNamedStep)step).Call);
+    }
 
     public string VisitPiped(HirPiped piped) => "_";
 

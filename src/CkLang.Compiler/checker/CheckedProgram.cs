@@ -88,12 +88,8 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
             .Where(fn => fn.Body is not null && Read(fn.Generics) is [])
             .SelectMany(fn => Lets(fn.Body!, null).Select(each => new CheckedLocal(fn, each.Lambda, each.Let, StoredOf(each.Let.Binding))))];
 
-    /// <summary>
-    /// Each `let` under <paramref name="node"/>, with the lambda whose instance holds it: <paramref name="lambda"/>, or one
-    /// inside node. A step of a pipe is code of the function around it, so its lets are that function's.
-    /// </summary>
     private static IEnumerable<(HirLet Let, HirLambda? Lambda)> Lets(HirNode node, HirLambda? lambda) => node.Children.SelectMany(child =>
-        child is HirLet let ? Lets(let, lambda).Append((let, lambda)) : Lets(child, child is HirLambda { Step: false } inner ? inner : lambda));
+        child is HirLet let ? Lets(let, lambda).Append((let, lambda)) : Lets(child, child as HirLambda ?? lambda));
 
     /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order.</summary>
     public IReadOnlyList<HirExpression> Arguments(HirCall call) => Calls.Arguments(call);

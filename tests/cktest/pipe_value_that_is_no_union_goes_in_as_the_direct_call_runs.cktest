@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_value_that_is_no_union_goes_in_as_the_direct_call_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn half(n: i32) -> i32 = n / 2
+
+fn widened(n: Int) -> Int = n / 2
+
+fn small(x: i32) -> i32 = x / 3
+
+// A value that is no union goes into the step as the direct call's argument: `40 |> half` is `half(40)`, so the literal
+// is an i32, as half's parameter types it.
+fn literal() -> i32 = 40 |> half
+
+// An i32 widens into half's Int parameter, as `widened(x)` widens it, and so does small's answer into the next step.
+fn wide(x: i32) -> Int = x |> widened
+
+fn answer(x: i32) -> Int = x |> small |> widened
+
+// A lambda step takes the value as a `let` of its parameter's type would: the literal is an i32, and an i32 widens.
+fn typed() -> i32 = 9 |> (n: i32) => n / 3
+
+fn grown(x: i32) -> Int = x |> (n: Int) => n / 2
+
+fn main() -> Int {
+   let a: i32 = literal();
+   let b: Int = wide(30);
+   let c: Int = answer(60);
+   let d: i32 = typed();
+   let e: Int = grown(8);
+   (a::<Int> * 100000000) + (b * 1000000) + (c * 10000) + (d::<Int> * 100) + e
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// literal is 40 / 2 = 20, wide(30) 15, answer(60) 60 / 3 / 2 = 10, typed 9 / 3 = 3, and grown(8) 4. main answers
+// 20 * 100000000 + 15 * 1000000 + 10 * 10000 + 3 * 100 + 4 = 2015100304.
+returns: 2015100304

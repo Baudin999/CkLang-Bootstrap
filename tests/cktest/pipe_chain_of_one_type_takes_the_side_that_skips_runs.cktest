@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pipe_chain_of_one_type_takes_the_side_that_skips_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+fn distance(dst: Int) -> Int or NoPath = if dst > 5 { NoPath { from: 1, to: dst } } else { dst }
+
+fn pick(d: Int) -> Int or Bool = if d > 5 { true } else { d }
+
+// The lambda answers a NoPath, and the side that skips it is a NoPath too: the chain is that one type, stored in bytes.
+fn lost(d: Int) -> NoPath = distance(d) |> (n: Int) => NoPath { from: 0, to: n }
+
+// The lambda answers a Bool, and the side that skips it is a Bool: the chain is a word.
+fn truth(d: Int) -> Bool = pick(d) |> (n: Int) => n > 2
+
+fn main() -> Int {
+   let near: NoPath = lost(3);
+   let far: NoPath = lost(9);
+   let small: Bool = truth(1);
+   let large: Bool = truth(3);
+   let skipped: Bool = truth(9);
+   if near.to == 3 && far.from == 1 && far.to == 9 && !small && large && skipped { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+// lost(3) is the NoPath { from: 0, to: 3 } the lambda builds; lost(9) the NoPath { from: 1, to: 9 } distance answers,
+// which skips the lambda and is the chain's value as it is. truth(1) is 1 > 2, false, truth(3) true, and truth(9) the
+// true that skipped. main answers 1 when all six hold.
+returns: 1
+// A NoPath is two i64 fields, 16 bytes, and holds no tag: the chain is no union. near lies @0 and far @16.
+frame fn main at return: near NoPath @0 (16) = i64 @0 0, i64 @8 3
+frame fn main at return: far NoPath @16 (16) = i64 @0 1, i64 @8 9
