@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_shifts_by_an_int_count_of_bits_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Decimal shifts its units by an Int's count of bits, through its own Shl and Shr: 1.00 << 2 doubles it twice, and
+// 4.00 >> 1 halves it.
+record Shifted { up: Decimal<2>, down: Decimal<2> }
+
+fn main() -> Int {
+   let one: Decimal<2> = 1.00;
+   let shifted: Shifted = Shifted { up: one << 2, down: (one << 2) >> 1 };
+   0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// one is known, so every shift is known and fits: nothing warns.
+check clean
+returns: 0
+// The frame at main's return, read from the running binary: a Decimal<2> is an i64 of hundredths, so 1.00 is 100 units,
+// 1.00 << 2 is 400, 4.00, @0, and 4.00 >> 1 is 200, 2.00, @8.
+frame fn main at return: shifted Shifted @0 (16) = i64 @0 400, i64 @8 200

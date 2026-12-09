@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_shifted_by_a_decimal_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Decimal declares its own Shl and Shr, by an Int's count of bits, which keep out the i64's: those would read the
+// right Decimal's units as the count, so 1.00 << 0.02 would shift by 2 and answer 4.00.
+fn up() -> Decimal<2> = 1.00 << 0.02
+
+fn down() -> Decimal<2> = 4.00 >> 0.01
+
+fn main() -> Int = 0
+
+# refusals
+E0728: 5, 30
+E0728: 7, 32
+
+# expected:
+check `<<` goes through `Shl`, and no impl of `Shl` takes Decimal<2> and Decimal<2>
+check `>>` goes through `Shr`, and no impl of `Shr` takes Decimal<2> and Decimal<2>

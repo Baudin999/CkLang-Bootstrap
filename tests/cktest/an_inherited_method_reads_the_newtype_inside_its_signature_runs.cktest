@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_inherited_method_reads_the_newtype_inside_its_signature_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters inherits Int's Doubled, read at Meters wherever i64 stands, inside a type too: `twice` answers a
+// List<Meters, 2>, `joined` takes and answers a Pair<Meters>, and `last` takes a List<Meters, n>, whose n the list's
+// capacity pins, read at the List<i64, n> the impl names.
+newtype Meters = Int
+
+fn main() -> Int {
+   let m: Meters = 4::<Meters>;
+   let both: List<Meters, 2> = m.twice();
+   let pair: Pair<Meters> = m.joined(Pair { a: 1::<Meters>, b: 2::<Meters> });
+   let three: List<Meters, 3> = [m, m, m];
+   let end: Meters = m.last(three);
+   end::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /stdlib/Doubling.ck
+mod Doubling
+
+record Pair<T> { a: T, b: T }
+
+trait Doubled<T> {
+   fn twice(x: T) -> List<T, 2>
+   fn joined(x: T, pair: Pair<T>) -> Pair<T>
+   fn last<n: Size>(x: T, xs: List<T, n>) -> T
+}
+
+impl Doubled<Int> {
+   fn twice(x: Int) -> List<Int, 2> = [x, x]
+   fn joined(x: Int, pair: Pair<Int>) -> Pair<Int> = Pair { a: x + pair.a, b: x + pair.b }
+   fn last<n: Size>(x: Int, xs: List<Int, n>) -> Int = x + n::<Int>
+}
+
+# expected:
+check clean
+returns: 7
+// The frame at main's return, read from the running binary. A Meters is laid out as its Int, 8 bytes. A List<Meters, 2>
+// is its 2 occupancy bits in a byte, then 2 Meters at the alignment of 8: 24 bytes, both slots 4. A Pair<Meters> is two
+// Meters, 4 + 1 @0 and 4 + 2 @8. A List<Meters, 3> is 3 bits, then 3 Meters, 32 bytes. end is 4 plus the list's
+// capacity, 3: 7.
+frame fn main at return: both List<Meters, 2> @0 (24) = bits @0 11, i64 @8 4, i64 @16 4
+frame fn main at return: pair Pair<Meters> @24 (16) = i64 @0 5, i64 @8 6
+frame fn main at return: three List<Meters, 3> @40 (32) = bits @0 111, i64 @8 4, i64 @16 4, i64 @24 4

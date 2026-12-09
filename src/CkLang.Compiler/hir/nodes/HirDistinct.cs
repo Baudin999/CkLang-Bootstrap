@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
@@ -18,11 +19,19 @@ public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head
     /// <summary>The distinct type it declares. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
+    /// <summary>
+    /// The representation where each value parameter stands for itself, as `Decimal&lt;p&gt;` of
+    /// `newtype Price&lt;p: Size&gt; = Decimal&lt;p&gt;`, which the checker resolves once, the first time it names the
+    /// newtype. It holds null where the declaration was refused, so each place that names it resolves it again and meets
+    /// the refusal itself.
+    /// </summary>
+    public Slot<CkType?> Standing { get; } = new(HirPass.Check, null);
+
     protected override IEnumerable<HirNode?> Parts() => [Head, Representation];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares];
+    protected override IEnumerable<IHirSlot> Slots() => [Declares, Standing];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitDistinct(this);
 }

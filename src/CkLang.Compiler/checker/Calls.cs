@@ -718,7 +718,6 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         return callee.Inherited.Read(Substitution.Of(declared, function, pinned));
     }
 
-
     private void RequireArity(HirCalling call, string callee, int declared, int found)
     {
         if (found != declared)

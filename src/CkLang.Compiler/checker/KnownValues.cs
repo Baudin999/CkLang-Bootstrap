@@ -305,7 +305,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
             return null;
         }
 
-        if (DistinctType.Stored(list.Type.Read(phase)!) is ListType { Known: { } slots })
+        if (list.Type.Read(phase) is not { } type)
+        {
+            return null;
+        }
+
+        if (DistinctType.Stored(type) is ListType { Known: { } slots })
         {
             return slots;
         }

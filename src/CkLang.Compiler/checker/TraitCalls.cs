@@ -259,7 +259,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// </summary>
     private ResolvedCall Answered(ImplMethod answer, IReadOnlyList<HirExpression> arguments)
     {
-        var (impl, method, inherited) = answer;
+        var ((impl, inherited), method) = answer;
         var trait = TraitRoster.TraitOf(impl);
         return new(method, new Provided(null, impl.Written), arguments, 1)
         {

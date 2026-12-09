@@ -14,9 +14,8 @@ namespace CkLang.Compiler.Checker;
 /// A stdlib impl's body that names one Floor leaf is reached in place by the application; any other impl's method is
 /// called, as a newtype's declared operator is. A newtype's operator is its own impl's, or else its representation's,
 /// read at it, as `Meters + Meters` answers a Meters through `Add&lt;i64, i64, i64&gt;`. An operator without a trait
-/// has its body written out, and the HIR holds
-/// an application of it as that body with the operands in place of the parameters: `a &amp;&amp; b` is
-/// `if a { b } else { false }`. Which operator an application applies, and which trait and method an operator names,
+/// has its body written out, and the HIR holds an application of it as that body with the operands in place of the
+/// parameters: `a &amp;&amp; b` is `if a { b } else { false }`. Which operator an application applies, and which trait and method an operator names,
 /// the resolver settled.
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase, ErrorSink sink)
@@ -119,7 +118,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// which the application calls, as a call of it does: the checker reads that body as any function's.
     /// </summary>
     public ResolvedOperator? Leaf(HirApply application, ImplMethod answer, IReadOnlyList<CkType> operands) =>
-        roster.InProgram(answer.Impl) ? null : FloorLeaf(application, answer, operands);
+        roster.InProgram(answer.Held.Impl) ? null : FloorLeaf(application, answer, operands);
 
     /// <summary>
     /// Whether <paramref name="application"/> answers <paramref name="type"/> over operands of <paramref name="type"/>:
@@ -141,7 +140,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     {
         var method = answer.Method;
         var result = Substitution.Of(Refuse.Usable(method.Signature.Result.Read(phase)), method, Pinned(answer, operands));
-        return answer.Inherited.Read(result);
+        return answer.Held.Inherited.Read(result);
     }
 
     /// <summary>
@@ -152,7 +151,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     {
         var method = answer.Method;
         var pinned = new CkType?[method.Generics.Read(phase)?.Count ?? 0];
-        var taken = answer.Inherited.Down(operands);
+        var taken = answer.Held.Inherited.Down(operands);
         Substitution.Pin([.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)).Zip(taken)], pinned);
         return pinned;
     }

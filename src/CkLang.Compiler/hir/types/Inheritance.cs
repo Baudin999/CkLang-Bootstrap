@@ -4,13 +4,14 @@ namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
 /// How an impl a newtype inherits from its representation reads at the newtype. A newtype has every impl its
-/// representation has, unless it declares an impl of that trait itself: wherever the representation stands as a type
+/// representation has, unless it declares an impl of that trait itself: wherever the representation stands in a type
 /// the impl's head or a method's signature names, the newtype stands, so the inherited impl answers in the newtype's
-/// name, as `impl Add&lt;i64, i64, i64&gt;` answers `Add&lt;Meters, Meters, Meters&gt;` for `newtype Meters = Int`.
-/// Where the representation stands is read through the newtype's <see cref="DistinctType.Standing"/>, so
-/// `Decimal&lt;q&gt;` reads as `Price&lt;q&gt;` for `newtype Price&lt;p: Size&gt; = Decimal&lt;p&gt;`. A newtype over a
-/// newtype inherits what its representation inherited: each of <see cref="Steps"/> is the instance of one newtype a
-/// lookup met, the outermost first, each over the next. <see cref="None"/> takes no step: an impl's own.
+/// name, as `impl Add&lt;i64, i64, i64&gt;` answers `Add&lt;Meters, Meters, Meters&gt;` for `newtype Meters = Int`,
+/// and a method that answers `List&lt;i64, 2&gt;` answers `List&lt;Meters, 2&gt;`. Where the representation stands is
+/// read through the newtype's <see cref="DistinctType.Standing"/>, so `Decimal&lt;q&gt;` reads as `Price&lt;q&gt;` for
+/// `newtype Price&lt;p: Size&gt; = Decimal&lt;p&gt;`. A newtype over a newtype inherits what its representation
+/// inherited: each of <see cref="Steps"/> is the instance of one newtype a lookup met, the outermost first, each over
+/// the next. <see cref="None"/> takes no step: an impl's own.
 /// </summary>
 public sealed record Inheritance(IReadOnlyList<DistinctType> Steps)
 {
@@ -51,18 +52,15 @@ public sealed record Inheritance(IReadOnlyList<DistinctType> Steps)
     public IReadOnlyList<CkType> Down(IReadOnlyList<CkType> types) => [.. types.Select(Down)];
 
     /// <summary>
-    /// <paramref name="type"/> at the impl that answers: an instance of each step's newtype read as its representation,
-    /// step by step from the outermost, and any other type as it is.
+    /// <paramref name="type"/> at the impl that answers: wherever an instance of a step's newtype stands, its
+    /// representation, step by step from the outermost, as `Pair&lt;Meters&gt;` is `Pair&lt;i64&gt;`.
     /// </summary>
     public CkType Down(CkType type)
     {
         var down = type;
         foreach (var step in Steps)
         {
-            if (down is DistinctType distinct && distinct.Declaration == step.Declaration)
-            {
-                down = distinct.Representation;
-            }
+            down = new Rebuilt(step, Up: false).Of(down);
         }
 
         return down;
@@ -70,36 +68,18 @@ public sealed record Inheritance(IReadOnlyList<DistinctType> Steps)
 
     /// <summary>
     /// <paramref name="type"/>, a type the impl names at its representation, read at the newtype: each step from the
-    /// innermost out sets its newtype where its representation stands.
+    /// innermost out sets its newtype wherever its representation stands, as `List&lt;i64, 2&gt;` is
+    /// `List&lt;Meters, 2&gt;`.
     /// </summary>
     public CkType Read(CkType type)
     {
         var read = type;
         for (var at = Steps.Count - 1; at >= 0; at--)
         {
-            read = Up(Steps[at], read);
+            read = new Rebuilt(Steps[at], Up: true).Of(read);
         }
 
         return read;
-    }
-
-    /// <summary>
-    /// <paramref name="type"/> with <paramref name="newtype"/> where its representation stands: the type itself, or a
-    /// side of a union, each a value's type.
-    /// </summary>
-    private static CkType Up(DistinctType newtype, CkType type)
-    {
-        if (Instance(newtype, type) is { } instance)
-        {
-            return instance;
-        }
-
-        if (type is UnionType union)
-        {
-            return UnionType.Of(union.Sides.Select(side => Up(newtype, side)), out _) ?? union;
-        }
-
-        return type;
     }
 
     /// <summary>
@@ -119,5 +99,80 @@ public sealed record Inheritance(IReadOnlyList<DistinctType> Steps)
         }
 
         return newtype with { Representation = type, Arguments = arguments, Alias = null, Through = null };
+    }
+
+    /// <summary>
+    /// A type rebuilt part by part with <paramref name="Newtype"/> where its representation stands, when
+    /// <paramref name="Up"/>, or else with its representation where it stands: at the type itself, a list's element,
+    /// each argument of a record or a data type, each side of a union, and each parameter and the result of a function.
+    /// A newtype's arguments are numbers, so another newtype stays as it is.
+    /// </summary>
+    private sealed record Rebuilt(DistinctType Newtype, bool Up) : ICkTypeVisitor<CkType>
+    {
+        /// <summary><paramref name="type"/> rebuilt: the step at it where it holds there, or else at each of its parts.</summary>
+        public CkType Of(CkType type)
+        {
+            if (Up && Instance(Newtype, type) is { } instance)
+            {
+                return instance;
+            }
+
+            if (!Up && type is DistinctType distinct && distinct.Declaration == Newtype.Declaration)
+            {
+                return distinct.Representation;
+            }
+
+            return type.Accept(this);
+        }
+
+        public CkType VisitInteger(IntegerType integer) => integer;
+
+        public CkType VisitBool(BoolType truth) => truth;
+
+        public CkType VisitChar(CharType character) => character;
+
+        public CkType VisitFloat(FloatType number) => number;
+
+        public CkType VisitList(ListType list)
+        {
+            var element = Of(list.Element);
+            if (element == list.Element)
+            {
+                return list;
+            }
+
+            return new ListType(element, list.Capacity);
+        }
+
+        /// <summary>A variant is the variant of the same name of its data type, rebuilt.</summary>
+        public CkType VisitRecord(RecordType record)
+        {
+            if (record.Union is { } union)
+            {
+                return RecordType.Of((DataType)VisitData(union), record.Declared);
+            }
+
+            return record with { Arguments = [.. record.Arguments.Select(Of)] };
+        }
+
+        public CkType VisitData(DataType data) => data with { Arguments = [.. data.Arguments.Select(Of)] };
+
+        public CkType VisitDistinct(DistinctType distinct) => distinct;
+
+        public CkType VisitUnion(UnionType union) => UnionType.Of(union.Sides.Select(Of), out _) ?? union;
+
+        public CkType VisitUnit(UnitType unit) => unit;
+
+        public CkType VisitFn(FnType fn) => new FnType([.. fn.Parameters.Select(Of)], Of(fn.Result));
+
+        public CkType VisitParameter(TypeParameter parameter) => parameter;
+
+        public CkType VisitValue(ValueArgument value) => value;
+
+        public CkType VisitSize(ComputedSize size) => size;
+
+        public CkType VisitSet(FieldSetType set) => set;
+
+        public CkType VisitError(ErrorType error) => error;
     }
 }

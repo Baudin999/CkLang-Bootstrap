@@ -12,12 +12,8 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed record HeldImpl(HirImpl Impl, Inheritance Inherited);
 
-/// <summary>
-/// The method of an impl that answers a call, <see cref="Method"/> of <see cref="Impl"/>: its own, or one a newtype
-/// inherits from its representation, read at the newtype as <see cref="Inherited"/> says, <see cref="Inheritance.None"/>
-/// for its own.
-/// </summary>
-public sealed record ImplMethod(HirImpl Impl, HirFn Method, Inheritance Inherited);
+/// <summary>The method <see cref="Method"/> of the impl <see cref="Held"/> that answers a call, read as that impl is.</summary>
+public sealed record ImplMethod(HeldImpl Held, HirFn Method);
 
 /// <summary>
 /// The impls of the stdlib and the program, one roster for both, by the trait each implements. It checks, as each
@@ -35,9 +31,6 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     private readonly Dictionary<HirTrait, Impls> _byTrait = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(string Method, int Arity), Answers> _byMethod = [];
-
-    /// <summary>Each trait a newtype declares an impl of itself, at a key that holds it, which it then inherits from no representation.</summary>
-    private readonly HashSet<(HirTrait Trait, HirDistinct Newtype)> _declared = [];
 
     /// <summary>Each impl <see cref="Add"/> refused, whose methods <see cref="LeaveClashed"/> leaves out once signatures are read.</summary>
     private readonly List<HirImpl> _clashed = [];
@@ -97,8 +90,22 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         return inherited with { Inherited = step.Through(inherited.Inherited) };
     }
 
-    /// <summary>Whether the newtype of <paramref name="step"/> declares an impl of <paramref name="trait"/> itself, which wins over every one it would inherit.</summary>
-    private bool Declares(HirTrait trait, Inheritance step) => _declared.Contains((trait, step.Outer.Declaration));
+    /// <summary>
+    /// Whether the newtype of <paramref name="step"/> declares an impl of <paramref name="trait"/> itself, one whose key
+    /// holds it, which wins over every one it would inherit.
+    /// </summary>
+    private bool Declares(HirTrait trait, Inheritance step)
+    {
+        foreach (var key in Keys(trait))
+        {
+            if (key.OfType<DistinctType>().Any(newtype => newtype.Declaration == step.Outer.Declaration))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The type each type parameter of the impl <paramref name="held"/> takes where the types <paramref name="key"/> name
@@ -220,7 +227,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
         if (found.Count == 1)
         {
-            return new ImplMethod(found[0].Impl, found[0].Method, Inheritance.None);
+            return new ImplMethod(new HeldImpl(found[0].Impl, Inheritance.None), found[0].Method);
         }
 
         var impls = found.Select(candidate => candidate.Impl.Written).Order(StringComparer.Ordinal).ToList();
@@ -239,12 +246,17 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             return null;
         }
 
-        if (Method(trait, method, arity, step.Down(takes), at, name) is not { } answer || Declares(TraitOf(answer.Impl), step))
+        if (Method(trait, method, arity, step.Down(takes), at, name) is not { Held: var held } answer)
         {
             return null;
         }
 
-        return answer with { Inherited = step.Through(answer.Inherited) };
+        if (Declares(TraitOf(held.Impl), step))
+        {
+            return null;
+        }
+
+        return answer with { Held = held with { Inherited = step.Through(held.Inherited) } };
     }
 
     /// <summary>
@@ -290,10 +302,6 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         }
 
         impls.Add(new Keyed(impl, key, generic));
-        foreach (var newtype in key.OfType<DistinctType>())
-        {
-            _declared.Add((trait, newtype.Declaration));
-        }
     }
 
     /// <summary>

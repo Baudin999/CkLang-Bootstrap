@@ -1618,11 +1618,53 @@ public sealed class TypeResolver
                 $"Declare a value parameter with its type, as in `newtype {distinct.Name.Text}<{typed.Name.Text}: Size> = …`.", ErrorCodes.TypeParameterOfDistinct);
         }
 
-        return Distinct(distinct, Standing(distinct));
+        return Standing(distinct);
+    }
+
+    /// <summary>
+    /// The representation of <paramref name="distinct"/> where each value parameter stands for itself, resolved the first
+    /// time it is asked for and read back after. A representation that is the distinct type itself, directly or through
+    /// another, is refused: it has no values. A declaration refused holds none, so each newtype of a cycle, as
+    /// `newtype Ahead = Behind` and `newtype Behind = Ahead`, is resolved again where it is named, and refused at itself.
+    /// </summary>
+    private CkType Standing(HirDistinct distinct)
+    {
+        if (distinct.Standing.Holds(_phase) && distinct.Standing.Written(_phase) is { } resolved)
+        {
+            return resolved;
+        }
+
+        if (!_expanding.Add(distinct))
+        {
+            throw Refuse.At(_sink, distinct.Span, distinct.Name, $"the newtype `{distinct.Name.Text}` is its own representation",
+                "A newtype stands over another type, as in `newtype Meters = Int`.", ErrorCodes.HoldsItself);
+        }
+
+        try
+        {
+            var standing = Representation(distinct, StandingParameters(distinct));
+            Write(distinct, standing);
+            return standing;
+        }
+        finally
+        {
+            _expanding.Remove(distinct);
+        }
+    }
+
+    /// <summary>Writes <paramref name="standing"/> as the standing representation of <paramref name="distinct"/>, unless its refused declaration was abandoned.</summary>
+    private void Write(HirDistinct distinct, CkType standing)
+    {
+        if (distinct.Standing.Holds(_phase))
+        {
+            return;
+        }
+
+        distinct.Standing.Write(_phase, standing);
     }
 
     /// <summary>Each value parameter <paramref name="distinct"/> declares, standing for itself, of its type.</summary>
-    private IReadOnlyList<CkType> Standing(HirDistinct distinct)
+    private IReadOnlyList<CkType> StandingParameters(HirDistinct distinct)
     {
         var generics = distinct.Head.Generics?.Parameters ?? [];
         var parameters = new List<CkType>();
@@ -1797,32 +1839,19 @@ public sealed class TypeResolver
     /// <summary>
     /// The distinct type <paramref name="distinct"/> declares at <paramref name="arguments"/>, one number per value
     /// parameter, over its representation, a type a place may store, in which each value parameter stands for its
-    /// number, as `n` of `newtype Name&lt;n: Size&gt; = String&lt;n&gt;`. A representation that is the distinct type
-    /// itself, directly or through another, is refused: it has no values.
+    /// number, as `n` of `newtype Name&lt;n: Size&gt; = String&lt;n&gt;`. It carries the representation where each
+    /// value parameter stands for itself, which the newtype resolves once.
     /// </summary>
     public DistinctType Distinct(HirDistinct distinct, IReadOnlyList<CkType> arguments)
     {
-        if (!_expanding.Add(distinct))
+        var standing = Standing(distinct);
+        var representation = standing;
+        if (distinct.Head.Generics is not null)
         {
-            throw Refuse.At(_sink, distinct.Span, distinct.Name, $"the newtype `{distinct.Name.Text}` is its own representation",
-                "A newtype stands over another type, as in `newtype Meters = Int`.", ErrorCodes.HoldsItself);
+            representation = Representation(distinct, arguments);
         }
 
-        try
-        {
-            var representation = Representation(distinct, arguments);
-            var standing = representation;
-            if (distinct.Head.Generics is not null)
-            {
-                standing = Representation(distinct, Standing(distinct));
-            }
-
-            return new DistinctType(distinct.Name.Text, representation, arguments) { Declaration = distinct, Standing = standing };
-        }
-        finally
-        {
-            _expanding.Remove(distinct);
-        }
+        return new DistinctType(distinct.Name.Text, representation, arguments) { Declaration = distinct, Standing = standing };
     }
 
     /// <summary>The representation of <paramref name="distinct"/> where each value parameter stands for its number among <paramref name="arguments"/>.</summary>
