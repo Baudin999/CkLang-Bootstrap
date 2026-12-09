@@ -48,8 +48,8 @@ E0795: 24, 32
 // destination's address and the address of `xs` live in registers. Both results read back whole, so neither call
 // overwrote the other's: 2 + 4 + 6 + 8 + 20 + 40 + 60 + 80 is 220.
 check clean
-memory fn main   size 200  align 8   main_xs List<Int as i64, size: 4> @0 (40), main_ys List<Int as i64, size: 4> @40 (40), main_a List<Int as i64, size: 4> @80 (40), main_b List<Int as i64, size: 4> @120 (40), main_total Int as i64 in register, main_x Int as i64 @160, main_slot.at Int as i64 in register, main_y Int as i64 @168, main_slot.at Int as i64 in register, temporaries @176 (24)
-memory fn doubled  size 80  align 8   doubled_xs address in register, doubled_count Int as i64 in register, doubled_out List<Int as i64, size: 4> @0 (40), doubled_at Int as i64 in register, doubled_while.count Int as i64 in register, doubled_x i64 in register, temporaries @40 (40)
+memory fn main   size 200  align 8   main_xs List<Int as i64, size: 4> @0 (40), main_ys List<Int as i64, size: 4> @40 (40), main_a List<Int as i64, size: 4> @80 (40), main_b List<Int as i64, size: 4> @120 (40), main_total Int as i64 in register, main_x Int as i64 @160, main_slot.at Int as i64 in register, main_y Int as i64 @168, main_slot.at Int as i64 in register, temporary address @176 from Main.ck:21:4, temporary Bool @184 from Main.ck:23:4, temporary Bool @192 from Main.ck:24:4
+memory fn doubled  size 80  align 8   doubled_xs address in register, doubled_count Int as i64 in register, doubled_out List<Int as i64, size: 4> @0 (40), doubled_at Int as i64 in register, doubled_while.count Int as i64 in register, doubled_x i64 in register, temporary Option<Int as i64> @40 (16) from Main.ck:8:7, temporary Bool @56 from Main.ck:8:7, temporary Int as i64 @64 from Main.ck:8:7, temporary i64 @72 from Main.ck:9:23
 returns: 220
 // The frames, read from the running binary. At the first return of `doubled`, the call for `xs`, its own `out` holds
 // the four doubled elements, each slot filled by its write; at main's return each result lies in its let.

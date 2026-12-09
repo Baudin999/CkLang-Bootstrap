@@ -31,7 +31,7 @@ test fn runs() -> Unit {
 // raise's: 183 - 23 is 160.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8)
-memory fn sum    size 56  align 8   sum_a Int as i64 in register, sum_b Int as i64 in register, sum_c Int as i64 in register, sum_d Int as i64 in register, sum_e Int as i64 in register, sum_f Int as i64 in register, temporaries @0 (56), sum_g Int as i64 incoming @0
+memory fn sum    size 56  align 8   sum_a Int as i64 in register, sum_b Int as i64 in register, sum_c Int as i64 in register, sum_d Int as i64 in register, sum_e Int as i64 in register, sum_f Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:73, temporary Int as i64 @8 from Main.ck:3:73, temporary Int as i64 @16 from Main.ck:3:73, temporary Int as i64 @24 from Main.ck:3:92, temporary Int as i64 @32 from Main.ck:3:92, temporary Int as i64 @40 from Main.ck:3:73, temporary Int as i64 @48 from Main.ck:3:1, sum_g Int as i64 incoming @0
 memory stack     183 B   entry 8, fn runs 16, fn main 24, fn sum 112, crt 23
 binary stack     183 B   ck_stack_bytes, absolute
 returns: 91

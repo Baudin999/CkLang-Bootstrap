@@ -34,7 +34,7 @@ E0795: 9, 4
 // address and the two fields it reads, which live in registers with `p`, so its frame holds no byte; it holds no record
 // of its own.
 check clean
-memory fn main   size 48  align 8   main_p Point @0 (16), temporaries @16 (32)
+memory fn main   size 48  align 8   main_p Point @0 (16), temporary Point @16 (16) from Main.ck:8:4, temporary Point @32 (16) from Main.ck:9:4
 memory fn swap   size 0  align 1   swap_p address in register
 returns: 42
 // The frame at main's return, read from the running binary: `swap` wrote its result straight into `p`, the literal's

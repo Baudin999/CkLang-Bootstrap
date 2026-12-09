@@ -34,7 +34,7 @@ E0795: 3, 99
 // 23. The run takes that chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 183 - 23 is 160.
 check clean
-memory fn six    size 64  align 8   six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 @0, temporaries @8 (56)
+memory fn six    size 64  align 8   six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 @0, temporary Int as i64 @8 from Main.ck:3:1, temporary Int as i64 @16 from Main.ck:3:1, temporary Int as i64 @24 from Main.ck:3:1, temporary Int as i64 @32 from Main.ck:3:1, temporary Int as i64 @40 from Main.ck:3:1, temporary Int as i64 @48 from Main.ck:3:1, temporary Int as i64 @56 from Main.ck:3:1
 memory stack     183 B   entry 8, fn runs 16, fn main 16, fn six 120, crt 23
 returns: 2
 touches: 160 B

@@ -43,7 +43,7 @@ check clean
 // it passes, its loop's `n` and the bit its loop reads of each slot of `ys`, the seventh, at @64: 72 + 8 + 6 * 8. The
 // chain is the test, main and `kept`: 8 + 16 + 128 + 64 + 23 is 239. The run takes it and raises nothing, and `kept`
 // writes `n` at the base of its frame on each pass, the lowest word it writes: 239 - 23 is 216.
-memory fn main   size 72  align 8   main_xs List<Int as i64, size: 3> @0 (32), main_k Int as i64 in register, main_ys List<Int as i64, size: 3> @32 (32), main_total Int as i64 in register, main_n Int as i64 in register, main_slot.at Int as i64 in register, temporaries @64 (8)
+memory fn main   size 72  align 8   main_xs List<Int as i64, size: 3> @0 (32), main_k Int as i64 in register, main_ys List<Int as i64, size: 3> @32 (32), main_total Int as i64 in register, main_n Int as i64 in register, main_slot.at Int as i64 in register, temporary Bool @64 from Main.ck:13:4
 memory fn kept   size 8  align 8   kept_xs address in register, kept_b Int as i64 in register, kept_collect.at Int as i64 in register, kept_n Int as i64 @0, kept_slot.at Int as i64 in register
 memory stack     239 B   entry 8, fn runs 16, fn main 128, fn kept 64, crt 23
 returns: 0

@@ -53,9 +53,9 @@ E0795: 3, 98
 // entry's 8 and a raise's 23. The run takes that chain and raises nothing, and writes the lowest word of the lambda's
 // frame: 359 - 23 is 336.
 check clean
-memory fn main   size 40  align 8   outgoing @0 (24), main_a Int as i64 in register, main_b Int as i64 in register, main_c Int as i64 in register, main_d Int as i64 in register, main_e Int as i64 in register, main_g Int as i64 in register, main_h Int as i64 @24, temporaries @32 (8)
-memory fn go<main.lambda1>  size 48  align 8   outgoing @0 (16), go<main.lambda1>_n Int as i64 in register, go<main.lambda1>_acc Int as i64 in register, temporaries @16 (32), incoming @0, incoming @8, incoming @16
-memory fn main.lambda1  size 56  align 8   main.lambda1_m Int as i64 in register, temporaries @0 (56), incoming @0, incoming @8
+memory fn main   size 40  align 8   outgoing @0 (24), main_a Int as i64 in register, main_b Int as i64 in register, main_c Int as i64 in register, main_d Int as i64 in register, main_e Int as i64 in register, main_g Int as i64 in register, main_h Int as i64 @24, temporary Int as i64 @32 from Main.ck:5:1
+memory fn go<main.lambda1>  size 48  align 8   outgoing @0 (16), go<main.lambda1>_n Int as i64 in register, go<main.lambda1>_acc Int as i64 in register, temporary Int as i64 @16 lowered from Main.ck:3:1, temporary Int as i64 @24 from Main.ck:3:1, temporary Int as i64 @32 from Main.ck:3:1, temporary Int as i64 @40 from Main.ck:3:1, incoming @0, incoming @8, incoming @16
+memory fn main.lambda1  size 56  align 8   main.lambda1_m Int as i64 in register, temporary Int as i64 @0 from Main.ck:13:17, temporary Int as i64 @8 from Main.ck:13:17, temporary Int as i64 @16 from Main.ck:13:17, temporary Int as i64 @24 from Main.ck:13:36, temporary Int as i64 @32 from Main.ck:13:17, temporary Int as i64 @40 from Main.ck:13:12, temporary Int as i64 @48 from Main.ck:13:7, incoming @0, incoming @8
 memory stack     359 B   entry 8, fn runs 16, fn main 96, fn go<main.lambda1> 104, fn main.lambda1 112, crt 23
 returns: 21
 touches: 336 B

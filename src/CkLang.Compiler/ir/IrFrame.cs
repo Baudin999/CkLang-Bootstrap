@@ -13,7 +13,7 @@ namespace CkLang.Compiler.Ir;
 /// home in the incoming area all the same.
 /// </summary>
 public sealed record IrFrame(int Bytes, int Alignment, int Outgoing, IReadOnlyList<int?> Offsets, IReadOnlyDictionary<IrSlot, int> Passed,
-    IReadOnlyDictionary<IrSlot, IrRegister> Registers, IReadOnlyList<IrLocal> Locals)
+    IReadOnlyDictionary<IrSlot, IrRegister> Registers, IReadOnlyList<IrLocal> Locals, IReadOnlyList<IrTemporary> Temporaries)
 {
     /// <summary>Each local the source names that lives in memory, in the frame or at its home in the incoming area, in the order of its slot.</summary>
     public IReadOnlyList<IrLocal> Homes => [.. Locals.Where(local => !Registers.ContainsKey(local.Slot))];

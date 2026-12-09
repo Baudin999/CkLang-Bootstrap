@@ -23,6 +23,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     private readonly MirFunction _function;
     private readonly TypeTable _types;
     private readonly List<TypeLayout> _slots;
+    private readonly List<IrTemporary> _words = [];
     private readonly ErrorSink _sink;
     private List<IrInstruction> _emitted = [];
     private int _outgoing;
@@ -71,7 +72,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     {
         var above = IrFrame.Above(registers) + Parameters.StackBytes;
         var name = _function.Name.Label;
-        var (frame, bytes) = Layouts.Frame(_slots, Locals(), Passed, registers, _outgoing, IrTarget.Reach - above);
+        var (frame, bytes) = Layouts.Frame(_slots, Locals(), Temporaries(), Passed, registers, _outgoing, IrTarget.Reach - above);
         return frame ?? throw _sink.Refuse(_function.Source, string.Create(CultureInfo.InvariantCulture,
                     $"the frame of `{name}` takes {bytes} bytes, and with the {above} above it, its return address, the registers it saves and the words passed to it, `{name}` reaches {bytes + above}, past the {IrTarget.Reach} bytes an address of the target reaches"),
                 FrameHelp, ErrorCodes.PastTheReach);
@@ -96,6 +97,28 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         return locals;
     }
 
+    /// <summary>
+    /// Every slot the source names no local for, in the order of its slot: each temporary of the MIR function, with the
+    /// source it was made for, then each word the lowering added, lowered from the node worked on when it was added.
+    /// </summary>
+    private IReadOnlyList<IrTemporary> Temporaries()
+    {
+        var temporaries = new List<IrTemporary>();
+        for (var index = 0; index < _function.Locals.Count; index++)
+        {
+            var local = _function.Locals[index];
+            if (local.Name is not null)
+            {
+                continue;
+            }
+
+            temporaries.Add(new IrTemporary(new IrSlot(index), local.Source, local.Lowered, local.Written, local.Type, _slots[index].Size));
+        }
+
+        temporaries.AddRange(_words);
+        return temporaries;
+    }
+
     /// <summary>Where the values of a call of <paramref name="arguments"/> travel; the outgoing area holds those it passes on the stack.</summary>
     public CallWords.Placed<MirOperand> Call(IReadOnlyList<MirOperand> arguments)
     {
@@ -109,11 +132,17 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// <summary>The capacity of the list <paramref name="list"/>.</summary>
     public int Capacity(TypeId list) => _types.List(list).Capacity;
 
-    /// <summary>A word slot of the function's own, after every slot it holds.</summary>
-    public IrSlot Temporary()
+    /// <summary>
+    /// A word slot of the function's own, after every slot it holds, which holds a value of the type written
+    /// <paramref name="written"/>, lowered from the MIR node worked on.
+    /// </summary>
+    public IrSlot Temporary(string written)
     {
         _slots.Add(Layouts.Word);
-        return new IrSlot(_slots.Count - 1);
+        var slot = new IrSlot(_slots.Count - 1);
+        var source = _sink.Working ?? throw new InvalidOperationException("the LIR lowering adds a slot where no MIR node is worked on");
+        _words.Add(new IrTemporary(slot, source, Lowered: true, written, Type: null, Layouts.Word.Size));
+        return slot;
     }
 
     public void Emit(IrInstruction instruction) => _emitted.Add(instruction with

@@ -29,5 +29,5 @@ E0795: 10, 4
 // holds no copy of the list. 5 + 5 is 10.
 check clean
 returns: 10
-memory fn main   size 8  align 8   temporaries @0 (8)
-memory fn second  size 16  align 8   second_xs address in register, second_v i64 in register, temporaries @0 (16)
+memory fn main   size 8  align 8   temporary Int as i64 @0 from Main.ck:9:1
+memory fn second  size 16  align 8   second_xs address in register, second_v i64 in register, temporary Option<Int as i64> @0 (16) from Main.ck:6:4

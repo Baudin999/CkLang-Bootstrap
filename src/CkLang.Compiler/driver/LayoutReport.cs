@@ -17,7 +17,7 @@ namespace CkLang.Compiler.Driver;
 /// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type, and alike
 /// for a union, each side in the order of its tags,
 /// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
-/// `fn main   size 56  align 8   main_values List&lt;Int, size: 2&gt; @0 (24), main_n Int in register, temporaries @24 (32)`.
+/// `fn main   size 32  align 8   main_values List&lt;Int, size: 2&gt; @0 (24), main_n Int in register, temporary Int @24 from Main.ck:4:9`.
 /// Every type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
 /// answer for that id; every name is printed as the source writes it. Each line is an entry of a <see cref="MemoryMap"/>,
 /// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print. Each actor
@@ -39,7 +39,9 @@ public sealed class LayoutReport
     private const string Tag = "tag";
     private const string FunctionLabel = "fn ";
     private const string ActorLabel = "actor ";
-    private const string Temporaries = "temporaries";
+    private const string Temporary = "temporary";
+    private const string From = "from";
+    private const string LoweredFrom = "lowered from";
     private const string Outgoing = "outgoing";
     private const string Incoming = "incoming";
     private const string InRegister = "in register";
@@ -48,6 +50,7 @@ public sealed class LayoutReport
     private readonly TypeTableBuilder _ids;
     private readonly TypeTable _types;
     private readonly Layouts _layouts;
+    private readonly ErrorSink _sink;
     private readonly Dictionary<TypeId, MemoryEntry> _held = [];
 
     private LayoutReport(RecordSet records, TypeTableBuilder ids, ErrorSink sink)
@@ -56,6 +59,7 @@ public sealed class LayoutReport
         _ids = ids;
         _types = ids.Table;
         _layouts = new Layouts(_types, IrTarget.Reach, sink);
+        _sink = sink;
     }
 
     /// <summary>
@@ -127,11 +131,11 @@ public sealed class LayoutReport
     /// registers: its outgoing area, where its calls pass the words past the registers, at its base; each local the
     /// source names, as `function_name`, where it lives: at its offset in the frame, as `function_name Int @8`, or in a
     /// register, which takes no byte of the frame, as `function_name Int in register`, a register the allocator chose
-    /// and the line does not name; then the temporaries that live in the frame, the MIR builder's and the lowering's,
-    /// which lie together after the names, as one span; then each parameter its caller passes on the stack, which lies
-    /// in the caller's outgoing area, at its offset in the incoming area, as `function_name Int incoming @0`, or
-    /// `incoming @0` for one the source does not name, followed by `in register` for one that lives in a register once
-    /// it arrives. A slot in a register takes no byte of the frame, and each parameter passed on the stack is one word.
+    /// and the line does not name; then each temporary that lives in the frame, the MIR's and the lowering's, which lie
+    /// together after the names, at its offset, as `temporary Int @24 from Main.ck:4:9`, with the source it came from;
+    /// then each parameter its caller passes on the stack, which lies in the caller's outgoing area, at its offset in the
+    /// incoming area, as `function_name Int incoming @0`, or `incoming @0` for one the source does not name, followed by
+    /// `in register` for one that lives in a register once it arrives. A slot in a register takes no byte of the frame, and each parameter passed on the stack is one word.
     /// </summary>
     private MemoryEntry Frame(IrFunction function)
     {
@@ -158,12 +162,16 @@ public sealed class LayoutReport
             }
         }
 
+        var temporaries = new List<MemoryPart>();
+        foreach (var temporary in frame.Temporaries)
+        {
+            if (frame.Offsets[temporary.Slot.Index] is { } offset)
+            {
+                temporaries.Add(TemporaryPart(temporary, offset));
+            }
+        }
+
         var locals = frame.Locals.ToDictionary(local => local.Slot);
-        var temporaries = frame.Offsets.Where((_, index) => !locals.ContainsKey(new IrSlot(index))).OfType<int>().ToList();
-        IEnumerable<MemoryPart> span = temporaries.Count == 0
-            ? []
-            : [new($"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Bytes - temporaries.Min())})",
-                new(MemorySlotKind.Temporaries, Temporaries, string.Empty, temporaries.Min(), frame.Bytes - temporaries.Min(), [], null))];
         var incoming = new List<MemoryPart>();
         foreach (var passed in frame.Passed.OrderBy(each => each.Value))
         {
@@ -176,7 +184,29 @@ public sealed class LayoutReport
         }
 
         var label = Label(function);
-        return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. span, .. incoming]);
+        return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. temporaries, .. incoming]);
+    }
+
+    /// <summary>
+    /// The temporary <paramref name="temporary"/> at <paramref name="offset"/>, as `temporary Int @24 from Main.ck:4:9`,
+    /// with the bytes its type takes when it is no scalar, and the file, line and column of the source it came from:
+    /// the work it holds a value of, or the node it was lowered from, `lowered from Main.ck:4:9`.
+    /// </summary>
+    private MemoryPart TemporaryPart(IrTemporary temporary, int offset)
+    {
+        var place = _sink.Resolve(temporary.Source);
+        var written = place.File.At(place.Span.Start);
+        var from = temporary.Lowered ? $"{LoweredFrom} {written}" : $"{From} {written}";
+        var at = $"{Temporary} {temporary.Written} @{Number(offset)}";
+        TypeId? holds = null;
+        if (temporary.Type is { } type && !_types[type].Scalar)
+        {
+            at = $"{at} ({Number(temporary.Bytes)})";
+            holds = _held.ContainsKey(type) ? type : null;
+        }
+
+        var slot = new MemorySlot(MemorySlotKind.Temporary, Temporary, temporary.Written, offset, temporary.Bytes, [], holds) { From = from };
+        return new MemoryPart($"{at} {from}", slot);
     }
 
     /// <summary>

@@ -56,7 +56,7 @@ E0795: 22, 13
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 319 - 23 is 296.
 check clean
-memory fn count<main.lambda1>  size 8  align 8   count<main.lambda1>_xs address in register, count<main.lambda1>_n Int as i64 in register, count<main.lambda1>_x Int as i64 in register, count<main.lambda1>_slot.at Int as i64 in register, temporaries @0 (8)
+memory fn count<main.lambda1>  size 8  align 8   count<main.lambda1>_xs address in register, count<main.lambda1>_n Int as i64 in register, count<main.lambda1>_x Int as i64 in register, count<main.lambda1>_slot.at Int as i64 in register, temporary Bool @0 from Main.ck:6:7
 memory fn count<main.lambda2>  size 0  align 1   count<main.lambda2>_xs address in register, count<main.lambda2>_n Int as i64 in register, count<main.lambda2>_x Int as i64 in register
 memory fn main.lambda1  size 0  align 1   main.lambda1_n Int as i64 in register
 memory fn count<main.lambda3>  size 0  align 1   count<main.lambda3>_xs address in register, count<main.lambda3>_n Int as i64 in register, count<main.lambda3>_x Int as i64 in register

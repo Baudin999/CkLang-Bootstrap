@@ -8,13 +8,13 @@
 :root {
   --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #dcdad2; --accent: #2457c5;
   --field: #8fb3f0; --bits: #f2c46d; --bytes: #7fd1c2; --items: #9fd68a; --tag: #c3a3ef; --variant: #f0a3c4;
-  --temporaries: #c9c7bf; --outgoing: #e8b98f; --payload: #f6d7e5; --pad: #eeece6; --pad-line: #d4d1c7; --chain: #e0662c; --chain-soft: #fbe3d6;
+  --temporary: #c9c7bf; --outgoing: #e8b98f; --payload: #f6d7e5; --pad: #eeece6; --pad-line: #d4d1c7; --chain: #e0662c; --chain-soft: #fbe3d6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #17181b; --panel: #202126; --ink: #ecebe6; --muted: #9b9a94; --line: #33343a; --accent: #7ea4ff;
     --field: #3d5f9e; --bits: #8a6a26; --bytes: #2f7a6c; --items: #4b7a3a; --tag: #6a4f99; --variant: #91466a;
-    --temporaries: #4a4a50; --outgoing: #7a5230; --payload: #4a2a3a; --pad: #26272c; --pad-line: #3a3b42; --chain: #ff8a4c; --chain-soft: #4a2c1e;
+    --temporary: #4a4a50; --outgoing: #7a5230; --payload: #4a2a3a; --pad: #26272c; --pad-line: #3a3b42; --chain: #ff8a4c; --chain-soft: #4a2c1e;
   }
 }
 * { box-sizing: border-box; }
@@ -52,7 +52,7 @@ h2.title { margin: 0 0 2px; font-size: 17px; }
 .k-Field { background-color: var(--field); } .k-Bits { background-color: var(--bits); } .k-Bytes { background-color: var(--bytes); }
 .k-Items { background-color: var(--items); } .k-Tag { background-color: var(--tag); } .k-Payload { background-color: var(--payload); } .k-Variant { background-color: var(--variant); }
 .k-Outgoing { background-color: var(--outgoing); }
-.k-Temporaries { background-color: var(--temporaries); background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(0,0,0,.08) 6px 12px); }
+.k-Temporary { background-color: var(--temporary); background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(0,0,0,.08) 6px 12px); }
 .k-pad { background-color: var(--pad); background-image: repeating-linear-gradient(-45deg, transparent 0 4px, var(--pad-line) 4px 5px); color: var(--muted); }
 .variants h3, .card h3 { font-size: 13px; margin: 16px 0 6px; }
 table { border-collapse: collapse; width: 100%; margin-top: 12px; }
@@ -110,7 +110,7 @@ tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
 <script>
 const MAP = "__MEMORY_MAP__";
 const KINDS = { Field: "field or named slot", Bits: "occupancy bits", Bytes: "string bytes", Items: "list items", Tag: "tag", Payload: "payload every variant shares",
-  Variant: "variant", Temporaries: "temporaries", Outgoing: "outgoing words its calls pass on the stack",
+  Variant: "variant", Temporary: "temporary", Outgoing: "outgoing words its calls pass on the stack",
   Register: "in a register, which takes no byte of the frame", Incoming: "passed on the stack, in the incoming area",
   IncomingRegister: "passed on the stack, in the incoming area, and in a register once it arrives" };
 const where = slot => slot.kind === "Register" ? "register" : slot.kind.startsWith("Incoming") ? "in @" + slot.offset : "@" + slot.offset;
@@ -151,6 +151,7 @@ document.addEventListener("keydown", event => { if (event.key === "Escape" && tr
 
 function slotLines(slot) {
   const lines = [`${slot.name}${slot.type ? " : " + slot.type : ""}`, `${KINDS[slot.kind]}, ${where(slot)}, ${slot.size} B`];
+  if (slot.from) lines.push(slot.from);
   if (slot.elements.length) lines.push(`${slot.elements.length} element slots`);
   if (typeOf(slot.holds)) lines.push("click to step into " + typeOf(slot.holds).label);
   return lines;
@@ -244,7 +245,7 @@ function table(slots) {
       el("td", {}, el("code", {}, slot.type)),
       el("td", { class: "num mono" }, where(slot)),
       el("td", { class: "num mono" }, slot.size + " B"),
-      el("td", {}, target ? "step into " + target.label : ""));
+      el("td", {}, target ? "step into " + target.label : slot.from || ""));
   });
   return el("table", {}, el("tr", {}, ["slot", "type", "offset", "size", ""].map((head, column) => el("th", column === 2 || column === 3 ? { class: "num" } : {}, head))), body);
 }

@@ -133,9 +133,11 @@ the frame, as `main_xs List<Int, size: 4> @0 (40)`. A slot in a register lives t
 byte of the frame, so it has no offset, and is spelled `in register`, as `sum_total Int in register`: which register
 the allocator chose is not a rule of the language, so no line names it. A frame whose slots all live in registers is
 `size 0`. A parameter its caller passes on the stack is spelled at its offset in the incoming area, `incoming @0`,
-followed by `in register` when it lives in a register once it arrives. `temporaries` spans the temporaries that live in
-the frame. The frame's size counts only the bytes it holds, and the `stack` line counts for each function its frame,
-its return address and a word for each register it saves.
+followed by `in register` when it lives in a register once it arrives. Each temporary that lives in the frame is a slot
+of its own after the named slots, spelled at its offset with its type and the file, line and column of the source it
+came from, as `temporary Int @24 from Main.ck:4:9`, or `lowered from Main.ck:4:9` for one a lowering made with no source
+of its own, which names the node it was lowered from. The frame's size counts only the bytes it holds, and the `stack`
+line counts for each function its frame, its return address and a word for each register it saves.
 
 Two lines speak of a frame, each from its own witness. A `memory` line is the compiler's account of itself: the layout
 `ckc memory` reports, which a layout bug that loads and stores alike would report just as surely. A `frame` line is the

@@ -20,6 +20,9 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     private const string LogStem = "log";
     private const string LineBreak = "\n";
 
+    /// <summary>The type of the word a comparison of floats writes its mask into: the bits of the comparison, as a u64.</summary>
+    private const string Mask = "u64";
+
     public static IrLabel Label(MirBlockId id) => new($"{BlockStem}{id.Index}");
 
     /// <summary>A jump to block <paramref name="id"/>.</summary>
@@ -39,7 +42,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
             return new IrBranch(new IrCompare(test.Operation, lowering.Word(test.Left), lowering.Word(test.Right)), To(branch.Then), To(branch.Else));
         }
 
-        var mask = lowering.Temporary();
+        var mask = lowering.Temporary(Mask);
         floats.Compare(test.Operation, test.Left, test.Right, mask);
         return new IrBranch(new IrCompare(FloorOperation.NotEqual, new IrOperand.InSlot(mask), FunctionLowering.Constant(0)), To(branch.Then), To(branch.Else));
     }

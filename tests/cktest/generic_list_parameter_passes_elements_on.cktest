@@ -51,9 +51,9 @@ E0795: 26, 3
 // loop's occupancy word and the answers of `keep` and `pick`. The address, c, x, `slot.at` and the first two
 // temporaries take the six registers, and the last temporary takes the frame's one word.
 check clean
-memory fn tally<i64, n: 3>  size 8  align 8   tally<i64, n: 3>_xs address in register, tally<i64, n: 3>_c Int as i64 in register, tally<i64, n: 3>_x i64 in register, tally<i64, n: 3>_slot.at Int as i64 in register, temporaries @0 (8)
-memory fn tally<byte, n: 5>  size 8  align 8   tally<byte, n: 5>_xs address in register, tally<byte, n: 5>_c Int as i64 in register, tally<byte, n: 5>_x byte in register, tally<byte, n: 5>_slot.at Int as i64 in register, temporaries @0 (8)
-memory fn tally<byte, n: 1>  size 8  align 8   tally<byte, n: 1>_xs address in register, tally<byte, n: 1>_c Int as i64 in register, tally<byte, n: 1>_x byte in register, tally<byte, n: 1>_slot.at Int as i64 in register, temporaries @0 (8)
+memory fn tally<i64, n: 3>  size 8  align 8   tally<i64, n: 3>_xs address in register, tally<i64, n: 3>_c Int as i64 in register, tally<i64, n: 3>_x i64 in register, tally<i64, n: 3>_slot.at Int as i64 in register, temporary Int as i64 @0 from Main.ck:16:16
+memory fn tally<byte, n: 5>  size 8  align 8   tally<byte, n: 5>_xs address in register, tally<byte, n: 5>_c Int as i64 in register, tally<byte, n: 5>_x byte in register, tally<byte, n: 5>_slot.at Int as i64 in register, temporary Int as i64 @0 from Main.ck:16:16
+memory fn tally<byte, n: 1>  size 8  align 8   tally<byte, n: 1>_xs address in register, tally<byte, n: 1>_c Int as i64 in register, tally<byte, n: 1>_x byte in register, tally<byte, n: 1>_slot.at Int as i64 in register, temporary Int as i64 @0 from Main.ck:16:16
 memory fn pick<i64>  size 0  align 1   pick<i64>_u i64 in register
 memory fn keep<i64>  size 0  align 1   keep<i64>_u i64 in register
 memory fn pick<byte>  size 0  align 1   pick<byte>_u byte in register

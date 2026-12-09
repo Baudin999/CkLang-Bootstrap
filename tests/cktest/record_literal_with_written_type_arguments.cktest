@@ -26,5 +26,5 @@ returns: 2
 // The written arguments make the instance Pair<u8, Int>, which the layout spells by what it is, Pair<u8, i64>: a u8 @0,
 // then an i64 aligned to 8 @8, 16 bytes. The slot written Pair<u8, Int> keeps its alias.
 memory Pair<u8, i64>  size 16  align 8   first u8 @0, second i64 @8
-memory fn main   size 32  align 8   main_p Pair<u8, Int as i64> @0 (16), main_q Int as i64 in register, temporaries @16 (16)
+memory fn main   size 32  align 8   main_p Pair<u8, Int as i64> @0 (16), main_q Int as i64 in register, temporary Pair<u8, i64> @16 (16) from Main.ck:8:17
 frame fn main at return: p Pair<u8, Int as i64> @0 (16) = u8 @0 1, i64 @8 2

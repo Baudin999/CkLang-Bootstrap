@@ -54,7 +54,7 @@ E0795: 28, 16
 // comprehension writes next, and `slot.at`, the slot of xs it reads; it builds its result where its caller holds it,
 // so its frame takes no byte.
 check clean
-memory fn kept<i64, n: 3>  size 48  align 8   kept<i64, n: 3>_xs address in register, kept<i64, n: 3>_ys List<i64, size: 3> @0 (32), kept<i64, n: 3>_v i64 in register, temporaries @32 (16)
+memory fn kept<i64, n: 3>  size 48  align 8   kept<i64, n: 3>_xs address in register, kept<i64, n: 3>_ys List<i64, size: 3> @0 (32), kept<i64, n: 3>_v i64 in register, temporary Option<i64> @32 (16) from Main.ck:9:3
 memory fn ones<byte, n: 2>  size 0  align 1   ones<byte, n: 2>_xs address in register, ones<byte, n: 2>_collect.at Int as i64 in register, ones<byte, n: 2>_x byte in register, ones<byte, n: 2>_slot.at Int as i64 in register
 frame fn kept<i64, n: 3> at return: ys List<i64, size: 3> @0 (32) = bits @0 111, i64 @8 7, i64 @16 7, i64 @24 9
 returns: 25

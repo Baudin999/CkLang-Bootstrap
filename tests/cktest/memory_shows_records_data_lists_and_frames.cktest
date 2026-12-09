@@ -58,8 +58,8 @@ memory main.shape: Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8),
 memory main.light: Int as i64  size 8  align 8
 memory main.lighter: Int as i64  size 8  align 8
 memory main.shaped: Int as i64  size 8  align 8
-memory fn main   size 240  align 8   main_ps List<Particle, size: 3> @0 (104), main_shape Shape @104 (16), main_light Int as i64 in register, main_lighter Int as i64 in register, main_shaped Int as i64 in register, temporaries @120 (120)
-memory fn weigh  size 16  align 8   weigh_p address in register, weigh_heavy Int as i64 in register, temporaries @0 (16)
+memory fn main   size 240  align 8   main_ps List<Particle, size: 3> @0 (104), main_shape Shape @104 (16), main_light Int as i64 in register, main_lighter Int as i64 in register, main_shaped Int as i64 in register, temporary Particle @120 (32) from Main.ck:20:21, temporary Particle @152 (32) from Main.ck:21:23, temporary Int as i64 @184 from Main.ck:22:22, temporary Shape @192 (16) from Main.ck:22:36, temporary address @208 from Main.ck:22:36, temporary Int as i64 @216 from Main.ck:22:22, temporary Int as i64 @224 from Main.ck:23:4, temporary Int as i64 @232 from Main.ck:14:1
+memory fn weigh  size 16  align 8   weigh_p address in register, weigh_heavy Int as i64 in register, temporary Shape @0 (16) from Main.ck:10:39
 memory fn area   size 0  align 1   area_s address in register
 // area(Circle 2) is 4: weigh(eve) is 1 + 4 + 5, weigh(kim) is 2 + 4 + 0, and a Square and a Dot are not circles.
 returns: 16

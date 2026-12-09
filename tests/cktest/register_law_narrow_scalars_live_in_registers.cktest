@@ -52,5 +52,5 @@ E0795: 22, 32
 // 5 eight times to -40, which only a sign-extending read gives back. The squares of 0 to 7 sum to 140, and four of
 // the eight rounds are odd.
 check clean
-memory fn main   size 128  align 8   main_seen List<Int as i64, size: 8> @0 (72), main_odd Bool in register, main_odds Int as i64 in register, main_low i8 in register, main_i Int as i64 in register, main_while.count Int as i64 @72, main_sum Int as i64 in register, main_v Int as i64 @80, main_slot.at Int as i64 in register, temporaries @88 (40)
+memory fn main   size 128  align 8   main_seen List<Int as i64, size: 8> @0 (72), main_odd Bool in register, main_odds Int as i64 in register, main_low i8 in register, main_i Int as i64 in register, main_while.count Int as i64 @72, main_sum Int as i64 in register, main_v Int as i64 @80, main_slot.at Int as i64 in register, temporary Int as i64 @88 from Main.ck:10:7, temporary Bool @96 from Main.ck:19:4, temporary Int as i64 @104 from Main.ck:22:4, temporary Int as i64 @112 from Main.ck:22:4, temporary Int as i64 @120 from Main.ck:22:32
 returns: 42

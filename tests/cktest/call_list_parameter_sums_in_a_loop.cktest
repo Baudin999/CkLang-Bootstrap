@@ -39,5 +39,5 @@ E0795: 8, 38
 // temporaries.
 check clean
 memory fn main   size 40  align 8   main_xs List<Int as i64, size: 4> @0 (40)
-memory fn sum    size 32  align 8   sum_xs address in register, sum_count Int as i64 in register, sum_total Int as i64 in register, sum_at Int as i64 in register, sum_while.count Int as i64 in register, sum_x i64 @0, temporaries @8 (24)
+memory fn sum    size 32  align 8   sum_xs address in register, sum_count Int as i64 in register, sum_total Int as i64 in register, sum_at Int as i64 in register, sum_while.count Int as i64 in register, sum_x i64 @0, temporary Option<Int as i64> @8 (16) from Main.ck:7:7, temporary Int as i64 @24 from Main.ck:7:7
 returns: 10

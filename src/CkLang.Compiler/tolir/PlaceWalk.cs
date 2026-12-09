@@ -56,7 +56,7 @@ public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId t
 
         if (At.Index is not null)
         {
-            var pointer = lowering.Temporary();
+            var pointer = lowering.Temporary(ConcreteAddress.Printed);
             lowering.Emit(new IrAddress(pointer, At));
             At = new IrLocation(pointer, Indirect: true, 0, null, 0);
         }

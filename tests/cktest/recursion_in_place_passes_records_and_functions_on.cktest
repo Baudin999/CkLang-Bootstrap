@@ -55,8 +55,8 @@ E0795: 16, 4
 // it: 88. 8 + 16 + 120 + 112 + 23 is 279, with the entry's 8 and a raise's 23. The run calls swap and raises nothing,
 // so it touches the chain down to its last byte and none of the raise's: 279 - 23 is 256.
 check clean
-memory fn main   size 64  align 8   main_base Int as i64 in register, main_a Int as i64 in register, main_c Int as i64 in register, main_d Point @0 (16), temporaries @16 (48)
-memory fn swap   size 56  align 8   swap_p address in register, swap_n Int as i64 in register, temporaries @0 (56)
+memory fn main   size 64  align 8   main_base Int as i64 in register, main_a Int as i64 in register, main_c Int as i64 in register, main_d Point @0 (16), temporary Point @16 (16) from Main.ck:14:17, temporary Point @32 (16) from Main.ck:15:4, temporary Int as i64 @48 from Main.ck:16:4, temporary Int as i64 @56 from Main.ck:11:1
+memory fn swap   size 56  align 8   swap_p address in register, swap_n Int as i64 in register, temporary Point @0 (16) from Main.ck:7:1, temporary Int as i64 @16 from Main.ck:7:1, temporary Int as i64 @24 from Main.ck:7:1, temporary Int as i64 @32 from Main.ck:7:1, temporary Point @40 (16) from Main.ck:7:1
 memory stack     279 B   entry 8, fn runs 16, fn main 120, fn swap 112, crt 23
 returns: 33
 touches: 256 B

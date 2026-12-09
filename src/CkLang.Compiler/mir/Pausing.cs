@@ -298,7 +298,7 @@ public sealed class Pausing
     {
         var source = _function.Source;
         var read = new MirLocal(_locals.Count);
-        _locals.Add(new MirLocalDeclaration(_home.Tag, null, _types[_home.Tag].Name, source, source));
+        _locals.Add(new MirLocalDeclaration(_home.Tag, null, _types[_home.Tag].Name, source, source, Lowered: true));
         var body = new MirBlockId(1);
         var next = body;
         for (var index = resumes.Count - 1; index >= 0; index--)

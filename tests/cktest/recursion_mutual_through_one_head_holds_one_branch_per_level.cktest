@@ -50,8 +50,8 @@ E0795: 7, 30
 // rounds %rsp down to 16, 624 bytes below the top, and its call into the crt pushes 8 bytes below that: the run
 // touches 632.
 check clean
-memory fn f      size 24  align 8   f_n Int as i64 in register, temporaries @0 (24)
-memory fn a      size 8  align 8   a_n Int as i64 in register, temporaries @0 (8)
+memory fn f      size 24  align 8   f_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:62, temporary Int as i64 @8 from Main.ck:3:80, temporary Int as i64 @16 from Main.ck:3:80
+memory fn a      size 8  align 8   a_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:5:1
 memory stack     639 B   entry 8, fn runs 16, fn main 16, fn f 80 x 4, fn a 64 x 4, crt 23
 binary stack     639 B   ck_stack_bytes, absolute
 crashes: 101

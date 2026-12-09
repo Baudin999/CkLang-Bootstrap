@@ -44,7 +44,7 @@ E0795: 4, 20
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 135 - 23 is 112.
 check clean
-memory fn digits  size 16  align 8   digits_n Int as i64 in register, digits_count Int as i64 in register, digits_more Int as i64 in register, digits_rest Int as i64 in register, temporaries @0 (16)
+memory fn digits  size 16  align 8   digits_n Int as i64 in register, digits_count Int as i64 in register, digits_more Int as i64 in register, digits_rest Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:1, temporary Int as i64 @8 from Main.ck:3:1
 memory stack     135 B   entry 8, fn runs 16, fn main 16, fn digits 72, crt 23
 returns: 3
 touches: 112 B

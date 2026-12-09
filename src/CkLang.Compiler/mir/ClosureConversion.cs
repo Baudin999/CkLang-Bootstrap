@@ -68,7 +68,7 @@ public sealed class ClosureConversion : MirRewriter
             }
             else
             {
-                words.Add(Declare(new MirLocalDeclaration(capture, null, _types[capture].Name, declaration.Source, declaration.Source)));
+                words.Add(Declare(new MirLocalDeclaration(capture, null, _types[capture].Name, declaration.Source, declaration.Source, Lowered: true)));
             }
         }
 

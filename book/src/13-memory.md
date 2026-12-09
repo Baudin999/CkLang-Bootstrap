@@ -308,7 +308,7 @@ fn main   16 bytes, align 8
 
   @0        main_levels   List<u8, size: 4>    5
   @5        ·             padding              3
-  @8        temporaries                        8
+  @8        temporary     Bool                 8  from Main.ck:6:5
   register  main_levels   address              0
   register  main_sum      Int as i64           0
   register  main_level    u8                   0
@@ -321,7 +321,9 @@ is the bytes a slot takes in the frame. Read the rows from the top:
 
 - `main_levels`: the list lies in the frame at offset 0 and takes 5 bytes, its byte of bits and 4 items of 1 byte. The 3
   bytes after it are padding, so that the temporaries lie at 8.
-- `temporaries`: the values the function computes on the way that live in memory lie together after the named locals.
+- `temporary`: a value the function computes on the way, here the bit the `for` of line 6 reads to know whether a slot
+  holds a level. Each temporary that lives in memory has a row of its own, after the named locals, and the row ends
+  with the line and column of the source it came from.
 - `main_levels` as `address`: the parameter `levels` of `total` is the address of that list, and it lives in a register.
 - `main_sum`, `main_level` and `main_slot.at`, the loop's place in the list, each live in a register for the whole
   function. A row marked `register` takes no byte of the frame, so its size is 0.

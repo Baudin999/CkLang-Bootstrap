@@ -39,7 +39,7 @@ E0795: 4, 61
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 135 - 23 is 112.
 check clean
-memory fn fib_acc  size 16  align 8   fib_acc_remaining Int as i64 in register, fib_acc_a Int as i64 in register, fib_acc_b Int as i64 in register, temporaries @0 (16)
+memory fn fib_acc  size 16  align 8   fib_acc_remaining Int as i64 in register, fib_acc_a Int as i64 in register, fib_acc_b Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:1, temporary Int as i64 @8 from Main.ck:3:1
 memory stack     135 B   entry 8, fn runs 16, fn main 16, fn fib_acc 72, crt 23
 hir fn rec<11> fib_acc(remaining: Int, a: Int, b: Int) -> Int { if (remaining == 0) { a } else { fib_acc((remaining - 1), b, (a + b)) } }
 returns: 55

@@ -45,7 +45,7 @@ E0795: 4, 55
 // writes its outgoing area, the lowest word of its frame: 431 - 23 - 8 is 400.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8)
-memory fn six    size 64  align 8   outgoing @0 (8), six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 in register, temporaries @8 (56), incoming @0
+memory fn six    size 64  align 8   outgoing @0 (8), six_a Int as i64 in register, six_b Int as i64 in register, six_c Int as i64 in register, six_d Int as i64 in register, six_e Int as i64 in register, six_f Int as i64 in register, temporary Int as i64 @8 from Main.ck:4:4, temporary Int as i64 @16 from Main.ck:4:16, temporary Int as i64 @24 from Main.ck:4:25, temporary Int as i64 @32 from Main.ck:4:16, temporary Int as i64 @40 from Main.ck:4:51, temporary Int as i64 @48 from Main.ck:4:51, temporary Int as i64 @56 from Main.ck:4:47, incoming @0
 memory stack     431 B   entry 8, fn runs 16, fn main 24, fn six 120 x 3, crt 23
 binary stack     431 B   ck_stack_bytes, absolute
 returns: 40

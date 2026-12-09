@@ -34,7 +34,7 @@ E0795: 3, 56
 // frame, which only the else branch writes, so the run touches 24 bytes less than ten whole frames:
 // 8 + 16 + 16 + 10 * 80 - 24 is 816.
 check clean
-memory fn fib    size 24  align 8   fib_n Int as i64 in register, temporaries @0 (24)
+memory fn fib    size 24  align 8   fib_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:3:69, temporary Int as i64 @8 from Main.ck:3:69, temporary Int as i64 @16 from Main.ck:3:56
 memory stack     863 B   entry 8, fn runs 16, fn main 16, fn fib 80 x 10, crt 23
 returns: 55
 touches: 816 B

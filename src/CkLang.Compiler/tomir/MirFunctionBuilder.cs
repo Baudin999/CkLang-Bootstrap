@@ -44,7 +44,7 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     private MirLocal NewLocal(LocalName? name, TypeId type, string written)
     {
         var source = name?.Declared ?? At;
-        _locals.Add(new MirLocalDeclaration(type, name?.Text, written, source, name?.WrittenAt ?? source));
+        _locals.Add(new MirLocalDeclaration(type, name?.Text, written, source, name?.WrittenAt ?? source, Lowered: false));
         return new MirLocal(_locals.Count - 1);
     }
 

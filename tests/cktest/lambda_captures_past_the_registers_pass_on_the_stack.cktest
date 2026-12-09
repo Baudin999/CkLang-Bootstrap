@@ -44,8 +44,8 @@ test fn runs() -> Unit {
 // raise's: 303 - 23 is 280.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8), main_v Int as i64 in register, main_w Int as i64 in register, main_x Int as i64 in register, main_y Int as i64 in register, main_z Int as i64 in register
-memory fn apply<main.lambda1>  size 16  align 8   outgoing @0 (8), apply<main.lambda1>_a Int as i64 in register, apply<main.lambda1>_b Int as i64 in register, temporaries @8 (8), incoming @0
-memory fn main.lambda1  size 64  align 8   main.lambda1_m Int as i64 in register, main.lambda1_n Int as i64 in register, temporaries @0 (64), incoming @0
+memory fn apply<main.lambda1>  size 16  align 8   outgoing @0 (8), apply<main.lambda1>_a Int as i64 in register, apply<main.lambda1>_b Int as i64 in register, temporary Int as i64 @8 from Main.ck:3:1, incoming @0
+memory fn main.lambda1  size 64  align 8   main.lambda1_m Int as i64 in register, main.lambda1_n Int as i64 in register, temporary Int as i64 @0 from Main.ck:11:20, temporary Int as i64 @8 from Main.ck:11:20, temporary Int as i64 @16 from Main.ck:11:20, temporary Int as i64 @24 from Main.ck:11:20, temporary Int as i64 @32 from Main.ck:11:20, temporary Int as i64 @40 from Main.ck:11:20, temporary Int as i64 @48 from Main.ck:11:20, temporary Int as i64 @56 from Main.ck:11:10, incoming @0
 memory stack     303 B   entry 8, fn runs 16, fn main 64, fn apply<main.lambda1> 72, fn main.lambda1 120, crt 23
 returns: 196
 touches: 280 B
