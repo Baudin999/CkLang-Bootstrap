@@ -29,7 +29,8 @@ public static class FunctionProofs
     /// <summary>
     /// The function proven. A call's argument a parameter of its callee does not hold is a compiler bug, since the
     /// callee's facts rest on its parameters' types. What each callee proves is read from <paramref name="callees"/>,
-    /// and the static data it reads, each type and each function a run of it follows from the program <paramref name="runner"/> runs.
+    /// and the static data it reads, each type and each function a run of it follows from the program
+    /// <paramref name="runner"/> runs.
     /// </summary>
     public static ProvenFunction Prove(MirFunction function, Callees callees, Runner runner, ErrorSink sink)
     {
@@ -175,8 +176,9 @@ public static class FunctionProofs
 
     /// <summary>
     /// What <paramref name="function"/>'s callers may prove of <paramref name="open"/>, the claims its facts leave
-    /// open: the claim of each whose value has a term in <paramref name="terms"/> that reads a parameter, or that a
-    /// run of the function, one of the program <paramref name="runner"/> runs, over its parameters computes, as a loop does.
+    /// open: the claim of each whose value has a term in <paramref name="terms"/> that reads a parameter, or that a run
+    /// of the function, one of the program <paramref name="runner"/> runs, over its parameters computes, as a loop
+    /// does.
     /// </summary>
     private static List<Requirement> Required(Runner runner, MirFunction function, IReadOnlyList<OpenClaim> open, Terms terms)
     {
@@ -199,9 +201,9 @@ public static class FunctionProofs
     }
 
     /// <summary>
-    /// The word <paramref name="function"/>, one of the program <paramref name="runner"/> runs, returns as a run of it over its
-    /// parameters computes it, known as <paramref name="returns"/> where the run does not run; null where it returns no
-    /// word or never runs.
+    /// The word <paramref name="function"/>, one of the program <paramref name="runner"/> runs, returns as a run of it
+    /// over its parameters computes it, known as <paramref name="returns"/> where the run does not run; null where it
+    /// returns no word or never runs.
     /// </summary>
     private static Term? Ran(Runner runner, MirFunction function, Known? returns)
     {

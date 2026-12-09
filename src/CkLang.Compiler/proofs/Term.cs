@@ -212,12 +212,12 @@ public abstract record Term
     }
 
     /// <summary>
-    /// What <see cref="Function"/>, one of the program <see cref="Runner"/> runs, computes as it runs on <see cref="Arguments"/>, one
-    /// per parameter: the word it returns where <see cref="Check"/> is null, else every value its claim
-    /// <see cref="Check"/> checks, as a loop computes them, which no other term writes. A call whose every argument is
-    /// one known word knows it through the body, which <see cref="Runs"/> runs on them: no value where the run raises
-    /// before it returns or never reaches the claim. Any other call knows of it what <see cref="Within"/> says, the
-    /// facts at the claim or at the returns.
+    /// What <see cref="Function"/>, one of the program <see cref="Runner"/> runs, computes as it runs on
+    /// <see cref="Arguments"/>, one per parameter: the word it returns where <see cref="Check"/> is null, else every
+    /// value its claim <see cref="Check"/> checks, as a loop computes them, which no other term writes. A call whose
+    /// every argument is one known word knows it through the body, which <see cref="Runs"/> runs on them: no value
+    /// where the run raises before it returns or never reaches the claim. Any other call knows of it what
+    /// <see cref="Within"/> says, the facts at the claim or at the returns.
     /// </summary>
     public sealed record Run(Runner Runner, MirFunction Function, MirStatement? Check, IReadOnlyList<Term> Arguments, Known Within)
         : Term
@@ -323,10 +323,10 @@ public abstract record Term
         }
 
         /// <summary>
-        /// The run of <paramref name="function"/>, one of the program <paramref name="runner"/> runs, over its own parameters, each of
-        /// its type, for <paramref name="check"/>, or its word where that is null, known as <paramref name="within"/>
-        /// where the run does not run; null where <see cref="Runs.Runnable"/> says it never runs, or it takes no
-        /// parameter, whose value no call bounds.
+        /// The run of <paramref name="function"/>, one of the program <paramref name="runner"/> runs, over its own
+        /// parameters, each of its type, for <paramref name="check"/>, or its word where that is null, known as
+        /// <paramref name="within"/> where the run does not run; null where <see cref="Runs.Runnable"/> says it never
+        /// runs, or it takes no parameter, whose value no call bounds.
         /// </summary>
         public static Run? Over(Runner runner, MirFunction function, MirStatement? check, Known within)
         {

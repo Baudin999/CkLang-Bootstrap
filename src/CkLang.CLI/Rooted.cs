@@ -10,7 +10,7 @@ namespace CkLang.CLI;
 /// </summary>
 public sealed class Rooted(CheckedProject project, HirFn root)
 {
-    private Lazy<Lowering?>? _lowering;
+    private readonly Lazy<Lowering?> _lowering = new(() => Compilation.Lower(project));
 
     public CheckedProject Project => project;
 
@@ -19,6 +19,9 @@ public sealed class Rooted(CheckedProject project, HirFn root)
     /// <summary><paramref name="project"/>, started at `main`.</summary>
     public static Rooted AtMain(CheckedProject project) => new(project, project.Main);
 
-    /// <summary>The project lowered, as <see cref="Compilation.Lower"/> lowers it; null when a phase refuses it, and why is in its sink.</summary>
-    public Lowering? Lowering() => (_lowering ??= new(() => Compilation.Lower(project))).Value;
+    /// <summary>
+    /// The project lowered, as <see cref="Compilation.Lower"/> lowers it; null when a phase refuses it, and why is in
+    /// its sink.
+    /// </summary>
+    public Lowering? Lowering() => _lowering.Value;
 }

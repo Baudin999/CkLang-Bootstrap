@@ -49,16 +49,16 @@ public sealed class Runs
     public sealed record Ending(Int128? Value, bool Raised);
 
     /// <summary>
-    /// What a claim checks as a function runs, in every frame of it: <see cref="Values"/> from the least value it checked
-    /// to the greatest, empty where it never checked one, and <see cref="FailedOn"/>, the value the run raised at the
-    /// claim on, null where it did not.
+    /// What a claim checks as a function runs, in every frame of it: <see cref="Values"/> from the least value it
+    /// checked to the greatest, empty where it never checked one, and <see cref="FailedOn"/>, the value the run raised
+    /// at the claim on, null where it did not.
     /// </summary>
     public sealed record Claim(Interval Values, Int128? FailedOn);
 
     /// <summary>
     /// The run of <paramref name="function"/>, one of <paramref name="program"/> that
-    /// <see cref="Runnable(MirFunction, TypeTable)"/> admits, on <paramref name="arguments"/>: how it ends and what each
-    /// of its claims checks, which a proof may ask as often as it needs.
+    /// <see cref="Runnable(MirFunction, TypeTable)"/> admits, on <paramref name="arguments"/>: how it ends and what
+    /// each of its claims checks, which a proof may ask as often as it needs.
     /// </summary>
     public static Runs Of(MirProgram program, MirFunction function, IReadOnlyList<Int128> arguments)
     {
@@ -70,7 +70,9 @@ public sealed class Runs
     /// <summary>How the run ends; null when it knows nothing.</summary>
     public Ending? Returned => _ending;
 
-    /// <summary>What <paramref name="check"/>, a claim of the function, checks as it runs; null when the run knows nothing.</summary>
+    /// <summary>
+    /// What <paramref name="check"/>, a claim of the function, checks as it runs; null when the run knows nothing.
+    /// </summary>
     public Claim? Claimed(MirStatement check)
     {
         if (_ending is null)
