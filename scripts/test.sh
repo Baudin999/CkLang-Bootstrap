@@ -269,9 +269,19 @@ same() {
 }
 
 echo "== round trip"
+# The batch ran every command to its end, or nothing it printed is read: its own failure is the one named.
+batch=""
+[[ -s "$out/batch.status" ]] && read -r batch <"$out/batch.status"
+batched=()
+if [[ "$batch" != 0 ]]; then
+    cat "$out/batch" >&2 2>/dev/null || true
+    fail "batch: ckc batch exits ${batch:-nothing}, so no command of it is read"
+else
+    mapfile -t batched <"$out/batch"
+fi
 # Every stdlib unit prints back to its exact bytes through the one parser.
-mapfile -t batched <"$out/batch" 2>/dev/null || batched=()
 for i in "${!units[@]}"; do
+    [[ "$batch" == 0 ]] || break
     if [[ "${batched[$i]-}" != 0 ]]; then
         cat "$out/shown/$((i + 1))" >&2 2>/dev/null || true
         fail "stdlib: ${units[$i]} does not round-trip"
@@ -401,6 +411,7 @@ while IFS=$'\t' read -r n place info; do
             fi
             printed="out/runs/$ran"
         else
+            [[ "$batch" == 0 ]] || continue
             printed="out/shown/${command[$n]}"
         fi
         if ! same "fences/$n" "$printed"; then

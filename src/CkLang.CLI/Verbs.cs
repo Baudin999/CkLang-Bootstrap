@@ -229,8 +229,8 @@ public static class Verbs
             return null;
         }
 
-        var held = Invariants.Hold(project);
-        foreach (var rule in held)
+        var broken = Invariants.Broken(project);
+        foreach (var rule in broken)
         {
             foreach (var violation in rule.Violations)
             {
@@ -238,10 +238,8 @@ public static class Verbs
             }
         }
 
-        Invariants.Report(held, project);
-        var broken = held.Count(rule => rule.Violations.Count > 0);
-        output.WriteLine(broken == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken}");
-        return broken == 0 ? 0 : BrokenStatus;
+        output.WriteLine(broken.Count == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken.Count}");
+        return broken.Count == 0 ? 0 : BrokenStatus;
     }
 
     /// <summary>

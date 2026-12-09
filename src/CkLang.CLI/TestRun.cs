@@ -132,10 +132,13 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return [];
         }
 
-        var held = Invariants.Hold(project!);
-        Invariants.Report(held, project!);
-        return [.. held.Where(rule => rule.Violations.Count > 0)
-            .Select(rule => string.Join('\n', [rule.Invariant + InvariantEnd, .. rule.Violations.Take(VerbLines)]))];
+        var broken = new List<string>();
+        foreach (var rule in Invariants.Broken(project!))
+        {
+            broken.Add(string.Join('\n', [rule.Invariant + InvariantEnd, .. rule.Violations.Take(VerbLines)]));
+        }
+
+        return broken;
     }
 
     /// <summary>Only a program that checks clean has a whole tree to print back, so only its `.ck` and `.ckh` pages round-trip.</summary>

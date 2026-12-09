@@ -25,7 +25,28 @@ public static class Tests
     private const int WorkerStack = 8 << 20;
 
     /// <summary>One test given: a project's directory, or a compiler test by file and name.</summary>
-    private sealed record Given(string? Project, string? File, string? Name);
+    private abstract record Given
+    {
+        /// <summary>Its results, run against <paramref name="worker"/>'s stdlib and toolchain, with why each failed, empty when it passed.</summary>
+        public abstract IReadOnlyList<TestResult> Results(Worker worker, string? binaries);
+    }
+
+    /// <summary>A project's directory, whose `test fn`s run as <see cref="ProjectTests"/> runs them, main linked under <c>binaries</c> when given.</summary>
+    private sealed record GivenProject(string Directory) : Given
+    {
+        public override IReadOnlyList<TestResult> Results(Worker worker, string? binaries) =>
+            new ProjectTests(Directory, worker.Stdlib, worker.Toolchain, binaries).Run();
+    }
+
+    /// <summary>A compiler test, by its file and its name, held to its expectations.</summary>
+    private sealed record GivenTest(string File, string Name) : Given
+    {
+        public override IReadOnlyList<TestResult> Results(Worker worker, string? binaries)
+        {
+            var failures = new TestRun(CkTest.Read(File, Name), worker.Stdlib, worker.Toolchain).Failed();
+            return [new TestResult(Name, failures)];
+        }
+    }
 
     /// <summary>What one worker compiles against: its own stdlib, read into its own map, and its own toolchain.</summary>
     private sealed record Worker(Stdlib Stdlib, Toolchain Toolchain);
@@ -37,8 +58,8 @@ public static class Tests
 
         public IReadOnlyList<Given> Given => given;
 
-        public IReadOnlyList<TaskCompletionSource<IReadOnlyList<(string Name, IReadOnlyList<string> Failures)>>> Results { get; } =
-            [.. given.Select(_ => new TaskCompletionSource<IReadOnlyList<(string Name, IReadOnlyList<string> Failures)>>())];
+        public IReadOnlyList<TaskCompletionSource<IReadOnlyList<TestResult>>> Results { get; } =
+            [.. given.Select(_ => new TaskCompletionSource<IReadOnlyList<TestResult>>())];
 
         /// <summary>The index of the next test no worker took, or null when none is left.</summary>
         public int? Take()
@@ -60,15 +81,15 @@ public static class Tests
         {
             if (Directory.Exists(path) && Project.IsProject(path))
             {
-                given.Add(new Given(path, null, null));
+                given.Add(new GivenProject(path));
             }
             else if (Directory.Exists(path))
             {
-                given.AddRange(CkTest.Under(path).Select(test => new Given(null, test.File, test.Name)));
+                given.AddRange(CkTest.Under(path).Select(test => new GivenTest(test.File, test.Name)));
             }
             else if (CkTest.Is(path))
             {
-                given.Add(new Given(null, path, CkTest.NameOf(path)));
+                given.Add(new GivenTest(path, CkTest.NameOf(path)));
             }
             else
             {
@@ -95,9 +116,9 @@ public static class Tests
             var failed = 0;
             foreach (var result in queue.Results)
             {
-                foreach (var (name, failures) in result.Task.GetAwaiter().GetResult())
+                foreach (var tested in result.Task.GetAwaiter().GetResult())
                 {
-                    if (Report(name, failures))
+                    if (Report(tested))
                     {
                         passed++;
                         continue;
@@ -151,70 +172,61 @@ public static class Tests
 
     /// <summary>
     /// One worker: opens its stdlib and toolchain unless it was given them, then runs the next test given that no
-    /// worker took, until none is left, and closes its toolchain. What it throws ends the test it worked on.
+    /// worker took, until none is left, and closes its toolchain. A worker that cannot open takes no test: the first
+    /// worker opened the same stdlib and crt, so the others run every test. What a test throws ends that test alone.
     /// </summary>
     private static void Work(Worker? own, Queue queue, Options options)
     {
-        var sink = new ErrorSink(new SourceMap());
-        var worker = own ?? Opened(options.Stdlib, sink);
-        try
+        var worker = own ?? Reopened(options.Stdlib);
+        if (worker is null)
         {
-            while (queue.Take() is { } index)
-            {
-                var result = queue.Results[index];
-                if (worker is null)
-                {
-                    result.SetException(new InvalidOperationException($"a worker could not open the stdlib and the crt the first worker opened: {Printed(sink)}"));
-                    continue;
-                }
+            return;
+        }
 
-                try
-                {
-                    result.SetResult(Results(queue.Given[index], worker, options.Output));
-                }
-                catch (Exception thrown)
-                {
-                    result.SetException(thrown);
-                }
+        using var toolchain = worker.Toolchain;
+        while (queue.Take() is { } index)
+        {
+            var result = queue.Results[index];
+            try
+            {
+                result.SetResult(queue.Given[index].Results(worker, options.Output));
+            }
+            catch (Exception thrown)
+            {
+                result.SetException(thrown);
             }
         }
-        finally
+    }
+
+    /// <summary>
+    /// Another worker over the stdlib in <paramref name="directory"/>, which the first worker opened already; null when
+    /// it cannot be opened again, and why is no test's.
+    /// </summary>
+    private static Worker? Reopened(string directory)
+    {
+        try
         {
-            worker?.Toolchain.Dispose();
+            return Opened(directory, new ErrorSink(new SourceMap()));
+        }
+        catch (IOException)
+        {
+            return null;
         }
     }
 
-    /// <summary>The test <paramref name="given"/>'s results, by name, with why each failed, empty when it passed.</summary>
-    private static IReadOnlyList<(string Name, IReadOnlyList<string> Failures)> Results(Given given, Worker worker, string? binaries)
+    /// <summary>Prints the test <paramref name="tested"/>: `ok`, or `FAIL` with each of its failures; answers whether it passed.</summary>
+    private static bool Report(TestResult tested)
     {
-        if (given.Project is { } project)
+        if (tested.Failures.Count == 0)
         {
-            return [.. new ProjectTests(project, worker.Stdlib, worker.Toolchain, binaries).Run().Select(result => (result.Name, result.Failures))];
-        }
-
-        return [(given.Name!, new TestRun(CkTest.Read(given.File!, given.Name!), worker.Stdlib, worker.Toolchain).Failed())];
-    }
-
-    private static string Printed(ErrorSink sink)
-    {
-        var output = new StringWriter();
-        Failures.Print(false, output, sink, _ => true);
-        return output.ToString().TrimEnd('\n');
-    }
-
-    /// <summary>Prints the test <paramref name="name"/>: `ok`, or `FAIL` with each of its <paramref name="failures"/>; answers whether it passed.</summary>
-    private static bool Report(string name, IReadOnlyList<string> failures)
-    {
-        if (failures.Count == 0)
-        {
-            Console.WriteLine(Pass + name);
+            Console.WriteLine(Pass + tested.Name);
             return true;
         }
 
-        foreach (var failure in failures)
+        foreach (var failure in tested.Failures)
         {
             var lines = failure.Split('\n');
-            Console.Error.WriteLine($"{Fail}{name}: {lines[0]}");
+            Console.Error.WriteLine($"{Fail}{tested.Name}: {lines[0]}");
             foreach (var line in lines.Skip(1))
             {
                 Console.Error.WriteLine(Detail + line);

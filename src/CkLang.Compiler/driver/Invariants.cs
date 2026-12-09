@@ -45,6 +45,17 @@ public static class Invariants
         }
     }
 
+    /// <summary>
+    /// Each invariant the project breaks, in the order above, with its violations, once each is held on its own; what
+    /// one threw is reported into the project's sink, as <see cref="Report"/> reports it.
+    /// </summary>
+    public static IReadOnlyList<Held> Broken(Project project)
+    {
+        var held = Hold(project);
+        Report(held, project);
+        return [.. held.Where(rule => rule.Violations.Count > 0)];
+    }
+
     private static Held Of(string invariant, Func<IEnumerable<string>> violations)
     {
         var found = new List<string>();

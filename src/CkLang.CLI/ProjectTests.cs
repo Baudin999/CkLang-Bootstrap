@@ -19,17 +19,14 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
 {
     private const string Separator = "::";
 
-    /// <summary>One test: its name, the project's and the test's, and why it failed, empty when it passed.</summary>
-    public sealed record Result(string Name, IReadOnlyList<string> Failures);
-
     /// <summary>
-    /// Every test of the project, in source order. The project is checked, proven and lowered once, from every root,
+    /// Every test of the project, in source order, each named by the project's directory as given and the test's name. The project is checked, proven and lowered once, from every root,
     /// and each test's binary is linked from that one program; a project that does not check, or does not lower, is one
     /// failed result of its own name, and so is one whose HIR breaks an invariant or whose `main` does not link.
     /// </summary>
-    public IReadOnlyList<Result> Run()
+    public IReadOnlyList<TestResult> Run()
     {
-        var project = Verbs.ProjectName(directory);
+        var project = Path.TrimEndingDirectorySeparator(directory);
         var output = new StringWriter();
         var sink = new ErrorSink(stdlib.Tree.Map);
         IReadOnlyList<string> broken = [];
@@ -49,18 +46,18 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
         });
         if (status != 0 || checkedProject is null || lir is null)
         {
-            return [new Result(project, [$"the project does not check:\n{output}".TrimEnd('\n'), .. broken])];
+            return [new TestResult(project, [$"the project does not check:\n{output}".TrimEnd('\n'), .. broken])];
         }
 
-        var results = new List<Result>();
+        var results = new List<TestResult>();
         if (broken.Count > 0)
         {
-            results.Add(new Result(project, broken));
+            results.Add(new TestResult(project, broken));
         }
 
-        if (binaries is not null && Linked(checkedProject, lir) is { } unlinked)
+        if (binaries is not null && Unlinked(checkedProject, lir) is { } unlinked)
         {
-            results.Add(new Result(project, [unlinked]));
+            results.Add(new TestResult(project, [unlinked]));
         }
 
         foreach (var test in checkedProject.Tests)
@@ -77,22 +74,17 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
     /// </summary>
     private static IReadOnlyList<string> Broken(Project project)
     {
-        var held = Invariants.Hold(project);
-        Invariants.Report(held, project);
         var broken = new List<string>();
-        foreach (var rule in held)
+        foreach (var rule in Invariants.Broken(project))
         {
-            if (rule.Violations.Count > 0)
-            {
-                broken.Add(string.Join('\n', [$"the HIR breaks an invariant: {rule.Invariant}", .. rule.Violations]));
-            }
+            broken.Add(string.Join('\n', [$"the HIR breaks an invariant: {rule.Invariant}", .. rule.Violations]));
         }
 
         return broken;
     }
 
-    /// <summary>Links the binary `main` starts at under <see cref="binaries"/>; null when it links, else why not.</summary>
-    private string? Linked(CheckedProject checkedProject, IrProgram lir)
+    /// <summary>Links the binary `main` starts at under <see cref="binaries"/>; answers why it does not link, or null when it links.</summary>
+    private string? Unlinked(CheckedProject checkedProject, IrProgram lir)
     {
         var output = new StringWriter();
         var binary = Path.Join(binaries, Path.GetFullPath(directory));
@@ -105,7 +97,7 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
     }
 
     /// <summary>The run of <paramref name="test"/>, linked from <paramref name="lir"/>, the one program of <paramref name="checkedProject"/>, and inspected.</summary>
-    private Result Ran(string project, CheckedProject checkedProject, IrProgram lir, HirFn test)
+    private TestResult Ran(string project, CheckedProject checkedProject, IrProgram lir, HirFn test)
     {
         var output = new StringWriter();
         var name = project + Separator + test.Name.Text;
@@ -123,10 +115,10 @@ public sealed class ProjectTests(string directory, Stdlib stdlib, Toolchain tool
         });
         if (status != 0 || inspection is null)
         {
-            return new Result(name, [$"the test does not run:\n{output}".TrimEnd('\n')]);
+            return new TestResult(name, [$"the test does not run:\n{output}".TrimEnd('\n')]);
         }
 
-        return new Result(name, Failed(inspection));
+        return new TestResult(name, Failed(inspection));
     }
 
     /// <summary>Why the inspected run of a test fails: it did not return, or it touched past the stack its binary reserves.</summary>
