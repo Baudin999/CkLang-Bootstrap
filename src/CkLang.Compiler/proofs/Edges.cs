@@ -30,18 +30,18 @@ public static class Edges
         var (any, l, r) = (Interval.Any, left.Range, right.Range);
         var reachable = operation switch
         {
-            FloorOperation.SignedLess => facts.Narrow(test.Left, new KnownInteger(any with { Hi = r.Hi - 1 }, [], [tested, .. right.HighBy], []))
-                && facts.Narrow(test.Right, new KnownInteger(any with { Lo = l.Lo + 1 }, [tested, .. left.LowBy], [], [])),
-            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new KnownInteger(any with { Hi = r.Hi }, [], [tested, .. right.HighBy], []))
-                && facts.Narrow(test.Right, new KnownInteger(any with { Lo = l.Lo }, [tested, .. left.LowBy], [], [])),
-            FloorOperation.SignedGreater => facts.Narrow(test.Right, new KnownInteger(any with { Hi = l.Hi - 1 }, [], [tested, .. left.HighBy], []))
-                && facts.Narrow(test.Left, new KnownInteger(any with { Lo = r.Lo + 1 }, [tested, .. right.LowBy], [], [])),
-            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new KnownInteger(any with { Hi = l.Hi }, [], [tested, .. left.HighBy], []))
-                && facts.Narrow(test.Left, new KnownInteger(any with { Lo = r.Lo }, [tested, .. right.LowBy], [], [])),
-            FloorOperation.Equal => facts.Narrow(test.Left, new KnownInteger(r, [tested, .. right.LowBy], [tested, .. right.HighBy], [tested, .. right.LeftOutBy]))
-                && facts.Narrow(test.Right, new KnownInteger(l, [tested, .. left.LowBy], [tested, .. left.HighBy], [tested, .. left.LeftOutBy])),
-            FloorOperation.NotEqual => facts.Narrow(test.Left, KnownInteger.Of(Apart(l, r), [tested, .. right.By]))
-                && facts.Narrow(test.Right, KnownInteger.Of(Apart(r, l), [tested, .. left.By])),
+            FloorOperation.SignedLess => facts.Narrow(test.Left, new KnownInteger(any with { Hi = r.Hi - 1 }, [], Known.Union([tested], right.HighBy), []))
+                && facts.Narrow(test.Right, new KnownInteger(any with { Lo = l.Lo + 1 }, Known.Union([tested], left.LowBy), [], [])),
+            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new KnownInteger(any with { Hi = r.Hi }, [], Known.Union([tested], right.HighBy), []))
+                && facts.Narrow(test.Right, new KnownInteger(any with { Lo = l.Lo }, Known.Union([tested], left.LowBy), [], [])),
+            FloorOperation.SignedGreater => facts.Narrow(test.Right, new KnownInteger(any with { Hi = l.Hi - 1 }, [], Known.Union([tested], left.HighBy), []))
+                && facts.Narrow(test.Left, new KnownInteger(any with { Lo = r.Lo + 1 }, Known.Union([tested], right.LowBy), [], [])),
+            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new KnownInteger(any with { Hi = l.Hi }, [], Known.Union([tested], left.HighBy), []))
+                && facts.Narrow(test.Left, new KnownInteger(any with { Lo = r.Lo }, Known.Union([tested], right.LowBy), [], [])),
+            FloorOperation.Equal => facts.Narrow(test.Left, new KnownInteger(r, Known.Union([tested], right.LowBy), Known.Union([tested], right.HighBy), Known.Union([tested], right.LeftOutBy)))
+                && facts.Narrow(test.Right, new KnownInteger(l, Known.Union([tested], left.LowBy), Known.Union([tested], left.HighBy), Known.Union([tested], left.LeftOutBy))),
+            FloorOperation.NotEqual => facts.Narrow(test.Left, KnownInteger.Of(Apart(l, r), Known.Union([tested], right.By)))
+                && facts.Narrow(test.Right, KnownInteger.Of(Apart(r, l), Known.Union([tested], left.By))),
             FloorOperation.UnsignedLess or FloorOperation.UnsignedLessOrEqual or FloorOperation.UnsignedGreater
                 or FloorOperation.UnsignedGreaterOrEqual => true,
             _ => throw new InvalidOperationException($"compiler bug: a branch tests {operation}, which is no comparison"),
@@ -102,13 +102,13 @@ public static class Edges
         if (below)
         {
             hi = other.Range.Hi;
-            highBy = [tested, .. other.HighBy];
+            highBy = Known.Union([tested], other.HighBy);
         }
 
         if (above)
         {
             lo = other.Range.Lo;
-            lowBy = [tested, .. other.LowBy];
+            lowBy = Known.Union([tested], other.LowBy);
         }
 
         if (operation == FloorOperation.FloatLess)
