@@ -20,12 +20,12 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
     private const string Separator = "::";
 
     /// <summary>
-    /// Every test of the project, in source order, each named by the project's directory as given and the test's name.
-    /// The project is checked, proven and lowered once, from every root, and each test's binary is linked from that one
-    /// program; a project that does not check, or does not lower, is one failed result of its own name, and so is one
-    /// whose HIR breaks an invariant or whose `main` does not link.
+    /// Every test of the project, in source order, each named by the project's directory as given and the test's name,
+    /// and the warnings of the project's compile. The project is checked, proven and lowered once, from every root, and
+    /// each test's binary is linked from that one program; a project that does not check, or does not lower, is one
+    /// failed result of its own name, and so is one whose HIR breaks an invariant or whose `main` does not link.
     /// </summary>
-    public IReadOnlyList<TestResult> Run()
+    public Tested Run()
     {
         var project = Path.TrimEndingDirectorySeparator(directory);
         var output = new StringWriter();
@@ -47,7 +47,7 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
         });
         if (status != 0 || checkedProject is null || lir is null)
         {
-            return [new TestResult(project, [$"the project does not check:\n{output}".TrimEnd('\n'), .. broken])];
+            return new Tested(string.Empty, [new TestResult(project, [$"the project does not check:\n{output}".TrimEnd('\n'), .. broken])]);
         }
 
         var results = new List<TestResult>();
@@ -66,7 +66,7 @@ public sealed class ProjectTests(string directory, CompiledStdlib stdlib, Toolch
             results.Add(Ran(project, checkedProject, lir, test));
         }
 
-        return results;
+        return new Tested(output.ToString(), results);
     }
 
     /// <summary>

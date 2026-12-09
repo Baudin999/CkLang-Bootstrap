@@ -3,11 +3,12 @@ mod Perceptron
 // Training reads at most eight samples.
 const batch: Int = 8;
 
-// A point on the plane and the side of the line it belongs to, 1 or -1.
-record Sample { x1: Int, x2: Int, label: Int }
+// A point on the plane, each coordinate from -128 to 127, and the side of the line it belongs to, 1 or -1.
+record Sample { x1: i8, x2: i8, label: i8 }
 
-// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
-record Model { w1: Int, w2: Int, bias: Int }
+// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise. Training nudges
+// each weight at most 160 times, by a label times a coordinate, at most 128 * 128 = 16384, so each fits an i32.
+record Model { w1: i32, w2: i32, bias: i32 }
 
 // The samples training reads, up to batch of them.
 type Samples = List<Sample, size: batch>

@@ -1,8 +1,10 @@
 mod Fib
 
 // The n-th Fibonacci number by the textbook definition: fib(0) is 0, fib(1) is 1 and every other is the sum of the two
-// before it. Its deepest chain of calls is n frames, and rec<100> lets at most 100 of them be live at once.
-fn rec<100> fib(n: Int) -> Int
+// before it. Its deepest chain of calls is n frames, and rec<100> lets at most 100 of them be live at once. A sum past
+// the Int answers `Overflow`.
+fn rec<100> fib(n: Int) -> Int or IntegerBound
 
-// The same number in one pass, n steps along the sequence.
-fn fib_linear(n: Int) -> Int
+// The same number in one pass, n steps along the sequence. Each step sums the next number, so the last one sums fib(n
+// + 1), and a sum past the Int answers `Overflow`.
+fn fib_linear(n: Int) -> Int or IntegerBound

@@ -20,21 +20,40 @@ fn find(accounts: Accounts, id: Int) -> Option<Account> {
     found
 }
 
-fn move(accounts: Accounts, transfer: Transfer) -> Accounts {
+// The accounts with the payer and the payee in the slots of their ids.
+fn settled(accounts: Accounts, payer: Account, payee: Account) -> Accounts {
     let mut after: Slots = accounts::<Slots>;
     for (account, slot) in accounts::<Slots> {
-        if account.id == transfer.from {
-            mut after[slot].balance with account.balance - transfer.amount;
-        } else if account.id == transfer.to {
-            mut after[slot].balance with account.balance + transfer.amount;
+        if account.id == payer.id {
+            mut after[slot] with payer;
+        } else if account.id == payee.id {
+            mut after[slot] with payee;
         }
     }
     after::<Accounts>
 }
 
+// The transfer between the two accounts it names: a payer's balance below 0 is an overdraft, and a payee's past what a
+// balance holds leaves it full.
+fn transferred(accounts: Accounts, payer: Account, payee: Account, amount: u32) -> Outcome {
+    match u32::checked(payer.balance - amount) {
+    | IntegerBound => Outcome::Overdrawn { short: amount::<Int> - payer.balance::<Int> }
+    | left: u32 => {
+        match u32::checked(payee.balance + amount) {
+        | IntegerBound => Outcome::Full
+        | received: u32 => {
+            let paid: Account = Account { id: payer.id, balance: left };
+            let credited: Account = Account { id: payee.id, balance: received };
+            Outcome::Moved { accounts: settled(accounts, paid, credited) }
+        }
+        }
+    }
+    }
+}
+
 impl Banking<Accounts> {
     fn apply(accounts: Accounts, transfer: Transfer) -> Outcome {
-        if transfer.amount <= 0 || transfer.from == transfer.to {
+        if transfer.amount == 0 || transfer.from == transfer.to {
             Outcome::Malformed
         } else {
             match find(accounts, transfer.from) {
@@ -42,13 +61,7 @@ impl Banking<Accounts> {
             | Some(payer) => {
                 match find(accounts, transfer.to) {
                 | None => Outcome::Malformed
-                | Some(payee) => {
-                    if payer.balance < transfer.amount {
-                        Outcome::Overdrawn { short: transfer.amount - payer.balance }
-                    } else {
-                        Outcome::Moved { accounts: move(accounts, transfer) }
-                    }
-                }
+                | Some(payee) => transferred(accounts, payer, payee, transfer.amount)
                 }
             }
             }
@@ -58,7 +71,7 @@ impl Banking<Accounts> {
     fn total(accounts: Accounts) -> Int {
         let mut sum: Int = 0;
         for account in accounts::<Slots> {
-            mut sum with sum + account.balance;
+            mut sum with sum + account.balance::<Int>;
         }
         sum
     }
@@ -70,27 +83,29 @@ mod Ledger
 // The ledger holds at most four accounts.
 const holders: Int = 4;
 
-// An account and what it holds.
-record Account { id: Int, balance: Int }
+// An account and what it holds. A balance is never below 0, and holds at most 4294967295.
+record Account { id: Int, balance: u32 }
 
 // An amount to move from one account to another.
-record Transfer { from: Int, to: Int, amount: Int }
+record Transfer { from: Int, to: Int, amount: u32 }
 
 // The accounts of a ledger, up to holders of them.
 newtype Accounts = List<Account, size: holders>
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
-// short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
-// or the amount is not above 0, and nothing moved.
+// short by that much, and nothing moved; it found the receiving account Full, as the amount would take its balance
+// past what a balance holds, and nothing moved; or it was Malformed, because an account is unknown, the two accounts
+// are one or the amount is 0, and nothing moved.
 data Outcome {
   | Moved { accounts: Accounts }
   | Overdrawn { short: Int }
+  | Full
   | Malformed
 }
 
 // What a set of accounts can do: take a transfer and add up what it holds.
 trait Banking<T> {
-    // Applies the transfer. An account's balance past the Int raises.
+    // Applies the transfer.
     fn apply(accounts: T, transfer: Transfer) -> Outcome
 
     // The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the
@@ -129,6 +144,7 @@ fn main() -> Int {
         match accounts.apply(transfer) {
         | Moved { accounts: after } => { mut accounts with after; }
         | Overdrawn { short } => { }
+        | Full => { }
         | Malformed => { }
         }
     }
@@ -139,26 +155,22 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 20, 42
-E0795: 22, 42
-E0795: 40, 53
-E0795: 54, 26
-
 # expected:
 // Accounts 1, 2 and 3 hold 500, 300 and 0. Transfer 1 to 2 of 200: 300, 500, 0. 2 to 3 of 400: 300, 100, 400. 3 to 1 of
 // 500: account 3 holds 400, short 100, so it is Overdrawn and nothing moves. 1 to 3 of 300: 0, 100, 700. 1 to 2 of 1:
 // account 1 holds 0, short 1, Overdrawn. 3 to 2 of 250: 0, 350, 450. 2 to 2 of 10 names one account twice, so it is
 // Malformed. Each moving transfer subtracts from one account what it adds to another, so the total stays
 // 500 + 300 + 0 = 800, and main returns it.
-// The balances are Ints the proofs do not bound, so `move`'s two field writes, `transfer.amount - payer.balance` and
-// the total's `sum + account.balance` warn at their first operands.
+// A balance is a u32, so the total of four of them fits the Int, and the proofs bound its sum. A payer's balance less
+// the amount and a payee's balance plus it are inside `u32::checked`, which answers `Overdrawn` and `Full`, and the
+// short, an Int difference of two u32s, fits: nothing warns.
 //
-// An Account is id and balance, 16 bytes. A List<Account, 4> holds its 4 bits in 1 byte, then four slots of stride 16
-// from @8: 72. An Outcome holds a tag u8 @0 and then its variant at @8, the widest the Moved accounts' 72 bytes: 80.
+// An Account is an Int id @0 and a u32 balance @8, 16 bytes at the Int's alignment. A List<Account, 4> holds its 4
+// bits in 1 byte, then four slots of stride 16 from @8: 72. An Outcome holds a tag u8 @0 and then its variant at @8,
+// the widest the Moved accounts' 72 bytes: 80.
 check clean
 returns: 800
-memory Account   size 16  align 8   id Int as i64 @0, balance Int as i64 @8
-memory Outcome   size 80  align 8   tag u8 @0, Outcome::Moved @8 (72), Outcome::Overdrawn @8 (8), Outcome::Malformed @8 (0)
+memory Account   size 16  align 8   id Int as i64 @0, balance u32 @8
+memory Outcome   size 80  align 8   tag u8 @0, Outcome::Moved @8 (72), Outcome::Overdrawn @8 (8), Outcome::Full @8 (0), Outcome::Malformed @8 (0)
 // The frame at main's return: slots 0, 1 and 2 are filled, and slot 3 never was, so the occupancy bits read 1110.
-frame fn main at return: accounts Ledger::Accounts @0 (72) = bits @0 1110, i64 @8 1, i64 @16 0, i64 @24 2, i64 @32 350, i64 @40 3, i64 @48 450
+frame fn main at return: accounts Ledger::Accounts @0 (72) = bits @0 1110, i64 @8 1, u32 @16 0, i64 @24 2, u32 @32 350, i64 @40 3, u32 @48 450

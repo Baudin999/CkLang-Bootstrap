@@ -103,7 +103,7 @@ impl Trading<Book> {
         | Sell => book.asks
         };
         let rest: List<Order, 1> = if met.left > 0 { [Order { id: order.id, price: order.price, qty: met.left }] } else { [] };
-        let filled: Int = book.filled + met.volume;
+        let filled: Int = Int::clamp(book.filled + met.volume);
         let mut answer: Book or CollectionFull = book;
         mut {
             match resting.append(rest) {
@@ -134,7 +134,7 @@ record Order { id: Int, price: Int, qty: Int }
 // The resting orders of one side.
 type Orders = List<Order, size: depth>
 
-// The resting orders of each side and the volume traded so far.
+// The resting orders of each side and the volume traded so far, which stops at the Int's largest.
 record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A book with nothing in it.
@@ -183,7 +183,6 @@ test fn runs() -> Unit {
 E0795: 63, 33
 E0795: 64, 31
 E0795: 68, 50
-E0795: 99, 27
 
 # expected:
 // The eight asks fill the eight slots of the ask side, order k at 99 + k for 1 in slot k - 1. The buyer at 110 for 10

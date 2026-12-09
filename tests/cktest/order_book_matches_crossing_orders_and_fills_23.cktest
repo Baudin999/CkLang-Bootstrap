@@ -103,7 +103,7 @@ impl Trading<Book> {
         | Sell => book.asks
         };
         let rest: List<Order, 1> = if met.left > 0 { [Order { id: order.id, price: order.price, qty: met.left }] } else { [] };
-        let filled: Int = book.filled + met.volume;
+        let filled: Int = Int::clamp(book.filled + met.volume);
         let mut answer: Book or CollectionFull = book;
         mut {
             match resting.append(rest) {
@@ -134,7 +134,7 @@ record Order { id: Int, price: Int, qty: Int }
 // The resting orders of one side.
 type Orders = List<Order, size: depth>
 
-// The resting orders of each side and the volume traded so far.
+// The resting orders of each side and the volume traded so far, which stops at the Int's largest.
 record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A book with nothing in it.
@@ -183,7 +183,6 @@ test fn runs() -> Unit {
 E0795: 63, 33
 E0795: 64, 31
 E0795: 68, 50
-E0795: 99, 27
 
 # expected:
 // Asks 100 x 3, 101 x 5 and 102 x 5 rest in slots 0, 1 and 2 and the bid 99 x 4 rests in bid slot 0: none crosses.
@@ -192,8 +191,8 @@ E0795: 99, 27
 // and rests 6 as an ask in the first empty ask slot, slot 0: volume 4. Buy 7 at 103 for 20 meets the lowest ask, 98 in
 // slot 0, takes 6, then 101 in slot 1, takes 2, then 102 in slot 2, takes 5, and rests 7 as a bid in bid slot 0: volume
 // 13. 6 + 4 + 13 = 23.
-// Each `volume + take`, `left - take`, `pick.order.qty - take` and `book.filled + met.volume` is an Int sum or
-// difference the proofs do not bound, so each warns. `fill` makes at most 9 passes: each trades with one order and
+// Each `volume + take`, `left - take` and `pick.order.qty - take` is an Int sum or difference the proofs do not bound,
+// so each warns; `book.filled + met.volume` is inside `Int::clamp`, which stops it at the Int's edge, and warns not. `fill` makes at most 9 passes: each trades with one order and
 // clears it or ends, a side holds at most 8 orders, and a ninth pass finds none, so while<9> holds. No two orders
 // here share a price, so arrival order does not decide anything yet: see order_book_serves_equal_prices_in_arrival_order.
 //

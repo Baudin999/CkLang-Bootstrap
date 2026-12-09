@@ -16,13 +16,14 @@ const epochs: Int = 20;
 
 impl Classifier<Model> {
     fn predict(model: Model, sample: Sample) -> Int {
-        if model.w1 * sample.x1 + model.w2 * sample.x2 + model.bias >= 0 { above } else { under }
+        let weighed: Int = model.w1::<Int> * sample.x1::<Int> + model.w2::<Int> * sample.x2::<Int>;
+        if weighed + model.bias::<Int> >= 0 { above } else { under }
     }
 
     fn correct(model: Model, samples: Samples) -> Int {
         let mut right: Int = 0;
         for sample in samples {
-            if model.predict(sample) == sample.label {
+            if model.predict(sample) == sample.label::<Int> {
                 mut right with right + 1;
             }
         }
@@ -30,20 +31,23 @@ impl Classifier<Model> {
     }
 }
 
-// Each epoch walks the samples and nudges the model toward every one it gets wrong. Training stops at the first
+// Each epoch walks the samples and nudges the weights toward every one it gets wrong. Training stops at the first
 // epoch with no mistake.
 fn train(samples: Samples) -> Model {
     let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
+    let mut w1: Int = 0;
+    let mut w2: Int = 0;
+    let mut bias: Int = 0;
     let mut mistakes: Int = 1;
     while<epochs> mistakes > 0 {
         mut mistakes with 0;
         for sample in samples {
-            if model.predict(sample) != sample.label {
-                mut model with Model {
-                    w1: model.w1 + sample.label * sample.x1,
-                    w2: model.w2 + sample.label * sample.x2,
-                    bias: model.bias + sample.label
-                };
+            let label: Int = sample.label::<Int>;
+            if model.predict(sample) != label {
+                mut w1 with w1 + label * sample.x1::<Int>;
+                mut w2 with w2 + label * sample.x2::<Int>;
+                mut bias with bias + label;
+                mut model with Model { w1: w1::<i32>, w2: w2::<i32>, bias: bias::<i32> };
                 mut mistakes with mistakes + 1;
             }
         }
@@ -57,11 +61,12 @@ mod Perceptron
 // Training reads at most eight samples.
 const batch: Int = 8;
 
-// A point on the plane and the side of the line it belongs to, 1 or -1.
-record Sample { x1: Int, x2: Int, label: Int }
+// A point on the plane, each coordinate from -128 to 127, and the side of the line it belongs to, 1 or -1.
+record Sample { x1: i8, x2: i8, label: i8 }
 
-// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
-record Model { w1: Int, w2: Int, bias: Int }
+// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise. Training nudges
+// each weight at most 160 times, by a label times a coordinate, at most 128 * 128 = 16384, so each fits an i32.
+record Model { w1: i32, w2: i32, bias: i32 }
 
 // The samples training reads, up to batch of them.
 type Samples = List<Sample, size: batch>
@@ -99,26 +104,11 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 18, 16
-E0795: 18, 16
-E0795: 18, 16
-E0795: 18, 16
-E0795: 34, 16
-E0795: 34, 16
-E0795: 34, 16
-E0795: 34, 16
-E0795: 36, 25
-E0795: 36, 36
-E0795: 37, 25
-E0795: 37, 36
-E0795: 38, 27
-
 # expected:
-// `predict`'s products and sums read the fields of the Model and the Sample it is passed, so it requires all four of
-// its callers. Each call, `model.predict(sample)` in `correct` at line 18 @16 and in `train` at line 34 @16, passes a
-// model the training loop moved and a sample of the list it walks, which the proofs do not bound, so the four warn at
-// each call. The three updates of lines 36 to 38 add to the weights the loop moved, and warn where they are.
+// A coordinate and a label are i8s and a weight an i32, so `predict`'s products and sums, over Ints the types bound,
+// fit. Training moves each weight by a label times a coordinate, at most 16384 apart from 0, once for each of at most
+// 8 samples in each of at most 20 epochs, so the proofs bound each nudged weight inside the i32 it narrows to. Nothing
+// warns.
 // Exclusive or labels a point 1 when exactly one of its coordinates is 1. A line puts every point on one of its two
 // sides, and none puts (0, 1) and (1, 0) on one side and (0, 0) and (1, 1) on the other, so every epoch has at least one
 // mistake and training never reaches an epoch without one. The loop's bound while<20> allows 20 epochs, and the next

@@ -1,0 +1,188 @@
+# page: /project.ck
+mod Project
+
+const name: String = "order_book_volume_past_the_int_stops_at_its_edge";
+const deps: List<String> = [];
+
+# page: /OrderBook.ck
+mod OrderBook
+
+// An incoming order trades with one resting order a pass, so it meets all depth of them in depth passes, and the pass
+// after finds none.
+const passes: Int = depth + 1;
+
+// A resting order and the slot it lies in.
+record Pick { slot: Int, order: Order }
+
+// What one incoming order did to the resting side it met: the orders left there, the quantity of the incoming order
+// nothing took, and the volume traded.
+record Fill { resting: Orders, left: Int, volume: Int }
+
+fn empty() -> Book = Book { bids: [], asks: [], filled: 0 }
+
+fn better_price(candidate: Int, held: Int, side: Side) -> Bool =
+    match side {
+    | Buy => candidate < held
+    | Sell => candidate > held
+    }
+
+// An order is met before another when its price is better for the incoming order, or the prices are equal and it
+// arrived first: ids grow with arrival, and a slot freed by a trade may be refilled by a later order.
+fn met_first(candidate: Order, held: Order, side: Side) -> Bool =
+    if candidate.price == held.price {
+        candidate.id < held.id
+    } else {
+        better_price(candidate.price, held.price, side)
+    }
+
+fn best(resting: Orders, side: Side) -> Option<Pick> {
+    let mut found: Option<Pick> = None;
+    for (candidate, at) in resting {
+        let better: Bool = match found {
+        | None => true
+        | Some(first) => met_first(candidate, first.order, side)
+        };
+        if better {
+            mut found with Some(Pick { slot: at, order: candidate });
+        }
+    }
+    found
+}
+
+fn crosses(resting: Order, incoming: Order, side: Side) -> Bool =
+    match side {
+    | Buy => resting.price <= incoming.price
+    | Sell => resting.price >= incoming.price
+    }
+
+fn fill(resting: Orders, incoming: Order, side: Side) -> Fill {
+    let mut book: Orders = resting;
+    let mut left: Int = incoming.qty;
+    let mut volume: Int = 0;
+    let mut meeting: Bool = true;
+    // Each pass trades with one order and clears it, or ends.
+    while<passes> meeting && left > 0 {
+        match best(book, side) {
+        | None => { mut meeting with false; }
+        | Some(pick) => {
+            if crosses(pick.order, incoming, side) {
+                let take: Int = if left < pick.order.qty { left } else { pick.order.qty };
+                mut volume with volume + take;
+                mut left with left - take;
+                if take == pick.order.qty {
+                    book.clear(pick.slot);
+                } else {
+                    mut book[pick.slot].qty with pick.order.qty - take;
+                }
+            } else {
+                mut meeting with false;
+            }
+        }
+        }
+    }
+    Fill { resting: book, left: left, volume: volume }
+}
+
+// The book once an incoming order on `side` met the other side, which `met` left, and `resting` is its own side with
+// what rests of it.
+fn traded(side: Side, resting: Orders, met: Fill, filled: Int) -> Book =
+    match side {
+    | Buy => Book { bids: resting, asks: met.resting, filled: filled }
+    | Sell => Book { bids: met.resting, asks: resting, filled: filled }
+    }
+
+impl Trading<Book> {
+    fn submit(book: Book, side: Side, order: Order) -> Book or CollectionFull {
+        let meets: Orders = match side {
+        | Buy => book.asks
+        | Sell => book.bids
+        };
+        let met: Fill = fill(meets, order, side);
+        let mut resting: Orders = match side {
+        | Buy => book.bids
+        | Sell => book.asks
+        };
+        let rest: List<Order, 1> = if met.left > 0 { [Order { id: order.id, price: order.price, qty: met.left }] } else { [] };
+        let filled: Int = Int::clamp(book.filled + met.volume);
+        let mut answer: Book or CollectionFull = book;
+        mut {
+            match resting.append(rest) {
+            | Unit => answer = traded(side, resting, met, filled)
+            | full: CollectionFull => answer = full
+            }
+        }
+        answer
+    }
+}
+
+# page: /OrderBook.ckh
+mod OrderBook
+
+// Each side of the book rests at most depth orders.
+const depth: Int = 8;
+
+// Which way an incoming order trades: a buyer meets the asks and a seller the bids.
+data Side {
+  | Buy
+  | Sell
+}
+
+// A limit order: the most a buyer pays or the least a seller takes per unit, and how many units. Ids grow with
+// arrival.
+record Order { id: Int, price: Int, qty: Int }
+
+// The resting orders of one side.
+type Orders = List<Order, depth>
+
+// The resting orders of each side and the volume traded so far, which stops at the Int's largest.
+record Book { bids: Orders, asks: Orders, filled: Int }
+
+// A book with nothing in it.
+fn empty() -> Book
+
+// What a book can do: take an order.
+trait Trading<T> {
+    // A buyer meets the lowest asks at or under its price and a seller the highest bids at or over its price, the
+    // earliest of equal prices first, each trade at the resting order's price. What it does not trade rests on its own
+    // side, a buyer's as a bid and a seller's as an ask. When its own side has no free slot, what it does not trade
+    // finds none to rest in: it answers `CollectionFull` and no book, and the caller keeps the book it has.
+    fn submit(book: T, side: Side, order: Order) -> T or CollectionFull
+}
+
+# page: /Main.ck
+mod Main
+
+// A book that has traded 2 short of the Int's largest. An ask rests, and a buyer takes all 5 of it.
+fn main() -> Int {
+    let mut book: OrderBook::Book = Book { bids: [], asks: [], filled: 9223372036854775805 };
+    mut book with submitted(book, OrderBook::Side::Sell, Order { id: 1, price: 100, qty: 5 });
+    mut book with submitted(book, OrderBook::Side::Buy, Order { id: 2, price: 100, qty: 5 });
+    book.filled
+}
+
+// The book once the order is submitted, or the book as it was when the order's side is full and it finds no slot to
+// rest in: the book refuses the order whole.
+fn submitted(book: OrderBook::Book, side: OrderBook::Side, order: Order) -> OrderBook::Book =
+    match book.submit(side, order) {
+    | next: OrderBook::Book => next
+    | CollectionFull => book
+    }
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 63, 33
+E0795: 64, 31
+E0795: 68, 50
+
+# expected:
+// The sell at 100 for 5 meets no bid and rests as an ask in slot 0, and its submit trades nothing: filled stays
+// 9223372036854775805. The buy at 100 for 5 meets that ask, takes all 5 and clears it: volume 5. 9223372036854775805 + 5
+// is 3 past the Int's largest, 9223372036854775807, and `Int::clamp` stops the volume traded there, so main returns it.
+check clean
+returns: 9223372036854775807
+// The frame at main's return: no bid rests, and the ask side is empty, its slot 0 keeping the order the trade cleared,
+// 1 at 100 for 5. filled holds the Int's largest.
+frame fn main at return: book OrderBook::Book @0 (408) = bits @0 00000000, bits @200 00000000, i64 @208 1, i64 @216 100, i64 @224 5, i64 @400 9223372036854775807

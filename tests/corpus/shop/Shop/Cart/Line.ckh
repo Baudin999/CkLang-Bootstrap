@@ -1,7 +1,7 @@
 mod Line
 
 // One line of a cart: how many units, and what one costs in cents.
-record Item { units: Int, cents: Int }
+record Item { units: u16, cents: u32 }
 
 // What a line costs: its units times the price of one.
 fn cost(item: Item) -> Int

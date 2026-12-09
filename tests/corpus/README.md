@@ -2,8 +2,10 @@
 
 The canonical CkLang programs, such as the prime sieve and the ML library. They are our documentation.
 
-A program lives here only when `ckc check` passes on it with this compiler and it reads as idiomatic CkLang: no
-allocations, nothing clever, easy to read.
+A program lives here only when `ckc check` passes on it with this compiler, with no warning, and it reads as idiomatic
+CkLang: no allocations, nothing clever, easy to read. Every arithmetic that may not fit is proven, or says what it means
+at its edge: `T::wrap`, `T::clamp` or `T::checked`. The gate fails on a warning of a corpus program, unless
+`scripts/corpus-warnings.allow` lists it with the gap in the compiler that leaves it.
 
 Each module but `Main` has a header, its `.ckh` file, which is its public surface: it declares once each const, type,
 trait and effect another module may reach, by its path or bare, and each public function by its signature alone. What

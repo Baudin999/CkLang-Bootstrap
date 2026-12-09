@@ -237,8 +237,8 @@ ended="$(cut -d' ' -f1 /proc/uptime)"
 out="$scratch/out"
 ms() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%d", (b - a) * 1000 }'; }
 cpus() { tr , '\n' <<<"$1" | awk -F- '{ for (c = $1; c <= ($2 == "" ? $1 : $2); c++) print c }' | sort -n | paste -sd,; }
-# Every failure prints, each with its detail.
-grep -v '^ok    ' "$out/tests" 2>/dev/null | grep -v '^tests: [0-9]* passed, [0-9]* failed$' || true
+# Every failure prints, each with its detail. The warnings `ckc test` prints are read under `== corpus`.
+grep -v '^ok    ' "$out/tests" 2>/dev/null | grep -v '^tests: [0-9]* passed, [0-9]* failed$' | grep -v ': warning\[' || true
 mapfile -t marks <"$out/marks" 2>/dev/null || marks=()
 if [[ "${#marks[@]}" -ne 4 || ! -s "$out/tests.status" ]]; then
     fail "tests: the container did not run ckc test to its end, status $status"
@@ -326,6 +326,29 @@ for i in "${!programs[@]}"; do
     ran=$((ran + 1))
 done
 echo "runs: $ran exited with the low 8 bits of main's Int and wrote the lines they pin"
+
+echo "== corpus"
+# A corpus program compiles clean, as tests/corpus/README.md says: each warning `ckc test` printed of one fails, unless
+# scripts/corpus-warnings.allow lists it with the gap in the compiler that leaves it. A listed warning the compile no
+# longer gives fails too, so the list only shrinks.
+declare -A allowed=()
+while IFS= read -r line; do
+    [[ -z "$line" || "$line" == "#"* ]] && continue
+    allowed["${line%%]*}]"]=listed
+done <"$here/corpus-warnings.allow"
+while IFS= read -r warning; do
+    place="${warning#/}"
+    key="${place%%]*}]"
+    if [[ -n "${allowed[$key]-}" ]]; then
+        allowed[$key]=given
+        continue
+    fi
+    fail "corpus: $place"
+done < <(grep '^/tests/corpus/[^ ]*: warning\[' "$out/tests" 2>/dev/null)
+for key in "${!allowed[@]}"; do
+    [[ "${allowed[$key]}" == given ]] || fail "corpus: scripts/corpus-warnings.allow lists $key, which no compile gives"
+done
+echo "corpus: ${#allowed[@]} warnings allowed by scripts/corpus-warnings.allow, every other one fails"
 
 echo "== book"
 # The chapters say only what a listing the gate runs shows, as book/README.md

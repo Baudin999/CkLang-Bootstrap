@@ -3,27 +3,29 @@ mod Ledger
 // The ledger holds at most four accounts.
 const holders: Int = 4;
 
-// An account and what it holds.
-record Account { id: Int, balance: Int }
+// An account and what it holds. A balance is never below 0, and holds at most 4294967295.
+record Account { id: Int, balance: u32 }
 
 // An amount to move from one account to another.
-record Transfer { from: Int, to: Int, amount: Int }
+record Transfer { from: Int, to: Int, amount: u32 }
 
 // The accounts of a ledger, up to holders of them.
 newtype Accounts = List<Account, size: holders>
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
-// short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
-// or the amount is not above 0, and nothing moved.
+// short by that much, and nothing moved; it found the receiving account Full, as the amount would take its balance
+// past what a balance holds, and nothing moved; or it was Malformed, because an account is unknown, the two accounts
+// are one or the amount is 0, and nothing moved.
 data Outcome {
   | Moved { accounts: Accounts }
   | Overdrawn { short: Int }
+  | Full
   | Malformed
 }
 
 // What a set of accounts can do: take a transfer and add up what it holds.
 trait Banking<T> {
-    // Applies the transfer. An account's balance past the Int raises.
+    // Applies the transfer.
     fn apply(accounts: T, transfer: Transfer) -> Outcome
 
     // The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the

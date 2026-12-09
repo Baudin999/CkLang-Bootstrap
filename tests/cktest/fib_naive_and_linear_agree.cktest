@@ -8,25 +8,44 @@ const deps: List<String> = [];
 mod Fib
 
 // The n-th Fibonacci number by the textbook definition: fib(0) is 0, fib(1) is 1 and every other is the sum of the two
-// before it. Its deepest chain of calls is n frames, and rec<100> lets at most 100 of them be live at once.
-fn rec<100> fib(n: Int) -> Int
+// before it. Its deepest chain of calls is n frames, and rec<100> lets at most 100 of them be live at once. A sum past
+// the Int answers `Overflow`.
+fn rec<100> fib(n: Int) -> Int or IntegerBound
 
-// The same number in one pass, n steps along the sequence.
-fn fib_linear(n: Int) -> Int
+// The same number in one pass, n steps along the sequence. Each step sums the next number, so the last one sums fib(n
+// + 1), and a sum past the Int answers `Overflow`.
+fn fib_linear(n: Int) -> Int or IntegerBound
 
 # page: /Fib.ck
 mod Fib
 
-fn rec<100> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
+fn rec<100> fib(n: Int) -> Int or IntegerBound {
+    if n <= 1 {
+        n
+    } else {
+        match fib(n - 1) {
+        | bound: IntegerBound => bound
+        | a: Int => {
+            match fib(n - 2) {
+            | bound: IntegerBound => bound
+            | b: Int => Int::checked(a + b)
+            }
+        }
+        }
+    }
+}
 
-fn fib_linear(n: Int) -> Int = fib_acc(n, 0, 1)
+fn fib_linear(n: Int) -> Int or IntegerBound = fib_acc(n, 0, 1)
 
 // a and b are neighbours in the sequence; each step moves both one place on.
-fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int {
+fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int or IntegerBound {
     if remaining <= 0 {
         a
     } else {
-        fib_acc(remaining - 1, b, a + b)
+        match Int::checked(a + b) {
+        | bound: IntegerBound => bound
+        | next: Int => fib_acc(remaining - 1, b, next)
+        }
     }
 }
 
@@ -36,26 +55,30 @@ mod Main
 // The place in the sequence the two definitions are asked for.
 const place: Int = 10;
 
+// fib(10) is 55, which fits the Int. The program returns it when the two definitions agree on it.
+// returns: 55
 fn main() -> Int {
-    let naive: Int = Fib::fib(place);
-    let linear: Int = Fib::fib_linear(place);
-    if naive == linear { naive } else { 0 }
+    let naive: Int or IntegerBound = Fib::fib(place);
+    let linear: Int or IntegerBound = Fib::fib_linear(place);
+    match naive {
+    | IntegerBound => 0
+    | a: Int => {
+        match linear {
+        | IntegerBound => 0
+        | b: Int => if a == b { a } else { 0 }
+        }
+    }
+    }
 }
 
 test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 3, 57
-E0795: 12, 35
-E0802: 9, 39
-
 # expected:
 // fib(0) is 0, fib(1) is 1 and each next one is the sum of the two before it, so fib(10) is 55. fib takes the textbook
-// recurrence and fib_linear walks the sequence in one pass; both answer 55, so main returns it. fib's deepest chain is
-// 10 frames and fib_acc's 11 levels, inside both rec<100> bounds, and no sum comes near the i64, so nothing raises.
-// Each call passes a known word, so the proofs run both through every call they make and know both answer 55: main's
-// else branch never runs and warns.
+// recurrence and fib_linear walks the sequence in one pass; both answer the Int 55, so main returns it. fib's deepest
+// chain is 10 frames and fib_acc's 11 levels, inside both rec<100> bounds. Every sum is inside `Int::checked`, which
+// answers an overflow as a value, so nothing warns, and no sum comes near the i64.
 check clean
 returns: 55

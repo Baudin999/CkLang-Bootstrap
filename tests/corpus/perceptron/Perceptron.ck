@@ -9,13 +9,14 @@ const epochs: Int = 20;
 
 impl Classifier<Model> {
     fn predict(model: Model, sample: Sample) -> Int {
-        if model.w1 * sample.x1 + model.w2 * sample.x2 + model.bias >= 0 { above } else { under }
+        let weighed: Int = model.w1::<Int> * sample.x1::<Int> + model.w2::<Int> * sample.x2::<Int>;
+        if weighed + model.bias::<Int> >= 0 { above } else { under }
     }
 
     fn correct(model: Model, samples: Samples) -> Int {
         let mut right: Int = 0;
         for sample in samples {
-            if model.predict(sample) == sample.label {
+            if model.predict(sample) == sample.label::<Int> {
                 mut right with right + 1;
             }
         }
@@ -23,20 +24,23 @@ impl Classifier<Model> {
     }
 }
 
-// Each epoch walks the samples and nudges the model toward every one it gets wrong. Training stops at the first
+// Each epoch walks the samples and nudges the weights toward every one it gets wrong. Training stops at the first
 // epoch with no mistake.
 fn train(samples: Samples) -> Model {
     let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
+    let mut w1: Int = 0;
+    let mut w2: Int = 0;
+    let mut bias: Int = 0;
     let mut mistakes: Int = 1;
     while<epochs> mistakes > 0 {
         mut mistakes with 0;
         for sample in samples {
-            if model.predict(sample) != sample.label {
-                mut model with Model {
-                    w1: model.w1 + sample.label * sample.x1,
-                    w2: model.w2 + sample.label * sample.x2,
-                    bias: model.bias + sample.label
-                };
+            let label: Int = sample.label::<Int>;
+            if model.predict(sample) != label {
+                mut w1 with w1 + label * sample.x1::<Int>;
+                mut w2 with w2 + label * sample.x2::<Int>;
+                mut bias with bias + label;
+                mut model with Model { w1: w1::<i32>, w2: w2::<i32>, bias: bias::<i32> };
                 mut mistakes with mistakes + 1;
             }
         }

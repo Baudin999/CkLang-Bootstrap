@@ -10,8 +10,10 @@ namespace CkLang.CLI;
 /// tests run on one worker per CPU the process may use. The stdlib is read, parsed and compiled once, and every test
 /// compiles over it, but a test whose `/stdlib/` pages replace units, which compiles that stdlib for itself. Each
 /// worker assembles the crt once, and writes a binary only to its own toolchain's scratch directory, so no two workers
-/// share a file; they share the one source map the stdlib's places are in. Prints `ok` or `FAIL` per test in the order
-/// given, then `tests: N passed, M failed`, and exits 1 when any test fails.
+/// share a file; they share the one source map the stdlib's places are in. Prints, in the order given, the warnings of
+/// each project's compile on stderr, as every verb prints its warnings, and `ok` or `FAIL` per test; then `tests: N
+/// passed, M failed`. A warning fails no test: a compiler test holds its own warnings to its `# warnings` lines. Exits 1
+/// when any test fails.
 /// </summary>
 public static class Tests
 {
@@ -28,24 +30,24 @@ public static class Tests
     /// <summary>One test given: a project's directory, or a compiler test by file and name.</summary>
     private abstract record Given
     {
-        /// <summary>Its results, run against <paramref name="worker"/>'s stdlib and toolchain, with why each failed, empty when it passed.</summary>
-        public abstract IReadOnlyList<TestResult> Results(Worker worker, string? binaries);
+        /// <summary>What it came to, run against <paramref name="worker"/>'s stdlib and toolchain: its warnings and its results, with why each failed, empty when it passed.</summary>
+        public abstract Tested Results(Worker worker, string? binaries);
     }
 
     /// <summary>A project's directory, whose `test fn`s run as <see cref="ProjectTests"/> runs them, main linked under <c>binaries</c> when given.</summary>
     private sealed record GivenProject(string Directory) : Given
     {
-        public override IReadOnlyList<TestResult> Results(Worker worker, string? binaries) =>
+        public override Tested Results(Worker worker, string? binaries) =>
             new ProjectTests(Directory, worker.Stdlib, worker.Toolchain, binaries).Run();
     }
 
     /// <summary>A compiler test, by its file and its name, held to its expectations.</summary>
     private sealed record GivenTest(string File, string Name) : Given
     {
-        public override IReadOnlyList<TestResult> Results(Worker worker, string? binaries)
+        public override Tested Results(Worker worker, string? binaries)
         {
             var failures = new TestRun(CkTest.Read(File, Name), worker.Stdlib, worker.Toolchain).Failed();
-            return [new TestResult(Name, failures)];
+            return new Tested(string.Empty, [new TestResult(Name, failures)]);
         }
     }
 
@@ -59,8 +61,8 @@ public static class Tests
 
         public IReadOnlyList<Given> Given => given;
 
-        public IReadOnlyList<TaskCompletionSource<IReadOnlyList<TestResult>>> Results { get; } =
-            [.. given.Select(_ => new TaskCompletionSource<IReadOnlyList<TestResult>>())];
+        public IReadOnlyList<TaskCompletionSource<Tested>> Results { get; } =
+            [.. given.Select(_ => new TaskCompletionSource<Tested>())];
 
         /// <summary>The index of the next test no worker took, or null when none is left.</summary>
         public int? Take()
@@ -117,7 +119,9 @@ public static class Tests
             var failed = 0;
             foreach (var result in queue.Results)
             {
-                foreach (var tested in result.Task.GetAwaiter().GetResult())
+                var done = result.Task.GetAwaiter().GetResult();
+                Console.Error.Write(done.Warnings);
+                foreach (var tested in done.Results)
                 {
                     if (Report(tested))
                     {

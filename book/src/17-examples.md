@@ -132,21 +132,43 @@ shows.
 ```ck 17-examples/fib/Fib.ck
 mod Fib
 
-fn rec<100> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
+fn rec<100> fib(n: Int) -> Int or IntegerBound {
+    if n <= 1 {
+        n
+    } else {
+        match fib(n - 1) {
+        | bound: IntegerBound => bound
+        | a: Int => {
+            match fib(n - 2) {
+            | bound: IntegerBound => bound
+            | b: Int => Int::checked(a + b)
+            }
+        }
+        }
+    }
+}
 
-fn fib_linear(n: Int) -> Int = fib_acc(n, 0, 1)
+fn fib_linear(n: Int) -> Int or IntegerBound = fib_acc(n, 0, 1)
 
 // a and b are neighbours in the sequence; each step moves both one place on.
-fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int {
+fn rec<100> fib_acc(remaining: Int, a: Int, b: Int) -> Int or IntegerBound {
     if remaining <= 0 {
         a
     } else {
-        fib_acc(remaining - 1, b, a + b)
+        match Int::checked(a + b) {
+        | bound: IntegerBound => bound
+        | next: Int => fib_acc(remaining - 1, b, next)
+        }
     }
 }
 
 // The sequence from fib(0) runs 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55: fib(10) is 55.
-test fn fib_of_ten_is_fifty_five() -> Unit = Assert::that(fib(10) == 55)
+test fn fib_of_ten_is_fifty_five() -> Unit {
+    match fib(10) {
+    | n: Int => Assert::that(n == 55)
+    | IntegerBound => Assert::that(false)
+    }
+}
 ```
 
 `rec<100>` bounds the deepest chain of calls at 100, so the compiler computes the stack the program needs. `ckc binary`
@@ -159,9 +181,9 @@ fib/Fib.ck:12:35: warning[E0795]: `a + b` may overflow `i64`, and the program cr
 fib/Main.ck:11:39: warning[E0802]: this branch never runs: no value that reaches its `if` or `match` takes it
 ```
 
-The warnings come with it. The sums may overflow for a large `n`. And `main` answers 0 when the two definitions
-disagree, and the compiler knows both answers for the constant 10, finds them equal and says that branch never
-runs.
+Each sum is `Int::checked`: a number past the Int answers `Overflow`, a value each caller matches and hands on, so no
+sum crashes and nothing warns. fib(92) is the last number the Int holds, and `fib_linear(92)` already answers
+`Overflow`, as its last step sums fib(93).
 
 **Try:** lower both bounds to `rec<20>` and compare what `ckc binary` prints.
 
@@ -312,7 +334,7 @@ fn main() -> Int {
 ## A ledger: ledger
 
 **What it shows:** the program of the chapter [Writing an application](16-writing-an-application.md), written another
-way: the accounts are a newtype, their operations a trait, and the outcome of a transfer a `data` type of three
+way: the accounts are a newtype, their operations a trait, and the outcome of a transfer a `data` type of four
 variants instead of a union.
 
 ```ck 17-examples/ledger/Ledger.ckh
@@ -321,27 +343,29 @@ mod Ledger
 // The ledger holds at most four accounts.
 const holders: Int = 4;
 
-// An account and what it holds.
-record Account { id: Int, balance: Int }
+// An account and what it holds. A balance is never below 0, and holds at most 4294967295.
+record Account { id: Int, balance: u32 }
 
 // An amount to move from one account to another.
-record Transfer { from: Int, to: Int, amount: Int }
+record Transfer { from: Int, to: Int, amount: u32 }
 
 // The accounts of a ledger, up to holders of them.
 newtype Accounts = List<Account, size: holders>
 
 // What a transfer came to: it Moved its money, and the accounts are those after; it was Overdrawn, the paying account
-// short by that much, and nothing moved; or it was Malformed, because an account is unknown, the two accounts are one
-// or the amount is not above 0, and nothing moved.
+// short by that much, and nothing moved; it found the receiving account Full, as the amount would take its balance
+// past what a balance holds, and nothing moved; or it was Malformed, because an account is unknown, the two accounts
+// are one or the amount is 0, and nothing moved.
 data Outcome {
   | Moved { accounts: Accounts }
   | Overdrawn { short: Int }
+  | Full
   | Malformed
 }
 
 // What a set of accounts can do: take a transfer and add up what it holds.
 trait Banking<T> {
-    // Applies the transfer. An account's balance past the Int raises.
+    // Applies the transfer.
     fn apply(accounts: T, transfer: Transfer) -> Outcome
 
     // The sum of every balance. A transfer takes from one account what it gives to another, so it never changes the
@@ -349,6 +373,10 @@ trait Banking<T> {
     fn total(accounts: T) -> Int
 }
 ```
+
+A balance is a u32, so four of them always sum inside the Int. `Ledger.ck` spells both edges of a transfer with
+`u32::checked`: the payer's balance less the amount below 0 is `Overdrawn`, and the payee's plus the amount past the u32
+is `Full`.
 
 **Try:** compare the two designs. A union lets each error be a record of its own that other functions can answer too;
 a `data` type keeps the outcomes of one operation together under one name.
@@ -377,7 +405,7 @@ record Order { id: Int, price: Int, qty: Int }
 // The resting orders of one side.
 type Orders = List<Order, size: depth>
 
-// The resting orders of each side and the volume traded so far.
+// The resting orders of each side and the volume traded so far, which stops at the Int's largest.
 record Book { bids: Orders, asks: Orders, filled: Int }
 
 // A book with nothing in it.
@@ -494,11 +522,12 @@ mod Perceptron
 // Training reads at most eight samples.
 const batch: Int = 8;
 
-// A point on the plane and the side of the line it belongs to, 1 or -1.
-record Sample { x1: Int, x2: Int, label: Int }
+// A point on the plane, each coordinate from -128 to 127, and the side of the line it belongs to, 1 or -1.
+record Sample { x1: i8, x2: i8, label: i8 }
 
-// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
-record Model { w1: Int, w2: Int, bias: Int }
+// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise. Training nudges
+// each weight at most 160 times, by a label times a coordinate, at most 128 * 128 = 16384, so each fits an i32.
+record Model { w1: i32, w2: i32, bias: i32 }
 
 // The samples training reads, up to batch of them.
 type Samples = List<Sample, size: batch>
@@ -517,7 +546,8 @@ trait Classifier<T> {
 fn train(samples: Samples) -> Model
 ```
 
-Integer weights make every step of training exact.
+Integer weights make every step of training exact, and their types bound them: from i8 points, 160 nudges keep each
+weight inside an i32, so the proofs see that every product and sum of `predict` fits.
 
 **Try:** move one sample across the line in `Main.ck`, so no line parts them, and read what the header says happens.
 

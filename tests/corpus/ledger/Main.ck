@@ -29,6 +29,7 @@ fn main() -> Int {
         match accounts.apply(transfer) {
         | Moved { accounts: after } => { mut accounts with after; }
         | Overdrawn { short } => { }
+        | Full => { }
         | Malformed => { }
         }
     }

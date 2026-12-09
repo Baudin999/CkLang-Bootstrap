@@ -96,7 +96,7 @@ impl Trading<Book> {
         | Sell => book.asks
         };
         let rest: List<Order, 1> = if met.left > 0 { [Order { id: order.id, price: order.price, qty: met.left }] } else { [] };
-        let filled: Int = book.filled + met.volume;
+        let filled: Int = Int::clamp(book.filled + met.volume);
         let mut answer: Book or CollectionFull = book;
         mut {
             match resting.append(rest) {

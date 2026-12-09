@@ -16,13 +16,14 @@ const epochs: Int = 20;
 
 impl Classifier<Model> {
     fn predict(model: Model, sample: Sample) -> Int {
-        if model.w1 * sample.x1 + model.w2 * sample.x2 + model.bias >= 0 { above } else { under }
+        let weighed: Int = model.w1::<Int> * sample.x1::<Int> + model.w2::<Int> * sample.x2::<Int>;
+        if weighed + model.bias::<Int> >= 0 { above } else { under }
     }
 
     fn correct(model: Model, samples: Samples) -> Int {
         let mut right: Int = 0;
         for sample in samples {
-            if model.predict(sample) == sample.label {
+            if model.predict(sample) == sample.label::<Int> {
                 mut right with right + 1;
             }
         }
@@ -30,20 +31,23 @@ impl Classifier<Model> {
     }
 }
 
-// Each epoch walks the samples and nudges the model toward every one it gets wrong. Training stops at the first
+// Each epoch walks the samples and nudges the weights toward every one it gets wrong. Training stops at the first
 // epoch with no mistake.
 fn train(samples: Samples) -> Model {
     let mut model: Model = Model { w1: 0, w2: 0, bias: 0 };
+    let mut w1: Int = 0;
+    let mut w2: Int = 0;
+    let mut bias: Int = 0;
     let mut mistakes: Int = 1;
     while<epochs> mistakes > 0 {
         mut mistakes with 0;
         for sample in samples {
-            if model.predict(sample) != sample.label {
-                mut model with Model {
-                    w1: model.w1 + sample.label * sample.x1,
-                    w2: model.w2 + sample.label * sample.x2,
-                    bias: model.bias + sample.label
-                };
+            let label: Int = sample.label::<Int>;
+            if model.predict(sample) != label {
+                mut w1 with w1 + label * sample.x1::<Int>;
+                mut w2 with w2 + label * sample.x2::<Int>;
+                mut bias with bias + label;
+                mut model with Model { w1: w1::<i32>, w2: w2::<i32>, bias: bias::<i32> };
                 mut mistakes with mistakes + 1;
             }
         }
@@ -57,11 +61,12 @@ mod Perceptron
 // Training reads at most eight samples.
 const batch: Int = 8;
 
-// A point on the plane and the side of the line it belongs to, 1 or -1.
-record Sample { x1: Int, x2: Int, label: Int }
+// A point on the plane, each coordinate from -128 to 127, and the side of the line it belongs to, 1 or -1.
+record Sample { x1: i8, x2: i8, label: i8 }
 
-// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise.
-record Model { w1: Int, w2: Int, bias: Int }
+// A line: a point is on side 1 when w1 * x1 + w2 * x2 + bias is 0 or more, and on side -1 otherwise. Training nudges
+// each weight at most 160 times, by a label times a coordinate, at most 128 * 128 = 16384, so each fits an i32.
+record Model { w1: i32, w2: i32, bias: i32 }
 
 // The samples training reads, up to batch of them.
 type Samples = List<Sample, size: batch>
@@ -104,35 +109,20 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 18, 16
-E0795: 18, 16
-E0795: 18, 16
-E0795: 18, 16
-E0795: 34, 16
-E0795: 34, 16
-E0795: 34, 16
-E0795: 34, 16
-E0795: 36, 25
-E0795: 36, 36
-E0795: 37, 25
-E0795: 37, 36
-E0795: 38, 27
-
 # expected:
 // Training starts from the weights 0, 0, 0 and walks the eight samples each epoch, adding label * point to the
 // weights and label to the bias at each mistake. The mistakes per epoch run 2, 3, 2, 3, 4, 3, 3, 3, 3, 2, 2, 3, 2, 3, 1,
 // and the 16th epoch has none, so training stops, 16 passes of while<epochs>, with the weights 3, 1 and -9. The sides are
 // then 3 x1 + x2 - 9 >= 0: (3, 1) gives 1, (2, 3) gives 0, (4, 2) gives 5 and (3, 3) gives 3 for the label 1, and
 // (1, 1), (2, 1), (1, 2) and (0, 3) give -5, -2, -4 and -6 for the label -1. All eight are right: 8.
-// `predict`'s products and sums read the fields of the Model and the Sample it is passed, so it requires all four of
-// its callers. Each call, `model.predict(sample)` in `correct` at line 18 @16 and in `train` at line 34 @16, passes a
-// model the training loop moved and a sample of the list it walks, which the proofs do not bound, so the four warn at
-// each call. The three updates of lines 36 to 38 add to the weights the loop moved, and warn where they are.
+// A coordinate and a label are i8s and a weight an i32, so `predict`'s products and sums, over Ints the types bound,
+// fit. Training moves each weight by a label times a coordinate, at most 16384 apart from 0, once for each of at most
+// 8 samples in each of at most 20 epochs, so the proofs bound each nudged weight inside the i32 it narrows to. Nothing
+// warns.
 //
-// A Sample is x1, x2 and label, three Ints, 24 bytes, and a Model w1, w2 and bias, 24 bytes.
+// A Sample is x1, x2 and label, three i8s, 3 bytes, and a Model w1, w2 and bias, three i32s, 12 bytes.
 check clean
 returns: 8
-memory Sample    size 24  align 8   x1 Int as i64 @0, x2 Int as i64 @8, label Int as i64 @16
-memory Model     size 24  align 8   w1 Int as i64 @0, w2 Int as i64 @8, bias Int as i64 @16
-frame fn Perceptron::train at return: model Model @0 (24) = i64 @0 3, i64 @8 1, i64 @16 -9
+memory Sample    size 3  align 1   x1 i8 @0, x2 i8 @1, label i8 @2
+memory Model     size 12  align 4   w1 i32 @0, w2 i32 @4, bias i32 @8
+frame fn Perceptron::train at return: model Model @8 (12) = i32 @0 3, i32 @4 1, i32 @8 -9
