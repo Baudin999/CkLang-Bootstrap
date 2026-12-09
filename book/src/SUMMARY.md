@@ -18,8 +18,8 @@
 
 # Effects and actors
 
-- [Effects]()
-- [Actors]()
+- [Effects](11-effects.md)
+- [Actors](12-actors.md)
 
 # Proof
 

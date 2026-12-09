@@ -1,0 +1,549 @@
+# Actors
+
+An actor is the unit of work in CkLang: a piece of state that only its own code touches, and a bounded mailbox of
+messages it handles one at a time. Actors talk only by sending messages through the `Supervisor`, an effect. To do
+more in parallel, a program starts more actors. When a mailbox overflows, the actor that owns it crashes, and the
+config says whether it starts over.
+
+There is nothing magic in an actor. The word `actor` is shorthand for a record of its state and impls of the stdlib's
+traits at that record, and every send, stop and wait is an operation of an effect, like any in the chapter
+[Effects](11-effects.md).
+
+This chapter builds one actor, then two that ask and answer, then crashes one on purpose, and ends with a small shop of
+three actors.
+
+## A first actor
+
+A message is a value of any record type:
+
+```ck 12-actors/counter/Main.ck#message
+// The message a Counter receives: the number of the tick.
+record Tick { n: Int }
+```
+
+An actor holds its state as `let` fields, a `start` that runs once when the Supervisor starts it, and one `receive`
+for each type of message it takes:
+
+```ck 12-actors/counter/Main.ck#actor
+// The Counter sends itself three ticks when it starts. Its receive of ticks has three slots, so all three fit. The third
+// tick stops it.
+actor Counter {
+    let mut last: Int = 0;
+
+    fn start() effect Supervisor, Console -> Unit {
+        Console::line("start");
+        Supervisor::SendMessage<Counter>(Tick { n: 1 });
+        Supervisor::SendMessage<Counter>(Tick { n: 2 });
+        Supervisor::SendMessage<Counter>(Tick { n: 3 });
+    }
+
+    fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {
+        mut last with tick.n;
+        match tick.n {
+        | 1 => Console::line("tick 1")
+        | 2 => Console::line("tick 2")
+        | _ => Console::line("tick 3")
+        }
+        if last == 3 {
+            Supervisor::stop<Counter>();
+        } else {
+        }
+    }
+}
+```
+
+Read it piece by piece:
+
+- `receive<Tick, 3>` takes messages of type `Tick`, and its mailbox has 3 slots: at most three ticks wait for it at
+  once. The number is part of the source, so the compiler knows the memory every mailbox takes.
+- `Supervisor::SendMessage<Counter>(Tick { n: 1 })` sends a tick. The actor is named by its type, written after the
+  operation's name, so there is no handle or address to pass around. The Supervisor finds the one `Counter`.
+- `Supervisor::stop<Counter>()` stops the actor.
+- The fields are the actor's own. Every `start` and `receive` of the actor reads and writes the same fields.
+
+An actor's functions are its `start` and its `receive`s, and `start` is optional. Any other function is refused:
+
+```ck 12-actors/extra/Main.ck#count
+    fn count() -> Int = last
+```
+
+```output 12-actors/extra check
+extra/Main.ck:13:5: error[E0915]: `Counter` declares `count`, but an actor's functions are its `start` and its `receive`s
+```
+
+The config lists every actor the program runs, in its `actors` list:
+
+```ck 12-actors/counter/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Counter ]
+}
+```
+
+`main` hands the program to the Supervisor:
+
+```ck 12-actors/counter/Main.ck#main
+// main hands the program to the Supervisor. It starts the Counter, which writes `start` and sends its ticks, then
+// serves the ticks in the order they were sent. The third stops the Counter, no actor is left running, and
+// `Supervisor::start` returns.
+// prints: start
+// prints: tick 1
+// prints: tick 2
+// prints: tick 3
+// returns: 0
+fn main() effect Supervisor -> Int {
+    Supervisor::start();
+    0
+}
+```
+
+```output 12-actors/counter run
+start
+tick 1
+tick 2
+tick 3
+```
+
+`Supervisor::start` returns only when every actor has stopped. A program whose actors never stop runs forever.
+
+An actor writes with `Console` like any function, so a test reads its lines from the mock:
+
+```ck 12-actors/counter/Main.ck#test
+// A test's run calls the mock of Console, so the lines the actor writes are kept.
+test fn the_counter_counts_to_three() -> Unit {
+    let returned: Int = main();
+    Assert::that(StdioConsole::mock.lines == ["start", "tick 1", "tick 2", "tick 3"])
+}
+```
+
+An actor the config does not list would never start, and the compiler refuses it:
+
+```output 12-actors/unlisted check
+unlisted/Main.ck:7:1: error[E0911]: the config does not list the actor `Counter`, so the Supervisor never starts it
+```
+
+## The Supervisor
+
+`Supervisor` is an effect of the stdlib, declared in `tests/stdlib/Actors.ck`. Its provider is `RoundRobin`, in
+`tests/stdlib/RoundRobin.ck`, and no config names it. The operations a program calls:
+
+| Operation | What it does |
+|---|---|
+| `Supervisor::start()` | Starts every listed actor, serves them until none runs, then returns. |
+| `Supervisor::SendMessage<A>(message)` | Puts the message in a free slot of A's mailbox for its type. |
+| `Supervisor::stop<A>()` | Stops A. |
+
+`RoundRobin` starts the actors in the order the config lists them. Then it serves them in rounds: each round gives
+every running actor one turn, in the same order, and a turn runs the messages that wait for it, in the order they
+were sent. A receive runs until it ends or awaits before another starts. No two receives ever run at once, so no two
+touch the same fields at once.
+
+## An actor is a record and its impls
+
+The compiler turns `actor Counter { ... }` into a record `Counter` of its fields, which the program holds once, and
+impls of the stdlib's traits at it. The first is `Actor<Counter>`, with the actor's `start`, its `stop` and the rest
+of its life cycle. A type is an actor when it has an impl of `Actor`. An actor may stop itself through
+that impl, which goes through the Supervisor:
+
+```ck 12-actors/ask/Main.ck#asker
+// The Asker asks the Store twice, and waits for each answer before it goes on. Then it stops the Store through the
+// Supervisor, and itself through its own impl of Actor.
+actor Asker {
+    fn start() effect Supervisor -> Unit {
+        Supervisor::SendMessage<Asker>(Go { key: 1 });
+    }
+
+    fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+        let first: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+        let second: Int = await Supervisor::SendMessage<Store>(Get { key: 3 });
+        if first == 20 && second == 40 {
+            Console::line("20 and 40");
+        } else {
+            Console::line("something else");
+        }
+        Supervisor::stop<Store>();
+        Actor<Asker>::stop();
+    }
+}
+```
+
+The operations of the Supervisor take `A` as an `Actor`. A record that is no actor has no such impl:
+
+```ck 12-actors/noactor/Main.ck#stop
+    fn receive<Tick, 1>(tick: Tick) effect Supervisor -> Unit {
+        Supervisor::stop<Tick>();
+    }
+```
+
+```output 12-actors/noactor check
+noactor/Main.ck:14:26: error[E0702]: `Tick`, written after the name, pins `A` to Tick, which has no impl `Actor<Tick>`, and `stop` takes `A` as Actor
+```
+
+## Asking and waiting: await
+
+A receive answers a value when its result type is not `Unit`. The `Store` answers each `Get` with an `Int`:
+
+```ck 12-actors/ask/Main.ck#store
+// The Store answers each Get with the value under its key, and 0 for a key it does not hold.
+actor Store {
+    let table: List<Int, 4> = [10, 20, 30, 40];
+
+    fn receive<Get, 1>(get: Get) -> Int {
+        match table[get.key] {
+        | Some(value) => value
+        | None => 0
+        }
+    }
+}
+```
+
+The `Asker` above sends with `await`. Its call pauses in its slot until the Store's answer comes, and its own
+locals, such as `first`, wait with it. Then it goes on from where it paused. The Store answers 20 for key 1 and 40
+for key 3:
+
+```output 12-actors/ask run
+20 and 40
+```
+
+The result type of the receive decides how a message is sent, and the compiler holds both directions. A receive that
+answers a value is asked and awaited. Sending to it without `await` would drop its answer, so it is refused:
+
+```ck 12-actors/forgotten/Main.ck#send
+    fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
+        Supervisor::SendMessage<Store>(Get { key: go.key });
+        Supervisor::stop<Asker>();
+    }
+```
+
+```output 12-actors/forgotten check
+forgotten/Main.ck:19:9: error[E0925]: `Supervisor::SendMessage<Store>(Get { key: go.key })` sends to the receive of `Store` for a `Get` without awaiting its answer `Int as i64`
+```
+
+A receive that answers `Unit` is fire and forget: the sender goes on at once. There is nothing to wait for, so an
+`await` of it is refused:
+
+```ck 12-actors/pointless/Main.ck#await
+    fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
+        await Supervisor::SendMessage<Logger>(Note { key: go.key })
+    }
+```
+
+```output 12-actors/pointless check
+pointless/Main.ck:19:15: error[E0924]: `Supervisor::SendMessage<Logger>(Note { key: go.key })` awaits the answer of `Logger` to a `Note`, whose receive answers Unit
+```
+
+Only a receive waits. Its paused call lives in its slot, and no other function has one:
+
+```ck 12-actors/outside/Main.ck#main
+fn main() effect Supervisor -> Int {
+    Supervisor::start();
+    let key: Int = await Supervisor::SendMessage<Store>(Get { key: 1 });
+    key
+}
+```
+
+```output 12-actors/outside check
+outside/Main.ck:23:20: error[E0922]: `await Supervisor::SendMessage<Store>(Get { key: 1 })` awaits outside the body of a receive
+```
+
+When the actor it waits on stops before it answers, the waiting call is flushed: it ends where it paused, and nobody
+writes code to clean it up. Here the Store stops itself before it answers:
+
+```ck 12-actors/abandoned/Main.ck#store
+// The Store stops itself before it answers.
+actor Store {
+    fn receive<Get, 1>(get: Get) effect Supervisor, Console -> Int {
+        Console::line("get");
+        Supervisor::SendMessage<Asker>(Done { key: get.key });
+        Supervisor::stop<Store>();
+        get.key
+    }
+}
+```
+
+```ck 12-actors/abandoned/Main.ck#asker
+actor Asker {
+    fn start() effect Supervisor -> Unit {
+        Supervisor::SendMessage<Asker>(Go { key: 1 });
+    }
+
+    fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+        let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+        Console::line("answered");
+    }
+
+    fn receive<Done, 1>(done: Done) effect Supervisor, Console -> Unit {
+        Console::line("done");
+        Supervisor::stop<Asker>();
+    }
+}
+```
+
+The Asker never writes `answered`, and its other receive still runs:
+
+```output 12-actors/abandoned run
+get
+done
+```
+
+## A full mailbox crashes the receiver
+
+A mailbox has the slots its receive names and no more. A send that finds them all full crashes the actor that owns
+the mailbox, never the sender, and the message is not delivered. A bound that was wrong is a defect, so the program
+does not wait or grow a queue: it crashes the actor at once, like a pipeline flush in a CPU.
+
+The `Feeder` sends the `Counter` one tick, then four, and the Counter's mailbox for ticks has three slots:
+
+```ck 12-actors/overflow/Main.ck#feeder
+// The Feeder sends the Counter one tick in its first turn and four in its second. The Counter's ring of three cannot
+// hold the fourth.
+actor Feeder {
+    fn start() effect Supervisor -> Unit {
+        Supervisor::SendMessage<Feeder>(Go { n: 1 });
+    }
+
+    fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
+        if go.n == 1 {
+            Supervisor::SendMessage<Counter>(Tick { n: 100 });
+            Supervisor::SendMessage<Feeder>(Go { n: 2 });
+        } else {
+            Supervisor::SendMessage<Counter>(Tick { n: 1 });
+            Supervisor::SendMessage<Counter>(Tick { n: 2 });
+            Supervisor::SendMessage<Counter>(Tick { n: 3 });
+            Supervisor::SendMessage<Counter>(Tick { n: 4 });
+            Supervisor::stop<Feeder>();
+        }
+    }
+}
+```
+
+```ck 12-actors/overflow/Main.ck#counter
+// The Counter keeps the last tick it saw. Tick 1 says whether that field still holds the 100 of the tick before it.
+actor Counter {
+    let mut last: Int = 0;
+
+    fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {
+        match tick.n {
+        | 100 => Console::line("tick 100")
+        | 1 => {
+            if last == 100 {
+                Console::line("tick 1, last is still 100");
+            } else {
+                Console::line("tick 1, last is back to 0");
+            }
+        }
+        | 2 => Console::line("tick 2")
+        | _ => Console::line("tick 3")
+        }
+        mut last with tick.n;
+        if tick.n == 3 {
+            Supervisor::stop<Counter>();
+        } else {
+        }
+    }
+}
+```
+
+The fourth tick crashes the Counter. By default the Supervisor restarts a crashed actor at its next turn: every field
+goes back to its declared value, and the messages already in its mailbox run on the fresh fields, in the order they
+were sent. Tick 1 finds `last` back at 0:
+
+```output 12-actors/overflow run
+tick 100
+tick 1, last is back to 0
+tick 2
+tick 3
+```
+
+The config chooses per actor. `restartOnCrash: false` stops a crashed actor instead, at its next turn, and drops the
+messages that wait for it:
+
+```ck 12-actors/fragile/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Feeder, Counter { restartOnCrash: false } ]
+}
+```
+
+The same two actors now write one line:
+
+```output 12-actors/fragile run
+tick 100
+```
+
+An actor written by its name alone, such as `Feeder`, is restarted.
+
+A call holds its slot until it ends. An actor that sends itself the next message of the type it is handling needs a
+second slot, which is why the Feeder's receive has two. With one slot, the send crashes the sender itself:
+
+```ck 12-actors/selfsend/Main.ck#looper
+// The Looper sends itself tick 2 while tick 1 runs. Tick 1's call holds the one slot until it ends, so the ring is
+// full: the send crashes the Looper, and tick 2 is never delivered.
+actor Looper {
+    fn start() effect Supervisor -> Unit {
+        Supervisor::SendMessage<Looper>(Tick { n: 1 });
+    }
+
+    fn receive<Tick, 1>(tick: Tick) effect Supervisor, Console -> Unit {
+        if tick.n == 1 {
+            Console::line("tick 1");
+            Supervisor::SendMessage<Looper>(Tick { n: 2 });
+        } else {
+            Console::line("tick 2");
+            Supervisor::stop<Looper>();
+        }
+    }
+}
+```
+
+```ck 12-actors/selfsend/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Looper { restartOnCrash: false } ]
+}
+```
+
+```output 12-actors/selfsend run
+tick 1
+```
+
+## A shop of three actors
+
+The last program puts it together. A `Desk` takes orders for apples, a `Stock` holds the apples and answers whether
+an order can have them, and a `Log` writes what became of each order. The actors live in a module of their own,
+`Shop`, whose header `Shop.ckh` is the line `mod Shop` alone: no other module calls into it, since all its work goes
+through the Supervisor.
+
+```ck 12-actors/shop/Shop.ck#messages
+// An order for apples, numbered in the order the desk takes it.
+record Order { n: Int, apples: Int }
+
+// A request to take apples off the shelf. The Stock answers whether it could.
+record Reserve { apples: Int }
+
+// What became of an order, for the log.
+record Note { n: Int, reserved: Bool }
+```
+
+The Desk awaits the Stock, which answers a `Bool`, and sends the Log a note it does not wait for:
+
+```ck 12-actors/shop/Shop.ck#desk
+// The Desk takes three orders when it starts. For each it asks the Stock, waits for the answer and tells the Log, which
+// does not answer. The last order closes the shop: it stops the Stock and the Desk.
+actor Desk {
+    fn start() effect Supervisor -> Unit {
+        Supervisor::SendMessage<Desk>(Order { n: 1, apples: 3 });
+        Supervisor::SendMessage<Desk>(Order { n: 2, apples: 2 });
+        Supervisor::SendMessage<Desk>(Order { n: 3, apples: 1 });
+    }
+
+    fn receive<Order, 3>(order: Order) effect Supervisor -> Unit {
+        let reserved: Bool = await Supervisor::SendMessage<Stock>(Reserve { apples: order.apples });
+        Supervisor::SendMessage<Log>(Note { n: order.n, reserved: reserved });
+        if order.n == 3 {
+            Supervisor::stop<Stock>();
+            Supervisor::stop<Desk>();
+        } else {
+        }
+    }
+}
+```
+
+```ck 12-actors/shop/Shop.ck#stock
+// The Stock holds five apples. It takes the apples of a reservation off the shelf when there are enough of them.
+actor Stock {
+    let mut shelf: Int = 5;
+
+    fn receive<Reserve, 3>(reserve: Reserve) -> Bool {
+        if reserve.apples <= shelf {
+            mut shelf with shelf - reserve.apples;
+            true
+        } else {
+            false
+        }
+    }
+}
+```
+
+```ck 12-actors/shop/Shop.ck#log
+// The Log writes one line for each order, and stops after the third.
+actor Log {
+    fn receive<Note, 3>(note: Note) effect Supervisor, Console -> Unit {
+        Console::line(line(note));
+        if note.n == 3 {
+            Supervisor::stop<Log>();
+        } else {
+        }
+    }
+}
+```
+
+A module may hold plain functions beside its actors:
+
+```ck 12-actors/shop/Shop.ck#line
+// The line of an order: its number and whether its apples were there.
+fn line(note: Note) -> String {
+    if note.reserved {
+        match note.n {
+        | 1 => "order 1: reserved"
+        | 2 => "order 2: reserved"
+        | _ => "order 3: reserved"
+        }
+    } else {
+        match note.n {
+        | 1 => "order 1: sold out"
+        | 2 => "order 2: sold out"
+        | _ => "order 3: sold out"
+        }
+    }
+}
+```
+
+The config lists the three actors, and `main` starts them:
+
+```ck 12-actors/shop/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Desk, Stock, Log ]
+}
+```
+
+```ck 12-actors/shop/Main.ck#main
+// The shelf holds five apples. Order 1 takes three and order 2 takes two, which empties it, so order 3 finds none.
+// prints: order 1: reserved
+// prints: order 2: reserved
+// prints: order 3: sold out
+// returns: 0
+fn main() effect Supervisor -> Int {
+    Supervisor::start();
+    0
+}
+```
+
+```output 12-actors/shop run
+order 1: reserved
+order 2: reserved
+order 3: sold out
+```
+
+```ck 12-actors/shop/Main.ck#test
+// The test's run keeps the Log's lines in the mock of Console.
+test fn the_third_order_finds_the_shelf_empty() -> Unit {
+    let returned: Int = main();
+    Assert::that(StdioConsole::mock.lines == ["order 1: reserved", "order 2: reserved", "order 3: sold out"])
+}
+```
+
+```output 12-actors/shop test
+ok    shop::the_third_order_finds_the_shelf_empty
+tests: 1 passed, 0 failed
+```
+
+`ckc check` warns once. The Stock tests that the order's apples fit on the shelf, but nothing says the order's apples
+are not negative, so the compiler cannot prove `shelf - reserve.apples` stays an `Int`. The subtraction keeps its
+check, and the program runs:
+
+```output 12-actors/shop check
+ckc: shop is clean
+shop/Shop.ck:43:28: warning[E0795]: `shelf - reserve.apples` may overflow `i64`, and the program crashes at run time if it does
+```

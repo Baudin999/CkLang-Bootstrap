@@ -1,0 +1,7 @@
+mod Sensors
+
+// A thermometer with several channels. `read` answers the temperature on one channel, `calibrate` sets its offset.
+effect Sensor {
+    fn read(channel: Int) -> Int
+    fn calibrate(offset: Int) -> Unit
+}

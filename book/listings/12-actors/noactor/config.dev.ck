@@ -1,0 +1,4 @@
+config {
+    effects: [ ],
+    actors: [ Counter ]
+}
