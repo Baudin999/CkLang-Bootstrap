@@ -135,7 +135,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var option = State.DataOf((DataType)State.TypeOf(read));
         var holds = option.Variants.Single(variant => variant.HoldsOneValue);
         var none = option.Variants.Single(variant => !variant.HoldsOneValue);
-        Reached(read, Frame.Body.Translate(read.Index),
+        Reached(read, kept: false,
             element => stored.Copy(element, stored.Data.One(stored.Data.Tagged(at, holds), holds).At),
             () => stored.Data.Tagged(at, none));
     }
@@ -145,23 +145,33 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// where it was. <paramref name="filled"/> is handed where the element lies and names it there, as a `mut for`
     /// names its element; no Option is built and no element is copied.
     /// </summary>
-    public void Matched(HirIndex slot, Action<MirPlace> filled, Action empty) =>
-        Reached(slot, Frame.Kept(Frame.Body.Translate(slot.Index)), filled, empty);
+    public void Matched(HirIndex slot, Action<MirPlace> filled, Action empty) => Reached(slot, kept: true, filled, empty);
 
     /// <summary>
-    /// The slot <paramref name="slot"/> names, at <paramref name="index"/>, once the index is checked to lie inside the
-    /// capacity: its bit runs <paramref name="filled"/>, handed where the element lies, or <paramref name="empty"/>, and
-    /// both go on to one join. The one way a read of a slot reaches it.
+    /// The slot <paramref name="slot"/> names, its list worked out first and its index after, read into a temporary of
+    /// its own when <paramref name="kept"/>, once the index is checked to lie inside the capacity: its bit runs
+    /// <paramref name="filled"/>, handed where the element lies, or <paramref name="empty"/>, and both go on to one
+    /// join. The one way a read of a slot reaches it.
     /// </summary>
-    private void Reached(HirIndex slot, MirOperand index, Action<MirPlace> filled, Action empty)
+    private void Reached(HirIndex slot, bool kept, Action<MirPlace> filled, Action empty)
     {
         var list = List(slot.Target);
+        var index = Frame.Body.Translate(slot.Index);
+        if (kept)
+        {
+            index = Frame.Kept(index);
+        }
+
         var step = Step(list, index);
         Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.ReadOutsideBounds, slot.Span.Id));
         var bit = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
-        Frame.Builder.Chain([bit], (tested, holds, fails) => Frame.Builder.Seal(new MirBranch(Frame.Compared(tested, 0, negated: true), holds, fails)),
-            _ => filled(list.At.Index(step)), empty);
+        var element = list.At.Index(step);
+        Frame.Builder.Chain([bit], Branch, _ => filled(element), empty);
     }
+
+    /// <summary>The branch on the occupancy bit <paramref name="bit"/>: to <paramref name="holds"/> when it is set, else to <paramref name="fails"/>.</summary>
+    private void Branch(MirOperand bit, MirBlockId holds, MirBlockId fails) =>
+        Frame.Builder.Seal(new MirBranch(Frame.Compared(bit, 0, negated: true), holds, fails));
 
     /// <summary>
     /// Where the element <paramref name="slot"/>, a slot a write names, lies in the list at <paramref name="list"/>, once

@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_slot_read_works_out_its_list_before_its_index";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn names() effect Console -> List<Int, 2> {
+  Console::line("list");
+  [1, 2]
+}
+
+fn at() effect Console -> Int {
+  Console::line("index");
+  1
+}
+
+// A read of a slot works out its parts left to right: the list `names()` first, then the index `at()`, so the list's
+// line comes before the index's. Slot 1 holds 2.
+fn main() -> Int {
+  match names()[at()] {
+    | Some(n) => n
+    | None => 0
+  }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["list", "index"]);
+}
+
+# expected:
+check clean
+returns: 2
