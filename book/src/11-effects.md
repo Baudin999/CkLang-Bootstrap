@@ -327,7 +327,6 @@ test fn the_mock_keeps_sixteen_lines() -> Unit {
 }
 ```
 
-
 ## Assert: guarding is an effect
 
 `Assert::that(condition)` holds a condition. It is an operation of the effect `Assert`, which the stdlib's
