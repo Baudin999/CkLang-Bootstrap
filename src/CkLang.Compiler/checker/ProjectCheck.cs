@@ -180,10 +180,16 @@ public sealed class ProjectCheck
             .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(_checking.Read) : Array.Empty<HirFn>());
         var programMocks = sources.SelectMany(file => file.Items).OfType<HirMock>();
         var bodies = _checking.StateBodies().Concat(programMocks.SelectMany(mock => mock.Functions)).Where(_checking.Read);
+        // A function without `rec` declares no bound to hold, and one without a known index into a list its value
+        // parameters size holds no index to an instance: neither takes a step, of the stdlib's hundreds in each project.
         foreach (var fn in functions.Concat(_checking.StdlibMethods()).Concat(bodies))
         {
-            yield return new Checking.Step(fn, () => _program.Calls.RequireRecursion(fn));
-            if (_checking.Read(fn))
+            if (fn.Rec is not null)
+            {
+                yield return new Checking.Step(fn, () => _program.Calls.RequireRecursion(fn));
+            }
+
+            if (_checking.Read(fn) && _program.Known.Indexes(fn))
             {
                 yield return new Checking.Step(fn, () => _program.Known.RequireInstances(fn, _program));
             }

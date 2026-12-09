@@ -165,6 +165,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
         }
     }
 
+    /// <summary>Whether the body of <paramref name="function"/> holds a known index that <see cref="RequireInstances"/> holds to each instance.</summary>
+    public bool Indexes(HirFn function) => _byInstance.ContainsKey(function);
+
     private ReportedRefusal Outside(HirExpression index, Int128 known, ListType list, string instance)
     {
         var last = list.Known is { } capacity ? $"{capacity - 1}" : $"{list.Capacity} - 1";
