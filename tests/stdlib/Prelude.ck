@@ -740,6 +740,20 @@ trait Widen<T> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  Literal — the door a literal goes through into a newtype that guards what
+//  it holds. Its impl at the newtype writes `from` over the type the literal
+//  takes, an integer type for now, answering the newtype or the errors a
+//  literal may meet, as `fn from(n: Int) -> Percent or PercentTooLarge`. A
+//  literal written where the newtype is expected goes through `from` while
+//  compiling: the newtype stands where it stood, and an error refuses it. A
+//  value that is no literal goes through a call of `from` the program writes.
+// ═══════════════════════════════════════════════════════════════════════════
+
+trait Literal<T> {
+   fn from<L, E>(x: L) -> T or E
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  Decimal — CkLang's exact fractional number, `Decimal<p>` of Types.ck, over
 //  the i64 inside: each body reads its decimals as their i64 units, which changes
 //  no byte, and an answer of units as the Decimal it is. `+` and `-` keep the

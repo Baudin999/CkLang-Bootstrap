@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "literal_through_its_door_at_a_let_a_call_and_an_operand_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Percent = u8
+
+record PercentTooLarge { by: Int }
+
+// Percent's door: a literal written where a Percent is expected goes through `from`, which the compiler runs while
+// compiling on the literal.
+impl Literal<Percent> {
+   fn from(n: Int) -> Percent or PercentTooLarge {
+      if n < 0 || n > 100 { PercentTooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+record Split { low: Percent, high: Percent, whole: Int }
+
+fn whole(p: Percent) -> Int = p::<u8>::<Int>
+
+// A value that is no literal goes through no door by itself: the program calls `from` and answers its error.
+fn parsed(n: Int) -> Int {
+   match Literal<Percent>::from(n) {
+      | Percent => 1
+      | PercentTooLarge => 0
+   }
+}
+
+fn main() -> Int {
+   let low: Percent = 30;
+   let high: Percent = low + 12;
+   let s: Split = Split { low: low, high: high, whole: whole(100) };
+   s.whole + whole(s.high) + parsed(150)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// `30` at the let, `12` beside the Percent `low` under `+`, and `100` passed for a Percent parameter each go through the
+// door, which answers the Percent of each: 30, 42 by Percent's `+`, which it has from u8, and 100. `parsed(150)` calls
+// `from` as the program runs, on a value the door answers PercentTooLarge for, so it answers 0. 100 + 42 + 0 is 142.
+check clean
+returns: 142
+// The frame at main's return, read from the running binary. A Split holds its two Percents, each a u8, @0 and @1, and
+// its Int @8 at its alignment of 8: 16 bytes. Each Percent holds the value its door answered for its literal, in u8's
+// format.
+frame fn main at return: s Split @0 (16) = u8 @0 30, u8 @1 42, i64 @8 100

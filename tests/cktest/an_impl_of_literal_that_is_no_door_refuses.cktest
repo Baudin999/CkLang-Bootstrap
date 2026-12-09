@@ -1,0 +1,64 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_of_literal_that_is_no_door_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Wrong { n: Int }
+
+newtype Name = String<8>
+
+newtype Grade = u8
+
+newtype Rank = u8
+
+// A door is a newtype's.
+impl Literal<Wrong> {
+   fn from(n: Int) -> Wrong or Grade { Wrong { n: n } }
+}
+
+// A door takes an integer literal: a string literal through a door is not delivered yet.
+impl Literal<Name> {
+   fn from(s: String<8>) -> Name or Wrong { s::<Name> }
+}
+
+// A door answers its newtype or the errors a literal may meet.
+impl Literal<Grade> {
+   fn from(n: Int) -> Wrong { Wrong { n: n } }
+}
+
+// A door answers its newtype or the errors a literal may meet.
+impl Literal<Rank> {
+   fn from(n: Int) -> Rank { n::<u8>::<Rank> }
+}
+
+fn main() -> Int = 0
+
+# page: /stdlib/Levels.ck
+mod Levels
+
+newtype Level = u8
+
+record Unlevelled { n: Int }
+
+// A door runs on one literal at one type.
+impl Literal<Level> {
+   fn from<T>(n: T) -> Level or Unlevelled { Unlevelled { n: 0 } }
+}
+
+# refusals
+E0930: 9, 7
+E0930: 12, 6
+E0930: 18, 7
+E0930: 23, 7
+E0930: 28, 7
+
+# expected:
+check `Literal<Wrong>` names Wrong, and a door is a newtype's: a literal goes through it into the newtype
+check `Literal<Name>::from` takes String<8> as List<byte, 8>, and a door takes an integer literal: a literal of any other kind through a door is not delivered yet
+check `Literal<Grade>::from` answers Wrong, and a door answers Grade or the errors a literal may meet
+check `Literal<Level>::from` declares type parameters of its own, and a door runs on one literal at one type
+check `Literal<Rank>::from` answers Rank, and a door answers Rank or the errors a literal may meet

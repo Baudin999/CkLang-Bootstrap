@@ -28,4 +28,10 @@ public static class LanguageNames
     /// number no part holds, which a `::&lt;T&gt;` calls.
     /// </summary>
     public const string Widen = "Widen";
+
+    /// <summary>
+    /// `Literal`, the trait by which a newtype names its door: the `from` a literal written where the newtype is
+    /// expected goes through, which the compiler runs while compiling.
+    /// </summary>
+    public const string Literal = "Literal";
 }

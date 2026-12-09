@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_without_a_door_takes_literals_inside_its_package_alone";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The program declares Meters, with no door: its literals go in through `::<T>`, as any value of its Int does.
+newtype Meters = Int
+
+fn gauged() -> Int {
+   let level: Level = 3;
+   let rank: Rank = 3;
+   0
+}
+
+fn measured() -> Int {
+   let far: Meters = 40::<Meters>;
+   let near: Meters = 4;
+   0
+}
+
+fn main() -> Int = gauged() + measured()
+
+# page: /stdlib/Gauges.ck
+mod Gauges
+
+// The stdlib declares Rank with no door, and Level with one, which a program's literal goes through.
+newtype Rank = u8
+
+newtype Level = u8
+
+record LevelTooHigh { n: Int }
+
+impl Literal<Level> {
+   fn from(n: Int) -> Level or LevelTooHigh {
+      if n < 0 || n > 9 { LevelTooHigh { n: n } } else { n::<u8>::<Level> }
+   }
+}
+
+// Inside the stdlib, Rank's u8 is open, so a literal goes in through `::<T>`.
+fn lowest() -> Rank = 1::<Rank>
+
+# refusals
+E0931: 8, 21
+E0702: 14, 23
+
+# expected:
+// Level's door takes the program's `3`. Rank has no door, and the program lies outside the stdlib, its package, so a
+// literal does not go into it there. Inside the program, Meters takes `40::<Meters>`, and a bare `4` is an Int, which
+// is no Meters.
+check `3` is a literal, and `Rank` is a newtype the stdlib declares with no door: outside its package it takes no literal
+check --verbose A newtype names the door a literal goes through with `impl Literal<Rank>`; without one, reach it through the operators and the named conversions it declares.
+check --verbose `Meters` is a newtype over `Int as i64`, and converts from it alone, as in `(4)::<Meters>`.

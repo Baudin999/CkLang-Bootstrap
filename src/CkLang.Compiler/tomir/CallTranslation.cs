@@ -87,6 +87,25 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     }
 
     /// <summary>
+    /// <paramref name="literal"/> through <paramref name="door"/>: a call of its `from` on the literal's value, which the
+    /// pass `Doors` runs while compiling and replaces by the word of the side the newtype is. A `from` past its bound
+    /// raises instead, and answers a word no path reaches.
+    /// </summary>
+    public Translated Opened(HirInteger literal, Door door)
+    {
+        var instance = State.Opened(door);
+        if (recursion.Exceeds(instance))
+        {
+            recursion.Raise();
+            return new Translated.Held(frame.Unreached(State.TypeOf(literal)));
+        }
+
+        var value = frame.Constant(literal.Known, door.Takes);
+        var opens = new MirDoor(frame.Id(door.Answers), door.Answers.Tag(door.Side));
+        return new Translated.Opened(callee(instance), [value, .. recursion.Counts(instance, literal.Span)], opens, literal.Id);
+    }
+
+    /// <summary>
     /// The `widen` <paramref name="widener"/> names, which the conversion at <paramref name="at"/> calls, and its
     /// arguments: <paramref name="first"/>, then the counts of levels it takes. Null where it lies past its bound, so
     /// the call raises instead.

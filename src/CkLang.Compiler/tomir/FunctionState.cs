@@ -314,6 +314,23 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The instance of a type's `widen` that <paramref name="widener"/> names, which a conversion in this instance calls.</summary>
     public FunctionInstance Widened(Widener widener) => program.Calls.Widened(widener, instance);
 
+    /// <summary>
+    /// The door <paramref name="literal"/> goes through in this instance, each of its types as it is here, or null for a
+    /// literal that takes its type as it is.
+    /// </summary>
+    public Door? Door(HirInteger literal)
+    {
+        if (program.Read(literal.Door) is not { } door)
+        {
+            return null;
+        }
+
+        return door with { Types = [.. door.Types.Select(instance.Concrete)], Answers = (UnionType)instance.Concrete(door.Answers), Side = instance.Concrete(door.Side) };
+    }
+
+    /// <summary>The instance of the `from` of <paramref name="door"/> that a literal in this instance goes through.</summary>
+    public FunctionInstance Opened(Door door) => program.Calls.Opened(door, instance);
+
     /// <summary>What <paramref name="argument"/> passes to a parameter of type `Fn`, which the checker resolved, or null for any other value.</summary>
     public Passing? Passes(HirExpression argument) => program.Read(argument.Passes);
 

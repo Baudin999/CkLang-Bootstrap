@@ -5,8 +5,9 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The literals that take their type from the type expected where they are written: an integer literal, where an
-/// integer type is expected or beside an operand of one, a fractional literal, where a float type or a `Decimal` is
-/// expected or beside an operand of one, an operator over number literals alone, where a number type it answers over operands of that type
+/// integer type is expected or beside an operand of one, or a newtype with a door, which it goes through, as
+/// <see cref="LiteralDoors"/> says, a fractional literal, where a float type or a `Decimal` is expected or beside an
+/// operand of one, an operator over number literals alone, where a number type it answers over operands of that type
 /// is expected or beside an operand of one, a list literal, a comprehension,
 /// a string literal, which is a list literal of bytes, a variant named bare, `Red`, `Circle { r: 3 }` or `Some(5)`,
 /// where its data type is expected, and a generic record named bare, `Pair { first: 1, second: true }`, where an

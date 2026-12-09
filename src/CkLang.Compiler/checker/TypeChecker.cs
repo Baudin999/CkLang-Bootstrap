@@ -44,6 +44,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly Bounds _bounds;
     private readonly Statements _statements;
     private readonly Coercions _coercions;
+    private readonly LiteralDoors _doors;
     private readonly IReadOnlyList<HirTrait> _allTraits;
 
     /// <summary>
@@ -78,6 +79,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _bounds = new Bounds(_state, this);
         _statements = new Statements(_state, this, _writes, new ForLoops(_state), _bounds, _choices);
         _coercions = new Coercions(_state, this);
+        _doors = new LiteralDoors(_state, program.Literal);
         _allTraits = traits;
     }
 
@@ -319,6 +321,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private CkType Number(HirInteger literal, IntegerType type)
     {
+        Value(literal, type);
+        return _state.Typed(literal, type);
+    }
+
+    /// <summary>
+    /// The value <paramref name="literal"/> writes, which <paramref name="type"/> must hold, known from here on. One that
+    /// does not fit is refused at the literal.
+    /// </summary>
+    private void Value(HirInteger literal, IntegerType type)
+    {
         if (!IntegerLiterals.TryRead(literal.Literal, out var digits))
         {
             throw Refuse.At(_sink, literal.Span, $"`{Spans.Text(literal.Span)}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
@@ -326,7 +338,24 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         Write(literal.Value, KnownValues.Fit(literal.Sign is null ? digits : -digits, type, literal.Span, _sink));
-        return _state.Typed(literal, type);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="literal"/>, an integer literal where <paramref name="newtype"/> is expected, goes through
+    /// the newtype's door, as <see cref="LiteralDoors"/> says: its value fits the type the door takes, and it is a value
+    /// of the newtype. A `Decimal` takes its literals by its own claim, so an integer literal beside one stays an integer.
+    /// </summary>
+    private bool Through(HirInteger literal, DistinctType newtype)
+    {
+        if (_decimals.Places(newtype) is not null || _doors.Into(literal, newtype) is not { } door)
+        {
+            return false;
+        }
+
+        Value(literal, door.Takes);
+        _doors.Open(literal, door);
+        _state.Typed(literal, newtype);
+        return true;
     }
 
     /// <summary>
@@ -497,7 +526,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// `Decimal`, of the other operand, on either side, or else <paramref name="placed"/>, the type of the place an
     /// operator over literals alone is written in. Without either an integer literal stays Int, and a fractional literal
     /// is a `Decimal` of its places. An integer literal stays an integer beside a `Decimal`, as `price * 3` multiplies by
-    /// the Int 3.
+    /// the Int 3, and goes through the door of a newtype beside it that has one, as `p + 3` of a Percent does.
     /// An integer literal is an integer, so one beside a float is refused. A string or list literal beside a list takes
     /// that list's type when the operator is over one type, `==` and `!=` and the orders, and is refused when it holds
     /// more than that list's capacity. Under `++` each operand keeps its own bound, so a string literal is as long as it
@@ -543,7 +572,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// The type the operands waiting for their sibling take: the first number type among the <paramref name="typed"/>
-    /// ones, else the first list type, else <paramref name="placed"/>.
+    /// ones, else the first newtype with a door, which a literal goes through, else the first list type, else
+    /// <paramref name="placed"/>.
     /// </summary>
     private CkType? SiblingType(List<CkType?> typed, CkType? placed)
     {
@@ -551,6 +581,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (number is not null)
         {
             return number;
+        }
+
+        var newtype = typed.OfType<DistinctType>().FirstOrDefault(_doors.Opens);
+        if (newtype is not null)
+        {
+            return newtype;
         }
 
         var list = typed.OfType<ListType>().FirstOrDefault();
@@ -840,7 +876,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Outside(expression, actual, union);
         }
 
-        var help = _coercions.Represented(expression, actual, expected) ?? CharHelp(actual, expected) ?? "Write a value of the expected type.";
+        var help = _doors.Help(expression, expected) ?? _coercions.Represented(expression, actual, expected) ?? CharHelp(actual, expected) ?? "Write a value of the expected type.";
         throw Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here", help, ErrorCodes.Mismatch);
     }
 
@@ -954,7 +990,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>, which it writes: an integer
-    /// literal into an integer type, a fractional literal into a float type or a `Decimal`, an operator over number literals alone
+    /// literal into an integer type, or into a newtype through its door, a fractional literal into a float type or a `Decimal`, an operator over number literals alone
     /// into a number type it answers over operands of it, a generic record named bare into its instance, a variant named
     /// bare into its data type, a lambda or a function by its name into a parameter of type `Fn`, which writes what it
     /// passes, or a literal into a list.
@@ -970,6 +1006,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             Number(number, integer);
             return true;
+        }
+
+        if (expected is DistinctType newtype && literal is HirInteger opened)
+        {
+            return Through(opened, newtype);
         }
 
         if (expected is FloatType real && literal is HirFraction fraction)

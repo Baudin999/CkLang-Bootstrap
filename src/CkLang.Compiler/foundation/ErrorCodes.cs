@@ -759,4 +759,23 @@ public static class ErrorCodes
     /// whole, `Some(slot)`, nor takes the empty one, `None`, or that tests a type with `where`.
     /// </summary>
     public const string MutMatchArm = "E0929";
+
+    /// <summary>
+    /// tests/cktest/an_impl_of_literal_that_is_no_door_refuses.cktest: an impl of the stdlib's `Literal` whose head names
+    /// no newtype, or whose `from` declares a type parameter of its own, takes no integer, or answers no union of the
+    /// newtype and its errors.
+    /// </summary>
+    public const string DoorImpl = "E0930";
+
+    /// <summary>
+    /// tests/cktest/a_newtype_without_a_door_takes_literals_inside_its_package_alone.cktest: an integer literal where a
+    /// newtype of another package is expected, which names no door for it to go through.
+    /// </summary>
+    public const string LiteralWithoutDoor = "E0931";
+
+    /// <summary>
+    /// tests/cktest/a_literal_its_door_refuses_is_refused_at_the_literal.cktest: a literal whose door, run while compiling,
+    /// answers one of its errors, raises, or cannot run.
+    /// </summary>
+    public const string DoorRefused = "E0932";
 }

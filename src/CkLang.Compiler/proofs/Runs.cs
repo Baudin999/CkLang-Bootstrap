@@ -7,10 +7,12 @@ namespace CkLang.Compiler.Proofs;
 /// A function run on words known when compiling, step by step as the machine runs it: what a call whose every argument
 /// is known answers, and every value one of its claims checks on the way. A run reads integer words alone, its
 /// parameters, its locals and constants, and answers each leaf and each comparison as <see cref="KnownWords"/> does, the
-/// owner the folding pass shares. A claim that fails, a leaf that raises and a raise end the run, as they end the
-/// program's. A function that reads anything else, memory, a field or a float, that calls, or whose claim is answered
-/// as a value, never runs; a run that reads a word no step wrote or passes <see cref="MostSteps"/> steps knows nothing:
-/// the running program decides.
+/// owner the folding pass shares. A function whose result is stored in bytes writes it through the address its caller
+/// passes first, which a run holds as the words it puts at each place there, as a door's `from` writes its union's tag
+/// and the value of its side. A claim that fails, a leaf that raises and a raise end the run, as they end the program's.
+/// A function that reads anything else, memory, a field or a float, that calls, or whose claim is answered as a value,
+/// never runs; a run that reads a word no step wrote or passes <see cref="MostSteps"/> steps knows nothing: the running
+/// program decides.
 /// </summary>
 public sealed class Runs
 {
@@ -19,14 +21,21 @@ public sealed class Runs
 
     private readonly MirFunction _function;
     private readonly TypeTable _types;
+
+    /// <summary>The parameter that holds the address its result is stored at, or null for a function that returns a word.</summary>
+    private readonly MirLocal? _into;
+
+    /// <summary>Each word the run put where its result is stored, at the steps from the address on, in the order it put them.</summary>
+    private readonly List<(IReadOnlyList<MirStep> Steps, Int128 Word)> _stored = [];
     private readonly HashSet<MirStatement> _watched = new(ReferenceEqualityComparer.Instance);
     private readonly List<Int128> _claimed = [];
     private bool _failed;
 
-    private Runs(MirFunction function, TypeTable types, MirStatement? watched)
+    private Runs(MirFunction function, TypeTable types, MirStatement? watched, MirLocal? into = null)
     {
         _function = function;
         _types = types;
+        _into = into;
         if (watched is not null)
         {
             _watched.Add(watched);
@@ -43,22 +52,59 @@ public sealed class Runs
     public sealed record Claim(IReadOnlyList<Int128> Values, bool Fails);
 
     /// <summary>
+    /// How a run of a function whose result is stored in bytes ends: it raised, or it stored <see cref="Words"/>, each at
+    /// the steps from the address on, in the order it put them.
+    /// </summary>
+    public sealed record Stored(IReadOnlyList<(IReadOnlyList<MirStep> Steps, Int128 Word)> Words, bool Raised)
+    {
+        /// <summary>The word last put at a place whose steps from the address on <paramref name="place"/> admits, or null where none was.</summary>
+        public Int128? At(Func<IReadOnlyList<MirStep>, bool> place)
+        {
+            Int128? word = null;
+            foreach (var (steps, put) in Words)
+            {
+                if (place(steps))
+                {
+                    word = put;
+                }
+            }
+
+            return word;
+        }
+    }
+
+    /// <summary>
     /// Whether <paramref name="function"/> is one a run may run: each of its locals is an integer or a Bool, by
     /// <paramref name="types"/>, every statement assigns a word a use or a leaf answers, or checks a word, and every
     /// terminator goes on, branches on a comparison, returns or raises.
     /// </summary>
-    public static bool Runnable(MirFunction function, TypeTable types)
+    public static bool Runnable(MirFunction function, TypeTable types) => Runnable(function, types, null);
+
+    /// <summary>
+    /// Whether <paramref name="function"/> is one a run may run, as <see cref="Runnable(MirFunction, TypeTable)"/> says,
+    /// where <paramref name="into"/>, when it is given, is the parameter that holds the address its result is stored at,
+    /// which it only writes through.
+    /// </summary>
+    private static bool Runnable(MirFunction function, TypeTable types, MirLocal? into)
     {
-        if (function.Locals.Any(local => types[local.Type] is not (ConcreteInteger or ConcreteBool)))
+        for (var index = 0; index < function.Locals.Count; index++)
         {
-            return false;
+            if (index == into?.Index)
+            {
+                continue;
+            }
+
+            if (types[function.Locals[index].Type] is not (ConcreteInteger or ConcreteBool))
+            {
+                return false;
+            }
         }
 
         foreach (var block in function.Blocks)
         {
             foreach (var statement in block.Statements)
             {
-                if (!Runnable(statement))
+                if (!Runnable(statement, into))
                 {
                     return false;
                 }
@@ -96,14 +142,55 @@ public sealed class Runs
         return new Claim(run._claimed, run._failed);
     }
 
-    private static bool Runnable(MirStatement statement)
+    /// <summary>
+    /// How <paramref name="function"/>, whose result is stored in bytes at the address its first parameter holds, ends on
+    /// <paramref name="arguments"/>, one for each of its other parameters: what it stored, or null where it is no
+    /// function a run may run or the run knows nothing.
+    /// </summary>
+    public static Stored? Into(MirFunction function, TypeTable types, IReadOnlyList<Int128> arguments)
+    {
+        if (function.Returns is not null || function.Parameters.Count == 0)
+        {
+            return null;
+        }
+
+        var into = function.Parameters[0];
+        if (types[function.Locals[into.Index].Type] is not ConcreteAddress || !Runnable(function, types, into))
+        {
+            return null;
+        }
+
+        var run = new Runs(function, types, null, into);
+        if (run.Run(arguments) is not { } ending)
+        {
+            return null;
+        }
+
+        return new Stored(run._stored, ending.Raised);
+    }
+
+    /// <summary>
+    /// Whether a run may run <paramref name="statement"/>: it checks a word, assigns a word a use or a leaf answers, or
+    /// puts a word where the result is stored, through <paramref name="into"/>, at a tag, a payload or a field.
+    /// </summary>
+    private static bool Runnable(MirStatement statement, MirLocal? into)
     {
         if (statement is MirCheckFits { Fits.Answers: null })
         {
             return true;
         }
 
-        return statement is MirAssign { Value: MirUse or MirLeaf };
+        if (statement is not MirPut put)
+        {
+            return statement is MirAssign { Value: MirUse or MirLeaf };
+        }
+
+        if (put.Target.Local != into || put.Target.Steps is not [MirDeref, ..])
+        {
+            return false;
+        }
+
+        return put.Target.Steps.Skip(1).All(step => step is MirTag or MirVariant or MirField);
     }
 
     private static Ending Raising => new(null, true);
@@ -111,7 +198,8 @@ public sealed class Runs
     /// <summary>The run on <paramref name="arguments"/>: how it ends, or null when it knows nothing.</summary>
     private Ending? Run(IReadOnlyList<Int128> arguments)
     {
-        if (_function.Parameters.Count != arguments.Count)
+        var parameters = _function.Parameters.Where(parameter => parameter != _into).ToList();
+        if (parameters.Count != arguments.Count)
         {
             return null;
         }
@@ -119,7 +207,7 @@ public sealed class Runs
         var words = new Dictionary<MirLocal, Int128>();
         for (var index = 0; index < arguments.Count; index++)
         {
-            words[_function.Parameters[index]] = arguments[index];
+            words[parameters[index]] = arguments[index];
         }
 
         var at = 0;
@@ -198,6 +286,17 @@ public sealed class Runs
             }
 
             return Checked(statement, check.Fits, value);
+        }
+
+        if (statement is MirPut put)
+        {
+            if (Word(put.Value, words) is not { } stored)
+            {
+                return Step.Unknown;
+            }
+
+            _stored.Add((put.Target.Steps.Skip(1).ToList(), stored));
+            return Step.On;
         }
 
         var assign = (MirAssign)statement;

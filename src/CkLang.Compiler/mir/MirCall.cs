@@ -9,9 +9,15 @@ namespace CkLang.Compiler.Mir;
 /// parameter of type `Fn` passes the closure that arrived for it where the lambda it runs takes its captures.
 /// <see cref="Operation"/> says whether the call is an operation of an effect, which its provider answers for the world
 /// outside the program: nothing about the program says what the world answers, so its result is known only by its type.
+/// A call with a <see cref="Door"/> runs while compiling: it passes a literal through the door of a newtype and writes
+/// the word of the side the newtype is into its destination, passing no address though its callee stores its result,
+/// and the pass `Doors` replaces it by that word before any other pass reads the program.
 /// </summary>
 public sealed record MirCall(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, MirLocal? Destination, MirBlockId Return, bool Operation)
     : MirTerminator
 {
+    /// <summary>The door the call is, or null for a call the program runs.</summary>
+    public MirDoor? Door { get; init; }
+
     public override T Accept<T>(IMirTerminatorVisitor<T> visitor) => visitor.VisitCall(this);
 }

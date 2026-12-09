@@ -11,7 +11,7 @@ namespace CkLang.Compiler.Checker;
 /// the call graph, what the compiler knows before the program runs, and the stdlib's language items, with the phase
 /// whose slots every later phase reads.
 /// </summary>
-public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, Widening widening, LanguageItems items, ErrorSink sink)
+public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, Widening widening, HirTrait? literal, LanguageItems items, ErrorSink sink)
 {
     public HirProgram Hir { get; } = hir;
 
@@ -24,6 +24,9 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>The one rule by which a value converts into another type and loses nothing.</summary>
     public Widening Widening { get; } = widening;
+
+    /// <summary>The stdlib's `Literal`, by which a newtype names the door a literal goes through, or null when it declares none.</summary>
+    public HirTrait? Literal { get; } = literal;
 
     public CallGraph Calls { get; } = new(phase, sink);
 

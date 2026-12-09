@@ -224,6 +224,26 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// </summary>
     public FunctionInstance Widened(Widener widener, FunctionInstance caller) => InRun(new(widener.Method, widener.Types, []), caller.Mocked);
 
+    /// <summary>
+    /// The call of the `from` of <paramref name="door"/>, which <paramref name="literal"/> goes through, where
+    /// <paramref name="scopes"/> stand, in the body of a function: it passes the literal, which no argument of its own
+    /// writes. A constant and a field of a mock's state refuse it, since only a function body calls yet.
+    /// </summary>
+    public void Door(HirInteger literal, Door door, Scopes scopes)
+    {
+        var calling = scopes.Caller ?? throw Refuse.At(sink, literal,
+            $"`{Spans.Text(literal)}` goes into `{door.Side}` through its door, which calls `{door.From.Name.Text}`, and a constant or a mock's field calls nothing; only a function body calls yet",
+            "Write the literal in a function body, where it goes through the door as the program is built.", ErrorCodes.ConstantCall);
+        if (scopes.Live)
+        {
+            var site = new CallSite(calling, literal, door.From, new Provided(null, door.Impl.Written), [], scopes.Narrowing.Under) { Types = door.Types };
+            Add(site);
+        }
+    }
+
+    /// <summary>The instance of the `from` of <paramref name="door"/> that a literal in <paramref name="caller"/> goes through, as <see cref="Door"/> read it.</summary>
+    public FunctionInstance Opened(Door door, FunctionInstance caller) => InRun(new(door.From, [.. door.Types.Select(caller.Concrete)], []), caller.Mocked);
+
     /// <summary>The deferred call <paramref name="call"/> where <paramref name="scopes"/> stand, which <see cref="Reach"/> resolves.</summary>
     public void Defer(HirCall call, HirLocalParameter? applied, ResolvedCall? given, Scopes scopes)
     {

@@ -137,6 +137,17 @@ public abstract record Translated
     }
 
     /// <summary>
+    /// A literal through a door: the call of <see cref="Callee"/>, the door's `from`, on <see cref="Arguments"/>, which
+    /// <see cref="Door"/> marks, so the pass `Doors` runs it while compiling and writes the local the word it answers.
+    /// </summary>
+    public sealed record Opened(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, MirDoor Door, SourceId At) : Written(Fits: null)
+    {
+        protected override bool ChecksItself => false;
+
+        protected override void Write(MirLocal target, Frame frame) => frame.Call(Callee, Arguments, false, target, At, Door);
+    }
+
+    /// <summary>
     /// The integer type a value is checked to fit, the type <see cref="From"/> it is a value of before the check, the
     /// expression at <see cref="At"/> the check claims of, and the named arithmetic function whose e the leaf that makes
     /// the claim stands in, which answers it as <see cref="ClaimAnswers"/> says, or null where it raises.

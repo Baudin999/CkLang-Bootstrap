@@ -12,11 +12,11 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// What the compiler knows of a value before the program runs, and the one dead-branch rule it decides by.
 ///
-/// Known means three things, and no float value is ever one. An integer: a literal, a decimal literal as its count of
-/// units, `true`, `false`, a coercion within the integers but one that calls a type's `widen`, a list's `len()`, and an
-/// operator, infix or prefix, whose Floor leaf folds over known values, a read of a `let` without `mut` whose value is
-/// known, and an `if` whose known condition takes a branch of one known expression; an operator written out, as `a
-/// &amp;&amp; b`, is the `if` it stands for, and a `let mut` is never known. A variant: one built where the subject is
+/// Known means three things, and no float value is ever one. An integer: a literal but one through a door, whose value
+/// only MIR runs, a decimal literal as its count of units, `true`, `false`, a coercion within the integers but one that
+/// calls a type's `widen`, a list's `len()`, and an operator, infix or prefix, whose Floor leaf folds over known values,
+/// a read of a `let` without `mut` whose value is known, and an `if` whose known condition takes a branch of one known
+/// expression; an operator written out, as `a &amp;&amp; b`, is the `if` it stands for, and a `let mut` is never known. A variant: one built where the subject is
 /// written, or by the `let` without `mut` it reads. A type: in an instance, the concrete type each type parameter is.
 ///
 /// The rule: an `if` whose condition is known, or a `match` whose subject is known, has exactly one branch or arm that
@@ -159,7 +159,11 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's; a constant's, its value.</summary>
     public Int128? VisitName(HirName name) => Named.Held(name, phase)?.Accept(this);
 
-    public Int128? VisitInteger(HirInteger literal) => literal.Value.Read(phase);
+    /// <summary>A literal through a door is what its door answers on it, which MIR runs, so the checker knows no value of it.</summary>
+    public Int128? VisitInteger(HirInteger literal) => Opened(literal) ? null : literal.Value.Read(phase);
+
+    /// <summary>Whether <paramref name="literal"/> goes through a door: its slot holds one, written or sealed.</summary>
+    private bool Opened(HirInteger literal) => phase.Sealed ? literal.Door.Read(phase) is not null : literal.Door.Holds(phase);
 
     /// <summary>A decimal is known as its count of units; a float is no integer, so no value of it is known.</summary>
     public Int128? VisitFraction(HirFraction literal) => literal.Units.Read(phase);

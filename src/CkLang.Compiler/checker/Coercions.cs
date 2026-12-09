@@ -120,8 +120,7 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     }
 
     /// <summary>Whether `::&lt;T&gt;` written at <paramref name="at"/> converts <paramref name="newtype"/> to and from its representation: the package that declares it holds it.</summary>
-    private bool Coerces(DistinctType newtype, HirNode at) =>
-        state.Program.Roster.InProgram(newtype.Declaration) == state.Program.Roster.InProgram(at);
+    private bool Coerces(DistinctType newtype, HirNode at) => state.Program.Roster.OnePackage(newtype.Declaration, at);
 
     /// <summary>
     /// The help for <paramref name="expression"/>, a value of <paramref name="actual"/>, where

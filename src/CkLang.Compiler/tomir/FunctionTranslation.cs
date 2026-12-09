@@ -308,7 +308,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    public Translated VisitInteger(HirInteger integer) => Literal(integer, _state.TypeOf(integer));
+    /// <summary>An integer literal is the constant of the type it takes, or, through a door, what the door answers on it.</summary>
+    public Translated VisitInteger(HirInteger integer)
+    {
+        if (_state.Door(integer) is { } door)
+        {
+            return _calls.Opened(integer, door);
+        }
+
+        return Literal(integer, _state.TypeOf(integer));
+    }
 
     /// <summary>A fractional literal is the constant of the float it takes, or the count of units of the decimal it takes.</summary>
     public Translated VisitFraction(HirFraction fraction) => Literal(fraction, _state.TypeOf(fraction));

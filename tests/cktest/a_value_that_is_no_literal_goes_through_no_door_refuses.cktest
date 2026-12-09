@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_that_is_no_literal_goes_through_no_door_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Percent = u8
+
+record PercentTooLarge { by: Int }
+
+impl Literal<Percent> {
+   fn from(n: Int) -> Percent or PercentTooLarge {
+      if n < 0 || n > 100 { PercentTooLarge { by: n } } else { n::<u8>::<Percent> }
+   }
+}
+
+fn main() -> Int {
+   let n: Int = 30;
+   let p: Percent = n;
+   0
+}
+
+# refusals
+E0702: 15, 21
+
+# expected:
+// `n` holds 30, a value the door takes, yet it is no literal, so it goes through no door by itself: the program calls
+// `from` and answers its error.
+check this is Int as i64, but Percent is expected here
+check --verbose A literal goes into `Percent` through its door by itself, and any other value through the call `Literal<Percent>::from(n)`, which answers `Percent or PercentTooLarge`.

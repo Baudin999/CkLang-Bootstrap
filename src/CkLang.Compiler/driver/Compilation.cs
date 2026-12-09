@@ -155,12 +155,13 @@ public static class Compilation
 
     /// <summary>
     /// The MIR of <paramref name="program"/>, whose runs start at <paramref name="roots"/>, `main` first, each type
-    /// taking its id from <paramref name="types"/>: built from the HIR, then every closure spread into the words it
-    /// carries, each node of both leading back to its source.
+    /// taking its id from <paramref name="types"/>: built from the HIR, every door a literal goes through opened while
+    /// compiling, then every closure spread into the words it carries, each node of each leading back to its source.
     /// </summary>
     private static MirProgram Mir(CheckedProgram program, IReadOnlyList<HirFn> roots, TypeTableBuilder types, ErrorSink sink)
     {
         var built = SourceRule.Held(MirBuilder.Build(program, roots, types, sink), sink);
-        return SourceRule.Held(InPlaceWrites.Run(ClosureConversion.Run(built)), sink);
+        var opened = SourceRule.Held(Doors.Run(built, sink), sink);
+        return SourceRule.Held(InPlaceWrites.Run(ClosureConversion.Run(opened)), sink);
     }
 }

@@ -1,0 +1,66 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_literal_its_door_refuses_is_refused_at_the_literal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Percent = u8
+
+record PercentTooLarge { by: Int }
+
+record PercentBelowZero { by: Int }
+
+impl Literal<Percent> {
+   fn from(n: Int) -> Percent or PercentTooLarge or PercentBelowZero {
+      if n < 0 {
+         PercentBelowZero { by: n }
+      } else if n > 100 {
+         PercentTooLarge { by: n }
+      } else {
+         n::<u8>::<Percent>
+      }
+   }
+}
+
+newtype Grade = u8
+
+record NoGrade { n: Int }
+
+fn top() -> Int = 10
+
+// Grade's door calls `top`, so it cannot run while compiling.
+impl Literal<Grade> {
+   fn from(n: Int) -> Grade or NoGrade {
+      if n < 1 || n > top() { NoGrade { n: n } } else { n::<u8>::<Grade> }
+   }
+}
+
+fn whole(p: Percent) -> Int = p::<u8>::<Int>
+
+fn main() -> Int {
+   let fits: Percent = 100;
+   let past: Percent = 300;
+   let low: Percent = 10;
+   let sum: Percent = low + 150;
+   let grade: Grade = 7;
+   whole(-1) + whole(fits) + whole(past) + whole(sum)
+}
+
+# refusals
+E0932: 38, 24
+E0932: 40, 29
+E0932: 41, 23
+E0932: 42, 10
+
+# expected:
+// Each door runs while compiling on its literal: 300 and 150 are past 100, and -1 below 0, so Percent's door answers
+// an error for each, which refuses the literal where it is written. 100 fits and refuses nothing. Grade's door calls
+// `top`, which no run while compiling follows, so its literal is refused too.
+check `300` is no `Percent`: its door answers `PercentTooLarge` on it
+check `150` is no `Percent`: its door answers `PercentTooLarge` on it
+check `-1` is no `Percent`: its door answers `PercentBelowZero` on it
+check `7` goes into `Grade` through its door, which cannot run while compiling: it reads memory or a float, or calls
+check --verbose Write a value the door takes. A value known only as the program runs goes through `from` by a call, which answers the error to handle.

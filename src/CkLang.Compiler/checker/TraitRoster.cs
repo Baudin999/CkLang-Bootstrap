@@ -25,7 +25,7 @@ public sealed record ImplMethod(HeldImpl Held, HirFn Method);
 /// declares an impl of that trait itself: each lookup answers its own impls first, then its representation's, as
 /// <see cref="Inheritance"/> reads them.
 /// </summary>
-public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, ErrorSink sink) : ITraitImpls
+public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, HirTrait? literal, ErrorSink sink) : ITraitImpls
 {
     private const string Separator = ", ";
 
@@ -40,6 +40,9 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// program is one package, and the stdlib's units another.
     /// </summary>
     public bool InProgram(HirNode node) => program.Contains(node.Span.File);
+
+    /// <summary>Whether <paramref name="node"/> and <paramref name="other"/> lie in one package: the program, or the stdlib.</summary>
+    public bool OnePackage(HirNode node, HirNode other) => InProgram(node) == InProgram(other);
 
     /// <summary>Whether <paramref name="type"/> meets the guard of <paramref name="parameter"/>, an impl's, as <see cref="Meets"/> says.</summary>
     private bool Admits(TypeParameter parameter, CkType type) => Meets(parameter.Guard, type);
@@ -360,6 +363,11 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
         if (trait == widen)
         {
             return Widening.Unheld(impl, trait, phase, sink);
+        }
+
+        if (trait == literal)
+        {
+            return LiteralDoors.Unheld(impl, trait, phase, sink);
         }
 
         if (ImplSignatures.Mismatch(impl, trait, phase, sink) is { } mismatch)
