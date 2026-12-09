@@ -469,20 +469,28 @@ hello
 hello world
 ```
 
-The stdlib shows a string and nothing else yet: an `Int` has no `show()`, so a number does not print.
+A number prints through its `show()`, which answers its digits as a `String`:
 
-```ck 08-lists-and-strings/no-show/Main.ck
-mod Main
-
-// No impl of Show gives an Int its `show()`.
-// refuses: E0846: 7, 21
+```ck 08-lists-and-strings/numbers/Main.ck#main
+// `show()` writes an Int's decimal digits, the most significant first, after a `-` when it is negative. 0 is the one
+// digit 0.
+// prints: 42
+// prints: -7
+// prints: 0
+// returns: 0
 fn main() effect Console -> Int {
-    let n: Int = 5;
-    Console::line(n.show());
+    let answer: Int = 42;
+    let below: Int = 0 - 7;
+    let none: Int = 0;
+    Console::line(answer.show());
+    Console::line(below.show());
+    Console::line(none.show());
     0
 }
 ```
 
-```output 08-lists-and-strings/no-show check
-no-show/Main.ck:7:21: error[E0846]: Int as i64 has no method `show`
+```output 08-lists-and-strings/numbers run
+42
+-7
+0
 ```
