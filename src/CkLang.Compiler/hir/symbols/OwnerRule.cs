@@ -14,40 +14,69 @@ public static class OwnerRule
     /// <summary>One line per local and lambda of <paramref name="program"/> owned by other than the symbol its enclosing owner declares.</summary>
     public static IEnumerable<string> Violations(HirProgram program, ErrorSink sink)
     {
-        var lines = new List<string>();
         foreach (var root in program.Roots)
         {
-            Within(root, null, sink, lines);
+            foreach (var line in Within(root, sink))
+            {
+                yield return line;
+            }
         }
-
-        return lines;
     }
 
-    /// <summary>Adds to <paramref name="lines"/> each local and lambda of <paramref name="node"/> and the nodes under it that breaks the rule.</summary>
-    private static void Within(HirNode node, OwnerSymbol? enclosing, ErrorSink sink, List<string> lines)
+    /// <summary>
+    /// One line per local and lambda of <paramref name="root"/> and the nodes under it owned by other than the symbol
+    /// its enclosing owner declares, in source order, as the walk finds it. The walk keeps each node still to visit with
+    /// the owner around it on a stack of its own, so a node costs the same at any depth.
+    /// </summary>
+    private static IEnumerable<string> Within(HirNode root, ErrorSink sink)
     {
-        var owner = node switch
+        var pending = new Stack<(HirNode Node, OwnerSymbol? Enclosing)>();
+        pending.Push((root, null));
+        while (pending.TryPop(out var visit))
         {
-            HirFn fn => fn.Declares.Value,
-            HirOperatorDecl declaration => declaration.Declares.Value,
-            HirConst constant => constant.Declares.Value,
-            HirStateField field => field.Declares.Value,
-            _ => enclosing,
-        };
-        IEnumerable<(int At, string Text, OwnerSymbol Owner)> owned =
-        [
-            .. node is HirLambda lambda ? [(lambda.Span.Span.Start, "lambda", lambda.Owner.Value)] : Array.Empty<(int, string, OwnerSymbol)>(),
-            .. node.Owned().Select(entry => (entry.Name.Span.Start, entry.Name.Text, entry.Owner)),
-        ];
-        foreach (var entry in owned.Where(entry => entry.Owner != owner))
-        {
+            var node = visit.Node;
+            var owner = Owner(node, visit.Enclosing);
             var where = owner is null ? "outside every declaration" : "other than the one its enclosing declaration holds";
-            lines.Add($"{node.Span.File.At(entry.At)} {entry.Text} is owned by a {SymbolPrinter.Print(entry.Owner, sink)} {where}");
+            foreach (var (at, text, owned) in Owned(node))
+            {
+                if (owned != owner)
+                {
+                    yield return $"{node.Span.File.At(at)} {text} is owned by a {SymbolPrinter.Print(owned, sink)} {where}";
+                }
+            }
+
+            var children = node.Children.ToList();
+            for (var index = children.Count - 1; index >= 0; index--)
+            {
+                pending.Push((children[index], owner));
+            }
+        }
+    }
+
+    /// <summary>The owner <paramref name="node"/> declares, or <paramref name="enclosing"/>, the one around it, when it declares none.</summary>
+    private static OwnerSymbol? Owner(HirNode node, OwnerSymbol? enclosing) => node switch
+    {
+        HirFn fn => fn.Declares.Value,
+        HirOperatorDecl declaration => declaration.Declares.Value,
+        HirConst constant => constant.Declares.Value,
+        HirStateField field => field.Declares.Value,
+        _ => enclosing,
+    };
+
+    /// <summary>Where each local <paramref name="node"/> declares, and the lambda it is, lies, what it is called, and what owns it.</summary>
+    private static List<(int At, string Text, OwnerSymbol Owner)> Owned(HirNode node)
+    {
+        var owned = new List<(int At, string Text, OwnerSymbol Owner)>();
+        if (node is HirLambda lambda)
+        {
+            owned.Add((lambda.Span.Span.Start, "lambda", lambda.Owner.Value));
         }
 
-        foreach (var child in node.Children)
+        foreach (var (name, owner) in node.Owned())
         {
-            Within(child, owner, sink, lines);
+            owned.Add((name.Span.Start, name.Text, owner));
         }
+
+        return owned;
     }
 }

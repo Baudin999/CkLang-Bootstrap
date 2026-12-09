@@ -12,26 +12,42 @@ public static class SpanRule
     /// <summary>One line per node of <paramref name="program"/> that breaks the rule, naming it and its parent.</summary>
     public static IEnumerable<string> Violations(HirProgram program)
     {
-        var lines = new List<string>();
         foreach (var root in program.Roots)
         {
-            Within(root, lines);
+            foreach (var line in Within(root))
+            {
+                yield return line;
+            }
         }
-
-        return lines;
     }
 
-    /// <summary>Adds to <paramref name="lines"/> each node anywhere under <paramref name="parent"/> that does not lie in the node that holds it.</summary>
-    private static void Within(HirNode parent, List<string> lines)
+    /// <summary>
+    /// Each node anywhere under <paramref name="root"/> that does not lie in the node that holds it, in source order, as
+    /// the walk finds it. The walk keeps each node still to visit with its parent on a stack of its own, so a node costs
+    /// the same at any depth.
+    /// </summary>
+    private static IEnumerable<string> Within(HirNode root)
     {
-        foreach (var child in parent.Children)
+        var pending = new Stack<(HirNode Node, HirNode Parent)>();
+        Push(root, pending);
+        while (pending.TryPop(out var visit))
         {
-            if (!parent.Span.Holds(child.Span))
+            if (!visit.Parent.Span.Holds(visit.Node.Span))
             {
-                lines.Add(Line(parent, child));
+                yield return Line(visit.Parent, visit.Node);
             }
 
-            Within(child, lines);
+            Push(visit.Node, pending);
+        }
+    }
+
+    /// <summary>Pushes each child of <paramref name="parent"/> with it onto <paramref name="pending"/>, the last first, so the first is visited first.</summary>
+    private static void Push(HirNode parent, Stack<(HirNode Node, HirNode Parent)> pending)
+    {
+        var children = parent.Children.ToList();
+        for (var index = children.Count - 1; index >= 0; index--)
+        {
+            pending.Push((children[index], parent));
         }
     }
 

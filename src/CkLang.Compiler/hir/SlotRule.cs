@@ -21,34 +21,30 @@ public static class SlotRule
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<SlotMember>> Known = new();
 
     /// <summary>One line per kind of node of <paramref name="program"/> and slot it holds without listing it, naming both.</summary>
-    public static IEnumerable<string> Violations(HirProgram program)
+    public static IEnumerable<string> Violations(HirProgram program) => Unlisted(program).Distinct(StringComparer.Ordinal);
+
+    /// <summary>One line per node of <paramref name="program"/> and slot it holds without listing it, each as the walk finds it.</summary>
+    private static IEnumerable<string> Unlisted(HirProgram program)
     {
-        var lines = new List<string>();
         foreach (var root in program.Roots)
         {
-            Within(root, lines);
-        }
-
-        return lines.Distinct(StringComparer.Ordinal);
-    }
-
-    /// <summary>Adds to <paramref name="lines"/> each slot <paramref name="node"/> and every node under it hold without listing it.</summary>
-    private static void Within(HirNode node, List<string> lines)
-    {
-        Unlisted(node, lines);
-        foreach (var child in node.Children)
-        {
-            Within(child, lines);
+            foreach (var node in root.Nodes)
+            {
+                foreach (var line in Unlisted(node))
+                {
+                    yield return line;
+                }
+            }
         }
     }
 
-    /// <summary>Adds to <paramref name="lines"/> each slot <paramref name="node"/> holds without listing it; a kind that holds none is passed over.</summary>
-    private static void Unlisted(HirNode node, List<string> lines)
+    /// <summary>One line per slot <paramref name="node"/> holds without listing it; a kind that holds none is passed over.</summary>
+    private static IEnumerable<string> Unlisted(HirNode node)
     {
         var slots = SlotsOf(node.GetType());
         if (slots.Count == 0)
         {
-            return;
+            yield break;
         }
 
         var listed = node.Listed.ToHashSet(ReferenceEqualityComparer.Instance);
@@ -57,7 +53,7 @@ public static class SlotRule
         {
             if (!listed.Contains(member.Read(node)!))
             {
-                lines.Add($"{kind}.{member.Name} holds a slot that {kind} does not list, so no phase seals it");
+                yield return $"{kind}.{member.Name} holds a slot that {kind} does not list, so no phase seals it";
             }
         }
     }

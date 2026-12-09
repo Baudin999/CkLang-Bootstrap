@@ -35,8 +35,27 @@ public abstract class HirNode(HirSpan span)
         }
     }
 
-    /// <summary>This node and every node under it, in source order.</summary>
-    public IEnumerable<HirNode> Nodes => Children.SelectMany(child => child.Nodes).Prepend(this);
+    /// <summary>
+    /// This node and every node under it, in source order, each as the walk reaches it. The walk keeps the nodes still to
+    /// visit on a stack of its own, each node's children pushed last first, so a node costs the same at any depth.
+    /// </summary>
+    public IEnumerable<HirNode> Nodes
+    {
+        get
+        {
+            var pending = new Stack<HirNode>();
+            pending.Push(this);
+            while (pending.TryPop(out var node))
+            {
+                yield return node;
+                var children = node.Children.ToList();
+                for (var index = children.Count - 1; index >= 0; index--)
+                {
+                    pending.Push(children[index]);
+                }
+            }
+        }
+    }
 
     /// <summary>The nodes it holds in source order, null where an optional one is absent. Each node lists all of them.</summary>
     protected abstract IEnumerable<HirNode?> Parts();

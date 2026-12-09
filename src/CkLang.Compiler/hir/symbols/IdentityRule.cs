@@ -46,28 +46,15 @@ public static class IdentityRule
     private static Symbol? Held(Token name, Dictionary<Token, Symbol> declared, IReadOnlyDictionary<Token, Symbol> under) =>
         declared.GetValueOrDefault(name) ?? under.GetValueOrDefault(name);
 
-    /// <summary>
-    /// Each name <paramref name="root"/> and every node under it bear, in source order, gathered into one list: an
-    /// iterator nested per node would pay the depth of the tree for every name.
-    /// </summary>
-    private static List<(HirNode Node, Token Name, Symbol Symbol)> Walk(HirNode root)
+    /// <summary>Each name <paramref name="root"/> and every node under it bear, in source order.</summary>
+    private static IEnumerable<(HirNode Node, Token Name, Symbol Symbol)> Walk(HirNode root)
     {
-        var named = new List<(HirNode Node, Token Name, Symbol Symbol)>();
-        Walk(root, named);
-        return named;
-    }
-
-    /// <summary>Adds to <paramref name="named"/> each name <paramref name="node"/> and every node under it bear, in source order.</summary>
-    private static void Walk(HirNode node, List<(HirNode Node, Token Name, Symbol Symbol)> named)
-    {
-        foreach (var (name, symbol) in node.Names())
+        foreach (var node in root.Nodes)
         {
-            named.Add((node, name, symbol));
-        }
-
-        foreach (var child in node.Children)
-        {
-            Walk(child, named);
+            foreach (var (name, symbol) in node.Names())
+            {
+                yield return (node, name, symbol);
+            }
         }
     }
 }
