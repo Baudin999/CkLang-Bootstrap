@@ -20,19 +20,19 @@ trait Cut<C> where C is Collection {
     fn cut<n: Size>(c: C) -> C<size: n>
 }
 
-impl<E, m: Size> Cut<List<E, m>> {
-    fn cut<n: Size>(c: List<E, m>) -> List<E, n> { ... }
+impl Cut<List<E, size: m>> {
+    fn cut<n: Size>(c: List<E, size: m>) -> List<E, size: n> { ... }
 }
 
-let s = "hello".cut<3>();      // "hel", a String<3>
-let xs: List<Int, 8> = [1, 2, 3];
-let ys = xs.cut<2>();          // [1, 2], a List<Int, 2>
+let s = "hello".cut<3>();      // "hel", a String<size: 3>
+let xs: List<Int, size: 8> = [1, 2, 3];
+let ys = xs.cut<2>();          // [1, 2], a List<Int, size: 2>
 ```
 
 A generic function with a body names its result the same way; `where` stands before the result type:
 
 ```
-fn shorten<C, n: Size>(c: C) where C is Collection -> C<size: n> { c.cut<n>() }
+fn shorten<n: Size>(c: C) where C is Collection -> C<size: n> { c.cut<n>() }
 ```
 
 The same form reads a value parameter where a name is fresh and sets it where the value is known. A value parameter
@@ -42,7 +42,7 @@ exact product adds places, so a conversion's result says so:
 ```
 data Currency { | USD | EUR }
 
-record Money<currency: Currency, places: Size> { amount: Decimal<places> }
+record Money<currency: Currency, places: Size> { amount: Decimal<places: places> }
 
 fn convert(m: Money<currency: USD, places: p>, rate: Decimal<places: r>) -> Money<currency: EUR, places: p + r> {
     Money { amount: m.amount * rate }
