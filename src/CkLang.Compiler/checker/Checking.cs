@@ -214,16 +214,17 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// The functions of the stdlib that answer an effect's operations, which a call reaches unless its body is one Floor
-    /// leaf over its parameters, then each function of every mock of <paramref name="mocks"/>, of the stdlib's
-    /// providers and the program's: each body is read as a program function's is. A mock's functions read and write its
+    /// The free functions of the stdlib with a body, a provider's answers to an effect's operations among them, which a
+    /// call reaches unless its body is one Floor leaf over its parameters, then each function of every mock of
+    /// <paramref name="mocks"/>, of the stdlib's providers and the program's: each body is read as a program function's
+    /// is. A mock's functions read and write its
     /// state, which the mock's own fields declare.
     /// </summary>
     private IEnumerable<HirFn> Answers(IReadOnlyList<HirMock> mocks)
     {
-        var provided = _hir.Stdlib.Where(unit => unit.Module.Provides.Value is EffectSymbol).SelectMany(unit => unit.Items).OfType<HirFn>();
+        var free = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirFn>().Where(fn => fn.Body is not null);
         var mocked = mocks.SelectMany(mock => mock.Functions);
-        return provided.Concat(mocked);
+        return free.Concat(mocked);
     }
 
     /// <summary>
@@ -304,7 +305,7 @@ public sealed class Checking
             yield return new Step(impl.Trait, () => roster.Add(impl));
         }
 
-        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, unit, program))).ToList();
+        var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, program))).ToList();
         foreach (var fn in signed)
         {
             yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
@@ -328,12 +329,11 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// The functions of <paramref name="item"/>, an item of <paramref name="unit"/>, whose signature a step writes:
-    /// each method of a trait or an impl, each operation of an effect, a function a program file declares or a stdlib
-    /// module that provides an effect answers with, and each function of a mock. A Floor leaf's types are read where it
-    /// is applied.
+    /// The functions of <paramref name="item"/> whose signature a step writes: each method of a trait or an impl, each
+    /// operation of an effect, each function of a program file, each function with a body of the stdlib, and each
+    /// function of a mock. A stdlib function without a body is a Floor leaf, whose types are read where it is applied.
     /// </summary>
-    private static IEnumerable<HirFn> Signed(HirItem item, HirFile unit, bool program)
+    private static IEnumerable<HirFn> Signed(HirItem item, bool program)
     {
         if (item is HirTrait trait)
         {
@@ -350,7 +350,7 @@ public sealed class Checking
             return effect.Operations;
         }
 
-        if (item is HirFn fn && (program || unit.Module.Provides.Value is EffectSymbol))
+        if (item is HirFn fn && (program || fn.Body is not null))
         {
             return [fn];
         }

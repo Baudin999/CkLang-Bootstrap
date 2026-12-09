@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_stdlib_function_without_an_effect_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 21.twice()
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /stdlib/Doubling.ck
+mod Doubling
+
+trait Twice<A> {
+   fn twice(a: A) -> A
+}
+
+impl Twice<Int> {
+   fn twice(a: Int) -> Int = doubled(a)
+}
+
+fn doubled(n: Int) -> Int = n + n
+
+# expected:
+// A stdlib module that provides no effect declares a free function with a body, and an impl of the same module calls
+// it as a program's function would: the checker signs it like any other, so the call reads a signature and runs.
+check clean
+returns: 42
