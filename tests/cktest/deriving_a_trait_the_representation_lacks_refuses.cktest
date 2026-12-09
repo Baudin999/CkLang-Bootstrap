@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "deriving_a_trait_the_representation_lacks_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Int has no Not, which Bool has, and Char has no Add: a derive names only a trait its representation has.
+newtype Meters = Int derive(Add, Not)
+
+newtype Letter = Char derive(Equals, Add)
+
+fn main() -> Int = 0
+
+# refusals
+E1010: 4, 34
+E1010: 6, 38
+
+# expected:
+check `Meters` derives `Not`, and its representation Int as i64 has no impl of it

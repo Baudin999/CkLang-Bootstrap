@@ -419,7 +419,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0715 | A value that measures more than its declared size bound, as a `String<32>` coerced into a `String<5>`, or more in some instance, as two elements into a `List<Int, n>`. | `comprehension_destination_too_small_refuses` |
 | E0719 | A value no case covers, as of an `if` whose value is used and that has no `else`, or of a `match` that misses a case. | `if_value_needs_an_else` |
 | E0721 | A match arm the arms before it leave no value to match. | `match_duplicate_arm_refuses` |
-| E0728 | An operator applied to operands no impl of its trait takes, as `+` on a newtype that declares no `Add`. | `char_has_no_arithmetic` |
+| E0728 | An operator applied to operands no impl of its trait takes, as `+` on a newtype that neither derives nor declares an `Add`. | `char_has_no_arithmetic` |
 | E0729 | `x.m()` where impls of two traits give the type of `x` a method `m`. | `trait_method_ambiguous_refuses` |
 | E0753 | A `composes` clause naming a trait no stdlib unit declares. | `trait_composes_no_trait_refuses` |
 | E0754 | An `if` condition that is not a Bool. | `if_condition_is_a_bool` |
@@ -589,6 +589,11 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E1004 | A type parameter given by its name, as `T` of `List<T: Int, size: 3>`: a type parameter is given by its position, and only a value parameter is named. | `a_type_parameter_by_name_refuses` |
 | E1005 | A guard of a name no parameter's type and no impl's head names, as `U` of `fn f(x: T) where U is i32`: a pattern defines a name, and a guard only guards it. | `a_guard_of_a_name_no_parameter_binds_refuses` |
 | E1006 | A generic function passed by its name whose type parameter nothing it is passed for pins, as `A` of `fn make(x: Int) -> A` passed where a parameter takes `Fn(Int) -> U`. | `a_generic_function_passed_with_nothing_to_pin_refuses` |
+| E1007 | A `*` inside a `derive(...)` list, as `derive( * )` or `derive(*, Add)`: every trait is `derive(*)`, one token written whole. | `a_star_inside_a_derive_list_refuses` |
+| E1008 | A `derive` after a machine leaf, `newtype i8 { ... }`, or a stored newtype, `newtype List<T, size: Size>`, which has no representation to inherit from. | `derive_on_a_machine_leaf_refuses` |
+| E1009 | A name in a `derive(...)` list that is no trait. | `a_derive_of_a_name_that_is_no_trait_refuses` |
+| E1010 | A trait in a `derive(...)` list the newtype's representation has no impl of, its own or one it derives. | `deriving_a_trait_the_representation_lacks_refuses` |
+| E1011 | A trait a newtype both derives and declares an impl of: one source answers each trait. | `an_own_impl_beside_a_derive_of_its_trait_refuses` |
 
 
 ## The tool's own codes

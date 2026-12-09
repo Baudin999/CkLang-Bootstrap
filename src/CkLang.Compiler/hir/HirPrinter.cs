@@ -101,7 +101,23 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitAlias(HirAlias alias) => $"type {Head(alias.Head)} = {Type(alias.Target)}";
 
-    public string VisitDistinct(HirDistinct distinct) => $"newtype {Head(distinct.Head)} = {Type(distinct.Representation)}";
+    public string VisitDistinct(HirDistinct distinct) => $"newtype {Head(distinct.Head)} = {Type(distinct.Representation)}{Derive(distinct)}";
+
+    /// <summary>The `derive` of <paramref name="distinct"/> after a space, `derive(*)` or each trait it names; nothing when it writes none.</summary>
+    private string Derive(HirDistinct distinct)
+    {
+        if (distinct.DerivesAll)
+        {
+            return $" {Syntax.DeriveAll}";
+        }
+
+        if (distinct.Derived.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return $" {Syntax.Derive}({string.Join(Separator, distinct.Derived.Select(Type))})";
+    }
 
     public string VisitNewtype(HirNewtype newtype) => $"newtype {Head(newtype.Head)}";
 

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_newtype_derives_only_what_it_has_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int derive(Add)
+
+// A Leg is over a Meters, which derives Int's Add and no Sub: a Meters has no Sub, so a Leg cannot derive it.
+newtype Leg = Meters derive(Add, Sub)
+
+fn main() -> Int = 0
+
+# refusals
+E1010: 6, 34
+
+# expected:
+check `Leg` derives `Sub`, and its representation Meters has no impl of it

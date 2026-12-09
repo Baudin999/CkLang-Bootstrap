@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Meters declares no Ord, so it has Int's, read at Meters: the guard `T is Ord` admits it, and `gt` in the instance at
-// Meters is i64's.
-newtype Meters = Int
+// Meters derives Int's Ord, read at Meters: the guard `T is Ord` admits it, and `gt` in the instance at Meters is
+// i64's.
+newtype Meters = Int derive(Ord)
 
 record Pick { far: Meters, near: Meters }
 

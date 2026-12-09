@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Percent = u8
+newtype Percent = u8 derive(Add)
 
 record PercentTooLarge { by: Int }
 

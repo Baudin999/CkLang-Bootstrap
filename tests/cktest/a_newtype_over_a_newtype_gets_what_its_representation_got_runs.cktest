@@ -7,13 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Meters = Int
+newtype Meters = Int derive(Add)
 
 newtype SquareMeters = Int
 
-// A Leg is a Meters of its own, so it has every impl a Meters has, read at Leg: the Add Meters inherits from Int, which
-// answers a Leg, and the Mul Meters declares, which answers a SquareMeters.
-newtype Leg = Meters
+// A Leg is a Meters of its own, which derives Add and Mul, read at Leg: the Add Meters derives from Int, which answers
+// a Leg, and the Mul Meters declares, which answers a SquareMeters.
+newtype Leg = Meters derive(Add, Mul)
 
 impl Mul<Meters, Meters, SquareMeters> {
    fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>

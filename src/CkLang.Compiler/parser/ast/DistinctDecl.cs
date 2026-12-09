@@ -6,9 +6,10 @@ namespace CkLang.Compiler.Parser.Ast;
 /// <summary>
 /// `newtype Meters = Int` or `newtype Decimal&lt;places: Size&gt; = i64`: a distinct type with the representation of the
 /// type it names, its size, alignment and values, and nothing more, and the value parameters it declares, each of which
-/// makes another type. Unlike `type Size = Int`, it is not that type.
+/// makes another type. Unlike `type Size = Int`, it is not that type. Its `derive`, when it writes one, names the traits
+/// of its representation it inherits.
 /// </summary>
-public sealed class DistinctDecl(SourceText file, Token keyword, Token name, ParameterList? generics, Token equalsSign, TypeRef representation) : Item(file)
+public sealed class DistinctDecl(SourceText file, Token keyword, Token name, ParameterList? generics, Token equalsSign, TypeRef representation, DeriveClause? derive) : Item(file)
 {
     public Token Keyword { get; } = keyword;
 
@@ -21,7 +22,10 @@ public sealed class DistinctDecl(SourceText file, Token keyword, Token name, Par
 
     public TypeRef Representation { get; } = representation;
 
+    /// <summary>The traits it inherits, or null when it writes no `derive` and inherits none.</summary>
+    public DeriveClause? Derive { get; } = derive;
+
     public override void Accept(IItemVisitor visitor) => visitor.VisitDistinct(this);
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, EqualsSign, Representation];
+    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, EqualsSign, Representation, Derive];
 }

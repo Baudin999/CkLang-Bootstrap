@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_derived_trait_answers_in_the_newtypes_name_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters derives Int's Add, read at Meters: `+` of two Meters goes through i64's Add and answers a Meters.
+newtype Meters = Int derive(Add)
+
+record Trip { out: Meters, total: Meters }
+
+fn main() -> Int {
+   let out: Meters = 20::<Meters>;
+   let trip: Trip = Trip { out: out, total: out + out };
+   trip.total::<Int> + 2
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// out is known, so 20 + 20 is known and fits: nothing warns.
+check clean
+// The HIR carries the traits Meters derives.
+hir newtype Meters = Int derive(Add)
+returns: 42
+// The frame at main's return, read from the running binary: a Trip is two Meters, each laid out as its Int, out 20 @0
+// and total 40 @8.
+frame fn main at return: trip Trip @0 (16) = i64 @0 20, i64 @8 40

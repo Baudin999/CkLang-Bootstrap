@@ -1762,7 +1762,7 @@ public sealed class TypeResolver
     /// another, is refused: it has no values. A declaration refused holds none, so each newtype of a cycle, as
     /// `newtype Ahead = Behind` and `newtype Behind = Ahead`, is resolved again where it is named, and refused at itself.
     /// </summary>
-    private CkType Standing(HirDistinct distinct)
+    public CkType Standing(HirDistinct distinct)
     {
         if (distinct.Standing.Holds(_phase) && distinct.Standing.Written(_phase) is { } resolved)
         {

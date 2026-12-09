@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_own_impl_beside_a_derive_of_its_trait_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters derives Int's Add and declares an Add of its own too: one source answers each trait, so the derive is refused.
+newtype Meters = Int derive(Add, Ord)
+
+impl Add<Meters, Meters, Meters> {
+   fn add(a: Meters, b: Meters) -> Meters = (a::<Int> + b::<Int>)::<Meters>
+}
+
+fn main() -> Int = 0
+
+# refusals
+E1011: 4, 29
+
+# expected:
+check `Meters` derives `Add` and declares an impl of it too; one source answers each trait

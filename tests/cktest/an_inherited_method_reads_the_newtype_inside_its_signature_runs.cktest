@@ -7,10 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Meters inherits Int's Doubled, read at Meters wherever i64 stands, inside a type too: `twice` answers a
+// Meters derives Int's Doubled, read at Meters wherever i64 stands, inside a type too: `twice` answers a
 // List<Meters, 2>, `joined` takes and answers a Pair<Meters>, and `last` takes a List<Meters, n>, whose n the list's
 // capacity pins, read at the List<i64, n> the impl names.
-newtype Meters = Int
+newtype Meters = Int derive(Doubled)
 
 fn main() -> Int {
    let m: Meters = 4::<Meters>;

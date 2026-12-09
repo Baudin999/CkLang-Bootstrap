@@ -239,7 +239,8 @@ public sealed class DeclarationParser
 
     /// <summary>
     /// A machine leaf, `newtype i8 { size: 8, … }`, a distinct type over a representation, `newtype Meters = Int` or
-    /// `newtype Decimal&lt;places: Size&gt; = i64`, or a type the layout layer stores, `newtype List&lt;T, size: Size&gt;`.
+    /// `newtype Decimal&lt;places: Size&gt; = i64`, with the traits it derives, or a type the layout layer stores,
+    /// `newtype List&lt;T, size: Size&gt;`. Only a distinct type has a representation to derive from.
     /// </summary>
     private Item ParseNewtype()
     {
@@ -247,12 +248,65 @@ public sealed class DeclarationParser
         var name = _cursor.ExpectName(Expectations.TypeName);
         if (_cursor.Current.Is(OpenBrace))
         {
-            return new LeafDecl(File, keyword, name, ParseAttributes());
+            var leaf = new LeafDecl(File, keyword, name, ParseAttributes());
+            RefuseDerive(name);
+            return leaf;
         }
 
         var generics = ParseGenerics();
-        return _cursor.TakeIf(EqualsSign) is { } equalsSign ? new DistinctDecl(File, keyword, name, generics, equalsSign, _types.ParseType())
-            : new NewtypeDecl(File, keyword, name, generics);
+        if (_cursor.TakeIf(EqualsSign) is not { } equalsSign)
+        {
+            RefuseDerive(name);
+            return new NewtypeDecl(File, keyword, name, generics);
+        }
+
+        return new DistinctDecl(File, keyword, name, generics, equalsSign, _types.ParseType(), ParseDerive());
+    }
+
+    /// <summary>`derive(Add, Sub)` or `derive(*)` after a representation, or null when neither follows.</summary>
+    private DeriveClause? ParseDerive()
+    {
+        if (_cursor.Current.Is(DeriveAll))
+        {
+            return new DeriveClause(File, _cursor.Take(), null, null, null);
+        }
+
+        if (!_cursor.Current.Is(Derive))
+        {
+            return null;
+        }
+
+        return new DeriveClause(File, _cursor.Take(), _cursor.Expect(OpenParen), _cursor.Separated(ParseDerived), _cursor.Expect(CloseParen));
+    }
+
+    /// <summary>
+    /// A trait of a `derive(…)` list, by its name. A `*` in the list is refused: every trait is `derive(*)`, one token,
+    /// and a `*` alone is a multiplication.
+    /// </summary>
+    private DerivedTrait ParseDerived()
+    {
+        if (_cursor.Current.Is(Times))
+        {
+            throw _cursor.Refuse(_cursor.Current.Span, $"`{Times}` in a `{Derive}` list derives nothing: every trait is `{DeriveAll}`, written whole",
+                $"Write `{DeriveAll}` alone, with no space and no other trait, or name each trait, as `{Derive}(Add, Ord)`.", ErrorCodes.DeriveStar);
+        }
+
+        return new DerivedTrait(File, _cursor.ExpectName(Expectations.TraitName), _cursor.TakeIf(Comma));
+    }
+
+    /// <summary>
+    /// Refuses a `derive` after the newtype <paramref name="name"/>, a machine leaf or a stored newtype: it has no
+    /// representation to inherit from.
+    /// </summary>
+    private void RefuseDerive(Token name)
+    {
+        if (!_cursor.Current.Is(Derive) && !_cursor.Current.Is(DeriveAll))
+        {
+            return;
+        }
+
+        throw _cursor.Refuse(_cursor.Current.Span, $"`{name.Text}` has no representation, so it derives nothing",
+            $"Only a newtype over a representation derives, after it, as in `newtype Meters = Int {Derive}(Add)`.", ErrorCodes.DeriveWithoutRepresentation);
     }
 
     /// <summary>

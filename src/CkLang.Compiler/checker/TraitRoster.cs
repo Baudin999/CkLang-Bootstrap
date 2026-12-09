@@ -21,9 +21,9 @@ public sealed record ImplMethod(HeldImpl Held, HirFn Method);
 /// where an alias is the type it names. A generic impl, `impl Describe&lt;Option&lt;T&gt;&gt;`, holds the key
 /// of every instance it covers, so a concrete impl at one of them is a second impl of that key; one at a bare type
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
-/// operator names, the resolver settled. A newtype has every impl its representation has, read at it, unless it
-/// declares an impl of that trait itself: each lookup answers its own impls first, then its representation's, as
-/// <see cref="Inheritance"/> reads them.
+/// operator names, the resolver settled. A newtype has each impl its representation has of a trait it derives, read at
+/// it, unless it declares an impl of that trait itself: each lookup answers its own impls first, then its
+/// representation's, as <see cref="Inheritance"/> reads them.
 /// </summary>
 public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, HirTrait? literal, LexerRules rules, ErrorSink sink) : ITraitImpls
 {
@@ -99,7 +99,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>
     /// The impl of <paramref name="trait"/> at the concrete types <paramref name="key"/>, or null: its own, or, where the
-    /// key holds a newtype that declares no impl of the trait, the one at its representation, read at it. An impl
+    /// key holds a newtype that inherits the trait, the one at its representation, read at it. An impl
     /// <see cref="Hold"/> refused answers none, and keeps out the one the newtype would inherit.
     /// </summary>
     public HeldImpl? Impl(HirTrait trait, IReadOnlyList<CkType> key)
@@ -114,7 +114,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             return new HeldImpl(own, Inheritance.None);
         }
 
-        if (Inheritance.Over(key) is not { } step || Declares(trait, step))
+        if (Inheritance.Over(key) is not { } step || !Inherits(trait, step.Outer.Declaration))
         {
             return null;
         }
@@ -128,20 +128,92 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     }
 
     /// <summary>
-    /// Whether the newtype of <paramref name="step"/> declares an impl of <paramref name="trait"/> itself, one whose key
-    /// holds it, which wins over every one it would inherit.
+    /// Whether <paramref name="newtype"/> inherits <paramref name="trait"/> from its representation: it derives the
+    /// trait and declares no impl of it itself, which would win.
     /// </summary>
-    private bool Declares(HirTrait trait, Inheritance step)
+    private bool Inherits(HirTrait trait, HirDistinct newtype) => Derives(newtype, trait) && !Declares(trait, newtype);
+
+    /// <summary>Whether <paramref name="newtype"/> derives <paramref name="trait"/>: by `derive(*)`, or by naming it.</summary>
+    private static bool Derives(HirDistinct newtype, HirTrait trait)
     {
-        foreach (var key in Keys(trait))
+        if (newtype.DerivesAll)
         {
-            if (key.OfType<DistinctType>().Any(newtype => newtype.Declaration == step.Outer.Declaration))
+            return true;
+        }
+
+        foreach (var derived in newtype.Derived)
+        {
+            if (derived.Symbol.Value is TraitSymbol named && named.Trait == trait)
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="newtype"/> declares an impl of <paramref name="trait"/> itself, one whose key holds it,
+    /// which wins over every one it would inherit.
+    /// </summary>
+    private bool Declares(HirTrait trait, HirDistinct newtype)
+    {
+        foreach (var key in Keys(trait))
+        {
+            if (key.OfType<DistinctType>().Any(type => type.Declaration == newtype))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Holds <paramref name="derived"/>, a trait <paramref name="newtype"/> derives over <paramref name="standing"/>, its
+    /// representation where each value parameter stands for itself, to what a derive may name: a trait the
+    /// representation has, and one the newtype declares no impl of, since one source answers each trait.
+    /// </summary>
+    public void Derive(HirDistinct newtype, HirNamedType derived, CkType standing)
+    {
+        if (Refuse.Resolved(derived.Symbol.Value) is not TraitSymbol { Trait: var trait })
+        {
+            throw new InvalidOperationException($"compiler bug: `{derived.Name.Text}` of a derive names no trait, which the resolver refuses");
+        }
+
+        var name = trait.Head.Name.Text;
+        if (!Has(standing, trait))
+        {
+            throw Refuse.At(sink, derived.Span, derived.Name, $"`{newtype.Name.Text}` derives `{name}`, and its representation {standing} has no impl of it",
+                $"Derive a trait {standing} has, or implement `{name}` for `{newtype.Name.Text}` itself.", ErrorCodes.DeriveUnheld);
+        }
+
+        if (Declares(trait, newtype))
+        {
+            throw Refuse.At(sink, derived.Span, derived.Name, $"`{newtype.Name.Text}` derives `{name}` and declares an impl of it too; one source answers each trait",
+                $"Leave `{name}` out of the derive, or remove the impl.", ErrorCodes.DeriveBesideImpl);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="type"/>, a newtype's representation, has <paramref name="trait"/>: an impl of it names the
+    /// type where it names a type of its own, as `impl Add&lt;i64, i64, i64&gt;` names i64 and
+    /// `impl Show&lt;List&lt;T, size: n&gt;&gt;` every list; or the type is a newtype that inherits it.
+    /// </summary>
+    private bool Has(CkType type, HirTrait trait)
+    {
+        foreach (var key in Keys(trait))
+        {
+            foreach (var part in key)
+            {
+                if (part is not TypeParameter && Substitution.Unified([(part, type)]) is not null)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return type is DistinctType newtype && Inherits(trait, newtype.Declaration);
     }
 
     /// <summary>
@@ -259,8 +331,8 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// refused at <paramref name="name"/> of the node at <paramref name="at"/>. When none does but a method of that name
     /// and trait that would take <paramref name="takes"/> is left out, its signature or its impl refused, the call
     /// stops: it may have meant that one, whose refusal is reported already. When none does and <paramref name="takes"/>
-    /// holds a newtype, the method its representation has answers, read at it, unless the newtype declares an impl of
-    /// that method's trait itself.
+    /// holds a newtype, the method its representation has answers, read at it, where the newtype inherits that
+    /// method's trait.
     /// </summary>
     public ImplMethod? Method(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
@@ -287,7 +359,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>
     /// The method <see cref="Method"/> answers at the representation of the first newtype <paramref name="takes"/>
-    /// holds, read at the newtype, or null: none answers there, or the newtype declares an impl of its trait itself.
+    /// holds, read at the newtype, or null: none answers there, or the newtype does not inherit its trait.
     /// </summary>
     private ImplMethod? Inherited(HirTrait? trait, string method, int arity, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
@@ -301,7 +373,7 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
             return null;
         }
 
-        if (Declares(TraitOf(held.Impl), step))
+        if (!Inherits(TraitOf(held.Impl), step.Outer.Declaration))
         {
             return null;
         }

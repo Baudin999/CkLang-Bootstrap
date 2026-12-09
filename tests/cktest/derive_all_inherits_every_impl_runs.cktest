@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "derive_all_inherits_every_impl_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Count wraps an Int under a name of its own and derives every impl of it, read at Count: `+`, `*`, `rem`, `-x`, `>`
+// and `==` of Counts each go through Int's and answer as a Count does.
+newtype Count = Int derive(*)
+
+record Tally { sum: Count, product: Count, rest: Count, negated: Count, larger: Bool, same: Bool }
+
+fn main() -> Int {
+   let a: Count = 7::<Count>;
+   let b: Count = 3::<Count>;
+   let tally: Tally = Tally { sum: a + b, product: a * b, rest: a rem b, negated: -a, larger: a > b, same: a == b };
+   tally.product::<Int> + tally.sum::<Int> + tally.rest::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// a and b are known, so every answer is known and fits: nothing warns. 7 * 3 + (7 + 3) + 7 rem 3 is 21 + 10 + 1.
+check clean
+// The HIR carries the `derive(*)` of Count.
+hir newtype Count = Int derive(*)
+returns: 32
+// The frame at main's return, read from the running binary: a Tally is four Counts, each laid out as its Int, then two
+// Bools, a byte each, 40 bytes at the alignment of 8.
+frame fn main at return: tally Tally @0 (40) = i64 @0 10, i64 @8 21, i64 @16 1, i64 @24 -7, u8 @32 1, u8 @33 0

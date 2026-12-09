@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_star_beside_a_trait_in_a_derive_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `derive(*` followed by more is no `derive(*)`: every trait is `derive(*)` alone, never one item among others.
+newtype Count = Int derive(*, Add)
+
+fn main() -> Int = 0
+
+# refusals
+E1007: 4, 28
+
+# expected:
+check --verbose Write `derive(*)` alone, with no space and no other trait, or name each trait, as `derive(Add, Ord)`.

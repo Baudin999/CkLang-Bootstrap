@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_without_derive_inherits_nothing_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters writes no derive, so it inherits no impl of Int: `+` and `==` of two Meters, which Int's Add and Equals
+// would take, have no impl to reach.
+newtype Meters = Int
+
+fn sum(a: Meters) -> Meters = a + a
+
+fn same(a: Meters) -> Bool = a == a
+
+fn main() -> Int = 0
+
+# refusals
+E0728: 7, 33
+E0728: 9, 32
+
+# expected:
+check `+` goes through `Add`, and no impl of `Add` takes Meters and Meters

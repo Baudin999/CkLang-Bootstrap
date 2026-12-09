@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "derive_on_a_machine_leaf_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A machine leaf is no newtype over a representation: it has nothing to derive from.
+newtype tiny { size: 8, signed: true, float: false } derive(Add)
+
+fn main() -> Int = 0
+
+# refusals
+E1008: 4, 54
+
+# expected:
+check `tiny` has no representation, so it derives nothing

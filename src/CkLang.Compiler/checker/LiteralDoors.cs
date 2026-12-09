@@ -14,8 +14,8 @@ namespace CkLang.Compiler.Checker;
 /// owner, the first claim on it. A claim with no marker, `impl Literal&lt;Percent&gt;`, is the door of an integer
 /// literal written where the newtype is expected: at a `let`, at a parameter, beside an operand of it, wherever a value
 /// meets its type. The literal is known while compiling, so the compiler runs `from` on it then, in MIR: the side the
-/// newtype is stands where the literal stood, and any other side refuses the program at the literal. A newtype inherits
-/// its representation's doors, read at it, as it inherits every impl. A newtype with no door takes no literal outside
+/// newtype is stands where the literal stood, and any other side refuses the program at the literal. A newtype that
+/// derives `Literal` inherits its representation's doors, read at it, as it inherits any impl it derives. A newtype with no door takes no literal outside
 /// its package; inside it, where its representation is open, a literal goes in through `::&lt;T&gt;` as any value of its
 /// representation does. A value that is no literal never goes through a door by itself: the program calls `from` and
 /// answers its error. The stdlib's `Decimal` takes its fractional literals by its own claim,

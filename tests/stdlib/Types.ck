@@ -68,7 +68,7 @@ record CollectionFull { free: Int, needed: Int }
 
 // CkLang's own fractional number: exact, a count of units of 10^-places in one i64,
 // so a `Decimal<2>` holds 12.34 as 1234. Each number of places is a type of its own.
-// Its operators are the i64's, by impls in Prelude.ck over the i64 inside; a
-// fractional literal is a Decimal with as many places as it writes digits after its
-// point.
-newtype Decimal<places: Size> = i64
+// Its operators are the i64's, by impls in Prelude.ck over the i64 inside, and it
+// derives the i64's `-x` and `%`, which read its units as they are; a fractional
+// literal is a Decimal with as many places as it writes digits after its point.
+newtype Decimal<places: Size> = i64 derive(Neg, Rem)

@@ -733,6 +733,35 @@ public static class ErrorCodes
     public const string PassedUnpinned = "E1006";
 
     /// <summary>
+    /// tests/cktest/a_star_inside_a_derive_list_refuses.cktest: a `*` inside a `derive(…)` list, as `derive( * )`, and
+    /// tests/cktest/a_star_beside_a_trait_in_a_derive_list_refuses.cktest, as `derive(*, Add)`: every trait is
+    /// `derive(*)`, one token written whole.
+    /// </summary>
+    public const string DeriveStar = "E1007";
+
+    /// <summary>
+    /// tests/cktest/derive_on_a_machine_leaf_refuses.cktest: a `derive` after a machine leaf, `newtype i8 { … }`, and
+    /// tests/cktest/derive_on_a_stored_newtype_refuses.cktest, after a stored newtype, `newtype List&lt;T, size:
+    /// Size&gt;`: neither has a representation to inherit from.
+    /// </summary>
+    public const string DeriveWithoutRepresentation = "E1008";
+
+    /// <summary>tests/cktest/a_derive_of_a_name_that_is_no_trait_refuses.cktest: a name in a `derive(…)` list that is no trait.</summary>
+    public const string DeriveOfNoTrait = "E1009";
+
+    /// <summary>
+    /// tests/cktest/deriving_a_trait_the_representation_lacks_refuses.cktest: a trait in a `derive(…)` list the
+    /// newtype's representation has no impl of, its own or one it inherits.
+    /// </summary>
+    public const string DeriveUnheld = "E1010";
+
+    /// <summary>
+    /// tests/cktest/an_own_impl_beside_a_derive_of_its_trait_refuses.cktest: a trait a newtype both derives and declares
+    /// an impl of: one source answers each trait.
+    /// </summary>
+    public const string DeriveBesideImpl = "E1011";
+
+    /// <summary>
     /// tests/cktest/a_trait_field_of_a_type_with_no_impl_refuses.cktest: a parameter's type that reads a field of a trait
     /// of a type that holds no type parameter and has no impl of the trait, as `Box&lt;Bool, bar: b&gt;` where only
     /// `Box&lt;Int&gt;` implements it, and a type that sets one, as a result's `Box&lt;Bool, bar: 4&gt;`.

@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_derive_of_a_name_that_is_no_trait_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// Point is a record, not a trait, and Twice names nothing: a derive names traits alone.
+newtype Meters = Int derive(Add, Point, Twice)
+
+fn main() -> Int = 0
+
+# refusals
+E1009: 6, 34
+E1009: 6, 41
+
+# expected:
+check `Meters` derives `Point`, which is no trait

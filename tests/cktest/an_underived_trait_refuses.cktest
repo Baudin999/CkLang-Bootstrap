@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_underived_trait_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Meters derives Int's Add and no Mul: `+` of two Meters answers, and `*` of two finds no impl, though Int has one.
+newtype Meters = Int derive(Add)
+
+fn main() -> Int {
+   let a: Meters = 6::<Meters>;
+   ((a + a) * a)::<Int>
+}
+
+# refusals
+E0728: 8, 13
+
+# expected:
+check `*` goes through `Mul`, and no impl of `Mul` takes Meters and Meters

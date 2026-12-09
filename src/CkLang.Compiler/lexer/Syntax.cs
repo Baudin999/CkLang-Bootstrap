@@ -52,6 +52,18 @@ public static class Syntax
     public const string Newtype = "newtype";
     public const string Operator = "operator";
     public const string Composes = "composes";
+
+    /// <summary>
+    /// `newtype Meters = Int derive(Add, Sub, Ord)`: the traits of its representation a newtype inherits, each impl read
+    /// at the newtype. A newtype that writes none inherits nothing.
+    /// </summary>
+    public const string Derive = "derive";
+
+    /// <summary>
+    /// `derive(*)`, one token the lexer reads whole: the newtype inherits every impl its representation has. No `*` of it
+    /// reaches the parser, so `*` keeps its one meaning.
+    /// </summary>
+    public const string DeriveAll = "derive(*)";
     public const string Precedence = "precedence";
     public const string Infix = "infix";
     public const string Prefix = "prefix";
@@ -162,7 +174,7 @@ public static class Syntax
     public static IReadOnlySet<string> Keywords { get; } = new HashSet<string>(
     [
         Mod, Fn, TestWord, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Mock, ActorWord, Trait, Impl,
-        TypeWord, Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In, Await,
+        TypeWord, Newtype, Operator, Composes, Derive, DeriveAll, Where, Is, Or, If, Else, True, False, Match, For, In, Await,
     ], StringComparer.Ordinal);
 
     public static IReadOnlyList<string> Punctuation { get; } =

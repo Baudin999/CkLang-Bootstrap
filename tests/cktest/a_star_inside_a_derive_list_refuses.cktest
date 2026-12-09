@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_star_inside_a_derive_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The lexer reads `derive(*)` whole, so `derive( * )` is a list whose `*` is a multiplication's glyph.
+newtype Meters = Int derive( * )
+
+fn main() -> Int = 0
+
+# refusals
+E1007: 4, 30
+
+# expected:
+check `*` in a `derive` list derives nothing: every trait is `derive(*)`, written whole

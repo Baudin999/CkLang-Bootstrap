@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Percent = u8
+newtype Percent = u8 derive(Add)
 
 record PercentTooLarge { by: Int }
 
@@ -44,7 +44,7 @@ test fn runs() -> Unit {
 
 # expected:
 // `30` at the let, `12` beside the Percent `low` under `+`, and `100` passed for a Percent parameter each go through the
-// door, which answers the Percent of each: 30, 42 by Percent's `+`, which it has from u8, and 100. `parsed(150)` calls
+// door, which answers the Percent of each: 30, 42 by Percent's `+`, which it derives from u8, and 100. `parsed(150)` calls
 // `from` as the program runs, on a value the door answers PercentTooLarge for, so it answers 0. 100 + 42 + 0 is 142.
 check clean
 returns: 142

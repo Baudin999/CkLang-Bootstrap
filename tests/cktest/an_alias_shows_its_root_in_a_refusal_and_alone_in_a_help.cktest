@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Meters = Int
+newtype Meters = Int derive(Add)
 
 type Span = Meters
 type Far = Span
@@ -49,7 +49,7 @@ E0949: 28, 6
 // A refusal shows a type written through an alias as the alias and the type its chain ends at: Steps ends at i64
 // through Int, Flag at the leaf Bool, and Far and Span at the newtype Meters through Span. A variant names its data
 // type at its arguments as they were written, so Both of a Two<Steps> shows Steps as i64. A Span adds through the
-// Add Meters inherits from i64, read at Meters, which takes no Steps. A help writes code, so it names each type by the
+// Add Meters derives from i64, read at Meters, which takes no Steps. A help writes code, so it names each type by the
 // alias alone, as the source would: in a binding, a coercion and a variant's path.
 check this is Steps as i64, but Flag as Bool is expected here
 check `walked(4);` answers Steps as i64, and a call stands as a statement only where it answers Unit

@@ -7,11 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A Name is a String<8>, a List<byte, 8>, of its own: it has the list's impls read at it. `len` is List's Collection's,
-// and `cut` List's Cut's, which keeps a Name's first slots as the list it is: the answer is a String<2>, since only a
-// String<8> reads as a Name. A parameter whose type names Collection reads its field `size` through the same impl: a
-// Name's size is 8.
-newtype Name = String<size: 8>
+// A Name is a String<8>, a List<byte, 8>, of its own: it derives the list's Collection and Cut, read at it. `len` is
+// List's Collection's, and `cut` List's Cut's, which keeps a Name's first slots as the list it is: the answer is a
+// String<2>, since only a String<8> reads as a Name. A parameter whose type names Collection reads its field `size`
+// through the same impl: a Name's size is 8.
+newtype Name = String<size: 8> derive(Collection, Cut)
 
 record Tag { name: Name, short: String<size: 2>, slots: Int, size: Int }
 

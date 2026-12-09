@@ -81,6 +81,11 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
                 return TokenKind.Punctuation;
             }
 
+            if (string.CompareOrdinal(_text, start, Syntax.DeriveAll, 0, Syntax.DeriveAll.Length) == 0)
+            {
+                _at = start + Syntax.DeriveAll.Length;
+            }
+
             return TokenKind.Identifier;
         }
 

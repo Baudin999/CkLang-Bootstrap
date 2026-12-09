@@ -7,10 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A Price declares no impl, so it has every impl a Decimal has, read at Price: `+` of two Price<1> answers a Price<1>,
-// `*` of two answers a Price<2>, `/` by an Int a Price<1>, and `::<Price<3>>` calls the Decimal's `widen`, which answers
-// a Price<3>.
-newtype Price<p: Size> = Decimal<places: p>
+// A Price derives a Decimal's Add, Mul and Div, read at Price: `+` of two Price<1> answers a Price<1>, `*` of two
+// answers a Price<2>, and `/` by an Int a Price<1>. It derives no Widen, so `::<Price<3>>` converts it by its
+// representation, which calls the Decimal's `widen`.
+newtype Price<p: Size> = Decimal<places: p> derive(Add, Mul, Div)
 
 record Bill { total: Price<p: 3>, area: Price<p: 2>, half: Price<p: 1> }
 

@@ -225,10 +225,12 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     /// <summary>
     /// The `widen` a value of <paramref name="from"/> calls as it converts into <paramref name="into"/>, another
     /// instance of its type, where the type says how through `Widen`: the one of the impl of `Widen` at
-    /// <paramref name="from"/>, its own or the one it inherits from its representation, at the instance whose answer is
-    /// <paramref name="into"/>, as a `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;`
-    /// widens into a `Price&lt;3&gt;` through the `widen` of its Decimal. Null where they are no such pair, the stdlib
-    /// declares no `Widen`, the type has no impl of it, or its `widen` answers no <paramref name="into"/>.
+    /// <paramref name="from"/>, its own or the one it derives from its representation, at the instance whose answer is
+    /// <paramref name="into"/>, as a `Price&lt;1&gt;` of `newtype Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;
+    /// derive(Widen)` widens into a `Price&lt;3&gt;` through the `widen` of its Decimal. A newtype with no impl of it
+    /// converts by its representation, so it calls the `widen` its representation calls: a Price that derives no `Widen`
+    /// widens through its Decimal's all the same. Null where they are no such pair, the stdlib declares no `Widen`, no
+    /// impl of it holds there, or its `widen` answers no <paramref name="into"/>.
     /// </summary>
     public Widener? Encoding(CkType from, CkType into)
     {
@@ -239,7 +241,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
 
         if (roster.Impl(widen, from) is not { } held)
         {
-            return null;
+            return Represented(from, into);
         }
 
         var impl = held.Impl;
@@ -260,6 +262,20 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
         }
 
         return new Widener(impl, method, types);
+    }
+
+    /// <summary>
+    /// The `widen` the representation of <paramref name="from"/>, a newtype, calls as it converts into the representation
+    /// of <paramref name="into"/>, another instance of it, as <see cref="Encoding"/> says; null for any other type.
+    /// </summary>
+    private Widener? Represented(CkType from, CkType into)
+    {
+        if (from is not DistinctType newtype || into is not DistinctType wider)
+        {
+            return null;
+        }
+
+        return Encoding(newtype.Representation, wider.Representation);
     }
 
     /// <summary>

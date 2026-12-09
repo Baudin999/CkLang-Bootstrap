@@ -7,8 +7,8 @@ namespace CkLang.Compiler.Hir.Types;
 /// A distinct type the program declares over a representation, `newtype Meters = Int`, known by its name and, for one
 /// that declares value parameters, `newtype Decimal&lt;places: Size&gt; = i64`, the number it takes for each, so
 /// `Decimal&lt;places: 2&gt;` and `Decimal&lt;places: 3&gt;` are two types. It has the representation's size, alignment
-/// and values, and every impl of its representation, read at it, as <see cref="Inheritance"/> says, unless it declares
-/// an impl of that trait itself; no field or conversion of its representation reaches it, so a Meters is not an Int.
+/// and values, and each impl of its representation of a trait it derives, read at it, as <see cref="Inheritance"/> says;
+/// no field or conversion of its representation reaches it, so a Meters is not an Int.
 /// `::&lt;T&gt;` coerces a value into it from its representation and out of it into its representation, inside the
 /// package that declares it alone.
 /// </summary>

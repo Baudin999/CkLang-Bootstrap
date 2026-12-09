@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Meters declares no impl, so it has every impl Int has, read at Meters: `+` and `*` of two Meters go through i64's Add
-// and Mul and answer a Meters, and `>` and `==` go through i64's Ord and Equals.
-newtype Meters = Int
+// Meters derives Int's Add, Mul, Ord and Equals, read at Meters: `+` and `*` of two Meters go through i64's Add and Mul
+// and answer a Meters, and `>` and `==` go through i64's Ord and Equals.
+newtype Meters = Int derive(Add, Mul, Ord, Equals)
 
 record Walk { total: Meters, square: Meters, longer: Bool, same: Bool }
 

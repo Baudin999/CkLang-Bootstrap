@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Meters = Int
+newtype Meters = Int derive(Add)
 
-// Meters inherits Int's Add read at Meters, which takes two Meters: a Meters is not an Int, so `+` of a Meters and an
+// Meters derives Int's Add read at Meters, which takes two Meters: a Meters is not an Int, so `+` of a Meters and an
 // Int has no impl to reach.
 fn main() -> Int {
    let a: Meters = 40::<Meters>;

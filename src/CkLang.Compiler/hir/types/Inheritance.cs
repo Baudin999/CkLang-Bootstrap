@@ -3,15 +3,16 @@ using CkLang.Compiler.Hir.Nodes;
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// How an impl a newtype inherits from its representation reads at the newtype. A newtype has every impl its
-/// representation has, unless it declares an impl of that trait itself: wherever the representation stands in a type
-/// the impl's head or a method's signature names, the newtype stands, so the inherited impl answers in the newtype's
-/// name, as `impl Add&lt;i64, i64, i64&gt;` answers `Add&lt;Meters, Meters, Meters&gt;` for `newtype Meters = Int`, and
-/// a method that answers `List&lt;i64, size: 2&gt;` answers `List&lt;Meters, size: 2&gt;`. Where the representation
-/// stands is read through the newtype's <see cref="DistinctType.Standing"/>, so `Decimal&lt;places: q&gt;` reads as
-/// `Price&lt;q&gt;` for `newtype Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;`. A newtype over a newtype inherits
-/// what its representation inherited: each of <see cref="Steps"/> is the instance of one newtype a lookup met, the
-/// outermost first, each over the next. <see cref="None"/> takes no step: an impl's own.
+/// How an impl a newtype inherits from its representation reads at the newtype. A newtype has each impl its
+/// representation has of a trait it derives, unless it declares an impl of that trait itself: wherever the
+/// representation stands in a type the impl's head or a method's signature names, the newtype stands, so the inherited
+/// impl answers in the newtype's name, as `impl Add&lt;i64, i64, i64&gt;` answers `Add&lt;Meters, Meters, Meters&gt;`
+/// for `newtype Meters = Int derive(Add)`, and a method that answers `List&lt;i64, size: 2&gt;` answers
+/// `List&lt;Meters, size: 2&gt;`. Where the representation stands is read through the newtype's
+/// <see cref="DistinctType.Standing"/>, so `Decimal&lt;places: q&gt;` reads as `Price&lt;q&gt;` for `newtype
+/// Price&lt;p: Size&gt; = Decimal&lt;places: p&gt;`. A newtype over a newtype may inherit what its representation
+/// inherited: each of <see cref="Steps"/> is the instance of one newtype a lookup met, the outermost first, each over
+/// the next. <see cref="None"/> takes no step: an impl's own.
 /// </summary>
 public sealed record Inheritance(IReadOnlyList<DistinctType> Steps)
 {

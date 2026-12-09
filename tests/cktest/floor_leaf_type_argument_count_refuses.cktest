@@ -35,6 +35,12 @@ trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
 
 impl Add<i64, u8, i64> { fn add(a: i64, n: u8) -> i64 = Floor::iadd<i64, u8>(a, n) }
 
+// The i64's `-x` and `%`, which Types.ck's Decimal derives.
+trait Neg<T> { fn neg(a: T) -> T }
+trait Rem<A, B, R> { fn remainder(a: A, b: B) -> R }
+impl Neg<i64> { fn neg(a: i64) -> i64 = Floor::ineg(a) }
+impl Rem<i64, i64, i64> { fn remainder(a: i64, b: i64) -> i64 = Floor::srem(a, b) }
+
 // The append StdioConsole writes its lines with.
 trait Append<A, B> { fn append(mut a: A, b: B) -> Unit or CollectionFull }
 impl Append<List<T, size: n>, List<T, size: m>> {

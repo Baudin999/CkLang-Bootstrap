@@ -219,8 +219,9 @@ shadow/Main.ck:7:9: error[E0312]: `price` would shadow the name it already means
 // An alias is another name for the same type: an Age is a u8.
 type Age = u8
 
-// A newtype is a type of its own, laid out as its representation: a Meters is no Int.
-newtype Meters = Int
+// A newtype is a type of its own, laid out as its representation: a Meters is no Int. It inherits the traits of Int it
+// derives, and no other: Int's `+`, its `-` and its order.
+newtype Meters = Int derive(Add, Sub, Ord)
 ```
 
 An alias is the type it names. An `Age` goes where a `u8` goes and takes `u8`'s `+`:
@@ -230,26 +231,59 @@ An alias is the type it names. An `Age` goes where a `u8` goes and takes `u8`'s 
 fn next_year(age: Age) -> u8 = age + 1
 ```
 
-A newtype is a type of its own. It gets every impl its representation has, read at the newtype, so two `Meters` add
-up through `Int`'s `+` and the sum is a `Meters`:
+A newtype is a type of its own. Its `derive` lists the traits of its representation it inherits, each impl read at the
+newtype, so two `Meters` add up through `Int`'s `+`, the sum is a `Meters`, and two `Meters` compare through `Int`'s
+order:
 
 ```ck 04-values-and-types/alias-newtype/Main.ck#newtype
 // Two Meters add up through Int's `+`, and the sum is a Meters.
 fn there_and_back(way: Meters) -> Meters = way + way
+
+// Two Meters compare through Int's order.
+fn longer(a: Meters, b: Meters) -> Meters = if a > b { a } else { b }
 ```
 
-Where a newtype declares an impl of its own, that impl wins. Two `Meters` multiplied make a `SquareMeters`, not
-`Meters`:
+A trait the newtype does not derive, it does not have. `Int` multiplies, but a `Meters` does not:
+
+```ck 04-values-and-types/newtype-underived/Main.ck
+mod Main
+
+newtype Meters = Int derive(Add, Sub, Ord)
+
+// Meters derives no Mul, so `*` of two Meters finds no impl, though Int has one.
+// refuses: E0728: 9, 10
+fn main() -> Int {
+    let way: Meters = 40::<Meters>;
+    (way * way)::<Int>
+}
+```
+
+```output 04-values-and-types/newtype-underived check
+newtype-underived/Main.ck:9:10: error[E0728]: `*` goes through `Mul`, and no impl of `Mul` takes Meters and Meters
+```
+
+A newtype says the rest with impls of its own. Two `Meters` multiplied make a `SquareMeters`, not a `Meters`:
 
 ```ck 04-values-and-types/alias-newtype/Main.ck#own
 newtype SquareMeters = Int
 
-// A newtype's own impl wins over the one it inherits: two Meters multiply into SquareMeters.
+// Meters derives no Mul, so its own impl says what two Meters multiply into: a SquareMeters.
 impl Mul<Meters, Meters, SquareMeters> {
     fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>
 }
 
 fn floor_area(width: Meters, depth: Meters) -> SquareMeters = width * depth
+```
+
+A newtype that only wraps its representation under a name of its own writes `derive(*)` and inherits every impl it
+has:
+
+```ck 04-values-and-types/alias-newtype/Main.ck#wrapper
+// A Line is a String<16> under a name of its own, and keeps every impl of it: its `pos`, where its text ends, is the
+// String's.
+newtype Line = String<size: 16> derive(*)
+
+fn length(line: Line) -> Int = line.pos()
 ```
 
 `::<T>` moves a value into a newtype and out of it again:
@@ -270,9 +304,9 @@ be added to an `Int` that might be a count of apples.
 ```ck 04-values-and-types/newtype-mix/Main.ck
 mod Main
 
-newtype Meters = Int
+newtype Meters = Int derive(Add)
 
-// A Meters is no Int, so `+` of a Meters and an Int finds no impl.
+// A Meters is no Int, so `+` of a Meters and an Int finds no impl: the Add Meters derives takes two Meters.
 // refuses: E0728: 9, 10
 fn main() -> Int {
     let way: Meters = 40::<Meters>;

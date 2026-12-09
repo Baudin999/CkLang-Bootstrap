@@ -347,11 +347,19 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         _types.Value(alias.Target, scope, TypePlace.Naming);
     }
 
+    /// <summary>A distinct type: its representation, read in a scope that holds the parameters its head declares, and each trait it derives.</summary>
     public bool VisitDistinct(HirDistinct distinct)
     {
         var scope = _file.Inner();
         Declare(distinct.Head.Generics, distinct.Name, scope);
         _types.Value(distinct.Representation, scope, TypePlace.Naming);
+        foreach (var derived in distinct.Derived)
+        {
+            _types.Trait(derived, _file, TypePlace.Naming, trait => _state.Refusals.Refuse(trait.Span, trait.Name,
+                $"`{distinct.Name.Text}` derives `{trait.Name.Text}`, which is no trait",
+                "Derive a trait the program or the stdlib declares and the representation has.", ErrorCodes.DeriveOfNoTrait));
+        }
+
         return true;
     }
 

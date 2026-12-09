@@ -812,13 +812,11 @@ trait Literal<T, suffix: String = ""> {
 //  places, `*` by an Int keeps them, `*` by a Decimal adds them, the exact
 //  product, `/` by an Int keeps them and drops what lies past the last place, as
 //  an Int's `/` drops its fraction, and a Decimal equals and orders against a
-//  Decimal of its places alone. A newtype has every impl of its representation
-//  it declares no impl of the trait for, read at it, so a Decimal negates and
-//  takes its remainder as the i64 of its units does; its own `/` keeps out the
-//  i64's, whose quotient of units would count no units, and its own `<<` and
-//  `>>`, by an Int's count of bits, keep out the i64's, which would read a
-//  Decimal's units as the count. An answer past the i64 raises `Overflow`, as
-//  the integers' does.
+//  Decimal of its places alone. A Decimal derives the i64's `Neg` and `Rem`, read
+//  at it, so it negates and takes its remainder as the i64 of its units does; it
+//  derives no `/`, whose quotient of units would count no units, and no `<<` or
+//  `>>` of the i64's, which would read a Decimal's units as the count: its own
+//  are by an Int. An answer past the i64 raises `Overflow`, as the integers' does.
 // ═══════════════════════════════════════════════════════════════════════════
 
 impl Add<Decimal<places: p>, Decimal<places: p>, Decimal<places: p>> { fn add(a: Decimal<places: p>, b: Decimal<places: p>) -> Decimal<p> = Floor::iadd(a::<i64>, b::<i64>)::<Decimal<p>> }

@@ -7,12 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-newtype Meters = Int
+// Meters derives every impl of Int, and declares its own Mul, which wins over i64's: `*` of two Meters answers a
+// SquareMeters, never a Meters. It declares no Add, so `+` of two Meters goes through i64's and answers a Meters.
+newtype Meters = Int derive(*)
 
 newtype SquareMeters = Int
-
-// Meters declares its own Mul, which wins over i64's: `*` of two Meters answers a SquareMeters, never a Meters. It
-// declares no Add, so `+` of two Meters goes through i64's and answers a Meters.
 impl Mul<Meters, Meters, SquareMeters> {
    fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>
 }
