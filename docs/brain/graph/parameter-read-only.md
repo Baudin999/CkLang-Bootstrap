@@ -6,19 +6,24 @@ born: 2026-10-06
 ---
 # A parameter is read-only unless it is declared mut; a mut parameter writes the caller's place in place
 
-`fn post(mut ring: Ring<M, N>, message: M) -> MailTicket` may write `ring`, and the write lands in the place the caller
-passed, with no copy in and no copy out. The call says so where it happens, as every write in CkLang does:
-`post(mut mail, m)`, or `mut mail.post(m)` in the dot form, the way `mut x with v` heads a write of x. The place must
-be one the caller may write: a let mut, a mut parameter, a mut for element or a mut match binding. One call passes a
-place mut at most once and reads it through no other argument. A parameter without mut stays read-only, and mut through
-it is refused.
+`fn append(mut a: List<T, n>, items: List<T, m>)` may write `a`, and the write lands in the place the caller passed,
+with no copy in and no copy out. The signature is enough: the call is plain, `append(l, items)` or `l.append(items)`.
 
-It is the parameter form of `mut for` and `mut match`: mut always means this place, written where it lies.
+A mut place is a subset of its type: every mut Int is an Int, not every Int is a mut Int. So a let mut passes to a
+plain parameter, which only reads it, and only a place the caller may write passes to a mut parameter: a let mut, a mut
+parameter, a mut for element or a mut match binding. `append(m, items)` on a plain `let m` is refused, because m is not
+mutable and append mutates. One call passes a place to a mut parameter at most once and reads it through no other
+argument. A parameter without mut stays read-only, and a write through it is refused.
+
+mut sits on the parameter, not in a trait's bound: `fn merge(mut a: A, b: A)` says which of two parameters of one type
+is written. It is the parameter form of `mut for` and `mut match`: mut always means this place, written where it lies.
+A stdlib function that writes its argument, such as a list's append, declares it mut like any other.
 
 ## Why
-The user wants the actor's ring in the stdlib as a generic `Ring<M, N>`. Without a mut parameter every ring operation
-copies the whole ring out of the actor and back in, twice per send, which Law 5's step counts and Law 4's exactness
-cannot accept. Marking the call keeps the glance true: a reader sees which argument the call writes.
+The user: "drop the mut at the call, the signature is enough" and "we set it on the parameter, and mut Int is a subset
+of all Ints". The declaration already says what may change, and the compiler refuses a place that may not; a second
+mark at the call repeats it. The mut parameter exists so the actor's ring can live in the stdlib as a generic Ring
+written in place, without copying the whole ring out of the actor and back in on every operation.
 
 ## Edges
 - refines -> mut-for-element-in-place
