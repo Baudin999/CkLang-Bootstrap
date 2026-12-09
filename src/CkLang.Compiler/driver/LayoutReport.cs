@@ -132,7 +132,7 @@ public sealed class LayoutReport
     /// which lie together after the names, as one span; then each parameter its caller passes on the stack, which lies
     /// in the caller's outgoing area, at its offset in the incoming area, as `function_name Int incoming @0`, or
     /// `incoming @0` for one the source does not name, followed by `in register` for one that lives in a register once
-    /// it arrives.
+    /// it arrives. A slot in a register takes no byte of the frame, and each parameter passed on the stack is one word.
     /// </summary>
     private MemoryEntry Frame(IrFunction function)
     {
@@ -155,7 +155,7 @@ public sealed class LayoutReport
             }
             else
             {
-                named.Add(new MemoryPart($"{local.Label} {local.Written} {InRegister}", null));
+                named.Add(new MemoryPart($"{local.Label} {local.Written} {InRegister}", new(MemorySlotKind.Register, local.Label, local.Written, 0, 0, [], null)));
             }
         }
 
@@ -165,13 +165,17 @@ public sealed class LayoutReport
             ? []
             : [new($"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Bytes - temporaries.Min())})",
                 new(MemorySlotKind.Temporaries, Temporaries, string.Empty, temporaries.Min(), frame.Bytes - temporaries.Min(), [], null))];
-        var incoming = frame.Passed.OrderBy(passed => passed.Value).Select(passed =>
+        var incoming = new List<MemoryPart>();
+        foreach (var passed in frame.Passed.OrderBy(each => each.Value))
         {
-            var arrives = $"{Incoming} @{Number(passed.Value)}{(frame.Registers.ContainsKey(passed.Key) ? $" {InRegister}" : string.Empty)}";
-            return new MemoryPart(locals.TryGetValue(passed.Key, out var declared)
-                ? $"{declared.Label} {declared.Written} {arrives}"
-                : arrives, null);
-        });
+            var arrives = frame.Registers.ContainsKey(passed.Key);
+            var text = $"{Incoming} @{Number(passed.Value)}{(arrives ? $" {InRegister}" : string.Empty)}";
+            var home = locals.TryGetValue(passed.Key, out var declared) ? declared : null;
+            var kind = arrives ? MemorySlotKind.IncomingRegister : MemorySlotKind.Incoming;
+            incoming.Add(new MemoryPart(home is null ? text : $"{home.Label} {home.Written} {text}",
+                new(kind, home?.Label ?? Incoming, home?.Written ?? string.Empty, passed.Value, Word.Bytes, [], null)));
+        }
+
         var label = Label(function);
         return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. span, .. incoming]);
     }
@@ -208,7 +212,7 @@ public sealed class LayoutReport
         var head = $"{written.PadRight(LabelWidth)}{LabelGap}size {Number(size)}  align {Number(alignment)}";
         var named = parts.Select(part => part.Text).OfType<string>().ToList();
         var line = named.Count == 0 ? head : $"{head}{PartsGap}{string.Join(PartSeparator, named)}";
-        return new MemoryEntry(kind, label, size, alignment, parts, $"{prefix}{line}");
+        return new MemoryEntry(kind, label, size, alignment, parts, $"{prefix}{line}", written);
     }
 
     /// <summary>
@@ -257,7 +261,7 @@ public sealed class LayoutReport
         }
 
         return layout is BoundedLayout bounded
-            ? BoundedParts(string.Empty, 0, (ListType)type, bounded, string.Empty, [new($"stride {Number(bounded.Stride)}", null)], null)
+            ? BoundedParts(string.Empty, 0, (ListType)type, bounded, string.Empty, [new($"stride {Number(bounded.Stride)}", null)])
             : [];
     }
 
@@ -305,8 +309,9 @@ public sealed class LayoutReport
         var layout = _layouts.Of(field.Type);
         if (layout is BoundedLayout bounded)
         {
-            return BoundedParts($"{name}{Joiner}", field.Offset, (ListType)DistinctType.Stored(type), bounded,
-                $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})", [], Held(type));
+            var inside = BoundedParts($"{name}{Joiner}", field.Offset, (ListType)DistinctType.Stored(type), bounded, $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})", []);
+            var text = string.Join(PartSeparator, inside.Select(part => part.Text));
+            return [new MemoryPart(text, new(MemorySlotKind.Field, name, type.ToString(), field.Offset, layout.Size, [], Held(type)))];
         }
 
         return [SlotPart(MemorySlotKind.Field, name, type.ToString(), field.Offset, field.Type, layout.Size, Held(type))];
@@ -314,21 +319,21 @@ public sealed class LayoutReport
 
     /// <summary>
     /// The occupancy bits and the bytes they take, then the elements: a string's as its bytes and their count, any
-    /// other list's as its items with <paramref name="itemsExtent"/> and then <paramref name="itemsAfter"/>. The bits and
-    /// a string's bytes step into <paramref name="whole"/>, the list they belong to, and the items into their element.
+    /// other list's as its items with <paramref name="itemsExtent"/> and then <paramref name="itemsAfter"/>. The items
+    /// step into their element. A list that is a field of a record is one slot of the record, over these parts.
     /// </summary>
     private IEnumerable<MemoryPart> BoundedParts(string prefix, int offset, ListType type, BoundedLayout bounded,
-        string itemsExtent, IEnumerable<MemoryPart> itemsAfter, TypeId? whole)
+        string itemsExtent, IEnumerable<MemoryPart> itemsAfter)
     {
         var (bitsOffset, bitsBytes) = bounded.Bits;
         var bits = new MemoryPart($"{prefix}{Bits} @{Number(offset + bitsOffset)} ({Number(bitsBytes)})",
-            new(MemorySlotKind.Bits, $"{prefix}{Bits}", string.Empty, offset + bitsOffset, bitsBytes, [], whole));
+            new(MemorySlotKind.Bits, $"{prefix}{Bits}", string.Empty, offset + bitsOffset, bitsBytes, [], null));
         var start = offset + bounded.ItemsOffset;
         var at = $"@{Number(start)}";
         if (type.HoldsText)
         {
             return [bits, new($"{prefix}{Bytes} {at} ({Number(bounded.Capacity)})",
-                new(MemorySlotKind.Bytes, $"{prefix}{Bytes}", type.Element.ToString(), start, bounded.ItemsExtent, [], whole))];
+                new(MemorySlotKind.Bytes, $"{prefix}{Bytes}", type.Element.ToString(), start, bounded.ItemsExtent, [], null))];
         }
 
         var items = $"{prefix}{Items} {at}";

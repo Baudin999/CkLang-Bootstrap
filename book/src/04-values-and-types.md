@@ -73,13 +73,35 @@ fn main() -> Int = first.count
 `port` follows `small` at 10 and `unit` waits for 28:
 
 ```output 04-values-and-types/scalars memory Reading
-Reading   size 48  align 8   count Int as i64 @0, small i8 @8, port u16 @10, sample i32 @12, mask u64 @16, raw byte @24, valid Bool @25, unit Char @28, ratio f64 @32, price Decimal<places: 2> @40
+Reading   48 bytes, align 8
+
+  @0   count   Int as i64            8
+  @8   small   i8                    1
+  @9   ·       padding               1
+  @10  port    u16                   2
+  @12  sample  i32                   4
+  @16  mask    u64                   8
+  @24  raw     byte                  1
+  @25  valid   Bool                  1
+  @26  ·       padding               2
+  @28  unit    Char                  4
+  @32  ratio   f64                   8
+  @40  price   Decimal<places: 2>    8
 ```
 
 The rest of the machine types lie in a second record. `Unit` takes no byte:
 
 ```output 04-values-and-types/scalars memory Rest
-Rest      size 16  align 4   medium i16 @0, tiny u8 @2, wide u32 @4, single f32 @8, capacity Size as u16 @12, nothing Unit @14 (0), 2 B tail padding
+Rest      16 bytes, align 4
+
+  @0   medium    i16            2
+  @2   tiny      u8             1
+  @3   ·         padding        1
+  @4   wide      u32            4
+  @8   single    f32            4
+  @12  capacity  Size as u16    2
+  @14  nothing   Unit           0
+  @14  ·         padding        2
 ```
 
 An integer literal such as `42` takes the type of the place it goes into: an `i8` field, a `u16` field or an `Int`.

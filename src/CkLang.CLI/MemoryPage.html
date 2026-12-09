@@ -110,7 +110,10 @@ tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
 <script>
 const MAP = "__MEMORY_MAP__";
 const KINDS = { Field: "field or named slot", Bits: "occupancy bits", Bytes: "string bytes", Items: "list items", Tag: "tag", Payload: "payload every variant shares",
-  Variant: "variant", Temporaries: "temporaries", Outgoing: "outgoing words its calls pass on the stack" };
+  Variant: "variant", Temporaries: "temporaries", Outgoing: "outgoing words its calls pass on the stack",
+  Register: "in a register, which takes no byte of the frame", Incoming: "passed on the stack, in the incoming area",
+  IncomingRegister: "passed on the stack, in the incoming area, and in a register once it arrives" };
+const where = slot => slot.kind === "Register" ? "register" : slot.kind.startsWith("Incoming") ? "in @" + slot.offset : "@" + slot.offset;
 const GROUPS = [["Type", "Types"], ["Local", "Locals"], ["Frame", "Frames"]];
 const el = (tag, attrs = {}, ...kids) => {
   const node = document.createElement(tag);
@@ -147,7 +150,7 @@ function back(depth) { trail = trail.slice(0, depth + 1); render(); }
 document.addEventListener("keydown", event => { if (event.key === "Escape" && trail.length > 1) back(trail.length - 2); });
 
 function slotLines(slot) {
-  const lines = [`${slot.name}${slot.type ? " : " + slot.type : ""}`, `${KINDS[slot.kind]}, @${slot.offset}, ${slot.size} B`];
+  const lines = [`${slot.name}${slot.type ? " : " + slot.type : ""}`, `${KINDS[slot.kind]}, ${where(slot)}, ${slot.size} B`];
   if (slot.elements.length) lines.push(`${slot.elements.length} element slots`);
   if (typeOf(slot.holds)) lines.push("click to step into " + typeOf(slot.holds).label);
   return lines;
@@ -221,7 +224,7 @@ function render() {
     el("h2", { class: "title mono" }, entry.label),
     el("div", { class: "facts" }, `${kind}, size ${entry.size} B, align ${entry.alignment}`),
     el("pre", { class: "line mono" }, entry.text),
-    bytes(entry.size, slots.filter(slot => slot.kind !== "Variant")));
+    bytes(entry.size, slots.filter(slot => slot.inEntry && slot.kind !== "Variant")));
   if (variants.length) {
     const box = el("div", { class: "variants" }, el("h3", {}, "Each variant over the same payload, as the tag names it"));
     for (const variant of variants) box.append(el("div", { class: "facts mono" }, variant.name), bytes(entry.size, [...tag, variant]));
@@ -239,7 +242,7 @@ function table(slots) {
     return el("tr", target ? { class: "zoom", onclick: () => zoom(slot) } : {},
       el("td", {}, el("span", { class: `sw k-${slot.kind}` }), el("code", {}, slot.name)),
       el("td", {}, el("code", {}, slot.type)),
-      el("td", { class: "num mono" }, "@" + slot.offset),
+      el("td", { class: "num mono" }, where(slot)),
       el("td", { class: "num mono" }, slot.size + " B"),
       el("td", {}, target ? "step into " + target.label : ""));
   });

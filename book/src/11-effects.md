@@ -243,7 +243,12 @@ A provider without a mock, such as `Field` above, answers a test's run with its 
 A mock's state is a block like any record, laid out by the compiler:
 
 ```output 11-effects/sensor memory Bench::mock
-Bench::mock  size 40  align 8   channels.bits @0 (1), channels.items @8 (4 x 8)
+Bench::mock  40 bytes, align 8
+
+  @0  channels  List<Int as i64, size: 4>    40
+  @0    bits    occupancy                     1
+  @1    ·       padding                       7
+  @8    items   i64 x 4                      32
 ```
 
 ## Console: printing is an effect

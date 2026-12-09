@@ -49,7 +49,14 @@ fn main() -> Int = empty.measured
 mark which slots are filled, and `measured` follows at offset 24. A `Track` is 32 bytes, wherever it lives:
 
 ```output 01-why/sizes memory Track
-Track     size 32  align 8   altitudes.bits @0 (1), altitudes.items @4 (4 x 4), measured Int as i64 @24
+Track     32 bytes, align 8
+
+  @0   altitudes  List<i32, size: 4>    20
+  @0     bits     occupancy              1
+  @1     ·        padding                3
+  @4     items    i32 x 4               16
+  @20  ·          padding                4
+  @24  measured   Int as i64             8
 ```
 
 Recursion is bounded the same way. A function that calls itself names the deepest chain of calls it may make, so the

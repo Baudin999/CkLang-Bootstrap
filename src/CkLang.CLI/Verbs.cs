@@ -44,7 +44,7 @@ public static class Verbs
             {
                 var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink, PhaseClock.Unmeasured);
                 return options.Html ? MemoryPage.Show(load, options.Output, Console.Out, Console.Error)
-                    : Memory(load, options.Paths.Skip(1).ToList(), Console.Out);
+                    : Memory(load, options.Paths.Skip(1).ToList(), MemoryTable.Lines, Console.Out);
             }),
             [AssemblyVerb] = (options, _) => Guard(options, sink =>
             {
@@ -132,9 +132,9 @@ public static class Verbs
 
     /// <summary>
     /// Prints the layout of every record, local and frame, then every byte the stack takes along its deepest call chain; or the layout of each
-    /// one in <paramref name="subjects"/>.
+    /// one in <paramref name="subjects"/>, as <paramref name="render"/> writes them: <see cref="MemoryTable"/> for people, <see cref="MemoryLines"/> for the compiler tests.
     /// </summary>
-    public static int? Memory(Func<Rooted?> load, IReadOnlyList<string> subjects, TextWriter output)
+    public static int? Memory(Func<Rooted?> load, IReadOnlyList<string> subjects, Func<IReadOnlyList<MemoryMap>, bool, IEnumerable<string>> render, TextWriter output)
     {
         if (load() is not { Project: var project, Root: var root } rooted)
         {
@@ -147,6 +147,7 @@ public static class Verbs
         }
 
         IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
+        var maps = new List<MemoryMap>();
         foreach (var subject in wanted)
         {
             if (project.Memory(lowering, root, subject) is not { } map)
@@ -160,25 +161,12 @@ public static class Verbs
                 return null;
             }
 
-            foreach (var entry in map.Entries)
-            {
-                output.WriteLine(entry.Text);
-            }
+            maps.Add(map);
+        }
 
-            if (subject is null)
-            {
-                output.WriteLine(map.Stack.Text);
-            }
-
-            foreach (var actor in map.Actors)
-            {
-                output.WriteLine(actor.Text);
-            }
-
-            foreach (var total in map.Totals)
-            {
-                output.WriteLine(total);
-            }
+        foreach (var line in render(maps, subjects.Count == 0))
+        {
+            output.WriteLine(line);
         }
 
         return 0;

@@ -133,7 +133,10 @@ ckc memory square Point
 ```
 
 ```output 03-the-ckc-tool/square memory Point
-Point     size 16  align 8   x Int as i64 @0, y Int as i64 @8
+Point     16 bytes, align 8
+
+  @0  x  Int as i64    8
+  @8  y  Int as i64    8
 ```
 
 A `Point` is 16 bytes, aligned to 8: `x` at offset 0, `y` at offset 8, each an `Int`, which is an `i64`.

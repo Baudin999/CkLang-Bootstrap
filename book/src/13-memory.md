@@ -64,14 +64,28 @@ fn main() -> Int = loose.at + tight.at
 Name plexes after the project to print only those:
 
 ```output 13-memory/padding memory Loose Tight
-Loose     size 24  align 8   valid Bool @0, at Int as i64 @8, spike Bool @16, 7 B tail padding
-Tight     size 16  align 8   at Int as i64 @0, valid Bool @8, spike Bool @9, 6 B tail padding
+Loose     24 bytes, align 8
+
+  @0   valid  Bool          1
+  @1   ·      padding       7
+  @8   at     Int as i64    8
+  @16  spike  Bool          1
+  @17  ·      padding       7
+
+Tight     16 bytes, align 8
+
+  @0   at     Int as i64    8
+  @8   valid  Bool          1
+  @9   spike  Bool          1
+  @10  ·      padding       6
 ```
 
-Each line is one plex: its name, its size in bytes, its alignment, then each part at its offset after `@`. Read
-`Loose`: `valid` at 0, then 7 bytes of padding so that `at` lands on 8, then `spike` at 16, then 7 bytes of tail
-padding to round 17 up to 24. `Tight` holds the same fields in 16 bytes, because its two Bools sit side by side after
-the Int. The compiler never reorders fields: the order you write is the order in memory, and you choose it.
+Each table is one plex: its name, its size in bytes and its alignment, then a row for each slot, with its offset after
+`@`, its name, its type and its size. The bytes no field takes are rows of their own, marked `padding`. Read `Loose`:
+`valid` at 0, then 7 bytes of padding so that `at` lands on 8, then `spike` at 16, then 7 bytes of tail padding to round
+17 up to 24. A slot that holds other slots, such as a record inside a record, a list or a data type, has them indented
+under it. `Tight` holds the same fields in 16 bytes, because its two Bools sit side by side after the Int. The compiler
+never reorders fields: the order you write is the order in memory, and you choose it.
 
 Padding costs bytes, never correctness. For everyday programs the order that reads best is the right one; reorder
 only when the bytes matter.
@@ -107,14 +121,42 @@ fn main() -> Int {
 ```
 
 ```output 13-memory/shapes memory Measure Measure::Position Label
-Measure   size 12  align 4   tag u8 @0, Measure::Nothing @4 (0), Measure::Level @4 (1), Measure::Position @4 (8)
-Measure::Position  size 8  align 4   x i32 @0, y i32 @4
-Label     size 24  align 4   name.bits @0 (1), name.bytes @1 (8), measure Measure @12 (12)
+Measure   12 bytes, align 4
+
+  @0  tag                u8         1
+  @1  ·                  padding    3
+  @4  Measure::Nothing   variant    0
+  @4  Measure::Level     variant    1
+  @4    value            u8         1
+  @4  Measure::Position  variant    8
+  @4    x                i32        4
+  @8    y                i32        4
+
+Measure::Position  8 bytes, align 4
+
+  @0  x  i32    4
+  @4  y  i32    4
+
+Label     24 bytes, align 4
+
+  @0   name                 String<size: 8> as List<byte, size: 8>     9
+  @0     bits               occupancy                                  1
+  @1     bytes              byte                                       8
+  @9   ·                    padding                                    3
+  @12  measure              Measure                                   12
+  @12    tag                u8                                         1
+  @13    ·                  padding                                    3
+  @16    Measure::Nothing   variant                                    0
+  @16    Measure::Level     variant                                    1
+  @16      value            u8                                         1
+  @16    Measure::Position  variant                                    8
+  @16      x                i32                                        4
+  @20      y                i32                                        4
 ```
 
-Each variant is a record of its own, named by its data type and its own name. `Position` holds two `i32`, so it is
-aligned to 4, and every variant starts at 4. A `Measure` takes the tag, the padding to 4 and its largest variant, 8
-bytes: 12 in all, whichever variant it holds.
+Each variant is a record of its own, named by its data type and its own name, and its fields are indented under it.
+`Position` holds two `i32`, so it is aligned to 4, and every variant starts at 4. A `Measure` takes the tag, the padding
+to 4 and its largest variant, 8 bytes: 12 in all, whichever variant it holds.
 
 A string is a list of bytes, laid out as every list is: `name`, a `String<8>`, takes 1 byte of bits for its 8 slots,
 then its 8 bytes.
@@ -146,14 +188,30 @@ fn main() -> Int = (window.samples.pos() * 20) + (window.levels.pos() * 2)
 `ckc memory` takes several names at once:
 
 ```output 13-memory/lists memory Window Sample
-Window    size 40  align 4   samples.bits @0 (1), samples.items @4 (3 x 8), levels.bits @28 (1), levels.items @30 (4 x 2), 2 B tail padding
-Sample    size 8  align 4   level i32 @0, high Bool @4, 3 B tail padding
+Window    40 bytes, align 4
+
+  @0   samples  List<Sample, size: 3>    28
+  @0     bits   occupancy                 1
+  @1     ·      padding                   3
+  @4     items  Sample x 3               24
+  @28  levels   List<i16, size: 4>       10
+  @28    bits   occupancy                 1
+  @29    ·      padding                   1
+  @30    items  i16 x 4                   8
+  @38  ·        padding                   2
+
+Sample    8 bytes, align 4
+
+  @0  level  i32        4
+  @4  high   Bool       1
+  @5  ·      padding    3
 ```
 
 A `Sample` is 8 bytes: 5 of data and 3 of tail padding. In a `Window`, `samples.bits` takes 1 byte at 0, which holds
-the 3 bits of the 3 slots. The items start at 4, the alignment of a `Sample`, and take 3 slots of 8 bytes: `(3 x 8)`.
-`levels` follows at 28 with its own byte of bits, and its 4 items of 2 bytes start at 30. The list lies inside the
-record, so a `Window` is one block of 40 bytes with no pointer in it.
+the 3 bits of the 3 slots. The 3 bytes after it are padding, because the items start at 4, the alignment of a `Sample`,
+and take 3 slots of 8 bytes, 24 in all. `levels` follows at 28 with its own byte of bits, and its 4 items of 2 bytes
+start at 30, after one byte of padding. The list lies inside the record, so a `Window` is one block of 40 bytes with no
+pointer in it.
 
 ## A path is an offset
 
@@ -239,25 +297,34 @@ fn main() -> Int {
 ```
 
 ```output 13-memory/frames memory levels
-main.levels: List<u8, size: 4>  size 5  align 1   bits @0 (1), items @1, stride 1
+main.levels: List<u8, size: 4>  5 bytes, align 1
+
+  @0  bits   occupancy    1
+  @1  items  u8 x 4       4
 ```
 
 ```output 13-memory/frames memory main
-fn main   size 16  align 8   main_levels List<u8, size: 4> @0 (5), main_levels address in register, main_sum Int as i64 in register, main_level u8 in register, main_slot.at Int as i64 in register, temporaries @8 (8)
+fn main   16 bytes, align 8
+
+  @0        main_levels   List<u8, size: 4>    5
+  @5        ·             padding              3
+  @8        temporaries                        8
+  register  main_levels   address              0
+  register  main_sum      Int as i64           0
+  register  main_level    u8                   0
+  register  main_slot.at  Int as i64           0
 ```
 
 `ckc memory` lays out the program as `ckc build` compiles it, with the optimisations on. `total` is called from one
-place, so its body runs inside `main` and its locals are `main`'s: `main_sum` is the `sum` of `total`. Read the frame
-from left to right:
+place, so its body runs inside `main` and its locals are `main`'s: `main_sum` is the `sum` of `total`. The size column
+is the bytes a slot takes in the frame. Read the rows from the top:
 
-- `main_levels List<u8, size: 4> @0 (5)`: the list lies in the frame at offset 0 and takes 5 bytes, its byte of bits
-  and 4 items of 1 byte.
-- `main_levels address in register`: the parameter `levels` of `total` is the address of that list, and it lives in
-  a register.
+- `main_levels`: the list lies in the frame at offset 0 and takes 5 bytes, its byte of bits and 4 items of 1 byte. The 3
+  bytes after it are padding, so that the temporaries lie at 8.
+- `temporaries`: the values the function computes on the way that live in memory lie together after the named locals.
+- `main_levels` as `address`: the parameter `levels` of `total` is the address of that list, and it lives in a register.
 - `main_sum`, `main_level` and `main_slot.at`, the loop's place in the list, each live in a register for the whole
-  function and take no byte of the frame.
-- `temporaries @8 (8)`: the values the function computes on the way that live in memory lie together after the named
-  locals.
+  function. A row marked `register` takes no byte of the frame, so its size is 0.
 
 A value stored whole, as a list is, lives in the frame. Every slot keeps its place for the whole function, so the frame
 is one fixed layout, and its size is a number.

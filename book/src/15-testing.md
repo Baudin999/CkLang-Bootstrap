@@ -271,7 +271,7 @@ author derives each expectation. The expectations a reader meets most are:
 | `returns: <n>` | the run reaches main's return, and the Int main returns holds `<n>` in all 64 bits |
 | `crashes: <status>` | the run crashes with that status: 101 for a raise or a failed assert |
 | `stderr <text>` | the run writes `<text>` on stderr |
-| `memory <text>` | `ckc memory` prints `<text>` |
+| `memory <text>` | the one-line form of each entry `ckc memory` lays out holds `<text>` |
 | `frame fn <name> at entry: <local>` | at the first call's entry, the frame holds the local as written |
 | `frame fn <name> at return: <local>` | the same, when the first call returns |
 | `state <name> (<bytes>) at exit: <parts>` | when the run exits, the state's static object holds the parts |
@@ -283,10 +283,11 @@ extension.
 
 ## The memory inspector
 
-A `memory` line checks the compiler's account of itself: the layout `ckc memory` prints. A layout bug that loads and
-stores alike would print the same wrong layout. A `frame` line checks the machine instead. The test runner runs the
-binary a user runs, under Linux's `ptrace`, pauses it, and reads the frame's own bytes. The author writes every
-offset and every value from the language's rules, never from what the compiler prints.
+A `memory` line checks the compiler's account of itself: the layout `ckc memory` prints, as the one line each entry
+takes in a test, where the table reads as rows. A layout bug that loads and stores alike would print the same wrong
+layout. A `frame` line checks the machine instead. The test runner runs the binary a user runs, under Linux's `ptrace`,
+pauses it, and reads the frame's own bytes. The author writes every offset and every value from the language's rules,
+never from what the compiler prints.
 
 ```ck 15-testing/inspect.cktest
 # page: /project.ck
