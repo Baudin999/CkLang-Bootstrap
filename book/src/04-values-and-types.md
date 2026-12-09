@@ -365,7 +365,7 @@ in C, tightest first:
 | Precedence | Operators |
 |---|---|
 | 11 | prefix `-`, `~`, `!` |
-| 10 | `*`, `/`, `%` |
+| 10 | `*`, `/`, `rem` |
 | 9 | `+`, `-` |
 | 8 | `++` |
 | 7 | `<<`, `>>` |
@@ -387,14 +387,14 @@ test fn times_before_plus() -> Unit = Assert::that(2 + 3 * 4 == 14)
 test fn left_to_right() -> Unit = Assert::that(10 - 4 - 3 == 3)
 ```
 
-An integer division drops its fraction toward 0, and the remainder takes the sign of the left side:
+An integer division drops its fraction toward 0, and `rem`, the remainder, takes the sign of the left side:
 
 ```ck 04-values-and-types/arithmetic/Main.ck#division
 // An integer division drops the fraction, toward 0.
 test fn division_drops_the_fraction() -> Unit = Assert::that(7 / 2 == 3 && -7 / 2 == -3)
 
 // The remainder takes the sign of the left side.
-test fn remainder_takes_the_left_sign() -> Unit = Assert::that(7 % 2 == 1 && -7 % 2 == -1)
+test fn remainder_takes_the_left_sign() -> Unit = Assert::that(7 rem 2 == 1 && -7 rem 2 == -1)
 ```
 
 The bitwise operators bind looser than `==`, as in C, so they go in parentheses. `>>` of a signed integer keeps its

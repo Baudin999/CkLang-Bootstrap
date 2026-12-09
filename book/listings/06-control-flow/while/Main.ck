@@ -6,7 +6,7 @@ fn collatz(start: Int) -> Int {
     let mut n: Int = start;
     let mut steps: Int = 0;
     while<1000> n != 1 {
-        if n % 2 == 0 {
+        if n rem 2 == 0 {
             mut n with n / 2;
         } else {
             mut n with 3 * n + 1;

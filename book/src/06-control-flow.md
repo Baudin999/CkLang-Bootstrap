@@ -117,11 +117,11 @@ set of literal arms covers every value, even where it could, so the last arm bin
 ```ck 06-control-flow/match-incomplete/Main.ck
 mod Main
 
-// 0 and 1 are every value `n % 2` can be, but the compiler does not prove it yet, so the match needs a last arm that
+// 0 and 1 are every value `n rem 2` can be, but the compiler does not prove it yet, so the match needs a last arm that
 // binds the whole value.
 // refuses: E0719: 7, 5
 fn parity(n: Int) -> Int =
-    match n % 2 {
+    match n rem 2 {
     | 0 => 0
     | 1 => 1
     }
@@ -341,7 +341,7 @@ fn collatz(start: Int) -> Int {
     let mut n: Int = start;
     let mut steps: Int = 0;
     while<1000> n != 1 {
-        if n % 2 == 0 {
+        if n rem 2 == 0 {
             mut n with n / 2;
         } else {
             mut n with 3 * n + 1;
@@ -356,7 +356,7 @@ The proofs count on the bound. `ckc flow` shows that `steps + 1` fits because th
 
 ```output 06-control-flow/while flow
 collatz 8:5 the count of while<1000> n != 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 1000 by the test while<1000> n != 1 at 8:5
-collatz 9:16 2 is not 0  proven: the value is 2
+collatz 9:18 2 is not 0  proven: the value is 2
 collatz 10:24 n / 2 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -4611686018427387904 to 4611686018427387903 by start holds -9223372036854775808 to 9223372036854775807 by its type; the check of 3 * n + 1 at 12:24
 collatz 10:28 2 is not 0  proven: the value is 2
 collatz 12:24 3 * n fits -9223372036854775808 to 9223372036854775807  proven at every call

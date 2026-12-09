@@ -13,7 +13,7 @@ test fn left_to_right() -> Unit = Assert::that(10 - 4 - 3 == 3)
 test fn division_drops_the_fraction() -> Unit = Assert::that(7 / 2 == 3 && -7 / 2 == -3)
 
 // The remainder takes the sign of the left side.
-test fn remainder_takes_the_left_sign() -> Unit = Assert::that(7 % 2 == 1 && -7 % 2 == -1)
+test fn remainder_takes_the_left_sign() -> Unit = Assert::that(7 rem 2 == 1 && -7 rem 2 == -1)
 // ANCHOR_END: division
 
 // ANCHOR: bits
@@ -34,6 +34,6 @@ fn halves_to_five(d: Int) -> Bool = d != 0 && 10 / d == 5
 test fn and_skips_its_right_side() -> Unit = Assert::that(!halves_to_five(0) && halves_to_five(2))
 // ANCHOR_END: logic
 
-// 17 / 5 is 3, and 17 % 5 is 2: 3 * 10 + 2 is 32.
+// 17 / 5 is 3, and 17 rem 5 is 2: 3 * 10 + 2 is 32.
 // returns: 32
-fn main() -> Int = (17 / 5) * 10 + 17 % 5
+fn main() -> Int = (17 / 5) * 10 + 17 rem 5
