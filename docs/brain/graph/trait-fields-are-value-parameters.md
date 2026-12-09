@@ -9,11 +9,16 @@ session: 6c53acd8-b21a-42aa-a924-adbe49a42435
 
 A value parameter is part of a type, fixed when compiling: a list's size `n` in `List<T, n>` is one, and so is a field
 declared in a trait. A trait has no run-time values, so a field in a trait needs no keyword to tell it from a record
-field: each impl fixes its value, and it belongs to the type. A field in a record is part of the value and varies at run
-time.
+field: it belongs to the type. A field in a record is part of the value and varies at run time.
+
+An impl is over every value of its type: `impl Foo<Bar> {}` says that a `Bar` carries `random`, and gives it no value.
+Each `Bar` gets its own when it is built, so `Bar<random: 12>` and `Bar<random: 13>` are two types, both `Bar`s with the
+property, as `String<size: 12>` and `String<size: 13>` are. An impl that sets a trait field is refused, and so is a
+construction that leaves one out: `Bar {}` is refused, as a `String` is never built without its size.
 
 Every value parameter is written `part: value` inside the type's angle brackets. A fresh name binds it, a read; a known
-value sets it, a write. A value parameter is never written by position: `Decimal<places: p>`, not `Decimal<p>`. Type
+value sets it, a write. Where a type is set and it has exactly one value parameter, the value may stand alone:
+`Bar<12> {}` and `let s: String<16>`. Where a type reads or binds, the part is always named. A value parameter is otherwise never written by position: `Decimal<places: p>`, not `Decimal<p>`. Type
 parameters stay positional and come first, value parameters follow by name: `Foo<T, U, foo: f, bar: b>`. A name bound
 where it first appears needs no declaration in the function's or the impl's `<…>`; `<n: Size>` stays for a value
 parameter nothing pins, as in `cut`.
@@ -36,9 +41,14 @@ trait Foo {
     bar: Int
 }
 
-impl Foo<Point> { bar: 3 }
+record Bar {}
+impl Foo<Bar> {}
 
-fn getBar(f: Foo<bar: b>) -> Int { b }        // 3 for a Point, known when compiling
+let b = Bar<12> {}                              // a Bar with bar 12; one value parameter, so the shorthand
+let c = Bar<bar: 13> {}                         // the same, named
+let d = Bar {}                                  // refused: a Bar is built with its bar
+
+fn getBar(f: Foo<bar: b>) -> Int { b }          // 12 for b, 13 for c, known when compiling
 ```
 
 Two traits may name the same field. Where the trait is the parameter's type, the trait says which one is meant. On a
@@ -51,8 +61,10 @@ trait Foo { x: Int }
 trait Bar { x: Bool }
 
 record FooBar {}
-impl Foo<FooBar> { x: 3 }
-impl Bar<FooBar> { x: true }
+impl Foo<FooBar> {}
+impl Bar<FooBar> {}
+
+let fb = FooBar<Foo::x: 3, Bar::x: true> {}            // two value parameters: each named
 
 fn a(f: Foo<x: n>) -> Int { n }                         // Foo's x
 fn c(f: FooBar<Foo::x: n, Bar::x: t>) -> Int { ... }    // both, each through its trait
@@ -117,7 +129,8 @@ beautifully", and "when it's part of the trait, it's part of the type ... when i
 information is already in the argument's type; "we just have to extract it". One form for every named part of a type,
 read or written, keeps one rule where there would be three, and costs nothing at run time. The direction, part on the left and value on
 the right, is the one record patterns already bind in; `n: size` would read as a declaration one capital letter from
-`n: Size`. The user weighed both and kept `part: value`.
+`n: Size`. The user weighed both and kept `part: value`. An impl gives no value because "impl is over EVERY bar
+possible ... impl makes sure that Bar has the value property random"; a `Bar` built without one is refused.
 
 ## Edges
 - refines -> size-is-type
