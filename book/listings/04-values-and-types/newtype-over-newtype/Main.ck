@@ -2,8 +2,7 @@ mod Main
 
 newtype Meters = Int derive(Add, Ord)
 
-// A Leg is a newtype over Meters, and derives Meters' Add, which is Int's, read at Leg. It derives no Ord: two Legs
-// do not compare.
+// A Leg is a newtype over Meters, and derives Meters' Add, which is Int's, read at Leg.
 newtype Leg = Meters derive(Add)
 
 fn walked(out: Leg, back: Leg) -> Leg = out + back

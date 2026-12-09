@@ -329,6 +329,27 @@ fn length(line: Line) -> Int = line.pos()
 
 `derive(*)` beside an impl of a trait the representation has is refused just the same: one source answers each trait.
 
+```ck 04-values-and-types/newtype-every-beside/Main.ck
+mod Main
+
+// Meters derives every impl of Int, its Mul among them, and declares a Mul of its own too: one source answers each
+// trait, so the `derive(*)` is refused.
+// refuses: E1011: 6, 22
+newtype Meters = Int derive(*)
+
+newtype SquareMeters = Int
+
+impl Mul<Meters, Meters, SquareMeters> {
+    fn mul(a: Meters, b: Meters) -> SquareMeters = (a::<Int> * b::<Int>)::<SquareMeters>
+}
+
+fn main() -> Int = 0
+```
+
+```output 04-values-and-types/newtype-every-beside check
+newtype-every-beside/Main.ck:6:22: error[E1011]: `Meters` derives every trait of its representation and declares an impl of `Mul`, which it has; one source answers each trait
+```
+
 A newtype over a newtype derives from what its representation has, its own impls and the ones it derives. A `Leg`
 over `Meters` derives `Meters`' `Add`, which `Meters` derives from `Int`:
 
@@ -337,8 +358,7 @@ mod Main
 
 newtype Meters = Int derive(Add, Ord)
 
-// A Leg is a newtype over Meters, and derives Meters' Add, which is Int's, read at Leg. It derives no Ord: two Legs
-// do not compare.
+// A Leg is a newtype over Meters, and derives Meters' Add, which is Int's, read at Leg.
 newtype Leg = Meters derive(Add)
 
 fn walked(out: Leg, back: Leg) -> Leg = out + back
@@ -351,8 +371,7 @@ fn main() -> Int {
 }
 ```
 
-Only a newtype over a representation derives. An alias is the type it names, and a machine leaf or a type the layout
-layer stores has no representation, so none of them derives:
+Only a newtype over a representation derives. An alias is the type it names, so it derives nothing:
 
 ```ck 04-values-and-types/newtype-alias-derive/Main.ck
 mod Main

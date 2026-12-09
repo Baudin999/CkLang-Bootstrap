@@ -22,8 +22,8 @@ public sealed record ImplMethod(HeldImpl Held, HirFn Method);
 /// of every instance it covers, so a concrete impl at one of them is a second impl of that key; one at a bare type
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
 /// operator names, the resolver settled. A newtype has each impl its representation has of a trait it derives, read at
-/// it, unless it declares an impl of that trait itself: each lookup answers its own impls first, then its
-/// representation's, as <see cref="Inheritance"/> reads them.
+/// it, and a derive beside an impl of its own of that trait is refused, so one source answers each trait: each lookup
+/// answers its own impls first, then its representation's, as <see cref="Inheritance"/> reads them.
 /// </summary>
 public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, HirTrait? literal, LexerRules rules, ErrorSink sink) : ITraitImpls
 {
@@ -137,9 +137,10 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
 
     /// <summary>
     /// Whether <paramref name="newtype"/> inherits <paramref name="trait"/> from its representation: it derives the
-    /// trait, by a derive no refusal took away, and declares no impl of it itself, which would answer.
+    /// trait, by a derive no refusal took away. <see cref="HoldDerives"/> refuses a derive beside an impl of the newtype's
+    /// own, so one source answers each trait.
     /// </summary>
-    private bool Inherits(HirTrait trait, DistinctType newtype) => Derives(newtype.Declaration, trait) && !Declares(trait, newtype);
+    private bool Inherits(HirTrait trait, DistinctType newtype) => Derives(newtype.Declaration, trait);
 
     /// <summary>Whether <paramref name="newtype"/> derives <paramref name="trait"/>, by `derive(*)` or by naming it, in a derive not refused.</summary>
     private bool Derives(HirDistinct newtype, HirTrait trait)
@@ -199,10 +200,17 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// </summary>
     public void HoldDerives(HirDistinct distinct, TypeResolver resolver)
     {
-        if (distinct.Derive is not { } derive || !_derivesHeld.Add(distinct))
+        if (distinct.Derive is not { } derive)
         {
             return;
         }
+
+        if (_derivesHeld.Contains(distinct))
+        {
+            return;
+        }
+
+        _derivesHeld.Add(distinct);
 
         var newtype = resolver.Itself(distinct);
         if (newtype.Representation is DistinctType inner)
@@ -295,20 +303,29 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// Whether the representation of <paramref name="newtype"/> has <paramref name="trait"/> for it: an impl of the trait
     /// at a key the representation stands in, its own or one it inherits, read at the newtype, is a lookup at the
     /// newtype, and <see cref="Impl"/> answers it at the representation, its guards and refusals held. `impl Mul&lt;Meters,
-    /// Meters, SquareMeters&gt;` gives a newtype over SquareMeters no Mul: a lookup at it holds Meters first.
+    /// Meters, SquareMeters&gt;` gives a newtype over SquareMeters no Mul: a lookup at it holds Meters first. The lookup is
+    /// asked where the newtype's lookup goes, its representation at every place, which is the key itself only where the
+    /// key names no newtype: `Mul&lt;Int, Meters, Int&gt;`, read at Meters, is a lookup at `Mul&lt;Meters, Meters,
+    /// Meters&gt;`, which goes to `Mul&lt;Int, Int, Int&gt;`.
     /// </summary>
     private bool Has(HirTrait trait, DistinctType newtype)
     {
         var step = new Inheritance([newtype]);
         foreach (var key in Reaching(trait, newtype.Representation))
         {
-            var read = step.Read(key);
-            if (Inheritance.Over(read) is not { } over || over.Outer.Declaration != newtype.Declaration)
+            var lookup = step.Read(key);
+            if (Inheritance.Over(lookup) is not { } over)
             {
                 continue;
             }
 
-            if (Impl(trait, over.Down(read)) is not null)
+            if (over.Outer.Declaration != newtype.Declaration)
+            {
+                continue;
+            }
+
+            var goesTo = over.Down(lookup);
+            if (Impl(trait, goesTo) is not null)
             {
                 return true;
             }

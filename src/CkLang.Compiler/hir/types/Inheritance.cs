@@ -4,7 +4,7 @@ namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
 /// How an impl a newtype inherits from its representation reads at the newtype. A newtype has each impl its
-/// representation has of a trait it derives, unless it declares an impl of that trait itself: wherever the
+/// representation has of a trait it derives, a derive no refusal took away: wherever the
 /// representation stands in a type the impl's head or a method's signature names, the newtype stands, so the inherited
 /// impl answers in the newtype's name, as `impl Add&lt;i64, i64, i64&gt;` answers `Add&lt;Meters, Meters, Meters&gt;`
 /// for `newtype Meters = Int derive(Add)`, and a method that answers `List&lt;i64, size: 2&gt;` answers
