@@ -23,11 +23,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
     private readonly Constants _constants;
     private readonly FieldMemory _fields;
     private readonly Implications _implications;
+    private readonly Dictionary<MirLocal, SourceId> _counts;
     private LocalMap<Known> _known;
     private Loop[] _loops;
 
     private Facts(MirFunction function, TypeTable types, Constants constants, LocalMap<Known> known, Loop[] loops, FieldMemory fields,
-        Implications implications)
+        Implications implications, Dictionary<MirLocal, SourceId> counts)
     {
         _function = function;
         _types = types;
@@ -36,6 +37,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
         _loops = loops;
         _fields = fields;
         _implications = implications;
+        _counts = counts;
     }
 
     /// <summary>
@@ -44,10 +46,28 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// lies in no loop.
     /// </summary>
     public static Facts Entry(MirFunction function, TypeTable types, Constants constants) =>
-        new(function, types, constants, LocalMap<Known>.Empty(function.Locals.Count), [], FieldMemory.Entry(function, types), Implications.None);
+        new(function, types, constants, LocalMap<Known>.Empty(function.Locals.Count), [], FieldMemory.Entry(function, types), Implications.None, CountsOf(function));
+
+    /// <summary>The source whose count each local keeps, by the first write of it in block order that a counted leaf makes.</summary>
+    private static Dictionary<MirLocal, SourceId> CountsOf(MirFunction function)
+    {
+        var counts = new Dictionary<MirLocal, SourceId>();
+        foreach (var block in function.Blocks)
+        {
+            foreach (var statement in block.Statements)
+            {
+                if (statement is MirAssign { Value: MirLeaf { Fits: { Count: true } fits } } assign)
+                {
+                    counts.TryAdd(assign.Target, fits.Claim);
+                }
+            }
+        }
+
+        return counts;
+    }
 
     /// <summary>These facts, to change apart from these: what neither changes stays shared.</summary>
-    public Facts Copy() => new(_function, _types, _constants, _known, _loops, _fields.Copy(), _implications.Copy());
+    public Facts Copy() => new(_function, _types, _constants, _known, _loops, _fields.Copy(), _implications.Copy(), _counts);
 
     /// <summary>The capacity of the list <paramref name="list"/>, which an index or a length step names.</summary>
     public int Capacity(TypeId list) => _types.List(list).Capacity;
@@ -92,10 +112,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Reason.Moved Moved(MirLocal local, Interval each, Int128? most)
     {
         var declaration = _function.Locals[local.Index];
-        var counts = _function.Blocks.SelectMany(block => block.Statements).OfType<MirAssign>()
-            .Where(assign => assign.Target == local).Select(assign => assign.Value is MirLeaf { Fits: { Count: true } fits } ? fits.Claim : (SourceId?)null)
-            .FirstOrDefault(claim => claim is not null);
-        if (counts is { } count)
+        if (_counts.TryGetValue(local, out var count))
         {
             return new(null, count, true, each, most);
         }
@@ -325,16 +342,16 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
         Loop[] loops = [.. both];
         var fields = _fields.Join(other._fields);
-        var bare = new Facts(_function, _types, _constants, known, loops, fields, Implications.None);
+        var bare = new Facts(_function, _types, _constants, known, loops, fields, Implications.None, _counts);
         var implications = _implications.Join(this, other._implications, other, bare);
-        return new Facts(_function, _types, _constants, known, loops, fields, implications);
+        return new Facts(_function, _types, _constants, known, loops, fields, implications, _counts);
     }
 
     /// <summary>The values both these and <paramref name="other"/> hold, what these hold against each loop's head kept.</summary>
     public Facts Meet(Facts other)
     {
         var known = _known.Merged(other._known, local => Of(local).Meet(other.Of(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Meet(other._fields), _implications.Copy());
+        return new(_function, _types, _constants, known, _loops, _fields.Meet(other._fields), _implications.Copy(), _counts);
     }
 
     /// <summary>
@@ -344,14 +361,14 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Facts Widened(Facts before)
     {
         var known = _known.Merged(before._known, local => Of(local).Widened(before.Of(local), Declared(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Widened(before._fields), _implications.Copy());
+        return new(_function, _types, _constants, known, _loops, _fields.Widened(before._fields), _implications.Copy(), _counts);
     }
 
     /// <summary>These facts, each local's values met with what <paramref name="bound"/> says of it, when it says anything.</summary>
     public Facts Bounded(Func<MirLocal, Known?> bound)
     {
         var known = LocalMap<Known>.Of(_function.Locals.Count, local => Bound(local, bound(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Copy(), _implications.Copy());
+        return new(_function, _types, _constants, known, _loops, _fields.Copy(), _implications.Copy(), _counts);
     }
 
     /// <summary>
@@ -376,7 +393,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
         }
 
         loops.Add(new(head, LocalMap<Against>.Empty(count)));
-        return new(_function, _types, _constants, _known, [.. loops], _fields.Copy(), Implications.None);
+        return new(_function, _types, _constants, _known, [.. loops], _fields.Copy(), Implications.None, _counts);
     }
 
     /// <summary>
@@ -428,7 +445,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
                 loops[index] = loop with { Written = loop.Written.Mapped(UnreasonedMove) };
             }
 
-            return new(_function, _types, _constants, _known.Mapped(known => known.Unreasoned), loops, _fields.Unreasoned, Implications.None);
+            return new(_function, _types, _constants, _known.Mapped(known => known.Unreasoned), loops, _fields.Unreasoned, Implications.None, _counts);
         }
     }
 

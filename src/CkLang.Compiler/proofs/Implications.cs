@@ -229,7 +229,19 @@ public sealed class Implications
     /// </summary>
     public Implications Join(Facts here, Implications other, Facts there, Facts joined)
     {
-        var bools = here.Named.Union(there.Named).Union(_said.Keys).Union(other._said.Keys).Where(here.Bool);
+        var bools = new List<MirLocal>();
+        var seen = new HashSet<MirLocal>();
+        foreach (var source in new IEnumerable<MirLocal>[] { here.Named, there.Named, _said.Keys, other._said.Keys })
+        {
+            foreach (var local in source)
+            {
+                if (seen.Add(local) && here.Bool(local))
+                {
+                    bools.Add(local);
+                }
+            }
+        }
+
         var implications = new Dictionary<MirLocal, Implication<MirLocal>>();
         foreach (var local in bools)
         {
@@ -263,10 +275,17 @@ public sealed class Implications
         if (mine is not null && theirs is not null)
         {
             said = [];
-            foreach (var each in mine.Keys.Union(theirs.Keys))
+            foreach (var each in mine.Keys)
             {
-                var known = mine.GetValueOrDefault(each) ?? here.Of(each);
-                said[each] = known.Join(theirs.GetValueOrDefault(each) ?? there.Of(each));
+                said[each] = mine[each].Join(theirs.GetValueOrDefault(each) ?? there.Of(each));
+            }
+
+            foreach (var each in theirs.Keys)
+            {
+                if (!said.ContainsKey(each))
+                {
+                    said[each] = here.Of(each).Join(theirs[each]);
+                }
             }
         }
         else if (mine is not null)
