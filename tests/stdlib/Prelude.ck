@@ -755,17 +755,17 @@ impl<a: Size, b: Size> Mul<Decimal<a>, Decimal<b>, Decimal<a + b>> { fn mul(x: D
 
 // Widen: `x::<Decimal<3>>` of a `Decimal<1>` calls `widen<3>` of this impl, and the
 // value stays the same: its units count 10^-q now, each 10^-p unit 10^(q - p) of them,
-// so 1.5 is 15 tenths and 1500 thousandths. Fewer places would lose a digit: the
-// places it gains, `q - p`, are a Size, which falls below zero at q below p, so the
-// conversion raises whenever it runs and is refused where it is written. Units past
+// so 1.5 is 15 tenths and 1500 thousandths. Its `where` keeps out, where the
+// conversion is written, fewer places, which would lose a digit, and more than 18
+// gained, which would multiply every unit but 0 past what an i64 holds. Units past
 // the i64 raise `Overflow` as the multiplication runs.
 impl<p: Size> Widen<Decimal<places: p>> {
-   fn widen<q: Size>(x: Decimal<places: p>) -> Decimal<places: q> {
-      let mut gained: Size = q - p;
+   fn widen<q: Size>(x: Decimal<places: p>) where q >= p and q - p <= 18 -> Decimal<places: q> {
       let mut units: i64 = x::<i64>;
-      while<65535> 0 < gained {
+      let mut places: Size = p;
+      while<18> places < q {
          mut units with Floor::imul<i64>(units, 10);
-         mut gained with gained - 1;
+         mut places with places + 1;
       }
       units::<Decimal<places: q>>
    }

@@ -82,7 +82,7 @@ public static class ProofText
     public static string Line(Meeting meeting, TypeTable types, ErrorSink sink) =>
         $"{meeting.Function} {Place(meeting.Call, sink)} {Text(meeting.Call, sink)} for {Line(meeting.Requirement, types, sink)}  {How(meeting, sink)}";
 
-    /// <summary>How the call of <paramref name="meeting"/> meets its requirement: proven by its fact, passed on, or not met, so the check runs.</summary>
+    /// <summary>How the call of <paramref name="meeting"/> meets its requirement: proven by its fact, passed on, not met, so the check runs, or failed whenever it runs.</summary>
     private static string How(Meeting meeting, ErrorSink sink)
     {
         if (meeting.Meets == Meets.PassedOn)
@@ -93,6 +93,11 @@ public static class ProofText
         if (meeting.Meets == Meets.Unmet)
         {
             return Checked;
+        }
+
+        if (meeting.Meets == Meets.Fails)
+        {
+            return $"raises: the run fails it at {meeting.Value.Range.Lo}";
         }
 
         if (meeting.Value.Range.Empty)

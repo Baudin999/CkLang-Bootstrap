@@ -17,12 +17,19 @@ public static class Narrowings
 {
     /// <summary>
     /// One refusal into <paramref name="sink"/> for each narrowing in <paramref name="proofs"/> that may fail and is
-    /// judged where it is, and for each narrowing of a requirement a call of <paramref name="unmet"/> does not meet; and
-    /// the stop of the pipeline when there is one.
+    /// judged where it is, for each narrowing of a requirement a call of <paramref name="unmet"/> does not meet, and for
+    /// each call of <paramref name="failing"/>, which raises whenever it runs; and the stop of the pipeline when there is
+    /// one.
     /// </summary>
-    public static void Refuse(IEnumerable<Proof> proofs, IEnumerable<Meeting> unmet, ErrorSink sink)
+    public static void Refuse(IEnumerable<Proof> proofs, IEnumerable<Meeting> unmet, IEnumerable<Meeting> failing, ErrorSink sink)
     {
         var refused = false;
+        foreach (var meeting in failing)
+        {
+            Raises(meeting, sink);
+            refused = true;
+        }
+
         foreach (var proof in proofs)
         {
             if (!proof.OpenHere)
@@ -60,6 +67,20 @@ public static class Narrowings
             ? $"`{text}`{placing.In} never fits `{fits.Type.Name}`{placing.By}: the proofs know it lies {Lying(known)}, outside {fits.Min} to {fits.Max}"
             : $"`{text}`{placing.In} may not fit `{fits.Type.Name}`{placing.By}, and a coercion holds only a value the proofs show fits";
         sink.Report(at, message, $"Test that it lies from {fits.Min} to {fits.Max} before it, or keep it in a type that holds it.", ErrorCodes.MayNotFit);
+    }
+
+    /// <summary>
+    /// The refusal of the call of <paramref name="meeting"/>, which raises whenever it runs: its callee, run on the words
+    /// it passes, fails the claim of the requirement on the value the meeting holds.
+    /// </summary>
+    private static void Raises(Meeting meeting, ErrorSink sink)
+    {
+        var claim = meeting.Requirement.Claim;
+        var call = ProofText.Text(meeting.Call, sink);
+        var text = ProofText.Text(claim.At, sink);
+        var failed = meeting.Value.Range.Lo;
+        var message = $"`{call}` raises whenever it runs: `{claim.Function}` runs on the values it passes, and there `{text}` answers {failed}, outside {claim.Bound.Lo} to {claim.Bound.Hi}";
+        sink.Report(meeting.Call, message, "Pass values the function keeps within its types, or call one that says what happens past them.", ErrorCodes.KnownValueDoesNotFit);
     }
 
     private static string Lying(Interval known) => known.Lo == known.Hi ? $"at {known.Lo}" : $"from {known.Lo} to {known.Hi}";

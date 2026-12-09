@@ -59,14 +59,11 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (!into.Scalar)
         {
-            var instance = State.Widened(widener);
-            if (recursion.Exceeds(instance))
+            if (Widen(widener, [frame.Address(target), frame.Address(source)], at) is { } stored)
             {
-                recursion.Raise();
-                return;
+                frame.Call(stored.Function, stored.Arguments, false, null, at.Id);
             }
 
-            frame.Call(callee(instance), [frame.Address(target), frame.Address(source), .. recursion.Counts(instance, at)], false, null, at.Id);
             return;
         }
 
@@ -81,14 +78,29 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// </summary>
     public Translated Widened(Widener widener, MirOperand value, CkType into, HirSpan at)
     {
+        if (Widen(widener, [value], at) is not { } call)
+        {
+            return new Translated.Held(frame.Unreached(into));
+        }
+
+        return new Translated.Called(call.Function, call.Arguments, false, at.Id);
+    }
+
+    /// <summary>
+    /// The `widen` <paramref name="widener"/> names, which the conversion at <paramref name="at"/> calls, and its
+    /// arguments: <paramref name="first"/>, then the counts of levels it takes. Null where it lies past its bound, so
+    /// the call raises instead.
+    /// </summary>
+    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments)? Widen(Widener widener, IReadOnlyList<MirOperand> first, HirSpan at)
+    {
         var instance = State.Widened(widener);
         if (recursion.Exceeds(instance))
         {
             recursion.Raise();
-            return new Translated.Held(frame.Unreached(into));
+            return null;
         }
 
-        return new Translated.Called(callee(instance), [value, .. recursion.Counts(instance, at)], false, at.Id);
+        return (callee(instance), [.. first, .. recursion.Counts(instance, at)]);
     }
 
     /// <summary>

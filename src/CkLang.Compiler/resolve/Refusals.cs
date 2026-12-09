@@ -60,6 +60,19 @@ public sealed class Refusals(ErrorSink sink)
         Refuse(at, name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{name.Text}`", "Call a method the trait declares.",
             ErrorCodes.NoMethod);
 
+    /// <summary>
+    /// The refusal of each bound of <paramref name="where"/>, the `where` of a trait, an impl or an arm: a bound holds
+    /// the value parameters of one function's instance, so only a function's `where` writes one.
+    /// </summary>
+    public void NoBounds(HirWhere? where)
+    {
+        foreach (var bound in where?.Bounds ?? [])
+        {
+            Refuse(bound.Span, "only a function's `where` bounds its value parameters",
+                "Write the bound on the function whose instances hold it, as `fn widen<q: Size>(…) -> … where q >= p`.", ErrorCodes.BoundForm);
+        }
+    }
+
     /// <summary>A refusal at the token <paramref name="name"/> of the node at <paramref name="at"/>.</summary>
     public UnresolvedSymbol Refuse(HirSpan at, Token name, string message, string help, string? code = null) =>
         Refuse(at.File.Place(name.Span), message, help, code);

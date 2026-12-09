@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_function_bounds_its_value_parameters_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A gap runs from lo to hi, never backwards and at most 8 long: its `where` says so of the numbers it takes, and each
+// call that makes an instance holds it.
+fn gap<lo: Size, hi: Size>() where lo <= hi and hi - lo <= 8 -> Size = hi - lo
+
+fn main() -> Int {
+   let wide: Size = gap<lo: 2, hi: 10>();
+   let none: Size = gap<lo: 4, hi: 4>();
+   (wide + none)::<Int>
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// Both instances hold the bound: 10 - 2 is 8, at most 8, and 4 - 4 is 0. The bound is held where each call is written,
+// when its instance is made, and nothing of it runs: main answers 8 + 0.
+check clean
+returns: 8

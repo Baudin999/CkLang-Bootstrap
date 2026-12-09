@@ -19,4 +19,7 @@ public enum Meets
 
     /// <summary>It is not proven, and it cannot be passed on: the claim's check runs, and the call is reported.</summary>
     Unmet,
+
+    /// <summary>The call fails it whenever it runs, on the value <see cref="Meeting.Value"/> holds: the call is refused.</summary>
+    Fails,
 }

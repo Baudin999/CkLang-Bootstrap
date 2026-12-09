@@ -40,6 +40,13 @@ public sealed class LanguageItems
     public StdlibDecimal Decimal { get; }
 
     /// <summary>
+    /// The stdlib's `Widen`, found once among the traits of <paramref name="stdlib"/> before any impl is held, so an impl
+    /// of it is judged as one; null when the stdlib declares none.
+    /// </summary>
+    public static HirTrait? Widen(IEnumerable<HirFile> stdlib) =>
+        stdlib.SelectMany(unit => unit.Items).OfType<HirTrait>().FirstOrDefault(trait => trait.Head.Name.Text == LanguageNames.Widen);
+
+    /// <summary>
     /// The items <paramref name="resolver"/> finds in the stdlib. An `Int` that is no integer type, or a `Unit` that is
     /// no leaf of no bits, is refused at <paramref name="types"/>, the unit that declares them.
     /// </summary>

@@ -836,6 +836,39 @@ public sealed class TypeResolver
         return [];
     }
 
+    /// <summary>
+    /// The number <paramref name="written"/>, one side of a bound, stands for here: a size, a value parameter this
+    /// resolver binds, or an operation on two of those by `+`, `*` or `-`, which a bound computes over the integers.
+    /// </summary>
+    public Polynomial Number(HirTypeArgument written)
+    {
+        if (written is HirSize size)
+        {
+            IntegerLiterals.TryRead(size.Literal, out var value);
+            return Polynomial.Number(value);
+        }
+
+        if (written is HirSizeOperation operation)
+        {
+            var left = Number(operation.Left);
+            var right = Number(operation.Right);
+            if (operation.Operator.Is(Syntax.Plus))
+            {
+                return left.Plus(right);
+            }
+
+            if (operation.Operator.Is(Syntax.Times))
+            {
+                return left.Times(right);
+            }
+
+            return left.Minus(right);
+        }
+
+        var parameter = (TypeParameterSymbol)Refuse.Resolved(((HirNamedType)written).Symbol.Value);
+        return ComputedSize.Required(_bound[parameter.Declaration]);
+    }
+
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
     public TypeResolver Narrowed(Substitution narrowing) =>
         Binding(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing)));

@@ -319,9 +319,20 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string Parameter(HirParameter parameter) =>
         Mark(parameter, parameter.Name.Text + (parameter.Type is { } type ? $": {Type(type)}" : string.Empty));
 
-    private string Where(HirWhere? where) => where is null ? string.Empty : Space + Mark(where, "where " + string.Join(Separator, where.Guards.Select(guard =>
-        Mark(guard, $"{guard.Name.Text} is {Type(guard.First)}"
-            + string.Concat(guard.Joined.Select(joined => Space + Mark(joined, $"{joined.Joiner.Text} {Type(joined.Type)}")))))));
+    private string Where(HirWhere? where)
+    {
+        if (where is null)
+        {
+            return string.Empty;
+        }
+
+        var guards = where.Guards.Select(Guard);
+        var bounds = where.Bounds.Select(bound => Mark(bound, $"{bound.Left.Accept(this)} {bound.Glyph} {bound.Right.Accept(this)}"));
+        return Space + Mark(where, "where " + string.Join(Separator, guards.Concat(bounds)));
+    }
+
+    private string Guard(HirGuard guard) =>
+        Mark(guard, $"{guard.Name.Text} is {Type(guard.First)}" + string.Concat(guard.Joined.Select(joined => Space + Mark(joined, $"{joined.Joiner.Text} {Type(joined.Type)}"))));
 
     private string Composes(HirComposes? composes) =>
         composes is null ? string.Empty : Space + Mark(composes, $"composes {string.Join(Separator, composes.Traits.Select(Type))}");

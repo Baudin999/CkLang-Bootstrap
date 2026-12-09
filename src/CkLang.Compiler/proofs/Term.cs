@@ -31,6 +31,12 @@ public abstract record Term
     /// <summary>Whether the value depends on a parameter, so a call may know more of it than its function does.</summary>
     public abstract bool Reads();
 
+    /// <summary>
+    /// The value the claim this term computes fails on at a call that passes its parameters as <paramref name="passing"/>
+    /// says, where that call raises there whenever it runs; null where it may not.
+    /// </summary>
+    public virtual Int128? Fails(Passing passing) => null;
+
     /// <summary>What the term computes, apart from the bounds of its parts: the same text for two terms that compute the same value.</summary>
     public abstract string Shape { get; }
 
@@ -223,18 +229,12 @@ public abstract record Term
     {
         public override Known Of(Passing passing)
         {
-            var words = new List<Int128>();
-            foreach (var argument in Arguments)
+            if (Words(passing) is not { } words)
             {
-                if (argument.Of(passing) is not KnownInteger { Range: { Empty: false } range } || range.Lo != range.Hi)
-                {
-                    return Within;
-                }
-
-                words.Add(range.Lo);
+                return Within;
             }
 
-            var values = Check is null ? Runs.Returned(Function, words) : Runs.Claimed(Function, words, Check);
+            var values = Check is null ? Runs.Returned(Function, words) : Runs.Claimed(Function, words, Check)?.Values;
             if (values is null)
             {
                 return Within;
@@ -246,6 +246,38 @@ public abstract record Term
             }
 
             return KnownInteger.Of(new Interval(values.Min(), values.Max()), []);
+        }
+
+        public override Int128? Fails(Passing passing)
+        {
+            if (Check is null || Words(passing) is not { } words)
+            {
+                return null;
+            }
+
+            if (Runs.Claimed(Function, words, Check) is not { Fails: true } claim)
+            {
+                return null;
+            }
+
+            return claim.Values[^1];
+        }
+
+        /// <summary>The one word each argument is at a call that passes as <paramref name="passing"/> says; null where one is not known so.</summary>
+        private List<Int128>? Words(Passing passing)
+        {
+            var words = new List<Int128>();
+            foreach (var argument in Arguments)
+            {
+                if (argument.Of(passing) is not KnownInteger { Range: { Empty: false } range } || range.Lo != range.Hi)
+                {
+                    return null;
+                }
+
+                words.Add(range.Lo);
+            }
+
+            return words;
         }
 
         public override Term? Called(Passing passing)

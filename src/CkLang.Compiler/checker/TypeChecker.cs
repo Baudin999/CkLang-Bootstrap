@@ -88,8 +88,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     private T Write<T>(Slot<T> slot, T value) => _state.Write(slot, value);
 
-    /// <summary>The type of <paramref name="read"/>, a name or a path that reads <paramref name="constant"/>: the type its declaration stores.</summary>
-    private CkType ConstantRead(HirExpression read, HirConst constant) => _state.Typed(read, Refuse.Usable(_program.Read(constant.Stored)));
+    /// <summary>
+    /// The type of <paramref name="read"/>, a name or a path that reads <paramref name="constant"/>: the type its
+    /// declaration stores. Its value is translated where it is read, and the calls of a type's `widen` it makes are
+    /// made there.
+    /// </summary>
+    private CkType ConstantRead(HirExpression read, HirConst constant)
+    {
+        _program.Calls.Read(constant, read, _state.Scopes);
+        return _state.Typed(read, Refuse.Usable(_program.Read(constant.Stored)));
+    }
 
     /// <summary>A constant's value is of its type, and calls nothing.</summary>
     public void Const(HirConst constant)
@@ -112,6 +120,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var type = _resolver.ResolveStored(field.Type);
         Expect(field.Value, type);
         RequireBuilt(field.Value, type, "a mock's field");
+        _program.Calls.RequireNoWiden(field.Value);
         Write(field.Stored, type);
     }
 

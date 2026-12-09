@@ -41,8 +41,12 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private Dictionary<HirFn, IReadOnlyList<HirFn>> _cycles = new(ReferenceEqualityComparer.Instance);
     private HashSet<HirFn>? _mocking;
 
+    /// <summary>Whether an instance <see cref="Instantiate"/> met does not hold a bound of its `where`, each one reported.</summary>
+    private bool _unbounded;
+
     /// <summary>Each instance <see cref="Instantiate"/> made, so a round of <see cref="Reach"/> makes each once.</summary>
     private readonly HashSet<FunctionInstance> _instantiated = [];
+    private readonly Dictionary<HirCoercion, IReadOnlyList<Widener>> _held = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -125,24 +129,92 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// The calls <paramref name="coercion"/> makes where <paramref name="scopes"/> stand, one of each of
-    /// <paramref name="widens"/>, the instances of a type's `widen` it converts its value or its parts by; a constant
-    /// and a field of a mock's state refuse one, as they refuse any call.
+    /// <paramref name="widens"/>, the instances of a type's `widen` it converts its value or its parts by. A constant's
+    /// value is translated where a body reads it, so a coercion in it is held, and calls where <see cref="Read"/> says.
     /// </summary>
     public void Widen(HirCoercion coercion, IReadOnlyList<Widener> widens, Scopes scopes)
     {
+        if (scopes.Caller is null)
+        {
+            _held[coercion] = widens;
+            return;
+        }
+
+        Widen(coercion, widens, scopes.Caller, scopes);
+    }
+
+    /// <summary>
+    /// The calls of each `widen` a coercion in the value of <paramref name="constant"/> makes, or in a constant it reads,
+    /// made at <paramref name="read"/>, a read of it where <paramref name="scopes"/> stand, in a body: its value is
+    /// translated there.
+    /// </summary>
+    public void Read(HirConst constant, HirExpression read, Scopes scopes)
+    {
+        if (scopes.Caller is not { } calling)
+        {
+            return;
+        }
+
+        Read(constant, read, calling, scopes, new HashSet<HirConst>(ReferenceEqualityComparer.Instance));
+    }
+
+    /// <summary>
+    /// As <see cref="Read(HirConst, HirExpression, Scopes)"/>, in <paramref name="calling"/>, each constant once:
+    /// <paramref name="seen"/> holds those read so far, so a constant that reads itself, which the checker refuses, ends.
+    /// </summary>
+    private void Read(HirConst constant, HirExpression read, HirFn calling, Scopes scopes, HashSet<HirConst> seen)
+    {
+        if (!seen.Add(constant))
+        {
+            return;
+        }
+
+        foreach (var node in constant.Value.Nodes)
+        {
+            if (node is HirCoercion coercion && _held.TryGetValue(coercion, out var widens))
+            {
+                Widen(read, widens, calling, scopes);
+            }
+
+            if (node is HirExpression reading && Named.Constant(reading) is { } other)
+            {
+                Read(other, read, calling, scopes, seen);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="value"/>, a field of a mock's state, which lies in static data, when a coercion in it
+    /// calls a type's `widen`: static data is built when the program is built, and calls nothing.
+    /// </summary>
+    public void RequireNoWiden(HirExpression value)
+    {
+        foreach (var coercion in value.Nodes.OfType<HirCoercion>())
+        {
+            if (_held.TryGetValue(coercion, out var widens))
+            {
+                throw Refuse.At(sink, coercion,
+                    $"a mock's field cannot call `{widens[0].Method.Name.Text}`, which this conversion calls; only a function body calls yet",
+                    "Write the value in the type it is wanted in: it is built when the program is built.", ErrorCodes.ConstantCall);
+            }
+        }
+    }
+
+    /// <summary>A call of each of <paramref name="widens"/> by <paramref name="calling"/> at <paramref name="at"/>, where <paramref name="scopes"/> stand.</summary>
+    private void Widen(HirExpression at, IReadOnlyList<Widener> widens, HirFn calling, Scopes scopes)
+    {
+        if (!scopes.Live)
+        {
+            return;
+        }
+
         foreach (var widener in widens)
         {
-            var calling = scopes.Caller ?? throw Refuse.At(sink, coercion,
-                $"a constant or a mock's field cannot call `{widener.Method.Name.Text}`, which this conversion calls; only a function body calls yet",
-                "Write the value in the type it is wanted in: it is built when the program is built.", ErrorCodes.ConstantCall);
-            if (scopes.Live)
+            var site = new CallSite(calling, at, widener.Method, new Provided(null, widener.Impl.Written), [], scopes.Narrowing.Under)
             {
-                var site = new CallSite(calling, coercion, widener.Method, new Provided(null, widener.Impl.Written), [], scopes.Narrowing.Under)
-                {
-                    Types = widener.Types,
-                };
-                Add(site);
-            }
+                Types = widener.Types,
+            };
+            Add(site);
         }
     }
 
@@ -342,6 +414,11 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             Round(traits, program);
         }
 
+        if (_unbounded)
+        {
+            throw new ReportedRefusal();
+        }
+
         RequireEnds();
         foreach (var cycle in FindCycles())
         {
@@ -518,7 +595,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// Makes <paramref name="instance"/>, which the last of <paramref name="sites"/> calls, once: <paramref name="resolver"/>
     /// resolves each type its function writes that an instance makes again at its types, and holds the type of each
     /// expression of its body there, so a union that names one type on two sides, a subtraction that falls below zero
-    /// and a size its type does not hold, as `x * x` of a `Decimal&lt;40000&gt;`, are refused at the last call of the chain
+    /// a size its type does not hold, as `x * x` of a `Decimal&lt;40000&gt;`, and a bound of its `where` its value
+    /// parameters do not hold, as `q - p &lt;= 18` of the `widen` that makes a `Decimal&lt;20&gt;` of a `Decimal&lt;0&gt;`, are refused at the last call of the chain
     /// that wrote its types, the call whose own types hold no type parameter, as `f(noPath)` makes `wrap` at `NoPath`
     /// through `wrap(u)` in `f`. A root takes no type parameter, so the first call of every chain is one.
     /// </summary>
@@ -538,8 +616,36 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         var made = sites.Last(site => !site.Types.Any(Substitution.Holds));
         var name = $"`{instance.Function.Name.Text}` at `{string.Join(", ", instance.Types)}`";
         var at = Substitution.At(instance.Function, instance.Types);
+        if (ValueBounds.Unheld(instance.Function, at, resolver, sink) is { } unheld)
+        {
+            Unbounded(made.Call, name, unheld);
+            _unbounded = true;
+            return;
+        }
+
         resolver.Instantiate(instance.Function, at, [instance.Function], made.Call.Span, name);
         resolver.RequireSizes(Typed(instance.Function, program), at, made.Call.Span, name);
+    }
+
+    /// <summary>
+    /// Reports the refusal of <paramref name="call"/>, which makes the instance <paramref name="name"/> names, whose
+    /// value parameters do not hold <paramref name="unheld"/>: a conversion names the types it converts between. The
+    /// walk goes on, so each such call is reported.
+    /// </summary>
+    private void Unbounded(HirExpression call, string name, HirComparison unheld)
+    {
+        var bound = Spans.Text(unheld.Span);
+        var at = Spans.Written(call).Id;
+        const string Help = "Pass value parameters the function's `where` holds, or convert another way.";
+        if (call is HirCoercion coercion)
+        {
+            var from = coercion.Value.Type.Read(phase);
+            var into = coercion.Type.Read(phase);
+            sink.Report(at, $"`{from}` does not widen into `{into}`: its `widen` needs `{bound}`", Help, ErrorCodes.BoundUnmet);
+            return;
+        }
+
+        sink.Report(at, $"this call makes {name}, which does not hold `{bound}`, a bound its `where` states", Help, ErrorCodes.BoundUnmet);
     }
 
     /// <summary>Each expression of the body of <paramref name="function"/> the checker typed, with its type.</summary>

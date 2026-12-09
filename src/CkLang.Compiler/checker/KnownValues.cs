@@ -13,11 +13,10 @@ namespace CkLang.Compiler.Checker;
 /// What the compiler knows of a value before the program runs, and the one dead-branch rule it decides by.
 ///
 /// Known means three things, and no float value is ever one. An integer: a literal, a decimal literal as its count of
-/// units, `true`, `false`, a coercion within the integers, a list's `len()`, an operator, infix or prefix, or a call of
-/// a Floor leaf, whose leaf folds over known values, a read of a `let` without `mut` whose value is known, an `if`
-/// whose known condition takes a branch of one known expression, and a `::&lt;T&gt;` that calls a type's `widen` on a
-/// known value, known through that body as <see cref="Run"/> runs it; an operator written out, as `a &amp;&amp; b`, is
-/// the `if` it stands for, and a `let mut` is never known outside a run. A variant: one built where the subject is
+/// units, `true`, `false`, a coercion within the integers but one that calls a type's `widen`, a list's `len()`, and an
+/// operator, infix or prefix, whose Floor leaf folds over known values, a read of a `let` without `mut` whose value is
+/// known, and an `if` whose known condition takes a branch of one known expression; an operator written out, as `a
+/// &amp;&amp; b`, is the `if` it stands for, and a `let mut` is never known. A variant: one built where the subject is
 /// written, or by the `let` without `mut` it reads. A type: in an instance, the concrete type each type parameter is.
 ///
 /// The rule: an `if` whose condition is known, or a `match` whose subject is known, has exactly one branch or arm that
@@ -30,8 +29,7 @@ namespace CkLang.Compiler.Checker;
 /// The checker writes each integer literal's value once, when it reads the literal, and this reads it with
 /// <paramref name="phase"/>. <paramref name="runs"/> is false for the known values of dead code.
 /// </summary>
-public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening widening, ErrorSink sink, bool runs = true, KnownRun? run = null)
-    : IHirExpressionVisitor<Int128?>
+public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening widening, ErrorSink sink, bool runs = true) : IHirExpressionVisitor<Int128?>
 {
     private const string OperandSeparator = " and ";
 
@@ -55,7 +53,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
                 return this;
             }
 
-            _dead ??= new(phase, roster, widening, sink, runs: false, run);
+            _dead ??= new(phase, roster, widening, sink, runs: false);
             return _dead;
         }
     }
@@ -158,20 +156,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
         return Refuse.At(sink, index, $"index {known} is outside the declared size bound {list.Capacity}{instance}", help, ErrorCodes.IndexOutsideBound);
     }
 
-    /// <summary>
-    /// A `let` without `mut` holds its value at every read, so the value of each read is the let's; a constant's, its
-    /// value. In a run of a body, a parameter, a value parameter and a `let` hold what the run holds.
-    /// </summary>
-    public Int128? VisitName(HirName name)
-    {
-        var symbol = Named.Of(name, phase);
-        if (run is not null && run.Owns(symbol))
-        {
-            return run.Read(symbol);
-        }
-
-        return Named.Held(name, phase)?.Accept(this);
-    }
+    /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's; a constant's, its value.</summary>
+    public Int128? VisitName(HirName name) => Named.Held(name, phase)?.Accept(this);
 
     public Int128? VisitInteger(HirInteger literal) => literal.Value.Read(phase);
 
@@ -184,7 +170,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
     public Int128? VisitList(HirList list) => null;
 
-    public Int128? VisitApply(HirApply application) => Fold(application.Resolved.Read(phase), application);
+    public Int128? VisitApply(HirApply application) => Fold(application);
 
     /// <summary>
     /// The value of <paramref name="application"/> when its leaf's arguments are known. A leaf whose fold answers
@@ -195,9 +181,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     /// every one and `T::wrap(e)` an overflow: the proofs, which know its operands too, send its path straight to its
     /// answer.
     /// </summary>
-    private Int128? Fold(ResolvedOperator? operation, HirExpression application)
+    private Int128? Fold(HirApply application)
     {
-        if (operation is not { Leaf: { } leaf, Integer: { } type, Arguments: var arguments } resolved)
+        if (application.Resolved.Read(phase) is not { Leaf: { } leaf, Integer: { } type, Arguments: var arguments } resolved)
         {
             return null;
         }
@@ -228,11 +214,6 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
             }
 
             var operands = string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)));
-            if (run is not null)
-            {
-                throw run.Raised(sink, $"`{Spans.Text(application.Span)}` raises: `{leaf}` refuses the operands {operands}", ErrorCodes.KnownRaise);
-            }
-
             throw Refuse.At(sink, application.Span,
                 $"`{Spans.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {operands}, which are known at compile time",
                 "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
@@ -252,13 +233,6 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
         if (arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type))
         {
             named = written;
-        }
-
-        if (run is not null)
-        {
-            throw run.Raised(sink,
-                $"`{Spans.Text(application.Span)}` answers {answer.Value.ToString(CultureInfo.InvariantCulture)}, which does not fit `{named}`, which holds {named.Min} to {named.Max}",
-                ErrorCodes.KnownValueDoesNotFit);
         }
 
         throw DoesNotFit(answer.Value, named, application.Span, sink);
@@ -290,94 +264,37 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     /// <summary>An `is` test's value is known only to <see cref="Decides"/>, since its subject still does its work.</summary>
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
-    /// <summary>The value of <paramref name="coercion"/>, as <see cref="Converted"/> says.</summary>
+    /// <summary>
+    /// A coercion keeps the integer it converts, but for one that calls a type's `widen`, alone or as a newtype's
+    /// representation, whose value is what that body answers, which the proofs know by running it; a coercion into a
+    /// float makes no integer, so its value is not known.
+    /// </summary>
     public Int128? VisitCoercion(HirCoercion coercion)
     {
         var into = coercion.Type.Read(phase);
-        var from = coercion.Value.Type.Read(phase);
-        if (from is null || into is null)
-        {
-            return null;
-        }
-
-        return Converted(coercion, from, into);
-    }
-
-    /// <summary>
-    /// The value of <paramref name="coercion"/>, which converts a value of <paramref name="from"/> into
-    /// <paramref name="into"/>. A coercion keeps the integer it converts, but for one that calls a type's `widen`, alone
-    /// or as a newtype's representation, whose value is what that `widen` answers on it, known through its body as
-    /// <see cref="Run"/> says, which runs on the value known or not, since what the body computes of its value
-    /// parameters alone is known; a coercion into a float makes no integer, so its value is not known.
-    /// </summary>
-    public Int128? Converted(HirCoercion coercion, CkType from, CkType into)
-    {
         if (into is FloatType)
         {
             return null;
         }
 
-        var value = coercion.Value.Accept(this);
-        if (widening.Encoded(from, into) is not { } widener)
-        {
-            return value;
-        }
-
-        return Run(widener.Method, widener.Types, [value], coercion);
-    }
-
-    /// <summary>
-    /// The value a call of <paramref name="function"/> at <paramref name="types"/>, the instance it calls, answers on
-    /// <paramref name="arguments"/>, each null where it is not known when compiling, for the call at <paramref name="at"/>:
-    /// the call is known through its body, which runs now on them, step by step as it would when the program runs, and
-    /// what it computes of an unknown value is not known. A branch on a value not known, a statement it cannot run yet,
-    /// a body the checker has not read, a run past
-    /// <see cref="KnownRun.MostSteps"/> steps or <see cref="KnownRun.MostDepth"/> runs deep leaves the answer to the
-    /// running program. A run that raises, as a leaf whose answer its type does not hold, raises whenever the call does,
-    /// and is refused at the program's call; in dead code it never runs, and it has no value.
-    /// </summary>
-    public Int128? Run(HirFn function, IReadOnlyList<CkType> types, IReadOnlyList<Int128?> arguments, HirExpression at)
-    {
-        if (function.Body is not { Tail: { } tail } body || !Read(tail.Type))
+        var from = coercion.Value.Type.Read(phase);
+        if (from is not null && into is not null && widening.Encoded(from, into) is not null)
         {
             return null;
         }
 
-        if (run is { Depth: >= KnownRun.MostDepth })
-        {
-            return null;
-        }
-
-        if (KnownRun.Of(function, types, arguments, at, run) is not { } running)
-        {
-            return null;
-        }
-
-        var values = new KnownValues(phase, roster, widening, sink, runs, running);
-        var steps = new KnownSteps(values, running, phase);
-        if (!steps.Ran(body.Statements))
-        {
-            return null;
-        }
-
-        return tail.Accept(values);
+        return coercion.Value.Accept(this);
     }
 
     public Int128? VisitPath(HirPath path) => Named.Held(path, phase)?.Accept(this);
 
     /// <summary>
-    /// A call of a Floor leaf folds as an operator does. `xs.len()` is the slots of xs, known whenever its type is a
-    /// list whose capacity is known and reading xs does no work: a name, or a field of one. Any other call is not
-    /// known. The checker writes what a call of a list's method calls as it types the call, so while it runs a call it
-    /// has not written that of calls none.
+    /// `xs.len()` is the slots of xs, known whenever its type is a list whose capacity is known and reading xs does no
+    /// work: a name, or a field of one. Any other call is not known. The checker writes what a call of a list's method
+    /// calls as it types the call, so while it runs a call it has not written that of calls none.
     /// </summary>
     public Int128? VisitCall(HirCall call)
     {
-        if (Read(call.Floor) && call.Floor.Read(phase) is { } floor)
-        {
-            return Fold(floor, call);
-        }
-
         if (!phase.Sealed && !call.OfList.Holds(phase))
         {
             return null;
@@ -395,9 +312,6 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
 
         return null;
     }
-
-    /// <summary>Whether the checker wrote <paramref name="slot"/>: it has, once it is done, or while it runs, where it holds it.</summary>
-    private bool Read<T>(Slot<T> slot) => phase.Sealed || slot.Holds(phase);
 
     /// <summary>Whether reading <paramref name="place"/> does no work: a name, or a field of a place that does none.</summary>
     private static bool Quiet(HirExpression place)

@@ -18,21 +18,12 @@ fn twice(p: i32) -> i32 {
 
 fn main() -> Int = twice(2000000000)::<Int>
 
-test fn runs() -> Unit {
-  let returned: Int = main();
-}
-
-# warnings
-E0795: 12, 20
+# refusals
+E0764: 12, 20
 
 # expected:
 // x holds what y held when x was written, p's value; y is then rewritten with 0, so what is known of y at `x * 2` says
-// nothing of x. x has no term over p, yet twice reads words alone, so `x * 2` is a requirement of its callers by a
-// run of its body: main passes 2000000000, the run computes x * 2 as 4000000000, past i32, and the warning lands at
-// main's call. The check stays in `twice` and crashes the run.
-check clean
-flow twice 9:4 x * 2 fits -2147483648 to 2147483647  checked at run time
-flow main 12:20 twice(2000000000) for twice requires x * 2 fits i32  checked at run time
-flow a_local_rewritten_after_its_read_proves_nothing/Main.ck:12:20: warning[E0795]: `x * 2` in `twice` may overflow `i32` by the values `twice(2000000000)` passes, and the program crashes at run time if it does
-flow --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
-crashes: 101
+// nothing of x: were it read as 0, `x * 2` would fit. x has no term over p, yet twice reads words alone, so `x * 2` is
+// a requirement of its callers by a run of its body: main passes 2000000000, the run computes x * 2 as 4000000000,
+// past i32, so the call raises whenever it runs, and is refused at main's call.
+check `twice(2000000000)` raises whenever it runs: `twice` runs on the values it passes, and there `x * 2` answers 4000000000, outside -2147483648 to 2147483647

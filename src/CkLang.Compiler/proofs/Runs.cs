@@ -19,6 +19,7 @@ public sealed class Runs
 
     private readonly HashSet<MirStatement> _watched = new(ReferenceEqualityComparer.Instance);
     private readonly List<Int128> _claimed = [];
+    private bool _failed;
 
     private Runs(MirStatement? watched)
     {
@@ -30,6 +31,12 @@ public sealed class Runs
 
     /// <summary>How a run ends: it returns <see cref="Value"/>, null for no word, or it raises, or it knows nothing.</summary>
     private sealed record Ending(Int128? Value, bool Raised, bool Known);
+
+    /// <summary>
+    /// Every value a claim checks as a function runs, in order; where <see cref="Fails"/>, the run raised at the claim,
+    /// and the last of them is the value it failed on.
+    /// </summary>
+    public sealed record Claim(IReadOnlyList<Int128> Values, bool Fails);
 
     /// <summary>
     /// Whether <paramref name="function"/> is one a run may run: each of its locals is an integer or a Bool, by
@@ -84,11 +91,10 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// Every value <paramref name="check"/>, a claim of <paramref name="function"/>, one <see cref="Runnable"/> admits,
-    /// checks as the function runs on <paramref name="arguments"/>, in order, the one it fails on last; null when the run
-    /// knows nothing.
+    /// What <paramref name="check"/>, a claim of <paramref name="function"/>, one <see cref="Runnable"/> admits, checks
+    /// as the function runs on <paramref name="arguments"/>; null when the run knows nothing.
     /// </summary>
-    public static IReadOnlyList<Int128>? Claimed(MirFunction function, IReadOnlyList<Int128> arguments, MirStatement check)
+    public static Claim? Claimed(MirFunction function, IReadOnlyList<Int128> arguments, MirStatement check)
     {
         var run = new Runs(check);
         var ending = run.Run(function, arguments);
@@ -97,7 +103,7 @@ public sealed class Runs
             return null;
         }
 
-        return run._claimed;
+        return new Claim(run._claimed, run._failed);
     }
 
     private static bool Runnable(MirStatement statement)
@@ -243,17 +249,19 @@ public sealed class Runs
     /// </summary>
     private Ending? Checked(MirStatement statement, MirFits fits, Int128 value)
     {
-        if (_watched.Contains(statement))
+        var watched = _watched.Contains(statement);
+        if (watched)
         {
             _claimed.Add(value);
         }
 
-        if (value < fits.Min || value > fits.Max || (fits.NonZero && value == 0))
+        if (value >= fits.Min && value <= fits.Max && !(fits.NonZero && value == 0))
         {
-            return Raising;
+            return null;
         }
 
-        return null;
+        _failed = watched;
+        return Raising;
     }
 
     /// <summary>The exact answer of <paramref name="leaf"/> over <paramref name="words"/>, or that it raises; null when an operand is not known or it folds no answer.</summary>

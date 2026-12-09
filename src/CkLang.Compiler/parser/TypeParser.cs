@@ -83,8 +83,62 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         return new Parameter(cursor.File, name, colon, colon is null ? null : ParseType(), cursor.TakeIf(Comma));
     }
 
-    /// <summary>A `where` clause, `where T is i8 or i16, U is Foo`, when one follows; else null.</summary>
-    public WhereClause? ParseWhere() => cursor.Current.Is(Where) ? new WhereClause(cursor.File, cursor.Take(), cursor.Separated(ParseGuard)) : null;
+    /// <summary>
+    /// A `where` clause, `where T is i8 or i16, U is Foo` or `where q >= p and q - p <= 18`, when one follows; else null.
+    /// Each item is a guard, which a name and `is` start, or a bound.
+    /// </summary>
+    public WhereClause? ParseWhere() => cursor.Current.Is(Where) ? new WhereClause(cursor.File, cursor.Take(), cursor.Separated(ParseWhereItem)) : null;
+
+    /// <summary>One item of a `where`: a guard, which a name and `is` start, else a bound.</summary>
+    private ISeparated ParseWhereItem()
+    {
+        if (TokenCursor.IsName(cursor.Current) && cursor.Peek(1).Is(Is))
+        {
+            return ParseGuard();
+        }
+
+        return ParseBound();
+    }
+
+    /// <summary>`q >= p and q - p <= 18`: comparisons of sizes joined by `and`, and the comma after them.</summary>
+    private Bound ParseBound()
+    {
+        var first = ParseComparison();
+        var joined = new List<(Token And, Comparison Comparison)>();
+        while (cursor.Current.Is(And))
+        {
+            joined.Add((cursor.Take(), ParseComparison()));
+        }
+
+        return new Bound(cursor.File, first, joined, cursor.TakeIf(Comma));
+    }
+
+    /// <summary>`q - p <= 18`: two sizes, whose names are bare, and the comparison between them.</summary>
+    private Comparison ParseComparison()
+    {
+        var left = ParseSize(0, bare: true);
+        var glyph = new List<Token>();
+        while (Compares(cursor.Current))
+        {
+            var apart = glyph.Count > 0 && cursor.Current.LeadingTrivia.Length > 0;
+            if (apart)
+            {
+                break;
+            }
+
+            glyph.Add(cursor.Take());
+        }
+
+        if (glyph.Count == 0)
+        {
+            throw cursor.Unexpected(Expectations.Comparison);
+        }
+
+        return new Comparison(cursor.File, left, glyph, ParseSize(0, bare: true));
+    }
+
+    /// <summary>Whether <paramref name="token"/> is punctuation a comparison is written with: `<`, `>`, `=` or `!`, alone or joined.</summary>
+    private static bool Compares(Token token) => token.Kind == TokenKind.Punctuation && token.Text.All(glyph => "<>=!".Contains(glyph));
 
     /// <summary>`T is i8 or i16` or `T is Area and Sides`, one guard of a `where`, and the comma after it.</summary>
     private Guard ParseGuard()
@@ -145,7 +199,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
             return ParsePart(null, null);
         }
 
-        return new TypeArgument(cursor.File, null, null, null, null, ParseSize(0), cursor.TakeIf(Comma));
+        return new TypeArgument(cursor.File, null, null, null, null, ParseSize(0, bare: false), cursor.TakeIf(Comma));
     }
 
     /// <summary>
@@ -155,7 +209,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     public TypeArgument ParsePart() => ParsePart(null, null);
 
     private TypeArgument ParsePart(Token? trait, Token? separator) =>
-        new(cursor.File, trait, separator, cursor.ExpectName(Expectations.FieldName), cursor.Expect(Colon), ParseSize(0), cursor.TakeIf(Comma));
+        new(cursor.File, trait, separator, cursor.ExpectName(Expectations.FieldName), cursor.Expect(Colon), ParseSize(0, bare: false), cursor.TakeIf(Comma));
 
     /// <summary>`A, B&lt;C&gt;`: one type or more, each with the comma after it.</summary>
     public IReadOnlyList<TypeArgument> ParseTypeList() =>
@@ -165,14 +219,15 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     /// One type argument whose operators bind at least as tightly as <paramref name="minimum"/>: a type, an integer
     /// size, or sizes joined by `+`, `-` or `*`, as `64 - n` or `w * h + 1`. It climbs the precedence the operator table
     /// declares, as an expression does, so two operators of one precedence in a row group left to right and parentheses group otherwise.
+    /// A <paramref name="bare"/> name takes no arguments: in a bound a `<` after it compares.
     /// </summary>
-    private ArgumentRef ParseSize(int minimum)
+    private ArgumentRef ParseSize(int minimum, bool bare)
     {
-        var left = ParseOperand();
+        var left = ParseOperand(bare);
         while (Joins(out var precedence) && precedence >= minimum)
         {
             var applied = cursor.Take();
-            var right = ParseSize(precedence + 1);
+            var right = ParseSize(precedence + 1, bare);
             if (Joins(out var next) && next == precedence)
             {
                 operators.HoldChain(cursor, applied);
@@ -201,7 +256,7 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     /// One size of a type argument, or the type it is: an integer, a size or a type in parentheses, or a type. Sizes have
     /// no division, so a `/` after it is refused.
     /// </summary>
-    private ArgumentRef ParseOperand()
+    private ArgumentRef ParseOperand(bool bare)
     {
         ArgumentRef operand;
         if (cursor.Current.Kind == TokenKind.Integer)
@@ -210,7 +265,11 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
         }
         else if (cursor.Current.Is(OpenParen))
         {
-            operand = ParseGroup();
+            operand = ParseGroup(bare);
+        }
+        else if (bare)
+        {
+            operand = new NamedTypeRef(cursor.File, cursor.ExpectName(Expectations.TypeName), null);
         }
         else
         {
@@ -228,10 +287,10 @@ public sealed class TypeParser(TokenCursor cursor, PathReader paths, OperatorTab
     }
 
     /// <summary>`(n + 1)`, a size in parentheses, or `(A or B)`, a type in parentheses, which a later `or` may join.</summary>
-    private ArgumentRef ParseGroup()
+    private ArgumentRef ParseGroup(bool bare)
     {
         var open = cursor.Take();
-        var inner = ParseSize(0);
+        var inner = ParseSize(0, bare);
         var close = cursor.Expect(CloseParen);
         if (inner is TypeRef type)
         {

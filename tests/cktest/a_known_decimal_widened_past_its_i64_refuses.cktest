@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_known_decimal_widened_past_its_i64_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let ten: Decimal<0> = 10.;
+   let wide: Decimal<18> = ten::<Decimal<18>>;
+   0
+}
+
+# refusals
+E0764: 5, 28
+
+# expected:
+// 18 places gained is within the bound of Decimal's `widen`, but ten is known when compiling, so the call is known
+// through the body it runs: its units, 10, times 10^18 is past the 9223372036854775807 an i64 holds. The conversion
+// raises whenever it runs, so it is refused at the program's line, with the step that raises and what it answers there.
+check `ten::<Decimal<18>>` raises whenever it runs: `Prelude::Widen<Decimal<places: p>>::widen<0, 18>` runs on the values it passes, and there `Floor::imul<i64>(units, 10)` answers 10000000000000000000, outside -9223372036854775808 to 9223372036854775807

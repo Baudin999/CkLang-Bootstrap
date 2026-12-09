@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_bound_compares_value_parameters_alone_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn gap<lo: Size, hi: Size>() where lo <= hi and hi - lo <= 8 -> Size = hi - lo
+
+fn backwards() -> Size = gap<lo: 9, hi: 2>()
+
+fn long() -> Size = gap<lo: 0, hi: 9>()
+
+fn typed<T>(x: T) where T <= 4 -> T = x
+
+fn glyph<a: Size>() where a =< 4 -> Size = a
+
+fn main() -> Int = 0
+
+# refusals
+E0886: 5, 26
+E0886: 7, 21
+E0885: 9, 25
+E0885: 11, 27
+
+# expected:
+// A bound compares numbers: value parameters, sizes and the sums, differences and products of them, by `<`, `<=`, `>`,
+// `>=`, `==` or `!=`. A type parameter stands for a type, which has no number.
+check `T` is no value parameter here, and a bound compares value parameters and numbers alone
+check `=<` is no comparison a bound writes
+// Each instance knows its numbers, so its bound is decided where the call that makes it is written, in the order the
+// `where` writes them: 2 is below 9, and 9 - 0 is past 8.
+check this call makes `gap` at `9, 2`, which does not hold `lo <= hi`, a bound its `where` states
+check this call makes `gap` at `0, 9`, which does not hold `hi - lo <= 8`, a bound its `where` states

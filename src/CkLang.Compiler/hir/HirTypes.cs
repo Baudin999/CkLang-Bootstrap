@@ -48,7 +48,15 @@ public static class HirTypes
         where TParameter : HirParameter =>
         new(Spans.Written(declaration.File, TextSpan.Cover(name.Span, generics?.Span ?? name.Span)), name, Optional(generics, kind));
 
-    public static HirWhere? Where(WhereClause? where) => where is null ? null : new(Spans.Of(where), where.Keyword, [.. where.Guards.Select(Guard)]);
+    public static HirWhere? Where(WhereClause? where) =>
+        where is null ? null : new(Spans.Of(where), where.Keyword, [.. where.Guards.Select(Guard)], [.. where.Bounds.SelectMany(Comparisons)]);
+
+    /// <summary>Each comparison of <paramref name="bound"/>, alone: `and` only joins them.</summary>
+    private static IEnumerable<HirComparison> Comparisons(Bound bound) =>
+        [Comparison(bound.First), .. bound.Joined.Select(joined => Comparison(joined.Comparison))];
+
+    private static HirComparison Comparison(Comparison comparison) =>
+        new(Spans.Of(comparison), Argument(comparison.Left), comparison.Written, Argument(comparison.Right));
 
     /// <summary>The traits a trait composes, each a type.</summary>
     public static HirComposes Composes(ComposesClause composes) => new(Spans.Of(composes), [.. composes.Traits.Select(trait => Type(trait.Type!))]);

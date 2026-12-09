@@ -170,6 +170,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var scope = _file.Inner();
         Declare(trait.Head.Generics, trait.Head.Name, scope);
         Guards(trait.Where, scope, trait.Head.Generics?.Parameters ?? [], trait.Head.Name.Text, taken: []);
+        _state.Refusals.NoBounds(trait.Where);
         Fields(trait, scope);
         Composes(trait.Composes, trait.Head.Name, scope);
         foreach (var method in trait.Methods)
@@ -220,6 +221,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
 
         Guards(impl.Where, scope, generics, owner: null, taken: []);
+        _state.Refusals.NoBounds(impl.Where);
         return scope;
     }
 
@@ -385,6 +387,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         string owner, OwnerSymbol function, List<HirTypeParameter>? bound)
     {
         Guards(signature.Where, scope, own, owner, taken);
+        Bounds(signature.Where, scope);
         var guarded = new List<TypeParameterSymbol>();
         if (bound is not null)
         {
@@ -524,6 +527,48 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 _state.Guard(guardedParameter, Traits(guard));
             }
         }
+    }
+
+    /// <summary>
+    /// The bounds of a function's `where`: each name in them is a value parameter of the function or of its impl, in
+    /// <paramref name="scope"/>, which an instance holds a number for. Any other name, a type parameter among them, is
+    /// refused: a bound compares numbers alone.
+    /// </summary>
+    private void Bounds(HirWhere? where, Scope scope)
+    {
+        foreach (var comparison in where?.Bounds ?? [])
+        {
+            if (!HirComparison.Written.Contains(comparison.Glyph))
+            {
+                _state.Refusals.Refuse(comparison.Span, $"`{comparison.Glyph}` is no comparison a bound writes",
+                    $"Compare with one of {string.Join(", ", HirComparison.Written)}, as `q - p <= 18`.", ErrorCodes.BoundForm);
+            }
+
+            foreach (var named in comparison.Nodes.OfType<HirNamedType>())
+            {
+                var parameter = scope.Type(named.Name.Text);
+                if (IsValue(parameter))
+                {
+                    _state.Write(named.Symbol, parameter!);
+                    continue;
+                }
+
+                _state.Write(named.Symbol, _state.Refusals.Refuse(named.Span, named.Name,
+                    $"`{named.Name.Text}` is no value parameter here, and a bound compares value parameters and numbers alone",
+                    "Compare value parameters of the function or of its impl, as `where q >= p`.", ErrorCodes.BoundForm));
+            }
+        }
+    }
+
+    /// <summary>Whether <paramref name="parameter"/> is a value parameter: one a type is written for, or one a parameter's type binds.</summary>
+    private static bool IsValue(TypeParameterSymbol? parameter)
+    {
+        if (parameter?.Declaration is not HirTypeParameter declared)
+        {
+            return false;
+        }
+
+        return declared.Type is not null || declared.Binds is not null;
     }
 
     /// <summary>Each effect a row names by its bare name, which the project declares; a path is refused.</summary>

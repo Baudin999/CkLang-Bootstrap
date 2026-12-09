@@ -8,6 +8,8 @@ public static class Expectations
     public const string FunctionName = "a function name";
     public const string ConstantName = "a constant name";
     public const string TypeName = "a type name";
+
+    public const string Comparison = "a comparison, as `<=`";
     public const string RecordName = "a record name";
     public const string DataName = "a data type name";
     public const string VariantName = "a variant name";

@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Proofs;
 /// removed when every call proves it; any other check stays and runs. It never claims more than it proves: when in
 /// doubt, the check stays. Every claim of arithmetic that stays is a warning, as <see cref="Warnings"/> says, and so is
 /// every written arm of an `if` or a `match` the facts show never runs; every narrowing that stays is a refusal, as
-/// <see cref="Narrowings"/> says.
+/// <see cref="Narrowings"/> says, and so is every call whose callee, run on the words it passes, fails a claim.
 /// </summary>
 public static class Proving
 {
@@ -22,7 +22,7 @@ public static class Proving
     /// proven. Then each is held to the rule the facts after a call rest on: the destination's type holds every word
     /// its callee may return. One it does not hold is a compiler bug. Then what each requires of its callers is judged
     /// at every call. Each claim of arithmetic that stays is warned of in <paramref name="sink"/>, and each narrowing
-    /// that stays refused there, which stops the pipeline.
+    /// that stays, and each call that raises whenever it runs, refused there, which stops the pipeline.
     /// </summary>
     public static Proven Run(MirProgram program, ErrorSink sink)
     {
@@ -61,7 +61,8 @@ public static class Proving
         var unmet = judged.Meetings.Where(meeting => meeting.Meets == Meets.Unmet).ToList();
         Warnings.Report(proofs, unmet, sink);
         Warnings.Dead(proven, sink);
-        Narrowings.Refuse(proofs, unmet, sink);
+        var failing = judged.Meetings.Where(meeting => meeting.Meets == Meets.Fails).ToList();
+        Narrowings.Refuse(proofs, unmet, failing, sink);
         var bare = proven.Select(each => Unchecked(each.Function, judged.Met)).ToList();
         return new Proven(program with { Functions = bare }, proofs, judged.Requirements, judged.Meetings);
     }

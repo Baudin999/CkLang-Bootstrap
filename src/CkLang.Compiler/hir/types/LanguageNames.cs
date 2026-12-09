@@ -22,4 +22,10 @@ public static class LanguageNames
     /// `data Option&lt;T&gt; { | Some&lt;T&gt; | None }`.
     /// </summary>
     public const string Option = "Option";
+
+    /// <summary>
+    /// `Widen`, the trait by which a type says how its value is kept in another instance of itself that differs in a
+    /// number no part holds, which a `::&lt;T&gt;` calls.
+    /// </summary>
+    public const string Widen = "Widen";
 }

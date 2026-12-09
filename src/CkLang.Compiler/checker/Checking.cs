@@ -80,14 +80,14 @@ public sealed class Checking
 
         var reads = new ConstantReads(files.SelectMany(file => file.Items).OfType<HirConst>());
         var constants = new Constants(reads, _sink);
-        var roster = new TraitRoster(_phase, files.Select(file => file.Span.File).ToHashSet(), _sink);
+        var widen = LanguageItems.Widen(_hir.Stdlib);
+        var roster = new TraitRoster(_phase, files.Select(file => file.Span.File).ToHashSet(), widen, _sink);
         var resolver = new TypeResolver(stdlib!, _phase, constants, roster, _sink);
         var items = units.SelectMany(unit => unit.Items).ToList();
         var set = new RecordSet([.. items.OfType<HirValueType>().Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
         {
             var items = LanguageItems.Of(resolver, _types, _sink);
-            var widen = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirTrait>().FirstOrDefault(trait => trait.Head.Name.Text == Widening.TraitName);
             _program = new CheckedProgram(_hir, _phase, set, roster, new Widening(set, roster, widen, _phase), items, _sink);
         }, Fatal: true);
         if (_stopped)

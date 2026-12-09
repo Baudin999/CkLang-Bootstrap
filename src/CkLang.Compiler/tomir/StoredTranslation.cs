@@ -263,7 +263,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else if (State.Widening.Encoding(from, into) is { } widener)
         {
-            Frame.Body.Widened(widener, from, into, source, target, coercion);
+            Frame.Body.Calls.Widened(widener, from, into, source, target, coercion);
         }
         else if (from is DistinctType newtype && into is DistinctType wider)
         {

@@ -245,7 +245,11 @@ public static class ErrorCodes
     /// <summary>tests/cktest/mock_state_read_outside_a_test_refuses.cktest: `M::mock.f` in a function that is no test.</summary>
     public const string MockReadOutsideTest = "E0517";
 
-    /// <summary>tests/cktest_parked/known_value_must_fit.cktest: a value the compiler knows that its target type does not hold.</summary>
+    /// <summary>
+    /// tests/cktest_parked/known_value_must_fit.cktest and tests/cktest/a_known_decimal_widened_past_its_i64_refuses.cktest:
+    /// a value the compiler knows that its target type does not hold, or a call whose body, run on the values it passes,
+    /// raises whenever it runs.
+    /// </summary>
     public const string KnownValueDoesNotFit = "E0764";
 
     /// <summary>tests/cktest/known_division_by_zero_refuses.cktest: a leaf that raises on operands the compiler knows.</summary>
@@ -727,4 +731,18 @@ public static class ErrorCodes
     /// declares no value parameter of that part's kind, or answers more than T with that part set to it.
     /// </summary>
     public const string WidenImpl = "E0884";
+
+    /// <summary>
+    /// tests/cktest/a_bound_compares_value_parameters_alone_refuses.cktest: a bound of a `where`, `q - p <= 18`, that
+    /// names anything but a value parameter or a number, compares by any glyph but `<`, `<=`, `>`, `>=`, `==` and `!=`,
+    /// or stands on a trait, an impl or an arm, so the size arithmetic cannot decide it for an instance.
+    /// </summary>
+    public const string BoundForm = "E0885";
+
+    /// <summary>
+    /// tests/cktest/decimal_into_fewer_places_or_past_its_units_refuses.cktest and
+    /// tests/cktest/a_function_bounds_its_value_parameters_runs.cktest: an instance of a function whose value parameters
+    /// do not hold a bound its `where` states, refused where the call or the conversion that makes it is written.
+    /// </summary>
+    public const string BoundUnmet = "E0886";
 }

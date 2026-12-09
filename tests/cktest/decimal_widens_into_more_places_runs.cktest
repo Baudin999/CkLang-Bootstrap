@@ -50,15 +50,20 @@ test fn runs() -> Unit {
 
 # warnings
 E0795: 23, 41
+E0802: 25, 56
+E0802: 26, 57
+E0802: 27, 55
 E0802: 28, 61
+E0802: 31, 56
 
 # expected:
 // A Decimal counts units of 10^-places exactly, so the same number in more places is its units times 10^(q - p), and
 // the number is the same: 1.5 is 15 tenths and 1500 thousandths, -2.5 is -25 tenths and -250 hundredths, 7 is 7 and
 // 700. The places are a number no part holds, so `::<Decimal<3>>` calls the `widen` of the stdlib's impl of Widen for
 // Decimal, in a let, at a call's argument and in a constant alike, and a value known when compiling is known through
-// its body: the checker knows thousandths is 1.500, so the `else` of units never runs and is no code, and a constant
-// widens when the program is built, 0.25 into 250 thousandths. The rule is the one a part follows too: a record's
+// its body: the proofs know thousandths is 1.500, owed_exactly -2.50, whole_cents 7.00 and widened 0.250, so the
+// `else` of each of their tests never runs and is no code, and a constant widens when the program is built, 0.25 into
+// 250 thousandths. The rule is the one a part follows too: a record's
 // field and a list's slots widen as a Decimal does, 0.5 into 500 and 0.1 and 0.2 into 10 and 20 hundredths. The
 // proofs run the same body on what they know: they know wide_row.amount is 0.500, so the `else` of priced never runs.
 // A count that fits fewer places may not fit more, so the proofs warn at the list's slots, where no known value bounds

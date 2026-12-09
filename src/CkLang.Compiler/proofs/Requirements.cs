@@ -168,6 +168,12 @@ public sealed class Requirements
     private Requirement? Answer(int index, CallSite site, Requirement requirement)
     {
         var caller = _proven[index].Function.Name.Label;
+        if (requirement.Value.Fails(site.Passing) is { } failed)
+        {
+            _meetings.Add(new(caller, site.Call.Source, requirement, KnownInteger.Of(new Interval(failed, failed), []), Meets.Fails));
+            return null;
+        }
+
         var value = requirement.Value.Of(site.Passing).Integer;
         if (value.Range.Inside(requirement.Claim.Bound))
         {

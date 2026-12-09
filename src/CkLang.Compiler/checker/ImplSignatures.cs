@@ -52,15 +52,12 @@ public static class ImplSignatures
         declared.Name.Text == written.Name.Text && declared.Signature.Parameters.Parameters.Count == written.Signature.Parameters.Parameters.Count;
 
     /// <summary>
-    /// Why <paramref name="impl"/> does not hold to <paramref name="trait"/>: a method the trait does not declare, one it
-    /// declares written other than once, or one whose signature is not the trait's at the impl's types, or, where
-    /// <paramref name="widens"/> says the trait is the stdlib's `Widen`, not what <see cref="Widening.Unheld"/> asks.
-    /// Null when it holds.
+    /// Why <paramref name="impl"/> does not write the methods of <paramref name="trait"/>: a method the trait does not
+    /// declare, or one it declares written other than once. Null when it writes each once.
     /// </summary>
-    public static ReportedRefusal? Refusal(HirImpl impl, HirTrait trait, bool widens, HirPhase phase, ErrorSink sink)
+    public static ReportedRefusal? Unwritten(HirImpl impl, HirTrait trait, ErrorSink sink)
     {
         var written = impl.Written;
-        var bound = Bound(impl, trait, phase);
         if (impl.Methods.FirstOrDefault(method => trait.Methods.All(declared => !Answers(declared, method))) is { } extra)
         {
             return Refuse.At(sink, extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}` of {Plural.Of(extra.Signature.Parameters.Parameters.Count, "parameter")}",
@@ -78,20 +75,28 @@ public static class ImplSignatures
                         : $"`{written}` writes the method `{declared.Name.Text}` {found.Count} times",
                     "An impl writes each method its trait declares exactly once.");
             }
+        }
 
-            if (widens)
+        return null;
+    }
+
+    /// <summary>The method of <paramref name="impl"/> that answers <paramref name="declared"/>, one its trait declares, which <see cref="Unwritten"/> found written once.</summary>
+    public static HirFn Answer(HirImpl impl, HirFn declared) => impl.Methods.Single(method => Answers(declared, method));
+
+    /// <summary>
+    /// Why a method of <paramref name="impl"/>, which writes each method of <paramref name="trait"/> once, does not take
+    /// and answer the trait's types at the impl's. Null when each does.
+    /// </summary>
+    public static ReportedRefusal? Mismatch(HirImpl impl, HirTrait trait, HirPhase phase, ErrorSink sink)
+    {
+        var written = impl.Written;
+        var bound = Bound(impl, trait, phase);
+        foreach (var declared in trait.Methods)
+        {
+            var found = Answer(impl, declared);
+            if (Mismatch(declared, found, bound, phase) is var (actual, wanted))
             {
-                if (Widening.Unheld(impl, declared, found[0], phase, sink) is { } unheld)
-                {
-                    return unheld;
-                }
-
-                continue;
-            }
-
-            if (Mismatch(declared, found[0], bound, phase) is var (actual, wanted))
-            {
-                return Refuse.At(sink, found[0].Span, found[0].Name,
+                return Refuse.At(sink, found.Span, found.Name,
                     $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
                     "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.");
             }

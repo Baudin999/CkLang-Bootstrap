@@ -770,6 +770,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>The guards of an arm's `where`, each of a type parameter in scope.</summary>
     private void Tests(HirWhere? where)
     {
+        _state.Refusals.NoBounds(where);
         foreach (var guard in where?.Guards ?? [])
         {
             _state.Write(guard.Symbol, (Symbol?)_scope.Type(guard.Name.Text) ?? _state.Refusals.Refuse(guard.Span, guard.Name,

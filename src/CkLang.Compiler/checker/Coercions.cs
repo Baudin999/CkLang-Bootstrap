@@ -88,7 +88,7 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     /// <summary>
     /// Refuses <paramref name="coercion"/> where a value of <paramref name="from"/> does not convert into
     /// <paramref name="into"/> by <see cref="Widening"/>, the one rule the value and each of its parts follow; where it
-    /// does, it calls each `widen` the rule names, as <see cref="Widen"/> says.
+    /// does, it calls each `widen` the rule names, as <see cref="CallGraph.Widen"/> says.
     /// </summary>
     private void Fit(HirCoercion coercion, CkType from, CkType into)
     {
@@ -96,34 +96,12 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
         var calls = new List<Widener>();
         if (state.Program.Widening.Unfit(from, into, null, Converted(expression), calls) is not { } refusal)
         {
-            Widen(coercion, from, into, calls);
+            state.Program.Calls.Widen(coercion, calls, state.Scopes);
             return;
         }
 
         var help = refusal.Help ?? Represented(expression, from, into) ?? "A conversion stays within one class: integers, truth, text, lists, or one record.";
         throw Refuse.At(state.Sink, expression, refusal.Message, help, refusal.Code);
-    }
-
-    /// <summary>
-    /// The calls <paramref name="coercion"/> makes of each of <paramref name="calls"/>, the `widen` of a type it converts
-    /// its value or a part of it by. Its value is known through the body of that `widen` where the value it converts is
-    /// known, and a run that raises is refused here, where the program wrote the conversion. A constant whose value is so
-    /// known is built when the program is built, and calls nothing.
-    /// </summary>
-    private void Widen(HirCoercion coercion, CkType from, CkType into, List<Widener> calls)
-    {
-        if (calls.Count == 0)
-        {
-            return;
-        }
-
-        var known = state.Known.Converted(coercion, from, into);
-        if (known is not null && state.Scopes.Caller is null)
-        {
-            return;
-        }
-
-        state.Program.Calls.Widen(coercion, calls, state.Scopes);
     }
 
     /// <summary>

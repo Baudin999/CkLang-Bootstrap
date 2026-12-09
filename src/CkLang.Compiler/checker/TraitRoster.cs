@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Checker;
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
 /// operator names, the resolver settled.
 /// </summary>
-public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, ErrorSink sink) : ITraitImpls
+public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program, HirTrait? widen, ErrorSink sink) : ITraitImpls
 {
     private const string Separator = ", ";
 
@@ -267,10 +267,19 @@ public sealed class TraitRoster(HirPhase phase, IReadOnlySet<SourceText> program
     /// </summary>
     private ReportedRefusal? Unheld(HirImpl impl, HirTrait trait, TypeResolver resolver)
     {
-        var widens = trait.Head.Name.Text == Widening.TraitName && !program.Contains(trait.Span.File);
-        if (ImplSignatures.Refusal(impl, trait, widens, phase, sink) is { } refused)
+        if (ImplSignatures.Unwritten(impl, trait, sink) is { } unwritten)
         {
-            return refused;
+            return unwritten;
+        }
+
+        if (trait == widen)
+        {
+            return Widening.Unheld(impl, trait, phase, sink);
+        }
+
+        if (ImplSignatures.Mismatch(impl, trait, phase, sink) is { } mismatch)
+        {
+            return mismatch;
         }
 
         var parameters = trait.Head.Generics?.Parameters ?? [];

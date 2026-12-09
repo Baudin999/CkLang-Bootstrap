@@ -29,6 +29,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly CheckedTranslation _checked;
     private readonly AwaitTranslation _awaits;
 
+    public CallTranslation Calls => _calls;
+
+    /// <summary>The read of a constant whose value is translated now, where the calls it makes are made; null in the body's own code.</summary>
+    private HirExpression? _read;
+
     private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, StaticTable statics,
         Func<FunctionInstance, MirFunctionId> callee, ErrorSink sink)
     {
@@ -326,13 +331,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies; a
-    /// constant is the integer it holds, known when the program is built, else its value, translated where it is read.
+    /// constant is its value, translated where it is read, as <see cref="Constant"/> says.
     /// </summary>
     public Translated VisitName(HirName name)
     {
         if (Named.Constant(name) is { } constant)
         {
-            return Constant(constant, _state.TypeOf(name));
+            return Constant(constant, name);
         }
 
         var type = _state.TypeOf(name);
@@ -414,7 +419,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var into = _state.TypeOf(coercion);
         if (_state.Widening.Encoded(from, into) is { } widener)
         {
-            return _calls.Widened(widener, Translate(coercion.Value), into, coercion.Span);
+            var at = _read ?? coercion;
+            return _calls.Widened(widener, Translate(coercion.Value), into, at.Span);
         }
 
         if (into is FloatType && from is IntegerType or FloatType && from != into)
@@ -439,22 +445,21 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
-    /// <summary>`Module::name` is the value of the constant it names; any other path is stored.</summary>
     /// <summary>
-    /// The value of <paramref name="constant"/>, read as a <paramref name="type"/>: the integer it holds, which the
-    /// checker knows, as it knows the value of every constant a size names, so a `::&lt;T&gt;` in it that calls a type's
-    /// `widen` runs when the program is built; else its value, translated where it is read.
+    /// The value of <paramref name="constant"/>, which <paramref name="read"/> reads: its value, translated where it is
+    /// read, and each call it makes, the `widen` a `::&lt;T&gt;` in it calls, made at <paramref name="read"/>, the
+    /// outermost read where a constant reads another, as the checker made it.
     /// </summary>
-    private Translated Constant(HirConst constant, CkType type)
+    private Translated Constant(HirConst constant, HirExpression read)
     {
-        if (type.Scalar && _state.Known(constant) is { } value)
-        {
-            return new Translated.Held(_frame.Constant(value, type));
-        }
-
-        return constant.Value.Accept(this);
+        var outer = _read;
+        _read ??= read;
+        var value = constant.Value.Accept(this);
+        _read = outer;
+        return value;
     }
 
+    /// <summary>`Module::name` is the value of the constant it names; any other path is stored.</summary>
     public Translated VisitPath(HirPath path)
     {
         if (Named.Constant(path) is not { } constant)
@@ -462,7 +467,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             throw Stored(path);
         }
 
-        return Constant(constant, _state.TypeOf(path));
+        return Constant(constant, path);
     }
 
     /// <summary>
@@ -732,9 +737,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// union a coercion converts, is written with its tag there, and null or a name of type Unit, Unit's value, is its
     /// side's tag alone.
     /// </summary>
-    public void Widened(Widener widener, CkType from, CkType into, MirPlace source, MirPlace target, HirSpan at) =>
-        _calls.Widened(widener, from, into, source, target, at);
-
     public void Store(HirExpression? written, CkType declared, MirPlace at)
     {
         var value = written is null ? null : _state.Bare(written);
