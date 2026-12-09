@@ -616,7 +616,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         var made = sites.Last(site => !site.Types.Any(Substitution.Holds));
         var name = $"`{instance.Function.Name.Text}` at `{string.Join(", ", instance.Types)}`";
         var at = Substitution.At(instance.Function, instance.Types);
-        if (ValueBounds.Unheld(instance.Function, at, resolver, sink) is { } unheld)
+        if (ValueBounds.Unheld(instance.Function, at, resolver, phase, sink) is { } unheld)
         {
             Unbounded(made.Call, name, unheld);
             _unbounded = true;

@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimal_rescaled_past_its_i64_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn grow(d: Decimal<0>) -> Decimal<2> = d::<Decimal<2>>
+
+// The world answers `World::most()`, and no proof assumes what it answers: the proofs know it by its type alone.
+fn main() effect World -> Int {
+   let most: Decimal<0> = World::most();
+   if grow(most) > 0.00 { 1 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn most() -> Decimal<0>
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn most() -> Decimal<0> = 92233720368547759.
+
+# warnings
+E0795: 8, 7
+
+# expected:
+// 92233720368547759 whole units, as 100 hundredths each, is 9223372036854775900 units, past the 9223372036854775807 an
+// i64 holds. The rescale is a multiplication in the `widen` the conversion calls, so it raises when it runs, as a sum
+// of Decimals does: the value comes from the world, so the proofs warn at the call and the run crashes.
+check clean
+crashes: 101

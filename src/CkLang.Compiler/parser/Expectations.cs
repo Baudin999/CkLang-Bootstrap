@@ -8,8 +8,6 @@ public static class Expectations
     public const string FunctionName = "a function name";
     public const string ConstantName = "a constant name";
     public const string TypeName = "a type name";
-
-    public const string Comparison = "a comparison, as `<=`";
     public const string RecordName = "a record name";
     public const string DataName = "a data type name";
     public const string VariantName = "a variant name";
@@ -28,6 +26,7 @@ public static class Expectations
     public const string PathName = "a name: a path is written `a::b`, and a coercion `(n)::<i8>`";
     public const string Fixity = "`infix` or `prefix`";
     public const string Glyph = "an operator glyph";
+    public const string Comparison = "a comparison, as `<=`";
 
     /// <summary>What was found when the file ran out.</summary>
     public const string EndOfFile = "the end of the file";

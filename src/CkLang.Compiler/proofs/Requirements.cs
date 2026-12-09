@@ -167,14 +167,29 @@ public sealed class Requirements
     /// </summary>
     private Requirement? Answer(int index, CallSite site, Requirement requirement)
     {
-        var caller = _proven[index].Function.Name.Label;
-        if (requirement.Value.Fails(site.Passing) is { } failed)
+        if (requirement.Value is not Term.Run { Check: not null } run)
         {
-            _meetings.Add(new(caller, site.Call.Source, requirement, KnownInteger.Of(new Interval(failed, failed), []), Meets.Fails));
+            return Answer(index, site, requirement, requirement.Value.Of(site.Passing).Integer);
+        }
+
+        var claim = run.Claimed(site.Passing);
+        if (claim is { Fails: true })
+        {
+            var failed = claim.Values[^1];
+            _meetings.Add(new(_proven[index].Function.Name.Label, site.Call.Source, requirement, KnownInteger.Of(new Interval(failed, failed), []), Meets.Fails));
             return null;
         }
 
-        var value = requirement.Value.Of(site.Passing).Integer;
+        return Answer(index, site, requirement, run.Of(claim).Integer);
+    }
+
+    /// <summary>
+    /// <paramref name="requirement"/> judged at <paramref name="site"/> in the function at <paramref name="index"/>,
+    /// where the call knows its value as <paramref name="value"/>: met, passed on, or reported.
+    /// </summary>
+    private Requirement? Answer(int index, CallSite site, Requirement requirement, KnownInteger value)
+    {
+        var caller = _proven[index].Function.Name.Label;
         if (value.Range.Inside(requirement.Claim.Bound))
         {
             _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.Proven));

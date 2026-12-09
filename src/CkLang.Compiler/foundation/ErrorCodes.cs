@@ -740,9 +740,11 @@ public static class ErrorCodes
     public const string BoundForm = "E0885";
 
     /// <summary>
-    /// tests/cktest/decimal_into_fewer_places_or_past_its_units_refuses.cktest and
-    /// tests/cktest/a_function_bounds_its_value_parameters_runs.cktest: an instance of a function whose value parameters
-    /// do not hold a bound its `where` states, refused where the call or the conversion that makes it is written.
+    /// tests/cktest/decimal_into_fewer_places_or_past_its_units_refuses.cktest,
+    /// tests/cktest/a_bound_compares_value_parameters_alone_refuses.cktest and
+    /// tests/cktest/a_trait_methods_bound_holds_for_every_impl_refuses.cktest: an instance of a function whose value
+    /// parameters do not hold a bound its `where` states, or the `where` of the trait method it answers, refused where
+    /// the call or the conversion that makes it is written.
     /// </summary>
     public const string BoundUnmet = "E0886";
 }

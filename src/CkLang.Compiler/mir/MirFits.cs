@@ -37,4 +37,15 @@ public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Clai
     /// on at the answer there and the rest of the block never runs. <see cref="Deciding"/> makes it that jump.
     /// </summary>
     public bool Fails { get; init; }
+
+    /// <summary>Whether <paramref name="value"/> holds this claim: it lies between its bounds, and is not 0 where the claim says so.</summary>
+    public bool Holds(Int128 value)
+    {
+        if (value < Min || value > Max)
+        {
+            return false;
+        }
+
+        return !NonZero || value != 0;
+    }
 }

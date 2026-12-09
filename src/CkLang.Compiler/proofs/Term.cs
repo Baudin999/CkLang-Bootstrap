@@ -31,11 +31,6 @@ public abstract record Term
     /// <summary>Whether the value depends on a parameter, so a call may know more of it than its function does.</summary>
     public abstract bool Reads();
 
-    /// <summary>
-    /// The value the claim this term computes fails on at a call that passes its parameters as <paramref name="passing"/>
-    /// says, where that call raises there whenever it runs; null where it may not.
-    /// </summary>
-    public virtual Int128? Fails(Passing passing) => null;
 
     /// <summary>What the term computes, apart from the bounds of its parts: the same text for two terms that compute the same value.</summary>
     public abstract string Shape { get; }
@@ -224,43 +219,63 @@ public abstract record Term
     /// body, which <see cref="Runs"/> runs on them: no value where the run raises before it returns or never reaches
     /// the claim. Any other call knows of it what <see cref="Within"/> says, the facts at the claim or at the returns.
     /// </summary>
-    public sealed record Run(MirFunction Function, MirStatement? Check, IReadOnlyList<Term> Arguments, Known Within)
+    public sealed record Run(MirFunction Function, TypeTable Types, MirStatement? Check, IReadOnlyList<Term> Arguments, Known Within)
         : Term
     {
         public override Known Of(Passing passing)
         {
+            if (Check is not null)
+            {
+                return Of(Claimed(passing));
+            }
+
             if (Words(passing) is not { } words)
             {
                 return Within;
             }
 
-            var values = Check is null ? Runs.Returned(Function, words) : Runs.Claimed(Function, words, Check)?.Values;
-            if (values is null)
+            if (Runs.Returned(Function, Types, words) is not { } ending)
             {
                 return Within;
             }
 
-            if (values.Count == 0)
+            if (ending.Raised || ending.Value is not { } value)
             {
                 return KnownInteger.Of(new Interval(1, 0), []);
             }
 
-            return KnownInteger.Of(new Interval(values.Min(), values.Max()), []);
+            return KnownInteger.Of(new Interval(value, value), []);
         }
 
-        public override Int128? Fails(Passing passing)
+        /// <summary>
+        /// What <see cref="Check"/>, the claim this term computes, checks at a call that passes its parameters as
+        /// <paramref name="passing"/> says, the callee run once on them; null where an argument is not one known word,
+        /// or the run knows nothing.
+        /// </summary>
+        public Runs.Claim? Claimed(Passing passing)
         {
-            if (Check is null || Words(passing) is not { } words)
+            if (Words(passing) is not { } words)
             {
                 return null;
             }
 
-            if (Runs.Claimed(Function, words, Check) is not { Fails: true } claim)
+            return Runs.Claimed(Function, Types, words, Check!);
+        }
+
+        /// <summary>What <paramref name="claim"/>, a run's, knows of the claim's value: every value it checked, or <see cref="Within"/> where it knows nothing.</summary>
+        public Known Of(Runs.Claim? claim)
+        {
+            if (claim is null)
             {
-                return null;
+                return Within;
             }
 
-            return claim.Values[^1];
+            if (claim.Values.Count == 0)
+            {
+                return KnownInteger.Of(new Interval(1, 0), []);
+            }
+
+            return KnownInteger.Of(new Interval(claim.Values.Min(), claim.Values.Max()), []);
         }
 
         /// <summary>The one word each argument is at a call that passes as <paramref name="passing"/> says; null where one is not known so.</summary>
@@ -332,7 +347,7 @@ public abstract record Term
                 parameters.Add(new Parameter(parameters.Count, KnownInteger.Of(Interval.Of(type), [])));
             }
 
-            return new Run(function, check, parameters, within);
+            return new Run(function, types, check, parameters, within);
         }
     }
 

@@ -232,6 +232,15 @@ public static class ImplSignatures
         return places;
     }
 
+    /// <summary>
+    /// The type each type parameter of <paramref name="declared"/>, a method of the trait <paramref name="impl"/>
+    /// implements, stands at in <paramref name="answer"/>, the impl's method that answers it: the impl's type arguments
+    /// in place of the trait's, its sizes left out, and the answer's own type parameters in place of the trait
+    /// method's own.
+    /// </summary>
+    public static IReadOnlyList<CkType?> Answered(HirImpl impl, HirFn declared, HirFn answer, HirPhase phase) =>
+        At(declared, answer, Bound(impl, TraitRoster.TraitOf(impl), phase), phase);
+
     /// <summary>The type arguments <paramref name="impl"/> gives the type parameters of <paramref name="trait"/>, its sizes left out.</summary>
     private static IReadOnlyList<CkType> Bound(HirImpl impl, HirTrait trait, HirPhase phase) =>
         [.. (trait.Head.Generics?.Parameters ?? []).Zip(impl.Arguments.Read(phase)!).Where(pair => pair.First.Type is null).Select(pair => pair.Second)];

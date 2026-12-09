@@ -45,7 +45,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
         "`::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.";
 
     /// <summary>Whether a value of <paramref name="from"/> converts into <paramref name="into"/> and loses nothing.</summary>
-    public bool Fits(CkType from, CkType into) => Unfit(from, into, null, string.Empty, null) is null;
+    public bool Fits(CkType from, CkType into) => Convert(from, into, string.Empty).Refusal is null;
 
     /// <summary>
     /// The side of <paramref name="union"/> that <paramref name="side"/>, a side of the union it converts from, goes to.
@@ -64,7 +64,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
             return [side];
         }
 
-        return [.. union.Sides.Where(target => Unfit(side, target, field, converted, null) is null)];
+        return [.. union.Sides.Where(target => Convert(side, target, field, converted, []) is null)];
     }
 
     /// <summary>
@@ -288,12 +288,26 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     }
 
     /// <summary>
-    /// Why <paramref name="from"/> does not convert into <paramref name="into"/>, null where it does. <paramref name="field"/>
-    /// names the part <paramref name="from"/> is, null for the value itself; a refusal names it. <paramref name="converted"/>
-    /// is the value as written, which a help names. Each instance of a type's `widen` the conversion calls, its value's
-    /// own or its parts', is added to <paramref name="calls"/> where it is given.
+    /// What a value of <paramref name="from"/> converting into <paramref name="into"/> does: why it is refused, or each
+    /// instance of a type's `widen` it calls. <paramref name="converted"/> is the value as written, which a help names.
     /// </summary>
-    public Refusal? Unfit(CkType from, CkType into, string? field, string converted, List<Widener>? calls)
+    public Conversion Convert(CkType from, CkType into, string converted)
+    {
+        var calls = new List<Widener>();
+        var refusal = Convert(from, into, null, converted, calls);
+        return new Conversion(refusal, calls);
+    }
+
+    /// <summary>A conversion: its <see cref="Refusal"/>, null where it converts, and each `widen` it calls where it does.</summary>
+    public sealed record Conversion(Refusal? Refusal, IReadOnlyList<Widener> Calls);
+
+    /// <summary>
+    /// Converts a value of <paramref name="from"/> into <paramref name="into"/>: why it does not, null where it does.
+    /// <paramref name="field"/> names the part <paramref name="from"/> is, null for the value itself; a refusal names it.
+    /// <paramref name="converted"/> is the value as written, which a help names. Each instance of a type's `widen` the
+    /// conversion calls, its value's own or its parts', is added to <paramref name="calls"/>.
+    /// </summary>
+    private Refusal? Convert(CkType from, CkType into, string? field, string converted, List<Widener> calls)
     {
         if (from == into)
         {
@@ -328,7 +342,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
 
         foreach (var part in parts)
         {
-            if (Unfit(part.From, part.Into, Path(field, part.Name), converted, calls) is { } refusal)
+            if (Convert(part.From, part.Into, Path(field, part.Name), converted, calls) is { } refusal)
             {
                 return refusal;
             }
@@ -389,11 +403,11 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     /// value is kept there: its `widen` answers <paramref name="into"/>, and the conversion calls it, added to
     /// <paramref name="calls"/>. Else that number says what the value means, and the conversion is refused.
     /// </summary>
-    private Refusal? Encoded(CkType from, CkType into, string? field, List<Widener>? calls)
+    private Refusal? Encoded(CkType from, CkType into, string? field, List<Widener> calls)
     {
         if (Encoding(from, into) is { } widener)
         {
-            calls?.Add(widener);
+            calls.Add(widener);
             return null;
         }
 
@@ -424,7 +438,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     /// side of <paramref name="union"/>: the same side where the union has it, else the one side it converts into. A
     /// side that converts into two is refused as ambiguous, and a side that converts into none would be lost.
     /// </summary>
-    private Refusal? Joined(CkType from, UnionType union, string? field, string converted, List<Widener>? calls)
+    private Refusal? Joined(CkType from, UnionType union, string? field, string converted, List<Widener> calls)
     {
         var sides = from is UnionType smaller ? smaller.Sides : [from];
         var lost = new List<CkType>();
@@ -442,7 +456,7 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
                 continue;
             }
 
-            calls?.AddRange(Calls(side, targets[0]));
+            Convert(side, targets[0], field, converted, calls);
         }
 
         if (lost.Count == 0)
@@ -457,17 +471,6 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
 
         return new Refusal($"{Named(field)} `{from}`, and `{union}` has no side {string.Join(", ", lost)}, which `::<T>` would lose",
             "A coercion loses nothing; match the union and answer each side as the larger union holds it.", ErrorCodes.Mismatch);
-    }
-
-    /// <summary>
-    /// Each instance of a type's `widen` that a value of <paramref name="from"/> calls as it converts into
-    /// <paramref name="into"/>, which it does.
-    /// </summary>
-    private List<Widener> Calls(CkType from, CkType into)
-    {
-        var calls = new List<Widener>();
-        Unfit(from, into, null, string.Empty, calls);
-        return calls;
     }
 
     /// <summary>The refusal of <paramref name="side"/>, a side of <paramref name="from"/>, which converts into each of <paramref name="targets"/> of <paramref name="union"/> and so has no one place there.</summary>
@@ -560,11 +563,11 @@ public sealed class Widening(RecordSet records, TraitRoster roster, HirTrait? wi
     /// elements, each the part `[i]` of it, follow the rule. A smaller bound would drop slots, which only a named
     /// conversion does.
     /// </summary>
-    private Refusal? Rebound(ListType from, ListType into, string? field, string converted, List<Widener>? calls)
+    private Refusal? Rebound(ListType from, ListType into, string? field, string converted, List<Widener> calls)
     {
         if (ValueArgument.Holds(into.Capacity!, from.Capacity!))
         {
-            return Unfit(from.Element, into.Element, $"{field}[i]", converted, calls);
+            return Convert(from.Element, into.Element, $"{field}[i]", converted, calls);
         }
 
         var holder = field is null ? $"this {from}" : $"the part `{field}`, a {from},";

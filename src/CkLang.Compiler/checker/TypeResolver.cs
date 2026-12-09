@@ -838,35 +838,35 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The number <paramref name="written"/>, one side of a bound, stands for here: a size, a value parameter this
-    /// resolver binds, or an operation on two of those by `+`, `*` or `-`, which a bound computes over the integers.
+    /// resolver binds, or an operation on two of those by `+`, `*` or `-`, which a bound computes over the integers, so a
+    /// difference may fall below zero. A size past what a bound computes with, or a value parameter that has no number
+    /// here, is refused.
     /// </summary>
-    public Polynomial Number(HirTypeArgument written)
+    public Polynomial Number(HirTypeArgument written) => Computed(written, BoundSize, BoundName, natural: false);
+
+    /// <summary>The number <paramref name="size"/>, a size a bound writes; one past the integers a bound computes with is refused.</summary>
+    private Polynomial BoundSize(HirSize size)
     {
-        if (written is HirSize size)
+        if (!IntegerLiterals.TryRead(size.Literal, out var value))
         {
-            IntegerLiterals.TryRead(size.Literal, out var value);
-            return Polynomial.Number(value);
+            throw Refuse.At(_sink, size.Span, $"`{size.Literal.Text}` is past the greatest number a bound compares, {Int128.MaxValue}",
+                "Bound value parameters by numbers a type can take.", ErrorCodes.BoundForm);
         }
 
-        if (written is HirSizeOperation operation)
+        return Polynomial.Number(value);
+    }
+
+    /// <summary>The number the value parameter <paramref name="named"/> names in a bound stands for here; one with none here is refused.</summary>
+    private Polynomial BoundName(HirType named)
+    {
+        var parameter = (TypeParameterSymbol)Refuse.Resolved(((HirNamedType)named).Symbol.Value);
+        if (_bound.GetValueOrDefault(parameter.Declaration) is { } bound && ComputedSize.Read(bound) is { } number)
         {
-            var left = Number(operation.Left);
-            var right = Number(operation.Right);
-            if (operation.Operator.Is(Syntax.Plus))
-            {
-                return left.Plus(right);
-            }
-
-            if (operation.Operator.Is(Syntax.Times))
-            {
-                return left.Times(right);
-            }
-
-            return left.Minus(right);
+            return number;
         }
 
-        var parameter = (TypeParameterSymbol)Refuse.Resolved(((HirNamedType)written).Symbol.Value);
-        return ComputedSize.Required(_bound[parameter.Declaration]);
+        throw Refuse.At(_sink, named.Span, $"`{parameter.Name.Text}` has no number here, and a bound compares numbers alone",
+            "Bound value parameters of the function or of its impl.", ErrorCodes.BoundForm);
     }
 
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
@@ -1683,20 +1683,30 @@ public sealed class TypeResolver
     /// A subtraction is the obligation that what it takes away is at most what it takes it from, held each time the
     /// type is resolved, where it is declared and at each instance: one known to fall below zero there is refused.
     /// </summary>
-    private Polynomial Computed(string owner, HirTypeParameter parameter, IntegerType kind, HirTypeArgument argument)
+    private Polynomial Computed(string owner, HirTypeParameter parameter, IntegerType kind, HirTypeArgument argument) =>
+        Computed(argument, size => Polynomial.Number(Value(owner, parameter, size)),
+            named => ComputedSize.Required(Number(owner, parameter, kind, named)), natural: true);
+
+    /// <summary>
+    /// The one walk of a size a type or a bound computes: <paramref name="argument"/>, a size, which
+    /// <paramref name="size"/> reads, a name of one, which <paramref name="name"/> reads, or an operation on two of those
+    /// by `+`, `*` or `-`. Where <paramref name="natural"/>, as a type's sizes are, a subtraction known to fall below zero
+    /// is refused.
+    /// </summary>
+    private Polynomial Computed(HirTypeArgument argument, Func<HirSize, Polynomial> size, Func<HirType, Polynomial> name, bool natural)
     {
-        if (argument is HirSize size)
+        if (argument is HirSize written)
         {
-            return Polynomial.Number(Value(owner, parameter, size));
+            return size(written);
         }
 
         if (argument is not HirSizeOperation operation)
         {
-            return ComputedSize.Required(Number(owner, parameter, kind, (HirType)argument));
+            return name((HirType)argument);
         }
 
-        var left = Computed(owner, parameter, kind, operation.Left);
-        var right = Computed(owner, parameter, kind, operation.Right);
+        var left = Computed(operation.Left, size, name, natural);
+        var right = Computed(operation.Right, size, name, natural);
         if (operation.Operator.Is(Syntax.Plus))
         {
             return left.Plus(right);
@@ -1708,7 +1718,7 @@ public sealed class TypeResolver
         }
 
         var past = left.Plus(Polynomial.Number(1));
-        if (past.AtMost(right))
+        if (natural && past.AtMost(right))
         {
             throw Below(operation, left, right);
         }

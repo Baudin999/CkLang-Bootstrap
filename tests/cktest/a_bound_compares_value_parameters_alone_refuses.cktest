@@ -17,6 +17,10 @@ fn typed<T>(x: T) where T <= 4 -> T = x
 
 fn glyph<a: Size>() where a =< 4 -> Size = a
 
+fn vast<a: Size>() where a <= 999999999999999999999999999999999999999999 -> Size = a
+
+fn bounded() -> Size = vast<a: 1>()
+
 fn main() -> Int = 0
 
 # refusals
@@ -24,6 +28,7 @@ E0886: 5, 26
 E0886: 7, 21
 E0885: 9, 25
 E0885: 11, 27
+E0885: 13, 31
 
 # expected:
 // A bound compares numbers: value parameters, sizes and the sums, differences and products of them, by `<`, `<=`, `>`,
@@ -34,3 +39,5 @@ check `=<` is no comparison a bound writes
 // `where` writes them: 2 is below 9, and 9 - 0 is past 8.
 check this call makes `gap` at `9, 2`, which does not hold `lo <= hi`, a bound its `where` states
 check this call makes `gap` at `0, 9`, which does not hold `hi - lo <= 8`, a bound its `where` states
+// A bound computes with integers no wider than 128 bits: a number past them is refused where it is written.
+check is past the greatest number a bound compares, 170141183460469231731687303715884105727

@@ -68,7 +68,7 @@ public static class Folding
                     continue;
                 }
 
-                if (Format(types[function.Locals[local.Index].Type]) is null)
+                if (KnownWords.Format(types[function.Locals[local.Index].Type]) is null)
                 {
                     continue;
                 }
@@ -83,22 +83,6 @@ public static class Folding
         }
 
         return constants;
-    }
-
-    /// <summary>The integer format <paramref name="type"/> is held in: an integer's or a Bool's; null for any other type.</summary>
-    private static IntegerFormat? Format(ConcreteType type)
-    {
-        if (type is ConcreteInteger integer)
-        {
-            return integer.Format;
-        }
-
-        if (type is ConcreteBool truth)
-        {
-            return truth.Format;
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -126,7 +110,7 @@ public static class Folding
                 }
 
                 var rewritten = Statement(statement);
-                if (rewritten is MirCheckFits { Value: MirConstant value } check && Holds(check.Fits, value.Value))
+                if (rewritten is MirCheckFits { Value: MirConstant value } check && check.Fits.Holds(value.Value))
                 {
                     Changed = true;
                     continue;
@@ -199,22 +183,7 @@ public static class Folding
                 return null;
             }
 
-            if (!FloorOperations.Folds(test.Operation))
-            {
-                return null;
-            }
-
-            if (Format(types[left.Type]) is not { } format)
-            {
-                return null;
-            }
-
-            if (FloorOperations.Fold(test.Operation, format, [left.Value, right.Value]) is not { } truth)
-            {
-                return null;
-            }
-
-            return truth != ConcreteBool.False;
+            return KnownWords.Holds(test, left.Value, right.Value, types[left.Type]);
         }
 
         /// <summary>
@@ -224,11 +193,6 @@ public static class Folding
         /// </summary>
         private static Int128? Answer(MirLeaf leaf)
         {
-            if (!FloorOperations.Folds(leaf.Operation))
-            {
-                return null;
-            }
-
             var values = new List<Int128>();
             foreach (var argument in leaf.Arguments)
             {
@@ -240,40 +204,17 @@ public static class Folding
                 values.Add(constant.Value);
             }
 
-            if (FloorOperations.Fold(leaf.Operation, leaf.At, values) is not { } exact)
+            if (KnownWords.Of(leaf, values) is not { Raises: false, Word: { } word })
             {
                 return null;
             }
 
-            var answer = exact;
-            if (leaf.Wraps)
-            {
-                answer = FloorOperations.Wrap(leaf.At, exact);
-            }
-
-            if (answer < leaf.At.Min || answer > leaf.At.Max)
+            if (leaf.Fits is { } fits && !fits.Holds(word))
             {
                 return null;
             }
 
-            var value = (Int128)answer;
-            if (leaf.Fits is { } fits && !Holds(fits, value))
-            {
-                return null;
-            }
-
-            return value;
-        }
-
-        /// <summary>Whether <paramref name="value"/> holds the claim <paramref name="fits"/>: it lies between its bounds, and is not 0 where the claim says so.</summary>
-        private static bool Holds(MirFits fits, Int128 value)
-        {
-            if (value < fits.Min || value > fits.Max)
-            {
-                return false;
-            }
-
-            return !fits.NonZero || value != 0;
+            return word;
         }
     }
 }

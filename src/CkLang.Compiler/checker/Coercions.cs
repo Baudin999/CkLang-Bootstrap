@@ -93,10 +93,10 @@ public sealed class Coercions(CheckerState state, TypeChecker checker)
     private void Fit(HirCoercion coercion, CkType from, CkType into)
     {
         var expression = coercion.Value;
-        var calls = new List<Widener>();
-        if (state.Program.Widening.Unfit(from, into, null, Converted(expression), calls) is not { } refusal)
+        var conversion = state.Program.Widening.Convert(from, into, Converted(expression));
+        if (conversion.Refusal is not { } refusal)
         {
-            state.Program.Calls.Widen(coercion, calls, state.Scopes);
+            state.Program.Calls.Widen(coercion, conversion.Calls, state.Scopes);
             return;
         }
 

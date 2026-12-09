@@ -3,6 +3,7 @@ using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
@@ -15,10 +16,32 @@ namespace CkLang.Compiler.Checker;
 public static class ValueBounds
 {
     /// <summary>
+    /// The first comparison the instance of <paramref name="fn"/> at <paramref name="instance"/> does not hold, its
+    /// numbers read by <paramref name="resolver"/>: of its own `where`, then, for a method of an impl, of the `where` of
+    /// the trait's method it answers, which holds for every impl. Null when it holds every one.
+    /// </summary>
+    public static HirComparison? Unheld(HirFn fn, Substitution instance, TypeResolver resolver, HirPhase phase, ErrorSink sink)
+    {
+        if (Unheld(fn, instance, resolver, sink) is { } own)
+        {
+            return own;
+        }
+
+        if (fn.Declares.Value is not ImplMethodSymbol { Impl: var impl })
+        {
+            return null;
+        }
+
+        var declared = ImplSignatures.Declared(TraitRoster.TraitOf(impl), fn);
+        IReadOnlyList<CkType?> answered = [.. ImplSignatures.Answered(impl, declared, fn, phase).Select(type => type?.Accept(instance))];
+        return Unheld(declared, Substitution.At(declared, answered), resolver, sink);
+    }
+
+    /// <summary>
     /// The first comparison of the `where` of <paramref name="fn"/> that its instance at <paramref name="instance"/>
     /// does not hold, its numbers read by <paramref name="resolver"/>; null when it holds every one.
     /// </summary>
-    public static HirComparison? Unheld(HirFn fn, Substitution instance, TypeResolver resolver, ErrorSink sink)
+    private static HirComparison? Unheld(HirFn fn, Substitution instance, TypeResolver resolver, ErrorSink sink)
     {
         var bounds = fn.Signature.Where?.Bounds ?? [];
         if (bounds.Count == 0)

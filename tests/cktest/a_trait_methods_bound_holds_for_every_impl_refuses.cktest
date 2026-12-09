@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_methods_bound_holds_for_every_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let n: Int = 3;
+   let fits: Size = n.grow<2>();
+   let past: Size = n.grow<5>();
+   (fits + past)::<Int>
+}
+
+# page: /stdlib/Grows.ck
+mod Grows
+
+trait Grow<T> { fn grow<q: Size>(x: T) where q <= 2 -> Size }
+
+impl Grow<Int> { fn grow<q: Size>(x: Int) -> Size = q }
+
+# refusals
+E0886: 6, 21
+
+# expected:
+// A stdlib page declares these, as a method of a program declares no type parameters yet. The trait's `grow` bounds q,
+// and its bound holds for every impl, though the impl's own `grow` states none: it is held at each instance the program
+// makes, as the impl's own bounds are. q of 2 holds it, and q of 5 is refused where its call is written.
+check this call makes `grow` at `5`, which does not hold `q <= 2`, a bound its `where` states

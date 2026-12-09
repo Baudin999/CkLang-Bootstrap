@@ -1,4 +1,3 @@
-using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
@@ -7,30 +6,35 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// A function run on words known when compiling, step by step as the machine runs it: what a call whose every argument
 /// is known answers, and every value one of its claims checks on the way. A run reads integer words alone, its
-/// parameters, its locals and constants, and runs each leaf as <see cref="FloorOperations.Fold"/> answers it. A claim
-/// that fails, a leaf that raises and a raise end the run, as they end the program's. A function that reads anything
-/// else, memory, a field or a float, that calls, or whose claim is answered as a value, never runs; a run that reads a
-/// word no step wrote or passes <see cref="MostSteps"/> steps knows nothing: the running program decides.
+/// parameters, its locals and constants, and answers each leaf and each comparison as <see cref="KnownWords"/> does, the
+/// owner the folding pass shares. A claim that fails, a leaf that raises and a raise end the run, as they end the
+/// program's. A function that reads anything else, memory, a field or a float, that calls, or whose claim is answered
+/// as a value, never runs; a run that reads a word no step wrote or passes <see cref="MostSteps"/> steps knows nothing:
+/// the running program decides.
 /// </summary>
 public sealed class Runs
 {
     /// <summary>The most blocks a run enters before it leaves its answer to the running program.</summary>
     public const int MostSteps = 1 << 20;
 
+    private readonly MirFunction _function;
+    private readonly TypeTable _types;
     private readonly HashSet<MirStatement> _watched = new(ReferenceEqualityComparer.Instance);
     private readonly List<Int128> _claimed = [];
     private bool _failed;
 
-    private Runs(MirStatement? watched)
+    private Runs(MirFunction function, TypeTable types, MirStatement? watched)
     {
+        _function = function;
+        _types = types;
         if (watched is not null)
         {
             _watched.Add(watched);
         }
     }
 
-    /// <summary>How a run ends: it returns <see cref="Value"/>, null for no word, or it raises, or it knows nothing.</summary>
-    private sealed record Ending(Int128? Value, bool Raised, bool Known);
+    /// <summary>How a run that knows its end ends: it returns <see cref="Value"/>, null for no word, or it raises.</summary>
+    public sealed record Ending(Int128? Value, bool Raised);
 
     /// <summary>
     /// Every value a claim checks as a function runs, in order; where <see cref="Fails"/>, the run raised at the claim,
@@ -70,35 +74,21 @@ public sealed class Runs
     }
 
     /// <summary>
-    /// The word <paramref name="function"/>, one <see cref="Runnable"/> admits, returns on <paramref name="arguments"/>:
-    /// its value, an empty list when the run raises before it returns, or null when the run knows nothing.
+    /// How <paramref name="function"/>, one <see cref="Runnable"/> admits over <paramref name="types"/>, ends on
+    /// <paramref name="arguments"/>; null when the run knows nothing.
     /// </summary>
-    public static IReadOnlyList<Int128>? Returned(MirFunction function, IReadOnlyList<Int128> arguments)
-    {
-        var run = new Runs(null);
-        var ending = run.Run(function, arguments);
-        if (!ending.Known)
-        {
-            return null;
-        }
-
-        if (ending.Raised || ending.Value is not { } value)
-        {
-            return [];
-        }
-
-        return [value];
-    }
+    public static Ending? Returned(MirFunction function, TypeTable types, IReadOnlyList<Int128> arguments) =>
+        new Runs(function, types, null).Run(arguments);
 
     /// <summary>
-    /// What <paramref name="check"/>, a claim of <paramref name="function"/>, one <see cref="Runnable"/> admits, checks
-    /// as the function runs on <paramref name="arguments"/>; null when the run knows nothing.
+    /// What <paramref name="check"/>, a claim of <paramref name="function"/>, one <see cref="Runnable"/> admits over
+    /// <paramref name="types"/>, checks as the function runs on <paramref name="arguments"/>; null when the run knows
+    /// nothing.
     /// </summary>
-    public static Claim? Claimed(MirFunction function, IReadOnlyList<Int128> arguments, MirStatement check)
+    public static Claim? Claimed(MirFunction function, TypeTable types, IReadOnlyList<Int128> arguments, MirStatement check)
     {
-        var run = new Runs(check);
-        var ending = run.Run(function, arguments);
-        if (!ending.Known)
+        var run = new Runs(function, types, check);
+        if (run.Run(arguments) is null)
         {
             return null;
         }
@@ -116,33 +106,37 @@ public sealed class Runs
         return statement is MirAssign { Value: MirUse or MirLeaf };
     }
 
-    private static Ending Unknown => new(null, false, false);
+    private static Ending Raising => new(null, true);
 
-    private static Ending Raising => new(null, true, true);
-
-    private Ending Run(MirFunction function, IReadOnlyList<Int128> arguments)
+    /// <summary>The run on <paramref name="arguments"/>: how it ends, or null when it knows nothing.</summary>
+    private Ending? Run(IReadOnlyList<Int128> arguments)
     {
-        if (function.Parameters.Count != arguments.Count)
+        if (_function.Parameters.Count != arguments.Count)
         {
-            return Unknown;
+            return null;
         }
 
         var words = new Dictionary<MirLocal, Int128>();
         for (var index = 0; index < arguments.Count; index++)
         {
-            words[function.Parameters[index]] = arguments[index];
+            words[_function.Parameters[index]] = arguments[index];
         }
 
         var at = 0;
         for (var step = 0; step < MostSteps; step++)
         {
-            var block = function.Blocks[at];
+            var block = _function.Blocks[at];
             foreach (var statement in block.Statements)
             {
                 var ran = Ran(statement, words);
-                if (ran is not null)
+                if (ran is Step.Unknown)
                 {
-                    return ran;
+                    return null;
+                }
+
+                if (ran is Step.Raised)
+                {
+                    return Raising;
                 }
             }
 
@@ -154,39 +148,53 @@ public sealed class Runs
                 case MirBranch branch:
                     if (Holds(branch.Test, words) is not { } holds)
                     {
-                        return Unknown;
+                        return null;
                     }
 
                     at = holds ? branch.Then.Index : branch.Else.Index;
                     break;
                 case MirReturn returned:
-                    if (returned.Value is null)
-                    {
-                        return new(null, false, true);
-                    }
-
-                    if (Word(returned.Value, words) is not { } value)
-                    {
-                        return Unknown;
-                    }
-
-                    return new(value, false, true);
+                    return Returning(returned, words);
                 default:
                     return Raising;
             }
         }
 
-        return Unknown;
+        return null;
     }
 
-    /// <summary>Runs <paramref name="statement"/> over <paramref name="words"/>: null when the run goes on, else how it ends there.</summary>
-    private Ending? Ran(MirStatement statement, Dictionary<MirLocal, Int128> words)
+    /// <summary>How one statement leaves the run: it goes on, it raises, or the run knows nothing.</summary>
+    private enum Step
+    {
+        On,
+        Raised,
+        Unknown,
+    }
+
+    /// <summary>How <paramref name="returned"/> ends the run over <paramref name="words"/>; null when its word is not known.</summary>
+    private static Ending? Returning(MirReturn returned, Dictionary<MirLocal, Int128> words)
+    {
+        if (returned.Value is null)
+        {
+            return new(null, false);
+        }
+
+        if (Word(returned.Value, words) is not { } value)
+        {
+            return null;
+        }
+
+        return new(value, false);
+    }
+
+    /// <summary>Runs <paramref name="statement"/> over <paramref name="words"/>.</summary>
+    private Step Ran(MirStatement statement, Dictionary<MirLocal, Int128> words)
     {
         if (statement is MirCheckFits check)
         {
             if (Word(check.Value, words) is not { } value)
             {
-                return Unknown;
+                return Step.Unknown;
             }
 
             return Checked(statement, check.Fits, value);
@@ -197,57 +205,52 @@ public sealed class Runs
         {
             if (Word(use.Operand, words) is not { } used)
             {
-                return Unknown;
+                return Step.Unknown;
             }
 
             words[assign.Target] = used;
-            return null;
+            return Step.On;
         }
 
         var leaf = (MirLeaf)assign.Value;
         if (Answer(leaf, words) is not { } answer)
         {
-            return Unknown;
+            return Step.Unknown;
         }
 
         if (answer.Raises)
         {
-            return Raising;
+            return Step.Raised;
         }
 
         if (leaf.Fits is { } fits)
         {
-            if (fits.Answers is not null || answer.Value < Int128.MinValue || answer.Value > Int128.MaxValue)
+            if (fits.Answers is not null || answer.Exact < Int128.MinValue || answer.Exact > Int128.MaxValue)
             {
-                return Unknown;
+                return Step.Unknown;
             }
 
-            if (Checked(statement, fits, (Int128)answer.Value) is { } ended)
+            var claimed = Checked(statement, fits, (Int128)answer.Exact);
+            if (claimed != Step.On)
             {
-                return ended;
+                return claimed;
             }
         }
 
-        var word = answer.Value;
-        if (leaf.Wraps)
+        if (answer.Word is not { } word)
         {
-            word = FloorOperations.Wrap(leaf.At, word);
+            return leaf.Fits is null ? Step.Unknown : Step.Raised;
         }
 
-        if (word < leaf.At.Min || word > leaf.At.Max)
-        {
-            return leaf.Fits is null ? Unknown : Raising;
-        }
-
-        words[assign.Target] = (Int128)word;
-        return null;
+        words[assign.Target] = word;
+        return Step.On;
     }
 
     /// <summary>
     /// <paramref name="value"/> checked by <paramref name="statement"/> against <paramref name="fits"/>, kept when it is
-    /// the claim watched: null when it holds, else the raise that ends the run.
+    /// the claim watched: the run goes on when it holds, else it raises.
     /// </summary>
-    private Ending? Checked(MirStatement statement, MirFits fits, Int128 value)
+    private Step Checked(MirStatement statement, MirFits fits, Int128 value)
     {
         var watched = _watched.Contains(statement);
         if (watched)
@@ -255,23 +258,18 @@ public sealed class Runs
             _claimed.Add(value);
         }
 
-        if (value >= fits.Min && value <= fits.Max && !(fits.NonZero && value == 0))
+        if (fits.Holds(value))
         {
-            return null;
+            return Step.On;
         }
 
         _failed = watched;
-        return Raising;
+        return Step.Raised;
     }
 
-    /// <summary>The exact answer of <paramref name="leaf"/> over <paramref name="words"/>, or that it raises; null when an operand is not known or it folds no answer.</summary>
-    private static (BigInteger Value, bool Raises)? Answer(MirLeaf leaf, Dictionary<MirLocal, Int128> words)
+    /// <summary>What <paramref name="leaf"/> answers over <paramref name="words"/>; null when an operand is not known or it folds no answer.</summary>
+    private static KnownWords.Answer? Answer(MirLeaf leaf, Dictionary<MirLocal, Int128> words)
     {
-        if (!FloorOperations.Folds(leaf.Operation))
-        {
-            return null;
-        }
-
         var values = new List<Int128>();
         foreach (var argument in leaf.Arguments)
         {
@@ -283,34 +281,34 @@ public sealed class Runs
             values.Add(value);
         }
 
-        if (values.Count != FloorOperations.Arity(leaf.Operation))
-        {
-            return null;
-        }
-
-        if (FloorOperations.Fold(leaf.Operation, leaf.At, values) is not { } answer)
-        {
-            return (BigInteger.Zero, true);
-        }
-
-        return (answer, false);
+        return KnownWords.Of(leaf, values);
     }
 
     /// <summary>Whether the comparison <paramref name="test"/> holds over <paramref name="words"/>; null when an operand is not known.</summary>
-    private static bool? Holds(MirCompare test, Dictionary<MirLocal, Int128> words)
+    private bool? Holds(MirCompare test, Dictionary<MirLocal, Int128> words)
     {
-        if (Word(test.Left, words) is not { } left || Word(test.Right, words) is not { } right)
+        if (Word(test.Left, words) is not { } left)
         {
             return null;
         }
 
-        var answer = FloorOperations.Fold(test.Operation, IntegerFormat.Word(signed: true), [left, right]);
-        if (answer is null)
+        if (Word(test.Right, words) is not { } right)
         {
             return null;
         }
 
-        return answer != 0;
+        return KnownWords.Holds(test, left, right, _types[Type(test.Left)]);
+    }
+
+    /// <summary>The type of <paramref name="operand"/>, a constant's own or the type of the local it reads.</summary>
+    private TypeId Type(MirOperand operand)
+    {
+        if (operand is MirConstant constant)
+        {
+            return constant.Type;
+        }
+
+        return _function.Locals[((MirRead)operand).Local.Index].Type;
     }
 
     /// <summary>The word <paramref name="operand"/> holds: a constant, or a local the run wrote; null for any other.</summary>
