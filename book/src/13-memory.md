@@ -173,9 +173,9 @@ record, so a `Window` is one block of 40 bytes with no pointer in it.
 
 ## A path is an offset
 
-`window.samples` is not a lookup at run time. Its bits lie at offset 0 of the window and its items at offset 4,
-numbers the compiler knows. A path
-through records and lists is a sum of offsets, so a path to a field that does not exist is refused:
+`window.samples` is not a lookup at run time. Its bits lie at offset 0 of the window and its items at offset 4, numbers
+the compiler knows. A path through records and lists is a sum of offsets, so a path to a field that does not exist is
+refused:
 
 ```ck 13-memory/no-field/Main.ck
 mod Main
@@ -275,9 +275,8 @@ from left to right:
 - `temporaries @8 (8)`: the values the function computes on the way that live in memory lie together after the named
   locals.
 
-A value stored whole, as a list is,
-lives in the frame. Every slot keeps its place for the whole function, so the frame is one fixed layout, and its size
-is a number.
+A value stored whole, as a list is, lives in the frame. Every slot keeps its place for the whole function, so the frame
+is one fixed layout, and its size is a number.
 
 The `stack` line sums the deepest chain of calls. Each function on it takes its frame, the 8 bytes of the return
 address its call pushes, and 8 bytes for each register it saves. `entry` is the start-up code that calls `main`, and

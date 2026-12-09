@@ -126,8 +126,8 @@ fn main() -> Int = withdraw(50, 8)
 unguarded/Main.ck:6:5: error[E0413]: this call uses the effect `Assert`, which the row of `withdraw` does not name
 ```
 
-A row names the effects whose operations its own body calls. `main` in `ledger` calls `Ledger::withdraw`, not `Assert::that`, so
-its row names nothing.
+A row names the effects whose operations its own body calls. `main` in `ledger` calls `Ledger::withdraw`, not
+`Assert::that`, so its row names nothing.
 
 ## A failed assert crashes
 

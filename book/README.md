@@ -61,7 +61,8 @@ the same pages with those `# refusals` lines, so `ckc check` must report exactly
 that pins refusals is not run.
 
 A compiler test, `listings/<chapter>/<name>.cktest`, shows a run a listing cannot pin, such as a crash or what the
-inspector reads. An `output` block runs it with `test`, as `14-proofs-and-bounds/too-deep.cktest test`.
+inspector reads. The gate runs it only through an `output` block that runs it with `test`, as
+`14-proofs-and-bounds/too-deep.cktest test`, so every compiler test the book holds has one.
 
 ## Blocks
 

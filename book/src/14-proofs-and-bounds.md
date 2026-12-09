@@ -198,9 +198,10 @@ main 13:28 share_safely(42, parts) for share_safely requires total / parts fits 
 divide/Main.ck:13:8: warning[E0796]: the divisor `parts` in `share` of `i64` may be 0 by the values `share(42, parts)` passes, and the program crashes at run time if it is
 ```
 
-A division makes two claims: that the divisor is not 0, and that the quotient fits its type. Both functions pass the second to their callers, `proven at every call`, and `main` proves it with
-the 42 it passes: the quotient lies in -42 to 42. `share` passes the first on too, `share requires parts is not 0`,
-and `main` cannot prove it, so the check runs. In `share_safely` the test `parts != 0` proves it where it stands.
+A division makes two claims: that the divisor is not 0, and that the quotient fits its type. Both functions pass the
+second to their callers, `proven at every call`, and `main` proves it with the 42 it passes: the quotient lies in
+-42 to 42. `share` passes the first on too, `share requires parts is not 0`, and `main` cannot prove it, so the check
+runs. In `share_safely` the test `parts != 0` proves it where it stands.
 
 ## List bounds
 
