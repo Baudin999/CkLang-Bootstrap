@@ -626,7 +626,8 @@ newtype Players = List<Player, seats>
 // What a game of players can do: run a tick and tell its state from another's.
 trait Simulation<T> {
     // Each live player takes its step, then every live player standing on a square with other live players loses 25
-    // health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int raises.
+    // health for each of them, down to 0. A player out of the game stays where it fell. A step past the Int stops at
+    // its edge.
     fn tick(players: T) -> T
 
     // A number that tells two states apart: it folds each player's health, position and place in the list into one
@@ -671,10 +672,10 @@ actor Metronome {
     }
 
     fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
-        mut deadline with deadline + period;
+        mut deadline with Int::clamp(deadline + period);
         Clock::sleepUntil(deadline);
         Supervisor::SendMessage<World>(tick);
-        Supervisor::SendMessage<Metronome>(Tick { n: tick.n + 1 });
+        Supervisor::SendMessage<Metronome>(Tick { n: Int::wrap(tick.n + 1) });
     }
 }
 
