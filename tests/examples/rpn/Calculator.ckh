@@ -24,5 +24,6 @@ record NoAnswer { left: Int }
 // that failed.
 fn evaluate(tokens: List<Token, 16>) -> Int or StackEmpty or StackFull or NoAnswer
 
-// The text with the number after it, as "numbers left on the stack: 2".
+// The text with the number after it, as "numbers left on the stack: 2". When the number's digits do not fit in the 64
+// bytes a String holds, the text comes back without them.
 fn failure(text: String, number: Int) -> String

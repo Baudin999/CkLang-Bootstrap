@@ -378,15 +378,16 @@ mod Journal
 // accounts as they were.
 fn post(accounts: Ledger::Accounts, order: Ledger::Transfer) effect Console -> Ledger::Accounts
 
-// The text with the extra bytes written into its free slots. A journal line is far shorter than the 64 bytes a String
-// holds, so the extra bytes always fit.
+// The text with the extra bytes written into its free slots. When the extra bytes do not fit in the 64 a String holds,
+// the text comes back without them: a shorter line is better than none.
 fn joined(text: String, extra: String) -> String
 ```
 
 A line says what moved, or why nothing did, with the numbers in it. `n.show()` answers the decimal digits of an `Int`
 as a `String`. A line is built by appending: `line.append(extra)` writes the bytes of `extra` into the free slots of
 `line`, or answers `CollectionFull` and writes nothing. `joined` wraps that once, so each step of a line reads as one
-write:
+write. Its arm that takes `CollectionFull` keeps the line as it was: the journal chooses so, since a shorter line is
+better than none, and the test beside it shows a text too full for more coming back unchanged:
 
 ```ck 16-writing-an-application/journal/Journal.ck#joined
 fn joined(text: String, extra: String) -> String {
@@ -396,6 +397,12 @@ fn joined(text: String, extra: String) -> String {
     | CollectionFull => {}
     }
     line
+}
+
+// 60 bytes leave room for 4 more, so 10 more do not fit, and the text comes back as it was.
+test fn joined_keeps_a_text_too_full_for_more() -> Unit {
+    let full: String = "012345678901234567890123456789012345678901234567890123456789";
+    Assert::that(joined(full, "0123456789") == full)
 }
 ```
 
@@ -490,10 +497,11 @@ test fn each_transfer_writes_one_line() -> Unit {
 ```
 
 ```output 16-writing-an-application/journal test
+ok    journal::joined_keeps_a_text_too_full_for_more
 ok    journal::each_transfer_writes_one_line
 ok    journal::a_transfer_moves_its_amount
 ok    journal::a_payer_without_the_amount_is_overdrawn
-tests: 3 passed, 0 failed
+tests: 4 passed, 0 failed
 ```
 
 Each test is a run of its own, so the mock starts every test with no line.

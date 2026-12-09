@@ -23,16 +23,16 @@ fn step(room: Room) -> Room =
 fn reading(prefix: String, tenths: Int) -> String {
     let whole: Int = tenths / 10;
     let tenth: Int = tenths - whole * 10;
-    let mut line: String = prefix;
-    match line.append(whole.show()) {
-    | Unit => {}
-    | CollectionFull => {}
-    }
-    match line.append(".") {
-    | Unit => {}
-    | CollectionFull => {}
-    }
-    match line.append(tenth.show()) {
+    let mut line: String = joined(prefix, whole.show());
+    mut line with joined(line, ".");
+    joined(line, tenth.show())
+}
+
+// The text with the extra bytes written into its free slots. When the extra bytes do not fit in the 64 a String holds,
+// the text comes back without them.
+fn joined(text: String, extra: String) -> String {
+    let mut line: String = text;
+    match line.append(extra) {
     | Unit => {}
     | CollectionFull => {}
     }

@@ -9,6 +9,12 @@ fn joined(text: String, extra: String) -> String {
     }
     line
 }
+
+// 60 bytes leave room for 4 more, so 10 more do not fit, and the text comes back as it was.
+test fn joined_keeps_a_text_too_full_for_more() -> Unit {
+    let full: String = "012345678901234567890123456789012345678901234567890123456789";
+    Assert::that(joined(full, "0123456789") == full)
+}
 // ANCHOR_END: joined
 
 // ANCHOR: lines

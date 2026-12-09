@@ -4,6 +4,6 @@ mod Journal
 // accounts as they were.
 fn post(accounts: Ledger::Accounts, order: Ledger::Transfer) effect Console -> Ledger::Accounts
 
-// The text with the extra bytes written into its free slots. A journal line is far shorter than the 64 bytes a String
-// holds, so the extra bytes always fit.
+// The text with the extra bytes written into its free slots. When the extra bytes do not fit in the 64 a String holds,
+// the text comes back without them: a shorter line is better than none.
 fn joined(text: String, extra: String) -> String

@@ -21,7 +21,8 @@ actor Quotes {
     }
 }
 
-// The decision and the price it was made at, as "buy symbol 1 at 95".
+// The decision and the price it was made at, as "buy symbol 1 at 95". When the price's digits do not fit in the 64
+// bytes a String holds, the decision comes back without them.
 fn decision(text: String, price: Int) -> String {
     let mut line: String = text;
     match line.append(price.show()) {
