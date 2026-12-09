@@ -117,43 +117,11 @@ arguments overwrite the parameters and the code jumps back to its start, as a lo
 fn rec<100> gcd(a: Int, b: Int) -> Int = if b == 0 { a } else { gcd(b, a % b) }
 ```
 
-`ckc memory` prints the stack a program needs along its deepest chain of calls, on its last line; the lines before it
-are the stdlib's own types and the program's frames. However deep `gcd` goes, it takes one frame:
+`ckc binary` prints the stack the program's binary asks for, computed from its deepest chain of calls. `gcd` may run
+100 levels deep, and the whole program asks for 111 bytes:
 
-```output 05-functions/recursion memory
-MailTicket  size 16  align 8   mailbox Int as i64 @0, slot Int as i64 @8
-Timespec  size 16  align 8   seconds i64 @0, nanoseconds i64 @8
-MailboxFull  size 8  align 8   size Int as i64 @0
-MonotonicClock::mock  size 16  align 8   time Int as i64 @0, sleeps Int as i64 @8
-RingFull  size 8  align 8   size Int as i64 @0
-StdioConsole::mock  size 1154  align 1   lines.bits @0 (2), lines.items @2 (16 x 72)
-CollectionFull  size 16  align 8   free Int as i64 @0, needed Int as i64 @8
-CallState::Live  size 0  align 1
-CallState::Released  size 0  align 1
-CallState::Answered  size 0  align 1
-CallState::Flushed  size 0  align 1
-Standing::Ready  size 0  align 1
-Standing::Paused  size 0  align 1
-Standing::Never  size 0  align 1
-CallStep::Start  size 0  align 1
-CallStep::Resume  size 0  align 1
-IntegerBound::Overflow  size 0  align 1
-IntegerBound::ShiftPastWidth  size 0  align 1
-IntegerBound::DivideByZero  size 0  align 1
-Option<i64>::Some  size 8  align 8   value i64 @0
-Option<i64>::None  size 0  align 1
-Option<byte>::Some  size 1  align 1   value byte @0
-Option<byte>::None  size 0  align 1
-CallState  size 1  align 1   tag u8 @0, CallState::Live @1 (0), CallState::Released @1 (0), CallState::Answered @1 (0), CallState::Flushed @1 (0)
-Standing  size 1  align 1   tag u8 @0, Standing::Ready @1 (0), Standing::Paused @1 (0), Standing::Never @1 (0)
-CallStep  size 1  align 1   tag u8 @0, CallStep::Start @1 (0), CallStep::Resume @1 (0)
-IntegerBound  size 1  align 1   tag u8 @0, IntegerBound::Overflow @1 (0), IntegerBound::ShiftPastWidth @1 (0), IntegerBound::DivideByZero @1 (0)
-Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
-Option<byte>  size 2  align 1   tag u8 @0, Option<byte>::Some @1 (1), Option<byte>::None @1 (0)
-fn main   size 0  align 1
-fn euclid  size 0  align 1
-fn gcd    size 0  align 1   gcd_a Int as i64 in register, gcd_b Int as i64 in register
-stack     111 B   entry 16, fn main 16, fn gcd 56, crt 23
+```output 05-functions/recursion binary
+stack     111 B   ck_stack_bytes, absolute
 ```
 
 When something waits for the answer, here the `!`, each level keeps a frame of its own:
@@ -163,43 +131,11 @@ When something waits for the answer, here the `!`, each level keeps a frame of i
 fn rec<32> even(n: Int) -> Bool = if n <= 0 { true } else { !even(n - 1) }
 ```
 
-So the stack holds 32 frames of `even`, the most its `rec<32>` allows:
+`even` may run 32 levels deep, a third of `gcd`'s 100, and this program asks for 1871 bytes, many times the 111
+above:
 
-```output 05-functions/stacked memory
-MailTicket  size 16  align 8   mailbox Int as i64 @0, slot Int as i64 @8
-Timespec  size 16  align 8   seconds i64 @0, nanoseconds i64 @8
-MailboxFull  size 8  align 8   size Int as i64 @0
-MonotonicClock::mock  size 16  align 8   time Int as i64 @0, sleeps Int as i64 @8
-RingFull  size 8  align 8   size Int as i64 @0
-StdioConsole::mock  size 1154  align 1   lines.bits @0 (2), lines.items @2 (16 x 72)
-CollectionFull  size 16  align 8   free Int as i64 @0, needed Int as i64 @8
-CallState::Live  size 0  align 1
-CallState::Released  size 0  align 1
-CallState::Answered  size 0  align 1
-CallState::Flushed  size 0  align 1
-Standing::Ready  size 0  align 1
-Standing::Paused  size 0  align 1
-Standing::Never  size 0  align 1
-CallStep::Start  size 0  align 1
-CallStep::Resume  size 0  align 1
-IntegerBound::Overflow  size 0  align 1
-IntegerBound::ShiftPastWidth  size 0  align 1
-IntegerBound::DivideByZero  size 0  align 1
-Option<i64>::Some  size 8  align 8   value i64 @0
-Option<i64>::None  size 0  align 1
-Option<byte>::Some  size 1  align 1   value byte @0
-Option<byte>::None  size 0  align 1
-CallState  size 1  align 1   tag u8 @0, CallState::Live @1 (0), CallState::Released @1 (0), CallState::Answered @1 (0), CallState::Flushed @1 (0)
-Standing  size 1  align 1   tag u8 @0, Standing::Ready @1 (0), Standing::Paused @1 (0), Standing::Never @1 (0)
-CallStep  size 1  align 1   tag u8 @0, CallStep::Start @1 (0), CallStep::Resume @1 (0)
-IntegerBound  size 1  align 1   tag u8 @0, IntegerBound::Overflow @1 (0), IntegerBound::ShiftPastWidth @1 (0), IntegerBound::DivideByZero @1 (0)
-Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
-Option<byte>  size 2  align 1   tag u8 @0, Option<byte>::Some @1 (1), Option<byte>::None @1 (0)
-main.evens: Int as i64  size 8  align 8
-fn main   size 0  align 1   main_evens Int as i64 in register, main_i Int as i64 in register, main_for.count Int as i64 in register
-fn twenty_is_even  size 0  align 1
-fn even   size 0  align 1   even_n Int as i64 in register
-stack     1871 B   entry 16, fn main 40, fn even 56 x 32, crt 23
+```output 05-functions/stacked binary
+stack     1871 B   ck_stack_bytes, absolute
 ```
 
 Functions that call each other in a cycle recurse too, and each one in the cycle carries its own bound:
