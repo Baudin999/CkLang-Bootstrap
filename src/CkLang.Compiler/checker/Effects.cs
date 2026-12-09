@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 
@@ -13,23 +14,24 @@ namespace CkLang.Compiler.Checker;
 public sealed class Effects
 {
     private const string Separator = "`, `";
-    private const string NoProviders = "no module does";
 
     private readonly IReadOnlyList<HirFile> _files;
     private readonly Dictionary<string, List<HirModule>> _providers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HirConfigBinding> _chosen = new(StringComparer.Ordinal);
+    private readonly IReadOnlyDictionary<string, string> _chosen;
     private readonly string _configName;
     private readonly ErrorSink _sink;
 
     /// <summary>
     /// The providers of the effects of <paramref name="files"/>, the stdlib's units and the project's `.ck` files, whose
-    /// bodies answer them, which <paramref name="configName"/> chooses between,
-    /// each refusal reported into <paramref name="sink"/>.
+    /// bodies answer them, which <paramref name="configName"/> chooses between: <paramref name="chosen"/> holds the
+    /// module it lists for an effect, by the effect's name. Each refusal is reported into <paramref name="sink"/>.
     /// </summary>
-    public Effects(IReadOnlyList<HirFile> files, string configName, ErrorSink sink)
+    public Effects(IReadOnlyList<HirFile> files, string configName, IReadOnlyDictionary<string, string> chosen,
+        ErrorSink sink)
     {
         _files = files;
         _configName = configName;
+        _chosen = chosen;
         _sink = sink;
         foreach (var module in files.Select(file => file.Module))
         {
@@ -107,33 +109,6 @@ public sealed class Effects
     public IEnumerable<HirFn> Functions(string module) =>
         _files.Where(file => file.Module.Name.Text == module).SelectMany(file => file.Items).OfType<HirFn>();
 
-    /// <summary>
-    /// Chooses the provider <paramref name="binding"/> of the config file binds its effect to, which must provide it. A
-    /// binding the resolver refused, of no effect or no module, or of an effect bound before, is refused already.
-    /// </summary>
-    public void Choose(HirConfigBinding binding)
-    {
-        if (Refuse.Resolved(binding.EffectSymbol.Value) is not EffectSymbol || Refuse.Resolved(binding.ProviderSymbol.Value) is not ModuleSymbol)
-        {
-            throw new ReportedRefusal();
-        }
-
-        var effect = binding.Effect.Text;
-        var providers = _providers.GetValueOrDefault(effect) ?? [];
-        if (providers.All(provider => provider.Name.Text != binding.Provider.Text))
-        {
-            throw Refuse.At(_sink, binding.Span, binding.Provider,
-                $"`{binding.Provider.Text}` does not provide `{effect}`; "
-                + (providers.Count == 0 ? NoProviders : $"its providers are `{Names(providers)}`"),
-                $"Bind a module declared `provides {effect}`.");
-        }
-
-        if (!_chosen.TryAdd(effect, binding))
-        {
-            throw new ReportedRefusal();
-        }
-    }
-
     /// <summary>Each module that provides an effect, with each operation of that effect, which it answers.</summary>
     public IEnumerable<(HirModule Provider, HirEffect Effect, HirFn Operation)> Answers() =>
         _files.Select(file => file.Module).Where(module => module.Provides.Value is EffectSymbol)
@@ -144,9 +119,9 @@ public sealed class Effects
     /// <summary>The module that answers <paramref name="effect"/>: the config file's choice, else its one provider; refused at <paramref name="at"/>.</summary>
     public string Provider(string effect, HirSpan at)
     {
-        if (_chosen.TryGetValue(effect, out var binding))
+        if (_chosen.TryGetValue(effect, out var chosen))
         {
-            return binding.Provider.Text;
+            return chosen;
         }
 
         var providers = _providers.GetValueOrDefault(effect) ?? [];
@@ -158,7 +133,8 @@ public sealed class Effects
 
         return providers.Count == 1 ? providers[0].Name.Text : throw Refuse.At(_sink, at,
             $"the effect `{effect}` has {providers.Count} providers, `{Names(providers)}`, and {_configName} chooses none",
-            $"Choose one in {_configName}: `config {{ {effect} <- {providers[0].Name.Text} }}`.", ErrorCodes.SeveralProviders);
+            $"Choose one in {_configName}: `{ConfigDesugaring.EffectsField}: [ {effect} {{ {ConfigDesugaring.ProviderField}: {providers[0].Name.Text} }} ]`.",
+            ErrorCodes.SeveralProviders);
     }
 
     private static string Names(IEnumerable<HirModule> modules) => string.Join(Separator, modules.Select(module => module.Name.Text));

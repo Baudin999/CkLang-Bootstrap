@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_writes_a_field_config_does_not_declare_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  logging: true
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# refusals
+E0814: 3, 3
+
+# expected:
+// The config's value is a `Config`, which declares `effects` alone in a project of no actor, so `logging` is refused as
+// a record literal's field its record does not declare.
+check config.dev.ck:3:3: error[E0814]: `Config` has no field `logging`

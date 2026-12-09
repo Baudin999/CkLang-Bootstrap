@@ -323,6 +323,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
         return true;
     }
 
+    /// <summary>The config file's value, which declares no name.</summary>
+    public bool VisitConfig(HirConfig config) => true;
+
     public bool VisitLeaf(HirLeaf leaf) => Type(Declare(leaf.Declares, new LeafSymbol(leaf)));
 
     public bool VisitAlias(HirAlias alias) => Type(Declare(alias.Declares, new AliasSymbol(alias)));

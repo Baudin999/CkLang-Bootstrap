@@ -6,7 +6,8 @@ const deps: List<String> = [];
 
 # page: /config.dev.ck
 config {
-  actors: [ Asker {}, Logger {} ]
+  effects: [ ],
+  actors: [ Asker, Logger ]
 }
 
 # page: /Main.ck

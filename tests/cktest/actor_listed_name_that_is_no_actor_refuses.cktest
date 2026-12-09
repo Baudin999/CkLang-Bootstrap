@@ -6,7 +6,8 @@ const deps: List<String> = [];
 
 # page: /config.dev.ck
 config {
-  actors: [ Counter {}, Tick {} ]
+  effects: [ ],
+  actors: [ Counter, Tick ]
 }
 
 # page: /Main.ck
@@ -30,8 +31,11 @@ actor Counter {
 
 
 # refusals
-E0912: 2, 25
+E0715: 3, 11
+E0852: 3, 22
 
 # expected:
-// `Tick` is a record, so the Supervisor has nothing to start under its name.
-check config.dev.ck:2:25: error[E0912]: the config lists `Tick`, which is no actor of the project
+// `Tick` is a record, so `ActorConfig` has no variant of its name and the Supervisor has nothing to start under it. The
+// list holds each of the project's one actor once at most, so its capacity is 1, and it writes two entries.
+check config.dev.ck:3:11: error[E0715]: the value measures 2 but its declared size bound is 1
+check config.dev.ck:3:22: error[E0852]: `Tick` is not bound here

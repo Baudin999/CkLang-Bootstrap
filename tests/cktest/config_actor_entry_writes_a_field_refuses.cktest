@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_actor_entry_writes_a_field_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Counter { instances: 20 } ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+# refusals
+E0814: 3, 23
+
+# expected:
+// The compiler gives an actor's entry no field yet, so `instances` would be read by nothing: it is refused, never
+// ignored, by the rule that refuses a field a variant does not declare.
+check config.dev.ck:3:23: error[E0814]: no variant named `Counter` has a field `instances`

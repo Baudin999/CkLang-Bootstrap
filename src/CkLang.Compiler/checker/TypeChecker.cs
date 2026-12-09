@@ -100,6 +100,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         Write(constant.Stored, type);
     }
 
+    /// <summary>The config file's value is of the record `Config`, which the compiler declares for it.</summary>
+    public void Config(HirConfig config) => Expect(config.Value, _resolver.Resolve(config.Type));
+
     /// <summary>
     /// A field of a mock's state is of its type, and its value, which every run starts with, lies in static data, built
     /// of literals and constants as a constant's is.

@@ -1,13 +1,14 @@
 # page: /project.ck
 mod Project
 
-const name: String = "actor_config_lists_its_actors_twice_refuses";
+const name: String = "config_writes_a_field_twice_refuses";
 const deps: List<String> = [];
 
 # page: /config.dev.ck
 config {
-  actors: [ Counter {} ]
-  actors: [ Counter {} ]
+  effects: [ ],
+  actors: [ Counter ],
+  actors: [ Counter ]
 }
 
 # page: /Main.ck
@@ -31,8 +32,9 @@ actor Counter {
 
 
 # refusals
-E0910: 3, 3
+error: 4, 3
 
 # expected:
-// The config writes its `actors:` twice, so which list the Supervisor starts would hang on which one it read.
-check config.dev.ck:3:3: error[E0910]: a config file lists its actors once
+// The config writes its `actors` twice, so which list the Supervisor starts would hang on which one it read: its value
+// is a record literal, which names each field once.
+check config.dev.ck:4:3: error: the field `actors` is named twice

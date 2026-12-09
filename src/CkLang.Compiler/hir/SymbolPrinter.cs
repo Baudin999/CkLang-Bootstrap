@@ -6,14 +6,14 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir;
 
 /// <summary>
-/// The lines `ckc hir --symbols` prints: one per name the project's files and config bear, in source order, as
-/// `Main.ck:4:9 total -> local total Main.ck:3:9`: where the name is written, the name, and what it refers to, with
-/// where that is declared; the lines of a file are in the order its names are written. A declaration refers to what it
-/// declares. An open symbol lists what it may be, and a refused name prints its refusal. After the line of a local's
-/// declaration, a line names the declaration that owns it, as `Main.ck:3:9 total in function main Main.ck:2:4`, and each
-/// lambda prints its owner and what it captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local
-/// total Main.ck:3:9`. After the project's lines, each call of a stdlib operator's body on its witness, `trait.add(a,
-/// b)`, prints the witness and the method it calls, unit by unit.
+/// The lines `ckc hir --symbols` prints: one per name the project's files bear, its config file among them, in source
+/// order, as `Main.ck:4:9 total -> local total Main.ck:3:9`: where the name is written, the name, and what it refers
+/// to, with where that is declared; the lines of a file are in the order its names are written. A declaration refers to
+/// what it declares. An open symbol lists what it may be, and a refused name prints its refusal. After the line of a
+/// local's declaration, a line names the declaration that owns it, as `Main.ck:3:9 total in function main Main.ck:2:4`,
+/// and each lambda prints its owner and what it captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures
+/// local total Main.ck:3:9`. After the project's lines, each call of a stdlib operator's body on its witness,
+/// `trait.add(a, b)`, prints the witness and the method it calls, unit by unit.
 /// </summary>
 public sealed class SymbolPrinter : ISymbolVisitor<string>
 {
@@ -31,7 +31,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public static IEnumerable<string> Lines(HirProgram program, ErrorSink sink) => new SymbolPrinter(sink).Of(program);
 
     private IEnumerable<string> Of(HirProgram program) =>
-        program.Files.Cast<HirNode>().Concat(program.Config is { } config ? [config] : []).Select(root => (root, root.Nodes))
+        program.Files.Cast<HirNode>().Select(root => (root, root.Nodes))
             .Concat(program.Stdlib.Select(unit => ((HirNode)unit, unit.Nodes.OfType<HirCall>().SelectMany(Witnessed))))
             .SelectMany(file => file.Item2.SelectMany(node => Of(file.Item1.Span.File, node)).OrderBy(line => line.Offset).Select(line => line.Text));
 

@@ -52,6 +52,8 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
 
     public bool VisitConst(HirConst constant) => true;
 
+    public bool VisitConfig(HirConfig config) => true;
+
     /// <summary>A mock, which a header cannot hold: each of its functions has a body, as a program's function has.</summary>
     public bool VisitMock(HirMock mock)
     {

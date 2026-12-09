@@ -31,7 +31,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private static readonly HirPrinter Plain = new(spans: false);
     private static readonly HirPrinter WithSpans = new(spans: true);
 
-    /// <summary>The lines of the project's files and its config, each node marked with its span when <paramref name="withSpans"/>.</summary>
+    /// <summary>The lines of the project's files, its config file among them, each node marked with its span when <paramref name="withSpans"/>.</summary>
     public static IEnumerable<string> Lines(HirProgram program, bool withSpans)
     {
         var printer = withSpans ? WithSpans : Plain;
@@ -49,17 +49,14 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
                 yield return printer.Mark(item, item.Accept(printer));
             }
         }
-
-        if (program.Config is { } config)
-        {
-            yield return printer.Mark(config, $"config {{ {string.Join(Separator, config.Bindings.Select(binding =>
-                printer.Mark(binding, $"{binding.Effect.Text} <- {binding.Provider.Text}")))} }}");
-        }
     }
 
     public string VisitFn(HirFn fn) => $"{(fn.Test ? "test " : string.Empty)}fn {(fn.Rec is { } rec ? $"rec<{Expression(rec)}> " : string.Empty)}{fn.Name.Text}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
 
     public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
+
+    /// <summary>The config file's value, which the record `Config` types.</summary>
+    public string VisitConfig(HirConfig config) => $"config: {Type(config.Type)} = {Expression(config.Value)}";
 
     /// <summary>A record: its head, with the type parameters it declares, and its fields.</summary>
     public string VisitRecordDecl(HirRecordDecl record) => $"record {Head(record.Head)}{Fields(record.Fields)}";

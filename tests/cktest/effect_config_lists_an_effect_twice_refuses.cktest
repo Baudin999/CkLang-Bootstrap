@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_config_lists_an_effect_twice_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ Meter { provider: Gauge }, Meter { provider: Gauge } ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter -> Int = Meter::reading(20)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meters.ckh
+mod Meters
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# refusals
+E0926: 2, 41
+
+# expected:
+// A config file chooses one provider for each effect, so it lists each effect once, even when it chooses the same
+// provider again.
+check config.dev.ck:2:41: error[E0926]: the config lists `Meter` twice

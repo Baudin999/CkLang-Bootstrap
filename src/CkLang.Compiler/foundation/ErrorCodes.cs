@@ -553,13 +553,8 @@ public static class ErrorCodes
     /// </summary>
     public const string RescalePastItsType = "E0859";
 
-    /// <summary>tests/cktest/actor_config_lists_its_actors_twice_refuses.cktest: a config file with a second `actors: [ … ]`.</summary>
-    public const string ActorsListedTwice = "E0910";
     /// <summary>tests/cktest/actor_the_config_does_not_list_refuses.cktest: an actor the config file's `actors: [ … ]` does not name, which the Supervisor would never start.</summary>
     public const string ActorNotListed = "E0911";
-
-    /// <summary>tests/cktest/actor_listed_name_that_is_no_actor_refuses.cktest: a name in the config file's `actors: [ … ]` that no `actor` of the project declares.</summary>
-    public const string ListedNoActor = "E0912";
 
     /// <summary>
     /// tests/cktest/actor_sent_a_message_it_has_no_receive_for_refuses.cktest: `Supervisor::SendMessage&lt;A&gt;(m)` where
@@ -719,4 +714,16 @@ public static class ErrorCodes
     /// a value, which only an await takes.
     /// </summary>
     public const string SendToAnsweringReceive = "E0925";
+
+    /// <summary>
+    /// tests/cktest/effect_config_lists_an_effect_twice_refuses.cktest: an effect the config file's `effects: [ … ]`
+    /// names twice, choosing its provider twice.
+    /// </summary>
+    public const string EffectListedTwice = "E0926";
+
+    /// <summary>
+    /// tests/cktest/config_holds_data_alone_refuses.cktest: a part of a config file's value that is no data: no record,
+    /// list, variant by its name or literal.
+    /// </summary>
+    public const string ConfigNotData = "E0927";
 }

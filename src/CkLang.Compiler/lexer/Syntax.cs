@@ -26,6 +26,11 @@ public static class Syntax
     public const string Data = "data";
     public const string EffectWord = "effect";
     public const string Provides = "provides";
+
+    /// <summary>
+    /// `config { effects: [ … ], actors: [ … ] }`, the one value of a config file, of the record `Config` the compiler
+    /// declares for it, written as the fields of a record literal after the word.
+    /// </summary>
     public const string ConfigWord = "config";
 
     /// <summary>
@@ -39,9 +44,6 @@ public static class Syntax
     /// whose functions share its fields, which the Supervisor starts, serves and stops. The HIR desugars it.
     /// </summary>
     public const string ActorWord = "actor";
-
-    /// <summary>`actors: [ Tally {}, … ]` in a config file: the actors the Supervisor starts, in the order it serves them.</summary>
-    public const string ActorsWord = "actors";
 
     // The words of the declarations and of `if`. The parser reads them in every file.
     public const string Trait = "trait";
@@ -96,8 +98,6 @@ public static class Syntax
     /// <summary>`=>` in a list comprehension, before the element each iteration writes, and in a lambda and a match arm, before its body.</summary>
     public const string Yields = "=>";
 
-    /// <summary>`File &lt;- FileSystem` in a config file: the module that answers an effect.</summary>
-    public const string Answers = "<-";
     public const string OpenBrace = "{";
     public const string CloseBrace = "}";
     public const string OpenParen = "(";
@@ -157,7 +157,7 @@ public static class Syntax
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [
-        Arrow, Yields, Answers, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
+        Arrow, Yields, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
         Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, EqualsSign, Plus, Minus, Times, Divide,
     ];
 }

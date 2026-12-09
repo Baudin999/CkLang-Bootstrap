@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_leaves_out_a_field_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  actors: [ Counter ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Counting.ck
+mod Counting
+
+record Tick { n: Int }
+
+actor Counter {
+  fn receive<Tick, 1>(tick: Tick) -> Unit {
+    Actor<Counter>::stop();
+  }
+}
+
+# refusals
+error: 1, 1
+
+# expected:
+// A record literal writes every field of its record, and the config's value is one: it writes its `effects`, even when
+// it lists none.
+check config.dev.ck:1:1: error: this Config does not write its field `effects`

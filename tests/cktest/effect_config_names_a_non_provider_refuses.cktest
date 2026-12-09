@@ -6,7 +6,7 @@ const deps: List<String> = [];
 
 # page: /config.dev.ck
 config {
-  Meter <- Util
+  effects: [ Meter { provider: Util } ]
 }
 
 # page: /Main.ck
@@ -32,8 +32,9 @@ effect Meter {
 }
 
 # refusals
-error: 2, 12
+E0852: 2, 32
 
 # expected:
-// A config line binds an effect to a module that provides it, or it is refused.
-check config.dev.ck:2:12: error: `Util` does not provide `Meter`; its providers are `Gauge`
+// An effect's `provider` is a `MeterProvider`, whose variants are the modules that provide Meter, Gauge alone. Util
+// provides nothing, so no variant bears its name.
+check config.dev.ck:2:32: error[E0852]: `Util` is not bound here

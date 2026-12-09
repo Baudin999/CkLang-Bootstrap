@@ -483,6 +483,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
     private RecordExpression ParseRecord(IReadOnlyList<PathSegment> name, string? stop) =>
         new(File, name, cursor.Take(), ParseFields(stop), cursor.Expect(CloseBrace));
 
+    /// <summary>The `name: value` fields after the `{` of a config file's value, read as a record literal's are.</summary>
+    public IReadOnlyList<FieldInit> Fields() => ParseFields(stop: null);
+
     /// <summary>The `name: value` fields after the `{` of a record literal or of a write's field list.</summary>
     private List<FieldInit> ParseFields(string? stop) => cursor.Separated(() => new FieldInit(File,
         cursor.ExpectName(Expectations.FieldName), cursor.Expect(Colon), Parse(stop), cursor.TakeIf(Comma)));

@@ -5,7 +5,7 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir;
 
 /// <summary>
-/// Makes the nodes of code no source writes as it stands, the code an `actor` and the config's `actors: [ … ]` desugar
+/// Makes the nodes of code no source writes as it stands, the code an `actor` and the config file desugar
 /// into, each with the one synthetic span <see cref="Span"/>, inside what it is made from, and each token with its
 /// text alone.
 /// </summary>
@@ -66,6 +66,25 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     /// <summary>`record name { fields }`, a record of no type parameters.</summary>
     public HirRecordDecl Record(string name, IReadOnlyList<HirFieldDecl> fields) =>
         new(Span, new HirTypeHead<HirTypeParameter>(Span, Word(name), generics: null), new HirParameterList<HirFieldDecl>(Span, Word(Open), fields));
+
+    /// <summary>`name: type`, a field of a record or a variant.</summary>
+    public HirFieldDecl FieldDecl(string name, HirType type) => new(Span, Word(name), type);
+
+    /// <summary>`data name { variants }`, a data type of no type parameters.</summary>
+    public HirData Data(string name, IReadOnlyList<HirVariant> variants) =>
+        new(Span, new HirTypeHead<HirTypeParameter>(Span, Word(name), generics: null), variants);
+
+    /// <summary>`| name { fields }`, a variant of a data type, or `| name` when <paramref name="fields"/> is null.</summary>
+    public HirVariant DataVariant(string name, IReadOnlyList<HirFieldDecl>? fields = null)
+    {
+        HirParameterList<HirFieldDecl>? declared = null;
+        if (fields is not null)
+        {
+            declared = new HirParameterList<HirFieldDecl>(Span, Word(Open), fields);
+        }
+
+        return new(Span, new HirTypeHead<HirVariantParameter>(Span, Word(name), generics: null), declared);
+    }
 
     /// <summary>`match subject { arms }`.</summary>
     public HirMatch Match(HirExpression subject, IReadOnlyList<HirMatchArm> arms) => new(Span, subject, arms);

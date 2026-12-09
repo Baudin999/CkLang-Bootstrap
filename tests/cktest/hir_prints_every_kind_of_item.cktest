@@ -36,7 +36,7 @@ fn far(f: Feet) -> Feet = f
 type Words<n: Size> = List<u16, n>
 
 # page: /config.dev.ck
-config { Quad <- Main }
+config { effects: [ Quad { provider: Main } ] }
 
 # refusals
 error: 1, 19
@@ -64,7 +64,8 @@ hir effect Quad { fn four() -> List<byte, 4> }
 hir const limit: i8 = -5;
 hir newtype Feet = Int
 hir type Words<n: Size> = List<u16, n>
-hir config { Quad <- Main }
+hir data QuadProvider { | Main }
+hir config: Config = Config { effects: [Quad { provider: Main }] }
 hir --symbols Main.ck:1:19 Quad -> effect Quad Main.ck:19:8
 hir --symbols Main.ck:5:31 T -> refusal error[E0301] at Main.ck:5:31: the type `T` is not known here
 hir --symbols Main.ck:7:24 Collection -> trait Collection stdlib/Types.ck:25:7
@@ -78,4 +79,4 @@ hir --symbols Main.ck:17:83 add -> method Add::add stdlib/Prelude.ck:12:7
 hir --symbols Main.ck:21:7 limit -> const limit Main.ck:21:7
 hir --symbols Main.ck:25:16 Int -> alias Int stdlib/Types.ck:17:6
 hir --symbols Main.ck:27:11 Feet -> newtype Feet Main.ck:25:9
-hir --symbols config.dev.ck:1:18 Main -> module Main
+hir --symbols config.dev.ck:1:38 Main -> open variant QuadProvider::Main config.dev.ck:1:1

@@ -53,10 +53,6 @@ public static class NameResolver
         }
 
         Files(state, program.Files, sink);
-        if (program.Config is { } config)
-        {
-            ItemNames.Config(state, config, declarations.Project);
-        }
 
         program.Seal(phase);
         return true;

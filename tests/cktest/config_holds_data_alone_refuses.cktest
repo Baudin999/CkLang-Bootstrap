@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_holds_data_alone_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ if true { Meter { provider: Gauge } } else { Meter { provider: Doubled } } ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter -> Int = Meter::reading(20)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Doubled.ck
+mod Doubled provides Meter
+
+fn reading(base: Int) -> Int = base + base
+
+# page: /Meters.ckh
+mod Meters
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# refusals
+E0927: 2, 14
+
+# expected:
+// The `if` types as an `EffectConfig`, but which provider it chooses would hang on a branch the compiler does not take:
+// the config is data, as JSON is, so the provider each entry chooses stands written in it.
+check config.dev.ck:2:14: error[E0927]: the config writes `if true { Meter { provider: Gauge } } else { Meter { provider: Doubled } }`, which is no data

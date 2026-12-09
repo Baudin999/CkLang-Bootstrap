@@ -6,7 +6,8 @@ const deps: List<String> = [];
 
 # page: /config.dev.ck
 config {
-  actors: [ Counter {}, Counter {} ]
+  effects: [ ],
+  actors: [ Counter, Counter ]
 }
 
 # page: /Main.ck
@@ -30,8 +31,8 @@ actor Counter {
 
 
 # refusals
-E0914: 2, 25
+E0914: 3, 22
 
 # expected:
 // Each actor holds its state once, so the second entry would start it again over the same state.
-check config.dev.ck:2:25: error[E0914]: the config lists `Counter` twice
+check config.dev.ck:3:22: error[E0914]: the config lists `Counter` twice

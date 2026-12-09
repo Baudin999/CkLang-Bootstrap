@@ -30,4 +30,6 @@ public interface IHirItemVisitor<out T>
     T VisitDistinct(HirDistinct distinct);
 
     T VisitOperator(HirOperatorDecl declaration);
+
+    T VisitConfig(HirConfig config);
 }

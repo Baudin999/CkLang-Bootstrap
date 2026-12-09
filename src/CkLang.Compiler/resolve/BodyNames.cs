@@ -58,6 +58,12 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// </summary>
     public void Expression(HirExpression expression, Scope scope, OwnerSymbol owner) => Owned(owner, scope.Inner(), () => expression.Accept(this));
 
+    /// <summary>
+    /// Data read where <paramref name="scope"/> stands, outside any declaration's code: a config file's value, of records,
+    /// lists, variants and literals, which declares no local.
+    /// </summary>
+    public void Data(HirExpression data, Scope scope) => Within(scope, () => data.Accept(this));
+
     /// <summary>Runs <paramref name="resolve"/> in <paramref name="scope"/>, the outermost scope of the code of <paramref name="owner"/>.</summary>
     private void Owned<T>(OwnerSymbol owner, Scope scope, Func<T> resolve)
     {

@@ -154,7 +154,7 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 
 - Responsibility: say what was written, nothing more.
 - Takes in: tokens, `OperatorTable`. Hands on: a `SourceFile` (the AST) for a `.ck` or `.ckh` file, or a `ConfigFile`
-  for `config.<env>.ck`.
+  for `config.<env>.ck`: the word `config` and the fields of its one value, each read as a record literal's field is.
 - Decides: the tree shape. Expressions use precedence climbing over the operator table. `a::b` is always a path. A `-`
   before an integer is the literal's sign.
 - Never does: decide which items a program may declare, resolve a name or check a type. Those are the checker's.
@@ -171,6 +171,25 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   and `HirCollect`. `target = value` becomes the write `mut target with value` is. `a && b` and `a || b` become the
   `if` that `Operators.ck` writes for them. A function body written as `= value` becomes a block. A node the source
   never wrote, such as a desugared loop, gets a synthetic span inside what it came from.
+- The config file is one value of the record `Config`, which `ConfigDesugaring` declares for the project:
+
+  ```
+  config {
+    effects: [ Meter { provider: Gauge } ],
+    actors: [ Pong, Ping ]
+  }
+  ```
+
+  `effects` lists `EffectConfig`, a data type with a variant for each effect a module provides. The variant's `provider`
+  is of a data type with a variant for each module that provides the effect, as `MeterProvider`. `actors` lists
+  `ActorConfig`, a data type with a variant for each actor of the project. Each list holds each variant once at most,
+  which is its capacity, and a list of no variant is no field: a project of no actor has no `actors`. An entry holds
+  only the fields the compiler gives a meaning, none yet, so `instances` is refused. The value is data: records, lists,
+  variants by their names or paths and literals. The language checks it as every value: a field the record or a variant
+  does not declare is refused, and so is a field it leaves out. The config file becomes the module `config`, which no
+  other file reaches: those types and the value, a `HirConfig`, which holds what the value says, the provider each
+  effect it lists chooses and the actors it lists, in the order the Supervisor starts and serves them. An effect or an
+  actor listed twice, and an actor not listed, are refused at the build of the HIR.
 - Never does: resolve a name. Every name stays as written.
 - Every HIR node carries a `HirSpan` and slots, one `Slot<T>` per fact a later pass settles. A slot names the pass that
   may write it, is written once, and is readable only after its phase is sealed. A pass cannot skip a node, because an
@@ -206,19 +225,18 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   abandons that tree and goes on with the next step, so one run reports every refusal. A fatal step ends the pass.
 - The steps, in order:
   1. each item the program may declare, held to `ProgramItems`;
-  2. each config binding, which chooses a provider;
-  3. the stdlib's types, then `Int`, `Bool`, `Char` and `Unit` (fatal);
-  4. the types of the stdlib, then those of the program: records, data types, aliases, newtypes, impl signatures;
-  5. each root;
-  6. each provider's answers and its mock's;
-  7. each stdlib impl method, each constant, each field of a mock's state;
-  8. the body of each mock answer, `checker.Fn(answer)`;
-  9. each mock checked to change its state, `checker.RequireChanged(mock)`;
-  10. each body, with `TypeChecker.Fn`;
-  11. the recursion bound of each header signature, and that signature against its body;
-  12. the call graph, `Calls.Reach` (fatal): the instances every call reaches;
-  13. each function's recursion bound, the sums of value parameters its instances take, its known values;
-  14. that no type holds itself (`FiniteTypes`).
+  2. the stdlib's types, then `Int`, `Bool`, `Char` and `Unit` (fatal);
+  3. the types of the stdlib, then those of the program: records, data types, aliases, newtypes, impl signatures;
+  4. each root;
+  5. each provider's answers and its mock's;
+  6. each stdlib impl method, each constant, the config file's value, each field of a mock's state;
+  7. the body of each mock answer, `checker.Fn(answer)`;
+  8. each mock checked to change its state, `checker.RequireChanged(mock)`;
+  9. each body, with `TypeChecker.Fn`;
+  10. the recursion bound of each header signature, and that signature against its body;
+  11. the call graph, `Calls.Reach` (fatal): the instances every call reaches;
+  12. each function's recursion bound, the sums of value parameters its instances take, its known values;
+  13. that no type holds itself (`FiniteTypes`).
 - Rules it owns: effect rows (`EffectRows`), traits and coherence, the dead-branch rule (`KnownValues`), the table of
   Floor leaves (`FloorLeaves`) and the call graph with its instances (`FunctionInstance`). A branch the dead-branch rule
   leaves dead is no code in the language: its calls are no call sites, and it adds no effect, cycle, instance, stack or
@@ -226,7 +244,8 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   is the MIR's. What a Floor operation answers over known integers is `FloorOperations.Fold`, in `foundation/`, which
   the checker and the MIR passes share.
 - Effects: an effect declares a contract. A provider module (`mod StdioConsole provides Console`) answers every
-  operation with a function of the same name and types. `config.dev.ck` chooses the provider when there are several.
+  operation with a function of the same name and types. `config.dev.ck` chooses the provider when there are several,
+  as `effects: [ Meter { provider: Gauge } ]`.
   Each call of an operation is then a static call, so an effect costs nothing at run time. A provider holds its own
   `mock` block. A test's run calls the mock where `main`'s run calls the provider, as the instance flagged `Mocked`.
 - Folder: `checker/`. Checked-node types are in `hir/checked/`, types in `hir/types/`.
@@ -800,7 +819,8 @@ Terms are in alphabetical order.
   returns are code points, where the inspector pauses a test.
 - **coherence**: the rule that no two impls hold one key, a trait at the same types. `TraitRoster` checks it as each
   impl is added.
-- **config**: `config.dev.ck`. It chooses the provider of each effect for one environment.
+- **config**: `config.dev.ck`, one value for one environment: the provider of each effect and the actors the
+  Supervisor starts, as section 2.4 shows.
 - **crt**: the hand-written runtime, `crt/ck_start.s`. It holds `_start` and `ck_syscall`. It is not a libc.
 - **data type**: a type of variants, stored as a tag and then the case. `ConcreteData`, `DataLayout`.
 - **dead branch**: a branch of an `if` or `match` whose condition or subject is known. It lowers to nothing.

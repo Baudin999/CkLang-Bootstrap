@@ -100,29 +100,6 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         return state.Reach(reader, at, name, effect);
     }
 
-    /// <summary>The effect and the module each binding of the config file names, from the project's; it binds each effect once.</summary>
-    public static void Config(ResolverState state, HirConfig config, ModuleTable project)
-    {
-        var bound = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var binding in config.Bindings)
-        {
-            var effect = state.Declarations.Effect(binding.Effect.Text);
-            var provider = project.Module(binding.Provider.Text);
-            var refused = effect is null || provider is null
-                ? state.Refusals.Refuse(binding.Span, binding.Provider, $"`{binding.Provider.Text}` does not provide `{binding.Effect.Text}`; no module does",
-                    $"Bind a module declared `provides {binding.Effect.Text}`.")
-                : null;
-            if (refused is null && !bound.Add(binding.Effect.Text))
-            {
-                state.Refusals.Refuse(binding.Span, binding.Effect, $"{Path.GetFileName(config.Span.File.Path)} binds `{binding.Effect.Text}` twice",
-                    "Choose one provider per effect.");
-            }
-
-            state.Write(binding.EffectSymbol, (Symbol?)effect ?? refused!);
-            state.Write(binding.ProviderSymbol, (Symbol?)provider ?? refused!);
-        }
-    }
-
     public bool VisitFn(HirFn fn) => Function(fn, _file, taken: []);
 
     public bool VisitConst(HirConst constant)
@@ -130,6 +107,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var symbol = _state.Read(constant.Declares);
         _types.Value(constant.Type, _file);
         _bodies.Expression(constant.Value, _file, symbol);
+        return true;
+    }
+
+    /// <summary>The config file's value, of the record its type names, which the config file declares.</summary>
+    public bool VisitConfig(HirConfig config)
+    {
+        _types.Value(config.Type, _file);
+        _bodies.Data(config.Value, _file);
         return true;
     }
 

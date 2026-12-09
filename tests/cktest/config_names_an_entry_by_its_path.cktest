@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_names_an_entry_by_its_path";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ EffectConfig::Meter { provider: MeterProvider::Doubled } ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter -> Int = Meter::reading(20)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Doubled.ck
+mod Doubled provides Meter
+
+fn reading(base: Int) -> Int = base + base
+
+# page: /Meters.ckh
+mod Meters
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// An entry names its variant by its path as well as by its bare name, as every variant is named, so the config chooses
+// Doubled for Meter: 20 + 20 = 40, where Gauge would answer 22.
+check clean
+returns: 40

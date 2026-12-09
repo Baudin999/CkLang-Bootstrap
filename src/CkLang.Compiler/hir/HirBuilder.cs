@@ -62,23 +62,38 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>
     /// The HIR of one compile: the <paramref name="stdlib"/> units and a project's <paramref name="headers"/> and
-    /// <paramref name="sources"/>, its headers first, whose operators <paramref name="operators"/> declares, with the
+    /// <paramref name="sources"/>, its headers first, whose operators <paramref name="operators"/> declares, then the
     /// project's config file. A refusal is reported into <paramref name="sink"/>, and the build goes on without what it
     /// refused.
     /// </summary>
-    public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> headers, IEnumerable<SourceFile> sources,
+    public static HirProgram Build(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> headers, IReadOnlyList<SourceFile> sources,
         OperatorTable operators, ConfigFile? config, ErrorSink sink)
         => HirProgram.Build(phase =>
         {
             var builder = new HirBuilder(operators, sink, phase);
-            var listed = builder.Listed(config, [.. headers.Concat(sources).SelectMany(file => file.Items).OfType<ActorDecl>()]);
-            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false, Roster(unit, listed)))];
-            IReadOnlyList<HirFile> files =
+            List<SourceFile> project = [.. headers, .. sources];
+            var actors = project.SelectMany(file => file.Items).OfType<ActorDecl>().ToList();
+            var effects = ConfigDesugaring.Effects([.. stdlib, .. project]);
+            var desugaring = new ConfigDesugaring(sink, actors, effects);
+            HirFile? environment = null;
+            if (config is not null)
+            {
+                environment = sink.Within(config.Id, () => desugaring.File(config, [.. config.Fields.Select(builder.Field)]));
+            }
+
+            var started = desugaring.Started(environment);
+            IReadOnlyList<HirFile> units = [.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib, header: false, Roster(unit, started)))];
+            List<HirFile> files =
             [
                 .. headers.Select(file => builder.File(file, HirSide.Project, header: true)),
                 .. sources.Select(file => builder.File(file, HirSide.Project, header: false)),
             ];
-            return (units, files, config is null ? null : Config(config));
+            if (environment is not null)
+            {
+                files.Add(environment);
+            }
+
+            return (units, files);
         });
 
     private HirFile File(SourceFile file, HirSide side, bool header, HirImpl? roster = null) =>
@@ -103,42 +118,6 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     }
 
     /// <summary>
-    /// The names of the actors the config lists, in its order, each an actor of <paramref name="actors"/>, the project's.
-    /// A name that is no actor, or that the list names again, is refused at it and left out, and so is an actor the
-    /// list does not name, which the Supervisor would never start.
-    /// </summary>
-    private List<string> Listed(ConfigFile? config, IReadOnlyList<ActorDecl> actors)
-    {
-        var declared = actors.Select(actor => actor.Name.Text).ToHashSet(StringComparer.Ordinal);
-        var listed = new List<string>();
-        foreach (var entry in config?.Actors?.Actors ?? [])
-        {
-            var name = entry.Name.Text;
-            if (!declared.Contains(name))
-            {
-                _sink.Report(entry.Id, $"the config lists `{name}`, which is no actor of the project",
-                    "List the actors the project declares with `actor`, each by its name.", ErrorCodes.ListedNoActor);
-            }
-            else if (listed.Contains(name))
-            {
-                _sink.Report(entry.Id, $"the config lists `{name}` twice", "An actor runs once: list it once.", ErrorCodes.ActorListedTwice);
-            }
-            else
-            {
-                listed.Add(name);
-            }
-        }
-
-        foreach (var actor in actors.Where(actor => !listed.Contains(actor.Name.Text)))
-        {
-            _sink.Report(actor.Id, $"the config does not list the actor `{actor.Name.Text}`, so the Supervisor never starts it",
-                $"Add it to the config's `actors: [ … ]`, as `{actor.Name.Text} {{}}`.", ErrorCodes.ActorNotListed);
-        }
-
-        return listed;
-    }
-
-    /// <summary>
     /// The roster of <paramref name="listed"/>, `impl Roster&lt;Listed&gt;`, when <paramref name="unit"/> is the stdlib's
     /// `mod Actors`, made inside its `newtype Listed = Unit`; null for any other unit.
     /// </summary>
@@ -157,9 +136,6 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
         return ActorDesugaring.Roster(new Synthesis(unit.File, type.Span), listed);
     }
-
-    private static HirConfig Config(ConfigFile config) => new(Spans.Of(config), [.. config.Bindings.Select(binding =>
-        new HirConfigBinding(Spans.Of(binding), effect: binding.Effect, provider: binding.Provider))]);
 
     void IItemVisitor.VisitFn(FnDecl fn) => _items.Add(Fn(fn));
 
