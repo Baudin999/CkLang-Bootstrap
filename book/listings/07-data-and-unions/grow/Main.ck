@@ -1,12 +1,15 @@
 mod Main
 
 record NoPath { from: Int, to: Int }
+
+// ANCHOR: survey
+// A town's gate may be closed.
 record Closed { gate: Int }
 
+// The distance from town 1, or NoPath past town 5.
 fn distance(to: Int) -> Int or NoPath =
     if to > 5 { NoPath { from: 1, to: to } } else { to * 10 }
 
-// ANCHOR: survey
 // A survey answers what distance answers, or Closed. `::<T>` puts the two-sided union into the three-sided one, which
 // holds each of its sides, so it loses nothing.
 fn survey(to: Int) -> Int or NoPath or Closed =

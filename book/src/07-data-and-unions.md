@@ -358,6 +358,13 @@ A union is the set of its sides. `Closed or NoPath or Int` is the same type as `
 fewer sides goes into one that holds each of them through `::<T>`, the conversion that loses nothing:
 
 ```ck 07-data-and-unions/grow/Main.ck#survey
+// A town's gate may be closed.
+record Closed { gate: Int }
+
+// The distance from town 1, or NoPath past town 5.
+fn distance(to: Int) -> Int or NoPath =
+    if to > 5 { NoPath { from: 1, to: to } } else { to * 10 }
+
 // A survey answers what distance answers, or Closed. `::<T>` puts the two-sided union into the three-sided one, which
 // holds each of its sides, so it loses nothing.
 fn survey(to: Int) -> Int or NoPath or Closed =
@@ -593,6 +600,11 @@ test fn a_sold_out_flight_never_boards() -> Unit {
 A step must be exact about what reaches it. Each of these is refused where it is written:
 
 ```ck 07-data-and-unions/pipe-walls/Main.ck#walls
+fn half(n: i32) -> i32 = n / 2
+fn wide(r: Int or NoPath or Closed) -> Int = 0
+fn id<T>(t: T) -> T = t
+fn scale(k: Int, n: Int) -> Int = k * n
+
 // No i32 comes down, so half would never run.
 fn never(to: Int) -> i32 or NoPath = distance(to) |> half
 
@@ -616,22 +628,23 @@ fn fenced() -> Int {
 ```
 
 ```output 07-data-and-unions/pipe-walls check
-pipe-walls/Main.ck:21:54: error[E0988]: this step takes i32, which is no side of Int as i64 or NoPath coming down, so it would never run
-pipe-walls/Main.ck:24:44: error[E0989]: this step takes Int as i64 or NoPath or Closed, and Closed is no side of Int as i64 or NoPath coming down
-pipe-walls/Main.ck:27:28: error[E0990]: `id` is generic, so its parameter names no side for the step to take
-pipe-walls/Main.ck:30:24: error[E0991]: this step takes 2 parameters, and a step takes one, the value coming down
-pipe-walls/Main.ck:33:28: error[E0992]: the lambda step's parameter `n` writes no type, which picks the sides it takes
-pipe-walls/Main.ck:38:28: error[E0789]: `total` lies outside this lambda, which reads the scope around it and never writes it
+pipe-walls/Main.ck:22:54: error[E0988]: this step takes i32, which is no side of Int as i64 or NoPath coming down, so it would never run
+pipe-walls/Main.ck:25:44: error[E0989]: this step takes Int as i64 or NoPath or Closed, and Closed is no side of Int as i64 or NoPath coming down
+pipe-walls/Main.ck:28:28: error[E0990]: `id` is generic, so its parameter names no side for the step to take
+pipe-walls/Main.ck:31:24: error[E0991]: this step takes 2 parameters, and a step takes one, the value coming down
+pipe-walls/Main.ck:34:28: error[E0992]: the lambda step's parameter `n` writes no type, which picks the sides it takes
+pipe-walls/Main.ck:39:28: error[E0789]: `total` lies outside this lambda, which reads the scope around it and never writes it
 ```
 
-A step is a function by its name. A call is refused while the program is parsed, before any other check:
+A named step is the function's name, never a call. A call there is refused while the program is parsed, before any
+other check:
 
 ```ck 07-data-and-unions/pipe-call/Main.ck
 mod Main
 
 fn scale(k: Int, n: Int) -> Int = k * n
 
-// A step is a function by its name, never a call: the pipe has no partial application.
+// A named step is the function's name, never a call: the pipe has no partial application.
 // refuses: E0993: 7, 32
 fn called() -> Int = 5 |> scale(2)
 
@@ -641,5 +654,3 @@ fn main() -> Int = 0
 ```output 07-data-and-unions/pipe-call check
 pipe-call/Main.ck:7:32: error[E0993]: a step is a function by its name, never a call: the pipe calls it on the value coming down
 ```
-
-A lambda step is fenced as every lambda is: it reads the locals around it and writes only its own.

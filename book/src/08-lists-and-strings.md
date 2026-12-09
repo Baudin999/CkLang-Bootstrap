@@ -82,6 +82,43 @@ fn main() -> Int {
 past-the-end/Main.ck:8:14: error[E0756]: index 2 is outside the declared size bound 2
 ```
 
+An index the compiler cannot prove inside the capacity is checked when the program runs. Here the indexes come out of
+a list's slots:
+
+```ck 08-lists-and-strings/checked/Main.ck
+mod Main
+
+fn at(xs: List<Int, 4>, i: Int) -> Int =
+    match xs[i] {
+    | Some(v) => v
+    | None => 100
+    }
+
+// The indexes come out of a list's slots, which the compiler does not follow, so it cannot prove them inside the 4
+// slots of xs. Slot 1 holds 2, and slot 3 is empty: 2 + 100 is 102.
+// returns: 102
+fn main() -> Int {
+    let xs: List<Int, 4> = [1, 2];
+    let picks: List<Int, 2> = [1, 3];
+    let mut total: Int = 0;
+    for p in picks {
+        mut total with total + at(xs, p);
+    }
+    total
+}
+```
+
+`ckc flow` prints what the compiler proved about each read, and what it left to a check at run time:
+
+```output 08-lists-and-strings/checked flow
+main 16:5 the count of for p in picks fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by the test for p in picks at 16:5
+main 17:24 total + at(xs, p) fits -9223372036854775808 to 9223372036854775807  checked at run time
+at 4:11 xs[i] inside 4  checked at run time
+at requires xs[i] inside 4
+main 17:32 at(xs, p) for at requires xs[i] inside 4  checked at run time
+checked/Main.ck:17:24: warning[E0795]: `total + at(xs, p)` may overflow `i64`, and the program crashes at run time if it does
+```
+
 ## Walking a list
 
 `for x in xs` runs once per filled slot, in slot order, and skips the empty ones. `for (x, i) in xs` gives the slot of
