@@ -18,6 +18,9 @@ as `Game::Net::Socket::foo()`. Any other file in that folder takes the full path
 Inside a namespace, a module reaches its neighbours in the same folder by their short name: code in `Game/Net` writes
 `Socket`, not `Game::Net::Socket`.
 
+Two names never collide quietly. A root `Game.ck` next to `Game/Game.ck` is a compile error, and so is a `Bla`
+declared in `Socket.ck` next to a `Bla.ck` in the same folder: `Game::Net::Socket::Bla` always means one thing.
+
 Today the compiler reads only the files directly in the project folder and a module is one flat name, so this is not
 built yet.
 
