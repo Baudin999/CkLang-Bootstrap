@@ -13,6 +13,8 @@ namespace CkLang.Compiler.Proofs;
 /// something of other locals on each of its values, which holds once a test or a check leaves it one value, as
 /// <see cref="Implications"/> keeps it. Against the head of each loop the point lies in, it also knows the
 /// <see cref="Drift"/> of each local the pass wrote so far: a local not named there holds its own value at the head.
+/// An integer local may hold another's value moved by a constant, as <see cref="Offsets"/> keeps it, so a test of the
+/// one narrows the other.
 /// What it knows of the locals it keeps in maps that never change, which a write replaces, so a copy shares them and a
 /// join reuses what both sides already agree on, as <see cref="LocalMap{T}"/> says.
 /// </summary>
@@ -26,9 +28,10 @@ public sealed class Facts : IMirOperandVisitor<Known>
     private readonly Dictionary<MirLocal, SourceId> _counts;
     private LocalMap<Known> _known;
     private Loop[] _loops;
+    private Offsets _offsets;
 
     private Facts(MirFunction function, TypeTable types, Constants constants, LocalMap<Known> known, Loop[] loops, FieldMemory fields,
-        Implications implications, Dictionary<MirLocal, SourceId> counts)
+        Implications implications, Offsets offsets, Dictionary<MirLocal, SourceId> counts)
     {
         _function = function;
         _types = types;
@@ -37,6 +40,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
         _loops = loops;
         _fields = fields;
         _implications = implications;
+        _offsets = offsets;
         _counts = counts;
     }
 
@@ -46,7 +50,8 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// lies in no loop.
     /// </summary>
     public static Facts Entry(MirFunction function, TypeTable types, Constants constants) =>
-        new(function, types, constants, LocalMap<Known>.Empty(function.Locals.Count), [], FieldMemory.Entry(function, types), Implications.None, CountsOf(function));
+        new(function, types, constants, LocalMap<Known>.Empty(function.Locals.Count), [], FieldMemory.Entry(function, types), Implications.None, Offsets.None,
+            CountsOf(function));
 
     /// <summary>The source whose count each local keeps, by the first write of it in block order that a counted leaf makes.</summary>
     private static Dictionary<MirLocal, SourceId> CountsOf(MirFunction function)
@@ -67,7 +72,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     }
 
     /// <summary>These facts, to change apart from these: what neither changes stays shared.</summary>
-    public Facts Copy() => new(_function, _types, _constants, _known, _loops, _fields.Copy(), _implications.Copy(), _counts);
+    public Facts Copy() => new(_function, _types, _constants, _known, _loops, _fields.Copy(), _implications.Copy(), _offsets, _counts);
 
     /// <summary>The capacity of the list <paramref name="list"/>, which an index or a length step names.</summary>
     public int Capacity(TypeId list) => _types.List(list).Capacity;
@@ -145,7 +150,9 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// any other local said of it dies. Every fact of a local its type bounds rests on the local never holding what its
     /// type forbids, so a write the facts do not keep inside its type is a compiler bug: tomir checks such a value in a
     /// temporary of the type that holds it before it writes it. A value known by no value at all is never written: a
-    /// check before it always raises, or the leaf does.
+    /// check before it always raises, or the leaf does. An integer local written with another local's value moved by a
+    /// constant holds that <see cref="Offset"/> until either is written again, as <see cref="Offsets"/> keeps it; when
+    /// another local holds the same offset, the two hold one value, so the local holds what is known of that one too.
     /// </summary>
     public void Write(MirLocal local, Known known, MirRvalue? value)
     {
@@ -163,6 +170,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
             implied = Implications.Implied(this, local, value);
         }
 
+        var offset = OffsetOf(local, value);
+        if (offset is not null && _offsets.Holding(offset, local) is { } same)
+        {
+            known = known.Meet(Of(same));
+        }
+
         var loops = new Loop[_loops.Length];
         for (var index = 0; index < _loops.Length; index++)
         {
@@ -173,7 +186,22 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
         _loops = loops;
         _known = _known.With(local, known);
+        _offsets = _offsets.Written(local, offset);
         Imply(local, implied);
+    }
+
+    /// <summary>
+    /// The offset from another local a write of <paramref name="value"/> gives <paramref name="local"/>, as
+    /// <see cref="Offset.Of"/> finds it; null when the local is no integer, as a Bool, a float or an address.
+    /// </summary>
+    private Offset? OffsetOf(MirLocal local, MirRvalue? value)
+    {
+        if (_types[_function.Locals[local.Index].Type] is not ConcreteInteger)
+        {
+            return null;
+        }
+
+        return Offset.Of(value);
     }
 
     /// <summary>
@@ -299,8 +327,10 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, for its reasons;
     /// false when that leaves it no value, so the point cannot be reached, and the local is known by none. A Bool it
     /// leaves one value it did not hold alone before brings what its implication says of that value, for the same
-    /// reasons, as <see cref="Implications.Implies"/> says. A constant or a load is left as it is, and is false when none of the
-    /// values it may be lies inside the bound, as a test that 1 is below 0.
+    /// reasons, as <see cref="Implications.Implies"/> says. A local that holds another's value moved by a constant, as
+    /// <see cref="Offsets"/> keeps it, narrows that one too, by what it now holds moved back, each end for the reasons
+    /// that bound it. A constant or a load is left as it is, and is false when none of the values it may be lies inside
+    /// the bound, as a test that 1 is below 0.
     /// </summary>
     public bool Narrow(MirOperand operand, Known bound)
     {
@@ -317,7 +347,17 @@ public sealed class Facts : IMirOperandVisitor<Known>
             return false;
         }
 
-        return _implications.Implies(this, read.Local, before, narrowed, bound.By);
+        if (!_implications.Implies(this, read.Local, before, narrowed, bound.By))
+        {
+            return false;
+        }
+
+        if (_offsets.Of(read.Local) is not { } offset)
+        {
+            return true;
+        }
+
+        return Narrow(new MirRead(offset.From), narrowed.Integer.Moved(-offset.By));
     }
 
     /// <summary>
@@ -342,16 +382,20 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
         Loop[] loops = [.. both];
         var fields = _fields.Join(other._fields);
-        var bare = new Facts(_function, _types, _constants, known, loops, fields, Implications.None, _counts);
+        var offsets = _offsets.Join(other._offsets);
+        var bare = new Facts(_function, _types, _constants, known, loops, fields, Implications.None, offsets, _counts);
         var implications = _implications.Join(this, other._implications, other, bare);
-        return new Facts(_function, _types, _constants, known, loops, fields, implications, _counts);
+        return new Facts(_function, _types, _constants, known, loops, fields, implications, offsets, _counts);
     }
 
-    /// <summary>The values both these and <paramref name="other"/> hold, what these hold against each loop's head kept.</summary>
+    /// <summary>
+    /// The values both these and <paramref name="other"/> hold, what these hold against each loop's head and the offsets
+    /// these hold kept.
+    /// </summary>
     public Facts Meet(Facts other)
     {
         var known = _known.Merged(other._known, local => Of(local).Meet(other.Of(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Meet(other._fields), _implications.Copy(), _counts);
+        return new(_function, _types, _constants, known, _loops, _fields.Meet(other._fields), _implications.Copy(), _offsets, _counts);
     }
 
     /// <summary>
@@ -361,14 +405,14 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Facts Widened(Facts before)
     {
         var known = _known.Merged(before._known, local => Of(local).Widened(before.Of(local), Declared(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Widened(before._fields), _implications.Copy(), _counts);
+        return new(_function, _types, _constants, known, _loops, _fields.Widened(before._fields), _implications.Copy(), _offsets, _counts);
     }
 
     /// <summary>These facts, each local's values met with what <paramref name="bound"/> says of it, when it says anything.</summary>
     public Facts Bounded(Func<MirLocal, Known?> bound)
     {
         var known = LocalMap<Known>.Of(_function.Locals.Count, local => Bound(local, bound(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Copy(), _implications.Copy(), _counts);
+        return new(_function, _types, _constants, known, _loops, _fields.Copy(), _implications.Copy(), _offsets, _counts);
     }
 
     /// <summary>
@@ -393,12 +437,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
         }
 
         loops.Add(new(head, LocalMap<Against>.Empty(count)));
-        return new(_function, _types, _constants, _known, [.. loops], _fields.Copy(), Implications.None, _counts);
+        return new(_function, _types, _constants, _known, [.. loops], _fields.Copy(), Implications.None, _offsets, _counts);
     }
 
     /// <summary>
     /// Whether every local and every field holds the same values here as at <paramref name="other"/>, whatever reasons
-    /// bound them, and the same against the head of the same loops.
+    /// bound them, the same locals hold the same offsets, and the same against the head of the same loops.
     /// </summary>
     public bool Same(Facts other)
     {
@@ -408,6 +452,11 @@ public sealed class Facts : IMirOperandVisitor<Known>
         }
 
         if (!_fields.Same(other._fields, (mine, theirs) => mine.SameValues(theirs)))
+        {
+            return false;
+        }
+
+        if (!_offsets.Same(other._offsets))
         {
             return false;
         }
@@ -445,7 +494,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
                 loops[index] = loop with { Written = loop.Written.Mapped(UnreasonedMove) };
             }
 
-            return new(_function, _types, _constants, _known.Mapped(known => known.Unreasoned), loops, _fields.Unreasoned, Implications.None, _counts);
+            return new(_function, _types, _constants, _known.Mapped(known => known.Unreasoned), loops, _fields.Unreasoned, Implications.None, _offsets, _counts);
         }
     }
 
@@ -481,8 +530,8 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     /// <summary>
     /// Whether these facts are <paramref name="other"/> in all that any reader of them reads: every local, field and
-    /// move against each loop's head <see cref="Known.Identical(Known)"/>, every Bool saying the same, and each named
-    /// in the same order. A block run from either hands on the same facts.
+    /// move against each loop's head <see cref="Known.Identical(Known)"/>, every Bool saying the same, every local
+    /// holding the same offset, and each named in the same order. A block run from either hands on the same facts.
     /// </summary>
     public bool Identical(Facts other)
     {
@@ -497,6 +546,11 @@ public sealed class Facts : IMirOperandVisitor<Known>
         }
 
         if (!_implications.Identical(other._implications))
+        {
+            return false;
+        }
+
+        if (!_offsets.Identical(other._offsets))
         {
             return false;
         }

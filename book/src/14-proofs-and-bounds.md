@@ -246,6 +246,44 @@ from the world, and the check runs.
 
 A slot inside the capacity may still be empty, and that is no failure: the read answers `None`.
 
+A test may bound a sum of the index rather than the index itself. This loop compares each level with the one after
+it:
+
+```ck 14-proofs-and-bounds/neighbours/Main.ck
+mod Main
+
+// How often a level rises above the one before it. The test keeps the next slot, i + 1, inside the list.
+fn rises(levels: List<Int, size: 4>) -> Int {
+    let mut count: Int = 0;
+    let mut i: Int = 0;
+    while<3> i + 1 < levels.len() {
+        let here: Int = match levels[i] { | Some(v) => v | None => 0 };
+        let next: Int = match levels[i + 1] { | Some(v) => v | None => 0 };
+        if next > here { mut count with count + 1; }
+        mut i with i + 1;
+    }
+    count
+}
+
+// 10 to 20 rises, 20 to 12 falls, and 12 to 30 rises: 2.
+// returns: 2
+fn main() -> Int = rises([10, 20, 12, 30])
+```
+
+```output 14-proofs-and-bounds/neighbours flow
+rises 7:5 the count of while<3> i + 1 < levels.len() fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by the test while<3> i + 1 < levels.len() at 7:5
+rises 7:14 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test i + 1 < levels.len() at 7:14
+rises 8:31 levels[i] inside 4  proven: the index lies in 0 to 2 by the test i + 1 < levels.len() at 7:14
+rises 9:31 levels[i + 1] inside 4  proven: the index lies in 1 to 3 by the test i + 1 < levels.len() at 7:14
+rises 9:38 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by the test i + 1 < levels.len() at 7:14
+rises 10:41 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves count by 0 to 1 on each of at most 3 passes; the test while<3> i + 1 < levels.len() at 7:5
+rises 11:20 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by the test i + 1 < levels.len() at 7:14
+```
+
+The test `i + 1 < levels.len()` bounds the sum `i + 1` to at most 3. The proofs know the sum holds `i` plus 1, so the
+same test bounds `i` to at most 2, and `levels[i]` lies in 0 to 2. `levels[i + 1]` computes `i + 1` again from that
+`i`, so it lies in 1 to 3. Both reads are proven, and so is every sum in the loop.
+
 ## Recursion bounds
 
 A function that calls itself carries `rec<N>`, the most levels it may recurse. Without it the compiler refuses the

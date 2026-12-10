@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_sum_computed_again_knows_the_test_of_the_first";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Both `i + 1` hold one value, so the second knows what the test proved of the first: it is not 0, and the division
+// needs no check of its divisor. What i itself holds can leave out 0 but not -1, so the fact comes from the first sum.
+fn share(total: Int, i: Int) -> Int = if i + 1 != 0 { total / (i + 1) } else { 0 }
+
+// -1 is no share, and 41 shares 84 in 2.
+fn main() effect World -> Int = share(84, World::hide(-1)) + share(84, World::hide(41))
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+# warnings
+E0795: 8, 33
+E0795: 8, 62
+
+# expected:
+check clean
+flow share 5:64 i + 1 is not 0  proven: the value lies in -9223372036854775807 to 9223372036854775807 but 0 by the check of i + 1 at 5:42; the test i + 1 != 0 at 5:42
+returns: 2

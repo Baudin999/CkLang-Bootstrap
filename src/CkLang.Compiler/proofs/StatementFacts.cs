@@ -5,8 +5,9 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// One statement of <paramref name="function"/> run over the facts before it, which it leaves as they hold after it. A
-/// check answers its claim: proven by the facts before it, or not. Past a check that runs, its claim holds. A leaf that
-/// carries its check is one: its claim is of the answer it computes, before the local takes it.
+/// check answers its claim: proven by the facts before it, or not. Past a check that runs, its claim holds, of the value
+/// it checks and of what that value was computed from, as <see cref="Facts.Narrow"/> narrows them. A leaf that carries
+/// its check is one: its claim is of the answer it computes, before the local takes it.
 /// </summary>
 public sealed class StatementFacts(Facts facts, string function) : IMirStatementVisitor<Proof?>
 {
@@ -20,7 +21,15 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
         }
 
         var proof = Held(assign, fits.Claim, known.Integer, Bound(fits));
-        facts.Write(assign.Target, proof.Fact is null ? known.Meet(Passed(fits.Claim, Bound(fits))) : known, assign.Value);
+        if (proof.Fact is not null)
+        {
+            facts.Write(assign.Target, known, assign.Value);
+            return proof;
+        }
+
+        var passed = Passed(fits.Claim, Bound(fits));
+        facts.Write(assign.Target, known.Meet(passed), assign.Value);
+        facts.Narrow(new MirRead(assign.Target), passed);
         return proof;
     }
 

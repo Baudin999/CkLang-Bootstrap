@@ -25,6 +25,20 @@ public sealed class KnownInteger : KnownRange<KnownInteger, Interval>
     /// </summary>
     public KnownInteger Minus(KnownInteger other) => new(Range.Minus(other.Range), Union(LowBy, other.HighBy), Union(HighBy, other.LowBy), []);
 
+    /// <summary>
+    /// These values moved by <paramref name="by"/>: each end bound by the reasons of the same end. Moved by nothing they
+    /// are these values, 0 left out too; moved by anything else, the 0 they leave out is no longer 0, so none is.
+    /// </summary>
+    public KnownInteger Moved(Int128 by)
+    {
+        if (by == 0)
+        {
+            return this;
+        }
+
+        return new(Range.Plus(Interval.Exactly(by)), LowBy, HighBy, []);
+    }
+
     /// <summary>The negations of these values: each end bound by the other end.</summary>
     public KnownInteger Negated => new(Range.Negated, HighBy, LowBy, []);
 

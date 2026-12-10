@@ -98,8 +98,10 @@ the next header. Text before the first header is ignored.
   compiler bounds it. Its author derives each line from the program, never from what the compiler prints: an operation
   warns unless the types of its operands, what its callees return over the values passed, the constants it reads, the
   elements of the constant lists it walks, the tests on the path before it, and the loops around it keep every answer
-  inside the type. What an effect operation answers comes from the world, so the proofs know it only by its type,
-  whatever its provider's body says: a cktest that needs a value the proofs cannot know reads it from an operation, as
+  inside the type. A test, or a check that runs, of a local plus or minus a constant, or of a copy of a local, bounds
+  that local too, until either is written again: past `if i + 1 < n`, i and a second `i + 1` are bounded as well.
+  What an effect operation answers comes from the world, so the proofs know it only by its type, whatever its
+  provider's body says: a cktest that needs a value the proofs cannot know reads it from an operation, as
   `World::hide(5)` of an effect `World` whose provider answers 5. A float is known as the literal it holds and by the
   comparisons on the path before it, ordered as IEEE 754 orders floats: a comparison that holds rules out a NaN, since
   every one with a NaN fails but `!=`, and one that fails bounds only the numbers. A float from arithmetic may be any

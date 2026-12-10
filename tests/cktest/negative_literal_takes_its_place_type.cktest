@@ -54,7 +54,6 @@ fn hide(v: i8) -> i8 = v
 # warnings
 E0795: 24, 7
 E0795: 25, 7
-E0795: 26, 7
 
 # expected:
 check clean

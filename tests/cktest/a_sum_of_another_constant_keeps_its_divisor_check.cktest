@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_sum_of_another_constant_keeps_its_divisor_check";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The test is of `i + 2`, a value other than the divisor `i + 1`: past it i is not -2, which says nothing of whether
+// i + 1 is 0, so the division keeps the check of its divisor, which raises on i = -1.
+fn share(total: Int, i: Int) -> Int = if i + 2 != 0 { total / (i + 1) } else { 0 }
+
+// -1 makes the divisor 0.
+fn main() effect World -> Int = share(84, World::hide(-1))
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+# warnings
+E0795: 8, 33
+E0796: 8, 33
+
+# expected:
+check clean
+flow share 5:64 i + 1 is not 0  checked at run time
+crashes: 101

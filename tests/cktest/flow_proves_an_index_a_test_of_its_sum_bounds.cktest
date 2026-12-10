@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_an_index_a_test_of_its_sum_bounds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `i >= 0` and `i + 1 < xs.len()` bound i to 0 to 3 on the branch they guard: a test of a local plus a constant bounds
+// the local too. So `i + 1`, computed again from i there, lies in 1 to 4, and neither it nor `xs[i + 1]` needs a check.
+fn next(xs: List<Int, size: 5>, i: Int) -> Int {
+   if i >= 0 && i + 1 < xs.len() { match xs[i + 1] { | Some(v) => v | None => 0 } } else { 0 }
+}
+
+// Slot 2 holds 3.
+fn main() -> Int {
+   let xs: List<Int, 5> = [1, 2, 3];
+   next(xs, 1)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+check clean
+flow next 6:42 xs[i + 1] inside 5  proven: the index lies in 1 to 4 by the test i >= 0 at 6:7; the test i + 1 < xs.len() at 6:17
+flow next 6:45 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test i >= 0 at 6:7; the test i + 1 < xs.len() at 6:17
+returns: 3

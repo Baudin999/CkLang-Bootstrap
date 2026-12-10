@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_test_of_a_sum_bounds_no_local_written_since";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// k is j plus 1 only until j is written again. The tests bound k, then j takes a new value, so they say nothing of j
+// and `xs[j]` keeps its check, which raises on j = 9.
+fn pick(xs: List<Int, size: 5>, i: Int, far: Int) -> Int {
+   let mut j: Int = i;
+   let k: Int = j + 1;
+   mut j with far;
+   if k >= 1 && k < xs.len() { match xs[j] { | Some(v) => v | None => 0 } } else { 0 }
+}
+
+fn main() effect World -> Int {
+   let xs: List<Int, 5> = [1, 2, 3];
+   pick(xs, World::hide(0), World::hide(9))
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+# warnings
+E0795: 14, 4
+
+# expected:
+check clean
+flow pick 9:38 xs[j] inside 5  checked at run time
+crashes: 101
