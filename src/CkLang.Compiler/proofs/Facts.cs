@@ -394,7 +394,10 @@ public sealed class Facts : IMirOperandVisitor<Known>
         return new(_function, _types, _constants, known, _moves, _fields.Widened(before._fields), _implications.Copy(), _offsets, _counts);
     }
 
-    /// <summary>These facts, each local's values met with what <paramref name="bound"/> says of it, when it says anything.</summary>
+    /// <summary>
+    /// These facts, each local's values met with what <paramref name="bound"/> says of it, when it says anything, and an
+    /// end these name no reason for named by the bound's reasons where the bound proves it.
+    /// </summary>
     public Facts Bounded(Func<MirLocal, Known?> bound)
     {
         var known = LocalMap<Known>.Of(_function.Locals.Count, local => Bound(local, bound(local)));
@@ -492,7 +495,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
         return _moves.Identical(other._moves);
     }
 
-    /// <summary>What <paramref name="local"/> holds, met with <paramref name="bound"/> when there is one.</summary>
+    /// <summary>What <paramref name="local"/> holds, grounded in <paramref name="bound"/> when there is one.</summary>
     private Known Bound(MirLocal local, Known? bound)
     {
         if (bound is null)
@@ -500,6 +503,6 @@ public sealed class Facts : IMirOperandVisitor<Known>
             return Of(local);
         }
 
-        return Of(local).Meet(bound);
+        return Of(local).Grounded(bound);
     }
 }

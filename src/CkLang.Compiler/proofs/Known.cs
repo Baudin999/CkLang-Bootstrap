@@ -49,6 +49,12 @@ public abstract class Known
     public abstract Known Meet(Known bound);
 
     /// <summary>
+    /// The values that also lie in <paramref name="bound"/>, each end with no reason of its own named by the bound's
+    /// reasons where the bound's end is that end.
+    /// </summary>
+    public abstract Known Grounded(Known bound);
+
+    /// <summary>
     /// These values once a loop came back to them as <paramref name="then"/> and they still grow: each end that moved
     /// goes to that of <paramref name="declared"/>, what the local's type holds, and past that to every value's.
     /// </summary>

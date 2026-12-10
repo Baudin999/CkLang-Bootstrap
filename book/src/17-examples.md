@@ -128,14 +128,14 @@ shows.
 `ckc flow` lists every check the sieve could need, and what became of each:
 
 ```output 17-examples/primes flow
-Primes::primes_below 16:5 the count of while<sieve> n < limit fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves the count of while<sieve> n < limit by 1 on each of at most 98 passes; the check of composite[n] at 17:15
+Primes::primes_below 16:5 the count of while<sieve> n < limit fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves the count of while<sieve> n < limit by 1 on each pass; a loop moves the count of while<sieve> n < limit by 1 on each of at most 98 passes; the check of composite[n] at 17:15
 Primes::primes_below 17:15 composite[n] inside 100  checked at run time
-Primes::primes_below 20:28 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves count by 0 to 1 on each of at most 98 passes; the check of composite[n] at 17:15
-Primes::primes_below 21:37 n * n fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 4 to 9801 by the check of composite[n] at 17:15
-Primes::primes_below 22:13 the count of while<multiples> multiple < limit fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 50 by the test while<multiples> multiple < limit at 22:13
+Primes::primes_below 20:28 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves count by 0 to 1 on each pass; a loop moves count by 0 to 1 on each of at most 98 passes; the check of composite[n] at 17:15
+Primes::primes_below 21:37 n * n fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 4 to 9801 by a loop moves n by 1 on each pass; the check of composite[n] at 17:15
+Primes::primes_below 22:13 the count of while<multiples> multiple < limit fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 50 by a loop moves the count of while<multiples> multiple < limit by 1 on each pass; the test while<multiples> multiple < limit at 22:13
 Primes::primes_below 23:21 composite[multiple] inside 100  checked at run time
-Primes::primes_below 24:35 multiple + n fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 6 to 198 by the check of composite[n] at 17:15; the check of composite[multiple] at 23:21
-Primes::primes_below 28:20 n + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 3 to 100 by the check of composite[n] at 17:15
+Primes::primes_below 24:35 multiple + n fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 6 to 198 by a loop moves n by 1 on each pass; the check of composite[n] at 17:15; the check of composite[multiple] at 23:21
+Primes::primes_below 28:20 n + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 3 to 100 by a loop moves n by 1 on each pass; the check of composite[n] at 17:15
 ```
 
 Every sum and product is proven: the loops' bounds hold `n` below 100, so `n * n` lies in 4 to 9801 and no overflow

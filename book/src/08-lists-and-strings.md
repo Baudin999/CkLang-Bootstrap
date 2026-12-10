@@ -115,7 +115,7 @@ fn main() -> Int {
 `ckc flow` prints what the compiler proved about each read, and what it left to a check at run time:
 
 ```output 08-lists-and-strings/checked flow
-main 16:5 the count of for p in picks fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by the test for p in picks at 16:5
+main 16:5 the count of for p in picks fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by a loop moves the count of for p in picks by 1 on each pass; the test for p in picks at 16:5
 main 17:24 total + at(xs, p) fits -9223372036854775808 to 9223372036854775807  checked at run time
 at 4:11 xs[i] inside 4  checked at run time
 at requires xs[i] inside 4

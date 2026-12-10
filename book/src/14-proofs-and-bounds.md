@@ -116,17 +116,18 @@ The program builds: a warning names a check that stays, and an error stops the b
 is proven and the other is not:
 
 ```output 14-proofs-and-bounds/sum flow
-bytes 6:5 the count of for level in levels fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test for level in levels at 6:5
-bytes 7:22 sum + level::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 1275 by a load of a u8 place holds 0 to 255 by its type; a loop moves sum by 0 to 255 on each of at most 4 passes; the test for level in levels at 6:5
-words 15:5 the count of for level in levels fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test for level in levels at 15:5
+bytes 6:5 the count of for level in levels fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves the count of for level in levels by 1 on each pass; the test for level in levels at 6:5
+bytes 7:22 sum + level::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 1275 by a loop moves sum by 0 to 255 on each pass; a load of a u8 place holds 0 to 255 by its type; a loop moves sum by 0 to 255 on each of at most 4 passes; the test for level in levels at 6:5
+words 15:5 the count of for level in levels fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves the count of for level in levels by 1 on each pass; the test for level in levels at 15:5
 words 16:22 sum + level fits -9223372036854775808 to 9223372036854775807  checked at run time
 sum/Main.ck:16:22: warning[E0795]: `sum + level` may overflow `i64`, and the program crashes at run time if it does
 ```
 
-Each loop keeps a count of its passes, and the count is a claim too. The test `for level in levels` bounds it by the
-list's 4 slots, so adding 1 to it never overflows and carries no check. In `bytes` the proofs know each byte lies in
-0 to 255 by its type, and that the loop moves `sum` by at most 255 on each of at most 4 passes: the sum stays far
-inside an `Int`, and its check is gone. In `words` each item may be any `Int`, so the check stays.
+Each loop keeps a count of its passes, and the count is a claim too. It starts at 0 and the loop moves it by 1 on
+each pass, which bounds it from below, and the test `for level in levels` bounds it by the list's 4 slots from above:
+adding 1 to it never overflows and carries no check. In `bytes` the proofs know each byte lies in 0 to 255 by
+its type, so the loop moves `sum` by 0 to 255 on each pass: it never falls below its start, 0, and over at most 4
+passes it stays far inside an `Int`, so its check is gone. In `words` each item may be any `Int`, so the check stays.
 
 To remove a check, give the proofs what they need: a narrower type, as `bytes` has, or a test before the operation.
 
@@ -271,18 +272,20 @@ fn main() -> Int = rises([10, 20, 12, 30])
 ```
 
 ```output 14-proofs-and-bounds/neighbours flow
-rises 7:5 the count of while<3> i + 1 < levels.len() fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by the test while<3> i + 1 < levels.len() at 7:5
-rises 7:14 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test i + 1 < levels.len() at 7:14
-rises 8:31 levels[i] inside 4  proven: the index lies in 0 to 2 by the test i + 1 < levels.len() at 7:14
-rises 9:31 levels[i + 1] inside 4  proven: the index lies in 1 to 3 by the test i + 1 < levels.len() at 7:14
-rises 9:38 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by the test i + 1 < levels.len() at 7:14
-rises 10:41 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves count by 0 to 1 on each of at most 3 passes; the test while<3> i + 1 < levels.len() at 7:5
-rises 11:20 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by the test i + 1 < levels.len() at 7:14
+rises 7:5 the count of while<3> i + 1 < levels.len() fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by a loop moves the count of while<3> i + 1 < levels.len() by 1 on each pass; the test while<3> i + 1 < levels.len() at 7:5
+rises 7:14 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves i by 1 on each pass; the test i + 1 < levels.len() at 7:14
+rises 8:31 levels[i] inside 4  proven: the index lies in 0 to 2 by a loop moves i by 1 on each pass; the test i + 1 < levels.len() at 7:14
+rises 9:31 levels[i + 1] inside 4  proven: the index lies in 1 to 3 by a loop moves i by 1 on each pass; the test i + 1 < levels.len() at 7:14
+rises 9:38 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by a loop moves i by 1 on each pass; the test i + 1 < levels.len() at 7:14
+rises 10:41 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves count by 0 to 1 on each pass; a loop moves count by 0 to 1 on each of at most 3 passes; the test while<3> i + 1 < levels.len() at 7:5
+rises 11:20 i + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 3 by a loop moves i by 1 on each pass; the test i + 1 < levels.len() at 7:14
 ```
 
-The test `i + 1 < levels.len()` bounds the sum `i + 1` to at most 3. The proofs know the sum holds `i` plus 1, so the
-same test bounds `i` to at most 2, and `levels[i]` lies in 0 to 2. `levels[i + 1]` computes `i + 1` again from that
-`i`, so it lies in 1 to 3. Both reads are proven, and so is every sum in the loop.
+`i` starts at 0 and the loop moves it by 1 on each pass, so it never falls below 0. The test `i + 1 < levels.len()`
+bounds the sum `i + 1` to at most 3. The proofs know the sum holds `i` plus 1, so the same test bounds `i` to at most
+2, and `levels[i]` lies in 0 to 2: each line names both reasons, the loop's move for the low end and the test for the
+high one. `levels[i + 1]` computes `i + 1` again from that `i`, so it lies in 1 to 3. Both reads are proven, and so is
+every sum in the loop.
 
 ## Recursion bounds
 

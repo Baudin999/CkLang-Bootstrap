@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_names_the_move_that_bounds_a_loop_local_from_its_start";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// i starts at 0 and only rises, so the move bounds its low end; the test bounds its high end. down starts at 0 and
+// only falls, so the move bounds its high end; the passes of the for bound its low end. 5 + 6 + 7 + 8 - 4 is 22.
+fn main() -> Int {
+   let xs: List<Int, 4> = [5, 6, 7, 8];
+   let mut i: Int = 0;
+   let mut total: Int = 0;
+   while<4> i < xs.len() {
+      match xs[i] {
+         | Some(v) => mut total with total + v
+         | None => {}
+      }
+      mut i with i + 1;
+   }
+   let mut down: Int = 0;
+   for k in 4 {
+      mut down with down - 1;
+   }
+   total + down
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# warnings
+E0795: 11, 38
+E0795: 20, 4
+
+# expected:
+check clean
+// The low end of xs[i] is 0 because i starts at 0 and the loop only raises it, the high end 3 because of the test.
+flow main 10:13 xs[i] inside 4  proven: the index lies in 0 to 3 by a loop moves i by 1 on each pass; the test i < xs.len() at 9:13
+// The high end of down - 1 is -1 because down starts at 0 and the loop only lowers it; the low end comes from the
+// passes of the for, at most 4, each a move of -1.
+flow main 18:21 down - 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -5 to -1 by a loop moves down by -1 on each of at most 4 passes; the test for k in 4 at 17:4; a loop moves down by -1 on each pass
+returns: 22

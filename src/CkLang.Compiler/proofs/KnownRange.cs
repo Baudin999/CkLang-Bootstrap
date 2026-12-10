@@ -92,6 +92,29 @@ public abstract class KnownRange<TSelf, TRange> : Known
     }
 
     /// <summary>
+    /// The values that also lie in <paramref name="bound"/>, as <see cref="Meet"/> gives them, but an end the meet names
+    /// no reason for takes the bound's reasons when the bound's end is that end: the bound proves it.
+    /// </summary>
+    public override TSelf Grounded(Known bound)
+    {
+        var theirs = bound.As<TSelf>();
+        var met = Meet(theirs);
+        var lowBy = met.LowBy;
+        if (lowBy.Count == 0 && met.Range.CompareLow(theirs.Range) == 0)
+        {
+            lowBy = theirs.LowBy;
+        }
+
+        var highBy = met.HighBy;
+        if (highBy.Count == 0 && met.Range.CompareHigh(theirs.Range) == 0)
+        {
+            highBy = theirs.HighBy;
+        }
+
+        return With(met.Range, lowBy, highBy, met.LeftOutBy);
+    }
+
+    /// <summary>
     /// These values once a loop came back to them as <paramref name="then"/> and they still grow: each end that moved
     /// goes to <paramref name="declared"/>'s end and its reasons, and past that to the end of every value of the kind.
     /// Values whose ends did not move stay as they are; once an end moves, a value left out is let in again.

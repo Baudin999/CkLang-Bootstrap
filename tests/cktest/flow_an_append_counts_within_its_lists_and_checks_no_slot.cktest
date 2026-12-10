@@ -23,7 +23,7 @@ test fn runs() -> Unit {
 
 # expected:
 check clean
-flow main 9:10 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by the test xs.append([2, 3]) at 9:10
-flow main 9:10 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by the test xs.append([2, 3]) at 9:10
-flow main 9:10 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by the test xs.append([2, 3]) at 9:10
+flow main 9:10 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by a loop moves the count of xs.append([2, 3]) by 1 on each pass; the test xs.append([2, 3]) at 9:10
+flow main 9:10 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves the count of xs.append([2, 3]) by 1 on each pass; the test xs.append([2, 3]) at 9:10
+flow main 9:10 the count of xs.append([2, 3]) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by a loop moves the count of xs.append([2, 3]) by 1 on each pass; the test xs.append([2, 3]) at 9:10
 returns: 3

@@ -28,9 +28,10 @@ public static class LoopHead
     /// <summary>
     /// The facts at <paramref name="head"/> while the walk descends from a fixed point: what holds on entering or on
     /// returning, met with what each local moves to over the passes, and then with <paramref name="before"/>, the facts at
-    /// the head in the round before, so an end that round bounds no tighter keeps the reasons of this one. When those
-    /// facts hold, these hold: a pass starts with what entered the loop, or with what a pass that started from those
-    /// facts returns, and a local the passes move lies where its moves take it.
+    /// the head in the round before, so an end that round bounds no tighter keeps the reasons of this one. An end the
+    /// paths name no reason for, as one only constants entered, is named by the moves that keep the local there. When
+    /// those facts hold, these hold: a pass starts with what entered the loop, or with what a pass that started from
+    /// those facts returns, and a local the passes move lies where its moves take it.
     /// </summary>
     public static Facts Descended(MirBlockId head, Facts before, Facts entering, Facts? returning)
     {
