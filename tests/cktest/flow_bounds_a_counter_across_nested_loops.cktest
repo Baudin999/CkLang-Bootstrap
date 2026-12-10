@@ -27,7 +27,7 @@ test fn runs() -> Unit {
 // Ten outer passes of twelve inner ones each: x ends at 120. One more of x is at most 133, which Int holds, and the
 // count of each loop is proven by its own test.
 check clean
-flow main 7:4 the count of for i in 10 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 10 by a loop moves the count of for i in 10 by 1 on each pass; the test for i in 10 at 7:4
-flow main 8:7 the count of for j in 12 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 12 by a loop moves the count of for j in 12 by 1 on each pass; the test for j in 12 at 8:7
-flow main 9:21 x + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 133 by a loop moves x by 0 to 12 on each pass; a loop moves x by 0 to 12 on each of at most 10 passes; a loop moves x by 1 on each of at most 12 passes; the test for j in 12 at 8:7; the test for i in 10 at 7:4
+flow main 7:4 the count of for i in 10 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 10 by a loop moves the count of for i in 10 by 1 on each of at most 10 passes; the test for i in 10 at 7:4
+flow main 8:7 the count of for j in 12 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 12 by a loop moves the count of for j in 12 by 1 on each of at most 12 passes; the test for j in 12 at 8:7
+flow main 9:21 x + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 133 by a loop moves x by 0 to 12 on each of at most 10 passes; a loop moves x by 1 on each of at most 12 passes; the test for j in 12 at 8:7; the test for i in 10 at 7:4
 returns: 120

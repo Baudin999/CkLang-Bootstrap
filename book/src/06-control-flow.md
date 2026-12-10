@@ -360,13 +360,13 @@ fn collatz(start: Int) -> Int {
 The proofs count on the bound. `ckc flow` shows that `steps + 1` fits because the loop runs at most 1000 rounds:
 
 ```output 06-control-flow/while flow
-collatz 8:5 the count of while<1000> n != 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 1000 by a loop moves the count of while<1000> n != 1 by 1 on each pass; the test while<1000> n != 1 at 8:5
+collatz 8:5 the count of while<1000> n != 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 1000 by a loop moves the count of while<1000> n != 1 by 1 on each of at most 1000 passes; the test while<1000> n != 1 at 8:5
 collatz 9:18 2 is not 0  proven: the value is 2
 collatz 10:24 n / 2 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -4611686018427387904 to 4611686018427387903 by start holds -9223372036854775808 to 9223372036854775807 by its type; the check of 3 * n + 1 at 12:24
 collatz 10:28 2 is not 0  proven: the value is 2
 collatz 12:24 3 * n fits -9223372036854775808 to 9223372036854775807  proven at every call
 collatz 12:24 3 * n + 1 fits -9223372036854775808 to 9223372036854775807  proven at every call
-collatz 14:24 steps + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 1001 by a loop moves steps by 1 on each pass; a loop moves steps by 1 on each of at most 1000 passes; the test while<1000> n != 1 at 8:5
+collatz 14:24 steps + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 1001 by a loop moves steps by 1 on each of at most 1000 passes; the test while<1000> n != 1 at 8:5
 collatz requires 3 * n fits i64
 collatz requires 3 * n + 1 fits i64
 main 25:20 collatz(27) for collatz requires 3 * n fits i64  proven: the value lies in 15 to 9231

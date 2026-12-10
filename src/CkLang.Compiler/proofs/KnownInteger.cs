@@ -45,9 +45,10 @@ public sealed class KnownInteger : KnownRange<KnownInteger, Interval>
     /// <summary>
     /// What moves of these values, one on each of up to <paramref name="passes"/> passes of a loop, add up to, each end
     /// no further than <paramref name="most"/> from 0. A move never below 0 adds no less than 0, whatever the passes, so
-    /// that end is bound by <paramref name="moved"/> with no count of passes and the reasons of this end; an end the
-    /// moves pass is bound by <paramref name="moved"/> with the count, the reasons of this end and those of the passes,
-    /// or lies at <paramref name="most"/> when no count bounds them. Moves of only 0 add 0, for no reason.
+    /// that end is bound by <paramref name="moved"/> and the reasons of this end alone, worded with the count of passes
+    /// when there is one, so a line names one move of a local once; an end the moves pass is bound by
+    /// <paramref name="moved"/> with the count, the reasons of this end and those of the passes, or lies at
+    /// <paramref name="most"/> when no count bounds them. Moves of only 0 add 0, for no reason.
     /// </summary>
     public KnownInteger Across(Passes? passes, Func<Int128?, Reason> moved, Int128 most)
     {
@@ -56,12 +57,13 @@ public sealed class KnownInteger : KnownRange<KnownInteger, Interval>
             return this;
         }
 
+        var stays = moved(passes?.Most);
         BigInteger low = -most;
         IReadOnlyList<Reason> lowBy = [];
         if (Range.Lo >= 0)
         {
             low = BigInteger.Zero;
-            lowBy = Union([moved(null)], LowBy);
+            lowBy = Union([stays], LowBy);
         }
         else if (passes is { } lower)
         {
@@ -74,7 +76,7 @@ public sealed class KnownInteger : KnownRange<KnownInteger, Interval>
         if (Range.Hi <= 0)
         {
             high = BigInteger.Zero;
-            highBy = Union([moved(null)], HighBy);
+            highBy = Union([stays], HighBy);
         }
         else if (passes is { } higher)
         {

@@ -38,8 +38,8 @@ E0795: 20, 4
 # expected:
 check clean
 // The low end of xs[i] is 0 because i starts at 0 and the loop only raises it, the high end 3 because of the test.
-flow main 10:13 xs[i] inside 4  proven: the index lies in 0 to 3 by a loop moves i by 1 on each pass; the test i < xs.len() at 9:13
+flow main 10:13 xs[i] inside 4  proven: the index lies in 0 to 3 by a loop moves i by 1 on each of at most 4 passes; the test i < xs.len() at 9:13
 // The high end of down - 1 is -1 because down starts at 0 and the loop only lowers it; the low end comes from the
 // passes of the for, at most 4, each a move of -1.
-flow main 18:21 down - 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -5 to -1 by a loop moves down by -1 on each of at most 4 passes; the test for k in 4 at 17:4; a loop moves down by -1 on each pass
+flow main 18:21 down - 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -5 to -1 by a loop moves down by -1 on each of at most 4 passes; the test for k in 4 at 17:4
 returns: 22

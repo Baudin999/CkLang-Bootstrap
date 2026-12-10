@@ -248,7 +248,7 @@ the values it passes, so no check is left in the binary. In `overflow` the loop'
 stays:
 
 ```output 03-the-ckc-tool/overflow flow
-total 6:5 the count of for x in xs fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves the count of for x in xs by 1 on each pass; the test for x in xs at 6:5
+total 6:5 the count of for x in xs fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 4 by a loop moves the count of for x in xs by 1 on each of at most 4 passes; the test for x in xs at 6:5
 total 7:22 sum + x fits -9223372036854775808 to 9223372036854775807  checked at run time
 overflow/Main.ck:7:22: warning[E0795]: `sum + x` may overflow `i64`, and the program crashes at run time if it does
 ```
