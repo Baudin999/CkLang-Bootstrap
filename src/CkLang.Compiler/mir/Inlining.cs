@@ -33,7 +33,7 @@ public sealed class Inlining
     public const int Small = 8;
 
     private readonly MirProgram _program;
-    private readonly SortedSet<int> _main;
+    private readonly SortedSet<int> _reachedFromMain;
     private readonly int[] _mainSites;
     private readonly int[] _testSites;
     private readonly HashSet<SourceId> _rootDeclarations;
@@ -43,7 +43,7 @@ public sealed class Inlining
     private Inlining(MirProgram program)
     {
         _program = program;
-        _main = ReachedFunctions.From(program, [program.Roots[0]]);
+        _reachedFromMain = ReachedFunctions.From(program, [program.Main]);
         _mainSites = new int[program.Functions.Count];
         _testSites = new int[program.Functions.Count];
         _rootDeclarations = [.. program.Roots.Select(root => program.Functions[root.Index].Source)];
@@ -165,7 +165,7 @@ public sealed class Inlining
     /// </summary>
     private int[] Sites(int caller)
     {
-        if (_main.Contains(caller))
+        if (_reachedFromMain.Contains(caller))
         {
             return _mainSites;
         }

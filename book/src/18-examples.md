@@ -124,8 +124,8 @@ test fn no_prime_lies_below_two() -> Unit = Assert::that(primes_below(2) == 0)
 // Below 10 the primes are 2, 3, 5 and 7: 4, 6, 8 and 9 are multiples of 2 or 3.
 test fn four_primes_lie_below_ten() -> Unit = Assert::that(primes_below(10) == 4)
 
-// Below 30 the primes are 2, 3, 5, 7, 11, 13, 17, 19, 23 and 29: every other number from 4 to 29 is a multiple of 2, 3
-// or 5, the primes whose square lies below 30.
+// Below 30 the primes are 2, 3, 5, 7, 11, 13, 17, 19, 23 and 29: each number from 4 to 29 that is not one of them is a
+// multiple of 2, 3 or 5, the primes whose square lies below 30.
 test fn ten_primes_lie_below_thirty() -> Unit = Assert::that(primes_below(30) == 10)
 ```
 
@@ -153,7 +153,8 @@ Every sum and product is proven: the loops' bounds hold `n` below 100, so `n * n
 check is left. The read and the write of `composite` stay checked at run time: `primes_below` takes any `limit`, and
 nothing proves it is at most `sieve`.
 
-`main` is the only caller, so `primes_below` is inlined into it. `ckc memory` shows its frame:
+`main` is the only caller of `primes_below` in the program `main` starts, and a test is no part of that program, so
+`primes_below` is inlined into `main`. `ckc memory` shows its frame:
 
 ```output 18-examples/primes memory main
 fn main   152 bytes, align 8

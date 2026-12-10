@@ -36,6 +36,6 @@ test fn no_prime_lies_below_two() -> Unit = Assert::that(primes_below(2) == 0)
 // Below 10 the primes are 2, 3, 5 and 7: 4, 6, 8 and 9 are multiples of 2 or 3.
 test fn four_primes_lie_below_ten() -> Unit = Assert::that(primes_below(10) == 4)
 
-// Below 30 the primes are 2, 3, 5, 7, 11, 13, 17, 19, 23 and 29: every other number from 4 to 29 is a multiple of 2, 3
-// or 5, the primes whose square lies below 30.
+// Below 30 the primes are 2, 3, 5, 7, 11, 13, 17, 19, 23 and 29: each number from 4 to 29 that is not one of them is a
+// multiple of 2, 3 or 5, the primes whose square lies below 30.
 test fn ten_primes_lie_below_thirty() -> Unit = Assert::that(primes_below(30) == 10)
