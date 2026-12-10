@@ -260,10 +260,13 @@ A line that is exactly one of these headers starts a section:
   order, and no other. A test without the section must check with no refusal.
 - `# warnings` holds one line per warning, in the same form, and holds the warnings the same way.
 - `# expected:` holds one expectation per line.
+- `# stdin` holds the lines the run reads on its standard input, each with its line break, and
+  `# stdin, no final line break` the same without the last one. A test without it gives its run no byte.
 - `# optimised` compiles the test with the optimisations on, as `ckc build` does. A test runs without them otherwise.
 
-A test whose program runs holds one `test fn`, which calls `main`. Lines starting with `//` are comments, where the
-author derives each expectation. The expectations a reader meets most are:
+A test whose program runs holds one `test fn`, which calls `main` and the mocks, or holds none and runs the program
+`main` starts as a user runs it, with the real providers and its `# stdin` on its standard input. Lines starting with
+`//` are comments, where the author derives each expectation. The expectations a reader meets most are:
 
 | Line | Holds when |
 |---|---|

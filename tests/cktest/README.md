@@ -15,8 +15,8 @@ A `test fn` is a root, as `main` is: the start of a run of its own, with its own
 and runs as `ckc run` builds and runs main's. It takes nothing and answers `Unit`, and it has `Assert` in its row
 without writing it. The check, the proofs and the lowering start at every root at once, so a function several roots
 reach is proven once, and a claim of a root is judged at the root, which no call reaches. A binary starts at one root
-and holds only what it reaches, so the program `main` starts holds no test. A test whose program runs holds one
-`test fn`, which calls main and takes its word:
+and holds only what it reaches, so the program `main` starts holds no test. A test whose program runs either holds one
+`test fn`, which calls main and takes its word, or holds none and runs the program `main` starts, as `ckc run` runs it:
 
 ```
 test fn runs() -> Unit {
@@ -45,8 +45,10 @@ Every line that speaks of the run speaks of that run: `returns:` is what main re
 `stack` line counts it: it names one word, `returned`, so it takes 0 + 8 + 8, its return address and the register it
 saves, as `entry 8, fn runs 16, fn main …`. The entry is the function the crt's `_start` calls, which calls the root and
 answers the run's exit status; a test's entry names no word, and takes the 8 bytes of its return address, while main's
-takes the Int main returns into a register it saves, 0 + 8 + 8. A test that only checks, pinning refusals, warnings, HIR
-or flow and running nothing, holds no `test fn`, and its lines speak of the program main starts.
+takes the Int main returns into a register it saves, 0 + 8 + 8. A test that holds no `test fn` speaks of the program
+main starts: a test that only checks, pinning refusals, warnings, HIR or flow, and a test that runs the program as a
+user runs it, with the real providers and no mock, its `# stdin` on its standard input. Its `returns:` is the Int main
+returns, and its `frame`, `state` and `memory` lines hold of that run.
 
 ## Format
 
@@ -103,6 +105,12 @@ the next header. Text before the first header is ignored.
   float. A loop keeps a local it never writes as it entered, and a local each pass moves by a bounded amount within
   where it entered moved by that amount on each of the loop's passes, which its counter's test bounds: wherever a pass
   starts, that is up to every pass, the last one that leaves the loop included.
+- `# stdin` holds what the test's run reads on its standard input: each line of the section is one line of input, given
+  in UTF-8 with its line break, 10, and the input ends after the last. `# stdin, no final line break` gives the same
+  lines but the last without its line break, as a file whose last line has none. Trailing blank lines are dropped, as
+  a page's are, and the lines may take at most 65535 bytes, which the pipe the inspector writes them into holds. Both
+  runs under the inspector read the same bytes. A test without the section gives its run no byte: its first read finds
+  the end of its input.
 - `# expected:` holds one expectation per line:
 
 | Line | Holds when |

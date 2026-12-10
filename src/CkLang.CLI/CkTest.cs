@@ -1,3 +1,4 @@
+using System.Text;
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
@@ -7,9 +8,11 @@ namespace CkLang.CLI;
 /// <summary>
 /// A compiler test read into memory, in the format tests/cktest/README.md defines: each `# page: /path` section is a
 /// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# refusals`, `# warnings` and
-/// `# expected:` sections hold one line each. A section runs to the next header, and a page loses its trailing
-/// blank lines. A `# optimised` line asks for the optimisation passes, which a compiler test runs without otherwise.
-/// This is the one reader of the format.
+/// `# expected:` sections hold one line each. A `# stdin` section holds the lines the program reads on its standard
+/// input, each with its line break, and a `# stdin, no final line break` section the same but its last line, which it
+/// gives without one. A section runs to the next header, and a page and a stdin section lose their trailing blank
+/// lines. A `# optimised` line asks for the optimisation passes, which a compiler test runs without otherwise. This is
+/// the one reader of the format.
 /// </summary>
 public sealed class CkTest
 {
@@ -19,12 +22,14 @@ public sealed class CkTest
     private const string WarningsHeader = "# warnings";
     private const string ExpectedHeader = "# expected:";
     private const string OptimisedHeader = "# optimised";
+    private const string StdinHeader = "# stdin";
+    private const string UnterminatedStdinHeader = "# stdin, no final line break";
     private const string StdlibFolder = "stdlib/";
     private const char Separator = '/';
     private const char NewLine = '\n';
 
     private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> refusals, IReadOnlyList<string> warnings,
-        IReadOnlyList<string> expected, bool optimised)
+        IReadOnlyList<string> expected, bool optimised, byte[] input)
     {
         Name = name;
         Pages = pages;
@@ -32,6 +37,7 @@ public sealed class CkTest
         Warnings = warnings;
         Expected = expected;
         Optimised = optimised;
+        Input = input;
     }
 
     /// <summary>The test's name: its path under the tests directory, without the extension.</summary>
@@ -48,6 +54,12 @@ public sealed class CkTest
 
     /// <summary>The lines of the `# expected:` sections.</summary>
     public IReadOnlyList<string> Expected { get; }
+
+    /// <summary>
+    /// The bytes the program reads on its standard input, the end of its input after them: those of its stdin section,
+    /// or none when it holds none.
+    /// </summary>
+    public byte[] Input { get; }
 
     /// <summary>
     /// Whether the test holds a `# optimised` line, which compiles it with the optimisation passes: only a test whose
@@ -79,8 +91,9 @@ public sealed class CkTest
 
     /// <summary>
     /// The run a compiler test speaks of, compiled with the optimisation passes only when the test asks for them: the
-    /// run of its one `test fn`, which calls main, when it holds one, and else the run of main, for a test that only
-    /// checks. A test holds at most one `test fn`, the one run its lines speak of; more is refused into
+    /// run of its one `test fn`, which calls main and its providers' mocks, when it holds one, and else the run of main,
+    /// as `ckc run` runs it, with the real providers. A test holds at most one `test fn`, the one run its lines speak
+    /// of; more is refused into
     /// <paramref name="sink"/>, and answers null.
     /// </summary>
     public Rooted? Started(CheckedProject loaded, ErrorSink sink)
@@ -122,11 +135,15 @@ public sealed class CkTest
         var expected = new List<string>();
         string? page = null;
         var body = new List<string>();
+        var stdin = new List<string>();
+        var unterminated = false;
         var sections = new Dictionary<string, List<string>>(StringComparer.Ordinal)
         {
             [RefusalsHeader] = refusals,
             [WarningsHeader] = warnings,
             [ExpectedHeader] = expected,
+            [StdinHeader] = stdin,
+            [UnterminatedStdinHeader] = stdin,
         };
         List<string>? section = null;
         var optimised = false;
@@ -152,10 +169,40 @@ public sealed class CkTest
             Flush(pages, page, body);
             page = paged ? line[PageHeader.Length..] : null;
             section = opened;
+            if (opened == stdin)
+            {
+                unterminated = line == UnterminatedStdinHeader;
+            }
         }
 
         Flush(pages, page, body);
-        return new CkTest(name, pages, refusals, warnings, expected, optimised);
+        return new CkTest(name, pages, refusals, warnings, expected, optimised, Bytes(stdin, unterminated));
+    }
+
+    /// <summary>
+    /// The bytes of a stdin section's <paramref name="lines"/>, once its trailing blank lines are dropped: the lines in
+    /// UTF-8, apart by a line break, and a last line break unless it is <paramref name="unterminated"/>.
+    /// </summary>
+    private static byte[] Bytes(List<string> lines, bool unterminated)
+    {
+        var kept = lines.Count;
+        while (kept > 0 && lines[kept - 1].Length == 0)
+        {
+            kept--;
+        }
+
+        if (kept == 0)
+        {
+            return [];
+        }
+
+        var text = string.Join(NewLine, lines.Take(kept));
+        if (!unterminated)
+        {
+            text += NewLine;
+        }
+
+        return Encoding.UTF8.GetBytes(text);
     }
 
     /// <summary>Ends a page: its lines joined, the trailing blank lines folded into its last line break.</summary>

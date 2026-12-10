@@ -106,11 +106,6 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
             failures.Add(unended);
         }
 
-        if (Untested() is { } untested)
-        {
-            failures.Add(untested);
-        }
-
         if (_sink.Defective)
         {
             failures.Add(With("the compiler hits a defect:", string.Join('\n', _sink.Diagnostics.Where(diagnostic => diagnostic.Kind == DiagnosticKind.Compiler)
@@ -352,25 +347,6 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     }
 
     /// <summary>
-    /// A test whose program runs runs it through its `test fn`, which calls main, so the run is a test's own run, as
-    /// `ckc test` runs one; a program run from main itself fails the test.
-    /// </summary>
-    private string? Untested()
-    {
-        if (_run?.Inspection is null)
-        {
-            return null;
-        }
-
-        if (Load() is not { Root.Test: false })
-        {
-            return null;
-        }
-
-        return "the program runs, and the test holds no `test fn` to run it: write one that calls main, as `test fn runs() -> Unit { let returned: Int = main(); }`";
-    }
-
-    /// <summary>
     /// The run of the test's program, once: what `run` prints, its report, and what the inspector saw, null when the
     /// program was not built or not inspected. The run pauses where each of the test's `frame` and `state` lines reads.
     /// </summary>
@@ -391,7 +367,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
             {
                 var rooted = Load()!;
                 var label = rooted.Project.MainLabel(rooted.Root);
-                inspection = clock.Measure(StackInspector.Phase, () => StackInspector.Inspect(binary, toolchain.Scratch, Pauses(), label));
+                inspection = clock.Measure(StackInspector.Phase, () => StackInspector.Inspect(binary, toolchain.Scratch, Pauses(), label, test.Input));
                 return inspection.Status;
             }, clock);
             return status;
@@ -451,8 +427,8 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
         (_parsed ??= new(() => Compiled() is { } compiled ? Project.Load(test.Project(_sink.Map), compiled, _sink, clock) : null)).Value;
 
     /// <summary>
-    /// The test's project, checked once for every verb and started at its `test fn`; a refusal stays in the sink, which
-    /// each verb reports alike.
+    /// The test's project, checked once for every verb and started at its `test fn`, or at main when it holds none; a
+    /// refusal stays in the sink, which each verb reports alike.
     /// </summary>
     private Rooted? Load() => (_checked ??= new(Started)).Value;
 

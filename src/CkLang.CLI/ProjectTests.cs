@@ -115,7 +115,7 @@ public sealed class ProjectTests(string directory, Invocation here, CompiledStdl
                 return null;
             }
 
-            inspection = clock.Measure(StackInspector.Phase, () => StackInspector.Inspect(binary, toolchain.Scratch, [], null));
+            inspection = clock.Measure(StackInspector.Phase, () => StackInspector.Inspect(binary, toolchain.Scratch, [], null, []));
             return 0;
         });
         if (status != 0 || inspection is null)
