@@ -22,7 +22,6 @@ const transfers: List<Ledger::Transfer, batch> = [
 
 // Seven transfers run, two of them overdrafts and one of an account to itself, which are refused, and the accounts end
 // at 0, 350 and 450: still 800.
-// returns: 800
 fn main() -> Int {
     let mut accounts: Ledger::Accounts = opening::<Ledger::Accounts>;
     for transfer in transfers {

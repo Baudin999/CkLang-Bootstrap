@@ -13,7 +13,6 @@ const samples: Perceptron::Samples = [
 
 // The eight points are parted by a line, so the perceptron settles, at its 16th epoch, on the weights 3, 1 and -9 and
 // all 8 samples are right.
-// returns: 8
 fn main() -> Int {
     let model: Perceptron::Model = Perceptron::train(samples);
     model.correct(samples)

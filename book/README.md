@@ -3,9 +3,10 @@
 The book a programmer new to CkLang learns the language from. It is an mdBook: `book.toml`, the chapters in `src/`,
 listed in `src/SUMMARY.md`. It also reads as plain markdown.
 
-The book holds only what the compiler on master delivers today. Every behavioral claim is a program the gate runs:
+The book holds only what the compiler on master delivers today. Every behavioral claim is a program that runs:
 Law 3, "a behavioral claim exists as a runnable cell or it does not exist". `scripts/test.sh` holds every chapter to
-its listings, and every listing to the compiler.
+its listings, and every listing to the compiler. It runs every listing but the programs of `tests/corpus`, whose runs
+`scripts/book-run.sh` holds to the book. An agent that works on the book runs it.
 
 ## The chapters
 
@@ -47,8 +48,12 @@ language's rules and never from a run:
 - `// prints: <line>`, once per line the run writes on stdout, in order.
 - `test fn`s where they teach. The gate runs each one.
 
-The gate runs every listing as it runs the corpus: one `ckc test` compiles it once, runs its tests, holds its HIR to the
-invariants and links its main, and the gate runs that binary and holds its exit status and its stdout to the pins.
+The gate compiles every listing once with `ckc test`, which runs its tests, holds its HIR to the invariants and links
+its main. The gate then runs that binary and holds its exit status and its stdout to the pins.
+
+A listing of `17-examples` may link to a program of `tests/corpus` instead. It follows the corpus's rules and pins
+nothing, and the gate compiles it and runs its tests but never its main. `scripts/book-run.sh` runs each such program
+that a `run` block shows, and holds its stdout to the block.
 
 A listing may show a refusal instead. Its `Main.ck` pins no `// returns:` and holds one line per refusal `ckc check`
 must report, in order, in the format of a compiler test's `# refusals` section:
@@ -110,9 +115,10 @@ mistake/Main.ck:5:20: error[E0702]: this is Bool, but Int as i64 is expected her
 The gate runs `ckc check mistake --verbose` in `listings/03-the-ckc-tool`, in the container, through one `ckc batch`
 that runs every such command, and the body must be exactly what it prints, stdout and stderr together. The target may
 name a file of the listing, as `03-the-ckc-tool/square/Main.ck roundtrip`. For `run` the body is the program's stdout
-alone: the report ckc writes on stderr holds times, which change from run to run. The gate shows the stdout of its own
-run of the listing's binary, so a `run` block names a listing the gate runs and no other argument. `memory --html`
-writes a file and opens it, so no block shows it.
+alone: the report ckc writes on stderr holds times, which change from run to run. A `run` block names a listing and no
+other argument. For a listing the gate runs, the body is the stdout of the gate's own run of its binary. For a listing
+that links into `tests/corpus`, the gate leaves the block to `scripts/book-run.sh`, which runs `ckc run` on the listing
+in the container and holds its stdout to the body. `memory --html` writes a file and opens it, so no block shows it.
 
 **`sh`**: the commands the reader types. The gate does not check them. Show what they print in an `output` block,
 never in the `sh` block.

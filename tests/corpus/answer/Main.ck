@@ -10,7 +10,6 @@ const far: Point = Point { x: 3, y: 4 };
 fn area(from: Point, to: Point) -> Int = (to.x - from.x) * (to.y - from.y)
 
 // The rectangle from (0, 0) to (3, 4) is 3 wide and 4 high: its area is 12.
-// returns: 12
 fn main() -> Int = area(origin, far)
 
 // Swapping the corners flips the sign of both sides, so the area stays the same.

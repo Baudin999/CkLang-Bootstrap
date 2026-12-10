@@ -57,3 +57,17 @@ impl Sortable<Numbers> {
         found
     }
 }
+
+// 5, 2 and 9 sort to 2, 5 and 9: 9 is in slot 2, and 4 is in none.
+test fn a_sorted_list_finds_its_numbers_and_no_other() -> Unit {
+    let unsorted: List<Int, slots> = [5, 2, 9];
+    let sorted: Numbers = unsorted::<Numbers>.sort();
+    match sorted.search(9) {
+    | Some(slot) => Assert::that(slot == 2)
+    | None => Assert::that(false)
+    }
+    match sorted.search(4) {
+    | Some(slot) => Assert::that(false)
+    | None => {}
+    }
+}

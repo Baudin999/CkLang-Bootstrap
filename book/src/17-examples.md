@@ -9,7 +9,8 @@ This chapter is a gallery of small programs to read, run and change. They come f
   and two actors trading.
 
 The book shows each one from `listings/17-examples/`, which links to the program's folder, so the code you read here is
-the code the book's build checks, tests and runs. Each program's `Main.ck` pins what its run returns and prints.
+the code the book's build checks, tests and runs. A corpus program's tests say what it does, and this chapter shows
+what its run prints. Each app's `Main.ck` pins what its run returns and prints.
 
 To change one, copy its folder, edit it and run it:
 
@@ -66,8 +67,8 @@ Hello, world!
 Goodbye.
 ```
 
-**Try:** greet another name in `Main.ck`, and change the `// prints:` line to match. Greet a name of 60 letters and
-see which line comes out.
+**Try:** greet another name in `Main.ck`, and change the test that reads the mock's lines to match. Greet a name of
+60 letters and see which line comes out.
 
 ## Bounded loops: primes
 
@@ -473,7 +474,6 @@ const plan: List<Todo::Entry, 4> = [
 const finished: List<Int, 2> = [2, 4];
 
 // Four tasks are added and two completed, so two stay open.
-// returns: 2
 fn main() -> Int {
     let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
     for entry in plan {
@@ -632,6 +632,20 @@ fn rounded_thousandths(error: f64) -> Int {
     let scaled: f64 = size * thousandths;
     if scaled >= 0.0 && scaled < 9223372036854775808.0 { scaled.round() } else { largest }
 }
+
+// From rest on the ground, 100 metres under its target, a controller that only pushes against the error thrusts 100:
+// the craft climbs at 10 metres a second and rises 1 metre in the step, 1000 thousandths.
+test fn one_step_pushes_against_the_error() -> Unit {
+    let ground: Craft = Craft { height: 0.0, velocity: 0.0, integral: 0.0, error: 100.0 };
+    let pushing: Gains = Gains { kp: 1.0, ki: 0.0, kd: 0.0 };
+    Assert::that(rounded_thousandths(ground.step(pushing, 100.0).height) == 1000)
+}
+
+// An error of 0.0383 metres under or over the target is 38.3 thousandths, which round to 38.
+test fn an_error_rounds_to_whole_thousandths_either_side() -> Unit {
+    Assert::that(rounded_thousandths(0.0383) == 38);
+    Assert::that(rounded_thousandths(-0.0383) == 38)
+}
 ```
 
 `for tick in steps` loops `steps` times. A float becomes an `Int` through a named rounding, here `round`, which says
@@ -738,6 +752,23 @@ fn whole_seconds(seconds: f64) -> Int or Uncounted {
         Uncounted { seconds: seconds }
     }
 }
+
+// At 6771 km from the centre of the Earth, radius cubed over mu is about 778768 s^2, its root about 882.5 s, and 2 pi
+// times that about 5544.8 s: 5544 whole seconds.
+test fn the_space_station_orbits_in_5544_whole_seconds() -> Unit {
+    match whole_seconds(period(6771000.0)) {
+    | seconds: Int => Assert::that(seconds == 5544)
+    | Uncounted => Assert::that(false)
+    }
+}
+
+// A negative period has no whole seconds an orbit takes.
+test fn a_negative_period_is_uncounted() -> Unit {
+    match whole_seconds(-1.0) {
+    | seconds: Int => Assert::that(false)
+    | Uncounted => {}
+    }
+}
 ```
 
 ```ck 17-examples/orbit/Main.ck
@@ -748,7 +779,6 @@ const station: f64 = 6771000.0;
 
 // The space station's orbit takes 5544 whole seconds, about 92 minutes. A period no Int counts has no whole seconds to
 // return, and main returns 0.
-// returns: 5544
 fn main() -> Int {
     match Orbit::whole_seconds(Orbit::period(station)) {
     | seconds: Int => seconds
@@ -795,6 +825,11 @@ fn checkout(lines: List<Item, size: capacity>) -> Int {
 test fn an_empty_cart_costs_nothing() -> Unit {
     Assert::that(checkout([]) == 0)
 }
+
+// Two units of 150 cents cost 300, and the tax adds a tenth, 30.
+test fn a_cart_costs_its_lines_with_the_tax_added() -> Unit {
+    Assert::that(checkout([Item { units: 2, cents: 150 }]) == 330)
+}
 ```
 
 ```ck 17-examples/shop/Main.ck
@@ -802,7 +837,6 @@ mod Main
 
 // A cart of three lines: 2 of 150 cents, 1 of 400 and 3 of 50, 850 cents before tax. The tax adds a tenth, 85, so the
 // cart comes to 935.
-// returns: 935
 fn main() -> Int {
     let cart: List<Item, Shop::Cart::capacity> = [
         Item { units: 2, cents: 150 },
@@ -912,11 +946,19 @@ actor World {
 // the players on ticks 1 to 5, the same 5 ticks as the simulation's own loop would run, and writes the checksum of the
 // state after them, 2575581, in its decimal digits and a line break. Once both actors stop, start returns and main
 // returns 0.
-// prints: 2575581
-// returns: 0
 fn main() effect Supervisor -> Int {
     Supervisor::start();
     0
+}
+
+// The simulation's own loop over the same 5 ticks steps the opening players to the state whose checksum the World
+// writes, 2575581.
+test fn five_ticks_step_the_players_to_checksum_2575581() -> Unit {
+    let mut players: Game::Players = opening;
+    for _ in ticks {
+        mut players with players.tick();
+    }
+    Assert::that(players.checksum() == 2575581)
 }
 ```
 
@@ -1070,10 +1112,6 @@ const failed: Int = -1;
 // main writes the text to the file, 26 bytes: "one two" and its break are 8, "three  four" and its break 12, the empty
 // line 1, and "five" and its break 5. It reads them back and counts 4 line breaks, 5 words and 26 bytes, and answers
 // the bytes.
-// prints: 4
-// prints: 5
-// prints: 26
-// returns: 26
 fn main() effect File, Console -> Int {
     match File::write(path, text) {
     | Unit => {
@@ -1197,7 +1235,7 @@ until a test seeds one, as `seedDirectory` does for `/tmp`, so a write into a mi
 `StdioConsole::mock.lines`. A record has no `==` here, since `==` goes through `Equals` and `Counts` has no impl, so
 each test checks one field at a time.
 
-**Try:** change `text` and the three `// prints:` lines with it. Add a tab to a word gap and see that the count of words
+**Try:** change `text` and the counts its tests expect with it. Add a tab to a word gap and see that the count of words
 holds. Lower `capacity` to 16: the 26 bytes of the file no longer fit, `count` answers `FileTooLarge`, `main` answers
 -1 and prints nothing, and the tests that read the file fail.
 

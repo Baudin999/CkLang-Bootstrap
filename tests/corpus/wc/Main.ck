@@ -13,10 +13,6 @@ const failed: Int = -1;
 // main writes the text to the file, 26 bytes: "one two" and its break are 8, "three  four" and its break 12, the empty
 // line 1, and "five" and its break 5. It reads them back and counts 4 line breaks, 5 words and 26 bytes, and answers
 // the bytes.
-// prints: 4
-// prints: 5
-// prints: 26
-// returns: 26
 fn main() effect File, Console -> Int {
     match File::write(path, text) {
     | Unit => {

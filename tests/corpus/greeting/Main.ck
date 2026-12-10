@@ -2,9 +2,6 @@ mod Main
 
 // main writes two lines on stdout, the greeting of the world and then the farewell, and answers 0. The run main starts
 // never calls a mock: both lines reach stdout, through StdioConsole's own `line`, and none is kept in its mock.
-// prints: Hello, world!
-// prints: Goodbye.
-// returns: 0
 fn main() -> Int {
     Greeting::greet("world");
     Greeting::farewell();

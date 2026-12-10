@@ -46,3 +46,10 @@ fn train(samples: Samples) -> Model {
     }
     Model { w1: w1::<i32>, w2: w2::<i32>, bias: bias::<i32> }
 }
+
+// Two points on either side of the y axis. The first epoch puts both on side 1 and nudges the weights by the second,
+// to 1, 0 and -1; the second epoch puts each on its own side, so training settles and both are right.
+test fn training_parts_two_points_on_either_side_of_a_line() -> Unit {
+    let pair: Samples = [Sample { x1: 1, x2: 0, label: 1 }, Sample { x1: -1, x2: 0, label: -1 }];
+    Assert::that(train(pair).correct(pair) == 2)
+}

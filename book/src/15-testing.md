@@ -236,8 +236,7 @@ Only a test reads the mock's state.
 
 ## Pinning what a program does
 
-The corpus, `tests/corpus`, holds the canonical programs, and every listing of this book is written to the same
-rules. A program's `Main.ck` pins what its run does, in comment lines the gate reads:
+A listing of this book pins what its run does in its `Main.ck`, in comment lines the gate reads:
 
 - `// returns: <Int>`, once: the Int `main` returns. The gate runs the program with `ckc run` and holds its exit
   status to the low 8 bits of that Int.
@@ -245,6 +244,8 @@ rules. A program's `Main.ck` pins what its run does, in comment lines the gate r
 
 `greeter` above pins `// prints: Hello, Ada` and `// returns: 0`. Derive each pin from the language's rules, never
 from a run: a pin copied from the output only proves that the program does what it did.
+
+The canonical programs of `tests/corpus` pin nothing. They are examples, and their tests say what they do.
 
 ## Compiler tests
 

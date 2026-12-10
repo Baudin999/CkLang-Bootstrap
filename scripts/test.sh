@@ -7,17 +7,19 @@
 # to its one owner (scripts/check-owners.sh), checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, holds every compiler test to its expectations, and compiles every program of
 # tests/corpus, tests/examples and book/listings once: that one compile runs every `test fn` of the program, holds its
-# HIR to the invariants and links its main. The gate then runs each main it linked of tests/corpus and book/listings and
-# holds its exit status to the Int its main pins and its stdout to the lines it pins. A listing of the book that pins
-# refusals instead is held to exactly them, as a compiler test is. Then it holds the book's markdown to its listings, as
-# book/README.md defines, and its appendix of diagnostics to the codes ErrorCodes.cs declares. A compiler test is a
-# `.cktest` file anywhere under tests/cktest, in the format tests/cktest/README.md defines. Every one of them must pass,
-# and every program must build: a test or a program the compiler does not deliver yet waits in tests/cktest_parked,
-# tests/corpus_parked or tests/examples_parked, which the gate does not run. Any failure exits 1 and names what failed.
+# HIR to the invariants and links its main. The gate then runs the main of each listing of book/listings that does not
+# link into tests/corpus, and holds its exit status to the Int its main pins and its stdout to the lines it pins. It
+# runs no main of tests/corpus: a corpus program is an example, its `test fn`s say what it does, and scripts/book-run.sh
+# runs the ones the book shows a run of. A listing of the book that pins refusals instead is held to exactly them, as a
+# compiler test is. Then it holds the book's markdown to its listings, as book/README.md defines, and its appendix of
+# diagnostics to the codes ErrorCodes.cs declares. A compiler test is a `.cktest` file anywhere under tests/cktest, in
+# the format tests/cktest/README.md defines. Every one of them must pass, and every program must build: a test or a
+# program the compiler does not deliver yet waits in tests/cktest_parked, tests/corpus_parked or tests/examples_parked,
+# which the gate does not run. Any failure exits 1 and names what failed.
 #
 # The compiler tests, the programs' tests and runs and the commands the book shows go in one throwaway container of
-# scripts/cktest.Dockerfile, so the test programs' memory, linking and execution stay off the host. Without docker or
-# the image the gate refuses: no test runs on the host.
+# scripts/lib/sandbox.sh, so the test programs' memory, linking and execution stay off the host. Without docker or the
+# image the gate refuses: no test runs on the host.
 #
 # Everything after the build is timed, and the gate prints that time before its verdict, so a slowdown shows. With
 # --verbose it also prints, under `== time`, the load average it started at, the wall time of each of its steps, and
@@ -39,24 +41,22 @@ read -r load _ </proc/loadavg
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 
-# The gate builds ckc as it ships, optimised: scripts/deploy-local.sh publishes the Release build.
-CKC="$root/src/CkLang.CLI/bin/Release/net10.0/ckc"
 STDLIB="$root/tests/stdlib"
 
 # shellcheck source=lib/rotate-cpus.sh
 . "$here/lib/rotate-cpus.sh"
 # shellcheck source=lib/pins.sh
 . "$here/lib/pins.sh"
+# shellcheck source=lib/fences.sh
+. "$here/lib/fences.sh"
+# shellcheck source=lib/sandbox.sh
+. "$here/lib/sandbox.sh"
 refuse_if_bad_cpus_online "test.sh" || exit $?
 compute_rotating_mask # sets cpu_list and nices the gate
 run() { taskset -c "$cpu_list" "$@"; }
 
-# The image is tagged with its Dockerfile's hash: built once, and again only
-# when the Dockerfile changes.
-IMAGE="ckc-cktest:$(sha256sum "$here/cktest.Dockerfile" | cut -c1-12)"
-docker image inspect "$IMAGE" >/dev/null 2>&1 ||
-    run docker build -q -t "$IMAGE" -f "$here/cktest.Dockerfile" "$here" >/dev/null ||
-    { echo "test.sh: REFUSING, no docker or no image $IMAGE; the compiler tests never run on the host" >&2; exit 1; }
+sandbox_image "test.sh" image || exit 1
+CKC="$(sandbox_ckc)"
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -96,17 +96,18 @@ layers=$!
 check owners &
 owners=$!
 
-# The programs that run are every program of tests/corpus and every listing of book/listings that pins no refusal, each
-# by its path under the root. A listing that pins refusals, one line `// refuses: <code>: <line>, <column>` each in its
-# Main.ck, becomes a compiler test of its own pages, folders included, whose `# refusals` lines are those pins, so
-# `ckc test` holds it to exactly those refusals as it holds every compiler test. A listing that links to a program of
-# tests/corpus quotes it, and that program runs already, so it is not run again. A listing that links to an app of
-# tests/examples is how that app's tests and runs are gated, so it runs.
-programs=()
+# The programs that run are every listing of book/listings that pins no refusal and does not link into tests/corpus,
+# each by its path under the root. A listing that pins refusals, one line `// refuses: <code>: <line>, <column>` each
+# in its Main.ck, becomes a compiler test of its own pages, folders included, whose `# refusals` lines are those pins,
+# so `ckc test` holds it to exactly those refusals as it holds every compiler test. A program of tests/corpus compiles
+# and runs its tests, and its main never runs here, so a listing that links to one runs nowhere in the gate either. A
+# listing that links to an app of tests/examples is how that app's tests and runs are gated, so it runs.
+corpora=()
 for dir in "$root"/tests/corpus/*/; do
     dir="${dir%/}"
-    programs+=("tests/corpus/${dir##*/}")
+    corpora+=("tests/corpus/${dir##*/}")
 done
+programs=()
 folders=()
 for dir in "$root"/book/listings/*/*/; do
     [[ -d "$dir" ]] && folders+=("${dir%/}")
@@ -170,8 +171,8 @@ LC_ALL=C awk '
         flush()
     }
 ' "${pages[@]}"
-# Every program builds, and an app of tests/examples no listing runs builds too.
-compiled=("${programs[@]}")
+# Every program builds: each of tests/corpus, each that runs, and each app of tests/examples no listing runs.
+compiled=("${corpora[@]}" "${programs[@]}")
 for i in "${!examples[@]}"; do
     [[ -n "${linked[${real[$((${#folders[@]} + i))]}]-}" ]] || compiled+=("${examples[$i]#"$root/"}")
 done
@@ -187,21 +188,7 @@ mapfile -t pinned < <(pins "$scratch/pins" "${mains[@]/%//Main.ck}")
 # a fence still open at the end of its file is listed as `unclosed`. Each `output` block names a command the container
 # runs, as book/README.md says.
 mkdir -p "$scratch/fences"
-(cd "$root" && awk -v out="$scratch/fences" '
-    FNR == 1 && inside { print "unclosed\t" place "\t"; inside = 0 }
-    !inside && /^```/ {
-        inside = 1
-        n++
-        body = out "/" n
-        place = FILENAME ":" FNR
-        printf "" >body
-        print n "\t" place "\t" substr($0, 4)
-        next
-    }
-    inside && /^```$/ { inside = 0; close(body); next }
-    inside { print >body }
-    END { if (inside) print "unclosed\t" place "\t" }
-' book/src/*.md) >"$scratch/fences.tsv"
+(cd "$root" && fences "$scratch/fences" book/src/*.md) >"$scratch/fences.tsv"
 
 # The commands the batch runs in the container, one per line, by the directory each runs in: the round trip of every
 # stdlib unit, then the command of every `output` block but `run`, whose body is the stdout of the program's own run.
@@ -225,16 +212,15 @@ declare -A command=()
 } >"$scratch/commands"
 
 echo "== tests"
-# One container runs it all on the gate's CPUs: no network, a read-only root and read-only mounts but the one it writes
-# its results to, its scratch in a tmpfs that may execute the binaries it links. dockerd starts the container, so
-# taskset does not reach it; --cpuset-cpus keeps it on the gate's CPUs. `ckc batch` runs the commands above beside
+# One container of scripts/lib/sandbox.sh runs it all on the gate's CPUs. `ckc batch` runs the commands above beside
 # `ckc test`, which holds every compiler test to its expectations and compiles each program once, on one worker per
 # CPU: it runs the program's tests, holds its HIR to the invariants and links its main under /tmp/bin. Then each main
-# linked of a program that runs runs, on every CPU at once, and its exit status and stdout are written by the program's
-# number. The container marks its start, the tests' end, the runs' end and the batch's end on /proc/uptime, the clock
-# it shares with the host, so each is timed apart. Its two ckc processes compile on every CPU for seconds, and each
-# jits its methods optimised at once: with tiered compilation a hot method waits at its unoptimised tier while the
-# thousands of methods the batch jits keep its promotion back, and the summed work took half again as long.
+# linked of a program that runs, which no program of tests/corpus is, runs, on every CPU at once, and its exit status
+# and stdout are written by the program's number. The container marks its start, the tests' end, the runs' end and the
+# batch's end on /proc/uptime, the clock it shares with the host, so each is timed apart. Its two ckc processes compile
+# on every CPU for seconds, and each jits its methods optimised at once: with tiered compilation a hot method waits at
+# its unoptimised tier while the thousands of methods the batch jits keep its promotion back, and the summed work took
+# half again as long.
 cat >"$scratch/inside.sh" <<'INSIDE'
 mark() { cut -d' ' -f1 /proc/uptime >>/out/marks; }
 mark
@@ -251,16 +237,10 @@ wait $batch
 echo $? >/out/batch.status
 mark
 INSIDE
-mkdir -p "$scratch/out"
 since "$built" prepare_took
 started="$(cut -d' ' -f1 /proc/uptime)"
 status=0
-docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
-    --memory 2g --pids-limit 256 --user "$(id -u):$(id -g)" \
-    --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m \
-    -e DOTNET_EnableDiagnostics=0 -e DOTNET_TieredCompilation=0 \
-    -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" -v "$root/book:/book:ro" -v "$scratch:/scratch:ro" \
-    -v "$scratch/out:/out" "$IMAGE" sh /scratch/inside.sh $times || status=$?
+sandbox_run "$image" "$scratch" -e DOTNET_TieredCompilation=0 -- $times || status=$?
 ended="$(cut -d' ' -f1 /proc/uptime)"
 reading="$EPOCHREALTIME"
 out="$scratch/out"
@@ -394,9 +374,11 @@ book="$EPOCHREALTIME"
 # the region between `// ANCHOR: <name>` and `// ANCHOR_END: <name>`, with
 # every anchor line left out. An `output` block names a listing and a ckc verb,
 # and its body is what that command printed in the container above; for `run`,
-# the stdout of the program's run. An `sh` or `text` block is not checked, and
-# any other block, an untagged one included, fails. SUMMARY.md links every
-# chapter file, and every link names a file.
+# the stdout of the program's run. The gate runs no program of tests/corpus, so
+# a `run` block of a listing that links into it is left to scripts/book-run.sh,
+# which an agent runs when it works on the book. An `sh` or `text` block is not
+# checked, and any other block, an untagged one included, fails. SUMMARY.md
+# links every chapter file, and every link names a file.
 listings="$root/book/listings"
 # Each `ck` block that names a listing file, its file and its region, then the body each shows, cut from its file in
 # one pass; a block whose region its file does not mark is printed.
@@ -435,6 +417,7 @@ while read -r hash file; do
 done < <(cd "$scratch" && find fences -name '*.want' -print0 | xargs -0 -r sha256sum)
 # The program each `run` block shows: the one the gate ran from the same directory.
 declare -A program=()
+left=0
 mapfile -t real < <(realpath "${programs[@]/#/$root/}")
 for i in "${!programs[@]}"; do
     program["${real[$i]}"]=$((i + 1))
@@ -469,8 +452,13 @@ while IFS=$'\t' read -r n place info; do
             continue
         fi
         if [[ "$verb" == run ]]; then
+            shows="$(realpath "$listings/$target")"
+            if [[ -z "$args" && "$shows" == "$corpus"/* ]]; then
+                left=$((left + 1))
+                continue
+            fi
             ran=""
-            [[ -n "$args" ]] || ran="${program[$(realpath "$listings/$target")]-}"
+            [[ -n "$args" ]] || ran="${program[$shows]-}"
             if [[ -z "$ran" ]]; then
                 fail "book: $place shows \`ckc run\` for $target${args:+ $args}, which is no program the gate runs as it stands"
                 continue
@@ -555,7 +543,8 @@ blocks=0
 while read -r _; do
     blocks=$((blocks + 1))
 done <"$scratch/fences.tsv"
-echo "book: $blocks blocks read, $shown outputs shown as their commands print them"
+echo "book: $blocks blocks read, $shown outputs shown as their commands print them," \
+    "$left runs of tests/corpus left to scripts/book-run.sh"
 
 since "$book" book_took
 echo "== layers"

@@ -69,3 +69,38 @@ impl Banking<Accounts> {
         sum
     }
 }
+
+// Two accounts hold 100 and 0.
+fn pair() -> Accounts {
+    let opening: List<Account, holders> = [Account { id: 1, balance: 100 }, Account { id: 2, balance: 0 }];
+    opening::<Accounts>
+}
+
+// The payer holds 100, so a transfer of 150 is 50 short and moves nothing.
+test fn an_overdraft_is_refused_with_what_it_is_short() -> Unit {
+    match pair().apply(Transfer { from: 1, to: 2, amount: 150 }) {
+    | Moved { accounts: after } => Assert::that(false)
+    | Overdrawn { short } => Assert::that(short == 50)
+    | Full => Assert::that(false)
+    | Malformed => Assert::that(false)
+    }
+}
+
+test fn a_transfer_to_the_same_account_is_malformed() -> Unit {
+    match pair().apply(Transfer { from: 1, to: 1, amount: 10 }) {
+    | Moved { accounts: after } => Assert::that(false)
+    | Overdrawn { short } => Assert::that(false)
+    | Full => Assert::that(false)
+    | Malformed => {}
+    }
+}
+
+// 40 moves from the account of 100 to the account of 0: they hold 60 and 40, still 100.
+test fn a_transfer_keeps_the_total() -> Unit {
+    match pair().apply(Transfer { from: 1, to: 2, amount: 40 }) {
+    | Moved { accounts: after } => Assert::that(after.total() == 100)
+    | Overdrawn { short } => Assert::that(false)
+    | Full => Assert::that(false)
+    | Malformed => Assert::that(false)
+    }
+}

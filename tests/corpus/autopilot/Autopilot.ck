@@ -39,3 +39,17 @@ fn rounded_thousandths(error: f64) -> Int {
     let scaled: f64 = size * thousandths;
     if scaled >= 0.0 && scaled < 9223372036854775808.0 { scaled.round() } else { largest }
 }
+
+// From rest on the ground, 100 metres under its target, a controller that only pushes against the error thrusts 100:
+// the craft climbs at 10 metres a second and rises 1 metre in the step, 1000 thousandths.
+test fn one_step_pushes_against_the_error() -> Unit {
+    let ground: Craft = Craft { height: 0.0, velocity: 0.0, integral: 0.0, error: 100.0 };
+    let pushing: Gains = Gains { kp: 1.0, ki: 0.0, kd: 0.0 };
+    Assert::that(rounded_thousandths(ground.step(pushing, 100.0).height) == 1000)
+}
+
+// An error of 0.0383 metres under or over the target is 38.3 thousandths, which round to 38.
+test fn an_error_rounds_to_whole_thousandths_either_side() -> Unit {
+    Assert::that(rounded_thousandths(0.0383) == 38);
+    Assert::that(rounded_thousandths(-0.0383) == 38)
+}

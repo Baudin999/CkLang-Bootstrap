@@ -68,3 +68,18 @@ impl Evolve<Grid> {
         count
     }
 }
+
+// A blinker: three live cells in a row turn into three in a column about the same middle cell. The middle has two
+// live neighbours and lives on, each end has one and dies, and the cells above and below the middle have three and
+// come alive.
+test fn a_blinker_turns_from_a_row_into_a_column() -> Unit {
+    let mut grid: Grid = []::<Grid>;
+    mut grid with grid.place(Cell { x: 1, y: 2 });
+    mut grid with grid.place(Cell { x: 2, y: 2 });
+    mut grid with grid.place(Cell { x: 3, y: 2 });
+    let turned: Grid = grid.next();
+    Assert::that(turned.live_count() == 3);
+    Assert::that(alive(turned, 2, 1));
+    Assert::that(alive(turned, 2, 2));
+    Assert::that(alive(turned, 2, 3))
+}

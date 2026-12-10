@@ -60,9 +60,17 @@ actor World {
 // the players on ticks 1 to 5, the same 5 ticks as the simulation's own loop would run, and writes the checksum of the
 // state after them, 2575581, in its decimal digits and a line break. Once both actors stop, start returns and main
 // returns 0.
-// prints: 2575581
-// returns: 0
 fn main() effect Supervisor -> Int {
     Supervisor::start();
     0
+}
+
+// The simulation's own loop over the same 5 ticks steps the opening players to the state whose checksum the World
+// writes, 2575581.
+test fn five_ticks_step_the_players_to_checksum_2575581() -> Unit {
+    let mut players: Game::Players = opening;
+    for _ in ticks {
+        mut players with players.tick();
+    }
+    Assert::that(players.checksum() == 2575581)
 }

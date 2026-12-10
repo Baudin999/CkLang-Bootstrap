@@ -40,3 +40,18 @@ impl Checklist<Tasks> {
         open
     }
 }
+
+// Two tasks are added and one completed, so one stays open.
+test fn a_completed_task_is_no_longer_open() -> Unit {
+    let mut tasks: Tasks = []::<Tasks>;
+    match tasks.add(Entry { id: 1, title: "water plants" }) {
+    | added: Tasks => mut tasks with added
+    | CollectionFull => Assert::that(false)
+    }
+    match tasks.add(Entry { id: 2, title: "book flights" }) {
+    | added: Tasks => mut tasks with added
+    | CollectionFull => Assert::that(false)
+    }
+    mut tasks with tasks.complete(1);
+    Assert::that(tasks.open_count() == 1)
+}

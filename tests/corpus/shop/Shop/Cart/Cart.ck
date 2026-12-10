@@ -12,3 +12,8 @@ fn checkout(lines: List<Item, size: capacity>) -> Int {
 test fn an_empty_cart_costs_nothing() -> Unit {
     Assert::that(checkout([]) == 0)
 }
+
+// Two units of 150 cents cost 300, and the tax adds a tenth, 30.
+test fn a_cart_costs_its_lines_with_the_tax_added() -> Unit {
+    Assert::that(checkout([Item { units: 2, cents: 150 }]) == 330)
+}

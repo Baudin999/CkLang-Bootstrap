@@ -107,3 +107,16 @@ impl Trading<Book> {
         answer
     }
 }
+
+// An ask of 3 rests at 100. A buyer at 101 for 2 meets it and takes 2 at 100: the book has traded 2.
+test fn a_crossing_buy_trades_with_the_resting_ask() -> Unit {
+    match empty().submit(Side::Sell, Order { id: 1, price: 100, qty: 3 }) {
+    | asked: Book => {
+        match asked.submit(Side::Buy, Order { id: 2, price: 101, qty: 2 }) {
+        | crossed: Book => Assert::that(crossed.filled == 2)
+        | CollectionFull => Assert::that(false)
+        }
+    }
+    | CollectionFull => Assert::that(false)
+    }
+}

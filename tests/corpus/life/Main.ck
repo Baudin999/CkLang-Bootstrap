@@ -12,7 +12,6 @@ const r_pentomino: List<Life::Cell, 5> = [
 const generations: Int = 4;
 
 // The R-pentomino grows through 6, 7 and 9 live cells to 8 live cells at the fourth generation.
-// returns: 8
 fn main() -> Int {
     let mut grid: Life::Grid = []::<Life::Grid>;
     for cell in r_pentomino {

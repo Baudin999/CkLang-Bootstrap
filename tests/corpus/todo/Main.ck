@@ -11,7 +11,6 @@ const plan: List<Todo::Entry, 4> = [
 const finished: List<Int, 2> = [2, 4];
 
 // Four tasks are added and two completed, so two stay open.
-// returns: 2
 fn main() -> Int {
     let mut tasks: Todo::Tasks = []::<Todo::Tasks>;
     for entry in plan {

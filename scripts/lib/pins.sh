@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# What a program's Main.ck pins about its run, as tests/corpus/README.md and book/README.md define it. Sourced by
-# scripts/test.sh and scripts/book-archive.sh, never run. A pin is derived from the language's rules, never from a run.
+# What a listing's Main.ck pins about its run, as book/README.md defines it. Sourced by scripts/test.sh and
+# scripts/book-archive.sh, never run. A pin is derived from the language's rules, never from a run.
 
 # pins <dir> <Main.ck>...
 # Reads every Main.ck given in one pass. For the n-th, counted from 1, it writes the lines the run writes on stdout to
