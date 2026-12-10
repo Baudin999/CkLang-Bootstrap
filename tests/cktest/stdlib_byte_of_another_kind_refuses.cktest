@@ -32,7 +32,6 @@ newtype byte { size: 32, signed: true,  float: true }
 newtype Char { size: 32, signed: false, float: false }
 newtype Unit { size: 0, signed: false, float: false }
 
-fn stdout(bytes: List<byte, size: n>) -> Unit
 fn assert(condition: B) where B is Bool -> Unit
 fn repeat(round: Fn() -> B) where B is Bool -> Unit
 
@@ -58,8 +57,8 @@ operator infix ++ {
 # page: /stdlib/StdioConsole.ck
 mod StdioConsole provides Console
 
-// The provider of `Console`, which writes the text alone and reads no line: these units declare no append.
-fn line(text: String) -> Unit = Floor::stdout(text)
+// The provider of `Console`, which writes nothing and reads no line: these units declare no append.
+fn line(text: String) -> Unit {}
 
 fn read(mut into: String<size: n>) -> Unit or EndOfInput or LineTooLong = EndOfInput
 
@@ -118,6 +117,11 @@ mod LinuxDisk
 mod LinuxDisk
 
 // This test's stdlib core lacks what a disk is built on: the unit is empty.
+
+# page: /stdlib/MachineFailure.ck
+mod MachineFailure
+
+// This test's stdlib core lacks what the machine's failure is built on: the unit is empty.
 
 # page: /stdlib/Currencies.ck
 mod Currencies

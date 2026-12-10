@@ -607,6 +607,11 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E1019 | A web actor's verb that answers a value other than Unit, where it answers its request with a response it sends. | `web_verb_answering_a_value_refuses` |
 | E1020 | An actor that answers `get` but holds no field `path`, so no request is routed to it. | `web_verb_of_an_actor_with_no_path_refuses` |
 | E1021 | A web actor's `path` of a type other than `String`, which a request's path is compared with. | `web_path_that_is_no_string_refuses` |
+| E1024 | A call of a Floor leaf of the kernel that passes more values than the crt's `ck_syscall` takes in registers after the syscall's number. | `a_leaf_of_the_kernel_of_six_values_refuses` |
+| E1025 | Attributes after the name of a function or a distinct type that is no item of the kernel: a function with a body, or a function or a distinct type outside Floor. | `attributes_of_no_kernel_leaf_refuse` |
+| E1026 | An item of the kernel whose attributes are not its one: a leaf's `syscall`, an integer literal that fits a syscall's number, or a distinct type's `terminated: true`. | `a_kernel_attribute_written_wrong_refuses`, `a_kernel_leaf_past_any_syscall_number_refuses` |
+| E1027 | A Floor leaf of the kernel whose answer is no union of a value in a word or Unit, and a record of one Int field, the kernel's error number. | `a_kernel_leaf_answering_no_result_or_errno_refuses` |
+| E1028 | A parameter of a Floor leaf of the kernel the kernel cannot be passed: a list of other than bytes or records, a second mut parameter, a mut value in a word, or a path that is no list of bytes or is mut. | `a_kernel_leaf_taking_what_the_kernel_cannot_refuses` |
 
 
 ## The tool's own codes

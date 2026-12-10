@@ -1251,4 +1251,37 @@ public static class ErrorCodes
     /// cktest reaches it.
     /// </summary>
     public const string HostNotStarted = "E1023";
+
+    /// <summary>
+    /// tests/cktest/a_leaf_of_the_kernel_of_six_values_refuses.cktest: a call of a Floor leaf of the kernel that passes
+    /// more values than the crt's `ck_syscall` takes in registers after the syscall's number.
+    /// </summary>
+    public const string SyscallPastRegisters = "E1024";
+
+    /// <summary>
+    /// tests/cktest/attributes_of_no_kernel_leaf_refuse.cktest: attributes after the name of a function or a distinct
+    /// type that is no item of the kernel: a function with a body, or a function or a distinct type outside Floor.
+    /// </summary>
+    public const string AttributesOfNoKernelItem = "E1025";
+
+    /// <summary>
+    /// tests/cktest/a_kernel_attribute_written_wrong_refuses.cktest and
+    /// tests/cktest/a_kernel_leaf_past_any_syscall_number_refuses.cktest: an item of the kernel whose attributes are
+    /// not its one attribute: a leaf's `syscall`, an integer literal that fits a syscall's number, or a distinct type's
+    /// `terminated: true`.
+    /// </summary>
+    public const string KernelAttribute = "E1026";
+
+    /// <summary>
+    /// tests/cktest/a_kernel_leaf_answering_no_result_or_errno_refuses.cktest: a Floor leaf of the kernel whose answer
+    /// is no union of two sides, a value in a word or Unit, and a record of one Int field, the kernel's error number.
+    /// </summary>
+    public const string KernelAnswer = "E1027";
+
+    /// <summary>
+    /// tests/cktest/a_kernel_leaf_taking_what_the_kernel_cannot_refuses.cktest: a parameter of a Floor leaf of the
+    /// kernel the kernel cannot be passed: a list of other than bytes or records, a second mut parameter, a mut value in
+    /// a word, or a path that is no list of bytes or is mut.
+    /// </summary>
+    public const string KernelParameter = "E1028";
 }

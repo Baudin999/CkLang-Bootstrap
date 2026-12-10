@@ -91,6 +91,12 @@ trait Listening<L> {
 // EPOLLIN, the event of a file with bytes to read, or whose writer closed it.
 const readable: u32 = 1;
 
+// EPOLL_CTL_ADD, the operation of epoll_ctl that adds a file to the files an instance watches.
+const watch_added: Int = 1;
+
+// EPERM, the error epoll_ctl answers for a file epoll cannot watch, as a regular file, which is always ready.
+const not_pollable: Int = 1;
+
 impl Listening<Listener> {
    fn listen(file: Option<Int>) -> Listener {
       match file {
@@ -101,21 +107,42 @@ impl Listening<Listener> {
 
    fn ready(listener: Listener, busy: Bool) -> Bool {
       if listener.polled {
-         let mut heard: EpollEvent = EpollEvent { events: 0, low: 0, high: 0 };
-         Floor::epollWait(listener.poller, heard, waiting(busy))
+         let mut heard: List<EpollEvent, size: 1> = [];
+         match Floor::epoll_wait(listener.poller::<Descriptor>, heard, waiting(busy)) {
+         | ready: Int => ready == 1
+         | e: Errno => {
+            MachineFailure::crashed("epoll_wait", e);
+            false
+         }
+         }
       } else {
          true
       }
    }
 }
 
-// The listener of `file`: an epoll instance that watches it, or an unpolled one when epoll cannot.
+// The listener of `file`: an epoll instance that watches it, or an unpolled one when epoll cannot. Any other failure of
+// the kernel is the machine failing under the program, which crashes it.
 fn watching(file: Int) -> Listener {
-   let poller: Int = Floor::epollCreate(0);
-   let watched: Unit or NotPollable = Floor::epollWatch(poller, file, EpollEvent { events: readable, low: 0, high: 0 });
-   match watched {
-      | Unit => Listener { polled: true, poller: poller }
-      | NotPollable => unpolled()
+   match Floor::epoll_create1(0) {
+   | poller: Descriptor => watched(poller, file)
+   | e: Errno => {
+      MachineFailure::crashed("epoll_create1", e);
+      unpolled()
+   }
+   }
+}
+
+// The listener of `file` that `poller` watches once epoll_ctl adds it, or an unpolled one when epoll cannot watch it.
+fn watched(poller: Descriptor, file: Int) -> Listener {
+   match Floor::epoll_ctl(poller, watch_added, file::<Descriptor>, EpollEvent { events: readable, low: 0, high: 0 }) {
+   | Unit => Listener { polled: true, poller: poller::<Int> }
+   | e: Errno => {
+      if e.number != not_pollable {
+         MachineFailure::crashed("epoll_ctl", e);
+      }
+      unpolled()
+   }
    }
 }
 

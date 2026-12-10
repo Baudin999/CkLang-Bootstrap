@@ -96,6 +96,12 @@ public static class Syntax
     /// <summary>The module that alone may name a machine instruction.</summary>
     public const string FloorModule = "Floor";
 
+    /// <summary>The one attribute of a Floor leaf of the kernel, the number of the syscall it makes, as `fn leaf { syscall: N } (…)`.</summary>
+    public const string Syscall = "syscall";
+
+    /// <summary>The one attribute of a distinct type of the kernel whose bytes the kernel reads up to a 0 byte, as `newtype KernelPath { terminated: true } = String&lt;size: 64&gt;`.</summary>
+    public const string Terminated = "terminated";
+
     /// <summary>The stdlib's effect a program guards itself with, `Assert::that(condition)`, which every test's row has.</summary>
     public const string AssertEffect = "Assert";
 

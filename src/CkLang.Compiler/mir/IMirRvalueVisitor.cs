@@ -20,8 +20,4 @@ public interface IMirRvalueVisitor<out T>
     T VisitFirstEmpty(MirFirstEmpty first);
 
     T VisitFilled(MirFilled filled);
-
-    T VisitEntrySpan(MirEntrySpan span);
-
-    T VisitEntryName(MirEntryName name);
 }

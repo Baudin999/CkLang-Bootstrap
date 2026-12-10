@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_clock_nanosleep_returns_at_a_time_already_past";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Waits on the monotonic clock until its time 0, long past, through the leaf `clock_nanosleep`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let mut remaining: Timespec = Timespec { seconds: 0, nanoseconds: 0 };
+   match Floor::clock_nanosleep(1, 1, Timespec { seconds: 0, nanoseconds: 0 }, remaining) {
+   | Unit => 1
+   | Errno => 0
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The time is past, so the kernel returns at once and the leaf answers Unit.
+check clean
+returns: 1

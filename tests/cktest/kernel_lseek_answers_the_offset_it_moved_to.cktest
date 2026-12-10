@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_lseek_answers_the_offset_it_moved_to";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Creates note.txt, writes 5 bytes into it, and moves to its end through the leaf `lseek`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let path: String = "note.txt";
+   let bytes: String<8> = "hello";
+   match Floor::open(path::<KernelPath>, 524865, 438) {
+   | d: Descriptor => {
+      let written: Int or Errno = Floor::write(d, bytes);
+      match Floor::lseek(d, 0, 2) {
+      | at: Int => at
+      | Errno => -1
+      }
+   }
+   | Errno => -2
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The file holds the 5 bytes written, and its end lies 5 bytes from its start.
+check clean
+returns: 5

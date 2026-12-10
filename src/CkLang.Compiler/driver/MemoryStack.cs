@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Driver;
 /// The stack the program's functions build, as the lowering into LIR counted it, the stack the program reserves: every
 /// function of the program in its order, the deepest chain of calls from the one it starts at, function by function,
 /// the bytes the entry takes before the first function runs, the most bytes a call into the crt takes past the frame it
-/// is made from, a raise's, which takes the most, or a write's to stdout, and <see cref="Bytes"/>, every byte the
+/// is made from, a raise's, which takes the most, or a Floor leaf's syscall, and <see cref="Bytes"/>, every byte the
 /// program takes on the stack. A function of the chain that lies on a call cycle takes its frames there as often as the
 /// chain holds them.
 /// </summary>

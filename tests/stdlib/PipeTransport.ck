@@ -2,8 +2,8 @@
 // stdout, each as a record of fixed bytes, from and to the host that owns the socket and speaks HTTP. A request is 66
 // bytes: its verb, 0 for GET, the bytes of its path, and those bytes, padded to 64 with zeros. A response is 67 bytes:
 // its status, low byte first, the bytes of its body, and those bytes, padded to 64 with zeros. The host writes each
-// request in one write, which a pipe delivers whole, so the event loop reads one whole, a byte at a time, once epoll
-// finds stdin ready.
+// request in one write, which a pipe delivers whole, so the event loop reads one whole once epoll finds stdin ready:
+// each read asks the kernel for the record's bytes still to come, and never for a byte of the next record.
 // The transport closes when its host closes stdin. A test's run calls its mock instead, which hands the event loop no
 // file and answers that the transport closed.
 
@@ -34,13 +34,11 @@ fn descriptor() -> Option<Int> = Some(0)
 // never comes, so no later record could be read in step; either way the transport closed.
 fn take() -> Request or UnknownVerb or TransportClosed {
    let mut bytes: List<byte, request_bytes> = [];
-   for at in request_bytes {
-      let mut next: byte = 0;
-      if Floor::stdin(next) {
-         match bytes.append([next]) {
-         | Unit => {}
-         | CollectionFull => {}
-         }
+   let mut more: Bool = true;
+   while<request_bytes> more && bytes.pos() < request_bytes {
+      match Floor::read(Floor::standardInput, bytes) {
+      | count: Int => mut more with count > 0
+      | Errno => mut more with false
       }
    }
 
@@ -99,5 +97,8 @@ fn answer(response: Response) -> Unit {
          }
       }
    }
-   Floor::stdout(written)
+   match Floor::write(Floor::standardOutput, written) {
+   | Int => {}
+   | Errno => {}
+   }
 }

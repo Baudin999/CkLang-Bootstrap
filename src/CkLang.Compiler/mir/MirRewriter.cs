@@ -87,10 +87,6 @@ public abstract class MirRewriter
 
     public virtual MirRvalue VisitFilled(MirFilled filled) => filled with { List = Place(filled.List), Slot = filled.Slot.Accept(this) };
 
-    public virtual MirRvalue VisitEntrySpan(MirEntrySpan span) => span with { Record = Place(span.Record) };
-
-    public virtual MirRvalue VisitEntryName(MirEntryName name) => name with { Record = name.Record.Accept(this) };
-
     public virtual MirOperand VisitRead(MirRead read) => read with { Local = Local(read.Local) };
 
     public virtual MirOperand VisitConstant(MirConstant constant) => constant;
@@ -119,28 +115,13 @@ public abstract class MirRewriter
     public virtual MirTerminator VisitRaise(MirRaise raise) => raise;
 
     public virtual MirTerminator VisitSystemCall(MirSystemCall call)
-    {
-        var destination = call.Destination;
-        if (destination is { } local)
-        {
-            destination = Local(local);
-        }
-
-        var failed = call.Failed;
-        if (failed is { } block)
-        {
-            failed = Target(block);
-        }
-
-        return call with
+        => call with
         {
             Operands = Operands(call.Operands),
-            Destination = destination,
+            Destination = Local(call.Destination),
             Return = Target(call.Return),
-            Failures = [.. call.Failures.Select(failure => failure with { To = Target(failure.To) })],
-            Failed = failed,
+            Failed = Target(call.Failed),
         };
-    }
 
     public virtual MirTerminator VisitPause(MirPause pause) => pause.Resume is { } resume ? pause with { Resume = Target(resume) } : pause;
 

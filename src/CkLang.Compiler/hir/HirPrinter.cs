@@ -59,7 +59,15 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         }
     }
 
-    public string VisitFn(HirFn fn) => $"{(fn.Test ? "test " : string.Empty)}fn {(fn.Rec is { } rec ? $"rec<{Expression(rec)}> " : string.Empty)}{fn.Key}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
+    /// <summary>A function: its head, the syscall a leaf of the kernel makes after its name, its signature and its body.</summary>
+    public string VisitFn(HirFn fn)
+    {
+        var test = fn.Test ? "test " : string.Empty;
+        var rec = fn.Rec is { } bound ? $"rec<{Expression(bound)}> " : string.Empty;
+        var syscall = fn.Syscall is { } number ? $" {{ {Syntax.Syscall}: {number.Text} }} " : string.Empty;
+        var body = fn.Body is { } block ? Space + Block(block) : string.Empty;
+        return $"{test}fn {rec}{fn.Key}{syscall}{Signature(fn.Signature)}{body}";
+    }
 
     public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
 
@@ -108,7 +116,12 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitAlias(HirAlias alias) => $"type {Head(alias.Head)} = {Type(alias.Target)}";
 
-    public string VisitDistinct(HirDistinct distinct) => $"newtype {Head(distinct.Head)} = {Type(distinct.Representation)}{Derive(distinct)}";
+    /// <summary>A distinct type: its head, `{ terminated: true }` of a type of the kernel, its representation and its derive.</summary>
+    public string VisitDistinct(HirDistinct distinct)
+    {
+        var terminated = distinct.Terminated ? $" {{ {Syntax.Terminated}: {Syntax.True} }}" : string.Empty;
+        return $"newtype {Head(distinct.Head)}{terminated} = {Type(distinct.Representation)}{Derive(distinct)}";
+    }
 
     /// <summary>The `derive` of <paramref name="distinct"/> after a space, `derive(*)` or each trait it names; nothing when it writes none.</summary>
     private string Derive(HirDistinct distinct) => distinct.Derive switch

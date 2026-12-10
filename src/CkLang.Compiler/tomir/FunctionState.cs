@@ -223,6 +223,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The leaf of every list <paramref name="call"/> is, as `xs.len()` is in place, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 
+    /// <summary>The leaf of the kernel <paramref name="call"/> makes, as `Floor::leaf(d, into, count)` does, or null for any other call.</summary>
+    public KernelCall? Kernel(HirCall call) => program.Read(call.Kernel);
+
     /// <summary>The sides of the value coming down that <paramref name="step"/> of a pipe takes, as they are in this instance.</summary>
     public CkType Takes(HirPipeStep step) => instance.Concrete(program.Read(step.Takes));
 

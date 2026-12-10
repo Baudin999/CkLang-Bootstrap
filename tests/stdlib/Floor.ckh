@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves, `f32`, `f64`, `Bool`, `usize`, and
-// the leaf functions Prelude.ck, Crash.ck, StdioConsole.ck, MonotonicClock.ck, LinuxDisk.ck and Http.ck call, each
-// from tests/stdlib_parked/Floor.ckh with its `where` before the result, as the grammar reads it, but the shifts, whose
-// amount is any integer type, the floats, `Unit`, `assert`, `stdout`, `stdin`, `repeat`, the clock's, files', epoll's.
+// the leaf functions Prelude.ck, Crash.ck and the providers over Linux call, each from tests/stdlib_parked/Floor.ckh
+// with its `where` before the result, as the grammar reads it, but the shifts, whose amount is any integer type, the
+// floats, `Unit`, `assert`, `repeat` and the kernel's.
 
 mod Floor
 
@@ -117,58 +117,43 @@ fn cleared_at(mut c: List<T, size: n>, slot: Int) -> Unit
 fn concatenated(a: List<T, size: n>, b: List<T, size: m>) -> List<T, n + m>
 fn appended(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or CollectionFull
 
-// ── Stdout — the bytes of a list before its first empty slot, written to the
-// program's standard output, fd 1, by Linux's write through the crt. ──
-fn stdout(bytes: List<byte, size: n>) -> Unit
-
-// ── Stdin — the next byte of the program's standard input, fd 0, read into `b` where it lies by Linux's read through
-// the crt, one byte at a time. It answers whether it read one: false at the end of the input, and when the kernel
-// refuses the read, which leaves `b` as it was. ──
-fn stdin(mut b: byte) -> Bool
-
-// ── Clock — Linux's monotonic clock, CLOCK_MONOTONIC, which counts on from a point fixed at boot and never steps
-// back. A `Timespec` is a time on it, as the kernel lays it out: the whole seconds and the nanoseconds past them.
-// `monotonic` writes the clock's time now into `time`, by clock_gettime. `sleepUntil` returns once the clock reaches
-// `at`, by clock_nanosleep with TIMER_ABSTIME, and at once when it has reached it already. A leaf over the time where it
-// lies takes no type argument. ──
+// ── The kernel — Linux's syscalls the stdlib's providers make, one leaf each, named as its syscall and numbered as
+// Linux on x86-64 numbers it, `{ syscall: 0 }` after its name. A leaf does what its syscall does and nothing more: it
+// passes its values in the syscall's order and the kernel's answer back, the syscall's result, or `Errno`, the error
+// number of a failure, which its caller matches. The compiler passes each value: a value in a word as it is; a record
+// by its address, where the kernel writes when the leaf takes it mut; a list of bytes or of records by its address and
+// its count of filled slots, or, when the leaf takes it mut, by the address of its first empty slot and its count of
+// free slots, where the kernel writes, and the leaf fills the slots the kernel answers it wrote; and a `KernelPath`, a
+// string the kernel reads to a 0 byte, by the address of its bytes ended by one. A `Descriptor` is the number of what
+// the kernel opened: `open` answers one and `close` closes it, and `standardInput`, `standardOutput` and
+// `standardError` are the three every program starts with. `getdents64` writes the records of a directory's next
+// entries as Linux lays them out. A `Timespec` is a time as the kernel lays it out: the whole seconds and the
+// nanoseconds past them. An `EpollEvent` is the kernel's epoll_event as x86-64 Linux lays it out, packed into 12 bytes:
+// the events, then the 64 bits of data a watch gives, as their low and high halves; `epoll_wait` writes the events of
+// ready files into the free slots of a list of them. `exit_group` ends the process and never answers. ──
+newtype Descriptor = Int
+newtype KernelPath { terminated: true } = String<size: 64>
+record Errno { number: Int }
 record Timespec { seconds: i64, nanoseconds: i64 }
-fn monotonic(mut time: Timespec) -> Unit
-fn sleepUntil(at: Timespec) -> Unit
-
-// ── Files — the whole file or directory a path names, by Linux's syscalls. A path is the bytes of its list before its
-// first empty slot. Each leaf opens what it works on, if it opens it, and closes it again within the one call, so no
-// descriptor outlives it. Each answers the errors its union names, and any other failure of the kernel crashes the
-// program: the machine failed under it. `readFile` writes the file's bytes into the first slots of `into`, empties the
-// slots past them and answers how many it wrote, or `FileTooLarge` and writes nothing when the file holds more bytes than
-// `into` has slots. `writeFile` writes the bytes before the first empty slot of `bytes` as the whole file, which it
-// creates or replaces, and `appendFile` after the file's bytes, which it creates when it is missing. `fileSize`
-// answers the file's bytes, and `removeFile` removes it. `directoryEntries` writes the name of each entry of the
-// directory but `.` and `..` into a slot of `into`, in the order Linux lists them, empties the slots past them and
-// answers how many it wrote, or writes nothing and answers `TooMany` when they outnumber the slots, or `NameTooLong` when
-// a name has more bytes than a slot's string. `makeDirectory` makes a directory, and `removeDirectory` removes one that
-// holds no entry. A leaf that writes its list takes it mut. ──
-fn readFile(path: List<byte, size: p>, mut into: List<byte, size: n>) -> Int or NotFound or NoAccess or FileTooLarge
-fn writeFile(path: List<byte, size: p>, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
-fn appendFile(path: List<byte, size: p>, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
-fn fileSize(path: List<byte, size: p>) -> Int or NotFound or NoAccess
-fn removeFile(path: List<byte, size: p>) -> Unit or NotFound or NoAccess
-fn directoryEntries(path: List<byte, size: p>, mut into: List<List<byte, size: m>, size: n>) -> Int or NotFound or NoAccess or TooMany or NameTooLong
-fn makeDirectory(path: List<byte, size: p>) -> Unit or Exists or NotFound or NoAccess
-fn removeDirectory(path: List<byte, size: p>) -> Unit or NotFound or NoAccess or NotEmpty
-
-// ── Epoll — Linux's epoll, which the event loop polls a web actor's transport with. `epollCreate` makes an epoll
-// instance with the flags epoll_create1 takes and answers its descriptor. `epollWatch` adds a file to the files an
-// instance watches, for the events `event` names, or answers `NotPollable` when epoll cannot watch it, as a regular file,
-// which is always ready. `epollWait` waits at most `timeout` milliseconds, 0 for none and -1 for as long as it takes,
-// for a file the instance watches to be ready, writes its event into `event` and answers whether one was. Any other
-// failure of the kernel crashes the program: the machine failed under it. An `EpollEvent` is the kernel's epoll_event
-// as x86-64 Linux lays it out, packed into 12 bytes: the events, then the 64 bits of data the watch gave, as their low
-// and high halves. ──
 record EpollEvent { events: u32, low: u32, high: u32 }
-record NotPollable
-fn epollCreate(flags: Int) -> Int
-fn epollWatch(epoll: Int, file: Int, event: EpollEvent) -> Unit or NotPollable
-fn epollWait(epoll: Int, mut event: EpollEvent, timeout: Int) -> Bool
+const standardInput: Descriptor = 0::<Descriptor>;
+const standardOutput: Descriptor = 1::<Descriptor>;
+const standardError: Descriptor = 2::<Descriptor>;
+fn read { syscall: 0 } (d: Descriptor, mut into: List<byte, size: n>) -> Int or Errno
+fn write { syscall: 1 } (d: Descriptor, bytes: List<byte, size: n>) -> Int or Errno
+fn open { syscall: 2 } (path: KernelPath, flags: Int, mode: Int) -> Descriptor or Errno
+fn close { syscall: 3 } (d: Descriptor) -> Unit or Errno
+fn lseek { syscall: 8 } (d: Descriptor, offset: Int, whence: Int) -> Int or Errno
+fn mkdir { syscall: 83 } (path: KernelPath, mode: Int) -> Unit or Errno
+fn rmdir { syscall: 84 } (path: KernelPath) -> Unit or Errno
+fn unlink { syscall: 87 } (path: KernelPath) -> Unit or Errno
+fn getdents64 { syscall: 217 } (d: Descriptor, mut into: List<byte, size: n>) -> Int or Errno
+fn clock_gettime { syscall: 228 } (clock: Int, mut time: Timespec) -> Unit or Errno
+fn clock_nanosleep { syscall: 230 } (clock: Int, flags: Int, at: Timespec, mut remaining: Timespec) -> Unit or Errno
+fn exit_group { syscall: 231 } (status: Int) -> Unit or Errno
+fn epoll_wait { syscall: 232 } (epoll: Descriptor, mut events: List<EpollEvent, size: n>, timeout: Int) -> Int or Errno
+fn epoll_ctl { syscall: 233 } (epoll: Descriptor, operation: Int, file: Descriptor, event: EpollEvent) -> Unit or Errno
+fn epoll_create1 { syscall: 291 } (flags: Int) -> Descriptor or Errno
 
 // ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
 // fails logs and crashes the program, which nothing traps; one that holds does

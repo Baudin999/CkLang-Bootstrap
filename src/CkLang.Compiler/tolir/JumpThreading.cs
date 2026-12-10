@@ -130,18 +130,7 @@ public sealed class JumpThreading
 
         if (terminator is IrSystemCall kernel)
         {
-            var failed = kernel.Failed;
-            if (failed is not null)
-            {
-                failed = Threaded(failed);
-            }
-
-            return kernel with
-            {
-                Return = Threaded(kernel.Return),
-                Failures = [.. kernel.Failures.Select(failure => failure with { To = Threaded(failure.To) })],
-                Failed = failed,
-            };
+            return kernel with { Return = Threaded(kernel.Return), Failed = Threaded(kernel.Failed) };
         }
 
         return terminator;

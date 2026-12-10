@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_clock_gettime_writes_the_time_where_it_lies";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads the monotonic clock, CLOCK_MONOTONIC, through the leaf `clock_gettime`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let mut time: Timespec = Timespec { seconds: -1, nanoseconds: -1 };
+   match Floor::clock_gettime(1, time) {
+   | Unit => if time.seconds >= 0 && time.nanoseconds >= 0 { 1 } else { 0 }
+   | Errno => -1
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The kernel writes the time into the Timespec where it lies: whole seconds and nanoseconds, neither below 0.
+check clean
+returns: 1

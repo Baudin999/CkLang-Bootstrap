@@ -7,12 +7,21 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// LinuxDisk answers `File::size` with a function whose body is the one Floor leaf `fileSize` over its first
-// parameter. Only a method of a stdlib impl so written is the leaf in place, as `len` is: this call calls the provider,
-// so main's row names `File`, which its body calls.
-fn main() effect File -> Int = match File::size("note.txt") { | n: Int => n | NotFound => 1 | NoAccess => 2 }
+// The provider below answers `Clock::now` with a function whose body is the one Floor leaf `iadd`. Only a method of a
+// stdlib impl so written is the leaf in place, as `len` is: this call calls the provider, so main's row names `Clock`,
+// which its body calls.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A clock whose time is always 42, the sum of the one Floor leaf `iadd`.
+fn now() -> Int = Floor::iadd(40, 2)
+
+fn sleepUntil(at: Int) -> Unit {}
 
 # expected:
 // The call is a call of the provider's function, which the program holds, and main's row is clean.
 check clean
-memory fn LinuxDisk::File::size
+memory fn MonotonicClock::now
+returns: 42

@@ -27,10 +27,13 @@ are in `tests/stdlib` of the compiler's repository, and each opens with a commen
 `Floor.ckh` is a header, and the one unit with no CkLang body: its leaves are what the compiler delivers itself. It
 declares each machine type by its width, its sign and whether it is a float, so `i32` is
 `newtype i32 { size: 32, signed: true, float: false }`, and each leaf the stdlib's bodies end in: an integer addition
-`Floor::iadd`, a float's square root `Floor::fsqrt`, a write to stdout `Floor::stdout`, a read of the monotonic clock
-`Floor::monotonic`, and the file leaves a web actor's transport polls with: `Floor::read`, and `Floor::epollCreate`,
-`Floor::epollWatch` and `Floor::epollWait`, Linux's epoll. Everything above the Floor is ordinary CkLang that reaches down to it, so a program reads the whole
-path from `a + b` to the instruction in the stdlib's own files.
+`Floor::iadd`, a float's square root `Floor::fsqrt`. A leaf of the kernel is one of Linux's syscalls, numbered after
+its name as Linux on x86-64 numbers it, `fn write { syscall: 1 } (d: Descriptor, bytes: List<byte, size: n>) -> Int or
+Errno`: it passes its values to the kernel and the kernel's answer back, the result or the error number, which the
+provider above it matches. The compiler knows no syscall by name: it makes the one the leaf numbers, and it computes
+every count and size it passes, a list's slots from the list and a path's 0 byte from its `KernelPath`. Everything
+above the Floor is ordinary CkLang that reaches down to it, so a program reads the whole path from `a + b` to the
+instruction, and from `File::read` or a web actor's transport to the syscalls, in the stdlib's own files.
 
 ## Types: the shapes every program uses
 

@@ -66,7 +66,8 @@ public sealed class DeclarationParser
     private FnDecl ParseActorFn() => ParseFn(null, () => null, () => _cursor.Current.Is(Less) ? _types.ParseArguments() : null);
 
     private FnDecl ParseFn(Token? test, Func<ParameterList?> generics, Func<TypeArguments?> takes) =>
-        new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), ParseAnswered(), _cursor.ExpectName(Expectations.FunctionName), generics(), takes(),
+        new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), ParseAnswered(), _cursor.ExpectName(Expectations.FunctionName),
+                _cursor.Current.Is(OpenBrace) ? ParseAttributes() : null, generics(), takes(),
                 _types.ParseFunctionParameters(),
                 _types.ParseWhere(),
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
@@ -266,17 +267,24 @@ public sealed class DeclarationParser
     /// <summary>
     /// A machine leaf, `newtype i8 { size: 8, … }`, a distinct type over a representation, `newtype Meters = Int` or
     /// `newtype Decimal&lt;places: Size&gt; = i64`, with the traits it derives, or a type the layout layer stores,
-    /// `newtype List&lt;T, size: Size&gt;`. Only a distinct type has a representation to derive from.
+    /// `newtype List&lt;T, size: Size&gt;`. Only a distinct type has a representation to derive from. A distinct type
+    /// of the kernel writes its attributes after its name, as a machine leaf does: `newtype KernelPath { terminated:
+    /// true } = String&lt;size: 64&gt;`.
     /// </summary>
     private Item ParseNewtype()
     {
         var keyword = _cursor.Take();
         var name = _cursor.ExpectName(Expectations.TypeName);
+        AttributeBlock? attributes = null;
         if (_cursor.Current.Is(OpenBrace))
         {
-            var leaf = new LeafDecl(File, keyword, name, ParseAttributes());
-            RefuseDerive(name, "a machine leaf");
-            return leaf;
+            attributes = ParseAttributes();
+            if (!_cursor.Current.Is(EqualsSign))
+            {
+                var leaf = new LeafDecl(File, keyword, name, attributes);
+                RefuseDerive(name, "a machine leaf");
+                return leaf;
+            }
         }
 
         var generics = ParseGenerics();
@@ -287,7 +295,7 @@ public sealed class DeclarationParser
         }
 
         var representation = _types.ParseType();
-        return new DistinctDecl(File, keyword, name, generics, equalsSign, representation, ParseDerive());
+        return new DistinctDecl(File, keyword, name, attributes, generics, equalsSign, representation, ParseDerive());
     }
 
     /// <summary>`derive(*)` or `derive(Add, Sub)` after a representation, or null when neither follows.</summary>
@@ -430,7 +438,7 @@ public sealed class DeclarationParser
 
     private ComposesClause ParseComposes() => new(File, _cursor.ExpectWord(Composes), _types.ParseTypeList());
 
-    /// <summary>`{ name: value, … }`; the comma after the last attribute is optional.</summary>
+    /// <summary>`{ name: value, … }`, after a leaf's name, an operator's glyph or a function's name; the comma after the last attribute is optional.</summary>
     private AttributeBlock ParseAttributes() =>
         new(File, _cursor.Expect(OpenBrace), _cursor.Separated(ParseAttribute, CloseBrace, trailing: true),
             _cursor.Expect(CloseBrace));

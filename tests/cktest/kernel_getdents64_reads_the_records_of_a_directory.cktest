@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_getdents64_reads_the_records_of_a_directory";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Opens the run's own directory, `.`, and reads its entries' records through the leaf `getdents64`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let path: String = ".";
+   match Floor::open(path::<KernelPath>, 589824, 0) {
+   | d: Descriptor => {
+      let mut records: List<byte, size: 1024> = [];
+      match Floor::getdents64(d, records) {
+      | read: Int => if read > 0 && read == records.pos() { 1 } else { 0 }
+      | Errno => -1
+      }
+   }
+   | Errno => -2
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The directory lists at least `.` and `..`, so the kernel writes records, and the leaf fills each slot it wrote.
+check clean
+returns: 1

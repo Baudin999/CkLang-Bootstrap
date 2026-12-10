@@ -60,6 +60,9 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// <summary>The format of a value of <paramref name="type"/> when it is a float, or null.</summary>
     public FloatFormat? Float(TypeId type) => _types[type] is ConcreteFloat number ? number.Format : null;
 
+    /// <summary>The refusal of the function this lowering lowers, at its source, which the sink reports.</summary>
+    public ReportedRefusal Refuse(string message, string help, string code) => _sink.Refuse(_function.Source, message, help, code);
+
     /// <summary>
     /// The frame of every slot the function's lowering took, once each slot of <paramref name="registers"/> lives in
     /// its register, as the layout layer lays it out: its outgoing area, as large as the most values a call of it passes

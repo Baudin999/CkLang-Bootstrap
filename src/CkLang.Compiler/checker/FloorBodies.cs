@@ -18,8 +18,8 @@ public sealed class FloorBodies(TypeResolver resolver, HirPhase phase)
     /// <summary>
     /// The leaf <paramref name="function"/>, a stdlib function, names over <paramref name="operands"/>, at the type of
     /// its first value, answering <paramref name="result"/>, which what reaches the function reaches in place; null
-    /// when its body is more than one Floor leaf over its parameters, or a leaf of every list, as `a ++ b`'s
-    /// `Floor::concatenated`, which what reaches it then calls.
+    /// when its body is more than one Floor leaf over its parameters, a leaf of every list, as `a ++ b`'s
+    /// `Floor::concatenated`, or a leaf of the kernel, which what reaches it then calls.
     /// </summary>
     public ResolvedOperator? Leaf(HirFn function, IReadOnlyList<HirExpression> operands, CkType result)
     {
@@ -33,7 +33,7 @@ public sealed class FloorBodies(TypeResolver resolver, HirPhase phase)
             return null;
         }
 
-        if (FloorLeaves.Listing(leaf.Name.Text) is not null)
+        if (FloorLeaves.Listing(leaf.Name.Text) is not null || FloorCalls.Syscall(leaf) is not null)
         {
             return null;
         }

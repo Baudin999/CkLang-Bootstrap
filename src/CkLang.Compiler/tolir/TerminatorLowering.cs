@@ -88,88 +88,24 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     }
 
     /// <summary>
-    /// A call of the kernel is the call into the crt's `ck_syscall` with the call's number and its arguments. The call
-    /// pushes its return address and nothing else past the frame, <see cref="IrTarget.SyscallBytes"/>, which the
-    /// <see cref="IrTarget.CrtBytes"/> the stack reserves past the deepest frame cover. Each failure it names is the
-    /// answer Linux spells it by, its error number negated.
+    /// A call of the kernel is the call into the crt's `ck_syscall` with the syscall's number and its operands, a word
+    /// each, in the order the syscall takes them. The call pushes its return address and nothing else past the frame,
+    /// <see cref="IrTarget.SyscallBytes"/>, which the <see cref="IrTarget.CrtBytes"/> the stack reserves past the deepest
+    /// frame cover. `ck_syscall` takes the number and the words in registers, so a call of more words than the registers
+    /// after the number hold is refused.
     /// </summary>
     public IrTerminator VisitSystemCall(MirSystemCall call)
     {
-        var operands = call.Operands.Select(lowering.Word).ToList();
-        IrSlot? destination = null;
-        if (call.Destination is { } local)
+        var most = IrRegisters.WordArguments.Count - 1;
+        if (call.Operands.Count > most)
         {
-            destination = FunctionLowering.Slot(local);
+            throw lowering.Refuse($"a syscall of {call.Operands.Count} values, past the {most} `{IrTarget.SyscallSymbol}` takes in registers",
+                $"Declare the leaf of the kernel with at most {most} values.", ErrorCodes.SyscallPastRegisters);
         }
 
-        IReadOnlyList<IrFailure> failures = [.. call.Failures.Select(failure => new IrFailure(-ErrorNumber(failure.Error), To(failure.To)))];
-        IrDestination? failed = null;
-        if (call.Failed is { } block)
-        {
-            failed = To(block);
-        }
-
-        return new IrSystemCall(Words(call.Call, operands), destination, failures, failed, To(call.Return));
+        IReadOnlyList<IrOperand> words = [FunctionLowering.Constant(call.Number), .. call.Operands.Select(lowering.Word)];
+        return new IrSystemCall(words, FunctionLowering.Slot(call.Destination), To(call.Failed), To(call.Return));
     }
-
-    /// <summary>
-    /// The words `ck_syscall` takes for <paramref name="call"/>: Linux's write on stdout of the count of bytes from the
-    /// address; Linux's read from stdin of at most the count of bytes into the address; clock_gettime of the monotonic
-    /// clock into the time at the address; clock_nanosleep on the monotonic clock until the time at the address, with no
-    /// remainder to write back; open with the flags and the permissions of what it opens for; pread64 from the file's
-    /// start; write; lseek to the file's end, which answers its bytes, or to a directory's first entry; close; getdents64;
-    /// unlink, mkdir and rmdir; epoll_create1; epoll_ctl adding a file; and epoll_wait for one event.
-    /// </summary>
-    private static IReadOnlyList<IrOperand> Words(SystemCall call, IReadOnlyList<IrOperand> operands)
-    {
-        var monotonic = FunctionLowering.Constant(IrTarget.MonotonicClock);
-        return call switch
-        {
-            SystemCall.WriteStandardOutput =>
-                [FunctionLowering.Constant(IrTarget.WriteCall), FunctionLowering.Constant(IrTarget.StandardOutput), operands[0], operands[1]],
-            SystemCall.ReadStandardInput =>
-                [FunctionLowering.Constant(IrTarget.ReadCall), FunctionLowering.Constant(IrTarget.StandardInput), operands[0], operands[1]],
-            SystemCall.ReadClock => [FunctionLowering.Constant(IrTarget.ClockGetTimeCall), monotonic, operands[0]],
-            SystemCall.SleepUntil =>
-                [FunctionLowering.Constant(IrTarget.ClockSleepCall), monotonic, FunctionLowering.Constant(IrTarget.AbsoluteTime), operands[0], FunctionLowering.Constant(0)],
-            SystemCall.OpenToRead => Open(operands[0], IrTarget.OpenReadOnly),
-            SystemCall.OpenToWrite => Open(operands[0], IrTarget.OpenWriteOnly | IrTarget.OpenCreate | IrTarget.OpenTruncate),
-            SystemCall.OpenToAppend => Open(operands[0], IrTarget.OpenWriteOnly | IrTarget.OpenCreate | IrTarget.OpenAppend),
-            SystemCall.ReadFromStart => [FunctionLowering.Constant(IrTarget.ReadAtCall), operands[0], operands[1], operands[2], FunctionLowering.Constant(0)],
-            SystemCall.WriteBytes => [FunctionLowering.Constant(IrTarget.WriteCall), operands[0], operands[1], operands[2]],
-            SystemCall.MeasureFile => [FunctionLowering.Constant(IrTarget.SeekCall), operands[0], FunctionLowering.Constant(0), FunctionLowering.Constant(IrTarget.SeekFromEnd)],
-            SystemCall.Close => [FunctionLowering.Constant(IrTarget.CloseCall), operands[0]],
-            SystemCall.OpenDirectory => Open(operands[0], IrTarget.OpenReadOnly | IrTarget.OpenDirectory),
-            SystemCall.ReadEntries => [FunctionLowering.Constant(IrTarget.EntriesCall), operands[0], operands[1], operands[2]],
-            SystemCall.RewindDirectory => [FunctionLowering.Constant(IrTarget.SeekCall), operands[0], FunctionLowering.Constant(0), FunctionLowering.Constant(IrTarget.SeekFromStart)],
-            SystemCall.MakeDirectory => [FunctionLowering.Constant(IrTarget.MakeDirectoryCall), operands[0], FunctionLowering.Constant(IrTarget.DirectoryMode)],
-            SystemCall.RemoveDirectory => [FunctionLowering.Constant(IrTarget.RemoveDirectoryCall), operands[0]],
-            SystemCall.RemoveFile => [FunctionLowering.Constant(IrTarget.UnlinkCall), operands[0]],
-            SystemCall.EpollCreate => [FunctionLowering.Constant(IrTarget.EpollCreateCall), operands[0]],
-            SystemCall.EpollWatch => [FunctionLowering.Constant(IrTarget.EpollControlCall), operands[0], FunctionLowering.Constant(IrTarget.EpollAdd), operands[1], operands[2]],
-            SystemCall.EpollWait => [FunctionLowering.Constant(IrTarget.EpollWaitCall), operands[0], operands[1], FunctionLowering.Constant(IrTarget.EpollEvents), operands[2]],
-            _ => throw new InvalidOperationException($"compiler bug: `{call}` is no call of the kernel"),
-        };
-    }
-
-    /// <summary>The words of Linux's open of the path at <paramref name="path"/> with <paramref name="flags"/>, closed on exec, and the permissions of a file it creates.</summary>
-    private static IReadOnlyList<IrOperand> Open(IrOperand path, int flags) =>
-        [FunctionLowering.Constant(IrTarget.OpenCall), path, FunctionLowering.Constant(flags | IrTarget.OpenCloseOnExec), FunctionLowering.Constant(IrTarget.FileMode)];
-
-    /// <summary>The number Linux spells <paramref name="error"/> by.</summary>
-    private static int ErrorNumber(KernelError error) => error switch
-    {
-        KernelError.NoEntry => IrTarget.NoEntryError,
-        KernelError.NotDirectory => IrTarget.NotDirectoryError,
-        KernelError.IsDirectory => IrTarget.IsDirectoryError,
-        KernelError.Denied => IrTarget.DeniedError,
-        KernelError.NotPermitted => IrTarget.NotPermittedError,
-        KernelError.ReadOnly => IrTarget.ReadOnlyError,
-        KernelError.Busy => IrTarget.BusyError,
-        KernelError.Exists => IrTarget.ExistsError,
-        KernelError.NotEmpty => IrTarget.NotEmptyError,
-        _ => throw new InvalidOperationException($"compiler bug: `{error}` is no failure of the kernel"),
-    };
 
     /// <summary>A stop reaches no LIR: <see cref="Pausing"/> lowers it into the stores and the return it is first.</summary>
     public IrTerminator VisitPause(MirPause pause) => throw new InvalidOperationException("compiler bug: a stop reached the lowering into LIR before the pausing pass");

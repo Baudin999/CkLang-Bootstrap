@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_machine_failure_names_its_syscall_and_errno_and_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads the clock of a provider whose close of a descriptor never opened fails, which no operation answers.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` that closes descriptor 77, which the run never opened, and crashes as the machine failing.
+fn now() -> Int {
+   match Floor::close(77::<Descriptor>) {
+   | Unit => 0
+   | e: Errno => {
+      MachineFailure::crashed("close", e);
+      1
+   }
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The kernel answers EBADF, 9: the line on standard error names the syscall and the error number, and the process ends
+// with the status of a crash before `now` answers.
+check clean
+stderr the machine failed under the program: the kernel failed close with error number 9
+crashes: 101

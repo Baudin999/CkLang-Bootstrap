@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_unlink_answers_the_errno_of_a_missing_file";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Removes gone.txt, which is not there, through the leaf `unlink`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let path: String = "gone.txt";
+   match Floor::unlink(path::<KernelPath>) {
+   | Unit => 0
+   | e: Errno => e.number
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The kernel finds no file at the path, and the leaf passes its error number through: ENOENT, 2.
+check clean
+returns: 2

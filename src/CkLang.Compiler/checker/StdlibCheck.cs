@@ -96,6 +96,11 @@ public sealed class StdlibCheck
             yield return step;
         }
 
+        foreach (var leaf in items.OfType<HirFn>().Where(fn => fn.Syscall is not null && _checking.Read(fn)))
+        {
+            yield return new Checking.Step(leaf, () => KernelLeaves.Declare(leaf, _program!, _sink));
+        }
+
         var provided = Effects.Unchosen(units, _hir.Providers, _sink);
         foreach (var step in provided.Steps(_checking.Phase, _ => true))
         {

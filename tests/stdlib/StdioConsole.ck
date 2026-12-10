@@ -1,8 +1,10 @@
 // StdioConsole.ck — the provider of `Console` every program has. `line` writes the text's bytes and a line break, 10,
-// to stdout through the Floor leaf `stdout`, in one write. `read` reads standard input one byte at a time through the
-// Floor leaf `stdin` into the caller's string, up to the line break, which it reads and keeps out of the string; it
-// holds no state of its own, so a byte it read is never read again. A line longer than the string fills it no further:
-// `read` empties it, reads the rest of the line and its line break and throws them away, and answers `LineTooLong`.
+// to standard output through the Floor leaf `write`, in one write. `read` reads standard input one byte at a time
+// through the Floor leaf `read` into the caller's string, up to the line break, which it reads and keeps out of the
+// string; it holds no state of its own, so a byte it read is never read again. A line longer than the string fills it no
+// further: `read` empties it, reads the rest of the line and its line break and throws them away, and answers
+// `LineTooLong`. The end of the input, or a read the kernel refuses, ends a line as a line break does. A write the kernel
+// refuses or cuts short is not made again: `line` answers nothing.
 //
 // A test's run calls its mock instead. Its `line` keeps each line in `lines`, so a test reads what the code under test
 // wrote as `StdioConsole::mock.lines`; it keeps the first 16 lines, and a line past them finds `lines` full and is not
@@ -68,25 +70,28 @@ fn line(text: String) -> Unit {
    | Unit => {}
    | CollectionFull => {}
    }
-   match written.append([10]) {
+   match written.append([line_break]) {
    | Unit => {}
    | CollectionFull => {}
    }
-   Floor::stdout(written)
+   match Floor::write(Floor::standardOutput, written) {
+   | Int => {}
+   | Errno => {}
+   }
 }
 
 fn read(mut into: String<size: n>) -> Unit or EndOfInput or LineTooLong {
    into.clear();
-   let mut next: byte = 0;
-   let mut more: Bool = Floor::stdin(next);
+   let mut next: String<1> = [];
+   let mut more: Bool = took(next);
    if !more {
       EndOfInput
    } else {
       let mut fits: Bool = true;
-      while<line_reach> more && fits && next != line_break {
-         match into.append([next]) {
+      while<line_reach> more && fits && next != [line_break] {
+         match into.append(next) {
          | Unit => {
-            mut more with Floor::stdin(next);
+            mut more with took(next);
          }
          | CollectionFull => {
             mut fits with false;
@@ -103,9 +108,19 @@ fn read(mut into: String<size: n>) -> Unit or EndOfInput or LineTooLong {
    }
 }
 
+// The next byte of standard input read into `next`, emptied first: true when the kernel read one, false at the end of
+// the input or when it refuses the read.
+fn took(mut next: String<size: 1>) -> Bool {
+   next.clear();
+   match Floor::read(Floor::standardInput, next) {
+   | n: Int => n == 1
+   | Errno => false
+   }
+}
+
 // One byte of the rest of a line too long, read and thrown away: true while more of the line is left, false once it
 // read the line break or found the end of the input.
 fn skipped() -> Bool {
-   let mut next: byte = 0;
-   Floor::stdin(next) && next != line_break
+   let mut next: String<1> = [];
+   took(next) && next != [line_break]
 }

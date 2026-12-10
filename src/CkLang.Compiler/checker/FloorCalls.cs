@@ -10,7 +10,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Types `Floor::leaf(a, b)`, the last word of a stdlib method's body: the call of a leaf the compiler lowers to one
-/// machine operation, or a leaf of every list, `Floor::slots(c)`, which works on the list where it lies. Floor.ckh
+/// machine operation, a leaf of every list, `Floor::slots(c)`, which works on the list where it lies, or a leaf of the
+/// kernel, `Floor::leaf(d, into, count)`, which makes the syscall its declaration numbers. Floor.ckh
 /// declares the leaf: its parameters, whose types bind its type parameters, each with the floor types its guard lists,
 /// and its result. Its values are fitted to its parameters as any call's are, so the values passed pin its type
 /// parameters, and a list a mut parameter takes is lent as any call lends it. The call reaches no function: it is the
@@ -42,6 +43,24 @@ public sealed class FloorCalls(CheckedProgram program, Calls calls)
     {
         var (declared, types) = Fitted(call, leaf);
         return (ListCall.Of(method, call.Arguments), Result(declared, types));
+    }
+
+    /// <summary>
+    /// The literal of the syscall <paramref name="leaf"/> makes, which its declaration in Floor.ckh writes, or null when
+    /// it is no leaf of the kernel.
+    /// </summary>
+    public static Token? Syscall(HirPathSegment leaf) => (leaf.Symbol.Value as FunctionSymbol)?.Function.Syscall;
+
+    /// <summary>
+    /// Checks <paramref name="call"/>, which reaches <paramref name="leaf"/>, a leaf of the kernel, against Floor.ckh's
+    /// declaration of it, and answers the call of it on the values it is given, passed as the leaf's proven declaration
+    /// says, and its result. A leaf whose declaration was refused stops the call with that refusal.
+    /// </summary>
+    public (KernelCall Kernel, CkType Result) Kernel(HirCall call, HirPathSegment leaf)
+    {
+        var (declared, types) = Fitted(call, leaf);
+        var kernel = program.Read(declared.Kernel) ?? throw new ReportedRefusal();
+        return (new KernelCall(kernel, call.Arguments), Result(declared, types));
     }
 
     /// <summary>

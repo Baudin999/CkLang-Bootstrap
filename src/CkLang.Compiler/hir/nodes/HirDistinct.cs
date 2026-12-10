@@ -17,6 +17,12 @@ public sealed class HirDistinct(HirSpan span, HirTypeHead<HirTypeParameter> head
 
     public HirType Representation { get; } = representation;
 
+    /// <summary>
+    /// Whether it is a type of the kernel whose bytes a leaf of the kernel passes ended by a 0 byte, `newtype
+    /// KernelPath { terminated: true } = String&lt;size: 64&gt;`.
+    /// </summary>
+    public bool Terminated { get; init; }
+
     /// <summary>What it inherits of its representation, or null when it writes no `derive` and inherits nothing.</summary>
     public HirDerive? Derive { get; } = derive;
 

@@ -1,0 +1,206 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_leaf_of_the_kernel_of_six_values_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider whose clock calls a leaf of the kernel of six values, which Linux's mmap takes: its address, its length,
+// its protection, its flags, its descriptor and its offset.
+fn now() -> Int {
+   match Floor::mmap(0, 4096, 3, 34, -1, 0) {
+   | at: Int => at
+   | Errno => 0
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# page: /stdlib/Floor.ckh
+// Floor.ckh — the Floor declarations this compiler delivers: the integer leaves, `f32`, `f64`, `Bool`, `usize`, and
+// the leaf functions Prelude.ck, Crash.ck and the providers over Linux call, each from tests/stdlib_parked/Floor.ckh
+// with its `where` before the result, as the grammar reads it, but the shifts, whose amount is any integer type, the
+// floats, `Unit`, `assert`, `repeat` and the kernel's.
+
+mod Floor
+
+// ── The scalar leaves — the irreducible machine types (opaque leaf newtypes) ──
+newtype i8   { size:  8, signed: true,  float: false }
+newtype i16  { size: 16, signed: true,  float: false }
+newtype i32  { size: 32, signed: true,  float: false }
+newtype i64  { size: 64, signed: true,  float: false }
+
+newtype u8   { size:  8, signed: false, float: false }
+newtype u16  { size: 16, signed: false, float: false }
+newtype u32  { size: 32, signed: false, float: false }
+newtype u64  { size: 64, signed: false, float: false }
+
+newtype f32  { size: 32, signed: false, float: true  }
+newtype f64  { size: 64, signed: false, float: true  }
+
+newtype Bool { size:  8, signed: false, float: false }
+newtype bit  { size:  1, signed: false, float: false }
+newtype byte { size:  8, signed: false, float: false }
+newtype Char { size: 32, signed: false, float: false }
+
+// ── Floor-facing types — the low-level types the floor speaks in ──
+type    usize      = u64
+
+// ── Integer arithmetic — signedness-agnostic, full int set (negate too). An
+// answer past the type raises `IntegerBound::Overflow` (V5, Bounds.ck): the
+// lowering tests the operands before the one instruction. `imul_mod` is the
+// product modulo 2^size, a different operation with its own name, never
+// refused: the one instruction alone (FNV-1a multiplies in that ring). `ineg`
+// is signed alone: the negation of MIN raises `Overflow`, and an unsigned type
+// holds no negation. ──
+fn iadd(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+fn isub(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+fn imul(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+fn ineg(a: T) where T is i8 or i16 or i32 or i64 -> T
+
+// ── Integer divide & remainder — signed/unsigned split. A zero divisor raises
+// `IntegerBound::DivideByZero` (V5, Bounds.ck); the signed `MIN / -1` raises
+// `Overflow`. ──
+fn sdiv(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
+fn udiv(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
+fn srem(a: T, b: T) where T is i8 or i16 or i32 or i64 -> T
+fn urem(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 -> T
+
+// ── Integer comparison — eq/ne sign-blind; ordering split. The u-family also
+// accepts Bool/bit (owner, 2026-07-23): a type-ACCEPTANCE widening of the same
+// 1:1 leaf (false < true, 0 < 1 as unsigned words), never a new opcode. ──
+fn ieq(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn ine(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn slt(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn sle(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn sgt(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn sge(a: T, b: T) where T is i8 or i16 or i32 or i64 -> Bool
+fn ult(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn ule(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn ugt(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+fn uge(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
+
+// ── Float arithmetic & comparison — IEEE 754's operations over binary32, f32,
+// and binary64, f64: each answer rounded to the nearest value of its type, a
+// NaN or an infinity where IEEE 754 answers one, never a raise. A comparison
+// of a NaN holds for `fne` alone. `fsqrt` is IEEE 754's squareRoot, correctly
+// rounded, and a NaN for a float below -0. ──
+fn fadd(a: F, b: F) where F is f32 or f64 -> F
+fn fsub(a: F, b: F) where F is f32 or f64 -> F
+fn fmul(a: F, b: F) where F is f32 or f64 -> F
+fn fdiv(a: F, b: F) where F is f32 or f64 -> F
+fn fneg(a: F) where F is f32 or f64 -> F
+fn feq(a: F, b: F) where F is f32 or f64 -> Bool
+fn fne(a: F, b: F) where F is f32 or f64 -> Bool
+fn flt(a: F, b: F) where F is f32 or f64 -> Bool
+fn fle(a: F, b: F) where F is f32 or f64 -> Bool
+fn fgt(a: F, b: F) where F is f32 or f64 -> Bool
+fn fge(a: F, b: F) where F is f32 or f64 -> Bool
+fn fsqrt(a: F) where F is f32 or f64 -> F
+
+// ── Float to integer — the integer a float rounds to, each leaf named by how it
+// drops the fraction: `ftrunc` toward 0, `ffloor` down, `fceil` up, and `fround`
+// to the nearest, a half away from 0, IEEE 754's roundToIntegralTiesToAway. An
+// integer past the i64, and a NaN or an infinity, which round to no integer,
+// raise `RoundedPastType`: the lowering tests the integral float before it
+// converts. ──
+fn ftrunc(a: F) where F is f32 or f64 -> i64
+fn ffloor(a: F) where F is f32 or f64 -> i64
+fn fceil(a: F) where F is f32 or f64 -> i64
+fn fround(a: F) where F is f32 or f64 -> i64
+
+// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split. A shift
+// moves the bit pattern of `T`; its amount `N` is any integer type, and an
+// amount outside `0..size` of `T` raises `IntegerBound::ShiftPastWidth` (V5,
+// Bounds.ck). ──
+fn band(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn bor(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn bxor(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn bnot(a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn ishl(a: T, n: N) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn sshr(a: T, n: N) where T is i8 or i16 or i32 or i64, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn ushr(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+
+// ── Lists — the leaves of every list, at its element type and its slots: its
+// slots, known at compile time; its first empty slot, where an append writes,
+// or its slots when it is full; every occupancy bit of a list cleared where it
+// lies, or one slot's; two lists side by side, each slot where it was; and the
+// filled items of another list written into a list's free slots where it lies, the
+// first empty one first, or nothing written and the free slots and the items
+// needed answered when they do not all fit. A leaf that writes its list takes it
+// mut. ──
+fn slots(c: List<T, size: n>) -> Int
+fn first_empty(c: List<T, size: n>) -> Int
+fn cleared(mut c: List<T, size: n>) -> Unit
+fn cleared_at(mut c: List<T, size: n>, slot: Int) -> Unit
+fn concatenated(a: List<T, size: n>, b: List<T, size: m>) -> List<T, n + m>
+fn appended(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or CollectionFull
+
+// ── The kernel — Linux's syscalls the stdlib's providers make, one leaf each, named as its syscall and numbered as
+// Linux on x86-64 numbers it, `{ syscall: 0 }` after its name. A leaf does what its syscall does and nothing more: it
+// passes its values in the syscall's order and the kernel's answer back, the syscall's result, or `Errno`, the error
+// number of a failure, which its caller matches. The compiler passes each value: a value in a word as it is; a record
+// by its address, where the kernel writes when the leaf takes it mut; a list of bytes or of records by its address and
+// its count of filled slots, or, when the leaf takes it mut, by the address of its first empty slot and its count of
+// free slots, where the kernel writes, and the leaf fills the slots the kernel answers it wrote; and a `KernelPath`, a
+// string the kernel reads to a 0 byte, by the address of its bytes ended by one. A `Descriptor` is the number of what
+// the kernel opened: `open` answers one and `close` closes it, and `standardInput`, `standardOutput` and
+// `standardError` are the three every program starts with. `getdents64` writes the records of a directory's next
+// entries as Linux lays them out. A `Timespec` is a time as the kernel lays it out: the whole seconds and the
+// nanoseconds past them. An `EpollEvent` is the kernel's epoll_event as x86-64 Linux lays it out, packed into 12 bytes:
+// the events, then the 64 bits of data a watch gives, as their low and high halves; `epoll_wait` writes the events of
+// ready files into the free slots of a list of them. `exit_group` ends the process and never answers. ──
+newtype Descriptor = Int
+newtype KernelPath { terminated: true } = String<size: 64>
+record Errno { number: Int }
+record Timespec { seconds: i64, nanoseconds: i64 }
+record EpollEvent { events: u32, low: u32, high: u32 }
+const standardInput: Descriptor = 0::<Descriptor>;
+const standardOutput: Descriptor = 1::<Descriptor>;
+const standardError: Descriptor = 2::<Descriptor>;
+fn read { syscall: 0 } (d: Descriptor, mut into: List<byte, size: n>) -> Int or Errno
+fn write { syscall: 1 } (d: Descriptor, bytes: List<byte, size: n>) -> Int or Errno
+fn open { syscall: 2 } (path: KernelPath, flags: Int, mode: Int) -> Descriptor or Errno
+fn close { syscall: 3 } (d: Descriptor) -> Unit or Errno
+fn lseek { syscall: 8 } (d: Descriptor, offset: Int, whence: Int) -> Int or Errno
+fn mkdir { syscall: 83 } (path: KernelPath, mode: Int) -> Unit or Errno
+fn rmdir { syscall: 84 } (path: KernelPath) -> Unit or Errno
+fn unlink { syscall: 87 } (path: KernelPath) -> Unit or Errno
+fn getdents64 { syscall: 217 } (d: Descriptor, mut into: List<byte, size: n>) -> Int or Errno
+fn clock_gettime { syscall: 228 } (clock: Int, mut time: Timespec) -> Unit or Errno
+fn clock_nanosleep { syscall: 230 } (clock: Int, flags: Int, at: Timespec, mut remaining: Timespec) -> Unit or Errno
+fn exit_group { syscall: 231 } (status: Int) -> Unit or Errno
+fn epoll_wait { syscall: 232 } (epoll: Descriptor, mut events: List<EpollEvent, size: n>, timeout: Int) -> Int or Errno
+fn epoll_ctl { syscall: 233 } (epoll: Descriptor, operation: Int, file: Descriptor, event: EpollEvent) -> Unit or Errno
+fn epoll_create1 { syscall: 291 } (flags: Int) -> Descriptor or Errno
+
+// ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
+// fails logs and crashes the program, which nothing traps; one that holds does
+// nothing. ──
+fn assert(condition: Bool) -> Unit
+
+// ── Repeat — calls the function `round` names, and calls it again while it
+// answers true, and no more once it answers false: the one loop without a
+// bound, which the Supervisor repeats its rounds with. ──
+fn repeat(round: Fn() -> Bool) -> Unit
+
+// ── `Unit` — the leaf of no bits, which the old stdlib named and never declared.
+// Its one value is what a block that ends without a value answers, as the body
+// of `fn f() -> Unit {}` does. ──
+newtype Unit { size: 0, signed: false, float: false }
+fn mmap { syscall: 9 } (address: Int, length: Int, protection: Int, flags: Int, descriptor: Int, offset: Int) -> Int or Errno
+
+# refusals
+E1024: 5, 1
+
+# expected:
+// Linux's mmap takes six values, and the crt's `ck_syscall` takes a syscall's number and five values after it in
+// registers, so the call of the leaf is refused where the function that makes it is lowered.
+check MonotonicClock.ck:5:1: error[E1024]: a syscall of 6 values, past the 5 `ck_syscall` takes in registers

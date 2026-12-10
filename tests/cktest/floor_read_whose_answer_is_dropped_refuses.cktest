@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "floor_read_whose_answer_is_dropped_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Console -> Int {
+   let mut into: String<8> = [];
+   let answer: Unit or EndOfInput or LineTooLong = Console::read(into);
+   0
+}
+
+# page: /stdlib/StdioConsole.ck
+mod StdioConsole provides Console
+
+fn line(text: String) -> Unit {}
+
+// A read that throws away what the kernel answered, which only a stdlib unit can write: Floor is the stdlib's alone.
+fn read(mut into: String<size: n>) -> Unit or EndOfInput or LineTooLong {
+   into.clear();
+   Floor::read(Floor::standardInput, into);
+   EndOfInput
+}
+
+# refusals
+E0863: 8, 4
+
+# expected:
+// `Floor::read` answers the bytes it read or the kernel's error number, `Int or Errno`, and a call stands as a statement
+// only where it answers Unit, so the leaf is refused where it drops its answer, as every call that answers a value is.
+check StdioConsole.ck:8:4: error[E0863]: `Floor::read(Floor::standardInput, into);` answers Int as i64 or Errno, and a call stands as a statement only where it answers Unit
+check --verbose Bind the value with `let result: Int or Errno = Floor::read(Floor::standardInput, into);`, or use it.

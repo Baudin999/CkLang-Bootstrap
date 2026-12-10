@@ -84,10 +84,4 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
 
     /// <summary>Whether a slot is filled is false or true.</summary>
     public Known VisitFilled(MirFilled filled) => KnownInteger.Of(new(ConcreteBool.False, ConcreteBool.True), []);
-
-    /// <summary>The span of an entry, which the kernel wrote, may be any Int, as far as the proofs know.</summary>
-    public Known VisitEntrySpan(MirEntrySpan span) => KnownInteger.Of(Interval.Of(IntegerFormat.Word(signed: true)), []);
-
-    /// <summary>Where an entry's name starts may be any Int, as far as the proofs know: the target lays the record out.</summary>
-    public Known VisitEntryName(MirEntryName name) => KnownInteger.Of(Interval.Of(IntegerFormat.Word(signed: true)), []);
 }

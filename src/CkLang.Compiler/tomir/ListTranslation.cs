@@ -295,20 +295,6 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// <summary>`xs.pos()`, the first empty slot of a list.</summary>
     public MirFirstEmpty Position(StoredList list) => new(list.At);
 
-    /// <summary>
-    /// `Floor::stdout(bytes)`: the bytes of the list before its first empty slot, written to standard output
-    /// from where its first slot lies.
-    /// </summary>
-    public void Output(HirExpression bytes)
-    {
-        var list = List(bytes);
-        var count = Frame.Temporary(State.Int, Position(list));
-        var address = Frame.Address(Element(list, Frame.Constant(0, State.Int)));
-        var written = Frame.Builder.NewBlock();
-        Frame.Builder.Seal(new MirSystemCall(SystemCall.WriteStandardOutput, [address, count], null, written));
-        Frame.Builder.Start(written);
-    }
-
     /// <summary>`xs.len()`, the slots of a list, which its type knows.</summary>
     public MirConstant Slots(StoredList list) => Frame.Constant(list.Type.StoredCapacity, State.Int);
 

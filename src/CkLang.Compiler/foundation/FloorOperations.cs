@@ -18,19 +18,12 @@ public static class FloorOperations
     {
         FloorOperation.Negate, FloorOperation.BitNot, FloorOperation.FloatNegate, FloorOperation.FloatSquareRoot,
         FloorOperation.FloatTruncate, FloorOperation.FloatFloor, FloorOperation.FloatCeil, FloorOperation.FloatRound,
-        FloorOperation.Assert, FloorOperation.Repeat, FloorOperation.Monotonic, FloorOperation.SleepUntil,
-        FloorOperation.StandardInput, FloorOperation.EpollCreate,
-    };
-
-    private static readonly IReadOnlySet<FloorOperation> OverThree = new HashSet<FloorOperation>
-    {
-        FloorOperation.EpollWatch, FloorOperation.EpollWait,
+        FloorOperation.Assert, FloorOperation.Repeat,
     };
 
     private static readonly IReadOnlySet<FloorOperation> Acting = new HashSet<FloorOperation>
     {
-        FloorOperation.Assert, FloorOperation.Repeat, FloorOperation.Monotonic, FloorOperation.SleepUntil,
-        FloorOperation.StandardInput, FloorOperation.EpollCreate, FloorOperation.EpollWatch, FloorOperation.EpollWait,
+        FloorOperation.Assert, FloorOperation.Repeat,
     };
 
     private static readonly IReadOnlySet<FloorOperation> Overflowing = new HashSet<FloorOperation>
@@ -62,19 +55,13 @@ public static class FloorOperations
 
     /// <summary>
     /// How many values the operation takes: one for a negation, a `bnot`, a square root, a rounding, an assert, a
-    /// repeat, a clock's, a read of standard input and epoll_create1, three for an epoll call over a file, two for any
-    /// other.
+    /// repeat, a clock's and a read of standard input, two for any other.
     /// </summary>
     public static int Arity(FloorOperation operation)
     {
         if (OverOne.Contains(operation))
         {
             return 1;
-        }
-
-        if (OverThree.Contains(operation))
-        {
-            return 3;
         }
 
         return 2;

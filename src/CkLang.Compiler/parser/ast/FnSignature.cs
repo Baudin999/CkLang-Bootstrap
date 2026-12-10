@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Parser.Ast;
 /// the one order it is written, its recursion bound, its generics, its `where` clause and its effect row each when
 /// present. A receive of an actor writes what it takes in place of generics, `fn receive&lt;Add, 64&gt;(m: Add)`: the
 /// type of its message and the slots it reserves. A function of a provider of several effects writes the effect whose
-/// operation it answers before its name, `fn File::remove(path: String) -> …`.
+/// operation it answers before its name, `fn File::remove(path: String) -> …`. A Floor leaf of the kernel writes the
+/// number of the syscall it makes after its name, `fn leaf { syscall: N } (code: Int) -> …`.
 /// </summary>
 public sealed class FnSignature(
     SourceText file,
@@ -16,6 +17,7 @@ public sealed class FnSignature(
     RecursionBound? rec,
     AnsweredEffect? answers,
     Token name,
+    AttributeBlock? attributes,
     ParameterList? generics,
     TypeArguments? takes,
     ParameterList parameters,
@@ -34,6 +36,9 @@ public sealed class FnSignature(
 
     public Token Name { get; } = name;
 
+    /// <summary>`{ syscall: N }` after the name, the attributes of a Floor leaf of the kernel, or null.</summary>
+    public AttributeBlock? Attributes { get; } = attributes;
+
     public ParameterList? Generics { get; } = generics;
 
     /// <summary>What a receive of an actor takes, `&lt;Add, 64&gt;`: its message's type, then its slots; null for any other function.</summary>
@@ -49,5 +54,5 @@ public sealed class FnSignature(
 
     public TypeRef Returns { get; } = returns;
 
-    public override object?[] Parts() => [Fn, Rec, Answers, Name, Generics, Takes, Parameters, Where, Row, Arrow, Returns];
+    public override object?[] Parts() => [Fn, Rec, Answers, Name, Attributes, Generics, Takes, Parameters, Where, Row, Arrow, Returns];
 }

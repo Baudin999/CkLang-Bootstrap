@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_write_answers_the_bytes_it_wrote";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes `hi` and a line break to standard output through the leaf `write`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let mut bytes: String<8> = "hi";
+   match bytes.append([10]) { | Unit => {} | CollectionFull => {} }
+   match Floor::write(Floor::standardOutput, bytes) {
+   | written: Int => written
+   | Errno => -1
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The leaf passes the list's 3 filled bytes, and the kernel writes them all and answers their count.
+check clean
+returns: 3

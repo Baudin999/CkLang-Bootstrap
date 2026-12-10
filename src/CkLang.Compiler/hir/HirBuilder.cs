@@ -266,7 +266,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     {
         var head = HirTypes.Head(distinct, distinct.Name, distinct.Generics, TypeParameter);
         var representation = HirTypes.Type(distinct.Representation);
-        _items.Add(new HirDistinct(Spans.Of(distinct), head, representation, HirTypes.Derive(distinct.Derive)));
+        _items.Add(new HirDistinct(Spans.Of(distinct), head, representation, HirTypes.Derive(distinct.Derive)) { Terminated = Terminated(distinct) });
     }
 
     void IItemVisitor.VisitNewtype(NewtypeDecl newtype) =>
@@ -305,7 +305,94 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
                 where: HirTypes.Where(signature.Where),
                 row: signature.Row is { } row ? new HirEffectRow(Spans.Of(row), [.. row.Effects.Select(EffectName)]) : null,
                 returns: HirTypes.Type(signature.Returns)),
-            fn.Body is { } body ? Body(body) : null) { Answers = signature.Answers?.Effect };
+            fn.Body is { } body ? Body(body) : null) { Answers = signature.Answers?.Effect, Syscall = Syscall(fn) };
+    }
+
+    /// <summary>
+    /// The literal of the syscall <paramref name="fn"/>, a Floor leaf of the kernel, makes, `{ syscall: N }` after its
+    /// name, or null when it writes no attributes. Only a function of Floor without a body writes them, and its one
+    /// attribute is the syscall's number, an integer literal; any other is refused, and the function is built
+    /// without it.
+    /// </summary>
+    private Token? Syscall(FnDecl fn)
+    {
+        if (fn.Signature.Attributes is not { } attributes)
+        {
+            return null;
+        }
+
+        var name = fn.Name.Text;
+        if (fn.Body is not null)
+        {
+            _sink.Report(attributes.Id, $"the function `{name}` has a body and writes attributes, which only a Floor leaf of the kernel writes",
+                "A Floor leaf of the kernel is a function without a body, as `fn leaf { syscall: N } (…) -> …`.", ErrorCodes.AttributesOfNoKernelItem);
+            return null;
+        }
+
+        if (KernelAttribute(attributes, name, Syntax.Syscall) is not { } attribute)
+        {
+            return null;
+        }
+
+        if (attribute.Value is IntegerExpression { Sign: null } integer)
+        {
+            return integer.Literal;
+        }
+
+        _sink.Report(((Node?)attribute.Value ?? attribute.Type!).Id, $"the leaf `{name}` sets `{Syntax.Syscall}` to other than the integer literal of a syscall's number",
+            "A leaf of the kernel writes the number of its syscall as an integer literal, the number Linux on x86-64 gives it.", ErrorCodes.KernelAttribute);
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="distinct"/> is a distinct type of the kernel, `{ terminated: true }` after its name.
+    /// Only a distinct type of Floor writes attributes, and its one attribute is `terminated: true`; any other is
+    /// refused, and the type is built as any distinct type.
+    /// </summary>
+    private bool Terminated(DistinctDecl distinct)
+    {
+        if (distinct.Attributes is not { } attributes)
+        {
+            return false;
+        }
+
+        var name = distinct.Name.Text;
+        if (KernelAttribute(attributes, name, Syntax.Terminated) is not { } attribute)
+        {
+            return false;
+        }
+
+        if (attribute.Value is BoolExpression { Word: var word } && word.Is(Syntax.True))
+        {
+            return true;
+        }
+
+        _sink.Report(((Node?)attribute.Value ?? attribute.Type!).Id, $"the type `{name}` sets `{Syntax.Terminated}` to other than `true`",
+            "A distinct type of the kernel ended by a 0 byte writes `terminated: true`.", ErrorCodes.KernelAttribute);
+        return false;
+    }
+
+    /// <summary>
+    /// The one attribute <paramref name="attributes"/> of the item of the kernel <paramref name="name"/> writes, named
+    /// <paramref name="expected"/>, or null, the item refused, when it lies outside Floor or writes any other.
+    /// </summary>
+    private NamedValue? KernelAttribute(AttributeBlock attributes, string name, string expected)
+    {
+        if (_module != Syntax.FloorModule)
+        {
+            _sink.Report(attributes.Id, $"`{name}` of `{_module}` writes attributes, which only an item of the kernel in Floor writes",
+                "Only Floor.ckh declares the items of the kernel; a declaration of any other module writes no attributes.", ErrorCodes.AttributesOfNoKernelItem);
+            return null;
+        }
+
+        if (attributes.Attributes is [var attribute] && attribute.Name.Is(expected))
+        {
+            return attribute;
+        }
+
+        _sink.Report(attributes.Id, $"`{name}` writes attributes other than the one `{expected}` of an item of the kernel",
+            $"An item of the kernel writes `{expected}` alone.", ErrorCodes.KernelAttribute);
+        return null;
     }
 
     /// <summary>An effect a row names, a name or a path of names alone.</summary>

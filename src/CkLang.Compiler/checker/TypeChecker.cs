@@ -808,6 +808,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 return _state.Typed(call, result);
             }
 
+            if (FloorCalls.Syscall(leaf) is not null)
+            {
+                var (kernel, result) = _floors.Kernel(call, leaf);
+                Write(call.Kernel, kernel);
+                return _state.Typed(call, result);
+            }
+
             var floor = Write(call.Floor, _arithmetic.Answered(_floors.Check(call, leaf)))!;
             if (floor.Leaf.Operation == FloorOperation.Repeat)
             {

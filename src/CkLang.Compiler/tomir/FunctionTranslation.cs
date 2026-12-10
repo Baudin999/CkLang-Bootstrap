@@ -512,22 +512,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and
     /// answers its slots; `xs.pos()` answers its first empty slot. `T::wrap(e)` and `T::clamp(e)` are e, whose leaves
-    /// cut their own answers back. `Floor::stdin(b)` reads a byte of standard input, and an epoll leaf calls epoll.
+    /// cut their own answers back.
     /// </summary>
     public Translated VisitCall(HirCall call)
     {
         if (_state.Floor(call) is { } floor)
         {
-            if (floor.Leaf.Operation == FloorOperation.StandardInput)
-            {
-                return Input(floor);
-            }
-
-            if (floor.Leaf.Operation is FloorOperation.EpollCreate or FloorOperation.EpollWait)
-            {
-                return Polled(call, floor);
-            }
-
             return Applied(call, Leaf(floor, "Floor"), null);
         }
 
@@ -850,13 +840,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _stored.Lists.Appended(append, at);
         }
-        else if (stored && value is HirCall disk && _state.Listed(disk) is { } leaf && DiskTranslation.Works(leaf.Method))
+        else if (stored && value is HirCall syscall && _state.Kernel(syscall) is { } kernel)
         {
-            _stored.Disk.Into(disk, at);
-        }
-        else if (stored && value is HirCall watch && _state.Floor(watch) is { Leaf.Operation: FloorOperation.EpollWatch } watching)
-        {
-            Watched(watch, watching, at);
+            _stored.Kernel.Into(syscall, kernel, at);
         }
         else if (stored && value is HirAwait awaited)
         {
@@ -928,8 +914,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <paramref name="unit"/>, an expression of type Unit or null for a block that ends without a value, run for what
     /// it does: Unit's one value holds no byte, so nothing is stored and no operand is made. A call runs without a
     /// destination, an `if` or a `match` runs the one block it takes, and a name or a field does nothing. A call that
-    /// reaches `Floor::assert` in place holds its condition, one of `Floor::stdout` writes its bytes, and one of
-    /// `Floor::monotonic` or `Floor::sleepUntil` calls the clock.
+    /// reaches `Floor::assert` in place holds its condition.
     /// </summary>
     public void Perform(HirExpression? unit)
     {
@@ -941,14 +926,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (value is HirCall repeated && _state.Floor(repeated) is { Leaf.Operation: FloorOperation.Repeat } leaf)
         {
             Repeat(repeated);
-        }
-        else if (value is HirCall clock && _state.Floor(clock) is { Leaf.Operation: FloorOperation.Monotonic or FloorOperation.SleepUntil } read)
-        {
-            Clock(read);
-        }
-        else if (value is HirCall output && _state.Listed(output) is { Method: ListMethod.Stdout, List: var bytes })
-        {
-            _stored.Lists.Output(bytes);
         }
         else if (value is HirCall clear && _state.Listed(clear) is { Method: ListMethod.Clear })
         {
@@ -1022,99 +999,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var answered = new MirCompare(FloorOperation.NotEqual, answer, _frame.Constant(ConcreteBool.False, _state.Bool), repeated.Span.Id);
         _frame.Builder.Seal(new MirBranch(answered, top, after));
         _frame.Builder.Start(after);
-    }
-
-    /// <summary>
-    /// `Floor::monotonic(time)` or `Floor::sleepUntil(at)`, <paramref name="leaf"/>: a call of the kernel's clock on the
-    /// address where the time lies, which `monotonic` writes and `sleepUntil` waits until.
-    /// </summary>
-    private void Clock(ResolvedOperator leaf)
-    {
-        var call = SystemCall.SleepUntil;
-        if (leaf.Leaf.Operation == FloorOperation.Monotonic)
-        {
-            call = SystemCall.ReadClock;
-        }
-
-        var time = _frame.Address(_stored.Located(leaf.Arguments[0], leaf.At));
-        var after = _frame.Builder.NewBlock();
-        _frame.Builder.Seal(new MirSystemCall(call, [time], null, after));
-        _frame.Builder.Start(after);
-    }
-
-    /// <summary>
-    /// `Floor::stdin(b)`, <paramref name="leaf"/>: a call of the kernel that reads one byte of standard input into b,
-    /// where it lies, and answers how many bytes it read, so the Bool it answers is whether that count is 1.
-    /// </summary>
-    private Translated Input(ResolvedOperator leaf)
-    {
-        var into = _frame.Address(_stored.Located(leaf.Arguments[0], leaf.At));
-        var one = _frame.Constant(1, _state.Int);
-        var count = _frame.NewLocal(null, _state.Int);
-        var after = _frame.Builder.NewBlock();
-        _frame.Builder.Seal(new MirSystemCall(SystemCall.ReadStandardInput, [into, one], count, after));
-        _frame.Builder.Start(after);
-        return new Translated.Assigned(new MirLeaf(FloorOperation.Equal, _state.Int.Format, [new MirRead(count), one], null));
-    }
-
-    /// <summary>
-    /// `Floor::epollCreate(flags)` or `Floor::epollWait(epoll, event, timeout)`, <paramref name="leaf"/> of
-    /// <paramref name="call"/>: a call of the kernel on its words, and on the address of its event where it lies, which
-    /// crashes the program on any failure, as the machine failing under it. `epollCreate` answers the descriptor, and
-    /// `epollWait` whether a file was ready, its one event. `epollWatch` answers a union, written where its value goes.
-    /// </summary>
-    private Translated Polled(HirCall call, ResolvedOperator leaf)
-    {
-        var arguments = leaf.Arguments;
-        if (leaf.Leaf.Operation == FloorOperation.EpollCreate)
-        {
-            var descriptor = Kernel(call, SystemCall.EpollCreate, [Translate(arguments[0])]);
-            return new Translated.Held(descriptor);
-        }
-
-        if (leaf.Leaf.Operation != FloorOperation.EpollWait)
-        {
-            throw new InvalidOperationException($"compiler bug: `{leaf.Leaf.Operation}` answers no word");
-        }
-
-        var epoll = Translate(arguments[0]);
-        var heard = _frame.Address(_stored.Place(arguments[1]));
-        var timeout = Translate(arguments[2]);
-        var ready = Kernel(call, SystemCall.EpollWait, [epoll, heard, timeout]);
-        return new Translated.Assigned(new MirLeaf(FloorOperation.Equal, _state.Int.Format, [ready, _frame.Constant(1, _state.Int)], null));
-    }
-
-    /// <summary>
-    /// `Floor::epollWatch(epoll, file, event)`, <paramref name="call"/>, its union written at <paramref name="at"/>: Unit
-    /// once the instance watches the file, `NotPollable` when the kernel answers that epoll cannot watch it, as a regular
-    /// file, which is always ready, and any other failure crashes the program.
-    /// </summary>
-    private void Watched(HirCall call, ResolvedOperator leaf, MirPlace at)
-    {
-        var answer = new KernelAnswer(_stored, call, (UnionType)_state.TypeOf(call), at);
-        var epoll = Translate(leaf.Arguments[0]);
-        var file = Translate(leaf.Arguments[1]);
-        var watched = _frame.Address(_stored.Place(leaf.Arguments[2]));
-        var unpollable = new MirFailure(KernelError.NotPermitted, answer.Error(KernelAnswer.NotPollableName));
-        answer.Kernel(SystemCall.EpollWatch, [epoll, file, watched], [unpollable]);
-        answer.Side(_state.Unit, null);
-        answer.Finish();
-    }
-
-    /// <summary>
-    /// A call of the kernel, <paramref name="kind"/> on <paramref name="operands"/>, for the leaf <paramref name="call"/>,
-    /// which crashes the program on any failure; answers the word it answered.
-    /// </summary>
-    private MirOperand Kernel(HirCall call, SystemCall kind, IReadOnlyList<MirOperand> operands)
-    {
-        var answer = _frame.NewLocal(null, _state.Int);
-        var after = _frame.Builder.NewBlock();
-        var crash = _frame.Builder.NewBlock();
-        _frame.Builder.Seal(new MirSystemCall(kind, operands, answer, after) { Failed = crash });
-        _frame.Builder.Start(crash);
-        _frame.Builder.Seal(new MirRaise(RaiseKind.MachineFailed, KernelAnswer.Failure(call)));
-        _frame.Builder.Start(after);
-        return new MirRead(answer);
     }
 
     public void Statements(IEnumerable<HirStatement> statements)

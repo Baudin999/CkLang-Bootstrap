@@ -23,6 +23,9 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// </summary>
     public Slot<ResolvedOperator?> Floor { get; } = new(HirPass.Check, empty: null);
 
+    /// <summary>The leaf of the kernel a call of `Floor::leaf(…)` makes, as `Floor::leaf(d, into, count)`, or null for any other call. The checker writes it.</summary>
+    public Slot<KernelCall?> Kernel { get; } = new(HirPass.Check, empty: null);
+
     /// <summary>What a call of `T::checked(e)` answers, or null for any other call. The checker writes it.</summary>
     public Slot<CheckedArithmetic?> Checked { get; } = new(HirPass.Check, empty: null);
 
@@ -40,7 +43,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     protected override HirNode?[] Parts() => [Callee, .. Arguments];
 
-    protected override IHirSlot[] Slots() => [.. base.Slots(), Builds, OfList, Floor, Checked, Cuts, Deferred];
+    protected override IHirSlot[] Slots() => [.. base.Slots(), Builds, OfList, Floor, Kernel, Checked, Cuts, Deferred];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

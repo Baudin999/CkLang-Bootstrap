@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_rmdir_answers_the_errno_of_a_directory_removed_already";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes the directory box through the leaf `mkdir`, then removes it twice through the leaf `rmdir`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let path: String = "box";
+   let made: Int = match Floor::mkdir(path::<KernelPath>, 511) { | Unit => 0 | Errno => 1 };
+   let removed: Int = match Floor::rmdir(path::<KernelPath>) { | Unit => 0 | Errno => 1 };
+   match Floor::rmdir(path::<KernelPath>) {
+   | Unit => 0
+   | e: Errno => if made == 0 && removed == 0 { e.number } else { -1 }
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The make and the first remove answer Unit, and the second finds no directory: ENOENT, 2.
+check clean
+returns: 2

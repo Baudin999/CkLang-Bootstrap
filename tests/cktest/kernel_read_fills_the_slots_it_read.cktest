@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_read_fills_the_slots_it_read";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads standard input into a list of 8 bytes that holds `x` already, through the leaf `read`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let mut into: String<8> = "x";
+   let read: Int = match Floor::read(Floor::standardInput, into) {
+   | count: Int => count
+   | Errno => -1
+   };
+   if read == 3 && into == "xab\n" { into.pos() } else { 0 }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# stdin
+ab
+
+# expected:
+// The leaf passes the list's 7 free slots from its first empty one, the kernel writes `ab` and its line break there,
+// and the leaf fills those 3 slots: the list holds `xab` and the break, 4 bytes.
+check clean
+returns: 4

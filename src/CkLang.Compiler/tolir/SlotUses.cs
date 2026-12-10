@@ -158,10 +158,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
             Operand(word);
         }
 
-        if (call.Target is { } result)
-        {
-            Scalar(result);
-        }
+        Scalar(call.Target);
     }
 
     public void VisitJump(IrJump jump)

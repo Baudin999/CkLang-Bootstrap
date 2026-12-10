@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "attributes_of_no_kernel_leaf_refuse";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn quit { syscall: 60 } (code: Int) -> Int = code
+
+fn halt { syscall: 60 } (code: Int) -> Int
+
+newtype Name { terminated: true } = String
+
+fn main() -> Int = quit(3)
+
+# refusals
+E1025: 3, 9
+E1025: 5, 9
+E1025: 7, 14
+
+# expected:
+// Only an item of the kernel writes attributes after its name: a Floor leaf, a function of Floor.ckh without a body,
+// and a distinct type of Floor.ckh. A function with a body, and a function or a distinct type of any other module, are
+// refused them.
+check Main.ck:3:9: error[E1025]: the function `quit` has a body and writes attributes, which only a Floor leaf of the kernel writes
+check Main.ck:5:9: error[E1025]: `halt` of `Main` writes attributes, which only an item of the kernel in Floor writes
+check Main.ck:7:14: error[E1025]: `Name` of `Main` writes attributes, which only an item of the kernel in Floor writes

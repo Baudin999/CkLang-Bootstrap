@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Ir;
 /// slots take on entry and restores it before it returns, the float ones as the ckc convention requires, since System V
 /// preserves no float register. A call into the crt preserves the word ones as System V requires and may clobber every
 /// other register: `ck_syscall` writes %rax, the argument registers and %r10, and its `syscall` instruction clobbers
-/// %rcx and %r11. A raise's call never returns, and a write's to stdout returns to slots it left whole, since it
+/// %rcx and %r11. A raise's call never returns, and a Floor leaf's syscall returns to slots it left whole, since it
 /// clobbers only %rax, the argument registers, %r10, %rcx and %r11, and no slot takes any of them. %rax, %rcx, %rdx,
 /// %rsi, %rdi and %xmm0 to %xmm7 are the scratch of the instructions the lowering into LIR selects, which no slot takes,
 /// and %rsp holds the frame's base.

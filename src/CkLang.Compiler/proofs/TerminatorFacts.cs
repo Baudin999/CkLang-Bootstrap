@@ -23,9 +23,8 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
 
     /// <summary>
     /// A call of the kernel writes no word local but its destination, so the others' facts hold after it, on every block
-    /// it goes on at; its destination holds what its type holds on its return, since the world answers it, and a failure
-    /// writes it not at all. After a call that writes memory through an address, what lies in memory is forgotten, as
-    /// after a call.
+    /// it goes on at; its destination holds what its type holds, on its return and on its failure alike, since the world
+    /// answers it. After a call that writes memory through an address, what lies in memory is forgotten, as after a call.
     /// </summary>
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitSystemCall(MirSystemCall call)
     {
@@ -34,24 +33,8 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
             facts.Called();
         }
 
-        var exits = new List<(MirBlockId Block, Facts? Facts)>();
-        foreach (var failure in call.Failures)
-        {
-            exits.Add((failure.To, facts.Copy()));
-        }
-
-        if (call.Failed is { } failed)
-        {
-            exits.Add((failed, facts.Copy()));
-        }
-
-        if (call.Destination is { } destination)
-        {
-            facts.Write(destination, facts.Declared(destination), null);
-        }
-
-        exits.Insert(0, (call.Return, facts));
-        return exits;
+        facts.Write(call.Destination, facts.Declared(call.Destination), null);
+        return [(call.Return, facts.Copy()), (call.Failed, facts)];
     }
 
     /// <summary>

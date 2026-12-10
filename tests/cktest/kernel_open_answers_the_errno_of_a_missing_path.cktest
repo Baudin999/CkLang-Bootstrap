@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_open_answers_the_errno_of_a_missing_path";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Opens missing.txt, which is not there, through the leaf `open`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   let path: String = "missing.txt";
+   match Floor::open(path::<KernelPath>, 524288, 0) {
+   | Descriptor => 0
+   | e: Errno => e.number
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The kernel finds nothing at the path, and the leaf passes its error number through: ENOENT, 2.
+check clean
+returns: 2

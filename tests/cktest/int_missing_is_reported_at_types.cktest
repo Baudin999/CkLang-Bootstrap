@@ -31,7 +31,6 @@ newtype byte { size:  8, signed: false, float: false }
 newtype Char { size: 32, signed: false, float: false }
 newtype Unit { size: 0, signed: false, float: false }
 
-fn stdout(bytes: List<byte, size: n>) -> Unit
 fn assert(condition: B) where B is Bool -> Unit
 fn repeat(round: Fn() -> B) where B is Bool -> Unit
 
@@ -57,8 +56,8 @@ operator infix ++ {
 # page: /stdlib/StdioConsole.ck
 mod StdioConsole provides Console
 
-// The provider of `Console`, which writes the text alone: these units declare no append.
-fn line(text: String) -> Unit = Floor::stdout(text)
+// The provider of `Console`, which writes nothing: these units declare no append.
+fn line(text: String) -> Unit {}
 
 # page: /stdlib/Http.ck
 mod Http
@@ -94,25 +93,35 @@ mod MonotonicClock
 # page: /stdlib/LinuxDisk.ck
 mod LinuxDisk provides File, Directory
 
-// This test's stdlib core lacks the operators the mock disk is built on: the provider calls the Floor's leaves and
-// keeps no mock.
+// This test's stdlib core lacks the operators the disk is built on: each operation finds nothing at its path, a read
+// empties its list, and the provider keeps no mock.
 
-fn File::read(path: String, mut into: List<byte, size: n>) -> Int or NotFound or NoAccess or FileTooLarge = Floor::readFile(path, into)
+fn File::read(path: String, mut into: List<byte, size: n>) -> Int or NotFound or NoAccess or FileTooLarge {
+   Floor::cleared(into);
+   NotFound
+}
 
-fn File::write(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess = Floor::writeFile(path, bytes)
+fn File::write(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess = NotFound
 
-fn File::append(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess = Floor::appendFile(path, bytes)
+fn File::append(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess = NotFound
 
-fn File::size(path: String) -> Int or NotFound or NoAccess = Floor::fileSize(path)
+fn File::size(path: String) -> Int or NotFound or NoAccess = NotFound
 
-fn File::remove(path: String) -> Unit or NotFound or NoAccess = Floor::removeFile(path)
+fn File::remove(path: String) -> Unit or NotFound or NoAccess = NotFound
 
-fn Directory::entries(path: String, mut into: List<String<size: m>, size: n>) -> Int or NotFound or NoAccess or TooMany or NameTooLong =
-   Floor::directoryEntries(path, into)
+fn Directory::entries(path: String, mut into: List<String<size: m>, size: n>) -> Int or NotFound or NoAccess or TooMany or NameTooLong {
+   Floor::cleared(into);
+   NotFound
+}
 
-fn Directory::make(path: String) -> Unit or Exists or NotFound or NoAccess = Floor::makeDirectory(path)
+fn Directory::make(path: String) -> Unit or Exists or NotFound or NoAccess = NotFound
 
-fn Directory::remove(path: String) -> Unit or NotFound or NoAccess or NotEmpty = Floor::removeDirectory(path)
+fn Directory::remove(path: String) -> Unit or NotFound or NoAccess or NotEmpty = NotFound
+
+# page: /stdlib/MachineFailure.ck
+mod MachineFailure
+
+// This test's stdlib core lacks what the machine's failure is built on: the unit is empty.
 
 # page: /stdlib/Currencies.ck
 mod Currencies

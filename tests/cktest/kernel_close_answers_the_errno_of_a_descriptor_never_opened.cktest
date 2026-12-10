@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel_close_answers_the_errno_of_a_descriptor_never_opened";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Closes descriptor 77, which the run never opened, through the leaf `close`.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A provider of `Clock` whose `now` answers what a Floor leaf of the kernel passed through.
+fn now() -> Int {
+   match Floor::close(77::<Descriptor>) {
+   | Unit => 0
+   | e: Errno => e.number
+   }
+}
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+// The kernel knows no descriptor 77, and the leaf passes its error number through: EBADF, 9.
+check clean
+returns: 9

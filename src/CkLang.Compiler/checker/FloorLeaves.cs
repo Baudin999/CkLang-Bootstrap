@@ -10,8 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// is IEEE 754's operation and has no fold: the compiler knows no float value, so every float leaf runs when the
 /// program runs, and rounds there as IEEE 754 says; so does a leaf that rounds a float to an integer, whose answer is
 /// checked to fit its integer type when it runs. The leaves of every list, its slots, its first empty slot, its clear,
-/// its concatenation, its append and the write of its bytes to stdout, are the table's too, apart, since each works on
-/// a list where it lies.
+/// its concatenation and its append, are the table's too, apart, since each works on a list where it lies. A leaf of
+/// the kernel is not the table's: its declaration names the syscall it makes.
 /// </summary>
 public static class FloorLeaves
 {
@@ -62,23 +62,8 @@ public static class FloorLeaves
     private const string ClearedAtName = "cleared_at";
     private const string ConcatenatedName = "concatenated";
     private const string AppendedName = "appended";
-    private const string StdoutName = "stdout";
-    private const string ReadFileName = "readFile";
-    private const string WriteFileName = "writeFile";
-    private const string AppendFileName = "appendFile";
-    private const string FileSizeName = "fileSize";
-    private const string RemoveFileName = "removeFile";
-    private const string DirectoryEntriesName = "directoryEntries";
-    private const string MakeDirectoryName = "makeDirectory";
-    private const string RemoveDirectoryName = "removeDirectory";
     private const string AssertName = "assert";
     private const string RepeatName = "repeat";
-    private const string MonotonicName = "monotonic";
-    private const string SleepUntilName = "sleepUntil";
-    private const string StdinName = "stdin";
-    private const string EpollCreateName = "epollCreate";
-    private const string EpollWatchName = "epollWatch";
-    private const string EpollWaitName = "epollWait";
 
     // Arithmetic.
     public static readonly FloorLeaf Add = new(AddName, FloorOperation.Add);
@@ -141,33 +126,19 @@ public static class FloorLeaves
     // A round run again while it answers true, unfolded: the machine repeats it, which no fold answers.
     public static readonly FloorLeaf Repeat = new(RepeatName, FloorOperation.Repeat);
 
-    // The monotonic clock read into a time, and a wait until it reaches one, unfolded: the machine's clock answers them.
-    public static readonly FloorLeaf Monotonic = new(MonotonicName, FloorOperation.Monotonic);
-    public static readonly FloorLeaf SleepUntil = new(SleepUntilName, FloorOperation.SleepUntil);
-
-    // A byte of standard input read, unfolded: what the input holds is the world's.
-    public static readonly FloorLeaf Stdin = new(StdinName, FloorOperation.StandardInput);
-
-    // An epoll instance made, a file it watches added, and a wait for one to be ready, unfolded: the kernel answers them.
-    public static readonly FloorLeaf EpollCreate = new(EpollCreateName, FloorOperation.EpollCreate);
-    public static readonly FloorLeaf EpollWatch = new(EpollWatchName, FloorOperation.EpollWatch);
-    public static readonly FloorLeaf EpollWait = new(EpollWaitName, FloorOperation.EpollWait);
-
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
         Add, Subtract, Multiply, Negate, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
         SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
-        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat, Monotonic, SleepUntil, Stdin,
-        EpollCreate, EpollWatch, EpollWait,
+        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat,
     ];
 
     /// <summary>
     /// The leaves of every list, which no fold and no machine operation answers: the lowering into MIR reads a list's
     /// slots from its type, its first empty slot from its occupancy bits, clears those bits, lays two lists side by
-    /// side, fills a list's free slots with the filled items of another, writes a list of bytes to stdout up to its
-    /// first empty slot, and works on the whole file or directory a list of bytes names as its path.
+    /// side, and fills a list's free slots with the filled items of another.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, ListMethod> ListLeaves = new Dictionary<string, ListMethod>(StringComparer.Ordinal)
     {
@@ -177,18 +148,9 @@ public static class FloorLeaves
         [ClearedAtName] = ListMethod.Clear,
         [ConcatenatedName] = ListMethod.Concat,
         [AppendedName] = ListMethod.Append,
-        [StdoutName] = ListMethod.Stdout,
-        [ReadFileName] = ListMethod.ReadFile,
-        [WriteFileName] = ListMethod.WriteFile,
-        [AppendFileName] = ListMethod.AppendFile,
-        [FileSizeName] = ListMethod.FileSize,
-        [RemoveFileName] = ListMethod.RemoveFile,
-        [DirectoryEntriesName] = ListMethod.DirectoryEntries,
-        [MakeDirectoryName] = ListMethod.MakeDirectory,
-        [RemoveDirectoryName] = ListMethod.RemoveDirectory,
     };
 
-    /// <summary>The leaf of every list the stdlib names <paramref name="name"/>, or null when it names a leaf over values.</summary>
+    /// <summary>The leaf of every list the stdlib names <paramref name="name"/>, or null when it names another leaf.</summary>
     public static ListMethod? Listing(string name) => ListLeaves.TryGetValue(name, out var method) ? method : null;
 
     /// <summary>The table's entry for a leaf the stdlib names. The stdlib declares only leaves the table holds, so any other is a compiler bug.</summary>

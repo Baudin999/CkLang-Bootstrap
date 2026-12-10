@@ -36,6 +36,15 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
     /// <summary>The name its module knows it by: its name, after the effect it answers when it names one, as `File::remove`.</summary>
     public string Key => Answers is { } effect ? Syntax.Path(effect.Text, Name.Text) : Name.Text;
 
+    /// <summary>
+    /// The literal of the Linux syscall it makes, `N` of `fn leaf { syscall: N } (…)`, for a Floor leaf of the kernel;
+    /// null for any other function. The checker reads its number.
+    /// </summary>
+    public Token? Syscall { get; init; }
+
+    /// <summary>The leaf of the kernel it is, as the checker proved its declaration, or null for any other function or a leaf it refused. The checker writes it.</summary>
+    public Slot<KernelLeaf?> Kernel { get; } = new(HirPass.Check, empty: null);
+
     /// <summary>The N of `rec&lt;N&gt;`, a literal or a constant's name, or null for a function that declares no recursion.</summary>
     public HirExpression? Rec { get; } = rec;
 
@@ -93,7 +102,7 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
         return names;
     }
 
-    protected override IHirSlot[] Slots() => [Declares, Answered, Bound, Generics, Reads, Levels];
+    protected override IHirSlot[] Slots() => [Declares, Answered, Bound, Generics, Reads, Levels, Kernel];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }
