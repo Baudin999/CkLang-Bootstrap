@@ -75,8 +75,20 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var module = _reader.Module;
         if (module.Effects.Count > 0)
         {
-            _state.Write(module.Provides, [.. module.Effects.Select(effect => Effect(_state, _reader, module.Span, effect) ?? _state.Refusals.Refuse(module.Span, effect,
-                $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect))]);
+            var provides = new List<Symbol>();
+            foreach (var effect in module.Effects)
+            {
+                var provided = Effect(_state, _reader, module.Span, effect);
+                if (provided is null)
+                {
+                    provided = _state.Refusals.Refuse(module.Span, effect, $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp,
+                        ErrorCodes.UnknownEffect);
+                }
+
+                provides.Add(provided);
+            }
+
+            _state.Write(module.Provides, provides);
         }
 
         if (_state.Declarations.Mock(_state.Module(_reader)) is { } mock)
@@ -104,7 +116,33 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     public bool VisitFn(HirFn fn)
     {
         Answer(fn);
+        RequireOperation(fn);
         return Function(fn, _file, taken: []);
+    }
+
+    /// <summary>
+    /// <paramref name="fn"/>, a function of its module that names an effect before its name, answers an operation of that
+    /// effect: the name says it does. A mock's function is held to its operation where its mock is checked.
+    /// </summary>
+    private void RequireOperation(HirFn fn)
+    {
+        if (fn.Answers is not { } named)
+        {
+            return;
+        }
+
+        if (_state.Read(fn.Answered) is not EffectSymbol effect)
+        {
+            return;
+        }
+
+        if (effect.Operations.Any(operation => operation.Operation.Name.Text == fn.Name.Text))
+        {
+            return;
+        }
+
+        _state.Refusals.Refuse(fn.Span, fn.Name, $"`{fn.Key}` names the effect `{named.Text}`, which declares no operation `{fn.Name.Text}`",
+            $"Write `fn {fn.Name.Text}` alone for a function of its own, or the name of an operation of `{named.Text}`.", ErrorCodes.AnswersUnprovidedEffect);
     }
 
     /// <summary>
@@ -122,7 +160,15 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             return;
         }
 
-        var at = module.Effects.Select(effect => effect.Text).ToList().IndexOf(named.Text);
+        var at = -1;
+        for (var index = 0; index < module.Effects.Count; index++)
+        {
+            if (module.Effects[index].Text == named.Text)
+            {
+                at = index;
+            }
+        }
+
         if (at < 0)
         {
             _state.Write(fn.Answered, _state.Refusals.Refuse(fn.Span, named, $"`{fn.Key}` names the effect `{named.Text}`, which `{module.Name.Text}` does not provide",

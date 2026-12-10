@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "provider_names_an_operation_its_effect_does_not_declare_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Lamp -> Int = Lamp::on(3)
+
+# page: /Panel.ck
+mod Panel provides Lamp, Bell
+
+fn Lamp::on(level: Int) -> Int = level
+
+fn Bell::on(level: Int) -> Int = level
+
+fn Bell::ring(level: Int) -> Int = level
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+effect Bell {
+  fn on(level: Int) -> Int
+}
+
+# refusals
+E0525: 7, 10
+
+# expected:
+// Panel provides Lamp and Bell, and `fn Bell::ring` names Bell, which declares no operation ring: the name before a
+// function's says it answers that effect's operation of its name, and Bell has none.
+check `Bell::ring` names the effect `Bell`, which declares no operation `ring`

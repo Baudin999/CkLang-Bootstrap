@@ -44,7 +44,14 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
             }
 
             var module = file.Module;
-            yield return printer.Mark(module, $"mod {module.Name.Text}" + (module.Effects.Count > 0 ? $" provides {string.Join(", ", module.Effects.Select(effect => effect.Text))}" : string.Empty));
+            var line = $"mod {module.Name.Text}";
+            if (module.Effects.Count > 0)
+            {
+                var effects = string.Join(", ", module.Effects.Select(effect => effect.Text));
+                line = $"{line} provides {effects}";
+            }
+
+            yield return printer.Mark(module, line);
             foreach (var item in file.Items)
             {
                 yield return printer.Mark(item, item.Accept(printer));

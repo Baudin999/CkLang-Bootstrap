@@ -105,7 +105,20 @@ public sealed class Effects
     /// operation's name, and names that effect before it or none. The resolver holds a provider of several effects to
     /// name the effect, and one of one effect to name none, so a program it accepts answers each operation with one function.
     /// </summary>
-    private static bool Answers(HirFn fn, string effect, string operation) => fn.Name.Text == operation && (fn.Answers is null || fn.Answers.Text == effect);
+    private static bool Answers(HirFn fn, string effect, string operation)
+    {
+        if (fn.Name.Text != operation)
+        {
+            return false;
+        }
+
+        if (fn.Answers is null)
+        {
+            return true;
+        }
+
+        return fn.Answers.Text == effect;
+    }
 
     /// <summary>
     /// The name <paramref name="provider"/> knows the function that answers <paramref name="operation"/> of
@@ -127,9 +140,14 @@ public sealed class Effects
         foreach (var provider in _providers.Effects.SelectMany(_providers.Of).Distinct())
         {
             var module = Module(provider);
-            foreach (var provided in module?.Provides.Value.OfType<EffectSymbol>() ?? [])
+            if (module is null)
             {
-                yield return (module!, provided.Effect);
+                continue;
+            }
+
+            foreach (var provided in module.Provides.Value.OfType<EffectSymbol>())
+            {
+                yield return (module, provided.Effect);
             }
         }
     }

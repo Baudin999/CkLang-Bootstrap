@@ -72,8 +72,17 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
 
     protected override HirNode?[] Parts() => [Rec, Signature, Body];
 
-    public override IEnumerable<(Token Name, Symbol Symbol)> Names() =>
-        [.. Answers is { } effect && Answered.Value is { } answered ? [(effect, answered)] : Array.Empty<(Token, Symbol)>(), (Name, Declares.Value)];
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names()
+    {
+        var names = new List<(Token Name, Symbol Symbol)>();
+        if (Answers is { } effect && Answered.Value is { } answered)
+        {
+            names.Add((effect, answered));
+        }
+
+        names.Add((Name, Declares.Value));
+        return names;
+    }
 
     protected override IHirSlot[] Slots() => [Declares, Answered, Bound, Generics, Reads, Levels];
 

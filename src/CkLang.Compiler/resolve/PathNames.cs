@@ -500,7 +500,12 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     /// </summary>
     private (Symbol Effect, Symbol Function)? Answering(ModuleSymbol module, HirPathSegment effect, HirPathSegment member)
     {
-        if (effect.Arguments is not null || Declarations.Effect(effect.Name.Text) is not { } declared)
+        if (effect.Arguments is not null)
+        {
+            return null;
+        }
+
+        if (Declarations.Effect(effect.Name.Text) is not { } declared)
         {
             return null;
         }

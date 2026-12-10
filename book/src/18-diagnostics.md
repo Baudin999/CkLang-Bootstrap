@@ -410,7 +410,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0515 | `M::mock.f` where no module M holds a mock. | `mock_of_a_module_without_one_refuses` |
 | E0516 | A write of a mock's state outside its functions. | `mock_state_written_from_outside_the_mock_refuses` |
 | E0517 | `M::mock.f` in a function that is no test. | `mock_state_read_outside_a_test_refuses` |
-| E0525 | A provider's function that names an effect before its name, as `fn Lamp::on`, that the module does not provide, or an operation of an effect, a trait or an impl written so. | `provider_names_an_effect_it_does_not_provide_refuses` |
+| E0525 | A provider's function that names an effect before its name, as `fn Lamp::on`, that the module does not provide or that declares no operation of the function's name, or an operation of an effect, a trait or an impl written so. | `provider_names_an_effect_it_does_not_provide_refuses`, `provider_names_an_operation_its_effect_does_not_declare_refuses` |
 | E0526 | A provider of one effect that names the effect before an operation's name. | `provider_of_one_effect_names_it_refuses` |
 | E0527 | A provider of several effects that answers an operation by its name alone. | `provider_of_several_effects_answers_by_name_alone_refuses` |
 | E0701 | A call that passes another number of arguments than its callee declares. | `call_arity_is_exact` |
