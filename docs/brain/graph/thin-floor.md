@@ -17,8 +17,10 @@ the directory records, and maps the kernel's errors onto the effect's unions. St
 the same leaves. The compiler keeps only what CkLang cannot say: the syscall instruction, its calling convention and
 the layout of the kernel's records.
 
-A descriptor is not a handle in the Laws' sense as long as it never crosses an effect's surface: it lives inside one
-operation of a provider, from its open to its close, and the code that calls the effect never sees it.
+A descriptor is not a handle in the Laws' sense as long as it never crosses an effect's surface. Most live inside one
+operation of a provider, from its open to its close. Sometimes we need to poll the OS, and that is allowed: a
+descriptor a provider needs across calls, such as an epoll instance, lives as long as the provider, typed
+`Descriptor`, in the provider's own state. The code that calls the effect never sees either kind.
 
 Another provider of the same effects, such as a WindowsDisk.ck over Windows' calls, is substituted through the config,
 and no caller changes.
