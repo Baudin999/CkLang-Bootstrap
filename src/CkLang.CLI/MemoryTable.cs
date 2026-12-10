@@ -7,9 +7,9 @@ namespace CkLang.CLI;
 /// The second rendering of a <see cref="MemoryMap"/>, the one `ckc memory` prints to people, as `ckc memory --html`
 /// draws the same map: each entry, a frame's call stack after it, the stack, each actor and the totals as a header and
 /// a row per slot, in the order of the offsets, with a row of padding for each run of bytes no slot takes. A slot that
-/// holds a record, a data type or a list has the slots of the type it holds indented under it, at its offset. A row's size is the bytes the slot takes
-/// in its entry, so a slot in a register takes none. A frame's temporary ends its row with the source it came from. The
-/// one-line form of <see cref="MemoryEntry.Text"/> is what the compiler tests check:
+/// holds a record, a data type or a list has the slots of the type it holds indented under it, at its offset. A row's
+/// size is the bytes the slot takes in its entry, so a slot in a register takes none. A frame's temporary ends its row
+/// with the source it came from. The one-line form of <see cref="MemoryEntry.Text"/> is what the compiler tests check:
 /// <code>
 /// Reading   48 bytes, align 8
 ///
