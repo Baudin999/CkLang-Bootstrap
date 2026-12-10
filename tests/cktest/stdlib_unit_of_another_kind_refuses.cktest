@@ -68,6 +68,16 @@ mod Terminal
 
 // This test's stdlib core lacks the trait `Error`, which the hints of a read's errors answer: the unit is empty.
 
+# page: /stdlib/Http.ck
+mod Http
+
+// This test's stdlib core lacks what a request is built on: the unit is empty.
+
+# page: /stdlib/PipeTransport.ck
+mod PipeTransport
+
+// This test's stdlib core lacks what the transport is built on: the unit is empty.
+
 # page: /stdlib/Rings.ck
 mod Rings
 

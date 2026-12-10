@@ -177,10 +177,22 @@ public sealed class Synthesis(SourceText file, TextSpan span)
     /// </summary>
     public HirFn Fn(string name, IReadOnlyList<HirValueParameter> parameters, string? effect, HirType returns, HirBlock body)
     {
-        HirEffectRow? row = null;
+        IReadOnlyList<string> effects = [];
         if (effect is not null)
         {
-            row = new HirEffectRow(Span, [new HirEffectName(Span, [new HirEffectSegment(Span, Word(effect))])]);
+            effects = [effect];
+        }
+
+        return Fn(name, parameters, effects, returns, body);
+    }
+
+    /// <summary>`fn name(parameters) effect row -> returns { body }`, a function without generics, whose row names <paramref name="effects"/>, none when it is empty.</summary>
+    public HirFn Fn(string name, IReadOnlyList<HirValueParameter> parameters, IReadOnlyList<string> effects, HirType returns, HirBlock body)
+    {
+        HirEffectRow? row = null;
+        if (effects.Count > 0)
+        {
+            row = new HirEffectRow(Span, [.. effects.Select(effect => new HirEffectName(Span, [new HirEffectSegment(Span, Word(effect))]))]);
         }
 
         var signature = new HirSignature(Span, generics: null, new HirParameterList<HirValueParameter>(Span, Word("("), parameters), where: null, row, returns);

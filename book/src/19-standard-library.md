@@ -20,6 +20,7 @@ are in `tests/stdlib` of the compiler's repository, and each opens with a commen
 | `Time`, `MonotonicClock` | `Time.ck`, `MonotonicClock.ck` | The effect `Clock` and its provider, with a mock |
 | `Files`, `Directories`, `LinuxDisk` | `Files.ckh`, `Directories.ckh`, `LinuxDisk.ckh`, `LinuxDisk.ck` | The effects `File` and `Directory`, their errors, and their one provider |
 | `Actors`, `Mailboxes`, `RoundRobin` | `Actors.ck`, `Mailboxes.ck`, `RoundRobin.ck` | What an actor becomes, its mail, and the `Supervisor` |
+| `Http`, `PipeTransport` | `Http.ck`, `PipeTransport.ck` | A request and its response, the effect `Transport` and its provider, with a mock |
 
 ## Floor: the machine
 
@@ -27,7 +28,8 @@ are in `tests/stdlib` of the compiler's repository, and each opens with a commen
 declares each machine type by its width, its sign and whether it is a float, so `i32` is
 `newtype i32 { size: 32, signed: true, float: false }`, and each leaf the stdlib's bodies end in: an integer addition
 `Floor::iadd`, a float's square root `Floor::fsqrt`, a write to stdout `Floor::stdout`, a read of the monotonic clock
-`Floor::monotonic`. Everything above the Floor is ordinary CkLang that reaches down to it, so a program reads the whole
+`Floor::monotonic`, and the file leaves a web actor's transport polls with: `Floor::read`, and `Floor::epollCreate`,
+`Floor::epollWatch` and `Floor::epollWait`, Linux's epoll. Everything above the Floor is ordinary CkLang that reaches down to it, so a program reads the whole
 path from `a + b` to the instruction in the stdlib's own files.
 
 ## Types: the shapes every program uses
@@ -220,8 +222,10 @@ Six effects are declared in the stdlib, each with its provider, so a program has
 | `File` | `Files` | `read(path, into)`, `write(path, bytes)`, `append(path, bytes)`, `size(path)`, `remove(path)` | `LinuxDisk` | `LinuxDisk::mock.seedFile`, `.seedDirectory`, `.refuse` |
 | `Directory` | `Directories` | `entries(path, into)`, `make(path)`, `remove(path)` | `LinuxDisk` | the same disk |
 | `Supervisor` | `Actors` | `start`, `stop`, `restart`, `send`, `ask`, ... | `RoundRobin` | `RoundRobin::mock.delivered`, `.undelivered` |
+| `Transport` | `Http` | `descriptor()`, `take()`, `answer(response)` | `PipeTransport` | no state |
 
-[Effects](11-effects.md) shows `Console` and `Assert`, and [Actors](12-actors.md) the `Supervisor`.
+[Effects](11-effects.md) shows `Console` and `Assert`, and [Actors](12-actors.md) the `Supervisor` and the
+`Transport` of a web actor.
 
 `File` works on the whole file a path names, a `String`, so no handle stays open between two calls. Each operation
 answers its errors in a union: `NotFound` when nothing is at the path, or no directory to make the file in, `NoAccess`

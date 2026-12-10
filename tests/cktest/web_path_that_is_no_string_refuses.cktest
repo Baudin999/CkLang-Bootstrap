@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "web_path_that_is_no_string_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Hello ],
+  port: 8371
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Greeting.ck
+mod Greeting
+
+actor Hello {
+  let path: Int = 1;
+
+  fn get(r: Request) -> Unit {
+    let response: Response = r.createResponse(HttpStatusCode::Ok, "Hello, world");
+    response.send();
+  }
+}
+
+# refusals
+E1021: 4, 3
+
+# expected:
+// A request's path is compared with the path the actor routes, so that path is a String.
+check Greeting.ck:4:3: error[E1021]: the path `Hello` routes is a `String`, which a request's path is compared with

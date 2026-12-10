@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Foundation;
 /// the operation of each leaf it knows. The integer leaves come first, then the IEEE 754 leaves over floats, from <see
 /// cref="FloatAdd"/> on, then the leaves that round a float to an integer, from <see cref="FloatTruncate"/> on, then
 /// the leaves that assert a condition and repeat a round, then the leaves of the clock, then the leaf that reads standard
-/// input.
+/// input, then the leaves of epoll.
 /// </summary>
 public enum FloorOperation
 {
@@ -83,4 +83,26 @@ public enum FloorOperation
     /// compares, and the lowering into LIR as Linux's read of one byte.
     /// </summary>
     StandardInput,
+
+    /// <summary>
+    /// `Floor::epollCreate`, a new epoll instance made with the flags its argument names, and its descriptor: the lowering
+    /// into MIR spells it as a <c>MirSystemCall</c> whose answer it reads, and the lowering into LIR as Linux's
+    /// epoll_create1.
+    /// </summary>
+    EpollCreate,
+
+    /// <summary>
+    /// `Floor::epollWatch`, a file added to the files an epoll instance watches, for the events of the event its third
+    /// argument names, and the kernel's answer: the lowering into MIR spells it as a <c>MirSystemCall</c> on the event's
+    /// address, and the lowering into LIR as Linux's epoll_ctl with EPOLL_CTL_ADD.
+    /// </summary>
+    EpollWatch,
+
+    /// <summary>
+    /// `Floor::epollWait`, a wait of at most the milliseconds its third argument names for a file an epoll instance
+    /// watches to be ready, its event written into the event its second argument names, and how many were: the lowering
+    /// into MIR spells it as a <c>MirSystemCall</c> on the event's address, and the lowering into LIR as Linux's
+    /// epoll_wait for one event.
+    /// </summary>
+    EpollWait,
 }

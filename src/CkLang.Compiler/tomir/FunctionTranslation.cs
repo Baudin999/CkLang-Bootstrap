@@ -512,7 +512,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and
     /// answers its slots; `xs.pos()` answers its first empty slot. `T::wrap(e)` and `T::clamp(e)` are e, whose leaves
-    /// cut their own answers back. `Floor::stdin(b)` reads a byte of standard input.
+    /// cut their own answers back. `Floor::stdin(b)` reads a byte of standard input, and an epoll leaf calls epoll.
     /// </summary>
     public Translated VisitCall(HirCall call)
     {
@@ -521,6 +521,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             if (floor.Leaf.Operation == FloorOperation.StandardInput)
             {
                 return Input(floor);
+            }
+
+            if (floor.Leaf.Operation is FloorOperation.EpollCreate or FloorOperation.EpollWatch or FloorOperation.EpollWait)
+            {
+                return Polled(floor);
             }
 
             return Applied(call, Leaf(floor, "Floor"), null);
@@ -1046,6 +1051,34 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _frame.Builder.Seal(new MirSystemCall(SystemCall.ReadStandardInput, [into, one], count, after));
         _frame.Builder.Start(after);
         return new Translated.Assigned(new MirLeaf(FloorOperation.Equal, _state.Int.Format, [new MirRead(count), one], null));
+    }
+
+    /// <summary>
+    /// An epoll leaf, <paramref name="leaf"/>: a call of the kernel on its words and on the address of its event, where
+    /// it lies, whose answer it is.
+    /// </summary>
+    private Translated Polled(ResolvedOperator leaf)
+    {
+        var arguments = leaf.Arguments;
+        var call = SystemCall.EpollCreate;
+        IReadOnlyList<MirOperand> operands = [Translate(arguments[0])];
+        if (leaf.Leaf.Operation == FloorOperation.EpollWatch)
+        {
+            call = SystemCall.EpollWatch;
+            operands = [Translate(arguments[0]), Translate(arguments[1]), _frame.Address(_stored.Place(arguments[2]))];
+        }
+
+        if (leaf.Leaf.Operation == FloorOperation.EpollWait)
+        {
+            call = SystemCall.EpollWait;
+            operands = [Translate(arguments[0]), _frame.Address(_stored.Place(arguments[1])), Translate(arguments[2])];
+        }
+
+        var answer = _frame.NewLocal(null, _state.Int);
+        var after = _frame.Builder.NewBlock();
+        _frame.Builder.Seal(new MirSystemCall(call, operands, answer, after));
+        _frame.Builder.Start(after);
+        return new Translated.Held(new MirRead(answer));
     }
 
     public void Statements(IEnumerable<HirStatement> statements)

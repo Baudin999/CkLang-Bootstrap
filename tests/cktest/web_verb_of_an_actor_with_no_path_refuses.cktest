@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "web_verb_of_an_actor_with_no_path_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Hello ],
+  port: 8371
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Greeting.ck
+mod Greeting
+
+actor Hello {
+  fn get(r: Request) -> Unit {
+    let response: Response = r.createResponse(HttpStatusCode::Ok, "Hello, world");
+    response.send();
+  }
+}
+
+# refusals
+E1020: 4, 3
+
+# expected:
+// The roster routes a request by the path a web actor holds; without one, no request reaches its verb.
+check Greeting.ck:4:3: error[E1020]: `Hello` answers `get` but routes no path, so no request reaches it

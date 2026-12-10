@@ -8,11 +8,11 @@ namespace CkLang.CLI;
 /// <summary>
 /// A compiler test read into memory, in the format tests/cktest/README.md defines: each `# page: /path` section is a
 /// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# refusals`, `# warnings` and
-/// `# expected:` sections hold one line each. A `# stdin` section holds the lines the program reads on its standard
-/// input, each with its line break, and a `# stdin, no final line break` section the same but its last line, which it
-/// gives without one. A section runs to the next header, and a page and a stdin section lose their trailing blank
-/// lines. A `# optimised` line asks for the optimisation passes, which a compiler test runs without otherwise. This is
-/// the one reader of the format.
+/// `# expected:` sections hold one line each, as the `# http` section does, a request and its answer on two. A `# stdin`
+/// section holds the lines the program reads on its standard input, each with its line break, and a `# stdin, no final
+/// line break` section the same but its last line, which it gives without one. A section runs to the next header, and a
+/// page and a stdin section lose their trailing blank lines. A `# optimised` line asks for the optimisation passes,
+/// which a compiler test runs without otherwise. This is the one reader of the format.
 /// </summary>
 public sealed class CkTest
 {
@@ -24,13 +24,15 @@ public sealed class CkTest
     private const string OptimisedHeader = "# optimised";
     private const string StdinHeader = "# stdin";
     private const string UnterminatedStdinHeader = "# stdin, no final line break";
+    private const string HttpHeader = "# http";
     private const string StdlibFolder = "stdlib/";
     private const char Separator = '/';
     private const char NewLine = '\n';
 
     private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> refusals, IReadOnlyList<string> warnings,
-        IReadOnlyList<string> expected, bool optimised, byte[] input)
+        IReadOnlyList<string> expected, IReadOnlyList<string> http, bool optimised, byte[] input)
     {
+        Http = http;
         Name = name;
         Pages = pages;
         Refusals = refusals;
@@ -51,6 +53,12 @@ public sealed class CkTest
 
     /// <summary>The lines of the `# warnings` sections, empty when the test has none: its program then gets no warning.</summary>
     public IReadOnlyList<string> Warnings { get; }
+
+    /// <summary>
+    /// The lines of the `# http` sections: each request, as `GET /hello`, then the answer it gets, its status and its
+    /// body, as `200 Hello, world`. Empty when the test has none: its program then serves no request.
+    /// </summary>
+    public IReadOnlyList<string> Http { get; }
 
     /// <summary>The lines of the `# expected:` sections.</summary>
     public IReadOnlyList<string> Expected { get; }
@@ -133,6 +141,7 @@ public sealed class CkTest
         var refusals = new List<string>();
         var warnings = new List<string>();
         var expected = new List<string>();
+        var http = new List<string>();
         string? page = null;
         var body = new List<string>();
         var stdin = new List<string>();
@@ -144,6 +153,7 @@ public sealed class CkTest
             [ExpectedHeader] = expected,
             [StdinHeader] = stdin,
             [UnterminatedStdinHeader] = stdin,
+            [HttpHeader] = http,
         };
         List<string>? section = null;
         var optimised = false;
@@ -176,7 +186,7 @@ public sealed class CkTest
         }
 
         Flush(pages, page, body);
-        return new CkTest(name, pages, refusals, warnings, expected, optimised, Bytes(stdin, unterminated));
+        return new CkTest(name, pages, refusals, warnings, expected, http, optimised, Bytes(stdin, unterminated));
     }
 
     /// <summary>

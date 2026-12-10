@@ -108,6 +108,9 @@ The program builds, and the addition carries a check that crashes the run if it 
 `ckc build square` compiles the project and links a native binary. `ckc run square` builds the binary and runs it.
 The run exits with the low 8 bits of the Int `main` returns, 12 here.
 
+`ckc serve web` builds a program of web actors and answers HTTP for it on the port its config writes, until Ctrl-C;
+[Actors](12-actors.md) shows one.
+
 ## test
 
 `ckc test` runs every `test fn` of a project, each as a run of its own, and prints one line per test:

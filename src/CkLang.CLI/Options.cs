@@ -16,6 +16,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    Exits with the program's status, or 1 when the build fails
           ckc run <file.cktest>    split the test's pages in memory and run them as above; the report adds
                                    the setup time
+          ckc serve <dir>          build, then answer HTTP on 127.0.0.1 at the port the config writes:
+                                   each GET goes to the program's web actors, until Ctrl-C closes its
+                                   transport; exits with the program's status
           ckc test <dir|file>...   run every test given, on one worker per CPU: each `test fn` of a project
                                    directory, each a run of its own that passes when it returns, with its
                                    HIR held to the invariants, and every compiler test given, or under a

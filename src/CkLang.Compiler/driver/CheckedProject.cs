@@ -1,5 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.ToMir;
 
@@ -25,6 +26,24 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
 
     /// <summary>Every test of the project's files, in source order, each the root of a run of its own.</summary>
     public IReadOnlyList<HirFn> Tests => [.. Roots.Skip(1)];
+
+    /// <summary>
+    /// The port the config writes for the host its web actors answer HTTP through, as the check read its literal; null
+    /// when it writes none, as a project of no web actor.
+    /// </summary>
+    public int? Port
+    {
+        get
+        {
+            var port = Project.Hir.Config?.Value.Fields.FirstOrDefault(written => written.Name.Text == ConfigDesugaring.PortField);
+            if (port?.Value is not HirInteger literal)
+            {
+                return null;
+            }
+
+            return (int?)Program.Read(literal.Value);
+        }
+    }
 
     /// <summary>The sink every phase of this compile reports into.</summary>
     public ErrorSink Sink => Project.Sink;

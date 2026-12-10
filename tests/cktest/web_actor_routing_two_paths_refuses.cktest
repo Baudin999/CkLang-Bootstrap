@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "web_actor_routing_two_paths_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Hello ],
+  port: 8371
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Greeting.ck
+mod Greeting
+
+actor Hello {
+  let path: String = "/hello";
+  let path: String = "/hi";
+
+  fn get(r: Request) -> Unit {
+    let response: Response = r.createResponse(HttpStatusCode::Ok, "Hello, world");
+    response.send();
+  }
+}
+
+# refusals
+E0304: 5, 7
+E0312: 5, 7
+
+# expected:
+// A web actor routes at most one path, held in its one field `path`.
+check Greeting.ck:5:7: error[E0304]: `Hello` declares the field `path` twice

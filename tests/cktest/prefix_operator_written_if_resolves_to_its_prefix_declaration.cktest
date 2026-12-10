@@ -84,6 +84,16 @@ fn read(mut into: String<size: n>) -> Unit or EndOfInput or LineTooLong {
    EndOfInput
 }
 
+# page: /stdlib/Http.ck
+mod Http
+
+// This test's stdlib core lacks what a request is built on: the unit is empty.
+
+# page: /stdlib/PipeTransport.ck
+mod PipeTransport
+
+// This test's stdlib core lacks what the transport is built on: the unit is empty.
+
 # page: /stdlib/Rings.ck
 mod Rings
 

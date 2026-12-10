@@ -56,6 +56,21 @@ public static class IrTarget
     /// <summary>The number of Linux's clock_nanosleep, which the Floor leaf `sleepUntil` makes.</summary>
     public const int ClockSleepCall = 230;
 
+    /// <summary>The number of Linux's epoll_wait, which the Floor leaf `epollWait` makes.</summary>
+    public const int EpollWaitCall = 232;
+
+    /// <summary>The number of Linux's epoll_ctl, which the Floor leaf `epollWatch` makes.</summary>
+    public const int EpollControlCall = 233;
+
+    /// <summary>The number of Linux's epoll_create1, which the Floor leaf `epollCreate` makes.</summary>
+    public const int EpollCreateCall = 291;
+
+    /// <summary>Linux's EPOLL_CTL_ADD, the operation of epoll_ctl that adds a file to the files an epoll instance watches.</summary>
+    public const int EpollAdd = 1;
+
+    /// <summary>The events one call of epoll_wait writes at most: the one a Floor leaf `epollWait` is given room for.</summary>
+    public const int EpollEvents = 1;
+
     /// <summary>Linux's CLOCK_MONOTONIC, the clock the Floor's clock leaves read and wait on.</summary>
     public const int MonotonicClock = 1;
 
@@ -156,7 +171,7 @@ public static class IrTarget
     public const int RaiseBytes = StackAlignment - 1 + Word.Bytes;
 
     /// <summary>
-    /// The most bytes a syscall a Floor leaf makes, a write to stdout or a call of the clock, takes on the stack past the
+    /// The most bytes a syscall a Floor leaf makes, a write to stdout, a call of the clock, a read or an epoll call, takes on the stack past the
     /// frame it is made from: its call into the crt pushes the return address, unaligned, and `ck_syscall` pushes
     /// nothing.
     /// </summary>

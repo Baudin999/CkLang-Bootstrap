@@ -520,12 +520,12 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0911 | An actor the config file's `actors: [ … ]` does not name, which the Supervisor would never start. | `actor_the_config_does_not_list_refuses` |
 | E0913 | `Supervisor::send<A>(m)` where the actor A declares no `receive` for the type of m. | `actor_sent_a_message_it_has_no_receive_for_refuses` |
 | E0914 | An actor the config file's `actors: [ … ]` names twice; an actor runs once. | `actor_listed_twice_refuses` |
-| E0915 | A function of an actor other than `start` and `receive`. | `actor_function_other_than_start_and_receive_refuses` |
+| E0915 | A function of an actor other than `start`, `receive` and the verb `get`. | `actor_function_other_than_start_and_receive_refuses` |
 | E0916 | A `receive` that does not write its message's type and its slots as `receive<M, N>`. | `actor_receive_without_its_message_type_refuses` |
 | E0917 | `Floor::repeat` passed a lambda, where it calls a function named by its name round after round. | `floor_repeat_takes_a_function_by_its_name_refuses` |
 | E0918 | A trait called by the types its path names, `Area<Point>::area(p)`, at types it has no impl at, written or pinned by a specialisation. | `trait_called_at_a_type_with_no_impl_refuses` |
 | E0919 | An actor's `start` that writes `<…>`, which takes no message. | `actor_start_with_a_message_type_refuses` |
-| E0920 | An actor that declares its `start` twice, or two receives of one message type. An actor has one `start` and one `receive` for each type of message it takes. | `actor_declares_start_twice_refuses` |
+| E0920 | An actor that declares its `start` twice, two receives of one message type, or its verb `get` twice. An actor has one `start`, one `receive` for each type of message it takes, and one `get`. | `actor_declares_start_twice_refuses` |
 | E0921 | A receive whose one parameter is not written as the message type it names, as `receive<Tick, 1>(tock: Tock)`. | `actor_receive_takes_another_type_than_its_message_refuses` |
 | E0922 | An `await` outside the body of an actor's receive, whose slot alone holds a frame that waits. | `await_outside_a_receive_refuses` |
 | E0923 | An `await` of anything but a send to an actor, a call that resolves to the Supervisor's `send<A>(m)`, whose answer alone fills the slot it waits on. | `await_of_no_send_refuses` |
@@ -602,6 +602,11 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E1014 | A marked literal whose body writes a fraction, as `12.5%`, where its claim's `from` takes an integer. | `a_fractional_body_where_its_claim_takes_an_integer_refuses` |
 | E1015 | A name declared as a word a prefix claim owns glued to digits, as `EUR2` while `EUR` is claimed: a claimed word is a marker, never part of a name. | `a_name_that_is_a_claimed_word_and_digits_refuses` |
 | E1016 | A marked literal whose body is written in hex or binary, as `$0x1F` or `0b101%`: a marked literal's body is decimal digits. | `a_marked_literal_with_a_hex_or_binary_body_refuses` |
+| E1017 | A web actor's verb that writes `<…>`, as `get<Request, 4>`: a verb is bare, and takes its requests in one slot. | `web_verb_with_a_slot_count_refuses` |
+| E1018 | A web actor's verb whose parameters are not one `Request`, the request it answers. | `web_verb_taking_no_request_refuses` |
+| E1019 | A web actor's verb that answers a value other than Unit, where it answers its request with a response it sends. | `web_verb_answering_a_value_refuses` |
+| E1020 | An actor that answers `get` but holds no field `path`, so no request is routed to it. | `web_verb_of_an_actor_with_no_path_refuses` |
+| E1021 | A web actor's `path` of a type other than `String`, which a request's path is compared with. | `web_path_that_is_no_string_refuses` |
 
 
 ## The tool's own codes
@@ -628,4 +633,6 @@ failed. No compiler test triggers them, since a compiler test holds its project 
 | E0978 | `ckc memory` asked for a record or a local no layout holds. No cktest reaches it: the verb is run by hand. |
 | E0979 | `ckc roundtrip` on a file whose tree does not print back to its exact bytes. No cktest reaches it: the gate runs the verb over the stdlib, which round-trips. |
 | E0980 | `ckc test` given paths that hold no project and no `.cktest` file. No cktest reaches it, since the gate always gives a test directory. |
+| E1022 | `ckc serve`, or a compiler test's `# http`, on a project whose config writes no `port` for the host to listen on. No cktest pins it: a refusal line needs a place in a source file. |
+| E1023 | The host of `ckc serve`, or of a compiler test's `# http`, could not listen on its port or start the program. No cktest reaches it. |
 | E0981 | `ckc assembly` asked for a function the binary main starts holds no code for: it is inlined into its callers, no run from main reaches it, or the project does not declare it. No cktest reaches it: the verb is run by hand. |

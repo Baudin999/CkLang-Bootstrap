@@ -31,6 +31,7 @@ public static class Verbs
     public const string BinaryVerb = "binary";
     public const string BatchVerb = "batch";
     public const string IdeVerb = "ide";
+    public const string ServeVerb = "serve";
 
     /// <summary>The status of `invariants` when a project breaks one.</summary>
     public const int BrokenStatus = 3;
@@ -42,6 +43,7 @@ public static class Verbs
         {
             [BuildVerb] = (options, startup, here) => Guard(options, here, sink => Build(options, startup, here, sink)),
             [RunVerb] = Run,
+            [ServeVerb] = (options, _, here) => Guard(options, here, sink => Serve(options, here, sink)),
             [CheckVerb] = (options, _, here) =>
                 options.Paths.Select(path => Guard(options, here, sink => Check(Disk(here, path, options.Stdlib, sink, PhaseClock.Unmeasured), here.Output))).Max(),
             [MemoryVerb] = (options, _, here) => Guard(options, here, sink =>
@@ -343,7 +345,7 @@ public static class Verbs
     /// The binary of the program, built into the toolchain's scratch directory under its project's name; null when it
     /// does not load or does not build, and why is in the sink.
     /// </summary>
-    private static string? Built(Func<Rooted?> load, Toolchain toolchain)
+    public static string? Built(Func<Rooted?> load, Toolchain toolchain)
     {
         if (load() is not { Project: var project, Root: var root } rooted)
         {
@@ -357,6 +359,74 @@ public static class Verbs
 
         var binary = Path.Combine(toolchain.Scratch, project.Project.Name);
         return Compilation.Link(project, lowering.Lir, root, toolchain, binary) ? binary : null;
+    }
+
+    /// <summary>
+    /// Builds the program and serves its web actors over HTTP through <see cref="WebHost"/>, on the port its config
+    /// writes, until the user stops it; then closes its transport and answers its status once it ends.
+    /// </summary>
+    private static int? Serve(Options options, Invocation here, ErrorSink sink)
+    {
+        var rooted = Disk(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured)();
+        if (Port(rooted, sink) is not { } port)
+        {
+            return null;
+        }
+
+        if (Toolchain.Open(CrtSource, sink, PhaseClock.Unmeasured) is not { } opened)
+        {
+            return null;
+        }
+
+        using var toolchain = opened;
+        if (Built(() => rooted, toolchain) is not { } binary)
+        {
+            return null;
+        }
+
+        using var host = Hosted(binary, port, sink);
+        if (host is null)
+        {
+            return null;
+        }
+
+        here.Errors.WriteLine($"ckc serve: listening on {WebHost.Address(port)}; Ctrl-C stops it");
+        Console.CancelKeyPress += (_, stop) =>
+        {
+            stop.Cancel = true;
+            host.Stop();
+        };
+        host.Serve();
+        return host.Close();
+    }
+
+    /// <summary>The port the config of <paramref name="rooted"/> writes; null when it does not load or writes none, why in <paramref name="sink"/>.</summary>
+    public static int? Port(Rooted? rooted, ErrorSink sink)
+    {
+        if (rooted is not { Project: var project })
+        {
+            return null;
+        }
+
+        if (project.Port is not { } port)
+        {
+            sink.Report($"{project.Project.Directory} writes no `port` in its config, so no host listens for its web actors", ErrorCodes.ServesNoPort);
+            return null;
+        }
+
+        return port;
+    }
+
+    /// <summary>The host of <paramref name="binary"/> on <paramref name="port"/>; null when it does not start, why in <paramref name="sink"/>.</summary>
+    public static WebHost? Hosted(string binary, int port, ErrorSink sink)
+    {
+        var host = WebHost.Start(binary, port, out var error);
+        if (host is null)
+        {
+            sink.Report(error, ErrorCodes.HostNotStarted);
+        }
+
+        return host;
     }
 
     /// <summary>

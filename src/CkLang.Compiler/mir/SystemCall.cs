@@ -78,4 +78,20 @@ public enum SystemCall
 
     /// <summary>Removes the directory at the path, its one operand, which holds no entry.</summary>
     RemoveDirectory,
+
+    /// <summary>The Floor leaf `epollCreate`: makes an epoll instance with the flags, its one operand, and answers its descriptor.</summary>
+    EpollCreate,
+
+    /// <summary>
+    /// The Floor leaf `epollWatch`: adds the file of the descriptor, its second operand, to the files the epoll instance,
+    /// its first, watches, for the events of the event at the address, its third, and answers 0, or below 0 when the
+    /// kernel refuses.
+    /// </summary>
+    EpollWatch,
+
+    /// <summary>
+    /// The Floor leaf `epollWait`: waits at most the milliseconds, its third operand, for a file the epoll instance, its
+    /// first, watches to be ready, writes its event at the address, its second, and answers 1, or 0 when none is ready.
+    /// </summary>
+    EpollWait,
 }

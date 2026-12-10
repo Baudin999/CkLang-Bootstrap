@@ -114,6 +114,12 @@ the next header. Text before the first header is ignored.
   a page's are, and the lines may take at most 65535 bytes, which the pipe the inspector writes them into holds. Both
   runs under the inspector read the same bytes. A test without the section gives its run no byte: its first read finds
   the end of its input.
+- `# http` holds requests and their answers, in pairs of lines: the request, its method and its path, as
+  `GET /hello`, then the answer it gets, its status and its body, as `200 Hello, world`, or the status alone for an
+  empty body, as `404`. The test builds its program and serves it as `ckc serve` does, on the port its config writes,
+  sends each request in order as an HTTP client sends it, and holds each answer to its line. After the last it closes
+  the program's transport, and the program must end with status 0. A process serves one test at a time, so two tests
+  never bind a port at once. A line starting with `//` is a comment.
 - `# expected:` holds one expectation per line:
 
 | Line | Holds when |

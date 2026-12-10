@@ -1209,4 +1209,46 @@ public static class ErrorCodes
     /// hex or binary, as `$0x1F` or `0b101%`: a marked literal's body is decimal digits.
     /// </summary>
     public const string MarkedBodyNotDecimal = "E1016";
+
+    /// <summary>
+    /// tests/cktest/web_verb_with_a_slot_count_refuses.cktest: a web actor's verb that writes `&lt;…&gt;`, as
+    /// `get&lt;Request, 4&gt;`: a verb is bare and takes its requests in one slot.
+    /// </summary>
+    public const string VerbTakes = "E1017";
+
+    /// <summary>
+    /// tests/cktest/web_verb_taking_no_request_refuses.cktest: a web actor's verb whose parameters are not one
+    /// `Request`, the request it answers.
+    /// </summary>
+    public const string VerbParameter = "E1018";
+
+    /// <summary>
+    /// tests/cktest/web_verb_answering_a_value_refuses.cktest: a web actor's verb that answers a value other than Unit,
+    /// where it answers its request with a response it sends.
+    /// </summary>
+    public const string VerbAnswers = "E1019";
+
+    /// <summary>
+    /// tests/cktest/web_verb_of_an_actor_with_no_path_refuses.cktest: an actor that answers `get` but holds no field
+    /// `path`, so no request is routed to it.
+    /// </summary>
+    public const string VerbWithoutPath = "E1020";
+
+    /// <summary>
+    /// tests/cktest/web_path_that_is_no_string_refuses.cktest: a web actor's `path` of a type other than `String`, which
+    /// a request's path is compared with.
+    /// </summary>
+    public const string PathNotString = "E1021";
+
+    /// <summary>
+    /// `ckc serve` or a compiler test's `# http` on a project whose config writes no `port`, which the host listens on.
+    /// No cktest pins it: a refusal line needs a place in a source file.
+    /// </summary>
+    public const string ServesNoPort = "E1022";
+
+    /// <summary>
+    /// The host of `ckc serve` or of a compiler test's `# http` could not listen on its port or start the program. No
+    /// cktest reaches it.
+    /// </summary>
+    public const string HostNotStarted = "E1023";
 }

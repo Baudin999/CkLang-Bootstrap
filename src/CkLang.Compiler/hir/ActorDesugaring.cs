@@ -69,6 +69,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     public const string ActorsModule = "Actors";
     public const string SupervisorEffect = "Supervisor";
     public const string SendOperation = "send";
+    public const string StopOperation = "stop";
     public const string AskOperation = "ask";
     public const string TakeAnswerOperation = "takeAnswer";
 
@@ -84,7 +85,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private const string MailboxFullRecord = "MailboxFull";
 
     private const string Start = "start";
-    private const string Stop = "stop";
+    private const string Stop = StopOperation;
     private const string Restart = "restart";
     private const string StoppedQuery = "stopped";
     private const string CrashedQuery = "crashed";
@@ -162,10 +163,17 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     }
 
     /// <summary>
-    /// The items <paramref name="actor"/> is: its type, its state, the frame of each receive that awaits and its impls.
-    /// <paramref name="listed"/> is its crash policy and its mailbox, as the config writes them. A function other than
-    /// `start` and `receive`, and a receive that does not write its message's type, are refused into the sink and left
-    /// out.
+    /// Whether the last actor <see cref="Items"/> read is a web actor: its verb `get` and its `path` are as Http.ck needs
+    /// them, so the roster routes requests to it.
+    /// </summary>
+    public bool Routes { get; private set; }
+
+    /// <summary>
+    /// The items <paramref name="actor"/> is: its type, its state, the frame of each receive that awaits and its impls,
+    /// and, for a web actor, the path it routes. <paramref name="listed"/> is its crash policy and its mailbox, as the
+    /// config writes them. A function other than `start`, `receive` and the verb `get`, a receive that does not write
+    /// its message's type, and a verb not written as `fn get(r: Request) -> Unit` or of an actor with no `path` of type
+    /// `String`, are refused into the sink and left out.
     /// </summary>
     public IReadOnlyList<HirItem> Items(ActorDecl actor, ListedActor listed)
     {
@@ -173,6 +181,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         var name = actor.Name.Text;
         var receives = new List<Receiving>();
         FnDecl? start = null;
+        FnDecl? verb = null;
         foreach (var fn in actor.Functions)
         {
             if (fn.Name.Is(Start))
@@ -182,6 +191,10 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             else if (fn.Name.Is(Receive))
             {
                 Received(actor, fn, receives);
+            }
+            else if (fn.Name.Is(WebDesugaring.Verb))
+            {
+                verb = Verb(actor, fn, verb, receives);
             }
             else
             {
@@ -217,15 +230,24 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             }
         }
 
+        Routes = verb is not null && Pathed(actor, verb);
+        if (Routes)
+        {
+            items.Add(WebDesugaring.Routed(make, name, state));
+        }
+
         return items;
     }
 
     /// <summary>
     /// The roster the config lists, `impl Roster&lt;Listed&gt;`, made in <paramref name="make"/>: its `start` starts
     /// each of <paramref name="listed"/> in order, and its `serve`, one round, serves each once, in order, and answers
-    /// whether any still runs.
+    /// whether any still runs. When the config lists web actors, <paramref name="served"/>, the roster keeps the
+    /// listener in a state of its own: its start ends listening on the transport, and each round begins hearing it, and
+    /// the program sends a response through it, as <see cref="WebDesugaring"/> says. Its items: the roster, after that
+    /// state and before that send, when it has them.
     /// </summary>
-    public static HirImpl Roster(Synthesis make, IReadOnlyList<string> listed)
+    public static IReadOnlyList<HirItem> Roster(Synthesis make, IReadOnlyList<string> listed, IReadOnlyList<string> served)
     {
         var starts = new List<HirStatement>();
         var serves = new List<HirStatement>();
@@ -241,9 +263,19 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             runs = make.If(make.Name(Served + index), make.Block([], make.Bool(true)), make.Block([], runs));
         }
 
-        var start = make.Fn(Start, [], effect: null, make.Type(Unit), make.Block(starts));
-        var serve = make.Fn(Serve, [], effect: null, make.Type(Bool), make.Block(serves, runs));
-        return make.Impl(make.Type(RosterTrait, [make.Type(ListedType)]), [start, serve], state: null);
+        var trait = make.Type(RosterTrait, [make.Type(ListedType)]);
+        if (WebDesugaring.Listened(make, served) is not { } state)
+        {
+            var start = make.Fn(Start, [], effect: null, make.Type(Unit), make.Block(starts));
+            var serve = make.Fn(Serve, [], effect: null, make.Type(Bool), make.Block(serves, runs));
+            return [make.Impl(trait, [start, serve], state: null)];
+        }
+
+        starts.Add(WebDesugaring.Listens(make));
+        serves.Insert(0, WebDesugaring.Hears(make, served));
+        var listens = make.Fn(Start, [], WebDesugaring.TransportEffect, make.Type(Unit), make.Block(starts));
+        var hears = make.Fn(Serve, [], [SupervisorEffect, WebDesugaring.TransportEffect], make.Type(Bool), make.Block(serves, runs));
+        return [state.Record, state, make.Impl(trait, [listens, hears], state), WebDesugaring.Sends(make)];
     }
 
     /// <summary>
@@ -418,7 +450,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
     /// <summary>
     /// The receive of <paramref name="receive"/>, taking its call after its message, a mut parameter, which is its
-    /// home: the frame of a call that stops at an await waits there, and the call goes on from it.
+    /// home: the frame of a call that stops at an await waits there, and the call goes on from it. It is the method
+    /// `receive` of the trait, a verb's `get` among them, at the place its function's name is written.
     /// </summary>
     private static HirFn Homed(ActorDecl actor, Shape shape, Receiving receive)
     {
@@ -428,7 +461,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         var home = new HirValueParameter(make.Span, make.Word(Mut), make.Word(Called), (shape with { Make = make }).Call(receive));
         var parameters = new HirParameterList<HirValueParameter>(make.Span, signature.Parameters.Open, [.. signature.Parameters.Parameters, home]);
         var homed = new HirSignature(make.Span, signature.Generics, parameters, signature.Where, signature.Row, signature.Returns);
-        return new HirFn(built.Span, built.Test, built.Name, built.Rec, homed, built.Body) { Home = new HirHome(home, TicketField, FrameField) };
+        var named = new Token(TokenKind.Identifier, string.Empty, built.Name.Span.Start, Receive, built.Name.Span);
+        return new HirFn(built.Span, built.Test, named, built.Rec, homed, built.Body) { Home = new HirHome(home, TicketField, FrameField) };
     }
 
     /// <summary>
@@ -629,13 +663,87 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         receives.Add(new Receiving(fn, message, slots, receives.Count, built, awaited));
     }
 
+    /// <summary>
+    /// The verb of <paramref name="actor"/> once <paramref name="fn"/>, a `get`, is read after <paramref name="verb"/>,
+    /// the one read before it or null: <paramref name="fn"/>, a receive of `Request` in one slot added to
+    /// <paramref name="receives"/>, unless it writes `&lt;…&gt;`, takes anything but one `Request`, answers anything but
+    /// Unit, or a verb came before it, each refused into the sink and left out, or a receive before it takes `Request`,
+    /// which <see cref="Received"/> refuses.
+    /// </summary>
+    private FnDecl? Verb(ActorDecl actor, FnDecl fn, FnDecl? verb, List<Receiving> receives)
+    {
+        if (fn.Signature.Takes is not null)
+        {
+            sink.Report(fn.Id, "a verb takes its requests in one slot, so `get` writes no `<…>`",
+                "Write `fn get(r: Request) -> Unit`.", ErrorCodes.VerbTakes);
+            return verb;
+        }
+
+        if (verb is not null)
+        {
+            sink.Report(fn.Id, $"`{actor.Name.Text}` declares `get` twice, and a web actor answers each verb once",
+                "Keep one `get`, and write all it does there.", ErrorCodes.ActorDeclaresTwice);
+            return verb;
+        }
+
+        if (fn.Signature.Parameters.Parameters is not [{ Type: { } request }] || Written(request) != WebDesugaring.RequestType)
+        {
+            sink.Report(fn.Id, "a verb takes the request it answers, so its one parameter is a `Request`",
+                "Write `fn get(r: Request) -> Unit`.", ErrorCodes.VerbParameter);
+            return verb;
+        }
+
+        if (Written(fn.Signature.Returns) != Unit)
+        {
+            sink.Report(fn.Id, $"`get` answers `{Written(fn.Signature.Returns)}`, but a verb answers its request with a response it sends, so it answers Unit",
+                "Write `-> Unit`, and send the response with `response.send()`.", ErrorCodes.VerbAnswers);
+            return verb;
+        }
+
+        if (receives.Any(earlier => Written(earlier.Message) == WebDesugaring.RequestType))
+        {
+            sink.Report(fn.Id, $"`{actor.Name.Text}` declares a receive of `{WebDesugaring.RequestType}` and the verb `get`, and each message type has one receive and one mailbox",
+                "Keep the verb, and write all it does there.", ErrorCodes.ActorDeclaresTwice);
+            return verb;
+        }
+
+        var (built, awaited) = function(fn);
+        var slot = new Token(TokenKind.Integer, string.Empty, fn.Name.Span.Start, One, fn.Name.Span);
+        receives.Add(new Receiving(fn, request, slot, receives.Count, built, awaited));
+        return fn;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="actor"/>, whose verb is <paramref name="verb"/>, holds the path it routes: a field `path`
+    /// of type `String`. An actor with none, or one of another type, is refused into the sink.
+    /// </summary>
+    private bool Pathed(ActorDecl actor, FnDecl verb)
+    {
+        var path = actor.Fields.FirstOrDefault(field => field.Name.Is(WebDesugaring.PathField));
+        if (path is null)
+        {
+            sink.Report(verb.Id, $"`{actor.Name.Text}` answers `get` but routes no path, so no request reaches it",
+                "Add the path it routes, as `let path: String = \"/hello\";`.", ErrorCodes.VerbWithoutPath);
+            return false;
+        }
+
+        if (path.Type is not { } type || Written(type) != WebDesugaring.PathType)
+        {
+            sink.Report(path.Id, $"the path `{actor.Name.Text}` routes is a `{WebDesugaring.PathType}`, which a request's path is compared with",
+                "Write `let path: String = \"/hello\";`.", ErrorCodes.PathNotString);
+            return false;
+        }
+
+        return true;
+    }
+
     /// <summary>A type as it is written, its spacing set aside, so two writings of one type compare alike.</summary>
     private static string Written(TypeRef type) => HirPrinter.Written(HirTypes.Type(type));
 
     /// <summary>
-    /// Refuses <paramref name="fn"/>, a function of <paramref name="actor"/> that is no `start` and no `receive`.
+    /// Refuses <paramref name="fn"/>, a function of <paramref name="actor"/> that is no `start`, no `receive` and no `get`.
     /// </summary>
     private void Refuse(ActorDecl actor, FnDecl fn) =>
-        sink.Report(fn.Id, $"`{actor.Name.Text}` declares `{fn.Name.Text}`, but an actor's functions are its `start` and its `receive`s",
-            "Write the work in `start` or in a `receive<M, N>`, or in a function of the module, which they call.", ErrorCodes.ActorFunction);
+        sink.Report(fn.Id, $"`{actor.Name.Text}` declares `{fn.Name.Text}`, but an actor's functions are its `start`, its `receive`s and its verb `get`",
+            "Write the work in `start`, in a `receive<M, N>` or in `get`, or in a function of the module, which they call.", ErrorCodes.ActorFunction);
 }

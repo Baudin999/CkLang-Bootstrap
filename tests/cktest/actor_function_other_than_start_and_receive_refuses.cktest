@@ -37,4 +37,4 @@ E0915: 6, 3
 
 # expected:
 // An actor answers only its start and its messages; `count` would be a function nothing could call.
-check Counting.ck:6:3: error[E0915]: `Counter` declares `count`, but an actor's functions are its `start` and its `receive`s
+check Counting.ck:6:3: error[E0915]: `Counter` declares `count`, but an actor's functions are its `start`, its `receive`s and its verb `get`

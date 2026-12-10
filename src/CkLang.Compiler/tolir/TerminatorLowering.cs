@@ -118,7 +118,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     /// clock into the time at the address; clock_nanosleep on the monotonic clock until the time at the address, with no
     /// remainder to write back; open with the flags and the permissions of what it opens for; pread64 from the file's
     /// start; write; lseek to the file's end, which answers its bytes, or to a directory's first entry; close; getdents64;
-    /// unlink, mkdir and rmdir.
+    /// unlink, mkdir and rmdir; epoll_create1; epoll_ctl adding a file; and epoll_wait for one event.
     /// </summary>
     private static IReadOnlyList<IrOperand> Words(SystemCall call, IReadOnlyList<IrOperand> operands)
     {
@@ -145,6 +145,9 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
             SystemCall.MakeDirectory => [FunctionLowering.Constant(IrTarget.MakeDirectoryCall), operands[0], FunctionLowering.Constant(IrTarget.DirectoryMode)],
             SystemCall.RemoveDirectory => [FunctionLowering.Constant(IrTarget.RemoveDirectoryCall), operands[0]],
             SystemCall.RemoveFile => [FunctionLowering.Constant(IrTarget.UnlinkCall), operands[0]],
+            SystemCall.EpollCreate => [FunctionLowering.Constant(IrTarget.EpollCreateCall), operands[0]],
+            SystemCall.EpollWatch => [FunctionLowering.Constant(IrTarget.EpollControlCall), operands[0], FunctionLowering.Constant(IrTarget.EpollAdd), operands[1], operands[2]],
+            SystemCall.EpollWait => [FunctionLowering.Constant(IrTarget.EpollWaitCall), operands[0], operands[1], FunctionLowering.Constant(IrTarget.EpollEvents), operands[2]],
             _ => throw new InvalidOperationException($"compiler bug: `{call}` is no call of the kernel"),
         };
     }

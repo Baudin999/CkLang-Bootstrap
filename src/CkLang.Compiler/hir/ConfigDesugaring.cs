@@ -18,7 +18,8 @@ namespace CkLang.Compiler.Hir;
 /// data MailboxConfig { | UnorderedMailbox | OrderedMailbox }
 /// data ActorConfig { | Counter { restartOnCrash: Bool, mailbox: MailboxConfig } }
 /// </code>
-/// `ActorConfig` has a variant for each actor of the project, and `EffectConfig` one for each effect a module provides,
+/// A project with a web actor adds `port: u16` to `Config`, the port the host the program answers HTTP through listens
+/// on. `ActorConfig` has a variant for each actor of the project, and `EffectConfig` one for each effect a module provides,
 /// whose `provider` has a variant for each module that provides it. `MailboxConfig` has a variant for each type the
 /// stdlib implements `Mailbox` at. An actor's `restartOnCrash` says whether the Supervisor restarts it when it crashes,
 /// or stops it, and its `mailbox` which mailbox its calls live in; an entry writes either or neither, and the other is
@@ -37,6 +38,8 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
     public const string ProviderField = "provider";
     public const string RestartOnCrashField = "restartOnCrash";
     public const string MailboxField = "mailbox";
+    public const string PortField = "port";
+    private const string PortType = "u16";
     private const string MailboxConfigType = "MailboxConfig";
     private const string EffectConfigType = "EffectConfig";
     private const string ActorConfigType = "ActorConfig";
@@ -81,9 +84,10 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
     /// <summary>
     /// The roster of <paramref name="listed"/>, `impl Roster&lt;Listed&gt;`, in a file of the module `config` of its
     /// own, made at <paramref name="config"/>, or, without a config file, at the `mod` line of <paramref
-    /// name="manifest"/>. It reaches every actor of the project, as the config's `actors: [ … ]` names any of them.
+    /// name="manifest"/>. It reaches every actor of the project, as the config's `actors: [ … ]` names any of them, and
+    /// routes requests to each of them that <paramref name="routes"/> names a web actor of.
     /// </summary>
-    public static HirFile Roster(IReadOnlyList<string> listed, ConfigFile? config, SourceFile manifest)
+    public static HirFile Roster(IReadOnlyList<string> listed, IReadOnlySet<string> routes, ConfigFile? config, SourceFile manifest)
     {
         var make = new Synthesis(manifest.File, manifest.Module.Span);
         if (config is not null)
@@ -92,7 +96,8 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
         }
 
         var module = new HirModule(make.Span, make.Word(Syntax.ConfigWord), []);
-        return new HirFile(make.Span, HirSide.Project, header: false, module, [ActorDesugaring.Roster(make, listed)], roster: true);
+        IReadOnlyList<string> served = [.. listed.Where(routes.Contains)];
+        return new HirFile(make.Span, HirSide.Project, header: false, module, ActorDesugaring.Roster(make, listed, served), roster: true);
     }
 
     /// <summary>
@@ -148,8 +153,14 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
             types.Add(make.Data(ActorConfigType, entries));
         }
 
+        if (_actors.Any(actor => actor.Functions.Any(fn => fn.Name.Is(WebDesugaring.Verb))))
+        {
+            fields.Add(make.FieldDecl(PortField, make.Type(PortType)));
+        }
+
         return [make.Record(ConfigType, fields), .. types];
     }
+
 
     /// <summary>`List&lt;element, size: capacity&gt;`.</summary>
     private static HirNamedType List(Synthesis make, string element, int capacity) =>

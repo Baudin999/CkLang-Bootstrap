@@ -58,14 +58,15 @@ Read it piece by piece:
 - `tick.n.show()` answers the digits of the Int as a `String`, which `Console::line` writes.
 - The fields are the actor's own. Every `start` and `receive` of the actor reads and writes the same fields.
 
-An actor's functions are its `start` and its `receive`s, and `start` is optional. Any other function is refused:
+An actor's functions are its `start`, its `receive`s and, for a web actor, its verb `get`, and `start` is optional.
+Any other function is refused:
 
 ```ck 12-actors/extra/Main.ck#count
     fn count() -> Int = last
 ```
 
 ```output 12-actors/extra check
-extra/Main.ck:13:5: error[E0915]: `Counter` declares `count`, but an actor's functions are its `start` and its `receive`s
+extra/Main.ck:13:5: error[E0915]: `Counter` declares `count`, but an actor's functions are its `start`, its `receive`s and its verb `get`
 ```
 
 The config lists every actor the program runs, in its `actors` list:
@@ -742,4 +743,73 @@ check, and the program runs:
 ```output 12-actors/shop check
 ckc: shop is clean
 shop/Shop.ck:43:28: warning[E0795]: `shelf - reserve.apples` may overflow `i64`, and the program crashes at run time if it does
+```
+
+## A web actor
+
+An actor that answers HTTP is a web actor. It routes one path, held in its field `path`, and its verb `get` answers
+each GET of that path:
+
+```ck 12-actors/web/Main.ck#hello
+// The Hello actor answers a GET of /hello with a greeting.
+actor Hello {
+    let path: String = "/hello";
+
+    fn get(r: Request) -> Unit {
+        let response: Response = r.createResponse(HttpStatusCode::Ok, "Hello, world");
+        response.send();
+    }
+}
+```
+
+A verb is a receive fed by HTTP. `fn get(r: Request)` is the receive of a `Request`, in one slot, so it writes no
+`<…>`: its request waits in the actor's mailbox and is served in the same round as the actor's other messages. It
+takes one `Request`, and it answers Unit: the response it sends is its answer. `r.createResponse` makes the response
+from a status and a body, and `response.send()` sends it. `Request`, `Response` and `HttpStatusCode` are the stdlib's
+`Http.ck`.
+
+The request comes in through the effect `Transport`, which `Http.ck` declares, as any effect of
+[Effects](11-effects.md). Its provider is `PipeTransport`: each request is a fixed record on the program's standard
+input, and each response one on its standard output. The Supervisor polls the transport each round beside the
+mailboxes, and never blocks on it, so the other actors keep running while no request comes. A request goes to the web
+actor whose `path` it names; a path no web actor routes is answered 404 Not Found. When the transport closes, every
+web actor stops.
+
+The config lists a web actor as any actor, and writes the `port` its host listens on:
+
+```ck 12-actors/web/config.dev.ck
+config {
+    effects: [ ],
+    actors: [ Hello ],
+    port: 8080
+}
+```
+
+`ckc serve` builds the program and answers HTTP on `127.0.0.1` at that port. It owns the socket and HTTP, and hands
+each GET to the program through its transport until Ctrl-C closes it:
+
+```sh
+ckc serve web
+curl http://127.0.0.1:8080/hello
+```
+
+Run alone, the program finds its transport closed at once, so its web actor stops and `main` returns:
+
+```ck 12-actors/web/Main.ck#main
+// The Supervisor serves the Hello actor until the transport closes: with no request on its standard input, at once.
+// returns: 0
+fn main() effect Supervisor -> Int {
+    Supervisor::start();
+    0
+}
+```
+
+A web actor answers `get` and nothing else of HTTP yet, and a request carries its verb and its path alone: no headers
+and no body. A verb is bare: `get<Request, 4>` is refused, and so are a verb of an actor with no `path` and a second
+`path`:
+
+```text
+error[E1017]: a verb takes its requests in one slot, so `get` writes no `<…>`
+error[E1020]: `Hello` answers `get` but routes no path, so no request reaches it
+error[E0304]: `Hello` declares the field `path` twice
 ```

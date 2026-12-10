@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "web_verb_taking_no_request_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Hello ],
+  port: 8371
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Greeting.ck
+mod Greeting
+
+actor Hello {
+  let path: String = "/hello";
+
+  fn get(n: Int) -> Unit {
+  }
+}
+
+# refusals
+E1018: 6, 3
+
+# expected:
+// A verb answers a request, so the one thing it takes is the request.
+check Greeting.ck:6:3: error[E1018]: a verb takes the request it answers, so its one parameter is a `Request`

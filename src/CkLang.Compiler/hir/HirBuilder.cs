@@ -46,6 +46,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>The actors the config lists, with the crash policy of each, once its value is read; none without one.</summary>
     private IReadOnlyList<ListedActor> _listed = [];
 
+    /// <summary>The web actors of the project, each an actor whose verb and path the desugaring took, by name.</summary>
+    private readonly HashSet<string> _routes = new(StringComparer.Ordinal);
+
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
     private readonly Stack<List<HirStatement>> _blocks = new();
 
@@ -114,13 +117,21 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
                 files.Add(written);
             }
 
-            if (Rosters(units))
+            IReadOnlyList<string> started = [];
+            var rosters = Rosters(units);
+            if (rosters)
             {
-                files.Add(ConfigDesugaring.Roster(desugaring.Started(value), config, manifest));
+                started = desugaring.Started(value);
             }
 
-            files.AddRange(headers.Select(file => builder.File(file, HirSide.Project, header: true)));
-            files.AddRange(sources.Select(file => builder.File(file, HirSide.Project, header: false)));
+            List<HirFile> built = [.. headers.Select(file => builder.File(file, HirSide.Project, header: true)),
+                .. sources.Select(file => builder.File(file, HirSide.Project, header: false))];
+            if (rosters)
+            {
+                files.Add(ConfigDesugaring.Roster(started, builder._routes, config, manifest));
+            }
+
+            files.AddRange(built);
             return (files, providers);
         });
 
@@ -202,7 +213,15 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         new(Spans.Of(field), field.Mut, field.Name, HirTypes.Required(field), Expression(field.Value));
 
     /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
-    void IItemVisitor.VisitActor(ActorDecl actor) => _items.AddRange(new ActorDesugaring(_sink, Awaiting, StateField).Items(actor, Listed(actor)));
+    void IItemVisitor.VisitActor(ActorDecl actor)
+    {
+        var desugaring = new ActorDesugaring(_sink, Awaiting, StateField);
+        _items.AddRange(desugaring.Items(actor, Listed(actor)));
+        if (desugaring.Routes)
+        {
+            _routes.Add(actor.Name.Text);
+        }
+    }
 
     /// <summary>
     /// The crash policy and the mailbox the config writes for <paramref name="actor"/>; the defaults for an actor the

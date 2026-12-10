@@ -76,6 +76,9 @@ public static class FloorLeaves
     private const string MonotonicName = "monotonic";
     private const string SleepUntilName = "sleepUntil";
     private const string StdinName = "stdin";
+    private const string EpollCreateName = "epollCreate";
+    private const string EpollWatchName = "epollWatch";
+    private const string EpollWaitName = "epollWait";
 
     // Arithmetic.
     public static readonly FloorLeaf Add = new(AddName, FloorOperation.Add);
@@ -145,6 +148,11 @@ public static class FloorLeaves
     // A byte of standard input read, unfolded: what the input holds is the world's.
     public static readonly FloorLeaf Stdin = new(StdinName, FloorOperation.StandardInput);
 
+    // An epoll instance made, a file it watches added, and a wait for one to be ready, unfolded: the kernel answers them.
+    public static readonly FloorLeaf EpollCreate = new(EpollCreateName, FloorOperation.EpollCreate);
+    public static readonly FloorLeaf EpollWatch = new(EpollWatchName, FloorOperation.EpollWatch);
+    public static readonly FloorLeaf EpollWait = new(EpollWaitName, FloorOperation.EpollWait);
+
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
         Add, Subtract, Multiply, Negate, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
@@ -152,6 +160,7 @@ public static class FloorLeaves
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
         FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat, Monotonic, SleepUntil, Stdin,
+        EpollCreate, EpollWatch, EpollWait,
     ];
 
     /// <summary>

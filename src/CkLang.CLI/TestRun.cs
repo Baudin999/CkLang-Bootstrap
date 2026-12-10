@@ -35,6 +35,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     private const string CodeClose = "]";
     private const char PlaceSeparator = ':';
     private const string VerbEnd = " ";
+    private const char PathStart = '/';
     private const string CheckVerboseVerb = Verbs.CheckVerb + " --verbose";
     private const string FlowVerboseVerb = Verbs.FlowVerb + " --verbose";
     private const string MainName = "main";
@@ -97,6 +98,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
             failures.Add(unwarned);
         }
 
+        failures.AddRange(Served());
         if (Overran() is { } overran)
         {
             failures.Add(overran);
@@ -366,6 +368,95 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
 
         var place = verb[MemoryAtVerb.Length..];
         return ((run, output) => Verbs.Memory(run.Load, [place], MemoryLines.Lines, output), false, false);
+    }
+
+    /// <summary>
+    /// The `# http` lines hold when the program, built and served by <see cref="WebHost"/> on the port its config writes,
+    /// answers each request with its status and body, and ends with status 0 once its transport closes after the last.
+    /// Each request is sent as an HTTP client sends it, and its lines come in pairs: the request, `GET /hello`, then
+    /// its answer, `200 Hello, world`.
+    /// </summary>
+    private IReadOnlyList<string> Served()
+    {
+        IReadOnlyList<string> lines = [.. test.Http.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))];
+        if (lines.Count == 0)
+        {
+            return [];
+        }
+
+        if (lines.Count % 2 != 0)
+        {
+            return [$"the `# http` lines come in pairs, a request and its answer, and `{lines[^1]}` has no answer"];
+        }
+
+        var output = new StringWriter();
+        var failures = new List<string>();
+        Capture(output, () =>
+        {
+            if (Verbs.Port(Load(), _sink) is not { } port)
+            {
+                return null;
+            }
+
+            if (Verbs.Built(Load, toolchain) is not { } binary)
+            {
+                return null;
+            }
+
+            using var host = Verbs.Hosted(binary, port, _sink);
+            if (host is null)
+            {
+                return null;
+            }
+
+            var serving = new Thread(host.Serve);
+            serving.Start();
+            using var client = new HttpClient { BaseAddress = new Uri(WebHost.Address(port)) };
+            for (var index = 0; index < lines.Count; index += 2)
+            {
+                if (Answered(client, lines[index], lines[index + 1]) is { } failed)
+                {
+                    failures.Add(failed);
+                }
+            }
+
+            host.Stop();
+            serving.Join();
+            var status = host.Close();
+            if (status != 0)
+            {
+                failures.Add($"the program ends with status {status} once its transport closes, not 0");
+            }
+
+            return 0;
+        });
+        if (failures.Count == 0 && output.ToString().Length > 0)
+        {
+            failures.Add(With("the program is not served:", output.ToString(), VerbLines));
+        }
+
+        return failures;
+    }
+
+    /// <summary>Null when the request <paramref name="request"/> gets the answer <paramref name="answer"/>, else what it gets.</summary>
+    private static string? Answered(HttpClient client, string request, string answer)
+    {
+        var parts = request.Split(VerbEnd, 2);
+        if (parts.Length != 2)
+        {
+            return $"`{request}` is not a request: write its method and its path, as `GET /hello`";
+        }
+
+        using var message = new HttpRequestMessage(new HttpMethod(parts[0]), parts[1].TrimStart(PathStart));
+        using var response = client.Send(message);
+        var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        var got = string.Create(CultureInfo.InvariantCulture, $"{(int)response.StatusCode} {body}");
+        if (got.TrimEnd() == answer.TrimEnd())
+        {
+            return null;
+        }
+
+        return $"`{request}` is answered `{got}`, not `{answer}`";
     }
 
     /// <summary>
