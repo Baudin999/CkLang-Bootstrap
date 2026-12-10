@@ -13,11 +13,63 @@ namespace CkLang.Compiler.Driver;
 public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDictionary<TypeId, MemoryEntry> Types, MemoryStack Stack,
     IReadOnlyList<MemoryActor> Actors)
 {
+    /// <summary>
+    /// <see cref="Types"/>, each keyed by the index of its id written as a number, as `9`: how a page that reads the map
+    /// as JSON finds the type a slot holds.
+    /// </summary>
+    public IReadOnlyDictionary<string, MemoryEntry> TypesByIndex =>
+        Types.ToDictionary(type => type.Key.Index.ToString(CultureInfo.InvariantCulture), type => type.Value);
+
     /// <summary>The bytes the Supervisor registers for the actors, every one's state and mailboxes.</summary>
     public long Registered => Actors.Sum(actor => (long)actor.Size);
 
     /// <summary>The program's whole memory: its stack and the memory registered for its actors.</summary>
     public long Whole => Stack.Bytes + Registered;
+
+    /// <summary>
+    /// The map of what the source declares at <paramref name="line"/> and <paramref name="column"/> of the file at
+    /// <paramref name="path"/>, each place resolved through <paramref name="sources"/>: the entries of the innermost
+    /// declaration of a record or a data type that holds the place, a variant inside its data type, every instance of a
+    /// generic one, and no actor. Its entries are none when no declaration holds the place.
+    /// </summary>
+    public MemoryMap DeclaredAt(SourceMap sources, string path, int line, int column)
+    {
+        var declared = new List<(MemoryEntry Entry, TextSpan Span)>();
+        foreach (var entry in Entries)
+        {
+            if (entry.Declared is not { } id)
+            {
+                continue;
+            }
+
+            var place = sources.Resolve(id);
+            if (place.File.Path != path)
+            {
+                continue;
+            }
+
+            if (place.File.Offset(line, column) is not { } offset)
+            {
+                continue;
+            }
+
+            if (offset < place.Span.Start || offset > place.Span.End)
+            {
+                continue;
+            }
+
+            declared.Add((entry, place.Span));
+        }
+
+        if (declared.Count == 0)
+        {
+            return this with { Entries = [], Actors = [] };
+        }
+
+        var innermost = declared.Min(each => each.Span.Length);
+        var entries = declared.Where(each => each.Span.Length == innermost).Select(each => each.Entry).ToList();
+        return this with { Entries = entries, Actors = [] };
+    }
 
     /// <summary>
     /// The lines `ckc memory` prints after the stack's when the program has actors: what the Supervisor registers, actor

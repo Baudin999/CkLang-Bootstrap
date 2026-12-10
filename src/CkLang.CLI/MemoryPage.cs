@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -65,8 +64,7 @@ public static class MemoryPage
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(Template)
             ?? throw new InvalidOperationException($"ckc ships without its page template {Template}");
         using var reader = new StreamReader(stream);
-        var types = map.Types.ToDictionary(type => type.Key.Index.ToString(CultureInfo.InvariantCulture), type => type.Value);
-        var data = JsonSerializer.Serialize(new PageData(name, map.Entries, types, map.Stack, map.Actors, map.Registered, map.Whole), MemoryPageJson.Default.PageData);
+        var data = JsonSerializer.Serialize(new PageData(name, map.Entries, map.TypesByIndex, map.Stack, map.Actors, map.Registered, map.Whole), MemoryPageJson.Default.PageData);
         return reader.ReadToEnd().Replace(MapMark, data, StringComparison.Ordinal);
     }
 

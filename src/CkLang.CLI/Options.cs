@@ -21,10 +21,12 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    order given, then `tests: N passed, M failed`. With -o
                                    <dir>, each project's main is linked too, from the same compile, under
                                    <dir> at the project's full path. Exits 1 when any test fails
-          ckc memory <dir|file.cktest> [name]
+          ckc memory <dir|file.cktest> [name|file:line:column]
                                    the layout of every record, data type, local and function frame,
                                    then every byte the stack takes, along its deepest call chain;
-                                   or the layout of the records, data types, locals and functions named
+                                   or the layout of the records, data types, locals and functions named;
+                                   or of the innermost record or data type declared at the place, as
+                                   `Main.ck:3:8`
           ckc assembly <dir|file.cktest> [fn]
                                    the x86 assembly `build` links, as the emitter wrote it, without the crt;
                                    or only the text of the function named

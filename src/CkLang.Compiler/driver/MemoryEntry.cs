@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
@@ -5,4 +7,12 @@ namespace CkLang.Compiler.Driver;
 /// size, its alignment and its parts in order. <see cref="Text"/> is the line a compiler test checks, and
 /// <see cref="Written"/> the type a local is written as, which the table `ckc memory` prints names.
 /// </summary>
-public sealed record MemoryEntry(MemoryEntryKind Kind, string Label, int Size, int Alignment, IReadOnlyList<MemoryPart> Parts, string Text, string Written);
+public sealed record MemoryEntry(MemoryEntryKind Kind, string Label, int Size, int Alignment, IReadOnlyList<MemoryPart> Parts, string Text, string Written)
+{
+    /// <summary>
+    /// Where the source declares the record or data type the entry lays out, its whole declaration, so a reader finds
+    /// the entry from a place in the source; null for every other entry, a type no declaration of the program names
+    /// among them, as a list.
+    /// </summary>
+    public SourceId? Declared { get; init; }
+}

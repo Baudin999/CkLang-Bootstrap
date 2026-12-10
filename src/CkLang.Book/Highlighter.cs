@@ -1,13 +1,14 @@
 using System.Net;
 using System.Text;
+using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Book;
 
 /// <summary>
-/// CkLang as HTML, each token in a span of its class. The compiler's own lexer reads the code, so the site colours what
-/// ckc reads: a keyword is a word of <see cref="Syntax.Keywords"/>, a type a name that starts with a capital.
+/// CkLang as HTML, each stretch <see cref="Highlights"/> classes in a span of its class, so the site colours what ckc
+/// reads, as the IDE does.
 /// </summary>
 public static class Highlighter
 {
@@ -15,84 +16,43 @@ public static class Highlighter
     {
         var map = new SourceMap();
         var source = map.Add("block.ck", code);
-        IReadOnlyList<Token> tokens;
-        try
-        {
-            tokens = CoreLexer.Lex(source, LexerRules.Structural, new ErrorSink(map));
-        }
-        catch (ReportedRefusal)
+        var sink = new ErrorSink(map);
+        if (Boundary.Run(sink, () => Highlights.Of(source, sink)) is not { } highlights)
         {
             // A block the lexer refuses, as a region cut inside a string, is shown as it stands, uncoloured.
             return WebUtility.HtmlEncode(code);
         }
 
         var html = new StringBuilder();
-        foreach (var token in tokens)
+        var at = 0;
+        foreach (var highlight in highlights)
         {
-            AppendTrivia(html, token.LeadingTrivia);
-            Append(html, Class(token), token.Text);
+            html.Append(WebUtility.HtmlEncode(code[at..highlight.Span.Start]));
+            html.Append($"<span class=\"{Class(highlight.Class)}\">{WebUtility.HtmlEncode(source.Slice(highlight.Span))}</span>");
+            at = highlight.Span.End;
         }
 
+        html.Append(WebUtility.HtmlEncode(code[at..]));
         return html.ToString();
     }
 
-    private static string? Class(Token token)
+    /// <summary>The class of the site's style sheet each highlight class is drawn by.</summary>
+    private static string Class(HighlightClass kind)
     {
-        switch (token.Kind)
+        switch (kind)
         {
-            case TokenKind.Identifier when Syntax.Keywords.Contains(token.Text):
-            case TokenKind.DeriveAll:
+            case HighlightClass.Keyword:
                 return "kw";
-            case TokenKind.Identifier when char.IsAsciiLetterUpper(token.Text[0]):
+            case HighlightClass.Type:
                 return "ty";
-            case TokenKind.Integer or TokenKind.Fraction:
+            case HighlightClass.Number:
                 return "num";
-            case TokenKind.String or TokenKind.Char:
+            case HighlightClass.Text:
                 return "str";
+            case HighlightClass.Comment:
+                return "com";
             default:
-                return null;
+                throw new InvalidOperationException($"the site draws no highlight class {kind}");
         }
-    }
-
-    /// <summary>Whitespace and line comments, the only trivia the lexer keeps; each comment runs to its line's end.</summary>
-    private static void AppendTrivia(StringBuilder html, string trivia)
-    {
-        var at = 0;
-        while (at < trivia.Length)
-        {
-            var comment = trivia.IndexOf(Syntax.LineComment, at, StringComparison.Ordinal);
-            if (comment < 0)
-            {
-                Append(html, null, trivia[at..]);
-                return;
-            }
-
-            var end = trivia.IndexOf(Syntax.NewLine, comment);
-            if (end < 0)
-            {
-                end = trivia.Length;
-            }
-
-            Append(html, null, trivia[at..comment]);
-            Append(html, "com", trivia[comment..end]);
-            at = end;
-        }
-    }
-
-    private static void Append(StringBuilder html, string? kind, string text)
-    {
-        if (text.Length == 0)
-        {
-            return;
-        }
-
-        var encoded = WebUtility.HtmlEncode(text);
-        if (kind is null)
-        {
-            html.Append(encoded);
-            return;
-        }
-
-        html.Append($"<span class=\"{kind}\">{encoded}</span>");
     }
 }

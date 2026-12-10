@@ -95,7 +95,7 @@ public sealed class LayoutReport
         }
 
         var report = new LayoutReport(program.Records, ids, sink);
-        List<MemoryEntry> entries = [.. types.Select(each => report.Entry(MemoryEntryKind.Type, each.Label, string.Empty, each.Label, each.Type, each.At)),
+        List<MemoryEntry> entries = [.. types.Select(each => report.Entry(MemoryEntryKind.Type, each.Label, string.Empty, each.Label, each.Type, each.At) with { Declared = each.At }),
             .. locals.Select(local => report.Entry(MemoryEntryKind.Local, local.Label, $"{local.Label}{LocalSeparator}", local.Type.ToString(), local.Type, local.At))];
         foreach (var type in types.Select(each => each.Type).Concat(locals.Select(local => local.Type)))
         {

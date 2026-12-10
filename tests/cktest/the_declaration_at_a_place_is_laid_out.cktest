@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "the_declaration_at_a_place_is_laid_out";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+data Shape {
+  | Circle { radius: Int }
+  | Square { side: Int, origin: Point }
+}
+
+fn main() -> Int {
+  let p: Point = Point { x: 1, y: 2 };
+  let s: Shape = Circle { radius: 3 };
+  p.x
+}
+
+# expected:
+// A place names the innermost record or data type whose declaration holds it, from the first character of the
+// declaration to the place just past its last, as an editor's cursor stands.
+// Point is two Ints, 8 bytes each, at 0 and 8: 16 bytes, aligned to 8.
+check clean
+memory at Main.ck:3:1 Point     size 16  align 8   x Int as i64 @0, y Int as i64 @8
+memory at Main.ck:3:32 Point     size 16  align 8
+// Shape's tag is a u8 at 0; its payload starts at 8, the alignment of its widest variant. Circle holds one Int, 8
+// bytes; Square an Int and a Point, 8 and 16 bytes. Shape takes 8 + 24, 32 bytes.
+memory at Main.ck:5:1 Shape     size 32  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (24)
+// A place inside a variant names the variant alone, not the data type around it.
+memory at Main.ck:7:10 Shape::Square  size 24  align 8   side Int as i64 @0, origin Point @8 (16)
+no memory at Main.ck:7:10 tag u8
+// A place in a function declares no record or data type.
+memory at Main.ck:11:3 declares no record or data type at Main.ck:11:3

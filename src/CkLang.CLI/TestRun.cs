@@ -41,6 +41,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     private const string AssemblyMainVerb = Verbs.AssemblyVerb + " " + MainName;
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
     private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
+    private const string MemoryAtVerb = Verbs.MemoryVerb + " at ";
     private const int VerbLines = 6;
     private const int RunLines = 7;
     private const int DefectLines = 16;
@@ -287,17 +288,18 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     /// </summary>
     private string? Printed(string line, bool absent)
     {
-        var verb = Printers.Keys.Where(key => line.StartsWith(key + VerbEnd, StringComparison.Ordinal)).MaxBy(key => key.Length);
-        if (verb is null)
+        if (VerbOf(line) is not { } verb)
         {
             return $"`{line}` is not an expectation the gate knows";
         }
+
+        var printer = Printer(verb);
 
         var want = line[(verb.Length + VerbEnd.Length)..];
         want = want == Clean ? IsClean : want;
         var output = Output(verb);
         var prints = output.Contains(want, StringComparison.Ordinal);
-        if (Printers[verb].Whole)
+        if (printer.Whole)
         {
             prints = output.ReplaceLineEndings("\n").Split('\n').Contains(want, StringComparer.Ordinal);
         }
@@ -307,7 +309,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
             return With($"`{verb}` output prints `{want}`, which the test says it does not:", output, VerbLines);
         }
 
-        if (!absent && !prints && Printers[verb].Whole)
+        if (!absent && !prints && printer.Whole)
         {
             return With($"`{verb}` output has no line `{want}`:", output, VerbLines);
         }
@@ -318,6 +320,34 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The verb <paramref name="line"/> names: `memory at` and the place it writes, as `memory at Main.ck:3:8`, which
+    /// prints the layout of the declaration there, or else the longest verb of <see cref="Printers"/> it starts with;
+    /// null when it names none.
+    /// </summary>
+    private static string? VerbOf(string line)
+    {
+        if (line.StartsWith(MemoryAtVerb, StringComparison.Ordinal))
+        {
+            var end = line.IndexOf(VerbEnd, MemoryAtVerb.Length, StringComparison.Ordinal);
+            return end < 0 ? null : line[..end];
+        }
+
+        return Printers.Keys.Where(key => line.StartsWith(key + VerbEnd, StringComparison.Ordinal)).MaxBy(key => key.Length);
+    }
+
+    /// <summary>How <paramref name="verb"/>, as <see cref="VerbOf"/> names it, prints: as <see cref="Printers"/> says, or `memory` of its place.</summary>
+    private static (Func<TestRun, TextWriter, int?> Print, bool Whole, bool Verbose) Printer(string verb)
+    {
+        if (Printers.TryGetValue(verb, out var printer))
+        {
+            return printer;
+        }
+
+        var place = verb[MemoryAtVerb.Length..];
+        return ((run, output) => Verbs.Memory(run.Load, [place], MemoryLines.Lines, output), false, false);
     }
 
     /// <summary>
@@ -398,7 +428,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
         return [.. pauses.Distinct()];
     }
 
-    /// <summary>What a verb of <see cref="Printers"/> prints for the test, run once.</summary>
+    /// <summary>What a verb <see cref="VerbOf"/> names prints for the test, run once.</summary>
     private string Output(string verb)
     {
         if (_outputs.TryGetValue(verb, out var cached))
@@ -407,7 +437,8 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
         }
 
         var output = new StringWriter();
-        Capture(output, () => Printers[verb].Print(this, output), Printers[verb].Verbose);
+        var printer = Printer(verb);
+        Capture(output, () => printer.Print(this, output), printer.Verbose);
         return _outputs[verb] = output.ToString();
     }
 

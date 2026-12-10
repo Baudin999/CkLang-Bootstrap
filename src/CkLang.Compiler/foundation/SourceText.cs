@@ -73,6 +73,25 @@ public sealed class SourceText
     }
 
     /// <summary>
+    /// The offset of the 1-based <paramref name="line"/> and <paramref name="column"/>, the column at most one past the
+    /// line's last character; null for a place the file does not hold.
+    /// </summary>
+    public int? Offset(int line, int column)
+    {
+        if (line < 1 || line > _lineStarts.Length || column < 1)
+        {
+            return null;
+        }
+
+        if (column > Line(line).Length + 1)
+        {
+            return null;
+        }
+
+        return _lineStarts[line - 1] + column - 1;
+    }
+
+    /// <summary>
     /// `Main.ck:4:9`: the file's name, without the folders around it, and the line and column of
     /// <paramref name="offset"/>. A file with a name of its own keeps it whole: `stdlib/Crash.ck:3:4`.
     /// </summary>

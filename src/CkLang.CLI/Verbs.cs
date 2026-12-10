@@ -137,7 +137,7 @@ public static class Verbs
 
     /// <summary>
     /// Prints the layout of every record, local and frame, then every byte the stack takes along its deepest call chain; or the layout of each
-    /// one in <paramref name="subjects"/>, as <paramref name="render"/> writes them: <see cref="MemoryTable"/> for people, <see cref="MemoryLines"/> for the compiler tests.
+    /// one in <paramref name="subjects"/>, a name or a place, as `Main.ck:3:8`, which names the record or data type declared there, as <paramref name="render"/> writes them: <see cref="MemoryTable"/> for people, <see cref="MemoryLines"/> for the compiler tests.
     /// </summary>
     public static int? Memory(Func<Rooted?> load, IReadOnlyList<string> subjects, Func<IReadOnlyList<MemoryMap>, bool, IEnumerable<string>> render, TextWriter output)
     {
@@ -155,8 +155,16 @@ public static class Verbs
         var maps = new List<MemoryMap>();
         foreach (var subject in wanted)
         {
-            if (project.Memory(lowering, root, subject) is not { } map)
+            var place = subject is null ? null : PlaceSubject.Parse(subject);
+            var map = place is null ? project.Memory(lowering, root, subject) : project.MemoryAt(lowering, root, place.File, place.Line, place.Column);
+            if (map is null)
             {
+                return null;
+            }
+
+            if (map.Entries.Count == 0 && place is not null)
+            {
+                project.Sink.Report($"{project.Project.Directory} declares no record or data type at {subject}", ErrorCodes.SubjectNotFound);
                 return null;
             }
 

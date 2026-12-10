@@ -79,6 +79,14 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     public MemoryMap? Memory(Lowering lowering, HirFn root, string? subject) => LayoutReport.Map(this, lowering, root, subject);
 
     /// <summary>
+    /// The memory of what the source declares at <paramref name="line"/> and <paramref name="column"/> of the file
+    /// named <paramref name="file"/> in the project, as <see cref="MemoryMap.DeclaredAt"/> finds it in the map of every
+    /// entry. Null when a type it names lies past the reach, its refusal reported into the sink.
+    /// </summary>
+    public MemoryMap? MemoryAt(Lowering lowering, HirFn root, string file, int line, int column) =>
+        Memory(lowering, root, null)?.DeclaredAt(Sink.Map, Project.PathOf(file), line, column);
+
+    /// <summary>
     /// The label of the instance of `main` the run that starts at <paramref name="root"/> calls: a test's calls `main`
     /// mocked when the calls below main reach a mock, as `main.mocked`; the run `main` starts at holds no mock.
     /// </summary>

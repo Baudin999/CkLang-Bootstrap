@@ -106,6 +106,9 @@ public sealed class SourceTree
     {
         var shown = _shownAs is null ? null : $"{_shownAs}{FolderSeparator}{name}";
         var folders = name.Split(FolderSeparator)[..^1];
-        return Map.Add(Path.Combine(Root, name), text, shown, folders);
+        return Map.Add(PathOf(Root, name), text, shown, folders);
     }
+
+    /// <summary>The path of the file named <paramref name="name"/> in the tree whose root is <paramref name="root"/>: its identity in the map.</summary>
+    public static string PathOf(string root, string name) => Path.Combine(root, name);
 }

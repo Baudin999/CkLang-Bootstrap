@@ -58,6 +58,9 @@ public sealed class Project
 
     public string Directory { get; }
 
+    /// <summary>The path of the file named <paramref name="name"/> in the project, as `Game/Net/Bla.ck`: its identity in the map.</summary>
+    public string PathOf(string name) => SourceTree.PathOf(Directory, name);
+
     /// <summary>The project's name, the last folder of its directory, which its binary is named by.</summary>
     public string Name { get; }
 

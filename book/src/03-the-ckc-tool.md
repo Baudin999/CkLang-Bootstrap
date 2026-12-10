@@ -142,6 +142,15 @@ Point     16 bytes, align 8
 
 A `Point` is 16 bytes, aligned to 8: `x` at offset 0, `y` at offset 8, each an `Int`, which is an `i64`.
 
+A place in the source, its file, line and column, names the record or data type declared there:
+
+```output 03-the-ckc-tool/square memory Main.ck:4:9
+Point     16 bytes, align 8
+
+  @0  x  Int as i64    8
+  @8  y  Int as i64    8
+```
+
 `ckc memory square --html` draws the whole program's memory as one HTML page.
 
 ## binary
