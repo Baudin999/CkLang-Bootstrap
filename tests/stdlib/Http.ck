@@ -15,8 +15,9 @@ mod Http
 // How a request asks: the one verb a web actor answers.
 data Verb { | Get }
 
-// How a response answers, each status by the name HTTP gives it.
-data HttpStatusCode { | Ok | NotFound | NotImplemented }
+// How a response answers, each status by the name HTTP gives it: 404 Not Found is `PathNotFound`, since the bare
+// `NotFound` is the stdlib's error of a missing file, which Files.ckh declares.
+data HttpStatusCode { | Ok | PathNotFound | NotImplemented }
 
 // A request: its verb and the path it names.
 record Request { verb: Verb, path: String }
@@ -51,7 +52,7 @@ impl Respond<Request> {
       Response { status: status, body: body }
    }
 
-   fn unrouted(r: Request) -> Response = Response { status: HttpStatusCode::NotFound, body: "" }
+   fn unrouted(r: Request) -> Response = Response { status: HttpStatusCode::PathNotFound, body: "" }
 }
 
 // The response to a request the transport read but no web actor answers: one of an unknown verb is 501 with no body.
@@ -134,7 +135,7 @@ fn waiting(busy: Bool) -> Int {
 fn code(status: HttpStatusCode) -> Int {
    match status {
       | Ok => 200
-      | NotFound => 404
+      | PathNotFound => 404
       | NotImplemented => 501
    }
 }
