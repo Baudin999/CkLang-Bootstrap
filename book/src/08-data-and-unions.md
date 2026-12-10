@@ -9,7 +9,7 @@ a union.
 
 A record is a named group of fields, each with its type:
 
-```ck 07-data-and-unions/records/Main.ck#types
+```ck 08-data-and-unions/records/Main.ck#types
 // A point on a grid of whole numbers.
 record Point { x: Int, y: Int }
 
@@ -20,7 +20,7 @@ record Person { age: Int, home: Point }
 A record literal, `Point { x: 1, y: 2 }`, builds one, and `p.age` reads a field. An update writes the fields it
 names where the record lies and leaves the others:
 
-```ck 07-data-and-unions/records/Main.ck#main
+```ck 08-data-and-unions/records/Main.ck#main
 // The update writes age and home where p lies and leaves nothing else: p's age is 31 and its home (4, 5).
 // 31 + 4 + 5 is 40.
 // returns: 40
@@ -31,7 +31,7 @@ fn main() -> Int {
 }
 ```
 
-```ck 07-data-and-unions/records/Main.ck#test
+```ck 08-data-and-unions/records/Main.ck#test
 // A literal writes every field, and an update the fields it names: here only x, so y keeps its 2.
 test fn an_update_keeps_the_fields_it_does_not_name() -> Unit {
     let mut q: Point = Point { x: 1, y: 2 };
@@ -48,7 +48,7 @@ The update is a write, so the record is a `let mut`.
 A `data` type is a union of records. Each variant after a `|` is a record of its own, with its fields in braces, or
 with none:
 
-```ck 07-data-and-unions/shapes/Main.ck#shape
+```ck 08-data-and-unions/shapes/Main.ck#shape
 // A shape is a circle, a rectangle or a dot. Each variant is a record of its own.
 data Shape {
   | Circle { r: Int }
@@ -64,7 +64,7 @@ its type: `Circle { r: 2 }`, `Shape::Rect { w: 3, h: 4 }`, `Shape::Dot`.
 
 `match` takes a value apart. It has one arm per variant, each a pattern, `=>` and what the arm answers:
 
-```ck 07-data-and-unions/shapes/Main.ck#area
+```ck 08-data-and-unions/shapes/Main.ck#area
 // The area, with 3 for pi: a whole-number circle.
 fn area(s: Shape) -> Int =
     match s {
@@ -77,7 +77,7 @@ fn area(s: Shape) -> Int =
 The arm knows which variant it holds. `Circle { r }` binds the field `r` of the circle, and a pattern binds only the
 fields it names. `rect: Rect` binds the whole variant as its record:
 
-```ck 07-data-and-unions/shapes/Main.ck#binding
+```ck 08-data-and-unions/shapes/Main.ck#binding
 // `rect: Rect` binds the whole variant as its record, so the arm reads its fields by name.
 fn width(s: Shape) -> Int =
     match s {
@@ -89,12 +89,12 @@ fn width(s: Shape) -> Int =
 
 `is` tests one variant, and in the branch where the test holds the name is that variant:
 
-```ck 07-data-and-unions/shapes/Main.ck#is
+```ck 08-data-and-unions/shapes/Main.ck#is
 // In the then of `s is Circle`, s is a Circle, so `s.r` reads its radius.
 fn radius(s: Shape) -> Int = if s is Circle { s.r } else { 0 }
 ```
 
-```ck 07-data-and-unions/shapes/Main.ck#main
+```ck 08-data-and-unions/shapes/Main.ck#main
 // A circle of radius 2 covers 12, a 3 by 4 rectangle 12, and a dot nothing: 24. The rectangle is 3 wide, and the circle
 // has radius 2: 24 + 3 + 2 is 29.
 // returns: 29
@@ -109,7 +109,7 @@ fn main() -> Int {
 A name is a variant only where a match arm or an `is` test makes it one. Where it may still be one of two variants,
 the compiler refuses to read a field only one of them has:
 
-```ck 07-data-and-unions/two-variants/Main.ck
+```ck 08-data-and-unions/two-variants/Main.ck
 mod Main
 
 data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
@@ -121,7 +121,7 @@ fn radius(s: Shape) -> Int = if s is not Dot { s.r } else { 0 }
 fn main() -> Int = radius(Shape::Dot)
 ```
 
-```output 07-data-and-unions/two-variants check
+```output 08-data-and-unions/two-variants check
 two-variants/Main.ck:7:48: error[E0774]: `s` may be any of Circle, Square here, so `r` is read through no one variant
 ```
 
@@ -130,7 +130,7 @@ two-variants/Main.ck:7:48: error[E0774]: `s` may be any of Circle, Square here, 
 A data type is closed: its variants are all there is. So a match names every variant, and the compiler refuses one
 that forgets a case:
 
-```ck 07-data-and-unions/missing-arm/Main.ck
+```ck 08-data-and-unions/missing-arm/Main.ck
 mod Main
 
 data Color { | Red | Green | Blue }
@@ -145,14 +145,14 @@ fn shade(c: Color) -> Int =
 fn main() -> Int = shade(Color::Green)
 ```
 
-```output 07-data-and-unions/missing-arm check
+```output 08-data-and-unions/missing-arm check
 missing-arm/Main.ck:8:5: error[E0719]: this match on `Color` does not cover Green, Blue
 ```
 
 There is no catch-all. `_` would stand for the variants the other arms leave without naming them, and a variant added
 to `Color` later would fall into it unseen:
 
-```ck 07-data-and-unions/catch-all/Main.ck
+```ck 08-data-and-unions/catch-all/Main.ck
 mod Main
 
 data Color { | Red | Green | Blue }
@@ -168,7 +168,7 @@ fn shade(c: Color) -> Int =
 fn main() -> Int = shade(Color::Green)
 ```
 
-```output 07-data-and-unions/catch-all check
+```output 08-data-and-unions/catch-all check
 catch-all/Main.ck:10:7: error[E0827]: this match is on `Color`, which is closed: its arms name its variants, and this arm names none but would stand for Green, Blue
 ```
 
@@ -177,14 +177,14 @@ catch-all/Main.ck:10:7: error[E0827]: this match is on `Color`, which is closed:
 A data type may take type parameters. A variant written `Just<T>`, with no braces, is the record `Just { value: T }`:
 it holds one value of the parameter's type.
 
-```ck 07-data-and-unions/maybe/Main.ck#maybe
+```ck 08-data-and-unions/maybe/Main.ck#maybe
 // A value that may be missing. `Just<T>` is the record `Just { value: T }`, and `Nothing` holds no field.
 data Maybe<T> { | Just<T> | Nothing }
 ```
 
 `Just(5)` builds it, and the pattern `Just(v)` mirrors the call and binds the one field:
 
-```ck 07-data-and-unions/maybe/Main.ck#or_else
+```ck 08-data-and-unions/maybe/Main.ck#or_else
 // The value, or the fallback when there is none. `Just(v)` binds the one field, as `Just(5)` builds it.
 fn or_else(m: Maybe<Int>, fallback: Int) -> Int =
     match m {
@@ -195,7 +195,7 @@ fn or_else(m: Maybe<Int>, fallback: Int) -> Int =
 
 The stdlib declares `Option` the same way, and every read of a list's slot answers one, as the next chapter shows:
 
-```ck 07-data-and-unions/maybe/Main.ck#option
+```ck 08-data-and-unions/maybe/Main.ck#option
 // The stdlib's Option is declared the same way, `data Option<T> { | Some<T> | None }`.
 fn first_or_zero(o: Option<Int>) -> Int =
     match o {
@@ -204,7 +204,7 @@ fn first_or_zero(o: Option<Int>) -> Int =
     }
 ```
 
-```ck 07-data-and-unions/maybe/Main.ck#main
+```ck 08-data-and-unions/maybe/Main.ck#main
 // 5 is there, the second has none and falls back to 7, and Some(30) answers 30: 5 + 7 + 30 is 42.
 // returns: 42
 fn main() -> Int {
@@ -222,7 +222,7 @@ type whose value is an `Int` or a `NoPath`. Its sides are whole types, any types
 
 The common use is a functional error: a function answers its result or the error, and its caller must look.
 
-```ck 07-data-and-unions/distance/Main.ck#distance
+```ck 08-data-and-unions/distance/Main.ck#distance
 // The error: no road leads from `from` to `to`.
 record NoPath { from: Int, to: Int }
 
@@ -233,7 +233,7 @@ fn distance(from: Int, to: Int) -> Int or NoPath =
 
 An arm of a match over a union names a side by its type. When the subject has no name, `km: Int` binds it:
 
-```ck 07-data-and-unions/distance/Main.ck#hops
+```ck 08-data-and-unions/distance/Main.ck#hops
 // The match has no name for its subject, so `km: Int` binds the Int side. The arm `NoPath` takes the other side.
 fn hops(to: Int) -> Int =
     match distance(1, to) {
@@ -245,7 +245,7 @@ fn hops(to: Int) -> Int =
 When it has a name, the type alone is enough, and inside the arm the name is that side. A record side binds its
 fields as a variant does:
 
-```ck 07-data-and-unions/distance/Main.ck#named
+```ck 08-data-and-unions/distance/Main.ck#named
 // The subject has a name, so the arm names the side alone, and inside it `r` is that side: the Int in the first arm,
 // the NoPath, whose fields it reads, in the second.
 fn describe(r: Int or NoPath) -> Int =
@@ -257,12 +257,12 @@ fn describe(r: Int or NoPath) -> Int =
 
 `is` works on a union as it works on a data type:
 
-```ck 07-data-and-unions/distance/Main.ck#is
+```ck 08-data-and-unions/distance/Main.ck#is
 // `is` tests a side as an arm does, and narrows the name in each branch.
 fn reached(r: Int or NoPath) -> Bool = if r is Int { r > 0 } else { false }
 ```
 
-```ck 07-data-and-unions/distance/Main.ck#main
+```ck 08-data-and-unions/distance/Main.ck#main
 // distance(1, 4) is 30 and distance(1, 9) is NoPath to 9: hops(4) is 30, describe(far) is -9, and hops(9) is 0.
 // 30 - 9 + 0 is 21, and the near one is reached.
 // returns: 21
@@ -277,9 +277,9 @@ fn main() -> Int {
 
 A function with nothing to answer but its error answers `Unit or` the error. A block that ends without a value
 answers `Unit`. The stdlib's trait `Error` asks an error for one thing, its hint, the text a person reads; an `impl`
-gives it, as [Traits and generics](09-traits-and-generics.md) explains.
+gives it, as [Traits and generics](10-traits-and-generics.md) explains.
 
-```ck 07-data-and-unions/save/Main.ck#save
+```ck 08-data-and-unions/save/Main.ck#save
 // The disk has no room for the bytes to save.
 record DiskFull { needed: Int }
 
@@ -288,14 +288,14 @@ fn save(bytes: Int) -> Unit or DiskFull =
     if bytes > 100 { DiskFull { needed: bytes } } else { }
 ```
 
-```ck 07-data-and-unions/save/Main.ck#error
+```ck 08-data-and-unions/save/Main.ck#error
 // DiskFull is an error through the stdlib's trait `Error`, whose one method is the hint a person reads.
 impl Error<DiskFull> {
     fn hint(e: DiskFull) -> String = "the disk has no room left"
 }
 ```
 
-```ck 07-data-and-unions/save/Main.ck#keep
+```ck 08-data-and-unions/save/Main.ck#keep
 // The caller matches every side: it cannot forget the error.
 fn keep(bytes: Int) effect Console -> Int =
     match save(bytes) {
@@ -307,14 +307,14 @@ fn keep(bytes: Int) effect Console -> Int =
     }
 ```
 
-```ck 07-data-and-unions/save/Main.ck#main
+```ck 08-data-and-unions/save/Main.ck#main
 // 40 bytes fit and 140 do not: the second prints its hint. 1 + 0 is 1.
 // prints: the disk has no room left
 // returns: 1
 fn main() -> Int = keep(40) + keep(140)
 ```
 
-```output 07-data-and-unions/save run
+```output 08-data-and-unions/save run
 the disk has no room left
 ```
 
@@ -323,7 +323,7 @@ the disk has no room left
 An error that is part of what a function answers belongs in its answer. The caller cannot ignore it: a match over a
 union names every side, as a match over a data type names every variant, and has no `_`:
 
-```ck 07-data-and-unions/closed-union/Main.ck
+```ck 08-data-and-unions/closed-union/Main.ck
 mod Main
 
 record NoPath { from: Int, to: Int }
@@ -345,7 +345,7 @@ fn hid(r: Int or NoPath) -> Int =
 fn main() -> Int = 0
 ```
 
-```output 07-data-and-unions/closed-union check
+```output 08-data-and-unions/closed-union check
 closed-union/Main.ck:9:5: error[E0719]: this match on `Int as i64 or NoPath` does not cover NoPath { .. }
 closed-union/Main.ck:16:7: error[E0793]: this match is on `Int as i64 or NoPath`, which is closed: its arms name its sides by type, and this arm names none
 ```
@@ -357,7 +357,7 @@ closed-union/Main.ck:16:7: error[E0793]: this match is on `Int as i64 or NoPath`
 A union is the set of its sides. `Closed or NoPath or Int` is the same type as `Int or NoPath or Closed`. A union of
 fewer sides goes into one that holds each of them through `::<T>`, the conversion that loses nothing:
 
-```ck 07-data-and-unions/grow/Main.ck#survey
+```ck 08-data-and-unions/grow/Main.ck#survey
 // A town's gate may be closed.
 record Closed { gate: Int }
 
@@ -371,7 +371,7 @@ fn survey(to: Int) -> Int or NoPath or Closed =
     if to > 20 { Closed { gate: to } } else { distance(to)::<Int or NoPath or Closed> }
 ```
 
-```ck 07-data-and-unions/grow/Main.ck#order
+```ck 08-data-and-unions/grow/Main.ck#order
 // A union is the set of its sides: `Closed or NoPath or Int` is the same type.
 fn score(r: Closed or NoPath or Int) -> Int =
     match r {
@@ -383,7 +383,7 @@ fn score(r: Closed or NoPath or Int) -> Int =
 
 The conversion is written, never silent:
 
-```ck 07-data-and-unions/grow-unwritten/Main.ck
+```ck 08-data-and-unions/grow-unwritten/Main.ck
 mod Main
 
 record NoPath { from: Int, to: Int }
@@ -395,14 +395,14 @@ fn grow(r: Int or NoPath) -> Int or NoPath or Bool = r
 fn main() -> Int = 0
 ```
 
-```output 07-data-and-unions/grow-unwritten check
+```output 08-data-and-unions/grow-unwritten check
 grow-unwritten/Main.ck:7:54: error[E0702]: this is `Int as i64 or NoPath`, whose every side `Int as i64 or NoPath or Bool` holds, and a union goes into a larger one only where a coercion is written
 ```
 
 A union names each type once. An alias is the type it names, so `Int or Steps`, where `Steps` is `Int`, names `Int`
 twice:
 
-```ck 07-data-and-unions/side-twice/Main.ck
+```ck 08-data-and-unions/side-twice/Main.ck
 mod Main
 
 // Steps is another name for Int, so the union names Int twice.
@@ -414,7 +414,7 @@ fn aliased(n: Int) -> Int or Steps = n
 fn main() -> Int = 0
 ```
 
-```output 07-data-and-unions/side-twice check
+```output 08-data-and-unions/side-twice check
 side-twice/Main.ck:7:30: error[E0804]: the union `Int or Steps` names `Steps as i64` twice, and a union is the set of its sides
 ```
 
@@ -423,10 +423,10 @@ With one type on two sides, a match could no longer tell them apart.
 ## mut match
 
 A `mut match` over a slot of a list binds the filled slot where it lies, so a write to the binding writes the list.
-Its `None` arm runs when the slot is empty and may fill it. [Lists and strings](08-lists-and-strings.md) covers lists;
+Its `None` arm runs when the slot is empty and may fill it. [Lists and strings](09-lists-and-strings.md) covers lists;
 here a list of three people holds two:
 
-```ck 07-data-and-unions/mut-match/Main.ck#main
+```ck 08-data-and-unions/mut-match/Main.ck#main
 // The first `mut match` binds the filled slot 1 where it lies: p is that Person, and the write lands in the list. Slot 2
 // is empty, so the second takes its `None` arm, which fills it. The ages are 10, 21 and 7: 38.
 // returns: 38
@@ -456,7 +456,7 @@ A chain of calls over a union has to match after each step. The pipe `|>` does t
 value on the left into the step on its right, and a step takes the sides of the union its parameter names. Every
 other side skips the step.
 
-```ck 07-data-and-unions/pipe/Main.ck#steps
+```ck 08-data-and-unions/pipe/Main.ck#steps
 record NoPath { from: Int, to: Int }
 record Trip { km: Int, legs: Int }
 
@@ -470,7 +470,7 @@ fn fare(t: Trip) -> Int = t.km + 5 * t.legs
 fn scale(k: Int, km: Int) -> Int = k * km
 ```
 
-```ck 07-data-and-unions/pipe/Main.ck#route
+```ck 08-data-and-unions/pipe/Main.ck#route
 // double takes an Int, so the Int side goes in. A NoPath skips the step and is the chain's answer: the chain is
 // `Int or NoPath`.
 fn route(to: Int) -> Int or NoPath = distance(to) |> double
@@ -482,7 +482,7 @@ union, or returns it as it is.
 A step is a function of one parameter, by its name, or a lambda whose parameter writes its type. The type picks the
 side. `|>` binds looser than `=>`, so a lambda's body ends at the next `|>` and a lambda step needs no parentheses:
 
-```ck 07-data-and-unions/pipe/Main.ck#plan
+```ck 08-data-and-unions/pipe/Main.ck#plan
 // A lambda is a step too: its parameter's type picks the side. Here it turns the distance into the Trip that fare
 // takes. A lambda's body ends at the next `|>`, so it needs no parentheses.
 fn plan(to: Int) -> Int or NoPath =
@@ -494,19 +494,19 @@ fn plan(to: Int) -> Int or NoPath =
 A step takes one value, the one coming down, so a function of more parameters becomes a step through a lambda. The
 pipe has no partial application:
 
-```ck 07-data-and-unions/pipe/Main.ck#scaled
+```ck 08-data-and-unions/pipe/Main.ck#scaled
 // A step takes one value. A function of two parameters becomes a step through a lambda.
 fn tripled(to: Int) -> Int or NoPath = distance(to) |> (km: Int) => scale(3, km)
 ```
 
 A value that is no union is one side, and goes in as the call's argument:
 
-```ck 07-data-and-unions/pipe/Main.ck#value
+```ck 08-data-and-unions/pipe/Main.ck#value
 // A value that is no union is one side: `4 |> double` is `double(4)`.
 fn eight() -> Int = 4 |> double
 ```
 
-```ck 07-data-and-unions/pipe/Main.ck#main
+```ck 08-data-and-unions/pipe/Main.ck#main
 // route(3) is 60 and route(7) the NoPath to 7. plan(2) is the Trip of 20 km and 2 legs, whose fare is 30.
 // tripled(1) is 30. 60 + 7 + 30 + 8 + 30 is 135.
 // returns: 135
@@ -535,7 +535,7 @@ fn main() -> Int {
 
 When two steps can answer the same type, the chain's union names it once:
 
-```ck 07-data-and-unions/pipe-recover/Main.ck#steps
+```ck 08-data-and-unions/pipe-recover/Main.ck#steps
 record Seat { row: Int }
 record Pass { gate: Int, row: Int }
 record Full { seats: Int }
@@ -549,7 +549,7 @@ fn board(s: Seat) -> Pass or Full =
     if s.row > 50 { Full { seats: s.row } } else { Pass { gate: 7, row: s.row } }
 ```
 
-```ck 07-data-and-unions/pipe-recover/Main.ck#fly
+```ck 08-data-and-unions/pipe-recover/Main.ck#fly
 // Both steps can answer Full, and the chain's type names it once: `Pass or Full`.
 fn fly(flight: Int) -> Pass or Full = reserve(flight) |> board
 ```
@@ -557,7 +557,7 @@ fn fly(flight: Int) -> Pass or Full = reserve(flight) |> board
 A step whose parameter names several sides takes all of them, so recovering from an error is one more step. A side
 that skips a step leaves the chain at once: no later step sees it.
 
-```ck 07-data-and-unions/pipe-recover/Main.ck#rescue
+```ck 08-data-and-unions/pipe-recover/Main.ck#rescue
 // rescue names both sides of what board answers, so it takes both: recovering from the error is one more step.
 fn rescue(p: Pass or Full) -> Int =
     match p {
@@ -570,7 +570,7 @@ fn rescue(p: Pass or Full) -> Int =
 fn trip(flight: Int) -> Int or Full = reserve(flight) |> board |> rescue
 ```
 
-```ck 07-data-and-unions/pipe-recover/Main.ck#main
+```ck 08-data-and-unions/pipe-recover/Main.ck#main
 // trip(12) is gate 7, row 12: 712. trip(60): board answers Full, which rescue turns into 1060. trip(200): reserve
 // answers Full { seats: 200 }, which skips both steps. 712 + 1060 + 200 is 1972.
 // returns: 1972
@@ -588,7 +588,7 @@ fn main() -> Int {
 }
 ```
 
-```ck 07-data-and-unions/pipe-recover/Main.ck#test
+```ck 08-data-and-unions/pipe-recover/Main.ck#test
 test fn a_sold_out_flight_never_boards() -> Unit {
     let sold: Pass or Full = fly(200);
     Assert::that(sold is Full)
@@ -599,13 +599,13 @@ test fn a_sold_out_flight_never_boards() -> Unit {
 
 A pipe stands as a statement, as a call does, when its chain answers `Unit`:
 
-```ck 07-data-and-unions/pipe-statement/Main.ck#steps
+```ck 08-data-and-unions/pipe-statement/Main.ck#steps
 fn name_of(id: Int) -> String = if id > 5 { "Grace" } else { "Ada" }
 
 fn shout(line: String) effect Console -> Unit = Console::line(line)
 ```
 
-```ck 07-data-and-unions/pipe-statement/Main.ck#welcome
+```ck 08-data-and-unions/pipe-statement/Main.ck#welcome
 // The chain answers Unit, so it stands as a statement, as the call `shout(name_of(id));` does. Only shout calls a
 // Console operation, so only shout names Console: welcome names no effect.
 fn welcome(id: Int) -> Unit {
@@ -616,7 +616,7 @@ fn welcome(id: Int) -> Unit {
 At the end of a block that answers no value, such as a loop's body, the last pipe needs no `;`, as a call there needs
 none:
 
-```ck 07-data-and-unions/pipe-statement/Main.ck#all
+```ck 08-data-and-unions/pipe-statement/Main.ck#all
 // A block that answers no value, such as a loop's body, needs no `;` after its last pipe.
 fn welcome_all() -> Unit {
     for id in [1, 6] {
@@ -625,7 +625,7 @@ fn welcome_all() -> Unit {
 }
 ```
 
-```ck 07-data-and-unions/pipe-statement/Main.ck#main
+```ck 08-data-and-unions/pipe-statement/Main.ck#main
 // prints: Ada
 // prints: Ada
 // prints: Grace
@@ -637,7 +637,7 @@ fn main() -> Int {
 }
 ```
 
-```output 07-data-and-unions/pipe-statement run
+```output 08-data-and-unions/pipe-statement run
 Ada
 Ada
 Grace
@@ -645,7 +645,7 @@ Grace
 
 A chain that could still answer another side is refused as a dropped value is, with the same error as the call gets:
 
-```ck 07-data-and-unions/pipe-dropped/Main.ck
+```ck 08-data-and-unions/pipe-dropped/Main.ck
 mod Main
 
 record NoPath { to: Int }
@@ -666,7 +666,7 @@ fn welcome(id: Int) -> Unit {
 fn main() -> Int = 0
 ```
 
-```output 07-data-and-unions/pipe-dropped check
+```output 08-data-and-unions/pipe-dropped check
 pipe-dropped/Main.ck:15:5: error[E0863]: `lookup(id) |> shout;` answers Unit or NoPath, and a call stands as a statement only where it answers Unit
 ```
 
@@ -675,7 +675,7 @@ pipe-dropped/Main.ck:15:5: error[E0863]: `lookup(id) |> shout;` answers Unit or 
 A parameter of type `Fn(...)` is a step as a named function is. It takes the side its own parameter type names, and it
 does not matter whether the caller passed a lambda or a named function. These are the steps the chain uses:
 
-```ck 07-data-and-unions/pipe-fn-step/Main.ck#defs
+```ck 08-data-and-unions/pipe-fn-step/Main.ck#defs
 record NoPath { to: Int }
 
 // A distance past 5 has no path. Any other is the distance itself.
@@ -689,7 +689,7 @@ fn read(d: Int or NoPath) -> Int = match d {
 }
 ```
 
-```ck 07-data-and-unions/pipe-fn-step/Main.ck#steps
+```ck 08-data-and-unions/pipe-fn-step/Main.ck#steps
 // A Fn parameter is a step as a named function is: on a value that is no union it is the call f(x).
 fn on(x: Int, f: Fn(Int) -> Int) -> Int = x |> f
 
@@ -697,7 +697,7 @@ fn on(x: Int, f: Fn(Int) -> Int) -> Int = x |> f
 fn through(to: Int, f: Fn(Int) -> Int) -> Int or NoPath = distance(to) |> f
 ```
 
-```ck 07-data-and-unions/pipe-fn-step/Main.ck#main
+```ck 08-data-and-unions/pipe-fn-step/Main.ck#main
 // A named function and a lambda go to the same parameter. on(3, double) is 6. through(4, double) is 8, and
 // through(4, n => n + 1) is 5. distance(8) is a NoPath, which skips f and reads as its 8. 6 + 8 + 5 + 8 is 27.
 // returns: 27
@@ -715,7 +715,7 @@ fn main() -> Int {
 A step whose parameter is `mut` writes what it takes where it lies. The first step lends the chain's source, or the
 one side of it the step takes:
 
-```ck 07-data-and-unions/pipe-mut/Main.ck#steps
+```ck 08-data-and-unions/pipe-mut/Main.ck#steps
 // bump writes the Counter it takes.
 fn bump(mut c: Counter) -> Int {
     mut c.count with c.count + c.step;
@@ -726,7 +726,7 @@ fn find(key: Int) -> Counter or NoPath =
     if key > 5 { NoPath { to: key } } else { Counter { count: key, step: 10 } }
 ```
 
-```ck 07-data-and-unions/pipe-mut/Main.ck#after
+```ck 08-data-and-unions/pipe-mut/Main.ck#after
 // `slot |> bump` lends the Counter inside slot to bump, which writes it where it lies. When slot holds a NoPath, bump
 // is skipped and nothing is written. The chain's answer and the place agree: both read the same count.
 fn after(key: Int) -> Int {
@@ -744,7 +744,7 @@ fn after(key: Int) -> Int {
 }
 ```
 
-```ck 07-data-and-unions/pipe-mut/Main.ck#main
+```ck 08-data-and-unions/pipe-mut/Main.ck#main
 // find(3) is a Counter of 3 that steps by 10: slot holds 13 afterwards and bump answered 13, so after(3) is 26. find(7)
 // is a NoPath to 7, which slot still holds and which skipped bump, so after(7) is 7 + 7. 26 + 14 is 40.
 // returns: 40
@@ -753,7 +753,7 @@ fn main() -> Int = after(3) + after(7)
 
 The pipe lends only a place the code may write. Each wall below is shown beside the direct call that is refused with the same code:
 
-```ck 07-data-and-unions/pipe-mut-walls/Main.ck#walls
+```ck 08-data-and-unions/pipe-mut-walls/Main.ck#walls
 fn keep(c: Counter) -> Counter = c
 
 // A plain let is no place to write. The call beside it is refused the same way.
@@ -789,7 +789,7 @@ fn later_call() -> Int {
 }
 ```
 
-```output 07-data-and-unions/pipe-mut-walls check
+```output 08-data-and-unions/pipe-mut-walls check
 pipe-mut-walls/Main.ck:29:5: error[E0788]: `slot` is not declared `mut`, so no write changes it
 pipe-mut-walls/Main.ck:34:10: error[E0788]: `c` is not declared `mut`, so no write changes it
 pipe-mut-walls/Main.ck:38:51: error[E0787]: `d` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
@@ -804,7 +804,7 @@ pipe-mut-walls/Main.ck:55:10: error[E0944]: a write changes a place: a name, a f
 
 A step must be exact about what reaches it. Each of these is refused where it is written:
 
-```ck 07-data-and-unions/pipe-walls/Main.ck#walls
+```ck 08-data-and-unions/pipe-walls/Main.ck#walls
 fn half(n: i32) -> i32 = n / 2
 fn wide(r: Int or NoPath or Closed) -> Int = 0
 fn id(t: T) -> T = t
@@ -832,7 +832,7 @@ fn fenced() -> Int {
 }
 ```
 
-```output 07-data-and-unions/pipe-walls check
+```output 08-data-and-unions/pipe-walls check
 pipe-walls/Main.ck:22:54: error[E0988]: this step takes i32, which is no side of Int as i64 or NoPath coming down, so it would never run
 pipe-walls/Main.ck:25:44: error[E0989]: this step takes Int as i64 or NoPath or Closed, and Closed is no side of Int as i64 or NoPath coming down
 pipe-walls/Main.ck:28:28: error[E0990]: `id` is generic, so its parameter names no side for the step to take
@@ -844,7 +844,7 @@ pipe-walls/Main.ck:39:28: error[E0789]: `total` lies outside this lambda, which 
 A named step is the function's name, never a call. A call there is refused while the program is parsed, before any
 other check:
 
-```ck 07-data-and-unions/pipe-call/Main.ck
+```ck 08-data-and-unions/pipe-call/Main.ck
 mod Main
 
 fn scale(k: Int, n: Int) -> Int = k * n
@@ -856,6 +856,6 @@ fn called() -> Int = 5 |> scale(2)
 fn main() -> Int = 0
 ```
 
-```output 07-data-and-unions/pipe-call check
+```output 08-data-and-unions/pipe-call check
 pipe-call/Main.ck:7:32: error[E0993]: a step is a function by its name, never a call: the pipe calls it on the value coming down
 ```

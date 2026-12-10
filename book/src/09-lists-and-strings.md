@@ -6,7 +6,7 @@ type, so it is known when the program compiles. A list never grows, and nothing 
 
 The capacity is the list's part `size`. Where the type is set, as a `let`'s type or a function's answer, it may stand
 alone, `List<Int, 4>`. A parameter's type is a pattern, so it names the part, `List<Int, size: 4>`; a capacity by
-position there is refused, E1001. [Traits and generics](09-traits-and-generics.md) says what a pattern binds.
+position there is refused, E1001. [Traits and generics](10-traits-and-generics.md) says what a pattern binds.
 
 ## Slots, filled or empty
 
@@ -14,7 +14,7 @@ Every slot of a list exists from the start, and each is filled or empty. A liter
 and leaves the rest empty. `len()` is the number of slots, the capacity. `pos()` is the first empty slot, where the
 next append writes. `mut xs[i] with v;` fills one slot:
 
-```ck 08-lists-and-strings/slots/Main.ck#main
+```ck 09-lists-and-strings/slots/Main.ck#main
 // xs has 8 slots and fills the first two, so its first empty slot is 2. ys fills slots 0, 1 and 3: its first empty
 // slot is 2 as well. 8 + 2 + 4 + 2 is 16.
 // returns: 16
@@ -28,7 +28,7 @@ fn main() -> Int {
 
 `clear(i)` empties one slot where it lies, and `clear()` every slot. The list keeps its capacity:
 
-```ck 08-lists-and-strings/slots/Main.ck#clear
+```ck 09-lists-and-strings/slots/Main.ck#clear
 // `clear(i)` empties one slot where it lies, and `clear()` every slot.
 test fn clear_empties_slots_where_they_lie() -> Unit {
     let mut xs: List<Int, 4> = [1, 2, 3];
@@ -45,9 +45,9 @@ test fn clear_empties_slots_where_they_lie() -> Unit {
 ## Reading a slot
 
 A slot may be empty, so `xs[i]` answers an `Option` of the element: `Some` of its value when the slot is filled, and
-`None` when it is empty. The caller matches both, as [Data and unions](07-data-and-unions.md) shows:
+`None` when it is empty. The caller matches both, as [Data and unions](08-data-and-unions.md) shows:
 
-```ck 08-lists-and-strings/read/Main.ck#at
+```ck 09-lists-and-strings/read/Main.ck#at
 // A read of a slot answers an Option: Some of its value when the slot is filled, None when it is empty.
 fn at(xs: List<Int, size: 4>, i: Int) -> Int =
     match xs[i] {
@@ -56,7 +56,7 @@ fn at(xs: List<Int, size: 4>, i: Int) -> Int =
     }
 ```
 
-```ck 08-lists-and-strings/read/Main.ck#main
+```ck 09-lists-and-strings/read/Main.ck#main
 // Slot 1 holds 2, and slot 3 lies inside the capacity but was never written: 2 + 100 is 102.
 // returns: 102
 fn main() -> Int {
@@ -67,7 +67,7 @@ fn main() -> Int {
 
 An index lies inside the capacity. A read the compiler can see past it is refused while compiling:
 
-```ck 08-lists-and-strings/past-the-end/Main.ck
+```ck 09-lists-and-strings/past-the-end/Main.ck
 mod Main
 
 // xs has the slots 0 and 1, and `at` is 2 whenever the read runs.
@@ -82,14 +82,14 @@ fn main() -> Int {
 }
 ```
 
-```output 08-lists-and-strings/past-the-end check
+```output 09-lists-and-strings/past-the-end check
 past-the-end/Main.ck:8:14: error[E0756]: index 2 is outside the declared size bound 2
 ```
 
 An index the compiler cannot prove inside the capacity is checked when the program runs. Here the indexes come out of
 a list's slots:
 
-```ck 08-lists-and-strings/checked/Main.ck
+```ck 09-lists-and-strings/checked/Main.ck
 mod Main
 
 fn at(xs: List<Int, size: 4>, i: Int) -> Int =
@@ -114,7 +114,7 @@ fn main() -> Int {
 
 `ckc flow` prints what the compiler proved about each read, and what it left to a check at run time:
 
-```output 08-lists-and-strings/checked flow
+```output 09-lists-and-strings/checked flow
 main 16:5 the count of for p in picks fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 2 by a loop moves the count of for p in picks by 1 on each of at most 2 passes; the test for p in picks at 16:5
 main 17:24 total + at(xs, p) fits -9223372036854775808 to 9223372036854775807  checked at run time
 at 4:11 xs[i] inside 4  checked at run time
@@ -128,7 +128,7 @@ checked/Main.ck:17:24: warning[E0795]: `total + at(xs, p)` may overflow `i64`, a
 `for x in xs` runs once per filled slot, in slot order, and skips the empty ones. `for (x, i) in xs` gives the slot of
 each value too:
 
-```ck 08-lists-and-strings/loops/Main.ck#sum
+```ck 09-lists-and-strings/loops/Main.ck#sum
 // `for` visits the filled slots in order and skips the empty ones.
 fn sum(xs: List<Int, size: 6>) -> Int {
     let mut total: Int = 0;
@@ -139,7 +139,7 @@ fn sum(xs: List<Int, size: 6>) -> Int {
 }
 ```
 
-```ck 08-lists-and-strings/loops/Main.ck#weighted
+```ck 09-lists-and-strings/loops/Main.ck#weighted
 // `for (x, i)` gives each value with its slot.
 fn weighted(xs: List<Int, size: 6>) -> Int {
     let mut total: Int = 0;
@@ -150,7 +150,7 @@ fn weighted(xs: List<Int, size: 6>) -> Int {
 }
 ```
 
-```ck 08-lists-and-strings/loops/Main.ck#main
+```ck 09-lists-and-strings/loops/Main.ck#main
 // Slot 1 is emptied, so the loops see 1 in slot 0 and 3 in slot 2: the sum is 4 and the weighted sum 0 + 6.
 // 4 * 10 + 6 is 46.
 // returns: 46
@@ -170,7 +170,7 @@ error `CollectionFull`, so its answer is `Unit or CollectionFull`.
 A function that changes its caller's list takes it as a `mut` parameter: the caller lends its list, and every write
 lands in the caller's list:
 
-```ck 08-lists-and-strings/fill/Main.ck#push
+```ck 09-lists-and-strings/fill/Main.ck#push
 // `append` writes the filled items of its argument into the free slots of the list, where the list lies. It answers
 // Unit, or CollectionFull when the items do not all fit, and then writes nothing. `mut xs` lends the caller's list to
 // this function, which writes it in place.
@@ -181,7 +181,7 @@ fn push(mut xs: List<Int, size: 4>, x: Int) -> Bool =
     }
 ```
 
-```ck 08-lists-and-strings/fill/Main.ck#main
+```ck 09-lists-and-strings/fill/Main.ck#main
 // Two pushes fit the two free slots, and the third finds the list full: 4 items and 2 pushes that worked, 42.
 // returns: 42
 fn main() -> Int {
@@ -196,7 +196,7 @@ fn main() -> Int {
 
 `CollectionFull` is a record of the stdlib, `CollectionFull { free: Int, needed: Int }`:
 
-```ck 08-lists-and-strings/fill/Main.ck#full
+```ck 09-lists-and-strings/fill/Main.ck#full
 // The error says how many slots were free and how many the items needed.
 test fn an_append_past_the_free_slots_writes_nothing() -> Unit {
     let mut xs: List<Int, 4> = [1, 2, 3];
@@ -218,7 +218,7 @@ A `mut { }` block lets the arms inside it assign, as `free = full.free` does her
 The append's answer must be matched. A call that stands as a statement drops what it answers, and an error is not
 dropped:
 
-```ck 08-lists-and-strings/append-unmatched/Main.ck
+```ck 09-lists-and-strings/append-unmatched/Main.ck
 mod Main
 
 // The append's answer may be CollectionFull, and a statement would drop it.
@@ -230,13 +230,13 @@ fn main() -> Int {
 }
 ```
 
-```output 08-lists-and-strings/append-unmatched check
+```output 09-lists-and-strings/append-unmatched check
 append-unmatched/Main.ck:7:5: error[E0863]: `xs.append([2]);` answers Unit or CollectionFull, and a call stands as a statement only where it answers Unit
 ```
 
 `append`, `clear` and a slot's write change the list, so the list is a `let mut` or a `mut` parameter:
 
-```ck 08-lists-and-strings/append-plain/Main.ck
+```ck 09-lists-and-strings/append-plain/Main.ck
 mod Main
 
 // xs is a plain `let`, and append writes its list.
@@ -251,7 +251,7 @@ fn main() -> Int {
 }
 ```
 
-```output 08-lists-and-strings/append-plain check
+```output 09-lists-and-strings/append-plain check
 append-plain/Main.ck:7:11: error[E0788]: `xs` is not declared `mut`, so no write changes it
 ```
 
@@ -261,21 +261,21 @@ A comprehension builds a list from another, one element per element, in lambda s
 writes each element straight into its destination, the `let` it initialises or the list a function returns, so no
 list is built in between:
 
-```ck 08-lists-and-strings/doubled/Main.ck#doubled
+```ck 09-lists-and-strings/doubled/Main.ck#doubled
 // One element per element of xs, written straight into the list the caller receives.
 fn doubled(xs: List<Int, size: 4>) -> List<Int, 4> = [for n in xs => n * 2]
 ```
 
 An `if` after the source keeps only the elements it holds for:
 
-```ck 08-lists-and-strings/doubled/Main.ck#big
+```ck 09-lists-and-strings/doubled/Main.ck#big
 // `if` keeps the elements it holds for. The capacity stays 5; the list fills as many slots as it kept.
 fn big(xs: List<Int, size: 5>) -> List<Int, 5> = [for n in xs if n > 2 => n]
 ```
 
 The braces around the body are optional, and a body of more than one statement takes them:
 
-```ck 08-lists-and-strings/doubled/Main.ck#main
+```ck 09-lists-and-strings/doubled/Main.ck#main
 // [1, 2, 3] doubled is [2, 4, 6], and [1, 5, 2, 7, 3] keeps 5, 7 and 3. A body of more than one line takes braces.
 // 3 kept, so 3 * 100 + 2 + 4 + 6 + 2 * 1 + 2 * 2 + 2 * 3 is 324.
 // returns: 324
@@ -300,7 +300,7 @@ fn main() -> Int {
 
 The destination's capacity is the source's or more, since every element may be kept:
 
-```ck 08-lists-and-strings/too-small/Main.ck
+```ck 09-lists-and-strings/too-small/Main.ck
 mod Main
 
 // A comprehension may write one element per slot of xs, 4, and small holds 2.
@@ -312,7 +312,7 @@ fn main() -> Int {
 }
 ```
 
-```output 08-lists-and-strings/too-small check
+```output 09-lists-and-strings/too-small check
 too-small/Main.ck:7:31: error[E0715]: the value measures 4 but its declared size bound is 2
 ```
 
@@ -321,13 +321,13 @@ too-small/Main.ck:7:31: error[E0715]: the value measures 4 but its declared size
 `a ++ b` makes a new list whose capacity is the sum of both, and changes neither. It moves no item: slot `i` of the
 answer is slot `i` of `a`, filled or empty, and slot `n + j` is slot `j` of `b`:
 
-```ck 08-lists-and-strings/concat/Main.ck#join
+```ck 09-lists-and-strings/concat/Main.ck#join
 // `++` makes a list of both sizes: a String<3> and a String<4> make a String<7>. Slot i of the answer is slot i of the
 // first, and slot 3 + j is slot j of the second. It changes neither.
 fn join(first: String<size: 3>, second: String<size: 4>) -> String<7> = first ++ second
 ```
 
-```ck 08-lists-and-strings/concat/Main.ck#main
+```ck 09-lists-and-strings/concat/Main.ck#main
 // "abc" fills the three slots of the first and "defg" the four of the second: the answer fills all 7.
 // returns: 7
 fn main() -> Int = join("abc", "defg").pos()
@@ -335,7 +335,7 @@ fn main() -> Int = join("abc", "defg").pos()
 
 An empty slot of the first list stays a hole in the answer:
 
-```ck 08-lists-and-strings/concat/Main.ck#holes
+```ck 09-lists-and-strings/concat/Main.ck#holes
 // "ab" leaves slot 2 of its String<3> empty, so the joined string has a hole at 2: it is not "abdefg", and it shows as it.
 test fn concat_keeps_every_slot_where_it_was() -> Unit {
     let joined: String<7> = join("ab", "defg");
@@ -349,7 +349,7 @@ test fn concat_keeps_every_slot_where_it_was() -> Unit {
 
 `cut<n>()` keeps the first `n` slots, each where it was, and drops the rest. Its answer has `n` slots:
 
-```ck 08-lists-and-strings/cut/Main.ck#main
+```ck 09-lists-and-strings/cut/Main.ck#main
 // `cut<n>()` keeps the first n slots, each where it was, and drops the rest: "hello" cut to 3 is "hel", a String<3>.
 // [1, 2, 3] in 8 slots cut to 2 is [1, 2] in 2. 3 + 2 is 5.
 // returns: 5
@@ -361,14 +361,14 @@ fn main() -> Int {
 }
 ```
 
-```ck 08-lists-and-strings/cut/Main.ck#test
+```ck 09-lists-and-strings/cut/Main.ck#test
 test fn a_cut_keeps_what_it_keeps_in_place() -> Unit {
     let s: String<3> = "hello".cut<3>();
     Assert::that(s == "hel")
 }
 ```
 
-A cut loses the slots past `n`, so it is a step with a name. [Traits and generics](09-traits-and-generics.md) shows
+A cut loses the slots past `n`, so it is a step with a name. [Traits and generics](10-traits-and-generics.md) shows
 `::<T>`, the conversion that never loses a slot.
 
 ## Strings
@@ -376,7 +376,7 @@ A cut loses the slots past `n`, so it is a step with a name. [Traits and generic
 `String<N>` is `List<byte, N>`: a string is a list of bytes, not a type of its own. A bare `String` is a `String<64>`.
 A string literal fills the first slots with its bytes, as a list literal does:
 
-```ck 08-lists-and-strings/strings/Main.ck#count
+```ck 09-lists-and-strings/strings/Main.ck#count
 // A string is a list of bytes, so `for` walks its bytes.
 fn count(text: String, target: byte) -> Int {
     let mut found: Int = 0;
@@ -389,7 +389,7 @@ fn count(text: String, target: byte) -> Int {
 }
 ```
 
-```ck 08-lists-and-strings/strings/Main.ck#main
+```ck 09-lists-and-strings/strings/Main.ck#main
 // "hello" fills 5 of the 8 slots of a String<8>, and a bare String has 64 slots. "the quick brown fox" holds two o's,
 // and `'o'::<byte>` is the byte of the character o.
 // 8 + 5 + 64 + 2 is 79.
@@ -405,7 +405,7 @@ fn main() -> Int {
 
 A string compares, reads a slot, joins with `++` and cuts as any list does:
 
-```ck 08-lists-and-strings/strings/Main.ck#equal
+```ck 09-lists-and-strings/strings/Main.ck#equal
 // Two strings are equal when they fill the same slots with the same bytes.
 test fn strings_compare_their_filled_slots() -> Unit {
     let abc: String = "abc";
@@ -415,7 +415,7 @@ test fn strings_compare_their_filled_slots() -> Unit {
 }
 ```
 
-```ck 08-lists-and-strings/strings/Main.ck#bytes
+```ck 09-lists-and-strings/strings/Main.ck#bytes
 // A read of a string's slot answers an Option of its byte, as any list's does.
 test fn a_string_reads_a_byte_per_slot() -> Unit {
     let word: String<8> = "hello";
@@ -429,7 +429,7 @@ test fn a_string_reads_a_byte_per_slot() -> Unit {
 
 A literal longer than the string's capacity is refused:
 
-```ck 08-lists-and-strings/too-long/Main.ck
+```ck 09-lists-and-strings/too-long/Main.ck
 mod Main
 
 // "hello world" is 11 bytes, and a String<5> holds 5.
@@ -440,7 +440,7 @@ fn main() -> Int {
 }
 ```
 
-```output 08-lists-and-strings/too-long check
+```output 09-lists-and-strings/too-long check
 too-long/Main.ck:6:28: error[E0715]: the value measures 11 but its declared size bound is 5
 ```
 
@@ -449,7 +449,7 @@ too-long/Main.ck:6:28: error[E0715]: the value measures 11 but its declared size
 `Console::line` writes a `String` and then a line break. A literal goes straight in. A string of another capacity goes
 in through `::<String>`, which widens it to 64 slots:
 
-```ck 08-lists-and-strings/print/Main.ck#main
+```ck 09-lists-and-strings/print/Main.ck#main
 // Console::line takes a String, a String<64>. A literal goes straight in. The joined String<11> goes in through
 // `::<String>`, which widens it to 64 slots and loses nothing.
 // prints: hello
@@ -468,14 +468,14 @@ fn main() effect Console -> Int {
 ckc run print
 ```
 
-```output 08-lists-and-strings/print run
+```output 09-lists-and-strings/print run
 hello
 hello world
 ```
 
 A number prints through its `show()`, which answers its digits as a `String`:
 
-```ck 08-lists-and-strings/numbers/Main.ck#main
+```ck 09-lists-and-strings/numbers/Main.ck#main
 // `show()` writes an Int's decimal digits, the most significant first, after a `-` when it is negative. 0 is the one
 // digit 0.
 // prints: 42
@@ -493,7 +493,7 @@ fn main() effect Console -> Int {
 }
 ```
 
-```output 08-lists-and-strings/numbers run
+```output 09-lists-and-strings/numbers run
 42
 -7
 0

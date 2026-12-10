@@ -481,15 +481,15 @@ done <"$scratch/fences.tsv"
 # The appendix of diagnostics lists every code ErrorCodes.cs declares and no other, once each, in its two tables: the
 # codes a program's source triggers under `## Every code`, each with a compiler test of tests/cktest that pins it in its
 # `# refusals` or `# warnings`, and ckc's own codes under `## The tool's own codes`.
-appendix="$root/book/src/18-diagnostics.md"
+appendix="$root/book/src/19-diagnostics.md"
 declared="$(grep -oE '= "E[0-9]{4}";' "$root/src/CkLang.Compiler/foundation/ErrorCodes.cs" | grep -oE 'E[0-9]{4}' | sort)"
 listed="$(grep -oE '^\| E[0-9]{4} \|' "$appendix" | grep -oE 'E[0-9]{4}' | sort)"
 missing="$(comm -23 <(echo "$declared") <(echo "$listed") | paste -sd' ')"
 extra="$(comm -13 <(echo "$declared") <(echo "$listed") | paste -sd' ')"
 twice="$(uniq -d <<<"$listed" | paste -sd' ')"
-[[ -z "$missing" ]] || fail "book: 18-diagnostics.md lists no row for $missing, which ErrorCodes.cs declares"
-[[ -z "$extra" ]] || fail "book: 18-diagnostics.md lists $extra, which ErrorCodes.cs does not declare"
-[[ -z "$twice" ]] || fail "book: 18-diagnostics.md lists $twice more than once"
+[[ -z "$missing" ]] || fail "book: 19-diagnostics.md lists no row for $missing, which ErrorCodes.cs declares"
+[[ -z "$extra" ]] || fail "book: 19-diagnostics.md lists $extra, which ErrorCodes.cs does not declare"
+[[ -z "$twice" ]] || fail "book: 19-diagnostics.md lists $twice more than once"
 # The first compiler test of each name, in the order find walks tests/cktest.
 declare -A tests=()
 while IFS= read -r file; do
@@ -504,14 +504,14 @@ while IFS= read -r row; do
     test=""
     [[ "$row" =~ \`([a-z0-9_]+)\`\ \|$ ]] && test="${BASH_REMATCH[1]}"
     if [[ -z "$test" || -z "${tests[$test]-}" ]]; then
-        fail "book: 18-diagnostics.md names for $code no compiler test of tests/cktest"
+        fail "book: 19-diagnostics.md names for $code no compiler test of tests/cktest"
         continue
     fi
     rows+=("$code" "$test" "${tests[$test]}")
 done < <(awk '/^## Every code$/ { inside = 1; next } /^## / { inside = 0 } inside && /^\| E[0-9]{4} \|/' "$appendix")
 # Each row's test pins its code in its `# refusals` or `# warnings` lines; one pass prints every row whose test does not.
 while read -r code test; do
-    fail "book: 18-diagnostics.md says $test triggers $code, which it does not pin"
+    fail "book: 19-diagnostics.md says $test triggers $code, which it does not pin"
 done < <(awk '
     BEGIN {
         for (n = 1; n + 2 < ARGC; n += 3) {

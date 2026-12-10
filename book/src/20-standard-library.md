@@ -2,7 +2,7 @@
 
 The stdlib is CkLang written in CkLang. The compiler knows no `+`, no `List` and no `Console` of its own: each is a
 declaration in a file of the stdlib's directory, which every `ckc` command reads, as
-[Modules and headers](10-modules-and-headers.md) says. A program uses all of it without naming a module.
+[Modules and headers](11-modules-and-headers.md) says. A program uses all of it without naming a module.
 
 This chapter walks the stdlib module by module: what each declares, and where the book shows it at work. The files
 are in `tests/stdlib` of the compiler's repository, and each opens with a comment that says what it holds.
@@ -41,19 +41,19 @@ instruction, and from `File::read` or a web actor's transport to the syscalls, i
 
 - `Int` is `i64`, and `Size` is `u16`, the type of every capacity.
 - `List<T, size: n>`, the one sequence, and `String<size: n>`, an alias of a list of bytes, with `String` alone a
-  `String<size: 64>`. [Lists and strings](08-lists-and-strings.md) shows both.
+  `String<size: 64>`. [Lists and strings](09-lists-and-strings.md) shows both.
 - `Collection`, the trait of every list: its `size`, `len()`, `pos()` and `clear()`.
 - `Option<T>`, `Some` or `None`, which a read of a slot answers.
-- `Decimal<places: p>`, the exact fractional number, which [Values and types](04-values-and-types.md) shows.
+- `Decimal<places: p>`, the exact fractional number, which [Values and types](05-values-and-types.md) shows.
 - `Error`, the trait of an error, whose one method `hint` answers the text a person reads about what went wrong. A
   function answers an error in a union, `T or E`, which its caller matches, as
-  [Data and unions](07-data-and-unions.md) shows with `CollectionFull`, what an `append` that does not fit answers.
+  [Data and unions](08-data-and-unions.md) shows with `CollectionFull`, what an `append` that does not fit answers.
 
 The last of them is `IntegerBound`, the error an integer's arithmetic meets: `Overflow`, `ShiftPastWidth` or
 `DivideByZero`. `T::checked(e)` answers `T or IntegerBound`, the value of `e`, or the bound of the claim of its
 arithmetic that failed, and nothing crashes:
 
-```ck 19-standard-library/bounds/Main.ck#checked
+```ck 20-standard-library/bounds/Main.ck#checked
 // `Int::checked(e)` answers e, or the IntegerBound of the claim of its arithmetic that failed: a divisor of 0 is
 // DivideByZero.
 fn share(total: Int, people: Int) -> Int or IntegerBound = Int::checked(total / people)
@@ -70,14 +70,14 @@ fn tell(total: Int, people: Int) effect Console -> Unit {
 `T::wrap(e)` and `T::clamp(e)` answer a plain `T` instead: a claim that fails is cut back into the type, modulo its
 width by `wrap`, to its least or greatest value by `clamp`:
 
-```ck 19-standard-library/bounds/Main.ck#cut
+```ck 20-standard-library/bounds/Main.ck#cut
 // 200 + 100 is past the u8's 255. `wrap` cuts it modulo 256, to 44; `clamp` cuts it to the side it passed, 255.
 fn wrapped(a: u8, b: u8) -> u8 = u8::wrap(a + b)
 
 fn clamped(a: u8, b: u8) -> u8 = u8::clamp(a + b)
 ```
 
-```output 19-standard-library/bounds run
+```output 20-standard-library/bounds run
 3
 the divisor is 0
 ```
@@ -86,7 +86,7 @@ the divisor is 0
 
 `Prelude.ck` declares a trait for each operator, `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`, `Equals`, `Ord`, the bit
 operators and the shifts, and an impl of each at every machine type it fits, whose body is one Floor leaf. A program
-adds its own impls beside them, as [Traits and generics](09-traits-and-generics.md) does for an `Amount`. The Prelude
+adds its own impls beside them, as [Traits and generics](10-traits-and-generics.md) does for an `Amount`. The Prelude
 also holds:
 
 - `Show`, a value as a `String`, at an `Int` and at a string: `n.show()`.
@@ -98,7 +98,7 @@ also holds:
 - `Literal`, how a type claims its literals, as `12%` a `Percent`.
 - `Decimal`'s operators, over the `i64` of its units.
 
-[Values and types](04-values-and-types.md) and [Lists and strings](08-lists-and-strings.md) show each at work.
+[Values and types](05-values-and-types.md) and [Lists and strings](09-lists-and-strings.md) show each at work.
 
 ## Operators: the precedence ladder
 
@@ -122,7 +122,7 @@ of its own, so this file is the language's table:
 
 The higher binds tighter, and a chain of one precedence groups left to right, as it is written:
 
-```ck 19-standard-library/operators/Main.ck#chains
+```ck 20-standard-library/operators/Main.ck#chains
 // `*` stands higher on the ladder than `+`, so 2 + 3 * 4 is 2 + 12, 14.
 fn ladder() -> Int = 2 + 3 * 4
 
@@ -131,14 +131,14 @@ fn chain() -> Int = 10 - 4 + 2
 ```
 
 The compiler never regroups a chain, since `(a + b) + c` may overflow where `a + (b + c)` does not, and the proofs of
-[Proofs and bounds](14-proofs-and-bounds.md) read the grouping written.
+[Proofs and bounds](15-proofs-and-bounds.md) read the grouping written.
 
 ## Currencies: money
 
 `Currencies.ck` declares `Money<currency: c, places: p>`, an exact amount in one currency, the currencies `USD` and
 `EUR`, the literals `$12.99` and `EUR23.44`, and `Rate`, through which `m.convert(rate)` crosses from one currency to
 another. Two currencies are two types, so `$12 + EUR5` is no sum, and the stdlib knows no rate: a program writes each
-one it knows. [Values and types](04-values-and-types.md) shows money in its section on marked literals.
+one it knows. [Values and types](05-values-and-types.md) shows money in its section on marked literals.
 
 ## Rings: a queue
 
@@ -147,7 +147,7 @@ it answers to. `write` puts an item behind the others, `read` takes the first, a
 not read yet. A ring never grows: a write to a full one writes nothing and answers `RingFull`, which the caller
 handles as it handles `CollectionFull`.
 
-```ck 19-standard-library/ring/Main.ck#ring
+```ck 20-standard-library/ring/Main.ck#ring
 // Writes an item behind the others: 0 when it went in, or the slots of the ring when every one holds an item not read
 // yet.
 fn put(mut ring: Ring<Int, size: 3>, item: Int) -> Int {
@@ -168,7 +168,7 @@ fn take(mut ring: Ring<Int, size: 3>) -> Int {
 
 A ring starts empty, both of its heads at slot 0. Each head goes round, so after the last slot comes slot 0 again:
 
-```ck 19-standard-library/ring/Main.ck#main
+```ck 20-standard-library/ring/Main.ck#main
 // 1, 2 and 3 fill the three slots, and 4 finds the ring full: 3. The read takes 1, the item written first, and frees
 // slot 0, so 5 goes round into it. The ring holds 3 items, and the reads take 2, 3 and 5 in the order they were
 // written, then find it empty: 0.
@@ -227,7 +227,7 @@ Six effects are declared in the stdlib, each with its provider, so a program has
 | `Supervisor` | `Actors` | `start`, `stop`, `restart`, `send`, `ask`, ... | `RoundRobin` | `RoundRobin::mock.delivered`, `.undelivered` |
 | `Transport` | `Http` | `descriptor()`, `take()`, `answer(response)` | `PipeTransport` | no state |
 
-[Effects](11-effects.md) shows `Console` and `Assert`, and [Actors](12-actors.md) the `Supervisor` and the
+[Effects](12-effects.md) shows `Console` and `Assert`, and [Actors](13-actors.md) the `Supervisor` and the
 `Transport` of a web actor.
 
 `File` works on the whole file a path names, a `String`, so no handle stays open between two calls. Each operation
@@ -251,7 +251,7 @@ them crashes the run, as a full disk does.
 fixed at boot and never steps back. `Clock::sleepUntil(at)` returns once the time is `at`, and at once when it is past
 already, so a program that wakes late catches up instead of drifting:
 
-```ck 19-standard-library/clock/Main.ck#nap
+```ck 20-standard-library/clock/Main.ck#nap
 // Sleeps until `pause` nanoseconds past now, and answers the time it woke at. A time past the Int is clamped to its
 // greatest value.
 fn nap(pause: Int) effect Clock -> Int {
@@ -264,7 +264,7 @@ fn nap(pause: Int) effect Clock -> Int {
 A test's run calls the clock's mock, which never sleeps. Its time starts at 0, and a sleep moves it on to the deadline
 and counts itself, so a test of a program that waits runs at once and reads where the time went:
 
-```ck 19-standard-library/clock/Main.ck#test
+```ck 20-standard-library/clock/Main.ck#test
 // The mock never sleeps: its time starts at 0, and a sleep moves it on to the deadline and counts itself.
 test fn a_nap_moves_the_mock_on() -> Unit {
     let woke: Int = nap(20);
@@ -281,7 +281,7 @@ test fn a_deadline_past_keeps_the_time() -> Unit {
 }
 ```
 
-The Metronome of [Actors](12-actors.md) ticks an actor on this clock.
+The Metronome of [Actors](13-actors.md) ticks an actor on this clock.
 
 ## Actors, Mailboxes and RoundRobin: what an actor becomes
 
@@ -314,8 +314,8 @@ takes its answer. An await whose message was not delivered has no ticket to wait
 The operations that take a ticket only ever see the ticket of a delivered message.
 
 A test's run calls the mock `RoundRobin` carries. It delivers every message as the Supervisor does and counts each one
-it delivered in `delivered` and each one it did not in `undelivered`, which [Actors](12-actors.md) reads in a test of
+it delivered in `delivered` and each one it did not in `undelivered`, which [Actors](13-actors.md) reads in a test of
 a full mailbox.
 
-So the rules of [Actors](12-actors.md), the order an actor's calls start in, what a full mailbox does and how a
+So the rules of [Actors](13-actors.md), the order an actor's calls start in, what a full mailbox does and how a
 crashed actor restarts, are CkLang a program can read in these three files.

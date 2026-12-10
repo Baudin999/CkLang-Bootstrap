@@ -8,7 +8,7 @@ This chapter is a gallery of small programs to read, run and change. They come f
 - `tests/examples/` holds little apps written for this book: a thermostat, a sensor monitor, a calculator, a checksum
   and two actors trading.
 
-The book shows each one from `listings/17-examples/`, which links to the program's folder, so the code you read here is
+The book shows each one from `listings/18-examples/`, which links to the program's folder, so the code you read here is
 the code the book's build checks, tests and runs. A corpus program's tests say what it does, and this chapter shows
 what its run prints. Each app's `Main.ck` pins what its run returns and prints.
 
@@ -22,13 +22,13 @@ ckc run my-thermostat
 ```
 
 Each section says what the program shows and what to try. When you try something, run `ckc check` first and read what
-it says: a refusal names its rule by its code, and the appendix [Diagnostics](18-diagnostics.md) lists every code.
+it says: a refusal names its rule by its code, and the appendix [Diagnostics](19-diagnostics.md) lists every code.
 
 ## A first effect: greeting
 
 **What it shows:** an effect, `Console`, called from a module, and a test that reads the lines through the mock.
 
-```ck 17-examples/greeting/Greeting.ck
+```ck 18-examples/greeting/Greeting.ck
 mod Greeting
 
 // "Hello, ", the name and "!", one line. A String holds 64 bytes, so a name too long to fit with them leaves the line
@@ -62,7 +62,7 @@ A `String` is a list of bytes, 64 of them unless its type says otherwise. `text.
 the free slots of `text`, or answers `CollectionFull` and writes nothing. `mut text { ... }` is a region: inside it,
 and only there, `text = ...` assigns. `[33]` is the one byte of `!`.
 
-```output 17-examples/greeting run
+```output 18-examples/greeting run
 Hello, world!
 Goodbye.
 ```
@@ -74,7 +74,7 @@ Goodbye.
 
 **What it shows:** the sieve of Eratosthenes over a list of `Bool`, and `while` loops whose bounds are constants.
 
-```ck 17-examples/primes/Primes.ckh
+```ck 18-examples/primes/Primes.ckh
 mod Primes
 
 // The sieve covers the numbers below its size, 0 to 99.
@@ -85,7 +85,7 @@ const sieve: Int = 100;
 fn primes_below(limit: Int) -> Int
 ```
 
-```ck 17-examples/primes/Primes.ck
+```ck 18-examples/primes/Primes.ck
 mod Primes
 
 // The least prime: the sieve starts there, since no number below it is prime.
@@ -121,14 +121,14 @@ fn primes_below(limit: Int) -> Int {
 
 A slot of a list is filled or empty, so reading one answers an `Option`: `Some(taken)` for a filled slot, `None` for
 an empty one. The sieve never stores `false`: an empty slot is a number not yet marked. `while<sieve>` names the most
-passes the loop may take: a `while` without its bound is refused, as the appendix [Diagnostics](18-diagnostics.md)
+passes the loop may take: a `while` without its bound is refused, as the appendix [Diagnostics](19-diagnostics.md)
 shows.
 
 ### What the compiler made of it
 
 `ckc flow` lists every check the sieve could need, and what became of each:
 
-```output 17-examples/primes flow
+```output 18-examples/primes flow
 Primes::primes_below 16:5 the count of while<sieve> n < limit fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves the count of while<sieve> n < limit by 1 on each of at most 98 passes; the check of composite[n] at 17:15
 Primes::primes_below 17:15 composite[n] inside 100  checked at run time
 Primes::primes_below 20:28 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 99 by a loop moves count by 0 to 1 on each of at most 98 passes; the check of composite[n] at 17:15
@@ -145,7 +145,7 @@ nothing proves it is at most `sieve`.
 
 `main` is the only caller, so `primes_below` is inlined into it. `ckc memory` shows its frame:
 
-```output 17-examples/primes memory main
+```output 18-examples/primes memory main
 fn main   152 bytes, align 8
 
   @0        main_composite    Sieve as List<Bool, size: 100>    113
@@ -173,7 +173,7 @@ tests, both named at the read, 17:15, and the tag the `match` at 17:9 reads of t
 
 `ckc assembly` shows the code:
 
-```output 17-examples/primes assembly main
+```output 18-examples/primes assembly main
 	.type "ck_Main.main", @function
 "ck_Main.main":
 	push %rbx
@@ -295,7 +295,7 @@ of `multiples` passes. A write sets the item's byte and its occupancy bit; a rea
 
 **What it shows:** `rec<N>`, the bound every recursive function names, and two ways to compute one number.
 
-```ck 17-examples/fib/Fib.ck
+```ck 18-examples/fib/Fib.ck
 mod Fib
 
 fn rec<100> fib(n: Int) -> Int or IntegerBound {
@@ -340,7 +340,7 @@ test fn fib_of_ten_is_fifty_five() -> Unit {
 `rec<100>` bounds the deepest chain of calls at 100, so the compiler computes the stack the program needs. `ckc binary`
 prints it:
 
-```output 17-examples/fib binary
+```output 18-examples/fib binary
 stack     15351 B   ck_stack_bytes, absolute
 ```
 
@@ -354,7 +354,7 @@ sum crashes and nothing warns. fib(92) is the last number the Int holds, and `fi
 
 **What it shows:** a string as a list of bytes, split into words, reversed and joined with `++`.
 
-```ck 17-examples/strings/Strings.ckh
+```ck 18-examples/strings/Strings.ckh
 mod Strings
 
 // The words of the text, split on a space, each in its own entry, in the order they stand. Runs of spaces and spaces at
@@ -379,7 +379,7 @@ fn extend(text: String<size: 8>, extra: String<size: 8>) -> String<8>
 String<1> ++ String<8>` is a `String<17>`, and the result's type says so. The module's `Strings.ck` holds the bodies
 and seven tests; read them to see how each function treats holes and full strings.
 
-```output 17-examples/strings run
+```output 18-examples/strings run
 the
 quick
 brown
@@ -397,7 +397,7 @@ abcdef
 **What it shows:** a newtype with a trait of its own, a comprehension that filters a list, and a binary search whose
 loop bound follows from the list's size.
 
-```ck 17-examples/sort_search/Sorting.ckh
+```ck 18-examples/sort_search/Sorting.ckh
 mod Sorting
 
 // A list holds twelve numbers.
@@ -420,7 +420,7 @@ trait Sortable<T> {
 
 A `newtype` is a new type over the same bytes, so a `Numbers` is no plain list: it takes the trait's methods, called as
 `numbers.sort().search(wanted)`. `Numbers` derives nothing, so it inherits none of the list's impls;
-[Values and types](04-values-and-types.md) teaches `derive`. `Sorting.ck` reads the list through `xs::<Slots>`, which
+[Values and types](05-values-and-types.md) teaches `derive`. `Sorting.ck` reads the list through `xs::<Slots>`, which
 converts a `Numbers` to the list it holds. `[for y in sorted::<Slots> if y <= x => y]` builds the list of the elements
 at or below `x`. `Sorting.ck` also indexes `sorted::<Slots>` and asks it for `pos`.
 
@@ -431,7 +431,7 @@ at or below `x`. `Sorting.ck` also indexes `sorted::<Slots>` and asks it for `po
 **What it shows:** strings of a fixed size inside records, and a functional error from a full list, `T or
 CollectionFull`.
 
-```ck 17-examples/todo/Todo.ckh
+```ck 18-examples/todo/Todo.ckh
 mod Todo
 
 // The list holds at most eight tasks, and a title at most sixteen bytes.
@@ -464,7 +464,7 @@ trait Checklist<T> {
 }
 ```
 
-```ck 17-examples/todo/Main.ck
+```ck 18-examples/todo/Main.ck
 mod Main
 
 // The four tasks to add, and the ids of the two to complete.
@@ -497,11 +497,11 @@ fn main() -> Int {
 
 ## A ledger: ledger
 
-**What it shows:** the program of the chapter [Writing an application](16-writing-an-application.md), written another
+**What it shows:** the program of the chapter [Writing an application](17-writing-an-application.md), written another
 way: the accounts are a newtype, their operations a trait, and the outcome of a transfer a `data` type of four
 variants instead of a union.
 
-```ck 17-examples/ledger/Ledger.ckh
+```ck 18-examples/ledger/Ledger.ckh
 mod Ledger
 
 // The ledger holds at most four accounts.
@@ -550,7 +550,7 @@ a `data` type keeps the outcomes of one operation together under one name.
 **What it shows:** a limit order book that matches buyers and sellers by price and then by arrival, with each side a
 bounded list of resting orders.
 
-```ck 17-examples/order_book/OrderBook.ckh
+```ck 18-examples/order_book/OrderBook.ckh
 mod OrderBook
 
 // Each side of the book rests at most depth orders.
@@ -594,7 +594,7 @@ The whole book is two lists of 8 orders and a count: its size is fixed, and subm
 
 **What it shows:** `f64` arithmetic in a PID controller that holds a craft at a target height.
 
-```ck 17-examples/autopilot/Autopilot.ck
+```ck 18-examples/autopilot/Autopilot.ck
 mod Autopilot
 
 // The seconds one step of flight takes.
@@ -664,7 +664,7 @@ a good start.
 **What it shows:** Conway's Game of Life on an 8 by 8 grid stored as one list, with nested `for` loops over the rows
 and the columns.
 
-```ck 17-examples/life/Life.ckh
+```ck 18-examples/life/Life.ckh
 mod Life
 
 // The grid is side cells wide and side high, row by row, and the world ends at its edge: past it every cell is dead.
@@ -699,7 +699,7 @@ A constant may be computed from another, as `cells` from `side`, and a list's ca
 
 **What it shows:** a perceptron trained with integer weights, a training loop bounded by its epochs.
 
-```ck 17-examples/perceptron/Perceptron.ckh
+```ck 18-examples/perceptron/Perceptron.ckh
 mod Perceptron
 
 // Training reads at most eight samples.
@@ -738,7 +738,7 @@ weight inside an i32, so the proofs see that every product and sum of `predict` 
 
 **What it shows:** a formula in `f64`, the period of a circular orbit, and a square root.
 
-```ck 17-examples/orbit/Orbit.ck
+```ck 18-examples/orbit/Orbit.ck
 mod Orbit
 
 // 2 pi.
@@ -775,7 +775,7 @@ test fn a_negative_period_is_uncounted() -> Unit {
 }
 ```
 
-```ck 17-examples/orbit/Main.ck
+```ck 18-examples/orbit/Main.ck
 mod Main
 
 // The space station's distance from the centre of the Earth, in metres.
@@ -804,7 +804,7 @@ seconds.
 `Line`, so their paths are `Shop::Tax`, `Shop::Cart::Cart` and `Shop::Cart::Line`. A module calls a neighbour in its own
 folder by its name alone, and any other module through its full path.
 
-```ck 17-examples/shop/Shop/Cart/Cart.ckh
+```ck 18-examples/shop/Shop/Cart/Cart.ckh
 mod Cart
 
 // A cart holds at most four lines.
@@ -814,7 +814,7 @@ const capacity: Int = 4;
 fn checkout(lines: List<Item, size: capacity>) -> Int
 ```
 
-```ck 17-examples/shop/Shop/Cart/Cart.ck
+```ck 18-examples/shop/Shop/Cart/Cart.ck
 mod Cart
 
 // Line is the neighbour Shop::Cart::Line in this folder, and the tax stands one folder up, so its path names it in full.
@@ -836,7 +836,7 @@ test fn a_cart_costs_its_lines_with_the_tax_added() -> Unit {
 }
 ```
 
-```ck 17-examples/shop/Main.ck
+```ck 18-examples/shop/Main.ck
 mod Main
 
 // A cart of three lines: 2 of 150 cents, 1 of 400 and 3 of 50, 850 cents before tax. The tax adds a tenth, 85, so the
@@ -862,7 +862,7 @@ for the whole program.
 sends the tick to the World, which steps the players through a trait its newtype implements and writes the checksum of
 their state with `show()`.
 
-```ck 17-examples/game_server/Game.ckh
+```ck 18-examples/game_server/Game.ckh
 mod Game
 
 // A game seats at most four players.
@@ -887,7 +887,7 @@ trait Simulation<T> {
 }
 ```
 
-```ck 17-examples/game_server/Main.ck
+```ck 18-examples/game_server/Main.ck
 mod Main
 
 const full_health: Int = 100;
@@ -966,14 +966,14 @@ test fn five_ticks_step_the_players_to_checksum_2575581() -> Unit {
 }
 ```
 
-```ck 17-examples/game_server/config.dev.ck
+```ck 18-examples/game_server/config.dev.ck
 config {
   effects: [ ],
   actors: [ Metronome, World ]
 }
 ```
 
-```output 17-examples/game_server run
+```output 18-examples/game_server run
 2575581
 ```
 
@@ -981,7 +981,7 @@ config {
 
 A `Player` is six `Int`s, 48 bytes:
 
-```output 17-examples/game_server memory Player
+```output 18-examples/game_server memory Player
 Player    48 bytes, align 8
 
   @0   id      Int as i64    8
@@ -995,7 +995,7 @@ Player    48 bytes, align 8
 An actor is laid out like a record. `ckc memory` shows the World: its state, the flags the Supervisor keeps on it, and
 one mailbox per message it receives, with the one slot its `receive<Tick, 1>` asks for:
 
-```output 17-examples/game_server memory World
+```output 18-examples/game_server memory World
 World     280 bytes, align 8
 
   @0    players        Game::Players                                 200
@@ -1029,7 +1029,7 @@ checksum the World then writes.
 **What it shows:** the effect `File` and its provider `LinuxDisk`, a function that reads a file whole into a fixed
 list, and tests that seed the mock disk instead of touching a real one.
 
-```ck 17-examples/wc/Wc.ckh
+```ck 18-examples/wc/Wc.ckh
 mod Wc
 
 // The most bytes of a file that `count` reads.
@@ -1052,7 +1052,7 @@ so it counts a `String` and a list of any other size alike, and it names no effe
 bytes. `count` is the only function of `Wc` that touches the disk, and its row says so: `effect File`. Its answer is
 `Counts or NotFound or NoAccess or FileTooLarge`, the three errors `File::read` can answer, which the caller matches.
 
-```ck 17-examples/wc/Wc.ck
+```ck 18-examples/wc/Wc.ck
 mod Wc
 
 // The bytes that end a word: a tab, a line break and a space.
@@ -1100,7 +1100,7 @@ is no tab, no line break and no space, after a byte that was one or after nothin
 last byte was part of a word. Two spaces between words, as in `three  four`, make one word. The bytes are `text.pos()`,
 the filled slots. No allocation happens: `into` is a local list of 64 slots, and `tally` builds one record.
 
-```ck 17-examples/wc/Main.ck
+```ck 18-examples/wc/Main.ck
 mod Main
 
 // The directory main writes in, which Linux keeps for temporary files, and the file it writes there.
@@ -1220,7 +1220,7 @@ the three counts, one on a line. Its row names `File` for the write and `Console
 breaks and 5 words, so main prints 4, 5 and 26 and answers 26. Its comment derives them from the text, not from a run.
 The path is in `/tmp`, the directory Linux keeps for temporary files, which every user may write in.
 
-```output 17-examples/wc run
+```output 18-examples/wc run
 4
 5
 26
@@ -1248,7 +1248,7 @@ holds. Lower `capacity` to 16: the 26 bytes of the file no longer fit, `count` a
 **What it shows:** a control loop with hysteresis, a `data` type for the heater's mode, `is` tests and a line written
 when the mode changes, with the temperature it changed at.
 
-```ck 17-examples/thermostat/Thermostat.ckh
+```ck 18-examples/thermostat/Thermostat.ckh
 mod Thermostat
 
 // What the heater is doing.
@@ -1272,7 +1272,7 @@ fn step(room: Room) -> Room
 fn reading(prefix: String, tenths: Int) -> String
 ```
 
-```ck 17-examples/thermostat/Thermostat.ck
+```ck 18-examples/thermostat/Thermostat.ck
 mod Thermostat
 
 // The heater turns on below 19.5 degrees and off above 20.5.
@@ -1335,7 +1335,7 @@ test fn past_a_mark_the_mode_switches() -> Unit {
 
 Temperatures are counted in tenths of a degree, in an `Int`, so every comparison is exact.
 
-```ck 17-examples/thermostat/Main.ck
+```ck 18-examples/thermostat/Main.ck
 mod Main
 
 // The minutes the loop runs.
@@ -1364,7 +1364,7 @@ fn main() effect Console -> Int {
 }
 ```
 
-```output 17-examples/thermostat run
+```output 18-examples/thermostat run
 heat on at 18.0
 heat off at 20.7
 ```
@@ -1380,7 +1380,7 @@ prefix.
 **What it shows:** an effect of the program's own, `Probe`, two modules that provide it, a config that chooses one,
 and a mock that a test reads.
 
-```ck 17-examples/sensor/Probes.ckh
+```ck 18-examples/sensor/Probes.ckh
 mod Probes
 
 // A probe reads a pressure, in kilopascals, once a tick.
@@ -1392,7 +1392,7 @@ effect Probe {
 An effect is an interface: it declares its operations and no body. A module provides it by naming it after `provides`
 and giving each operation a body. `Bench` is a simulated probe, and its `mock` is what a test's run calls instead:
 
-```ck 17-examples/sensor/Bench.ck
+```ck 18-examples/sensor/Bench.ck
 mod Bench provides Probe
 
 // The bench: a pressure that rises by 5 kilopascals a tick from 100.
@@ -1411,7 +1411,7 @@ mock {
 
 `Rig` provides `Probe` too:
 
-```ck 17-examples/sensor/Rig.ck
+```ck 18-examples/sensor/Rig.ck
 mod Rig provides Probe
 
 // The rig: a pressure that holds at 120 kilopascals.
@@ -1420,7 +1420,7 @@ fn read(tick: Int) -> Int = 120
 
 With two providers, the config chooses which one the program is built with:
 
-```ck 17-examples/sensor/config.dev.ck
+```ck 18-examples/sensor/config.dev.ck
 config {
   effects: [ Probe { provider: Bench } ]
 }
@@ -1428,7 +1428,7 @@ config {
 
 The code that reads the probe names only the effect, never a provider:
 
-```ck 17-examples/sensor/Monitor.ck
+```ck 18-examples/sensor/Monitor.ck
 mod Monitor
 
 // A monitor watches at most 16 ticks.
@@ -1454,7 +1454,7 @@ test fn the_peak_is_the_highest_reading() -> Unit {
 }
 ```
 
-```ck 17-examples/sensor/Main.ck
+```ck 18-examples/sensor/Main.ck
 mod Main
 
 // The config chooses the Bench for Probe. Over ticks 0 to 5 it reads 100, 105, up to 125 at tick 5: the peak is 125,
@@ -1468,7 +1468,7 @@ fn main() effect Console -> Int {
 }
 ```
 
-```output 17-examples/sensor run
+```output 18-examples/sensor run
 125
 ```
 
@@ -1480,7 +1480,7 @@ file and see what `ckc check` says about two providers and no choice.
 **What it shows:** a stack machine for reverse Polish notation, a `data` type whose variants carry fields, and a union
 of four sides that carries each error with the slot of the token that failed.
 
-```ck 17-examples/rpn/Calculator.ckh
+```ck 18-examples/rpn/Calculator.ckh
 mod Calculator
 
 // A stack holds at most eight numbers.
@@ -1512,7 +1512,7 @@ fn evaluate(tokens: List<Token, size: 16>) -> Int or StackEmpty or StackFull or 
 fn failure(text: String, number: Int) -> String
 ```
 
-```ck 17-examples/rpn/Calculator.ck
+```ck 18-examples/rpn/Calculator.ck
 mod Calculator
 
 type Stack = List<Int, size: depth>
@@ -1645,7 +1645,7 @@ test fn a_program_that_leaves_two_numbers_has_no_answer() -> Unit {
 
 `step` answers the next stack or an error, and `evaluate` stops stepping at the first error and answers it.
 
-```ck 17-examples/rpn/Main.ck
+```ck 18-examples/rpn/Main.ck
 mod Main
 
 // 6 7 * 8 + 2 * is ((6 * 7) + 8) * 2, which is (42 + 8) * 2: 100.
@@ -1673,7 +1673,7 @@ fn main() effect Console -> Int {
 
 `main` writes the answer, or what went wrong with the slot of the token that failed:
 
-```output 17-examples/rpn run
+```output 18-examples/rpn run
 100
 ```
 
@@ -1684,7 +1684,7 @@ fn main() effect Console -> Int {
 **What it shows:** a loop over the bytes of a string, a byte widened into an `Int` with `::<Int>`, and Fletcher's
 16-bit checksum checked against its published values.
 
-```ck 17-examples/checksum/Fletcher.ck
+```ck 18-examples/checksum/Fletcher.ck
 mod Fletcher
 
 // The sum brought back below 255. Each sum it takes adds two numbers below 256, so one subtraction is enough.
@@ -1712,7 +1712,7 @@ test fn swapping_two_bytes_can_change_the_checksum() -> Unit {
 }
 ```
 
-```ck 17-examples/checksum/Main.ck
+```ck 18-examples/checksum/Main.ck
 mod Main
 
 // Fletcher-16 of "abcdefgh" is 0x0627: 1575, which main writes and answers.
@@ -1725,7 +1725,7 @@ fn main() effect Console -> Int {
 }
 ```
 
-```output 17-examples/checksum run
+```output 18-examples/checksum run
 1575
 ```
 
@@ -1736,7 +1736,7 @@ different texts with one checksum.
 
 **What it shows:** two actors, one that answers questions and one that awaits the answers.
 
-```ck 17-examples/quotes/Market.ck
+```ck 18-examples/quotes/Market.ck
 mod Market
 
 // A question for the price of a symbol, by its number.
@@ -1801,14 +1801,14 @@ A `receive` that answers a value, as the one of Quotes answers an `Int`, is awai
 goes on with the price once Quotes has answered.
 A `receive` that answers `Unit` is fire and forget, as the Trader's own.
 
-```ck 17-examples/quotes/config.dev.ck
+```ck 18-examples/quotes/config.dev.ck
 config {
   effects: [ ],
   actors: [ Quotes, Trader ]
 }
 ```
 
-```output 17-examples/quotes run
+```output 18-examples/quotes run
 skip symbol 0 at 120
 buy symbol 1 at 95
 ```

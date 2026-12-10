@@ -3,7 +3,7 @@ using System.Text;
 namespace CkLang.IDE.Server;
 
 /// <summary>
-/// What the book's appendix of diagnostics, book/src/18-diagnostics.md, says of each code, which travels beside the IDE:
+/// What the book's appendix of diagnostics, book/src/19-diagnostics.md, says of each code, which travels beside the IDE:
 /// the row of its table that says what the code means, and each section that shows a program it refuses, by its title
 /// and its markdown. The book is the one explanation of a code; the IDE reads it and words nothing of its own.
 /// </summary>

@@ -10,7 +10,7 @@ no size the run decides. This chapter shows how the compiler lays out each kind 
 A list carries its capacity in its type: `List<Int, 2>` has two slots, always. It never grows. An append that does
 not fit writes nothing and answers `CollectionFull`, a value the program must handle:
 
-```ck 13-memory/no-growth/Main.ck
+```ck 14-memory/no-growth/Main.ck
 mod Main
 
 // A list of 2 slots holds 40 and has 1 slot free. Appending 2 and 3 needs 2 slots, so the append writes nothing and
@@ -43,7 +43,7 @@ allows: a `Bool` takes 1 byte at any offset, an `i32` 4 bytes at a multiple of 4
 8. The bytes skipped to reach an alignment are padding. The record's own alignment is its most aligned field's, and
 its size is rounded up to it, so a list of records keeps every field aligned.
 
-```ck 13-memory/padding/Main.ck
+```ck 14-memory/padding/Main.ck
 mod Main
 
 // Whether a reading is valid, when it was taken, and whether it was a spike.
@@ -63,7 +63,7 @@ fn main() -> Int = loose.at + tight.at
 `ckc memory` prints the layout of every record, data type, local and function frame of the program, then the stack.
 Name plexes after the project to print only those:
 
-```output 13-memory/padding memory Loose Tight
+```output 14-memory/padding memory Loose Tight
 Loose     24 bytes, align 8
 
   @0   valid  Bool          1
@@ -95,7 +95,7 @@ only when the bytes matter.
 A data value lays out as its tag, then its variant. The tag is a `u8` here, and every variant starts at one offset
 after it, the alignment of the most aligned variant:
 
-```ck 13-memory/shapes/Main.ck
+```ck 14-memory/shapes/Main.ck
 mod Main
 
 // What a probe measured: nothing yet, a level of one byte, or a position of two i32.
@@ -120,7 +120,7 @@ fn main() -> Int {
 }
 ```
 
-```output 13-memory/shapes memory Measure Measure::Position Label
+```output 14-memory/shapes memory Measure Measure::Position Label
 Measure   12 bytes, align 4
 
   @0  tag                u8         1
@@ -166,7 +166,7 @@ then its 8 bytes.
 A list is two parts: its occupancy bits, one bit per slot that says whether the slot is filled, and its items, one
 after another at a fixed stride. The stride is the size of one item.
 
-```ck 13-memory/lists/Main.ck
+```ck 14-memory/lists/Main.ck
 mod Main
 
 // A sample: a level and a flag, 4 bytes and 1 byte.
@@ -187,7 +187,7 @@ fn main() -> Int = (window.samples.pos() * 20) + (window.levels.pos() * 2)
 
 `ckc memory` takes several names at once:
 
-```output 13-memory/lists memory Window Sample
+```output 14-memory/lists memory Window Sample
 Window    40 bytes, align 4
 
   @0   samples  List<Sample, size: 3>    28
@@ -219,7 +219,7 @@ pointer in it.
 the compiler knows. A path through records and lists is a sum of offsets, so a path to a field that does not exist is
 refused:
 
-```ck 13-memory/no-field/Main.ck
+```ck 14-memory/no-field/Main.ck
 mod Main
 
 // A point on a grid of whole numbers.
@@ -232,14 +232,14 @@ const corner: Point = Point { x: 3, y: 4 };
 fn main() -> Int = corner.z
 ```
 
-```output 13-memory/no-field check
+```output 14-memory/no-field check
 no-field/Main.ck:10:27: error[E0814]: no record or variant declares a field `z`
 ```
 
 An index is an offset too: slot `i` of a list lies at the items' offset plus `i` times the stride. When the compiler
 knows the index, it knows whether the slot exists, and an index past the capacity is refused:
 
-```ck 13-memory/past-the-end/Main.ck
+```ck 14-memory/past-the-end/Main.ck
 mod Main
 
 // A list of 2 slots holds the slots 0 and 1, so slot 2 lies past its end.
@@ -251,13 +251,13 @@ fn main() -> Int {
 }
 ```
 
-```output 13-memory/past-the-end check
+```output 14-memory/past-the-end check
 past-the-end/Main.ck:8:18: error[E0756]: index 2 is outside the declared size bound 2
 ```
 
 A read inside the capacity answers an `Option`: `Some` of the item when the slot is filled, `None` when it is empty:
 
-```ck 13-memory/empty-slot/Main.ck
+```ck 14-memory/empty-slot/Main.ck
 mod Main
 
 // A list of 4 slots holds 3 levels, in the slots 0 to 2. Slot 3 lies inside the capacity, but it is empty.
@@ -276,7 +276,7 @@ explains.
 Each function has a frame: the bytes its call takes on the stack. `ckc memory` prints it under the function's name,
 and every local by its function's name and its own:
 
-```ck 13-memory/frames/Main.ck
+```ck 14-memory/frames/Main.ck
 mod Main
 
 // The bytes of a list, added up. Four bytes of at most 255 add up to at most 1020, so the sum never overflows.
@@ -296,14 +296,14 @@ fn main() -> Int {
 }
 ```
 
-```output 13-memory/frames memory levels
+```output 14-memory/frames memory levels
 main.levels: List<u8, size: 4>  5 bytes, align 1
 
   @0  bits   occupancy    1
   @1  items  u8 x 4       4
 ```
 
-```output 13-memory/frames memory main
+```output 14-memory/frames memory main
 fn main   16 bytes, align 8
 
   @0        main_levels   List<u8, size: 4>    5
@@ -343,7 +343,7 @@ is one fixed layout, and its size is a number.
 The stack a program needs is a number too: the bytes its deepest chain of calls takes. The binary carries that number,
 and its start-up code maps the whole stack before `main` runs. `ckc binary` reads it from the binary:
 
-```output 13-memory/padding binary
+```output 14-memory/padding binary
 stack     47 B   ck_stack_bytes, absolute
 ```
 

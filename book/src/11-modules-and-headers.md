@@ -20,7 +20,7 @@ shop/
 
 `project.ck` is the module `Project`. The projects of this book write two consts in it, `name` and `deps`:
 
-```ck 10-modules-and-headers/shop/project.ck
+```ck 11-modules-and-headers/shop/project.ck
 mod Project
 
 const name: String = "shop";
@@ -30,11 +30,11 @@ const deps: List<String> = [];
 `ckc` checks `project.ck` as any module, and uses neither const. A project gets its code from its own directory and
 the stdlib alone, and a `project.ck` of its `mod` line alone builds:
 
-```ck 10-modules-and-headers/plain/project.ck
+```ck 11-modules-and-headers/plain/project.ck
 mod Project
 ```
 
-```ck 10-modules-and-headers/plain/Main.ck
+```ck 11-modules-and-headers/plain/Main.ck
 mod Main
 
 // returns: 0
@@ -43,7 +43,7 @@ fn main() -> Int = 0
 test fn a_project_needs_only_its_module_line() -> Unit = Assert::that(main() == 0)
 ```
 
-```output 10-modules-and-headers/plain test
+```output 11-modules-and-headers/plain test
 ok    plain::a_project_needs_only_its_module_line
 tests: 1 passed, 0 failed
 ```
@@ -53,7 +53,7 @@ tests: 1 passed, 0 failed
 A header declares what its module offers: consts, types, records, data types, traits and functions. A function is
 declared by its signature alone, and its body lives in the `.ck` file:
 
-```ck 10-modules-and-headers/shop/Prices.ckh
+```ck 11-modules-and-headers/shop/Prices.ckh
 mod Prices
 
 // The tax on every price, in percent.
@@ -86,7 +86,7 @@ fn surcharge(pay: Payment) -> Int
 `Prices.ck` holds the bodies. A function, a type or a const it declares and its header does not is its own: `taxed`
 here. An impl and a test belong in the `.ck` file too:
 
-```ck 10-modules-and-headers/shop/Prices.ck
+```ck 11-modules-and-headers/shop/Prices.ck
 mod Prices
 
 // The price with the tax added. It is in no header, so it is Prices' own.
@@ -118,7 +118,7 @@ test fn the_tax_adds_a_fifth() -> Unit = Assert::that(taxed(500) == 600)
 A const has no body, so a module may be a header alone. One such module can hold the numbers the whole program
 shares:
 
-```ck 10-modules-and-headers/shop/Limits.ckh
+```ck 11-modules-and-headers/shop/Limits.ckh
 mod Limits
 
 // The numbers the whole program shares. A const has no body, so a module may be a header alone.
@@ -133,7 +133,7 @@ Another module reaches what a header declares through the module's name: `Prices
 `List<Prices::Item, Limits::basket>`. A type keeps its name across the program, so `Item` written bare is the same
 type. `Main` has no header: it exposes nothing.
 
-```ck 10-modules-and-headers/shop/Main.ck
+```ck 11-modules-and-headers/shop/Main.ck
 mod Main
 
 // A basket of two items: 100 and 250 cents, each with a fifth added, is 120 + 300. The card adds 5, and the tax is 20.
@@ -153,7 +153,7 @@ The bread's `price()` is a method of the trait `Priced`, which the header declar
 ckc test shop
 ```
 
-```output 10-modules-and-headers/shop test
+```output 11-modules-and-headers/shop test
 shop/Main.ck:10:5: warning[E0795]: `Prices::total(items) + Prices::surcharge(pay)` may overflow `i64`, and the program crashes at run time if it does
 shop/Main.ck:10:5: warning[E0795]: `Prices::total(items) + Prices::surcharge(pay) + Prices::tax` may overflow `i64`, and the program crashes at run time if it does
 shop/Main.ck:10:5: warning[E0795]: `Prices::total(items) + Prices::surcharge(pay) + Prices::tax + bread.price()` may overflow `i64`, and the program crashes at run time if it does
@@ -168,14 +168,14 @@ tests: 1 passed, 0 failed
 
 A name kept out of the header is the module's own. Another module that names it is refused:
 
-```ck 10-modules-and-headers/private/Util.ckh
+```ck 11-modules-and-headers/private/Util.ckh
 mod Util
 
 // Double a number.
 fn double(x: Int) -> Int
 ```
 
-```ck 10-modules-and-headers/private/Util.ck
+```ck 11-modules-and-headers/private/Util.ck
 mod Util
 
 fn double(x: Int) -> Int = twice(x)
@@ -184,7 +184,7 @@ fn double(x: Int) -> Int = twice(x)
 fn twice(x: Int) -> Int = x + x
 ```
 
-```ck 10-modules-and-headers/private/Main.ck
+```ck 11-modules-and-headers/private/Main.ck
 mod Main
 
 // Main reaches double through the header, and twice not at all.
@@ -192,13 +192,13 @@ mod Main
 fn main() -> Int = Util::double(2) + Util::twice(2)
 ```
 
-```output 10-modules-and-headers/private check
+```output 11-modules-and-headers/private check
 private/Main.ck:5:44: error[E0313]: `Util::twice` is not in the header of `Util`, so only `Util` reaches it
 ```
 
 A header holds signatures, never bodies:
 
-```ck 10-modules-and-headers/body-in-header/Counter.ckh
+```ck 11-modules-and-headers/body-in-header/Counter.ckh
 mod Counter
 
 record Count { n: Int }
@@ -207,21 +207,21 @@ record Count { n: Int }
 fn start() -> Count = Count { n: 0 }
 ```
 
-```output 10-modules-and-headers/body-in-header check
+```output 11-modules-and-headers/body-in-header check
 body-in-header/Counter.ckh:6:21: error[E0316]: the header declares `start` with a body
 ```
 
 The surface is closed: what a header names is public too, so a header that names a type its module keeps to itself is
 refused:
 
-```ck 10-modules-and-headers/hidden-name/Util.ckh
+```ck 11-modules-and-headers/hidden-name/Util.ckh
 mod Util
 
 // The header names Secret, which only Util.ck declares.
 fn open(s: Secret) -> Int
 ```
 
-```ck 10-modules-and-headers/hidden-name/Util.ck
+```ck 11-modules-and-headers/hidden-name/Util.ck
 mod Util
 
 record Secret { code: Int }
@@ -229,7 +229,7 @@ record Secret { code: Int }
 fn open(s: Secret) -> Int = s.code
 ```
 
-```output 10-modules-and-headers/hidden-name check
+```output 11-modules-and-headers/hidden-name check
 hidden-name/Util.ckh:4:12: error[E0317]: the header of `Util` names `Util::Secret`, which is not in the header of `Util`
 ```
 
@@ -259,14 +259,14 @@ function `open` is `Game::Net::Socket::open`. Any other file of the folder takes
 `Game/Net/Socket/Buffer.ck` is `Game::Net::Socket::Buffer`. A folder with no such file is a namespace alone: it holds
 modules and declares nothing itself. A module's header stands beside its `.ck` file, in the same folder.
 
-```ck 10-modules-and-headers/folders/Game/Net/Socket/Socket.ck
+```ck 11-modules-and-headers/folders/Game/Net/Socket/Socket.ck
 mod Socket
 
 // Buffer stands in the same folder, so Socket reaches it by its short name.
 fn open() -> Int = Buffer::size() + 1
 ```
 
-```ck 10-modules-and-headers/folders/Game/Net/Socket/Socket.ckh
+```ck 11-modules-and-headers/folders/Game/Net/Socket/Socket.ckh
 mod Socket
 
 // The first port a socket opens on.
@@ -276,13 +276,13 @@ const base: Int = 80;
 fn open() -> Int
 ```
 
-```ck 10-modules-and-headers/folders/Game/Net/Socket/Buffer.ck
+```ck 11-modules-and-headers/folders/Game/Net/Socket/Buffer.ck
 mod Buffer
 
 fn size() -> Int = 10
 ```
 
-```ck 10-modules-and-headers/folders/Game/Net/Socket/Buffer.ckh
+```ck 11-modules-and-headers/folders/Game/Net/Socket/Buffer.ckh
 mod Buffer
 
 // How many bytes a buffer holds.
@@ -294,7 +294,7 @@ as `Buffer`, and `Client`, in `Game/Net`, reaches the folder `Socket` as `Socket
 `Socket::Buffer`. The full path always works too. Another module, `Main` here, reaches a header's consts and types
 through the full path, `Game::Net::Socket::base`:
 
-```ck 10-modules-and-headers/folders/Game/Net/Client.ck
+```ck 11-modules-and-headers/folders/Game/Net/Client.ck
 mod Client
 
 // Client stands in Game/Net, so its neighbour Socket is reached by its short name.
@@ -302,7 +302,7 @@ mod Client
 fn connect() -> Int = Socket::open() + Game::Net::Socket::open() + Socket::Buffer::size()
 ```
 
-```ck 10-modules-and-headers/folders/Main.ck
+```ck 11-modules-and-headers/folders/Main.ck
 mod Main
 
 // connect is 10 + 1 for Socket::open, 11 for the full path to it, and 10 for the buffer: 32. The socket's base port is
@@ -314,7 +314,7 @@ fn main() -> Int = Game::Net::Client::connect() + Game::Net::Socket::base
 A path that stops at a namespace names nothing to call: `Game::Net` is a folder without a module of its own.
 `start` is in the module `Game::Net::Client`, so `Game::Net::Client::start()` is the path that names it.
 
-```ck 10-modules-and-headers/stops-at-namespace/Main.ck
+```ck 11-modules-and-headers/stops-at-namespace/Main.ck
 mod Main
 
 // Game::Net is a folder with no module of its own, so a path that stops there names no function.
@@ -322,14 +322,14 @@ mod Main
 fn main() -> Int = Game::Net::start()
 ```
 
-```output 10-modules-and-headers/stops-at-namespace check
+```output 11-modules-and-headers/stops-at-namespace check
 stops-at-namespace/Main.ck:5:31: error[E0302]: the namespace `Game::Net` holds no module `start`
 ```
 
 Two names never collide quietly: each collision is a compile error. A root `Game.ck` beside a `Game/` folder is
 refused, because `Game` would name both. The file `Game/Game.ck`, the folder's own module, is the place for it:
 
-```ck 10-modules-and-headers/beside-folder/Main.ck
+```ck 11-modules-and-headers/beside-folder/Main.ck
 mod Main
 
 // The root Game.ck sits beside the folder Game, so Game would name two modules. Its header is refused as well.
@@ -338,7 +338,7 @@ mod Main
 fn main() -> Int = 0
 ```
 
-```output 10-modules-and-headers/beside-folder check
+```output 11-modules-and-headers/beside-folder check
 beside-folder/Game.ck:1:5: error[E0319]: `mod Game` stands beside the folder `Game`, so `Game` would name both
 beside-folder/Game.ckh:1:5: error[E0319]: `mod Game` stands beside the folder `Game`, so `Game` would name both
 ```
@@ -346,7 +346,7 @@ beside-folder/Game.ckh:1:5: error[E0319]: `mod Game` stands beside the folder `G
 A name that would mean two things is refused too, with no shadowing. Here `Socket.ckh` declares a record `Buffer`, and
 `Buffer.ck` beside it is the module `Buffer` of the same folder:
 
-```ck 10-modules-and-headers/two-meanings/Main.ck
+```ck 11-modules-and-headers/two-meanings/Main.ck
 mod Main
 
 // Socket.ckh declares a record Buffer and Buffer.ck is a module Buffer, so Buffer would mean two things.
@@ -354,7 +354,7 @@ mod Main
 fn main() -> Int = 0
 ```
 
-```output 10-modules-and-headers/two-meanings check
+```output 11-modules-and-headers/two-meanings check
 two-meanings/Game/Net/Socket/Buffer.ckh:1:1: error[E0312]: `Buffer` names `Game::Net::Socket::Buffer` to the code in `Game::Net::Socket`, and it already means the name declared at Socket.ckh:4:8
 ```
 
@@ -363,5 +363,5 @@ two-meanings/Game/Net/Socket/Buffer.ckh:1:1: error[E0312]: `Buffer` names `Game:
 Every `ckc` command takes the stdlib's directory with `--stdlib <dir>`, and the launcher of
 [Getting started](02-getting-started.md) adds it. `ckc` reads every `.ck` and `.ckh` file of that directory and finds
 each unit by the module it declares, not by its file name. A program uses what the stdlib declares, such as `Int`,
-`String`, `List` and `Option`, without naming a module. [The standard library](19-standard-library.md) walks its
+`String`, `List` and `Option`, without naming a module. [The standard library](20-standard-library.md) walks its
 modules one by one.

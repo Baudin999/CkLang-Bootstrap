@@ -92,7 +92,7 @@ public static class Site
         return writer.ToString();
     }
 
-    /// <summary>A link to a chapter's markdown, `05-functions.md#closures`, as a link to its page; any other link as it is.</summary>
+    /// <summary>A link to a chapter's markdown, `06-functions.md#closures`, as a link to its page; any other link as it is.</summary>
     private static string? PageOf(string? url)
     {
         if (url is null || url.Contains("://", StringComparison.Ordinal))

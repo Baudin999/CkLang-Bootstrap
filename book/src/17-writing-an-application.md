@@ -19,14 +19,14 @@ start/
   Main.ck
 ```
 
-```ck 16-writing-an-application/start/project.ck
+```ck 17-writing-an-application/start/project.ck
 mod Project
 
 const name: String = "start";
 const deps: List<String> = [];
 ```
 
-```ck 16-writing-an-application/start/Main.ck
+```ck 17-writing-an-application/start/Main.ck
 mod Main
 
 // The ledger holds no account yet, so it holds no cent.
@@ -53,7 +53,7 @@ accounts/
   Ledger.ck
 ```
 
-```ck 16-writing-an-application/accounts/Ledger.ckh
+```ck 17-writing-an-application/accounts/Ledger.ckh
 mod Ledger
 
 // A ledger holds at most eight accounts.
@@ -84,7 +84,7 @@ found.
 
 The body walks the accounts. It starts from the error and replaces it when it finds the account:
 
-```ck 16-writing-an-application/accounts/Ledger.ck
+```ck 17-writing-an-application/accounts/Ledger.ck
 mod Ledger
 
 fn balance(accounts: Accounts, id: Int) -> Int or UnknownAccount {
@@ -120,7 +120,7 @@ by its type: `cents: Int` binds the Int, and `UnknownAccount` takes the error. `
 `Main` opens three accounts and reads one. It reaches the module's type as `Ledger::Accounts` and its function as
 `Ledger::balance`:
 
-```ck 16-writing-an-application/accounts/Main.ck
+```ck 17-writing-an-application/accounts/Main.ck
 mod Main
 
 // Three accounts open with 500, 300 and 0 cents.
@@ -143,7 +143,7 @@ fn main() -> Int {
 The list literal fills three of the eight slots. `main` answers 300, and the run exits with its low 8 bits, 44. The
 tests run with `ckc test`:
 
-```output 16-writing-an-application/accounts test
+```output 17-writing-an-application/accounts test
 ok    accounts::balance_reads_the_account_of_its_number
 ok    accounts::balance_of_a_number_no_account_has_is_an_error
 tests: 2 passed, 0 failed
@@ -156,9 +156,9 @@ tests: 2 passed, 0 failed
 
 A function or a constant belongs to its module, and another module reaches it through the module's path:
 `Ledger::balance`, `Ledger::holders`. A module in a folder has the folder in its path, as the shop of
-[Examples](17-examples.md) shows. Written bare, the name is bound to nothing:
+[Examples](18-examples.md) shows. Written bare, the name is bound to nothing:
 
-```ck 16-writing-an-application/bare_function/Main.ck
+```ck 17-writing-an-application/bare_function/Main.ck
 mod Main
 
 // `balance` is a function of Ledger, and Main calls it without its module's path.
@@ -172,7 +172,7 @@ fn main() -> Int {
 }
 ```
 
-```output 16-writing-an-application/bare_function check
+```output 17-writing-an-application/bare_function check
 bare_function/Main.ck:7:11: error[E0852]: `balance` is not bound here
 ```
 
@@ -180,7 +180,7 @@ A type is one name for the whole program. A record, a `data` type, a `type` or a
 be written bare in any module, or through its module's path: `Ledger::Accounts` and `Accounts` name the same type. So
 no two modules declare a type of the same name:
 
-```ck 16-writing-an-application/one_name/Main.ck
+```ck 17-writing-an-application/one_name/Main.ck
 mod Main
 
 // Ledger's header declares the type `Account`, and Main declares a second type of that name.
@@ -190,12 +190,12 @@ record Account { owner: Int }
 fn main() -> Int = 0
 ```
 
-```output 16-writing-an-application/one_name check
+```output 17-writing-an-application/one_name check
 one_name/Main.ck:5:8: error[E0312]: `Account` would shadow the name it already means, declared at Ledger.ckh:7:8
 ```
 
 A variant of a `data` type is written through its type, as `Mode::Heating`, or bare in a match arm and after `is`,
-where the type is already known. The thermostat and the calculator of [Examples](17-examples.md) write each form.
+where the type is already known. The thermostat and the calculator of [Examples](18-examples.md) write each form.
 
 ## Step 3: transfers, and the errors they meet
 
@@ -203,7 +203,7 @@ A transfer moves cents from one account to another. It meets two errors: an acco
 paying account holds less than the amount. The header grows by a record for the order, a record for the new error and
 two functions:
 
-```ck 16-writing-an-application/transfers/Ledger.ckh#transfer
+```ck 17-writing-an-application/transfers/Ledger.ckh#transfer
 // An order to move cents from one account to another.
 record Transfer { from: Int, to: Int, amount: Int }
 
@@ -211,7 +211,7 @@ record Transfer { from: Int, to: Int, amount: Int }
 record Overdrawn { short: Int }
 ```
 
-```ck 16-writing-an-application/transfers/Ledger.ckh#signatures
+```ck 17-writing-an-application/transfers/Ledger.ckh#signatures
 // The accounts once the transfer moved its cents, or why it moved none.
 fn transfer(accounts: Accounts, order: Transfer) -> Accounts or Overdrawn or UnknownAccount
 
@@ -223,7 +223,7 @@ A union may have more than two sides. `transfer` answers the new accounts or one
 handle all three. Nothing changes in place: `transfer` takes the accounts and answers new ones, and a refused transfer
 answers no accounts at all, so a caller cannot use half-moved books by mistake.
 
-```ck 16-writing-an-application/transfers/Ledger.ck#transfer
+```ck 17-writing-an-application/transfers/Ledger.ck#transfer
 // The accounts with the amount taken from the payer and given to the payee.
 fn moved(accounts: Accounts, order: Transfer) -> Accounts {
     let mut after: Accounts = accounts;
@@ -258,7 +258,7 @@ fn transfer(accounts: Accounts, order: Transfer) -> Accounts or Overdrawn or Unk
 ...` writes one field of one slot of the copy. `moved` is not in the header: it is `Ledger`'s own, and no other module
 can call it. A module that tries is refused:
 
-```ck 16-writing-an-application/private/Main.ck
+```ck 17-writing-an-application/private/Main.ck
 mod Main
 
 // Main calls `moved`, which Ledger.ck holds and Ledger.ckh does not declare: it is Ledger's own.
@@ -270,13 +270,13 @@ fn main() -> Int {
 }
 ```
 
-```output 16-writing-an-application/private check
+```output 17-writing-an-application/private check
 private/Main.ck:7:43: error[E0313]: `Ledger::moved` is not in the header of `Ledger`, so only `Ledger` reaches it
 ```
 
 `total` adds up the balances:
 
-```ck 16-writing-an-application/transfers/Ledger.ck#total
+```ck 17-writing-an-application/transfers/Ledger.ck#total
 fn total(accounts: Accounts) -> Int {
     let mut sum: Int = 0;
     for account in accounts {
@@ -289,7 +289,7 @@ fn total(accounts: Accounts) -> Int {
 A transfer takes from one account what it gives to another, so it never changes the total. The tests say so, and say
 what an overdraft answers:
 
-```ck 16-writing-an-application/transfers/Ledger.ck#tests
+```ck 17-writing-an-application/transfers/Ledger.ck#tests
 const two: Accounts = [Account { id: 1, balance: 500 }, Account { id: 2, balance: 300 }];
 
 // 200 cents leave account 1 and reach account 2, and the two still hold 800.
@@ -322,7 +322,7 @@ test fn a_payer_without_the_amount_is_overdrawn() -> Unit {
 `Main` runs the day's transfers. The list of orders takes its capacity from the header's constant, `Ledger::holders`: a
 constant in a header is public, as a function there is. A refused transfer keeps the accounts as they were:
 
-```ck 16-writing-an-application/transfers/Main.ck#main
+```ck 17-writing-an-application/transfers/Main.ck#main
 // The day's transfers.
 const orders: List<Ledger::Transfer, Ledger::holders> = [
     Transfer { from: 1, to: 3, amount: 200 },
@@ -353,7 +353,7 @@ fn main() -> Int {
 
 `ckc check` passes the program and warns four times:
 
-```output 16-writing-an-application/transfers check
+```output 17-writing-an-application/transfers check
 ckc: transfers is clean
 transfers/Ledger.ck:19:42: warning[E0795]: `account.balance - order.amount` may overflow `i64`, and the program crashes at run time if it does
 transfers/Ledger.ck:21:42: warning[E0795]: `account.balance + order.amount` may overflow `i64`, and the program crashes at run time if it does
@@ -364,14 +364,14 @@ transfers/Ledger.ck:48:22: warning[E0795]: `sum + account.balance` may overflow 
 A warning is not an error. The compiler proves what it can about every addition, and where it cannot prove that a sum
 fits in an `Int`, it says so and leaves a check in the binary that crashes the run if the sum overflows. Nothing here
 bounds a balance or an amount, so the warnings are true: a balance near the largest `Int` would overflow. `ckc flow`
-shows each claim and what became of it; the chapter [Proofs and bounds](14-proofs-and-bounds.md) goes further.
+shows each claim and what became of it; the chapter [Proofs and bounds](15-proofs-and-bounds.md) goes further.
 
 ## Step 4: a journal, through an effect
 
 A bank keeps a journal: one line for every transfer, saying what came of it. Writing a line is an effect, and a
 function that writes names the effect in its row. The journal gets a module of its own:
 
-```ck 16-writing-an-application/journal/Journal.ckh
+```ck 17-writing-an-application/journal/Journal.ckh
 mod Journal
 
 // Applies the transfer to the accounts and writes one line that says what came of it. A refused transfer leaves the
@@ -389,7 +389,7 @@ as a `String`. A line is built by appending: `line.append(extra)` writes the byt
 write. Its arm that takes `CollectionFull` keeps the line as it was: the journal chooses so, since a shorter line is
 better than none, and the test beside it shows a text too full for more coming back unchanged:
 
-```ck 16-writing-an-application/journal/Journal.ck#joined
+```ck 17-writing-an-application/journal/Journal.ck#joined
 fn joined(text: String, extra: String) -> String {
     let mut line: String = text;
     match line.append(extra) {
@@ -406,7 +406,7 @@ test fn joined_keeps_a_text_too_full_for_more() -> Unit {
 }
 ```
 
-```ck 16-writing-an-application/journal/Journal.ck#lines
+```ck 17-writing-an-application/journal/Journal.ck#lines
 // "moved 200 from 1 to 3".
 fn moved_line(order: Ledger::Transfer) -> String {
     let mut line: String = "moved ";
@@ -433,7 +433,7 @@ fn unknown_line(id: Int) -> String = joined("refused: no account ", id.show())
 `post` writes the line that fits the outcome. `Overdrawn { short }` and `UnknownAccount { id }` bind the error's field,
 so the line can say how short the payer is and which account does not exist:
 
-```ck 16-writing-an-application/journal/Journal.ck#post
+```ck 17-writing-an-application/journal/Journal.ck#post
 fn post(accounts: Ledger::Accounts, order: Ledger::Transfer) effect Console -> Ledger::Accounts {
     match Ledger::transfer(accounts, order) {
     | after: Ledger::Accounts => {
@@ -456,7 +456,7 @@ fn post(accounts: Ledger::Accounts, order: Ledger::Transfer) effect Console -> L
 names the effects the function's own body calls. `main` calls `Journal::post`, not `Console::line`, so its row names
 no effect:
 
-```ck 16-writing-an-application/journal/Main.ck#main
+```ck 17-writing-an-application/journal/Main.ck#main
 // The journal writes one line per transfer: the first and the fourth move their cents. The second is overdrawn: account
 // 2 holds 300 and the transfer asks 400. The third names account 9, which does not exist. Account 3 ends with 200 cents.
 // prints: moved 200 from 1 to 3
@@ -476,7 +476,7 @@ fn main() -> Int {
 }
 ```
 
-```output 16-writing-an-application/journal run
+```output 17-writing-an-application/journal run
 moved 200 from 1 to 3
 refused: account 2 is 100 short
 refused: no account 9
@@ -487,7 +487,7 @@ The effect is injected: `Console` is an interface, and the stdlib's `StdioConsol
 calls the provider, which writes to stdout. A test's run calls the provider's mock instead, which keeps each line, so a
 test reads what the code wrote:
 
-```ck 16-writing-an-application/journal/Journal.ck#test
+```ck 17-writing-an-application/journal/Journal.ck#test
 // A test's run writes through the mock of Console's provider, which keeps each line.
 test fn each_transfer_writes_one_line() -> Unit {
     let accounts: Ledger::Accounts = [Account { id: 1, balance: 500 }];
@@ -496,7 +496,7 @@ test fn each_transfer_writes_one_line() -> Unit {
 }
 ```
 
-```output 16-writing-an-application/journal test
+```output 17-writing-an-application/journal test
 journal/Ledger.ck:19:42: warning[E0795]: `account.balance - order.amount` may overflow `i64`, and the program crashes at run time if it does
 journal/Ledger.ck:21:42: warning[E0795]: `account.balance + order.amount` may overflow `i64`, and the program crashes at run time if it does
 journal/Ledger.ck:32:32: warning[E0795]: `order.amount - paying` may overflow `i64`, and the program crashes at run time if it does
@@ -519,7 +519,7 @@ handles one message at a time, so nothing else ever touches the accounts while i
 The project gets a config file, `config.dev.ck`, which lists the actors the program runs, in the order the Supervisor
 starts and serves them:
 
-```ck 16-writing-an-application/teller/config.dev.ck
+```ck 17-writing-an-application/teller/config.dev.ck
 config {
   effects: [ ],
   actors: [ Teller, Clerk ]
@@ -530,7 +530,7 @@ The `Bank` module holds both actors. The Teller's fields are its state, set from
 program starts. `start` runs once. `receive<Ledger::Transfer, 4>` takes transfers, and its mailbox holds up to 4 of
 them:
 
-```ck 16-writing-an-application/teller/Bank.ck#teller
+```ck 17-writing-an-application/teller/Bank.ck#teller
 // The Teller owns the accounts. It posts each transfer it receives, one at a time, and after the day's last it checks
 // that the cents add up to what the accounts opened with and stops.
 actor Teller {
@@ -560,10 +560,10 @@ actor Teller {
 ```
 
 The last statement of a block whose value is `Unit` may be an `if`, and then it has its `else`, even an empty one, as
-the appendix [Diagnostics](18-diagnostics.md) shows. The Clerk sends the day's transfers to the Teller and stops
+the appendix [Diagnostics](19-diagnostics.md) shows. The Clerk sends the day's transfers to the Teller and stops
 itself. Every send goes through the `Supervisor` effect:
 
-```ck 16-writing-an-application/teller/Bank.ck#clerk
+```ck 17-writing-an-application/teller/Bank.ck#clerk
 // The Clerk hands the Teller the day's transfers and is done.
 actor Clerk {
     fn start() effect Supervisor -> Unit {
@@ -578,7 +578,7 @@ actor Clerk {
 
 `main` starts the Supervisor, which starts each listed actor and then serves them round after round until none runs:
 
-```ck 16-writing-an-application/teller/Main.ck
+```ck 17-writing-an-application/teller/Main.ck
 mod Main
 
 // The Supervisor starts the Teller, then the Clerk, which sends the four transfers into the Teller's mailbox. The Teller
@@ -607,7 +607,7 @@ test fn the_day_posts_every_transfer_in_order() -> Unit {
 }
 ```
 
-```output 16-writing-an-application/teller run
+```output 17-writing-an-application/teller run
 moved 200 from 1 to 3
 refused: account 2 is 100 short
 refused: no account 9
@@ -619,7 +619,7 @@ The `Ledger` and `Journal` modules did not change: the actors use them as `main`
 later step's copy is a link to the file of the step that wrote it. `Bank` has a header, as every module but `Main` has,
 and its header declares nothing:
 
-```ck 16-writing-an-application/teller/Bank.ckh
+```ck 17-writing-an-application/teller/Bank.ckh
 mod Bank
 
 // Bank holds the Teller and the Clerk. The config lists them, and the Supervisor starts them and carries their messages,
@@ -649,4 +649,4 @@ Change the program and run `ckc check` after each change to see what the compile
 - Add a third error, `Frozen { id: Int }`, to the union `transfer` answers, and see which `match` must name it.
 - Have the Clerk send a fifth transfer, past the 4 the Teller's mailbox holds.
 
-The chapter [Examples](17-examples.md) has more programs to read and change.
+The chapter [Examples](18-examples.md) has more programs to read and change.

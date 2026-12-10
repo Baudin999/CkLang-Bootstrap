@@ -18,22 +18,23 @@ To write one, create its file and link it from its entry. The file names are fix
 | Why CkLang | `01-why.md` |
 | Getting started | `02-getting-started.md` |
 | The ckc tool | `03-the-ckc-tool.md` |
-| Values and types | `04-values-and-types.md` |
-| Functions | `05-functions.md` |
-| Control flow | `06-control-flow.md` |
-| Data and unions | `07-data-and-unions.md` |
-| Lists and strings | `08-lists-and-strings.md` |
-| Traits and generics | `09-traits-and-generics.md` |
-| Modules and headers | `10-modules-and-headers.md` |
-| Effects | `11-effects.md` |
-| Actors | `12-actors.md` |
-| Memory | `13-memory.md` |
-| Proofs and bounds | `14-proofs-and-bounds.md` |
-| Testing | `15-testing.md` |
-| Writing an application | `16-writing-an-application.md` |
-| Examples | `17-examples.md` |
-| Diagnostics | `18-diagnostics.md` |
-| The standard library | `19-standard-library.md` |
+| The IDE | `04-the-ide.md` |
+| Values and types | `05-values-and-types.md` |
+| Functions | `06-functions.md` |
+| Control flow | `07-control-flow.md` |
+| Data and unions | `08-data-and-unions.md` |
+| Lists and strings | `09-lists-and-strings.md` |
+| Traits and generics | `10-traits-and-generics.md` |
+| Modules and headers | `11-modules-and-headers.md` |
+| Effects | `12-effects.md` |
+| Actors | `13-actors.md` |
+| Memory | `14-memory.md` |
+| Proofs and bounds | `15-proofs-and-bounds.md` |
+| Testing | `16-testing.md` |
+| Writing an application | `17-writing-an-application.md` |
+| Examples | `18-examples.md` |
+| Diagnostics | `19-diagnostics.md` |
+| The standard library | `20-standard-library.md` |
 
 The gate fails when SUMMARY.md links a file that does not exist, or when a file in `src/` is not linked.
 
@@ -51,7 +52,7 @@ language's rules and never from a run:
 The gate compiles every listing once with `ckc test`, which runs its tests, holds its HIR to the invariants and links
 its main. The gate then runs that binary and holds its exit status and its stdout to the pins.
 
-A listing of `17-examples` may link to a program of `tests/corpus` instead. It follows the corpus's rules and pins
+A listing of `18-examples` may link to a program of `tests/corpus` instead. It follows the corpus's rules and pins
 nothing, and the gate compiles it and runs its tests but never its main. `scripts/book-run.sh` runs each such program
 that a `run` block shows, and holds its stdout to the block.
 
@@ -68,7 +69,7 @@ that pins refusals is not run.
 
 A compiler test, `listings/<chapter>/<name>.cktest`, shows a run a listing cannot pin, such as a crash or what the
 inspector reads. The gate runs it only through an `output` block that runs it with `test`, as
-`14-proofs-and-bounds/too-deep.cktest test`, so every compiler test the book holds has one.
+`15-proofs-and-bounds/too-deep.cktest test`, so every compiler test the book holds has one.
 
 ## Blocks
 

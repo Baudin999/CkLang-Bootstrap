@@ -16,7 +16,7 @@ public static class Ide
 
     private const int FailedStatus = 1;
     private const string WebFolder = "web";
-    private const string Appendix = "book/18-diagnostics.md";
+    private const string Appendix = "book/19-diagnostics.md";
 
     /// <summary>Serves the project in <paramref name="folder"/>, a full path, against the stdlib in <paramref name="stdlibFolder"/>, a full path; answers the exit status.</summary>
     public static int Run(string folder, string stdlibFolder, int? port, TextWriter output, TextWriter errors)

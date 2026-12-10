@@ -18,14 +18,14 @@ Each program below is refused with the code in its heading. The `// refuses:` li
 the column, and the book's build holds `ckc check` to exactly that refusal. Other chapters show more of them: `E0702`,
 a value of the wrong type, in [The ckc tool](03-the-ckc-tool.md); `E0901`, a recursion without its bound, `E0413`, an
 effect a row does not name, and `E0509`, an effect a row names in vain, in [Why CkLang](01-why.md); `E0313`, a name
-another module's header does not declare, in [Writing an application](16-writing-an-application.md).
+another module's header does not declare, in [Writing an application](17-writing-an-application.md).
 
 ### E0852: a name nothing binds
 
 The most common first error is a typo. A name must be bound by a `let`, a parameter, a function or a constant before it
 is read.
 
-```ck 18-diagnostics/typo/Main.ck
+```ck 19-diagnostics/typo/Main.ck
 mod Main
 
 // `count` is misspelled `cuont`, a name nothing binds.
@@ -36,7 +36,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/typo check
+```output 19-diagnostics/typo check
 typo/Main.ck:7:5: error[E0852]: `cuont` is not bound here
 ```
 
@@ -44,7 +44,7 @@ typo/Main.ck:7:5: error[E0852]: `cuont` is not bound here
 
 A call passes exactly the arguments its function declares. There are no default arguments.
 
-```ck 18-diagnostics/arity/Main.ck
+```ck 19-diagnostics/arity/Main.ck
 mod Main
 
 fn area(width: Int, height: Int) -> Int = width * height
@@ -54,7 +54,7 @@ fn area(width: Int, height: Int) -> Int = width * height
 fn main() -> Int = area(6)
 ```
 
-```output 18-diagnostics/arity check
+```output 19-diagnostics/arity check
 arity/Main.ck:7:20: error[E0701]: expected 2 arguments, found 1
 ```
 
@@ -62,7 +62,7 @@ arity/Main.ck:7:20: error[E0701]: expected 2 arguments, found 1
 
 A local is read only unless it is declared `let mut`.
 
-```ck 18-diagnostics/immutable/Main.ck
+```ck 19-diagnostics/immutable/Main.ck
 mod Main
 
 // `total` is declared by `let`, which binds it once; only a `let mut` may be written.
@@ -74,7 +74,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/immutable check
+```output 19-diagnostics/immutable check
 immutable/Main.ck:7:9: error[E0788]: `total` is not declared `mut`, so no write changes it
 ```
 
@@ -82,7 +82,7 @@ immutable/Main.ck:7:9: error[E0788]: `total` is not declared `mut`, so no write 
 
 By Law 4 a declaration says exactly what the code does, so a `let mut` that no write targets is refused as well.
 
-```ck 18-diagnostics/never_changed/Main.ck
+```ck 19-diagnostics/never_changed/Main.ck
 mod Main
 
 // `total` is declared `let mut`, and nothing writes it: Law 4 refuses a declaration that says more than the code does.
@@ -93,7 +93,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/never_changed check
+```output 19-diagnostics/never_changed check
 never_changed/Main.ck:6:9: error[E0784]: `total` is marked mut but never changed
 ```
 
@@ -101,7 +101,7 @@ never_changed/Main.ck:6:9: error[E0784]: `total` is marked mut but never changed
 
 A parameter is read only. Copy it into a `let mut` to change it.
 
-```ck 18-diagnostics/parameter/Main.ck
+```ck 19-diagnostics/parameter/Main.ck
 mod Main
 
 // A parameter is read only. A function that wants a changed value writes a local of its own.
@@ -114,7 +114,7 @@ fn twice(n: Int) -> Int {
 fn main() -> Int = twice(4)
 ```
 
-```output 18-diagnostics/parameter check
+```output 19-diagnostics/parameter check
 parameter/Main.ck:6:9: error[E0787]: `n` is a parameter, so no write changes it; a parameter is read only unless it is `mut`
 ```
 
@@ -122,7 +122,7 @@ parameter/Main.ck:6:9: error[E0787]: `n` is a parameter, so no write changes it;
 
 A `match` names every case of the value it matches. Add the missing arm.
 
-```ck 18-diagnostics/missing_case/Main.ck
+```ck 19-diagnostics/missing_case/Main.ck
 mod Main
 
 data Light {
@@ -143,7 +143,7 @@ fn wait(light: Light) -> Int {
 fn main() -> Int = wait(Light::Red)
 ```
 
-```output 18-diagnostics/missing_case check
+```output 19-diagnostics/missing_case check
 missing_case/Main.ck:12:5: error[E0719]: this match on `Light` does not cover Amber
 ```
 
@@ -152,7 +152,7 @@ missing_case/Main.ck:12:5: error[E0719]: this match on `Light` does not cover Am
 The same code covers an `if` whose value is used. An `if` that ends a block is that block's value, so it needs its
 `else`, even an empty one.
 
-```ck 18-diagnostics/if_without_else/Main.ck
+```ck 19-diagnostics/if_without_else/Main.ck
 mod Main
 
 // An `if` that ends a block is the block's value, so it has an `else`, even an empty one when the value is Unit.
@@ -170,7 +170,7 @@ fn check(n: Int) effect Console -> Unit {
 }
 ```
 
-```output 18-diagnostics/if_without_else check
+```output 19-diagnostics/if_without_else check
 if_without_else/Main.ck:12:5: error[E0719]: this `if` has no `else`, so it has no value when its condition is false
 ```
 
@@ -179,7 +179,7 @@ if_without_else/Main.ck:12:5: error[E0719]: this `if` has no `else`, so it has n
 A block that answers a value ends with that value, an expression without `;`. The parser reports the token it did not
 expect: E0156 is every token out of place.
 
-```ck 18-diagnostics/statement_at_the_end/Main.ck
+```ck 19-diagnostics/statement_at_the_end/Main.ck
 mod Main
 
 // The body answers an Int, so it ends with the expression that is its value. The `;` after `n * 2` stands where the
@@ -191,7 +191,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/statement_at_the_end check
+```output 19-diagnostics/statement_at_the_end check
 statement_at_the_end/Main.ck:8:10: error[E0156]: expected `}`, found `;`
 ```
 
@@ -199,7 +199,7 @@ statement_at_the_end/Main.ck:8:10: error[E0156]: expected `}`, found `;`
 
 A call written as a statement must answer `Unit`. Bind the value with `let`, or use it.
 
-```ck 18-diagnostics/dropped_value/Main.ck
+```ck 19-diagnostics/dropped_value/Main.ck
 mod Main
 
 fn square(n: Int) -> Int = n * n
@@ -212,7 +212,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/dropped_value check
+```output 19-diagnostics/dropped_value check
 dropped_value/Main.ck:8:5: error[E0863]: `square(3);` answers Int as i64, and a call stands as a statement only where it answers Unit
 ```
 
@@ -220,7 +220,7 @@ dropped_value/Main.ck:8:5: error[E0863]: `square(3);` answers Int as i64, and a 
 
 A record literal writes every field. There are no default field values.
 
-```ck 18-diagnostics/missing_field/Main.ck
+```ck 19-diagnostics/missing_field/Main.ck
 mod Main
 
 record Point { x: Int, y: Int }
@@ -230,7 +230,7 @@ record Point { x: Int, y: Int }
 fn main() -> Int = Point { x: 1 }.x
 ```
 
-```output 18-diagnostics/missing_field check
+```output 19-diagnostics/missing_field check
 missing_field/Main.ck:7:20: error[E0950]: this Point does not write its field `y`
 ```
 
@@ -238,7 +238,7 @@ missing_field/Main.ck:7:20: error[E0950]: this Point does not write its field `y
 
 Every list type names its capacity, so every value has a size the compiler knows.
 
-```ck 18-diagnostics/no_capacity/Main.ck
+```ck 19-diagnostics/no_capacity/Main.ck
 mod Main
 
 // A list's type says how many slots it has. `List<Int>` says none, so the compiler cannot lay it out.
@@ -249,7 +249,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/no_capacity check
+```output 19-diagnostics/no_capacity check
 no_capacity/Main.ck:6:13: error[E0794]: `List<Int as i64>` has no capacity, so it cannot be stored
 ```
 
@@ -258,7 +258,7 @@ no_capacity/Main.ck:6:13: error[E0794]: `List<Int as i64>` has no capacity, so i
 A `while` names the most passes it may take, as `while<64>`. A `for` over a list or a number needs no bound: its length
 is known.
 
-```ck 18-diagnostics/unbounded_while/Main.ck
+```ck 19-diagnostics/unbounded_while/Main.ck
 mod Main
 
 // A `while` names the most passes it takes, as `while<64>`, so the compiler can count its steps.
@@ -272,7 +272,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/unbounded_while check
+```output 19-diagnostics/unbounded_while check
 unbounded_while/Main.ck:7:5: error[E0123]: a `while` loop must declare its iteration bound: `while<N>` — there is no unbounded loop; indefinite work is a scheduled actor
 ```
 
@@ -280,7 +280,7 @@ unbounded_while/Main.ck:7:5: error[E0123]: a `while` loop must declare its itera
 
 When the compiler knows an index, it checks it against the capacity before the program runs.
 
-```ck 18-diagnostics/past_the_end/Main.ck
+```ck 19-diagnostics/past_the_end/Main.ck
 mod Main
 
 const xs: List<Int, 4> = [1, 2, 3, 4];
@@ -295,7 +295,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/past_the_end check
+```output 19-diagnostics/past_the_end check
 past_the_end/Main.ck:8:14: error[E0756]: index 4 is outside the declared size bound 4
 ```
 
@@ -303,7 +303,7 @@ past_the_end/Main.ck:8:14: error[E0756]: index 4 is outside the declared size bo
 
 When the compiler knows the operands of an operation that raises, such as a division by 0, it refuses the program.
 
-```ck 18-diagnostics/division_by_zero/Main.ck
+```ck 19-diagnostics/division_by_zero/Main.ck
 mod Main
 
 // The divisor is known to be 0, so the division raises whenever it runs.
@@ -314,7 +314,7 @@ fn main() -> Int {
 }
 ```
 
-```output 18-diagnostics/division_by_zero check
+```output 19-diagnostics/division_by_zero check
 division_by_zero/Main.ck:7:5: error[E0771]: `10 / zero` raises whenever it runs: `sdiv` refuses the operands 10 and 0, which are known at compile time
 ```
 
@@ -331,7 +331,7 @@ still builds, and each unproven operation keeps a check that crashes the run whe
 
 `average` divides by the count of a list's filled slots. That count is 0 for an empty list, and the sum may overflow:
 
-```ck 18-diagnostics/average/Main.ck
+```ck 19-diagnostics/average/Main.ck
 mod Main
 
 // The mean of the filled slots of a list.
@@ -350,13 +350,13 @@ fn average(xs: List<Int, size: 4>) -> Int {
 fn main() -> Int = average([2, 4, 6, 8])
 ```
 
-```output 18-diagnostics/average check
+```output 19-diagnostics/average check
 ckc: average is clean
 average/Main.ck:8:22: warning[E0795]: `sum + x` may overflow `i64`, and the program crashes at run time if it does
 average/Main.ck:11:11: warning[E0796]: the divisor `count` of `i64` may be 0, and the program crashes at run time if it is
 ```
 
-The chapter [Proofs and bounds](14-proofs-and-bounds.md) shows how to give the compiler what it needs to prove such a
+The chapter [Proofs and bounds](15-proofs-and-bounds.md) shows how to give the compiler what it needs to prove such a
 claim.
 
 ## Every code

@@ -7,14 +7,14 @@ recursion and its bound, lambdas and the `Fn` type, and the mut parameter, which
 
 `fn`, the name, the parameters with their types, `->` and the type it answers. An expression body follows `=`:
 
-```ck 05-functions/bodies/Main.ck#expression
+```ck 06-functions/bodies/Main.ck#expression
 // An expression body follows `=`: the function answers that one expression.
 fn square(n: Int) -> Int = n * n
 ```
 
 A block body runs its statements in order, each ended by `;`, and answers its last expression, which has no `;`:
 
-```ck 05-functions/bodies/Main.ck#block
+```ck 06-functions/bodies/Main.ck#block
 // A block body runs its statements in order and answers its last expression.
 fn sum_of_squares(a: Int, b: Int) -> Int {
     let first: Int = square(a);
@@ -24,10 +24,10 @@ fn sum_of_squares(a: Int, b: Int) -> Int {
 ```
 
 A function that has nothing to answer answers `Unit`. Its block ends with a statement, and a call of it stands as a
-statement of its own. The effects a body calls are named in its row, after `effect`; [Effects](11-effects.md) says
+statement of its own. The effects a body calls are named in its row, after `effect`; [Effects](12-effects.md) says
 more.
 
-```ck 05-functions/bodies/Main.ck#unit
+```ck 06-functions/bodies/Main.ck#unit
 // A function that answers Unit has nothing to answer: its block ends with a statement, and a call of it stands as a
 // statement of its own.
 fn greet(name: String) effect Console -> Unit {
@@ -37,7 +37,7 @@ fn greet(name: String) effect Console -> Unit {
 
 A row names the effects its own body calls, so `main`, which calls `greet` and no effect itself, names none:
 
-```ck 05-functions/bodies/Main.ck#main
+```ck 06-functions/bodies/Main.ck#main
 // 3 * 3 + 4 * 4 is 25.
 // prints: Pythagoras
 // returns: 25
@@ -47,14 +47,14 @@ fn main() -> Int {
 }
 ```
 
-```output 05-functions/bodies run
+```output 06-functions/bodies run
 Pythagoras
 ```
 
 Only a call that answers `Unit` stands as a statement. A value no one reads is a mistake, so a call that drops one is
 refused:
 
-```ck 05-functions/dropped/Main.ck
+```ck 06-functions/dropped/Main.ck
 mod Main
 
 fn square(n: Int) -> Int = n * n
@@ -67,7 +67,7 @@ fn main() -> Int {
 }
 ```
 
-```output 05-functions/dropped check
+```output 06-functions/dropped check
 dropped/Main.ck:8:5: error[E0863]: `square(3);` answers Int as i64, and a call stands as a statement only where it answers Unit
 ```
 
@@ -76,7 +76,7 @@ dropped/Main.ck:8:5: error[E0863]: `square(3);` answers Int as i64, and a call s
 A function of another module is called by its path, `Module::name`, and so is a constant. The module's header,
 its `.ckh`, declares what other modules may reach:
 
-```ck 05-functions/paths/Units.ckh
+```ck 06-functions/paths/Units.ckh
 mod Units
 
 // The meters in a kilometer.
@@ -86,13 +86,13 @@ const per_km: Int = 1000;
 fn meters(km: Int) -> Int
 ```
 
-```ck 05-functions/paths/Units.ck
+```ck 06-functions/paths/Units.ck
 mod Units
 
 fn meters(km: Int) -> Int = km * per_km
 ```
 
-```ck 05-functions/paths/Main.ck
+```ck 06-functions/paths/Main.ck
 mod Main
 
 // 3 kilometers are 3000 meters, and 3000 / 1000 is 3: 3000 + 3 is 3003, whose low 8 bits are 187.
@@ -100,7 +100,7 @@ mod Main
 fn main() -> Int = Units::meters(3) + Units::meters(3) / Units::per_km
 ```
 
-[Modules and headers](10-modules-and-headers.md) covers modules in full.
+[Modules and headers](11-modules-and-headers.md) covers modules in full.
 
 ## Recursion and rec<N>
 
@@ -111,7 +111,7 @@ without one.
 When the self-call is the last thing a function does, nothing waits for its answer. The call is replaced in place: the
 arguments overwrite the parameters and the code jumps back to its start, as a loop does:
 
-```ck 05-functions/recursion/Main.ck#in-place
+```ck 06-functions/recursion/Main.ck#in-place
 // The greatest common divisor, by Euclid. The self-call is the last thing gcd does, so it is replaced in place: the
 // arguments overwrite the parameters, and the code jumps back to its start. One frame serves every level.
 fn rec<100> gcd(a: Int, b: Int) -> Int = if b == 0 { a } else { gcd(b, a rem b) }
@@ -120,13 +120,13 @@ fn rec<100> gcd(a: Int, b: Int) -> Int = if b == 0 { a } else { gcd(b, a rem b) 
 `ckc binary` prints the stack the program's binary asks for, computed from its deepest chain of calls. `gcd` may run
 100 levels deep, and the whole program asks for 111 bytes:
 
-```output 05-functions/recursion binary
+```output 06-functions/recursion binary
 stack     111 B   ck_stack_bytes, absolute
 ```
 
 When something waits for the answer, here the `!`, each level keeps a frame of its own:
 
-```ck 05-functions/stacked/Main.ck#stacked
+```ck 06-functions/stacked/Main.ck#stacked
 // `!even(n - 1)` waits for the inner call's answer, so each level stacks a frame of its own.
 fn rec<32> even(n: Int) -> Bool = if n <= 0 { true } else { !even(n - 1) }
 ```
@@ -134,13 +134,13 @@ fn rec<32> even(n: Int) -> Bool = if n <= 0 { true } else { !even(n - 1) }
 `even` may run 32 levels deep, a third of `gcd`'s 100, and this program asks for 1871 bytes, many times the 111
 above:
 
-```output 05-functions/stacked binary
+```output 06-functions/stacked binary
 stack     1871 B   ck_stack_bytes, absolute
 ```
 
 Functions that call each other in a cycle recurse too, and each one in the cycle carries its own bound:
 
-```ck 05-functions/mutual/Main.ck
+```ck 06-functions/mutual/Main.ck
 mod Main
 
 // even calls odd and odd calls even: each function in the cycle carries its own bound.
@@ -163,7 +163,7 @@ fn main() -> Int {
 
 A bound on a function that never calls itself claims a recursion the code does not make, and Law 4 refuses it:
 
-```ck 05-functions/rec-unused/Main.ck
+```ck 06-functions/rec-unused/Main.ck
 mod Main
 
 // twice never calls itself, so its `rec<8>` claims a recursion the code does not make.
@@ -173,7 +173,7 @@ fn rec<8> twice(n: Int) -> Int = n + n
 fn main() -> Int = twice(21)
 ```
 
-```output 05-functions/rec-unused check
+```output 06-functions/rec-unused check
 rec-unused/Main.ck:5:8: error[E0902]: `twice` declares `rec<8>` but no instance of it, the function at the types a call runs it at, ever reaches itself, directly or through other functions; a declared bound must match what the function does
 ```
 
@@ -182,7 +182,7 @@ rec-unused/Main.ck:5:8: error[E0902]: `twice` declares `rec<8>` but no instance 
 `Fn(Int) -> Int` is the type of a function that takes an `Int` and answers an `Int`. A parameter of that type is
 called like any function. A lambda, `k => k + 1`, is a function written where it is passed:
 
-```ck 05-functions/lambdas/Main.ck#apply
+```ck 06-functions/lambdas/Main.ck#apply
 // `Fn(Int) -> Int` is the type of a function that takes an Int and answers an Int.
 fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
 
@@ -192,7 +192,7 @@ test fn a_lambda_is_passed() -> Unit = Assert::that(apply(k => k + 1, 41) == 42)
 
 A named function goes where a `Fn` goes, by its name:
 
-```ck 05-functions/lambdas/Main.ck#named
+```ck 06-functions/lambdas/Main.ck#named
 fn double(n: Int) -> Int = n * 2
 
 // A named function goes where a Fn goes.
@@ -201,7 +201,7 @@ test fn a_function_is_passed_by_name() -> Unit = Assert::that(apply(double, 21) 
 
 A lambda reads the names around it, here the parameter `step`:
 
-```ck 05-functions/lambdas/Main.ck#capture
+```ck 06-functions/lambdas/Main.ck#capture
 // A lambda reads the names around it: `step` is a parameter of `shifted`.
 fn shifted(step: Int, n: Int) -> Int = apply(k => k + step, n)
 
@@ -211,7 +211,7 @@ test fn a_lambda_reads_its_scope() -> Unit = Assert::that(shifted(10, 5) == 15)
 Several parameters go in parentheses, `(a, b) => ...`, none is `() => ...`, and a block body follows the arrow like
 any other:
 
-```ck 05-functions/lambdas/Main.ck#forms
+```ck 06-functions/lambdas/Main.ck#forms
 // Two parameters go in parentheses, and a block body follows the arrow.
 fn combine(f: Fn(Int, Int) -> Int) -> Int = f(6, 7)
 
@@ -229,7 +229,7 @@ fn call(f: Fn() -> Int) -> Int = f()
 test fn no_parameters() -> Unit = Assert::that(call(() => 42) == 42)
 ```
 
-```output 05-functions/lambdas test
+```output 06-functions/lambdas test
 ok    lambdas::a_lambda_is_passed
 ok    lambdas::a_function_is_passed_by_name
 ok    lambdas::a_lambda_reads_its_scope
@@ -240,7 +240,7 @@ tests: 5 passed, 0 failed
 
 A lambda goes straight into a call, and a `let` that would keep one is refused:
 
-```ck 05-functions/lambda-stored/Main.ck
+```ck 06-functions/lambda-stored/Main.ck
 mod Main
 
 fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
@@ -253,13 +253,13 @@ fn main() -> Int {
 }
 ```
 
-```output 05-functions/lambda-stored check
+```output 06-functions/lambda-stored check
 lambda-stored/Main.ck:8:14: error[E0942]: `Fn(Int) -> Int` is the type of a lambda, which is passed straight into a call and never stored
 ```
 
 A lambda reads the scope around it and never writes it:
 
-```ck 05-functions/lambda-writes/Main.ck
+```ck 06-functions/lambda-writes/Main.ck
 mod Main
 
 fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
@@ -275,7 +275,7 @@ fn main() -> Int {
 }
 ```
 
-```output 05-functions/lambda-writes check
+```output 06-functions/lambda-writes check
 lambda-writes/Main.ck:10:13: error[E0789]: `calls` lies outside this lambda, which reads the scope around it and never writes it
 ```
 
@@ -284,7 +284,7 @@ lambda-writes/Main.ck:10:13: error[E0789]: `calls` lies outside this lambda, whi
 A `mut` parameter is the caller's place, lent for the call: the function writes it where it
 lies, and the caller sees the write after the call.
 
-```ck 05-functions/mut-param/Main.ck#account
+```ck 06-functions/mut-param/Main.ck#account
 record Account { balance: Int }
 
 // A mut parameter is the caller's place, lent for the call: deposit writes the account where it lies.
@@ -295,7 +295,7 @@ fn deposit(mut account: Account, amount: Int) -> Unit {
 
 The caller passes a place it may write, a `let mut`:
 
-```ck 05-functions/mut-param/Main.ck#main
+```ck 06-functions/mut-param/Main.ck#main
 // The caller passes a place it may write, a `let mut`, and sees the write after the call.
 // returns: 42
 fn main() -> Int {
@@ -307,7 +307,7 @@ fn main() -> Int {
 
 A plain `let` is no such place, so it cannot be lent:
 
-```ck 05-functions/mut-param-place/Main.ck
+```ck 06-functions/mut-param-place/Main.ck
 mod Main
 
 record Account { balance: Int }
@@ -325,14 +325,14 @@ fn main() -> Int {
 }
 ```
 
-```output 05-functions/mut-param-place check
+```output 06-functions/mut-param-place check
 mut-param-place/Main.ck:13:11: error[E0788]: `savings` is not declared `mut`, so no write changes it
 ```
 
 A `Fn` type has no mut parameter: a call through a `Fn` lends no place. So a function with a mut parameter is no `Fn`,
 and passing it as one is refused:
 
-```ck 05-functions/mut-param-fn/Main.ck
+```ck 06-functions/mut-param-fn/Main.ck
 mod Main
 
 record Account { balance: Int }
@@ -354,8 +354,8 @@ fn main() -> Int {
 }
 ```
 
-```output 05-functions/mut-param-fn check
+```output 06-functions/mut-param-fn check
 mut-param-fn/Main.ck:17:10: error[E0987]: `bump` has the mut parameter `account`, which no `Fn` type has, so it is passed as no `Fn`
 ```
 
-[Control flow](06-control-flow.md) comes next: `if`, `match` and the loops.
+[Control flow](07-control-flow.md) comes next: `if`, `match` and the loops.

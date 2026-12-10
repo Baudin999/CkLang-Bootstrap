@@ -9,14 +9,14 @@ inspector and checks its real memory against what its author wrote down. This ch
 A `test fn` takes nothing and answers `Unit`. It asserts with `Assert::that`, which takes a `Bool`. A test may sit in
 any module, beside the code it tests:
 
-```ck 15-testing/ledger/Ledger.ckh
+```ck 16-testing/ledger/Ledger.ckh
 mod Ledger
 
 // The balance after an amount is taken from it. The amount must not pass the balance.
 fn withdraw(balance: Int, amount: Int) effect Assert -> Int
 ```
 
-```ck 15-testing/ledger/Ledger.ck
+```ck 16-testing/ledger/Ledger.ck
 mod Ledger
 
 // withdraw guards itself: an amount past the balance is a defect in its caller, and the assert crashes the run.
@@ -37,7 +37,7 @@ test fn the_whole_balance_may_go() -> Unit {
 
 A test may call `main` and check its answer:
 
-```ck 15-testing/ledger/Main.ck
+```ck 16-testing/ledger/Main.ck
 mod Main
 
 // 50 less 8 is 42.
@@ -53,7 +53,7 @@ test fn main_answers_42() -> Unit {
 
 `ckc test` runs every test of the project and prints one line for each, named by the project and the test:
 
-```output 15-testing/ledger test
+```output 16-testing/ledger test
 ok    ledger::a_withdrawal_lowers_the_balance
 ok    ledger::the_whole_balance_may_go
 ok    ledger::main_answers_42
@@ -65,7 +65,7 @@ program holds many roots. A test fails when its run crashes, for any reason.
 
 Because a test is the start of a run, nothing passes it a value and nothing takes its answer:
 
-```ck 15-testing/test-shapes/Main.ck
+```ck 16-testing/test-shapes/Main.ck
 mod Main
 
 fn main() -> Int = 0
@@ -78,14 +78,14 @@ test fn takes(n: Int) -> Unit = Assert::that(n == 0)
 test fn answers() -> Int = 0
 ```
 
-```output 15-testing/test-shapes check
+```output 16-testing/test-shapes check
 test-shapes/Main.ck:8:9: error[E0861]: the test `takes` is `(n: Int) -> Unit`, not `() -> Unit`
 test-shapes/Main.ck:10:9: error[E0861]: the test `answers` is `() -> Int`, not `() -> Unit`
 ```
 
 And no call reaches a test:
 
-```ck 15-testing/calls-a-test/Main.ck
+```ck 16-testing/calls-a-test/Main.ck
 mod Main
 
 // No call reaches a test, so the program main starts never holds one.
@@ -98,7 +98,7 @@ fn main() -> Int {
 test fn holds() -> Unit = Assert::that(1 == 1)
 ```
 
-```output 15-testing/calls-a-test check
+```output 16-testing/calls-a-test check
 calls-a-test/Main.ck:6:5: error[E0862]: `holds` is a test, which no call reaches
 ```
 
@@ -109,7 +109,7 @@ without writing it. Any other function may assert too, and asserting in ordinary
 program guards itself. Such a function names `Assert` in its row, as `withdraw` does above. Without it the call is
 refused:
 
-```ck 15-testing/unguarded/Main.ck
+```ck 16-testing/unguarded/Main.ck
 mod Main
 
 // withdraw asserts, but its row does not name Assert.
@@ -122,7 +122,7 @@ fn withdraw(balance: Int, amount: Int) -> Int {
 fn main() -> Int = withdraw(50, 8)
 ```
 
-```output 15-testing/unguarded check
+```output 16-testing/unguarded check
 unguarded/Main.ck:6:5: error[E0413]: this call uses the effect `Assert`, which the row of `withdraw` does not name
 ```
 
@@ -138,7 +138,7 @@ and it did not.
 A `test fn` cannot show this, since a test whose run crashes fails. A compiler test can: it states that its run must
 crash. This one, `overdraw.cktest`, holds the same `Ledger` and a `main` that takes 60 from a balance of 50:
 
-```ck 15-testing/overdraw.cktest
+```ck 16-testing/overdraw.cktest
 # page: /project.ck
 mod Project
 
@@ -178,7 +178,7 @@ crashes: 101
 stderr Ledger.ck:5:5: Assert::that(amount <= balance) failed
 ```
 
-```output 15-testing/overdraw.cktest test
+```output 16-testing/overdraw.cktest test
 ok    overdraw
 tests: 1 passed, 0 failed
 ```
@@ -190,7 +190,7 @@ The next sections explain the format.
 A test's run calls mocks in place of the world. The stdlib's provider of `Console`, `StdioConsole`, holds a mock that
 keeps each line in a list, `StdioConsole::mock.lines`, instead of writing it:
 
-```ck 15-testing/greeter/Main.ck
+```ck 16-testing/greeter/Main.ck
 mod Main
 
 // One line that greets a name.
@@ -221,14 +221,14 @@ test fn greet_writes_one_line() -> Unit {
 }
 ```
 
-```output 15-testing/greeter test
+```output 16-testing/greeter test
 ok    greeter::greet_writes_one_line
 tests: 1 passed, 0 failed
 ```
 
 The run `main` starts never calls a mock, so `ckc run` writes the line:
 
-```output 15-testing/greeter run
+```output 16-testing/greeter run
 Hello, Ada
 ```
 
@@ -293,7 +293,7 @@ layout. A `frame` line checks the machine instead. The test runner runs the bina
 pauses it, and reads the frame's own bytes. The author writes every offset and every value from the language's rules,
 never from what the compiler prints.
 
-```ck 15-testing/inspect.cktest
+```ck 16-testing/inspect.cktest
 # page: /project.ck
 mod Project
 
@@ -330,7 +330,7 @@ frame fn main at return: r Reading @0 (16) = u8 @0 1, i32 @4 42, i64 @8 7
 returns: 42
 ```
 
-```output 15-testing/inspect.cktest test
+```output 16-testing/inspect.cktest test
 ok    inspect
 tests: 1 passed, 0 failed
 ```
@@ -348,7 +348,7 @@ the line. A local the compiler put elsewhere, laid out otherwise or wrote with a
 A `state` line reads a static object the same way. The state of a mock is one: it lies at an address the binary
 fixes, on whole cache lines of 64 bytes. This test, `kept.cktest`, reads the mock of `Console` when the run exits:
 
-```ck 15-testing/kept.cktest
+```ck 16-testing/kept.cktest
 # page: /project.ck
 mod Project
 
@@ -380,7 +380,7 @@ returns: 0
 state StdioConsole::mock (2368) at exit: bits @0 11, bits @2 1111111111, bytes @10 "Hello, Ada", bits @74 111111111111, bytes @82 "Hello, Grace"
 ```
 
-```output 15-testing/kept.cktest test
+```output 16-testing/kept.cktest test
 ok    kept
 tests: 1 passed, 0 failed
 ```
@@ -389,4 +389,4 @@ tests: 1 passed, 0 failed
 written must be clear. Each line is then a `String`, a list of bytes: its own bits, then its bytes.
 
 The compiler is the guide, but it does not grade its own homework. Every number in these tests comes from the rules
-of [memory](13-memory.md), and the machine says whether the program really holds them.
+of [memory](14-memory.md), and the machine says whether the program really holds them.

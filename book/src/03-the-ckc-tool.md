@@ -109,7 +109,7 @@ The program builds, and the addition carries a check that crashes the run if it 
 The run exits with the low 8 bits of the Int `main` returns, 12 here.
 
 `ckc serve web` builds a program of web actors and answers HTTP for it on the port its config writes, until Ctrl-C;
-[Actors](12-actors.md) shows one.
+[Actors](13-actors.md) shows one.
 
 ## test
 
@@ -321,6 +321,5 @@ If either one fails on a program of yours, the compiler has a defect: report it 
 ## ide
 
 `ckc ide --path <dir>` serves the IDE for the project in `<dir>` on `127.0.0.1`, port 4610 unless `--port` names
-another, and runs until you stop it. Open the address it prints in a browser: the page lists the project's files, edits
-them, highlights with the lexer on every edit, runs the full compile on save and shows what the compiler knows of a
-record or a function. It compiles the project with the compiler `ckc` is, as every other verb does. `--stdlib` comes from the launcher, as for every verb.
+another, and runs until you stop it. Open the address it prints in a browser. [The IDE](04-the-ide.md) says what it shows
+and how.

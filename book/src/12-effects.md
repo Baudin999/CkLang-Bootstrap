@@ -7,14 +7,14 @@ call to one provider when it builds the program.
 
 This chapter declares an effect, provides it twice, chooses between the providers, mocks one for tests, and then shows
 two of the effects every program already has: `Console` and `Assert`. The other two, `Clock` and `Supervisor`, serve
-actors, in [Actors](12-actors.md).
+actors, in [Actors](13-actors.md).
 
 ## Declaring an effect
 
 An effect declaration names the effect and lists its operations, each by its signature alone. Here is a thermometer
 with several channels, declared in the header `Sensors.ckh`:
 
-```ck 11-effects/sensor/Sensors.ckh
+```ck 12-effects/sensor/Sensors.ckh
 mod Sensors
 
 // A thermometer with several channels. `read` answers the temperature on one channel, in whole degrees.
@@ -30,7 +30,7 @@ header alone: nothing in it needs a body.
 
 A function that calls an operation names the effect in its row, after `effect` and before the result:
 
-```ck 11-effects/sensor/Main.ck#warm
+```ck 12-effects/sensor/Main.ck#warm
 // Whether channel 1 reads at least 20 degrees. The body calls an operation of Sensor, so the row names it.
 fn warm() effect Sensor -> Bool = Sensor::read(1) >= 20
 ```
@@ -41,7 +41,7 @@ commas, as `effect Supervisor, Console`.
 The row names exactly the effects whose operations the function's own body calls. A caller of `warm` calls no
 operation itself, so its row stays empty:
 
-```ck 11-effects/sensor/Main.ck#main
+```ck 12-effects/sensor/Main.ck#main
 // The bench reads 21 degrees, which is warm: main answers 1. main calls no operation itself, so it has no row.
 // returns: 1
 fn main() -> Int {
@@ -55,7 +55,7 @@ fn main() -> Int {
 
 A caller that restates its callee's effect declares more than it does, which Law 4 refuses:
 
-```ck 11-effects/restated/Main.ck#report
+```ck 12-effects/restated/Main.ck#report
 // report calls warm, not an operation of Sensor: its row names an effect its own body never uses.
 // refuses: E0509: 8, 20
 fn report() effect Sensor -> Int {
@@ -67,7 +67,7 @@ fn report() effect Sensor -> Int {
 }
 ```
 
-```output 11-effects/restated check
+```output 12-effects/restated check
 restated/Main.ck:8:20: error[E0509]: `report` names the effect `Sensor`, but its body calls none of its operations
 ```
 
@@ -79,7 +79,7 @@ shows both directions with `Console`.
 A provider is a module that implements an effect. Its header line says which one, `mod Bench provides Sensor`, and it
 holds one function for each operation, with the operation's name and signature:
 
-```ck 11-effects/sensor/Bench.ck#read
+```ck 12-effects/sensor/Bench.ck#read
 // The thermometer on the test bench reads 21 degrees on every channel.
 fn read(channel: Int) -> Int = 21
 ```
@@ -90,12 +90,12 @@ Every call of `Sensor::read` reaches it. `main` above answers 1, since 21 is war
 A provider's function takes and answers exactly the operation's types. One that takes an `i8` where the operation
 takes an `Int` is refused at the function:
 
-```ck 11-effects/mismatch/Bench.ck#read
+```ck 12-effects/mismatch/Bench.ck#read
 // The operation takes the channel as an Int, and this function takes an i8.
 fn read(channel: i8) -> Int = 21
 ```
 
-```output 11-effects/mismatch check
+```output 12-effects/mismatch check
 mismatch/Bench.ck:5:4: error[E0965]: `Bench::read` is `(i8) -> Int as i64`, but the operation `Sensor::read` is `(Int as i64) -> Int as i64`
 ```
 
@@ -106,20 +106,20 @@ writes the name alone. Its mock follows the same form.
 
 A call needs exactly one provider to answer it. With none, the call is refused:
 
-```output 11-effects/unprovided check
+```output 12-effects/unprovided check
 unprovided/Main.ck:5:34: error[E0503]: the effect `Sensor` has no provider
 ```
 
 With two, the compiler does not pick one. Here `Field` provides `Sensor` beside `Bench`:
 
-```ck 11-effects/undecided/Field.ck
+```ck 12-effects/undecided/Field.ck
 mod Field provides Sensor
 
 // The thermometer out in the field reads 4 degrees on every channel.
 fn read(channel: Int) -> Int = 4
 ```
 
-```output 11-effects/undecided check
+```output 12-effects/undecided check
 undecided/Main.ck:5:34: error[E0504]: the effect `Sensor` has 2 providers, `Bench`, `Field`, and config.dev.ck chooses none
 ```
 
@@ -129,13 +129,13 @@ The config file of an environment chooses the providers. It sits beside `project
 `config.<environment>.ck`, and it is no module: it holds one value, `config { ... }`. Its `effects` list names a
 provider for each effect it chooses:
 
-```ck 11-effects/chosen/config.dev.ck
+```ck 12-effects/chosen/config.dev.ck
 config {
     effects: [ Sensor { provider: Field } ]
 }
 ```
 
-```ck 11-effects/chosen/Main.ck
+```ck 12-effects/chosen/Main.ck
 mod Main
 
 // The config chooses Field, which reads 4 degrees, where Bench would read 21.
@@ -151,24 +151,24 @@ The same source with another config file is another program: a simulator, a test
 `ckc` builds every program in the environment `dev`, so it reads `config.dev.ck`, and no flag chooses another file
 yet. A config of another environment beside the code is not read:
 
-```ck 11-effects/elsewhere/config.prod.ck
+```ck 12-effects/elsewhere/config.prod.ck
 config {
     effects: [ Sensor { provider: Field } ]
 }
 ```
 
-```output 11-effects/elsewhere check
+```output 12-effects/elsewhere check
 elsewhere/Main.ck:5:34: error[E0504]: the effect `Sensor` has 2 providers, `Bench`, `Field`, and config.dev.ck chooses none
 ```
 
-The `actors` list of the same file is the subject of the chapter [Actors](12-actors.md).
+The `actors` list of the same file is the subject of the chapter [Actors](13-actors.md).
 
 ## Mocks
 
 A provider carries its own mock, in the same file, in a `mock` block. The mock holds its state as `let mut` fields and
 answers the operations with functions of their signatures:
 
-```ck 11-effects/sensor/Bench.ck#mock
+```ck 12-effects/sensor/Bench.ck#mock
 // A test's run calls this mock in place of `read` below. It reads 15 degrees and keeps each channel it was asked for,
 // the first four.
 mock {
@@ -188,7 +188,7 @@ A test's run calls the mock wherever the program calls the operation, through an
 starts never does. After the code under test, the test reads the mock's state through the provider, as
 `Bench::mock.channels`:
 
-```ck 11-effects/sensor/Main.ck#test
+```ck 12-effects/sensor/Main.ck#test
 // The test's run calls the mock, which reads 15 degrees: not warm. The mock kept the one channel it was asked for.
 test fn the_mock_reads_cold() -> Unit {
     Assert::that(!warm());
@@ -203,7 +203,7 @@ test fn each_test_starts_the_mock_afresh() -> Unit {
 }
 ```
 
-```output 11-effects/sensor test
+```output 12-effects/sensor test
 ok    sensor::the_mock_reads_cold
 ok    sensor::each_test_starts_the_mock_afresh
 tests: 2 passed, 0 failed
@@ -214,20 +214,20 @@ it stands in for, so the two change together.
 
 A mock answers every operation of its effect. One that leaves an operation out is refused:
 
-```ck 11-effects/partial/Bench.ck#mock
+```ck 12-effects/partial/Bench.ck#mock
 // The mock answers `read` but not `calibrate`.
 mock {
     fn read(channel: Int) -> Int = 15
 }
 ```
 
-```output 11-effects/partial check
+```output 12-effects/partial check
 partial/Bench.ck:5:1: error[E0513]: the mock of `Bench` answers no `calibrate`, an operation of `Sensor`
 ```
 
 A mock's state exists only in a test's run, so only a test reads it:
 
-```ck 11-effects/peek/Main.ck
+```ck 12-effects/peek/Main.ck
 mod Main
 
 // main reads the mock's state, which exists only in a test's run.
@@ -240,7 +240,7 @@ fn main() -> Int {
 }
 ```
 
-```output 11-effects/peek check
+```output 12-effects/peek check
 peek/Main.ck:6:11: error[E0517]: `Bench::mock.channels` reads the state of a mock, which only a test's run holds
 ```
 
@@ -248,7 +248,7 @@ A provider without a mock, such as `Field` above, answers a test's run with its 
 
 A mock's state is a block like any record, laid out by the compiler:
 
-```output 11-effects/sensor memory Bench::mock
+```output 12-effects/sensor memory Bench::mock
 Bench::mock  40 bytes, align 8
 
   @0  channels  List<Int as i64, size: 4>    40
@@ -263,7 +263,7 @@ A program writes on stdout through the effect `Console`, which the stdlib's head
 operation `line` writes its text and a line break. Its provider is the stdlib's `StdioConsole`, and no config
 names it:
 
-```ck 11-effects/printing/Main.ck#countdown
+```ck 12-effects/printing/Main.ck#countdown
 // Writes the count from three down to one, then the lift-off.
 fn countdown() effect Console -> Unit {
     Console::line("3");
@@ -276,7 +276,7 @@ fn countdown() effect Console -> Unit {
 fn done() effect Console -> Unit = Console::line("Done.")
 ```
 
-```output 11-effects/printing run
+```output 12-effects/printing run
 3
 2
 1
@@ -286,7 +286,7 @@ Lift-off!
 `StdioConsole` carries a mock like any provider. It keeps each line in `lines`, a list of 16 strings, so a test reads
 what the code wrote. A line past the sixteenth is not kept:
 
-```ck 11-effects/printing/Main.ck#test
+```ck 12-effects/printing/Main.ck#test
 // The mock keeps each line the run writes, in order.
 test fn the_count_ends_in_lift_off() -> Unit {
     countdown();
@@ -315,7 +315,7 @@ test fn the_mock_keeps_sixteen_lines() -> Unit {
 `Assertions.ck` declares and its `Crash.ck` provides. Asserting in ordinary code is allowed and encouraged, and the row
 says so:
 
-```ck 11-effects/guard/Main.ck#withdraw
+```ck 12-effects/guard/Main.ck#withdraw
 // What is left of a balance after a withdrawal. The withdrawal never takes more than the balance holds: withdraw
 // asserts it, so its row names Assert.
 fn withdraw(balance: Int, amount: Int) effect Assert -> Int {
@@ -327,7 +327,7 @@ fn withdraw(balance: Int, amount: Int) effect Assert -> Int {
 `withdraw(80, 50)` answers 30. A `test fn` has `Assert` in its row without writing it. Any other function that asserts
 names it:
 
-```ck 11-effects/unguarded/Main.ck
+```ck 12-effects/unguarded/Main.ck
 mod Main
 
 // withdraw asserts, but its row does not name Assert.
@@ -340,13 +340,13 @@ fn withdraw(balance: Int, amount: Int) -> Int {
 fn main() -> Int = withdraw(80, 50)
 ```
 
-```output 11-effects/unguarded check
+```output 12-effects/unguarded check
 unguarded/Main.ck:6:5: error[E0413]: this call uses the effect `Assert`, which the row of `withdraw` does not name
 ```
 
 A condition that fails crashes the program on purpose, and nothing traps it. The run exits with 101:
 
-```ck 11-effects/crashing/Main.ck#main
+```ck 12-effects/crashing/Main.ck#main
 // 90 is past 80, so the assert fails and crashes the run, which exits with 101.
 // main never answers.
 // returns: 101
