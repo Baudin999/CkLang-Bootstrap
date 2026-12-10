@@ -42,9 +42,9 @@ public sealed class Effects
 
     /// <summary>
     /// The effects of the stdlib's <paramref name="units"/>, whose providers are <paramref name="providers"/>, with no
-    /// config to choose between them. The stdlib's check holds its providers to their effects with these, and reads its
-    /// bodies with no providers at all: each project's config chooses the provider of an effect, so an operation the
-    /// stdlib calls has none. Each refusal is reported into <paramref name="sink"/>.
+    /// config to choose between them. The stdlib's check holds its providers to their effects with these; its bodies
+    /// resolve no operation to a provider, since each project's config chooses it, as <see cref="Paths.Unchosen"/> says.
+    /// Each refusal is reported into <paramref name="sink"/>.
     /// </summary>
     public static Effects Unchosen(IReadOnlyList<HirFile> units, Providers providers, ErrorSink sink) =>
         new(units, providers, string.Empty, new Dictionary<string, string>(), sink);

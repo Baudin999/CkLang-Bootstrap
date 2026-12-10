@@ -245,9 +245,20 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether <paramref name="call"/> lends a place to a mut parameter, which the checker found.</summary>
     public bool Lends(HirCalling call) => program.Read(call.Lends);
 
-    /// <summary>The leaf the call <paramref name="call"/> of `Floor::leaf(…)` reaches, at its concrete types in this instance; null for any other call.</summary>
-    public ResolvedOperator? Floor(HirCall call) =>
-        program.Read(call.Floor) is { } resolved ? resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) } : null;
+    /// <summary>
+    /// The leaf the call <paramref name="call"/> reaches, at its concrete types in this instance: of `Floor::leaf(…)`, of
+    /// a stdlib function whose body is one, or of a provider's such function a stdlib call of an operation is wired to in
+    /// this program; null for any other call.
+    /// </summary>
+    public ResolvedOperator? Floor(HirCall call)
+    {
+        if ((program.Read(call.Floor) ?? program.Calls.Leaf(call)) is not { } resolved)
+        {
+            return null;
+        }
+
+        return resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) };
+    }
 
     /// <summary>What the call <paramref name="call"/> of `T::checked(e)` answers; null for any other call.</summary>
     public CheckedArithmetic? Checked(HirCall call) => program.Read(call.Checked);

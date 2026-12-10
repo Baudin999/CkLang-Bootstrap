@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_effect_row_naming_an_effect_its_body_never_calls_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /stdlib/Thermometers.ck
+mod Thermometers
+
+// A thermometer with several channels, which the stdlib declares and leaves to a program to provide.
+effect Sensor {
+   fn read(channel: Int) -> Int
+}
+
+// The temperature on a channel, in whole degrees: `1.reading()`.
+trait Reading<A> {
+   fn reading(channel: A) -> Int
+}
+
+// The row names Sensor, and the body calls none of its operations.
+impl Reading<Int> {
+   fn reading(channel: Int) effect Sensor -> Int = channel
+}
+
+# refusals
+E0509: 15, 36
+
+# expected:
+// A stdlib function's row names exactly the effects its own body calls, as a project's does.
+check stdlib/Thermometers.ck:15:36: error[E0509]: `reading` names the effect `Sensor`, but its body calls none of its operations

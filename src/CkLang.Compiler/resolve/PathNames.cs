@@ -10,12 +10,12 @@ namespace CkLang.Compiler.Resolve;
 /// through its data type, `Color::Red`; a record literal names a record, or a variant through its data type; a call
 /// names a module's function or a variant through its module first, then a variant through its data type, then a
 /// trait's method, which the trait declares, then a type's named arithmetic, as `i32::checked`, then an effect's
-/// operation. A path in a stdlib unit names a stdlib module, and a project file a project module or effect. A path
-/// reaches a module through its namespace, `Game::Net::Socket::foo`, and from a file in a folder through a neighbour's
-/// short name too, `Socket::foo`, as <see cref="ModuleTable.First"/> finds it. A function, a constant or a type of a module that
-/// another module names through its path is one a header of it declares. A name of a path after one that is refused
-/// holds the same refusal. The types a path writes are set in an expression and named in a pattern, as
-/// <see cref="TypePlace"/> says.
+/// operation. A path in a stdlib unit names a stdlib module, and a project file a project module; either names an
+/// effect, whose operation a stdlib function calls as a project's does. A path reaches a module through its namespace,
+/// `Game::Net::Socket::foo`, and from a file in a folder through a neighbour's short name too, `Socket::foo`, as
+/// <see cref="ModuleTable.First"/> finds it. A function, a constant or a type of a module that another module names
+/// through its path is one a header of it declares. A name of a path after one that is refused holds the same refusal.
+/// The types a path writes are set in an expression and named in a pattern, as <see cref="TypePlace"/> says.
 /// </summary>
 public sealed class PathNames(ResolverState state, TypeNames types, HirFile file)
 {
@@ -390,8 +390,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         }
 
         var name = owner.Name.Text;
-        var effect = file.Side == HirSide.Project ? Declarations.Effect(name) : null;
-        if (effect is not null || _modules.First(file, name) is not null)
+        if (Declarations.Effect(name) is not null || _modules.First(file, name) is not null)
         {
             return null;
         }
@@ -450,7 +449,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
     {
         var segments = path.Segments;
         var owner = segments[0];
-        var effect = file.Side == HirSide.Project ? Declarations.Effect(owner.Name.Text) : null;
+        var effect = Declarations.Effect(owner.Name.Text);
         var reached = effect is null ? null : state.Reach(file, owner.Span, owner.Name, effect);
         var named = reached ?? state.Refusals.Refuse(owner.Span, owner.Name,
             $"cannot find module or effect `{owner.Name.Text}`",

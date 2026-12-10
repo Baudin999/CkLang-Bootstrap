@@ -13,16 +13,17 @@ namespace CkLang.Compiler.Checker;
 /// `count(isEven, xs)`, runs for whoever passed it, so the passer's row names each effect the passed function's row
 /// names, and the function it is passed to names none of them. A missing effect is refused at the call or the name
 /// that uses it, and an effect the row names but the body never uses at its name. A call of an operation whose stdlib
-/// provider the call reaches in place is no site, and uses its effect as a site does. A test has `Assert` in its row
-/// without writing it, and the body of a test need not use it. Which effect a row names, the resolver settled, and
-/// refused where it names none.
+/// provider the call reaches in place is no site, and nor is a stdlib call of an operation, which each program wires to
+/// its provider; each uses its effect as a site does, so the stdlib's rows hold as a project's do. A test has `Assert`
+/// in its row without writing it, and the body of a test need not use it. Which effect a row names, the resolver
+/// settled, and refused where it names none.
 /// </summary>
 public static class EffectRows
 {
     private const string CallUses = "this call uses";
 
     public static void Require(HirFn fn, IReadOnlyList<CallSite> sites, IEnumerable<(HirExpression Argument, HirFn Function)> passed,
-        IReadOnlyList<(string Effect, HirExpression At)> inPlace, ErrorSink sink)
+        IReadOnlyList<(string Effect, HirExpression At)> unsited, ErrorSink sink)
     {
         var row = Row(fn);
         var incurred = new HashSet<string>(StringComparer.Ordinal);
@@ -35,7 +36,7 @@ public static class EffectRows
             }
         }
 
-        foreach (var (effect, at) in inPlace)
+        foreach (var (effect, at) in unsited)
         {
             Require(fn, row, effect, at, CallUses, sink);
             incurred.Add(effect);

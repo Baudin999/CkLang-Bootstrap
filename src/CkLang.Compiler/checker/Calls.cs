@@ -21,16 +21,17 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     private const string Argument = "argument";
 
     /// <summary>
-    /// Each effect the function read now uses through a call that reaches its stdlib provider's Floor leaf in place,
-    /// with that call: such a call is no site of the call graph, and its effect is used all the same.
+    /// Each effect the function read now uses through a call that is no site of the call graph, with that call: one that
+    /// reaches its stdlib provider's Floor leaf in place, or a stdlib call of an operation, which each program's build
+    /// wires to its provider. Its effect is used all the same.
     /// </summary>
-    private readonly List<(string Effect, HirExpression At)> _inPlace = [];
+    private readonly List<(string Effect, HirExpression At)> _unsited = [];
 
-    /// <summary>Each effect the function read now uses through a call that reaches a Floor leaf in place, with that call.</summary>
-    public IReadOnlyList<(string Effect, HirExpression At)> InPlaceEffects => _inPlace;
+    /// <summary>Each effect the function read now uses through a call that is no site, with that call.</summary>
+    public IReadOnlyList<(string Effect, HirExpression At)> UnsitedEffects => _unsited;
 
-    /// <summary>Opens the body of a function, whose calls in place are noted as the checker reads them.</summary>
-    public void Enter() => _inPlace.Clear();
+    /// <summary>Opens the body of a function, whose calls that are no site are noted as the checker reads them.</summary>
+    public void Enter() => _unsited.Clear();
 
     /// <summary>
     /// A call of a function: of a parameter of type `Fn`, of an impl's method named by its type, of a method on a value,
@@ -65,6 +66,11 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return Dispatched(call, resolved);
         }
 
+        if (resolved.Wired is { } effect)
+        {
+            return Wiring(call, resolved, effect);
+        }
+
         if (InPlace(call, resolved) is { } reached)
         {
             return reached;
@@ -94,6 +100,40 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// </summary>
     private CkType? InPlace(HirCall call, ResolvedCall resolved)
     {
+        if (Leaf(resolved, call.Arguments) is not { } leaf)
+        {
+            return null;
+        }
+
+        FitArguments(call, resolved);
+        state.Write(call.Floor, leaf);
+        if (resolved.Through is { Effect: { } effect })
+        {
+            _unsited.Add((effect, call));
+        }
+
+        return state.Typed(call, leaf.Result);
+    }
+
+    /// <summary>
+    /// The function that answers <paramref name="call"/>, a stdlib call of an operation, in this program, as its build
+    /// wires it: the provider its config chooses, refused at the call when the effect has none, or several and the
+    /// config chooses none. When the provider's function is one Floor leaf over its parameters, the leaf the call
+    /// reaches in place, as a program's call of it does; else null, and the call calls the function.
+    /// </summary>
+    public (ResolvedCall Provided, ResolvedOperator? Leaf) Wired(HirCall call)
+    {
+        var provided = paths.Resolve((HirPath)call.Callee, call.Arguments);
+        return (provided, Leaf(provided, call.Arguments));
+    }
+
+    /// <summary>
+    /// The Floor leaf a call of <paramref name="resolved"/> with <paramref name="arguments"/> reaches in place: the leaf
+    /// of a stdlib function whose body is one over its parameters, unless a test's run calls a mock in its place; null
+    /// for any other function.
+    /// </summary>
+    private ResolvedOperator? Leaf(ResolvedCall resolved, IReadOnlyList<HirExpression> arguments)
+    {
         var function = resolved.Function;
         if (state.Program.Roster.InProgram(function))
         {
@@ -106,20 +146,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         var result = resolved.Inherited.Read(Refuse.Usable(state.Program.Read(function.Signature.Result)));
-        var leaf = bodies.Leaf(function, call.Arguments, result);
-        if (leaf is null)
-        {
-            return null;
-        }
-
-        FitArguments(call, resolved);
-        state.Write(call.Floor, leaf);
-        if (resolved.Through is { Effect: { } effect })
-        {
-            _inPlace.Add((effect, call));
-        }
-
-        return state.Typed(call, result);
+        return bodies.Leaf(function, arguments, result);
     }
 
     /// <summary>
@@ -249,6 +276,20 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var types = FitArguments(call, given);
         state.Program.Calls.Defer(call, null, given with { Types = types }, state.Scopes);
         return state.Typed(call, Result(call, given, types));
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, a stdlib call of an operation of <paramref name="effect"/>, which <paramref name="declared"/>
+    /// resolves to the effect's declaration of it: checked once, against that declaration, its values fitted as any
+    /// call's are, and deferred, so each program's build reaches the provider its config chooses, or that provider's
+    /// mock in a test's run. The call uses the effect as a call of a program's provider does.
+    /// </summary>
+    private CkType Wiring(HirCall call, ResolvedCall declared, string effect)
+    {
+        var types = FitArguments(call, declared);
+        state.Program.Calls.Defer(call, null, null, state.Scopes, wired: declared with { Types = types });
+        _unsited.Add((effect, call));
+        return state.Typed(call, Result(call, declared, types));
     }
 
     /// <summary>

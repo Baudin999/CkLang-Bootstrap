@@ -239,9 +239,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// The roster the config lists, `impl Roster&lt;Listed&gt;`, made in <paramref name="make"/>: its `start` starts
     /// each of <paramref name="listed"/> in order, and its `serve`, one round, serves each once, in order, and answers
     /// whether any still runs. When the config lists web actors, <paramref name="served"/>, the roster keeps the
-    /// listener in a state of its own: its start ends listening on the transport, and each round begins hearing it, and
-    /// the program sends a response through it, as <see cref="WebDesugaring"/> says. Its items: the roster, after that
-    /// state and before that send, when it has them.
+    /// listener in a state of its own: its start ends listening on the transport, and each round begins hearing it, as
+    /// <see cref="WebDesugaring"/> says. Its items: the roster, after that state and before the routing of requests to
+    /// the web actors, when it has them.
     /// </summary>
     public static IReadOnlyList<HirItem> Roster(Synthesis make, IReadOnlyList<string> listed, IReadOnlyList<string> served)
     {
@@ -260,18 +260,22 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         }
 
         var trait = make.Type(RosterTrait, [make.Type(ListedType)]);
-        if (WebDesugaring.Listened(make, served) is not { } state)
+        var state = WebDesugaring.Listened(make, served);
+        if (state is not null)
         {
-            var start = make.Fn(Start, [], effect: null, make.Type(Unit), make.Block(starts));
-            var serve = make.Fn(Serve, [], effect: null, make.Type(Bool), make.Block(serves, runs));
-            return [make.Impl(trait, [start, serve], state: null)];
+            starts.Add(WebDesugaring.Listens(make));
+            serves.Insert(0, WebDesugaring.Hears(make, listed));
         }
 
-        starts.Add(WebDesugaring.Listens(make));
-        serves.Insert(0, WebDesugaring.Hears(make, listed, served));
-        var listens = make.Fn(Start, [], WebDesugaring.TransportEffect, make.Type(Unit), make.Block(starts));
-        var hears = make.Fn(Serve, [], [SupervisorEffect, WebDesugaring.TransportEffect], make.Type(Bool), make.Block(serves, runs));
-        return [state.Record, state, make.Impl(trait, [listens, hears], state), WebDesugaring.Sends(make)];
+        var start = make.Fn(Start, [], effect: null, make.Type(Unit), make.Block(starts));
+        var serve = make.Fn(Serve, [], effect: null, make.Type(Bool), make.Block(serves, runs));
+        var roster = make.Impl(trait, [start, serve], state);
+        if (state is null)
+        {
+            return [roster];
+        }
+
+        return [state.Record, state, roster, WebDesugaring.Routing(make, served)];
     }
 
     /// <summary>

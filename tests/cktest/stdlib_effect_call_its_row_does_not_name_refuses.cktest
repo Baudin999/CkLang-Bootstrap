@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_effect_call_its_row_does_not_name_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /stdlib/Thermometers.ck
+mod Thermometers
+
+// A thermometer with several channels, which the stdlib declares and leaves to a program to provide.
+effect Sensor {
+   fn read(channel: Int) -> Int
+}
+
+// The temperature on a channel, in whole degrees: `1.reading()`.
+trait Reading<A> {
+   fn reading(channel: A) -> Int
+}
+
+// The stdlib reads the thermometer, and the row does not name Sensor.
+impl Reading<Int> {
+   fn reading(channel: Int) -> Int = Sensor::read(channel)
+}
+
+# refusals
+E0413: 15, 38
+
+# expected:
+// A stdlib function names in its row each effect whose operation it calls, as a project's does.
+check stdlib/Thermometers.ck:15:38: error[E0413]: this call uses the effect `Sensor`, which the row of `reading` does not name

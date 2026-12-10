@@ -85,7 +85,7 @@ public sealed class ProjectCheck
         _program = new CheckedProgram(_hir, _checking.Phase, set, roster, widening, settled.Literal, settled.Items,
             settled.Calls.Extend(_checking.Phase, _sink), settled.Known.Extend(_checking.Phase, roster, widening, _sink));
         _checking.Calls = _program.Calls;
-        var checker = new TypeChecker(_program, resolver, effects, [.. items.OfType<HirTrait>()], _sink);
+        var checker = new TypeChecker(_program, resolver, Paths.Chosen(effects), [.. items.OfType<HirTrait>()], _sink);
         constants.Begin(checker, _program, resolver);
         foreach (var step in _checking.Types(files, resolver, roster, program: true))
         {
@@ -170,7 +170,7 @@ public sealed class ProjectCheck
             }
         }
 
-        yield return new Checking.Step(null, () => _program.Calls.Reach(checker.Traits, _program, resolver), Fatal: true);
+        yield return new Checking.Step(null, () => _program.Calls.Reach(checker.Traits, checker.Calls, _roots, _program, resolver), Fatal: true);
         if (_checking.Stopped)
         {
             yield break;

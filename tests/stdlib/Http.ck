@@ -3,12 +3,13 @@
 // that receive, in the same slots and on the same event loop as every other message. The verb answers with
 // `r.createResponse(HttpStatusCode::Ok, body)` and the response's `send`.
 //
-// Requests come in and responses go out through the effect `Transport`, whose provider, PipeTransport.ck, knows where
-// they travel. The event loop knows only the file the transport hands it, which a `Listener` watches. For a config that
-// lists a web actor, the compiler writes the impl of `Send` at `Response`, which answers through the transport, and a
-// roster that keeps a `Listener`, asks it each round, routes each request the transport takes to the web actor whose
-// path it names, answers one no actor routes as `unrouted` and one of an unknown verb as its `refusal`, and stops
-// every web actor once the transport closed.
+// Requests come in and responses go out through the effect `Transport`, whose provider the config chooses; a test's run
+// calls that provider's mock. The event loop knows only the file the transport hands it, which a `Listener` watches.
+// Each round the listener hears the transport: a request goes to the web actor whose path it names, one no web actor
+// routes is answered 404, one of an unknown verb 501, and once the transport closed every web actor stops. For a config
+// that lists a web actor, the compiler writes only what is the project's own: the path each web actor routes, the impl
+// of `Routing` at `Listed`, which knows the web actors, and a roster that keeps a `Listener`, listens as it starts and
+// hears the transport as each round begins.
 
 mod Http
 
@@ -40,28 +41,15 @@ effect Transport {
    fn answer(response: Response) -> Unit
 }
 
-// The responses a request is answered with: one it creates, `r.createResponse(HttpStatusCode::Ok, "hello")`, and the
-// one for a request whose path no web actor routes, 404 with no body.
+// The response a request is answered with, which it creates: `r.createResponse(HttpStatusCode::Ok, "hello")`.
 trait Respond<R> {
    fn createResponse(r: R, status: HttpStatusCode, body: String) -> Response
-   fn unrouted(r: R) -> Response
 }
 
 impl Respond<Request> {
    fn createResponse(r: Request, status: HttpStatusCode, body: String) -> Response {
       Response { status: status, body: body }
    }
-
-   fn unrouted(r: Request) -> Response = Response { status: HttpStatusCode::PathNotFound, body: "" }
-}
-
-// The response to a request the transport read but no web actor answers: one of an unknown verb is 501 with no body.
-trait Refused<R> {
-   fn refusal(refused: R) -> Response
-}
-
-impl Refused<UnknownVerb> {
-   fn refusal(refused: UnknownVerb) -> Response = Response { status: HttpStatusCode::NotImplemented, body: "" }
 }
 
 // A response sent back to whoever asked: `response.send()`.
@@ -69,9 +57,22 @@ trait Send<R> {
    fn send(response: R) -> Unit
 }
 
+// A response goes back through the transport.
+impl Send<Response> {
+   fn send(response: Response) effect Transport -> Unit = Transport::answer(response)
+}
+
 // The path web actor A routes: the value of its field `path`.
 trait Routed<A> {
    fn path() -> String
+}
+
+// The routing table of the web actors a config lists, which the compiler writes at `Listed` for a config that lists one:
+// `route` sends a request to the web actor whose path it names and answers whether one does, and `stop` stops every
+// web actor.
+trait Routing<L> {
+   fn route(request: Request) -> Bool
+   fn stop() -> Unit
 }
 
 // What the event loop hears the transport by: the epoll instance that watches its file, `poller`, which the listener
@@ -79,12 +80,12 @@ trait Routed<A> {
 // file, which is always ready to read. The listener starts as `None` until the roster's start listens.
 record Listener { poller: Option<Descriptor> }
 
-// `listen` makes the listener of the transport's file. `ready` asks it whether the transport has something to say, a
-// request or its end: at once while an actor has work for the next round, `busy`, and else once it does, so an idle
-// event loop sleeps in the kernel until a request comes.
+// `listen` makes the listener of the file the transport hands the event loop. `hear` takes what the transport says once
+// the listener finds it has something to say, as `ready` asks, and answers it or routes it through the routing table of
+// R: a request, one of a verb the transport carries none of, or the end of the transport.
 trait Listening<L> {
-   fn listen(file: Option<Descriptor>) -> L
-   fn ready(listener: L, busy: Bool) -> Bool
+   fn listen() -> L
+   fn hear<R>(listener: L, busy: Bool) -> Unit
 }
 
 // EPOLLIN, the event of a file with bytes to read, or whose writer closed it.
@@ -97,27 +98,48 @@ const watch_added: Int = 1;
 const not_pollable: Int = 1;
 
 impl Listening<Listener> {
-   fn listen(file: Option<Descriptor>) -> Listener {
-      match file {
+   fn listen() effect Transport -> Listener {
+      match Transport::descriptor() {
          | Some(polled) => watching(polled)
          | None => unpolled()
       }
    }
 
-   fn ready(listener: Listener, busy: Bool) -> Bool {
-      match listener.poller {
-      | Some(poller) => {
-         let mut heard: List<EpollEvent, size: 1> = [];
-         match Floor::epoll_wait(poller, heard, waiting(busy)) {
-         | ready: Int => ready == 1
-         | e: Errno => {
-            MachineFailure::crashed("epoll_wait", e);
-            false
+   fn hear<R>(listener: Listener, busy: Bool) effect Transport -> Unit {
+      if ready(listener, busy) {
+         match Transport::take() {
+            | request: Request => routed<R>(request)
+            | UnknownVerb => Transport::answer(Response { status: HttpStatusCode::NotImplemented, body: "" })
+            | TransportClosed => Routing<R>::stop()
          }
-         }
+      } else {
       }
-      | None => true
+   }
+}
+
+// Sends `request` to the web actor of R whose path it names; one no web actor routes is answered 404 with no body.
+fn routed<R>(request: Request) effect Transport -> Unit {
+   if !Routing<R>::route(request) {
+      Transport::answer(Response { status: HttpStatusCode::PathNotFound, body: "" })
+   } else {
+   }
+}
+
+// Whether the transport has something to say, a request or its end: at once while an actor has work for the next round,
+// `busy`, and else once it does, so an idle event loop sleeps in the kernel until a request comes.
+fn ready(listener: Listener, busy: Bool) -> Bool {
+   match listener.poller {
+   | Some(poller) => {
+      let mut heard: List<EpollEvent, size: 1> = [];
+      match Floor::epoll_wait(poller, heard, waiting(busy)) {
+      | events: Int => events == 1
+      | e: Errno => {
+         MachineFailure::crashed("epoll_wait", e);
+         false
       }
+      }
+   }
+   | None => true
    }
 }
 

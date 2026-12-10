@@ -279,7 +279,10 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   `mock` block. A test's run calls the mock where `main`'s run calls the provider, as the instance flagged `Mocked`.
   The call graph's walk reaches both at each call of an operation, the provider's function and the mock's at the same
   types, so a generic operation's mock, as the `Supervisor` mock of `RoundRobin`, is made at each type a test's run
-  calls it at.
+  calls it at. A stdlib function calls an operation under the same rules. The stdlib is checked once, before any config
+  chose a provider, so its call is checked against the effect's declaration and deferred; each program's call graph
+  wires it, once a run reaches it, to the provider the config chooses, or to that provider's Floor leaf in place, and
+  refuses it with E0503 at the stdlib's call when the effect has no provider.
 - Folder: `checker/`. Checked-node types are in `hir/checked/`, types in `hir/types/`.
 
 ### 2.7 Layout (a forgotten step)

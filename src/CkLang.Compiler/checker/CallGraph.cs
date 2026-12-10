@@ -55,6 +55,18 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// </summary>
     private readonly Dictionary<HirCall, IReadOnlyDictionary<DispatchKey, CallSite>> _reached = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// The site of each stdlib call of an operation at the function that answers it in this program, the provider its
+    /// config chooses, once <see cref="Reach"/> found a run that reaches the call.
+    /// </summary>
+    private readonly Dictionary<HirCall, CallSite> _wired = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The Floor leaf each stdlib call of an operation reaches in place in this program, when the function that answers
+    /// it is one, once <see cref="Reach"/> found a run that reaches the call: such a call is no site.
+    /// </summary>
+    private readonly Dictionary<HirCall, ResolvedOperator> _leaves = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Each self-call <see cref="Reach"/> marked in place, as <see cref="InPlace"/> says.</summary>
     private readonly HashSet<HirCall> _inPlace = new(ReferenceEqualityComparer.Instance);
 
@@ -111,6 +123,11 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         if (call is HirCall deferred && Deferred(deferred) is { Given: not null } deferral)
         {
             return Site(deferred, Key(deferral, pinned));
+        }
+
+        if (call is HirCall wired && Deferred(wired) is { Wired: not null })
+        {
+            return _wired.GetValueOrDefault(wired);
         }
 
         return call.Site.Read(phase);
@@ -287,12 +304,16 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <summary>The instance of the `from` of <paramref name="door"/> that a literal in <paramref name="caller"/> goes through, as <see cref="Door"/> read it.</summary>
     public FunctionInstance Opened(Door door, FunctionInstance caller) => InRun(new(door.From, [.. door.Types.Select(caller.Concrete)], []), caller.Mocked);
 
-    /// <summary>The deferred call <paramref name="call"/> where <paramref name="scopes"/> stand, which <see cref="Reach"/> resolves.</summary>
-    public void Defer(HirCall call, HirLocalParameter? applied, ResolvedCall? given, Scopes scopes)
+    /// <summary>
+    /// The deferred call <paramref name="call"/> where <paramref name="scopes"/> stand, which <see cref="Reach"/>
+    /// resolves: it applies <paramref name="applied"/>, calls the method <paramref name="given"/> a guard gives, or calls the
+    /// operation <paramref name="wired"/> each program wires to its provider.
+    /// </summary>
+    public void Defer(HirCall call, HirLocalParameter? applied, ResolvedCall? given, Scopes scopes, ResolvedCall? wired = null)
     {
         if (scopes.Live)
         {
-            var deferral = new Deferral(scopes.Caller!, scopes.Narrowing.Under, applied, given);
+            var deferral = new Deferral(scopes.Caller!, scopes.Narrowing.Under, applied, given, wired);
             call.Deferred.Write(phase, deferral);
             _deferrals.Add((call, deferral));
         }
@@ -459,15 +480,17 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// passes `keep` on to `count`, or passed to it, a lambda's parameter, by a call of that lambda. Then a site for
     /// each impl method a method a guard gives reaches, which <paramref name="traits"/> resolves at each concrete
     /// receiver, the type <paramref name="program"/> holds for the receiver in each specialisation of its caller the
-    /// call <see cref="Runs"/> in. A site added can give a function a caller, a specialisation or a function passed by
-    /// name that a deferred call read before, so the rounds repeat until one adds no site. Each round walks the
-    /// instances the sites so far reach, which <see cref="Explore"/> keeps finite, and the last round's walk, which
+    /// call <see cref="Runs"/> in. Then a site for each stdlib call of an operation that a run starting at one of
+    /// <paramref name="roots"/> reaches, which <paramref name="calls"/> wires to the provider the program's config
+    /// chooses, as <see cref="Wire"/> says. A site added can give a function a caller, a specialisation or a function
+    /// passed by name that a deferred call read before, so the rounds repeat until one adds no site. Each round walks
+    /// the instances the sites so far reach, which <see cref="Explore"/> keeps finite, and the last round's walk, which
     /// added no site, is the graph of the program's instances. Then a chain whose types grow is refused, the cycles
     /// among the instances are found and each one without its bound refused, each method a guard gives holds the site
-    /// it is at each concrete receiver, and each self-call in place is marked so. Each instance the walk meets is made by
-    /// <paramref name="resolver"/> as <see cref="Instantiate"/> says.
+    /// it is at each concrete receiver, and each self-call in place is marked so. Each instance the walk meets is made
+    /// by <paramref name="resolver"/> as <see cref="Instantiate"/> says.
     /// </summary>
-    public void Reach(TraitCalls traits, CheckedProgram program, TypeResolver resolver)
+    public void Reach(TraitCalls traits, Calls calls, IReadOnlyList<HirFn> roots, CheckedProgram program, TypeResolver resolver)
     {
         var before = -1;
         while (_sites.Count > before)
@@ -475,6 +498,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             before = _sites.Count;
             _graph = Explore(program, resolver);
             Round(traits, program);
+            Wire(calls, roots);
         }
 
         if (_unbounded)
@@ -505,7 +529,12 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         var taken = Taken();
         foreach (var (call, deferral) in _deferrals)
         {
-            var (caller, under, applied, given) = deferral;
+            var (caller, under, applied, given, wired) = deferral;
+            if (wired is not null)
+            {
+                continue;
+            }
+
             if (applied is not null)
             {
                 var functions = taken.GetValueOrDefault(applied, []).OfType<Passing.Function>().Select(function => function.Named);
@@ -528,6 +557,73 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Wires each stdlib call of an operation not wired yet that a run starting at one of <paramref name="roots"/>
+    /// reaches through the sites so far, as <paramref name="calls"/> resolves it through the config, refused at the
+    /// call when the effect has no provider: to the Floor leaf the call reaches in place, or else as a site of the call
+    /// of the function that answers the operation in this program, at the types the stdlib's check pinned. A test's run
+    /// reaches the provider's mock through the site.
+    /// </summary>
+    private void Wire(Calls calls, IReadOnlyList<HirFn> roots)
+    {
+        var reached = Reached(roots);
+        foreach (var (call, deferral) in _deferrals)
+        {
+            if (deferral.Wired is not { } declared)
+            {
+                continue;
+            }
+
+            if (_wired.ContainsKey(call) || _leaves.ContainsKey(call))
+            {
+                continue;
+            }
+
+            if (!reached.Contains(deferral.Caller))
+            {
+                continue;
+            }
+
+            var (provided, leaf) = calls.Wired(call);
+            if (leaf is not null)
+            {
+                _leaves[call] = leaf;
+                continue;
+            }
+
+            var site = new CallSite(deferral.Caller, call, provided.Function, provided.Through, provided.Arguments, deferral.Under)
+            {
+                Types = declared.Types,
+            };
+            _wired[call] = site;
+            Add(site);
+        }
+    }
+
+    /// <summary>The Floor leaf <paramref name="call"/>, a stdlib call of an operation, reaches in place here, or null.</summary>
+    public ResolvedOperator? Leaf(HirCall call) => _leaves.GetValueOrDefault(call);
+
+    /// <summary>The functions a run starting at one of <paramref name="roots"/> reaches through the graph so far.</summary>
+    private HashSet<HirFn> Reached(IReadOnlyList<HirFn> roots)
+    {
+        var reached = new HashSet<FunctionInstance>();
+        var pending = new Stack<FunctionInstance>(roots.Select(FunctionInstance.Of));
+        while (pending.TryPop(out var instance))
+        {
+            if (!reached.Add(instance))
+            {
+                continue;
+            }
+
+            foreach (var (_, callee) in _graph.GetValueOrDefault(instance) ?? [])
+            {
+                pending.Push(callee);
+            }
+        }
+
+        return new HashSet<HirFn>(reached.Select(instance => instance.Function), ReferenceEqualityComparer.Instance);
     }
 
     /// <summary>

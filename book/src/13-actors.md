@@ -776,6 +776,10 @@ other actors keep running. While none has, it sleeps in the kernel until a reque
 time. A request goes to the web actor whose `path` it names; a path no web actor routes is answered 404 Not Found.
 When the transport closes, every web actor stops.
 
+All of this is CkLang in `Http.ck`, which calls `Transport` as any function calls an effect: `send` answers through
+`Transport::answer`, and each round the listener takes what `Transport::take` reads. The compiler writes only what is
+the project's own: which web actors exist, and the path each routes.
+
 The config lists a web actor as any actor, and writes the `port` its host listens on:
 
 ```ck 13-actors/web/config.dev.ck

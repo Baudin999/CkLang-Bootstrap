@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_effect_call_runs_the_mock_in_a_test";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ Sensor { provider: Bench } ]
+}
+
+# page: /Bench.ck
+mod Bench provides Sensor
+
+// A test's run calls this mock in place of `read` below.
+mock {
+  fn read(channel: Int) -> Int = 15
+}
+
+// The thermometer on the test bench reads 21 degrees on every channel.
+fn read(channel: Int) -> Int = 21
+
+# page: /Field.ck
+mod Field provides Sensor
+
+// The thermometer out in the field reads 4 degrees on every channel.
+fn read(channel: Int) -> Int = 4
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 1.reading()
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /stdlib/Thermometers.ck
+mod Thermometers
+
+// A thermometer with several channels, which the stdlib declares and leaves to a program to provide.
+effect Sensor {
+   fn read(channel: Int) -> Int
+}
+
+// The temperature on a channel, in whole degrees: `1.reading()`.
+trait Reading<A> {
+   fn reading(channel: A) -> Int
+}
+
+// The stdlib reads the thermometer through whichever provider the program's config chooses.
+impl Reading<Int> {
+   fn reading(channel: Int) effect Sensor -> Int = Sensor::read(channel)
+}
+
+# expected:
+// A test's run calls the mock of the provider the config chooses wherever it calls an operation, the stdlib's call of
+// `Sensor::read` among them: main reads Bench's mock, 15, where the run main starts reads Bench's 21.
+check clean
+returns: 15

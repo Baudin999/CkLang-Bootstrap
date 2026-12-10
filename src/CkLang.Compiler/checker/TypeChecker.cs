@@ -59,7 +59,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     internal TypeResolver Written => _scopes.NarrowedTypes is { } narrowing ? _written.Narrowed(narrowing) : _written;
 
     /// <summary>The checker of the bodies of <paramref name="program"/>, which reports each refusal into <paramref name="sink"/>.</summary>
-    public TypeChecker(CheckedProgram program, TypeResolver resolver, Effects effects, IReadOnlyList<HirTrait> traits, ErrorSink sink)
+    public TypeChecker(CheckedProgram program, TypeResolver resolver, Paths paths, IReadOnlyList<HirTrait> traits, ErrorSink sink)
     {
         _program = program;
         _sink = sink;
@@ -76,7 +76,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _narrowing = new NarrowingRule(_state);
         _choices = new Choices(_state, this, _narrowing, _writes, traits);
         _sends = new Sends(program.Roster, traits, sink);
-        _calls = new Calls(_state, this, _traits, new Paths(effects), new FloorBodies(resolver, program.Phase), _lending, _sends);
+        _calls = new Calls(_state, this, _traits, paths, new FloorBodies(resolver, program.Phase), _lending, _sends);
         _floors = new FloorCalls(program, _calls);
         _lambdas = new Lambdas(_state, this, _calls, _choices, _arithmetic);
         _pipes = new Pipes(_state, this, _choices);
@@ -89,6 +89,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>The trait calls this checker resolves, which the call graph resolves again in each specialisation.</summary>
     public TraitCalls Traits => _traits;
+
+    /// <summary>The calls this checker reads, which wire each stdlib call of an operation in each program.</summary>
+    public Calls Calls => _calls;
 
     private HirPhase Phase => _program.Phase;
 
@@ -236,7 +239,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _writes.RequireChanged();
         _written = _resolver;
         _scopes.Pop();
-        EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _calls.InPlaceEffects, _sink);
+        EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _calls.UnsitedEffects, _sink);
     }
 
     /// <summary>The most levels <paramref name="fn"/> recurses, read from its `rec&lt;N&gt;` into its levels, when it writes one.</summary>

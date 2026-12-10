@@ -25,6 +25,12 @@ public sealed record ResolvedCall(HirFn Function, Provided? Through, IReadOnlyLi
     /// </summary>
     public IReadOnlyList<CkType>? Keyed { get; init; }
 
+    /// <summary>
+    /// The effect of the operation a stdlib call names, which the stdlib's check resolves to the effect's declaration of
+    /// it and each program's build wires to the provider its config chooses; null for any other call.
+    /// </summary>
+    public string? Wired { get; init; }
+
     /// <summary>The call a <see cref="Keyed"/> trait call is, where a specialisation that finds no impl is refused.</summary>
     public HirCall? At { get; init; }
 

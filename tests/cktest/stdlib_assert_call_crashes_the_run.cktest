@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_assert_call_crashes_the_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// 0 is no count, so the stdlib's assert fails.
+fn main() -> Int = 0.counted()
+
+# page: /stdlib/Counting.ck
+mod Counting
+
+// A count, which is never below 1: `3.counted()`.
+trait Counted<A> {
+   fn counted(n: A) -> Int
+}
+
+// The stdlib guards the count with an assert, whose provider the program's build wires into the call.
+impl Counted<Int> {
+   fn counted(n: Int) effect Assert -> Int {
+      Assert::that(n > 0);
+      n
+   }
+}
+
+# expected:
+// The stdlib's call of `Assert::that` reaches Crash, the provider of Assert, and 0 fails it: the run crashes with the
+// status of a crash, 101, and logs on stderr where the stdlib asserts, line 11 and column 7 of Counting.ck.
+check clean
+crashes: 101
+stderr stdlib/Counting.ck:11:7: Assert::that(n > 0) failed

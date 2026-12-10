@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_effect_call_with_no_provider_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// main reaches the stdlib's call of `Sensor::read`, and no module provides Sensor.
+fn main() -> Int = 1.reading()
+
+# page: /stdlib/Thermometers.ck
+mod Thermometers
+
+// A thermometer with several channels, which the stdlib declares and leaves to a program to provide.
+effect Sensor {
+   fn read(channel: Int) -> Int
+}
+
+// The temperature on a channel, in whole degrees: `1.reading()`.
+trait Reading<A> {
+   fn reading(channel: A) -> Int
+}
+
+// The stdlib reads the thermometer through whichever provider the program's config chooses.
+impl Reading<Int> {
+   fn reading(channel: Int) effect Sensor -> Int = Sensor::read(channel)
+}
+
+# refusals
+E0503: 15, 52
+
+# expected:
+// The stdlib checked its call of `Sensor::read` once, against the effect's declaration. The program's build wires the
+// call to a provider, and Sensor has none, so the call is refused where the stdlib writes it, line 15, column 52 of
+// Thermometers.ck: the place names the stdlib call that needs a provider.
+check stdlib/Thermometers.ck:15:52: error[E0503]: the effect `Sensor` has no provider

@@ -61,7 +61,6 @@ public sealed class StdlibCheck
     public IEnumerable<Checking.Step> Steps()
     {
         var units = _hir.Stdlib;
-        var effects = Effects.Unchosen(units, new Providers([]), _sink);
         yield return new Checking.Step(null, () => _stdlibTypes = StdlibTypes.Of(units, _sink), Fatal: true);
         if (_checking.Stopped)
         {
@@ -89,7 +88,7 @@ public sealed class StdlibCheck
             yield break;
         }
 
-        var checker = new TypeChecker(_program!, resolver, effects, [.. items.OfType<HirTrait>()], _sink);
+        var checker = new TypeChecker(_program!, resolver, Paths.Unchosen, [.. items.OfType<HirTrait>()], _sink);
         _constants.Begin(checker, _program!, resolver);
         foreach (var step in _checking.Types(units, resolver, roster, program: false))
         {

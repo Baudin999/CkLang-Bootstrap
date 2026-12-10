@@ -163,6 +163,14 @@ elsewhere/Main.ck:5:34: error[E0504]: the effect `Sensor` has 2 providers, `Benc
 
 The `actors` list of the same file is the subject of the chapter [Actors](13-actors.md).
 
+## The stdlib calls effects too
+
+A stdlib function calls an operation as a program's function does: its row names the effect, and the config chooses
+the provider. The stdlib is checked once for every program, against the effect's declaration, and each program's build
+wires the provider its config chooses into the call, or that provider's mock in a test's run. A program whose run
+reaches such a call while the effect has no provider is refused with E0503 at the stdlib's call, the place that needs
+one. `Http.ck` sends a web actor's response this way, through the effect `Transport`, in [Actors](12-actors.md).
+
 ## Mocks
 
 A provider carries its own mock, in the same file, in a `mock` block. The mock holds its state as `let mut` fields and
