@@ -9,6 +9,7 @@
 #   ckc/ckc             the launcher: it adds --stdlib with the stdlib beside it unless the command names one
 #   ckc/bin/ckc         the compiler, one native binary
 #   ckc/bin/ck_start.s  the crt, which ckc assembles from its own folder at link time
+#   ckc/bin/web/        the page `ckc ide` serves, which ckc reads from its own folder
 #   ckc/stdlib/         tests/stdlib
 #
 # src/CkLang.CLI publishes with invariant globalization, so the binary needs no ICU. A reader's machine needs Linux on
@@ -71,7 +72,7 @@ nice -n 19 taskset -c 16-31 mise exec -- dotnet publish "$root/src/CkLang.CLI" -
 
 echo "== archive"
 mkdir -p "$stage/ckc/bin"
-cp "$stage/publish/ckc" "$stage/publish/ck_start.s" "$stage/ckc/bin/"
+cp -r "$stage/publish/ckc" "$stage/publish/ck_start.s" "$stage/publish/web" "$stage/ckc/bin/"
 cp -r "$root/tests/stdlib" "$stage/ckc/stdlib"
 cat >"$stage/ckc/ckc" <<'LAUNCHER'
 #!/usr/bin/env bash

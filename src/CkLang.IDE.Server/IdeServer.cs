@@ -56,7 +56,7 @@ public sealed class IdeServer(Workspace workspace, string web, int port)
         using var listener = new HttpListener();
         listener.Prefixes.Add($"http://{Origin}/");
         listener.Start();
-        output.WriteLine($"ckide: {workspace.Folder} at http://{Origin}/");
+        output.WriteLine($"ckc ide: {workspace.Folder} at http://{Origin}/");
         while (listener.IsListening)
         {
             var context = listener.GetContext();
@@ -67,7 +67,7 @@ public sealed class IdeServer(Workspace workspace, string web, int port)
 
     private void Answer(HttpListenerRequest request, HttpListenerResponse response)
     {
-        var foreign = "ckide answers its own host alone";
+        var foreign = "ckc ide answers its own host alone";
         if (request.Headers[HostHeader] != Origin)
         {
             Send(response, HttpStatusCode.Forbidden, TextType, foreign);

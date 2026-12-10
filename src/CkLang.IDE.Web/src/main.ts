@@ -135,7 +135,7 @@ editor.on("cursorActivity", () => {
 });
 
 const project = await tree();
-document.title = `ckide ${project.name}`;
+document.title = `ckc ide ${project.name}`;
 files.show(project.name, project.files);
 showCompile(await compiled());
 const first = project.files.find(name => name.endsWith("Main.ck")) ?? project.files[0];

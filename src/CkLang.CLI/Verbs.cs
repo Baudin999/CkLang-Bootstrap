@@ -4,6 +4,7 @@ using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
+using CkLang.IDE.Server;
 
 namespace CkLang.CLI;
 
@@ -29,6 +30,7 @@ public static class Verbs
     public const string FlowVerb = "flow";
     public const string BinaryVerb = "binary";
     public const string BatchVerb = "batch";
+    public const string IdeVerb = "ide";
 
     /// <summary>The status of `invariants` when a project breaks one.</summary>
     public const int BrokenStatus = 3;
@@ -62,6 +64,7 @@ public static class Verbs
             [RoundTripVerb] = (options, _, here) => options.Paths.Select(path => Guard(options, here, sink => RoundTrips(here, path, options.Stdlib, sink))).Max(),
             [TestVerb] = Tests.Run,
             [BatchVerb] = Batch.Run,
+            [IdeVerb] = (options, _, here) => Ide.Run(Path.TrimEndingDirectorySeparator(here.Read(options.Paths[0])), here.Read(options.Stdlib), options.Port ?? Ide.DefaultPort, here.Output, here.Errors),
             [FlowVerb] = (options, _, here) =>
                 Guard(options, here, sink => Flow(Loader(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured), here.Output)),
             [InvariantsVerb] = (options, _, here) => options.Paths.Select(path => Guard(options, here, sink => Hold(here, path, options.Stdlib, sink))).Max(),

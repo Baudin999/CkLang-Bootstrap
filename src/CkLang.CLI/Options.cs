@@ -1,11 +1,14 @@
+using System.Globalization;
+
 namespace CkLang.CLI;
 
 /// <summary>The parsed command line: a verb, its paths, and the flags every verb shares.</summary>
 public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols, bool Html,
-    bool Times)
+    bool Times, int? Port)
 {
     public const string Usage = """
         usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html] [--times]
+               ckc ide --path <dir> --stdlib <dir> [--port <n>]
 
           ckc check <dir>          run every stage that reports an error or a warning, through the proofs to the lowering into LIR; prints `ckc: <dir> is clean`
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
@@ -49,6 +52,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    run each command of the file, one per line: its directory, then its verb
                                    and arguments, against the batch's stdlib; writes what the n-th prints to
                                    <dir>/<n> and prints its exit status on a line. It runs no `run`
+          ckc ide --path <dir>     serve the IDE for the project in <dir> on 127.0.0.1 until it is stopped:
+                                   the page edits the project's files, highlights with the lexer on every
+                                   edit and runs the full compile on save
           ckc invariants <dir>...  hold each project to the invariants every compiler test holds: the HIR's
                                    span, slot, identity and owner rules, and the resolver and the checker
                                    agreeing on every name; exits 3 when one breaks
@@ -57,6 +63,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    unit, and it needs a unit of `mod Operators`, which declares the
                                    operators, and one of `mod Types`, which declares the primitive types;
                                    the compiler holds none
+          --path <dir>             with `ide`: the project to edit, a folder with a project.ck
+          --port <n>               with `ide`: the port the IDE serves on; 4610 when not given
           --verbose                explain errors with the source line and help, instead of one line each;
                                    with `build` and `run`, then the time of each phase of the compile, cold
                                    and warm
@@ -79,6 +87,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
     private const string SymbolsFlag = "--symbols";
     private const string HtmlFlag = "--html";
     private const string TimesFlag = "--times";
+    private const string PathFlag = "--path";
+    private const string PortFlag = "--port";
     public const string StdlibFlag = "--stdlib";
     private const string OutputFlag = "-o";
     private const char FlagStart = '-';
@@ -99,6 +109,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         var times = false;
         string? output = null;
         string? stdlib = null;
+        string? path = null;
+        int? port = null;
         for (var i = 1; i < args.Count; i++)
         {
             var hasValue = i + 1 < args.Count;
@@ -126,6 +138,19 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             {
                 stdlib = args[++i];
             }
+            else if (args[i] == PathFlag && hasValue)
+            {
+                path = args[++i];
+            }
+            else if (args[i] == PortFlag && hasValue)
+            {
+                if (!int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+                {
+                    return (null, $"{PortFlag} takes a number, not `{args[i]}`");
+                }
+
+                port = number;
+            }
             else if (args[i] == OutputFlag && hasValue)
             {
                 output = args[++i];
@@ -140,20 +165,26 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             }
         }
 
+        if (args[0] == Verbs.IdeVerb)
+        {
+            return ValidateIde(paths, path, port, output, stdlib, here);
+        }
+
+        if (path is not null || port is not null)
+        {
+            var flag = path is not null ? PathFlag : PortFlag;
+            return (null, $"{flag} belongs to `{Verbs.IdeVerb}`, so `{args[0]}` takes no {flag}");
+        }
+
         return Validate(args[0], paths, verbose, output, stdlib, spans, symbols, html, times, here);
     }
 
     private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans,
         bool symbols, bool html, bool times, Invocation here)
     {
-        if (stdlib is null)
+        if (StdlibProblem(verb, stdlib, here) is { } problem)
         {
-            return (null, $"`{verb}` needs {StdlibFlag} <dir>: the primitive types and the operators come from the stdlib");
-        }
-
-        if (!Directory.Exists(here.Read(stdlib)))
-        {
-            return (null, $"{StdlibFlag} {stdlib} is not a directory");
+            return (null, problem);
         }
 
         if ((spans || symbols) && verb != Verbs.HirVerb)
@@ -188,6 +219,43 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         }
 
         return paths.Count == 0 ? (null, $"`{verb}` needs at least one path")
-            : (new Options(verb, paths, verbose, output, stdlib, spans, symbols, html, times), string.Empty);
+            : (new Options(verb, paths, verbose, output, stdlib!, spans, symbols, html, times, null), string.Empty);
+    }
+
+    /// <summary>`ide` takes its project from <see cref="PathFlag"/> alone, and no flag that shapes another verb's output.</summary>
+    private static (Options? Options, string Error) ValidateIde(List<string> paths, string? path, int? port, string? output, string? stdlib, Invocation here)
+    {
+        if (StdlibProblem(Verbs.IdeVerb, stdlib, here) is { } problem)
+        {
+            return (null, problem);
+        }
+
+        if (path is null)
+        {
+            return (null, $"`{Verbs.IdeVerb}` needs {PathFlag} <dir>: the project to edit");
+        }
+
+        if (paths.Count > 0 || output is not null)
+        {
+            return (null, $"`{Verbs.IdeVerb}` takes its project from {PathFlag} and only {PathFlag}, {StdlibFlag} and {PortFlag} besides");
+        }
+
+        return (new Options(Verbs.IdeVerb, [path], false, null, stdlib!, false, false, false, false, port), string.Empty);
+    }
+
+    /// <summary>What is wrong with the stdlib a verb was given, or null when it is a directory.</summary>
+    private static string? StdlibProblem(string verb, string? stdlib, Invocation here)
+    {
+        if (stdlib is null)
+        {
+            return $"`{verb}` needs {StdlibFlag} <dir>: the primitive types and the operators come from the stdlib";
+        }
+
+        if (!Directory.Exists(here.Read(stdlib)))
+        {
+            return $"{StdlibFlag} {stdlib} is not a directory";
+        }
+
+        return null;
     }
 }

@@ -102,7 +102,7 @@ export async function lex(path: string, text: string): Promise<Lexed> {
   return (await response.json()) as Lexed;
 }
 
-/** What the last compile reported: the one `ckide` runs as it starts, or the last save's. */
+/** What the last compile reported: the one `ckc ide` runs as it starts, or the last save's. */
 export async function compiled(): Promise<Compiled> {
   const response = await call("compiled", {}, null);
   return (await response.json()) as Compiled;

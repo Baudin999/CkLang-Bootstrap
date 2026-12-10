@@ -5,32 +5,28 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.IDE.Server;
 
 /// <summary>
-/// `ckide`: compiles the stdlib once, compiles the project once, then serves the page that edits it on 127.0.0.1 until
+/// `ckc ide`: compiles the stdlib once, compiles the project once, then serves the page that edits it on 127.0.0.1 until
 /// it is stopped. The page and what it loads lie in the `web` folder beside it.
 /// </summary>
 public static class Ide
 {
-    private const int UsageStatus = 2;
+    /// <summary>The port the IDE serves on when the command names none.</summary>
+    public const int DefaultPort = 4610;
+
     private const int FailedStatus = 1;
     private const string WebFolder = "web";
 
-    public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter errors)
+    /// <summary>Serves the project in <paramref name="folder"/>, a full path, against the stdlib in <paramref name="stdlibFolder"/>, a full path; answers the exit status.</summary>
+    public static int Run(string folder, string stdlibFolder, int port, TextWriter output, TextWriter errors)
     {
-        var (options, error) = IdeOptions.Parse(args, Environment.CurrentDirectory);
-        if (options is null)
+        if (!Project.IsProject(folder))
         {
-            errors.WriteLine($"ckide: {error}\n\n{IdeOptions.Usage}");
-            return UsageStatus;
-        }
-
-        if (!Project.IsProject(options.Folder))
-        {
-            errors.WriteLine($"ckide: {options.Folder} has no project.ck, so it is not a project");
+            errors.WriteLine($"ckc ide: {folder} has no project.ck, so it is not a project");
             return FailedStatus;
         }
 
         var sink = new ErrorSink(new SourceMap());
-        if (CompiledStdlib.Load(options.Stdlib, options.Folder, sink, PhaseClock.Unmeasured) is not { } stdlib)
+        if (CompiledStdlib.Load(stdlibFolder, folder, sink, PhaseClock.Unmeasured) is not { } stdlib)
         {
             foreach (var diagnostic in sink.Diagnostics)
             {
@@ -40,16 +36,16 @@ public static class Ide
             return FailedStatus;
         }
 
-        var workspace = new Workspace(options.Folder, stdlib);
+        var workspace = new Workspace(folder, stdlib);
         workspace.Compile();
-        var server = new IdeServer(workspace, Path.Combine(AppContext.BaseDirectory, WebFolder), options.Port);
+        var server = new IdeServer(workspace, Path.Combine(AppContext.BaseDirectory, WebFolder), port);
         try
         {
             server.Serve(output);
         }
         catch (HttpListenerException failed)
         {
-            errors.WriteLine($"ckide: cannot serve on port {options.Port}: {failed.Message}");
+            errors.WriteLine($"ckc ide: cannot serve on port {port}: {failed.Message}");
             return FailedStatus;
         }
 

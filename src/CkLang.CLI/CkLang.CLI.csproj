@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../CkLang.Compiler/CkLang.Compiler.csproj" />
+    <!-- `ckc ide` serves the IDE, whose page travels beside ckc in web/. -->
+    <ProjectReference Include="../CkLang.IDE.Server/CkLang.IDE.Server.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The crt travels beside ckc: `ckc` assembles it from its own directory at link time. -->

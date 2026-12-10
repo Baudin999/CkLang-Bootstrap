@@ -4,6 +4,7 @@
 
 ```text
 ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html] [--times]
+ckc ide --path <dir> --stdlib <dir> [--port <n>]
 ```
 
 The path is a project's directory, or for some verbs a file. `--stdlib` is required; the launcher the install writes
@@ -292,3 +293,10 @@ roundtrip: square/Main.ck is exact
 ```
 
 If either one fails on a program of yours, the compiler has a defect: report it with the program.
+
+## ide
+
+`ckc ide --path <dir>` serves the IDE for the project in `<dir>` on `127.0.0.1`, port 4610 unless `--port` names
+another, and runs until you stop it. Open the address it prints in a browser: the page lists the project's files, edits
+them, highlights with the lexer on every edit, runs the full compile on save and shows what the compiler knows of a
+record or a function. It compiles the project with the compiler `ckc` is, as every other verb does. `--stdlib` comes from the launcher, as for every verb.
