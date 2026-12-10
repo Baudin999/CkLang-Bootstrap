@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "stdlib_send_to_an_actor_with_no_receive_for_it_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /stdlib/Telling.ck
+mod Telling
+
+record Ping
+
+// The stdlib sends a Ping to whichever actor A is, and no receive of a Ping is known to take it.
+fn tell<A>() where A is Actor effect Supervisor -> Unit = Supervisor::send<A>(Ping)
+
+# refusals
+E0913: 6, 59
+
+# expected:
+// A stdlib send is held to the Supervisor's rules as a project's send is: A has no receive for a Ping, so the send is
+// refused where it starts, line 6, column 59 of Telling.ck, with the code a project's send gets.
+check stdlib/Telling.ck:6:59: error[E0913]: `A` has no receive for a message of type `Ping`

@@ -66,11 +66,6 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return Dispatched(call, resolved);
         }
 
-        if (resolved.Wired is { } effect)
-        {
-            return Wiring(call, resolved, effect);
-        }
-
         if (InPlace(call, resolved) is { } reached)
         {
             return reached;
@@ -190,14 +185,27 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <summary>
     /// <paramref name="call"/>, a call or an operator application, of the function <paramref name="resolved"/> reaches:
     /// each argument fitted to its parameter, the site added to the call graph, and the call answers the function's
-    /// result at the types it pins.
+    /// result at the types it pins. A stdlib call of an operation, which <paramref name="resolved"/> resolves to the
+    /// effect's declaration of it, is checked once against that declaration, as any call is, and deferred instead, so
+    /// each program's build reaches the provider its config chooses, or that provider's mock in a test's run; it uses
+    /// the effect as a call of a program's provider does.
     /// </summary>
     public CkType Called(HirCalling call, ResolvedCall resolved)
     {
         RequireNoTest(call, resolved.Function);
         var types = FitArguments(call, resolved);
         sends.Require(call, resolved, types);
-        state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
+        if (resolved.Wired is { } effect)
+        {
+            var wired = (HirCall)call;
+            state.Program.Calls.Defer(wired, null, null, state.Scopes, wired: resolved with { Types = types });
+            _unsited.Add((effect, wired));
+        }
+        else
+        {
+            state.Program.Calls.Add(call, resolved with { Types = types }, state.Scopes);
+        }
+
         return state.Typed(call, Result(call, resolved, types));
     }
 
@@ -276,20 +284,6 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         var types = FitArguments(call, given);
         state.Program.Calls.Defer(call, null, given with { Types = types }, state.Scopes);
         return state.Typed(call, Result(call, given, types));
-    }
-
-    /// <summary>
-    /// <paramref name="call"/>, a stdlib call of an operation of <paramref name="effect"/>, which <paramref name="declared"/>
-    /// resolves to the effect's declaration of it: checked once, against that declaration, its values fitted as any
-    /// call's are, and deferred, so each program's build reaches the provider its config chooses, or that provider's
-    /// mock in a test's run. The call uses the effect as a call of a program's provider does.
-    /// </summary>
-    private CkType Wiring(HirCall call, ResolvedCall declared, string effect)
-    {
-        var types = FitArguments(call, declared);
-        state.Program.Calls.Defer(call, null, null, state.Scopes, wired: declared with { Types = types });
-        _unsited.Add((effect, call));
-        return state.Typed(call, Result(call, declared, types));
     }
 
     /// <summary>

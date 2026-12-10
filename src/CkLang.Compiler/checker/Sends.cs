@@ -108,7 +108,8 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
 
     /// <summary>
     /// Whether <paramref name="resolved"/> is an operation of the Supervisor of the stdlib's Actors unit, which
-    /// declares it with its `Inbox`.
+    /// declares it with its `Inbox`: the effect of the operation it calls, whether its provider answers it or, in the
+    /// stdlib, each program's build wires it.
     /// </summary>
     private bool Supervised(ResolvedCall resolved)
     {
@@ -117,6 +118,7 @@ public sealed class Sends(TraitRoster roster, IReadOnlyList<HirTrait> traits, Er
             return false;
         }
 
-        return resolved.Through is { Effect: ActorDesugaring.SupervisorEffect };
+        var effect = resolved.Through?.Effect ?? resolved.Wired;
+        return effect == ActorDesugaring.SupervisorEffect;
     }
 }
