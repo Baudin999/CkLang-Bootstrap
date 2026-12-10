@@ -363,4 +363,5 @@ two-meanings/Game/Net/Socket/Buffer.ckh:1:1: error[E0312]: `Buffer` names `Game:
 Every `ckc` command takes the stdlib's directory with `--stdlib <dir>`, and the launcher of
 [Getting started](02-getting-started.md) adds it. `ckc` reads every `.ck` and `.ckh` file of that directory and finds
 each unit by the module it declares, not by its file name. A program uses what the stdlib declares, such as `Int`,
-`String`, `List` and `Option`, without naming a module.
+`String`, `List` and `Option`, without naming a module. [The standard library](19-standard-library.md) walks its
+modules one by one.
