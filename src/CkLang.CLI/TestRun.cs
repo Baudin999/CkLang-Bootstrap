@@ -50,6 +50,9 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
     private const string MemoryAtVerb = Verbs.MemoryVerb + " at ";
     private const string AssemblyAtVerb = Verbs.AssemblyVerb + " at ";
+
+    /// <summary>The verbs a line names with a place after them, as `memory at Main.ck:3:8`.</summary>
+    private static readonly string[] PlacedVerbs = [MemoryAtVerb, AssemblyAtVerb];
     private const int VerbLines = 6;
     private const int RunLines = 7;
     private const int DefectLines = 16;
@@ -356,7 +359,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     /// </summary>
     private static string? VerbOf(string line)
     {
-        foreach (var placed in (string[])[MemoryAtVerb, AssemblyAtVerb])
+        foreach (var placed in PlacedVerbs)
         {
             if (!line.StartsWith(placed, StringComparison.Ordinal))
             {

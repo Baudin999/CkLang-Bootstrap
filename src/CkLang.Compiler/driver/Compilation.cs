@@ -95,35 +95,6 @@ public static class Compilation
     }
 
     /// <summary>
-    /// The assembly `ckc build` links for the binary that starts at <paramref name="root"/>, one of the project's roots,
-    /// from the same <see cref="EmitAssembly"/> call over <paramref name="lowering"/>, the project's; or, when
-    /// <paramref name="function"/> is named, only the text of each function of that name the binary holds. Null when
-    /// the program does not emit, or the binary holds no code for that name, and why is in the sink.
-    /// </summary>
-    public static string? Assembly(CheckedProject project, Lowering lowering, HirFn root, string? function)
-    {
-        var lir = lowering.Lir;
-        if (EmitAssembly(project, lir, root) is not { } assembly)
-        {
-            return null;
-        }
-
-        if (function is null)
-        {
-            return assembly.Text;
-        }
-
-        var held = lir.Functions.Where(each => each.Name == function && assembly.Holds(each.Symbol)).ToList();
-        if (held.Count == 0)
-        {
-            project.Sink.Report($"the binary of {project.Project.Directory} holds no code for `{function}`: it is inlined into its callers, no run from main reaches it, or the project does not declare it", ErrorCodes.FunctionNotFound);
-            return null;
-        }
-
-        return string.Concat(held.Select(each => assembly.Of(each.Symbol)));
-    }
-
-    /// <summary>
     /// Links the binary whose run starts at <paramref name="root"/>, one of the project's roots, into
     /// <paramref name="output"/>; false when the program does not lower or does not link, and why is in the sink.
     /// </summary>

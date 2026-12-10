@@ -20,6 +20,9 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
     /// <summary>The last full compile, checked and started at `main`, which reached the lowering into LIR; null when it was refused.</summary>
     private Rooted? _last;
 
+    /// <summary>How many diagnostics the last compile's sink held when it ended: what a later step reports comes after.</summary>
+    private int _compiled;
+
     /// <summary>What the last compile's sink held, warnings among it.</summary>
     public IReadOnlyList<DiagnosticView> Diagnostics { get; private set; } = [];
 
@@ -106,6 +109,7 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
     {
         var sink = stdlib.CompileSink();
         _last = Boundary.Run(sink, () => Lower(sink));
+        _compiled = sink.Count;
         Diagnostics = Views(sink);
     }
 
@@ -159,15 +163,13 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
             return AssemblyView.Without(string.Empty, NotEmitted);
         }
 
-        var project = last.Project;
-        var sink = project.Sink;
-        var mark = sink.Count;
-        if (Compilation.EmitAssembly(project, lowering.Lir, last.Root) is not { } assembly)
+        if (last.Emitted() is not { } assembly)
         {
-            return AssemblyView.Without(string.Empty, "the compiler could not emit the program", Views(sink, sink.Since(mark)));
+            var sink = last.Project.Sink;
+            return AssemblyView.Without(string.Empty, "the compiler could not emit the program", Views(sink, sink.Since(_compiled)));
         }
 
-        var code = project.AssemblyAt(lowering, assembly, name, line, column);
+        var code = last.Project.AssemblyAt(lowering, assembly, name, line, column);
         if (code.Missing is { } missing)
         {
             return AssemblyView.Without(code.Label, missing);

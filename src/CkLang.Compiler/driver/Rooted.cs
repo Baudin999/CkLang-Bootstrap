@@ -1,3 +1,4 @@
+using CkLang.Compiler.Emitters.X86;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 
@@ -6,11 +7,13 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// A checked project and the root a verb's run starts at, one of its roots: `main` for a project on disk, and for a
 /// compiler test its one `test fn`, or `main` when it holds none. A verb that checks or proves reads every root
-/// alike. The project is lowered once, the first time a verb asks, so every verb of a compiler test reads one lowering.
+/// alike. The project is lowered once, the first time a verb asks, so every verb of a compiler test reads one lowering,
+/// and the binary of the root is emitted from it once, the first time a verb asks for its assembly.
 /// </summary>
 public sealed class Rooted(CheckedProject project, HirFn root)
 {
     private readonly Lazy<Lowering?> _lowering = new(() => Compilation.Lower(project));
+    private Lazy<EmittedAssembly?>? _emitted;
 
     public CheckedProject Project => project;
 
@@ -44,4 +47,21 @@ public sealed class Rooted(CheckedProject project, HirFn root)
     /// its sink.
     /// </summary>
     public Lowering? Lowering() => _lowering.Value;
+
+    /// <summary>
+    /// The assembly of the binary that starts at the root, emitted from <see cref="Lowering"/> as
+    /// <see cref="Compilation.EmitAssembly"/> emits it: the text `ckc build` links. Null when the project does not lower
+    /// or emit, and why is in its sink.
+    /// </summary>
+    public EmittedAssembly? Emitted() => (_emitted ??= new(Emit)).Value;
+
+    private EmittedAssembly? Emit()
+    {
+        if (Lowering() is not { } lowering)
+        {
+            return null;
+        }
+
+        return Compilation.EmitAssembly(project, lowering.Lir, root);
+    }
 }

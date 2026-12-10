@@ -224,7 +224,7 @@ fn main() -> Int = floor(Hall { width: 2, depth: 5 })
 ```
 
 ```output 04-the-ide/hall assembly Main.ck:7:4
-ckc: error[E0981]: hall at Main.ck:7:4: the binary holds no code of its own for fn floor: the compiler inlined it into its callers, or no run reaches it
+ckc: error[E0981]: hall: the binary holds no code of its own for fn floor: the compiler inlined it into its callers, or no run reaches it
 ```
 
 Its work is in `main`'s text instead: the same two reads of a byte and the multiplication, in `main`'s frame.

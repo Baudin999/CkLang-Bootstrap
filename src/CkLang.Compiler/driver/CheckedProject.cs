@@ -16,7 +16,6 @@ namespace CkLang.Compiler.Driver;
 public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyList<HirFn> Roots)
 {
     private const string NoFunction = "the place names no function";
-    private const string LabelSeparator = ", ";
 
     /// <summary>
     /// Whether the compile runs the optimisation passes on the proven MIR, inlining among them: the one option every
@@ -143,14 +142,24 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
             return Unlowered(at);
         }
 
-        var label = string.Join(LabelSeparator, lowered.Select(LayoutReport.Label));
-        var held = lowered.Where(function => assembly.Holds(function.Symbol)).ToList();
-        if (held.Count == 0)
+        return FunctionCode.Of(lowered, assembly);
+    }
+
+    /// <summary>
+    /// The code <paramref name="assembly"/>, the binary emitted from <paramref name="lowering"/>, holds for each
+    /// function named <paramref name="name"/>: missing when the lowering holds none of that name, one the compiler
+    /// inlined into its callers or no run reaches or the project does not declare, and when the run the binary starts
+    /// never reaches one it holds.
+    /// </summary>
+    public static FunctionCode AssemblyNamed(Lowering lowering, EmittedAssembly assembly, string name)
+    {
+        var named = lowering.Lir.Functions.Where(function => function.Name == name).ToList();
+        if (named.Count == 0)
         {
-            return FunctionCode.Without(label, $"the binary holds no code for {label}: the run it starts never reaches it");
+            return FunctionCode.Without(string.Empty, $"the binary holds no code for `{name}`: it is inlined into its callers, no run reaches it, or the project does not declare it");
         }
 
-        return new FunctionCode(label, string.Concat(held.Select(function => assembly.Of(function.Symbol))), null);
+        return FunctionCode.Of(named, assembly);
     }
 
     /// <summary>

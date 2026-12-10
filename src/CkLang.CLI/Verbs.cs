@@ -1,4 +1,5 @@
 using CkLang.Compiler.Driver;
+using CkLang.Compiler.Emitters.X86;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
@@ -223,7 +224,7 @@ public static class Verbs
     /// </summary>
     public static int? Assembly(Func<Rooted?> load, string? subject, TextWriter output)
     {
-        if (load() is not { Project: var project, Root: var root } rooted)
+        if (load() is not { Project: var project } rooted)
         {
             return null;
         }
@@ -233,45 +234,37 @@ public static class Verbs
             return null;
         }
 
-        if (AssemblyOf(project, lowering, root, subject) is not { } assembly)
+        if (rooted.Emitted() is not { } assembly)
         {
             return null;
         }
 
-        output.Write(assembly);
+        if (subject is null)
+        {
+            output.Write(assembly.Text);
+            return 0;
+        }
+
+        var code = Selected(project, lowering, assembly, subject);
+        if (code.Missing is { } missing)
+        {
+            project.Sink.Report($"{project.Project.Directory}: {missing}", ErrorCodes.FunctionNotFound);
+            return null;
+        }
+
+        output.Write(code.Text);
         return 0;
     }
 
-    /// <summary>
-    /// The assembly of <paramref name="subject"/>: the whole program's when it is null, the text of the function a place
-    /// names when it is one, as `Main.ck:3:8`, and else of each function named so. Null when the binary holds no code
-    /// for it, the refusal in the project's sink.
-    /// </summary>
-    private static string? AssemblyOf(CheckedProject project, Lowering lowering, HirFn root, string? subject)
+    /// <summary>The code of the functions <paramref name="subject"/> selects: by a place, as `Main.ck:3:8`, or else by their name.</summary>
+    private static FunctionCode Selected(CheckedProject project, Lowering lowering, EmittedAssembly assembly, string subject)
     {
-        if (subject is null)
+        if (PlaceSubject.Parse(subject) is { } place)
         {
-            return Compilation.Assembly(project, lowering, root, null);
+            return project.AssemblyAt(lowering, assembly, place.File, place.Line, place.Column);
         }
 
-        if (PlaceSubject.Parse(subject) is not { } place)
-        {
-            return Compilation.Assembly(project, lowering, root, subject);
-        }
-
-        if (Compilation.EmitAssembly(project, lowering.Lir, root) is not { } assembly)
-        {
-            return null;
-        }
-
-        var code = project.AssemblyAt(lowering, assembly, place.File, place.Line, place.Column);
-        if (code.Missing is { } missing)
-        {
-            project.Sink.Report($"{project.Project.Directory} at {subject}: {missing}", ErrorCodes.FunctionNotFound);
-            return null;
-        }
-
-        return code.Text;
+        return CheckedProject.AssemblyNamed(lowering, assembly, subject);
     }
 
     /// <summary>Prints one line per claim a check of the program makes, in each function's source order: proven, failing and answered without a check, or checked at run time.</summary>
