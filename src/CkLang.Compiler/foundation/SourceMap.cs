@@ -3,20 +3,53 @@ namespace CkLang.Compiler.Foundation;
 /// <summary>
 /// The places of every source file a run of the compiler reads, each file in the order it was read. Each place a node
 /// or a diagnostic names has one <see cref="SourceId"/>: the same span of the same file answers the same id. One map
-/// serves every compile of a run, so a stdlib parsed once names its places for each of them. Ids count from 1, so the
-/// default id names no place, and a node that was never given one cannot resolve.
+/// serves every compile of a run, so a stdlib parsed once names its places for each of them. A compile that must not
+/// outlive itself in that map reads its files into a <see cref="Layer"/> over it, which holds them and their places
+/// and is dropped with the compile. The map's own places count up from 1 and a layer's count down from -1, so the
+/// default id names no place, a node that was never given one cannot resolve, and a place the map adds while a layer
+/// lives never takes an id the layer gave.
 /// </summary>
 public sealed class SourceMap
 {
     private readonly List<SourcePlace> _places = [];
     private readonly Dictionary<SourcePlace, SourceId> _ids = [];
 
+    /// <summary>The map this one is a layer over; null for the map of a run.</summary>
+    private readonly SourceMap? _under;
+
     /// <summary>
     /// Guards every read and write of the map: the stdlib compiled once is read by many compiles at once, each on its
-    /// own thread, and each adds its files and places to the one map the stdlib's ids name.
+    /// own thread, and each adds the places of the stdlib it names to the one map the stdlib's ids name.
     /// </summary>
     private readonly Lock _lock = new();
+
+    /// <summary>How many files the map of the run and every layer over it have read: the order of the next.</summary>
     private int _files;
+
+    /// <summary>The map of a run.</summary>
+    public SourceMap()
+    {
+    }
+
+    private SourceMap(SourceMap under)
+    {
+        _under = under;
+    }
+
+    /// <summary>
+    /// A map of a compile's own over this one: it reads the compile's files and holds their places, and resolves every
+    /// id of this one too. Dropping it drops them, and this map keeps only what it held. Only the map of a run takes
+    /// a layer.
+    /// </summary>
+    public SourceMap Layer()
+    {
+        if (_under is not null)
+        {
+            throw new InvalidOperationException("a layer of the source map was asked for a layer of its own");
+        }
+
+        return new SourceMap(this);
+    }
 
     /// <summary>
     /// The file at <paramref name="path"/> with the text <paramref name="text"/>, the next in the order of the map. It is
@@ -25,10 +58,11 @@ public sealed class SourceMap
     /// </summary>
     public SourceText Add(string path, string text, string? shown = null, IReadOnlyList<string>? folders = null)
     {
+        var run = _under ?? this;
         int order;
-        lock (_lock)
+        lock (run._lock)
         {
-            order = _files++;
+            order = run._files++;
         }
 
         return new(this, order, path, text, shown, folders ?? []);
@@ -40,36 +74,89 @@ public sealed class SourceMap
         var place = new SourcePlace(file, span);
         lock (_lock)
         {
-            if (!_ids.TryGetValue(place, out var id))
+            if (_ids.TryGetValue(place, out var id))
             {
-                _places.Add(place);
-                id = _ids[place] = new SourceId(_places.Count);
+                return id;
             }
 
+            _places.Add(place);
+            var count = _places.Count;
+            id = _under is null ? new SourceId(count) : new SourceId(-count);
+            _ids[place] = id;
             return id;
         }
     }
 
-    /// <summary>Whether <paramref name="id"/> names a place of this map.</summary>
+    /// <summary>Whether <paramref name="id"/> names a place of this map, or of the map it is a layer over.</summary>
     public bool Holds(SourceId id)
     {
+        if (Under(id) is { } under)
+        {
+            return under.Holds(id);
+        }
+
+        if (Own(id) is not { } index)
+        {
+            return false;
+        }
+
         lock (_lock)
         {
-            return id.Index > 0 && id.Index <= _places.Count;
+            return index < _places.Count;
         }
     }
 
     /// <summary>The place <paramref name="id"/> names.</summary>
     public SourcePlace Resolve(SourceId id)
     {
-        if (id.Index <= 0)
+        if (id.Index == 0)
         {
             throw new InvalidOperationException("a node was never given a source id");
         }
 
+        if (Under(id) is { } under)
+        {
+            return under.Resolve(id);
+        }
+
+        if (Own(id) is not { } index)
+        {
+            throw new InvalidOperationException($"the source id {id.Index} names a place of a layer this map does not hold");
+        }
+
         lock (_lock)
         {
-            return _places[id.Index - 1];
+            return _places[index];
         }
+    }
+
+    /// <summary>The map under this layer when <paramref name="id"/> is one of its ids; null when it is not, or this is no layer.</summary>
+    private SourceMap? Under(SourceId id)
+    {
+        if (id.Index > 0)
+        {
+            return _under;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Where <paramref name="id"/> stands among the places this map gives ids to itself, from 0: an id above 0 in the
+    /// map of a run and one below 0 in a layer; null for an id this map gives none of.
+    /// </summary>
+    private int? Own(SourceId id)
+    {
+        if (_under is null && id.Index > 0)
+        {
+            return id.Index - 1;
+        }
+
+        if (_under is not null && id.Index < 0)
+        {
+            return -id.Index - 1;
+        }
+
+        return null;
     }
 }

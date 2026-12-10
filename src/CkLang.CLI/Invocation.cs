@@ -47,8 +47,8 @@ public sealed class Invocation
     public string Read(string path) => Path.GetFullPath(path, Here);
 
     /// <summary>
-    /// A sink of the command's own: over the map of the stdlib the batch shares, whose places its diagnostics name, or
-    /// over a map of its own.
+    /// A sink of the command's own: over a layer of the map of the stdlib the batch shares, whose places its diagnostics
+    /// name, or over a map of its own. The layer goes with the command, so the batch's map does not grow with each.
     /// </summary>
     public ErrorSink Sink()
     {
@@ -57,7 +57,7 @@ public sealed class Invocation
             return new ErrorSink(new SourceMap());
         }
 
-        return new ErrorSink(_shared.Stdlib.Sink.Map);
+        return new ErrorSink(_shared.Stdlib.Sink.Map.Layer());
     }
 
     /// <summary>
