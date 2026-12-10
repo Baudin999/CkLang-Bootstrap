@@ -53,7 +53,11 @@ public sealed class Rooted(CheckedProject project, HirFn root)
     /// <see cref="Compilation.EmitAssembly"/> emits it: the text `ckc build` links. Null when the project does not lower
     /// or emit, and why is in its sink.
     /// </summary>
-    public EmittedAssembly? Emitted() => (_emitted ??= new(Emit)).Value;
+    public EmittedAssembly? Emitted()
+    {
+        _emitted ??= new(Emit);
+        return _emitted.Value;
+    }
 
     private EmittedAssembly? Emit()
     {
