@@ -1,4 +1,4 @@
-// LinuxDisk.ckh — the provider of `File` and `Directory` every program has, over Linux's syscalls: no other module
-// calls it by name.
+// LinuxDisk.ckh — the provider of `File` and `Directory` every program has, over Linux's syscalls. Only a test
+// calls it by name, to seed the mock disk LinuxDisk.ck keeps.
 
 mod LinuxDisk provides File, Directory

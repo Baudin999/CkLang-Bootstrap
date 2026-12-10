@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_write_replaces_the_bytes_seeded";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes hi over a file the test seeded with hello, and reads it into a list that held other bytes.
+fn main() effect File -> Int {
+  let mut note: List<byte, size: 8> = "zzzzzzz";
+  let written: Unit or NotFound or NoAccess = File::write("note.txt", "hi");
+  let read: Int or NotFound or NoAccess or FileTooLarge = File::read("note.txt", note);
+  0
+}
+
+test fn runs() -> Unit {
+  LinuxDisk::mock.seedFile("note.txt", "hello");
+  let returned: Int = main();
+}
+
+# expected:
+// The write replaces hello with hi, and the read empties every slot of note before it writes hi: 2 bytes.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: note List<byte, size: 8> @0 (9) = bits @0 11000000, bytes @1 "hi"
+frame fn main.mocked at return: written Unit or NotFound or NoAccess @9 (1) = u8 @0 2
+frame fn main.mocked at return: read Int as i64 or NotFound or NoAccess or FileTooLarge @16 (16) = u8 @0 3, i64 @8 2

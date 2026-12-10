@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_entries_that_do_not_fit_refuse";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Lists three entries into two slots, and a long name into slots of 4 bytes.
+fn main() effect Directory -> Int {
+  let mut few: List<String<size: 8>, size: 2> = [];
+  let mut short: List<String<size: 4>, size: 4> = [];
+  let many: Int or NotFound or NoAccess or TooMany or NameTooLong = Directory::entries("three", few);
+  let long: Int or NotFound or NoAccess or TooMany or NameTooLong = Directory::entries("long", short);
+  0
+}
+
+test fn runs() -> Unit {
+  LinuxDisk::mock.seedDirectory("three");
+  LinuxDisk::mock.seedFile("three/a", "a");
+  LinuxDisk::mock.seedFile("three/b", "b");
+  LinuxDisk::mock.seedFile("three/c", "c");
+  LinuxDisk::mock.seedDirectory("long");
+  LinuxDisk::mock.seedFile("long/lengthy", "a");
+  let returned: Int = main();
+}
+
+# expected:
+// three holds three entries, more than the 2 slots of few: TooMany. long holds lengthy, 7 bytes, more than a slot's 4:
+// NameTooLong. Both lists stay empty.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: few List<String<size: 8> as List<byte, size: 8>, size: 2> @0 (19) = bits @0 00
+frame fn main.mocked at return: short List<String<size: 4> as List<byte, size: 4>, size: 4> @19 (21) = bits @0 0000
+frame fn main.mocked at return: many Int as i64 or NotFound or NoAccess or TooMany or NameTooLong @40 (16) = u8 @0 3
+frame fn main.mocked at return: long Int as i64 or NotFound or NoAccess or TooMany or NameTooLong @56 (16) = u8 @0 0

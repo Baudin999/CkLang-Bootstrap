@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_appends_after_the_bytes_written";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes ab to note.txt, appends cd, and reads it back; appends xy to new.txt, which is not there yet.
+fn main() effect File -> Int {
+  let mut note: List<byte, size: 8> = [];
+  let written: Unit or NotFound or NoAccess = File::write("note.txt", "ab");
+  let appended: Unit or NotFound or NoAccess = File::append("note.txt", "cd");
+  let created: Unit or NotFound or NoAccess = File::append("new.txt", "xy");
+  let read: Int or NotFound or NoAccess or FileTooLarge = File::read("note.txt", note);
+  let size: Int or NotFound or NoAccess = File::size("new.txt");
+  0
+}
+
+test fn runs() -> Unit {
+
+  let returned: Int = main();
+}
+
+# expected:
+// The write makes note.txt with ab and the append adds cd after them, so the read answers 4 bytes, abcd. The append to
+// new.txt, which is not there, makes it with xy, so its size is 2.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: note List<byte, size: 8> @0 (9) = bits @0 11110000, bytes @1 "abcd"
+frame fn main.mocked at return: written Unit or NotFound or NoAccess @9 (1) = u8 @0 2
+frame fn main.mocked at return: appended Unit or NotFound or NoAccess @10 (1) = u8 @0 2
+frame fn main.mocked at return: created Unit or NotFound or NoAccess @11 (1) = u8 @0 2
+frame fn main.mocked at return: read Int as i64 or NotFound or NoAccess or FileTooLarge @16 (16) = u8 @0 3, i64 @8 4
+frame fn main.mocked at return: size Int as i64 or NotFound or NoAccess @32 (16) = u8 @0 2, i64 @8 2

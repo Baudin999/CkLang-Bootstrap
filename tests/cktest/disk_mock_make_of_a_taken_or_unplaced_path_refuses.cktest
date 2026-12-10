@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_make_of_a_taken_or_unplaced_path_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes a directory that is there, one where a file is, and one in a directory that is not there.
+fn main() effect Directory -> Int {
+  let taken: Unit or Exists or NotFound or NoAccess = Directory::make("box");
+  let file: Unit or Exists or NotFound or NoAccess = Directory::make("a.txt");
+  let unplaced: Unit or Exists or NotFound or NoAccess = Directory::make("nowhere/box");
+  0
+}
+
+test fn runs() -> Unit {
+  LinuxDisk::mock.seedDirectory("box");
+  LinuxDisk::mock.seedFile("a.txt", "a");
+  let returned: Int = main();
+}
+
+# expected:
+// box is a directory and a.txt a file, so making either answers Exists; nowhere is no directory, so making a
+// directory in it answers NotFound.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: taken Unit or Exists or NotFound or NoAccess @0 (1) = u8 @0 0
+frame fn main.mocked at return: file Unit or Exists or NotFound or NoAccess @1 (1) = u8 @0 0
+frame fn main.mocked at return: unplaced Unit or Exists or NotFound or NoAccess @2 (1) = u8 @0 2

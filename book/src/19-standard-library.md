@@ -217,8 +217,8 @@ Six effects are declared in the stdlib, each with its provider, so a program has
 | `Console` | `Terminal` | `line(text)` | `StdioConsole` | `StdioConsole::mock.lines` |
 | `Assert` | `Assertions` | `that(condition)` | `Crash` | none |
 | `Clock` | `Time` | `now()`, `sleepUntil(at)` | `MonotonicClock` | `MonotonicClock::mock.time`, `.sleeps` |
-| `File` | `Files` | `read(path, into)`, `write(path, bytes)`, `append(path, bytes)`, `size(path)`, `remove(path)` | `LinuxDisk` | none |
-| `Directory` | `Directories` | `entries(path, into)`, `make(path)`, `remove(path)` | `LinuxDisk` | none |
+| `File` | `Files` | `read(path, into)`, `write(path, bytes)`, `append(path, bytes)`, `size(path)`, `remove(path)` | `LinuxDisk` | `LinuxDisk::mock.seedFile`, `.seedDirectory`, `.refuse` |
+| `Directory` | `Directories` | `entries(path, into)`, `make(path)`, `remove(path)` | `LinuxDisk` | the same disk |
 | `Supervisor` | `Actors` | `start`, `stop`, `restart`, `send`, `ask`, ... | `RoundRobin` | `RoundRobin::mock.delivered`, `.undelivered` |
 
 [Effects](11-effects.md) shows `Console` and `Assert`, and [Actors](12-actors.md) the `Supervisor`.
@@ -230,9 +230,14 @@ Any other failure, as a full disk, is the machine failing under the program, and
 
 `Directory` works the same way on directories. `entries(path, into)` writes the name of each entry but `.` and `..`
 into a slot of `into`, a list of strings, and answers how many it wrote; it answers `TooMany` when they outnumber the
-slots, and `NameTooLong` when a name does not fit a slot's string, and then writes nothing. `make` answers `Exists` when something is at the path, and `remove` answers `NotEmpty` for a directory
-that holds entries. `LinuxDisk` provides both effects, so it names each operation it answers, as `fn File::remove` and
-`fn Directory::remove`.
+slots, and `NameTooLong` when a name does not fit a slot's string, and then writes nothing. `make` answers `Exists` when
+something is at the path, and `remove` answers `NotEmpty` for a directory that holds entries. `LinuxDisk` provides both
+effects, so it names each operation it answers, as `fn File::remove` and `fn Directory::remove`.
+
+A test's run answers both effects from `LinuxDisk`'s mock, one disk in memory that `File` and `Directory` both see. It
+starts empty, and the test sets it up before it calls the code under test: `LinuxDisk::mock.seedFile(path, bytes)`
+puts a file on it, `.seedDirectory(path)` a directory, and `.refuse(path)` has every operation on the path answer
+`NoAccess`. It holds 16 files of at most 256 bytes, 16 directories and 16 refused paths.
 
 `Clock` reads the time as the nanoseconds of the machine's monotonic clock, an `Int`, which counts on from a point
 fixed at boot and never steps back. `Clock::sleepUntil(at)` returns once the time is `at`, and at once when it is past

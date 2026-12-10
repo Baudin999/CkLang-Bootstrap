@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_a_missing_path_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes into a directory that is not there, reads a file that is not there, and reads, writes and sizes a directory.
+fn main() effect File -> Int {
+  let mut into: List<byte, size: 8> = [];
+  let nowhere: Unit or NotFound or NoAccess = File::write("nowhere/a.txt", "a");
+  let missing: Int or NotFound or NoAccess or FileTooLarge = File::read("a.txt", into);
+  let directory: Int or NotFound or NoAccess or FileTooLarge = File::read("box", into);
+  let over: Unit or NotFound or NoAccess = File::write("box", "a");
+  let size: Int or NotFound or NoAccess = File::size("box");
+  0
+}
+
+test fn runs() -> Unit {
+  LinuxDisk::mock.seedDirectory("box");
+  let returned: Int = main();
+}
+
+# expected:
+// nowhere is no directory, a.txt is not there, and box is a directory, not a file: each answers NotFound, and into
+// stays empty.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: into List<byte, size: 8> @0 (9) = bits @0 00000000
+frame fn main.mocked at return: nowhere Unit or NotFound or NoAccess @9 (1) = u8 @0 1
+frame fn main.mocked at return: missing Int as i64 or NotFound or NoAccess or FileTooLarge @16 (16) = u8 @0 2
+frame fn main.mocked at return: directory Int as i64 or NotFound or NoAccess or FileTooLarge @32 (16) = u8 @0 2
+frame fn main.mocked at return: over Unit or NotFound or NoAccess @48 (1) = u8 @0 1
+frame fn main.mocked at return: size Int as i64 or NotFound or NoAccess @56 (16) = u8 @0 1

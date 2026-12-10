@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_remove_takes_the_file_away";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Removes the seeded note.txt, then reads it, sizes it and removes it again.
+fn main() effect File -> Int {
+  let mut note: List<byte, size: 8> = [];
+  let removed: Unit or NotFound or NoAccess = File::remove("note.txt");
+  let read: Int or NotFound or NoAccess or FileTooLarge = File::read("note.txt", note);
+  let size: Int or NotFound or NoAccess = File::size("note.txt");
+  let again: Unit or NotFound or NoAccess = File::remove("note.txt");
+  0
+}
+
+test fn runs() -> Unit {
+  LinuxDisk::mock.seedFile("note.txt", "hello");
+  let returned: Int = main();
+}
+
+# expected:
+// The remove takes note.txt away, so the read, the size and the second remove each answer NotFound, and note stays
+// empty.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: note List<byte, size: 8> @0 (9) = bits @0 00000000
+frame fn main.mocked at return: removed Unit or NotFound or NoAccess @9 (1) = u8 @0 2
+frame fn main.mocked at return: read Int as i64 or NotFound or NoAccess or FileTooLarge @16 (16) = u8 @0 2
+frame fn main.mocked at return: size Int as i64 or NotFound or NoAccess @32 (16) = u8 @0 1
+frame fn main.mocked at return: again Unit or NotFound or NoAccess @48 (1) = u8 @0 1

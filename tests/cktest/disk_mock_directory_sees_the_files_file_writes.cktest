@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_directory_sees_the_files_file_writes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes box, writes a file into it, and lists box and the run directory.
+fn main() effect File, Directory -> Int {
+  let mut inside: List<String<size: 8>, size: 4> = [];
+  let mut top: List<String<size: 8>, size: 4> = [];
+  let made: Unit or Exists or NotFound or NoAccess = Directory::make("box");
+  let written: Unit or NotFound or NoAccess = File::write("box/a.txt", "a");
+  let listed: Int or NotFound or NoAccess or TooMany or NameTooLong = Directory::entries("box", inside);
+  let root: Int or NotFound or NoAccess or TooMany or NameTooLong = Directory::entries(".", top);
+  0
+}
+
+test fn runs() -> Unit {
+  LinuxDisk::mock.seedFile("top.txt", "t");
+  let returned: Int = main();
+}
+
+# expected:
+// File and Directory see one disk. box holds the a.txt File::write made in it, and the run's directory, read as `.`,
+// holds the seeded top.txt and box: the mock lists files before directories. Each list of strings is its bits in one
+// byte, then its 4 strings of 9 bytes, each its own bits and then its 8 bytes.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: inside List<String<size: 8> as List<byte, size: 8>, size: 4> @0 (37) = bits @0 1000, bits @1 11111000, bytes @2 "a.txt"
+frame fn main.mocked at return: top List<String<size: 8> as List<byte, size: 8>, size: 4> @37 (37) = bits @0 1100, bits @1 11111110, bytes @2 "top.txt", bits @10 11100000, bytes @11 "box"
+frame fn main.mocked at return: made Unit or Exists or NotFound or NoAccess @74 (1) = u8 @0 3
+frame fn main.mocked at return: written Unit or NotFound or NoAccess @75 (1) = u8 @0 2
+frame fn main.mocked at return: listed Int as i64 or NotFound or NoAccess or TooMany or NameTooLong @80 (16) = u8 @0 4, i64 @8 1
+frame fn main.mocked at return: root Int as i64 or NotFound or NoAccess or TooMany or NameTooLong @96 (16) = u8 @0 4, i64 @8 2

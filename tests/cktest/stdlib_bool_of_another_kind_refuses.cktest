@@ -83,6 +83,29 @@ mod MonotonicClock
 
 // This test's stdlib core lacks what the clock is built on: the unit is empty.
 
+# page: /stdlib/LinuxDisk.ck
+mod LinuxDisk provides File, Directory
+
+// This test's stdlib core lacks the operators the mock disk is built on: the provider calls the Floor's leaves and
+// keeps no mock.
+
+fn File::read(path: String, mut into: List<byte, size: n>) -> Int or NotFound or NoAccess or FileTooLarge = Floor::readFile(path, into)
+
+fn File::write(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess = Floor::writeFile(path, bytes)
+
+fn File::append(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess = Floor::appendFile(path, bytes)
+
+fn File::size(path: String) -> Int or NotFound or NoAccess = Floor::fileSize(path)
+
+fn File::remove(path: String) -> Unit or NotFound or NoAccess = Floor::removeFile(path)
+
+fn Directory::entries(path: String, mut into: List<String<size: m>, size: n>) -> Int or NotFound or NoAccess or TooMany or NameTooLong =
+   Floor::directoryEntries(path, into)
+
+fn Directory::make(path: String) -> Unit or Exists or NotFound or NoAccess = Floor::makeDirectory(path)
+
+fn Directory::remove(path: String) -> Unit or NotFound or NoAccess or NotEmpty = Floor::removeDirectory(path)
+
 # page: /stdlib/Currencies.ck
 mod Currencies
 

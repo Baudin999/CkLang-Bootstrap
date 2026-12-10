@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_read_of_too_many_bytes_answers_file_too_large";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads the 5 bytes of note.txt into a list of 4 slots.
+fn main() effect File -> Int {
+  let mut note: List<byte, size: 4> = "ab";
+  let read: Int or NotFound or NoAccess or FileTooLarge = File::read("note.txt", note);
+  0
+}
+
+test fn runs() -> Unit {
+  LinuxDisk::mock.seedFile("note.txt", "hello");
+  let returned: Int = main();
+}
+
+# expected:
+// hello takes 5 bytes, more than the 4 slots of note: FileTooLarge, and note keeps the ab it held.
+check clean
+returns: 0
+
+// Each union of field-less errors is its u8 tag alone, and one with an Int keeps it at 8, 16 bytes at alignment 8. The
+// sides are ordered by their identity: the errors by name, then Int or Unit. So File::write's union is NoAccess 0,
+// NotFound 1 and Unit 2; File::read's FileTooLarge 0, NoAccess 1, NotFound 2 and Int 3; File::size's NoAccess 0,
+// NotFound 1 and Int 2; Directory::entries' NameTooLong 0, NoAccess 1, NotFound 2, TooMany 3 and Int 4;
+// Directory::make's Exists 0, NoAccess 1, NotFound 2 and Unit 3; and Directory::remove's NoAccess 0, NotEmpty 1,
+// NotFound 2 and Unit 3.
+frame fn main.mocked at return: note List<byte, size: 4> @0 (5) = bits @0 1100, bytes @1 "ab"
+frame fn main.mocked at return: read Int as i64 or NotFound or NoAccess or FileTooLarge @8 (16) = u8 @0 0
