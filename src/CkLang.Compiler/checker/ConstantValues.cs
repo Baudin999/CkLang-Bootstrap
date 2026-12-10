@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 
@@ -12,9 +13,10 @@ public static class ConstantValues
 {
     /// <summary>
     /// The first part of <paramref name="value"/> that is not built that way, or null when all of it is. A record
-    /// literal that builds a variant of a data type is not: a data value is no static object.
+    /// literal that builds a variant of a data type is not, and neither is a variant with fields: a data value that
+    /// holds anything is no static object, but a variant of no fields, `None`, is its tag alone.
     /// </summary>
-    public static HirExpression? Unbuilt(HirExpression value, Func<HirExpression, CkType> typeOf)
+    public static HirExpression? Unbuilt(HirExpression value, Func<HirExpression, CkType> typeOf, Func<HirExpression, CheckedRecord?> built)
     {
         var bare = DistinctType.Bare(value, typeOf);
         if (Named.Constant(bare) is not null)
@@ -29,12 +31,17 @@ public static class ConstantValues
 
         if (bare is HirList list)
         {
-            return list.Elements.Select(element => Unbuilt(element, typeOf)).FirstOrDefault(part => part is not null);
+            return list.Elements.Select(element => Unbuilt(element, typeOf, built)).FirstOrDefault(part => part is not null);
         }
 
         if (bare is HirRecord record && typeOf(record) is RecordType)
         {
-            return record.Fields.Select(field => Unbuilt(field.Value, typeOf)).FirstOrDefault(part => part is not null);
+            return record.Fields.Select(field => Unbuilt(field.Value, typeOf, built)).FirstOrDefault(part => part is not null);
+        }
+
+        if (typeOf(bare) is DataType && built(bare) is { Fields.Count: 0 })
+        {
+            return null;
         }
 
         return bare;

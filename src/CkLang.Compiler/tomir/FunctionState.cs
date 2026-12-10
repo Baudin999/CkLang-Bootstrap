@@ -131,6 +131,16 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The data type <paramref name="type"/>, a concrete type, with its variants in source order, the order of their tags.</summary>
     public CheckedData DataOf(DataType type) => program.Records.Find(type);
 
+    /// <summary>The number of <paramref name="variant"/> among its data type's variants in source order, the tag that names it.</summary>
+    public int Number(RecordType variant)
+    {
+        var variants = DataOf(variant.Union!).Variants;
+        var number = variants.TakeWhile(known => known.Type != variant).Count();
+        return number < variants.Count
+            ? number
+            : throw new InvalidOperationException($"compiler bug: the checker let through `{variant}`, a variant of no data type");
+    }
+
     /// <summary>The variant <paramref name="pattern"/> names, as it is in this instance, or null.</summary>
     public CheckedRecord? Variant(HirPattern pattern) => Record(program.Read(pattern.Variant));
 

@@ -10,7 +10,7 @@
 mod PipeTransport provides Transport
 
 mock {
-   fn descriptor() -> Option<Int> = None
+   fn descriptor() -> Option<Descriptor> = None
 
    fn take() -> Request or UnknownVerb or TransportClosed = TransportClosed
 
@@ -27,7 +27,7 @@ const response_bytes: Int = 67;
 // The bytes a path or a body takes in a record, a `String`'s 64.
 const text_bytes: Int = 64;
 
-fn descriptor() -> Option<Int> = Some(0)
+fn descriptor() -> Option<Descriptor> = Some(Floor::standardInput)
 
 // What the next record holds: a request, or `UnknownVerb` for one of a verb this transport carries none of. Fewer
 // bytes than a record mean the host closed stdin: at a record's start, where no byte comes, or within one, whose rest

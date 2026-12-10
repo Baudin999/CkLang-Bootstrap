@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_state_field_holds_a_variant_of_no_fields_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int {
+  let first: Int = Ledger::note(20);
+  let second: Int = Ledger::note(30);
+  second
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(returned == 20)
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut seen: Option<Int> = None;
+
+  fn note(amount: Int) -> Int {
+    match seen {
+    | Some(before) => before
+    | None => {
+      mut seen with Some(amount);
+      0
+    }
+    }
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ckh
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# expected:
+// A state field of a data type starts as a variant that holds nothing, `None`: its tag in static data, its payload zero.
+// The first note finds `None`, keeps its amount and answers 0; the second finds `Some(20)` and answers 20.
+check clean
+returns: 20

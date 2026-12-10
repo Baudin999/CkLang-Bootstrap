@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Hir;
 /// listed in a config, adds
 /// <code>
 /// impl Routed&lt;Hello&gt; { fn path() -> String = path }
-/// state config::listener { let mut roster.listener: Listener = Listener { polled: false, poller: 0 }; }
+/// state config::listener { let mut roster.listener: Listener = Listener { poller: None }; }
 /// impl Send&lt;Response&gt; { fn send(response: Response) effect Transport -> Unit = Transport::answer(response) }
 /// </code>
 /// and the roster keeps `roster.listener` in the state `config::listener`: its `start` ends with
@@ -59,9 +59,8 @@ public static class WebDesugaring
     private const string ListeningTrait = "Listening";
     private const string ListenerRecord = "Listener";
     private const string ResponseType = "Response";
-    private const string PolledField = "polled";
     private const string PollerField = "poller";
-    private const string Zero = "0";
+    private const string NoneVariant = "None";
     private const string UnknownVerb = "UnknownVerb";
     private const string TransportClosed = "TransportClosed";
     private const string Refusal = "refusal";
@@ -104,9 +103,9 @@ public static class WebDesugaring
         return make.State(make.Span, make.Word(ListenerState), [listener]);
     }
 
-    /// <summary>`Listener { polled: false, poller: 0 }`, a listener no epoll instance watches, until the roster's start listens.</summary>
+    /// <summary>`Listener { poller: None }`, a listener no epoll instance watches, until the roster's start listens.</summary>
     private static HirRecord Unpolled(Synthesis make) => new(make.Span, [make.Segment(ListenerRecord)],
-        [new HirFieldValue(make.Span, make.Word(PolledField), make.Bool(false)), new HirFieldValue(make.Span, make.Word(PollerField), make.Integer(Zero))]);
+        [new HirFieldValue(make.Span, make.Word(PollerField), make.Name(NoneVariant))]);
 
     /// <summary>`mut roster.listener with Listening&lt;Listener&gt;::listen(Transport::descriptor());`, which ends the roster's start.</summary>
     public static HirStatement Listens(Synthesis make)

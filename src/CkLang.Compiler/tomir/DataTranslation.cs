@@ -45,7 +45,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// <summary>The tag of <paramref name="variant"/> written into the data value at <paramref name="at"/>, and where its fields lie, its payload.</summary>
     public MirPlace Tagged(MirPlace at, CheckedRecord variant)
     {
-        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type), State.Int)));
+        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(State.Number(variant.Type), State.Int)));
         return Variant(at, variant.Type);
     }
 
@@ -100,11 +100,11 @@ public sealed class DataTranslation(IStoredTranslation stored)
     public MirCompare Is(MirPlace data, RecordType variant, bool negated)
     {
         var tag = Frame.Temporary(State.Int, new MirLoad(Tag(data)));
-        return Frame.Compared(tag, Number(variant), negated);
+        return Frame.Compared(tag, State.Number(variant), negated);
     }
 
     /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>: its payload.</summary>
-    public MirPlace Variant(MirPlace data, RecordType variant) => data.Variant(Number(variant), Frame.Id(variant));
+    public MirPlace Variant(MirPlace data, RecordType variant) => data.Variant(State.Number(variant), Frame.Id(variant));
 
     /// <summary>
     /// Whether the tag of the value of <paramref name="union"/> at <paramref name="at"/> names <paramref name="side"/>, or
@@ -230,7 +230,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     public void Widened(DataType from, DataType into, MirPlace source, MirPlace target, HirSpan coercion)
     {
         var variants = State.DataOf(from).Variants.Zip(State.DataOf(into).Variants).ToList();
-        ByTag(source, variants, pair => Number(pair.First.Type), pair => Rewritten(pair.First, pair.Second, source, target, coercion));
+        ByTag(source, variants, pair => State.Number(pair.First.Type), pair => Rewritten(pair.First, pair.Second, source, target, coercion));
     }
 
     /// <summary>The variant <paramref name="variant"/> at <paramref name="source"/> written at <paramref name="target"/> as <paramref name="wider"/>: its tag, then its payload widened.</summary>
@@ -258,14 +258,4 @@ public sealed class DataTranslation(IStoredTranslation stored)
 
     /// <summary>The tag of the data value at <paramref name="at"/>, read as an Int.</summary>
     private MirPlace Tag(MirPlace at) => at.Tag(Frame.Id(State.Int));
-
-    /// <summary>The number of <paramref name="variant"/> among its data type's variants in source order, the tag that names it.</summary>
-    private int Number(RecordType variant)
-    {
-        var variants = State.DataOf(variant.Union!).Variants;
-        var number = variants.TakeWhile(known => known.Type != variant).Count();
-        return number < variants.Count
-            ? number
-            : throw new InvalidOperationException($"compiler bug: the checker let through `{variant}`, a variant of no data type");
-    }
 }

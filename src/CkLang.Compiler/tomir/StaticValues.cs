@@ -29,12 +29,27 @@ public sealed class StaticValues(FunctionState state, Frame frame)
             return Elements(bare, list);
         }
 
+        if (stored is DataType)
+        {
+            return Variant(bare, stored);
+        }
+
         if (stored is RecordType record)
         {
             return Fields(bare, record);
         }
 
         return new MirStaticScalar(Literals.Of(bare, type), frame.Id(type));
+    }
+
+    private MirStaticData Variant(HirExpression value, CkType type)
+    {
+        if (state.Built(value) is not { Fields.Count: 0 } variant)
+        {
+            throw Unbuilt(value);
+        }
+
+        return new MirStaticData(state.Number(variant.Type), frame.Id(type));
     }
 
     private MirStaticList Elements(HirExpression value, ListType type)

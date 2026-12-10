@@ -62,6 +62,13 @@ public sealed class StaticLowering
             return;
         }
 
+        if (value is MirStaticData data)
+        {
+            var layout = (DataLayout)_layouts.Of(data.Type);
+            _runs.Add(new IrStaticRun(at + layout.TagPlace.Offset, layout.TagWidth, (ulong)data.Tag));
+            return;
+        }
+
         if (value is MirStaticList list)
         {
             Elements(list, (BoundedLayout)_layouts.Of(list.Type), at);

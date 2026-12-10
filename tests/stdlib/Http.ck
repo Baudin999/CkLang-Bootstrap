@@ -35,7 +35,7 @@ record TransportClosed
 // transport of no file; `take` reads what that file holds once it is ready: a request, one of a verb it carries none
 // of, or the end of the transport; `answer` sends a response.
 effect Transport {
-   fn descriptor() -> Option<Int>
+   fn descriptor() -> Option<Descriptor>
    fn take() -> Request or UnknownVerb or TransportClosed
    fn answer(response: Response) -> Unit
 }
@@ -74,17 +74,17 @@ trait Routed<A> {
    fn path() -> String
 }
 
-// What the event loop hears the transport by: when it is `polled`, the epoll instance that watches its file, `poller`;
-// when it is not, a transport of no file, or of one epoll cannot watch, as a regular file, which is always ready to
-// read, and its `poller` is no instance. A roster's listener lies in static data, which holds no data value yet, so a
-// Bool tells the two apart.
-record Listener { polled: Bool, poller: Int }
+// What the event loop hears the transport by: the epoll instance that watches its file, `poller`, which the listener
+// holds for as long as the program runs; none for a transport of no file, or of one epoll cannot watch, as a regular
+// file, which is always ready to read. A roster's listener lies in static data, which holds no data value yet, so a
+// `None` is what it starts as.
+record Listener { poller: Option<Descriptor> }
 
 // `listen` makes the listener of the transport's file. `ready` asks it whether the transport has something to say, a
 // request or its end: at once while an actor has work for the next round, `busy`, and else once it does, so an idle
 // event loop sleeps in the kernel until a request comes.
 trait Listening<L> {
-   fn listen(file: Option<Int>) -> L
+   fn listen(file: Option<Descriptor>) -> L
    fn ready(listener: L, busy: Bool) -> Bool
 }
 
@@ -98,7 +98,7 @@ const watch_added: Int = 1;
 const not_pollable: Int = 1;
 
 impl Listening<Listener> {
-   fn listen(file: Option<Int>) -> Listener {
+   fn listen(file: Option<Descriptor>) -> Listener {
       match file {
          | Some(polled) => watching(polled)
          | None => unpolled()
@@ -106,24 +106,25 @@ impl Listening<Listener> {
    }
 
    fn ready(listener: Listener, busy: Bool) -> Bool {
-      if listener.polled {
+      match listener.poller {
+      | Some(poller) => {
          let mut heard: List<EpollEvent, size: 1> = [];
-         match Floor::epoll_wait(listener.poller::<Descriptor>, heard, waiting(busy)) {
+         match Floor::epoll_wait(poller, heard, waiting(busy)) {
          | ready: Int => ready == 1
          | e: Errno => {
             MachineFailure::crashed("epoll_wait", e);
             false
          }
          }
-      } else {
-         true
+      }
+      | None => true
       }
    }
 }
 
 // The listener of `file`: an epoll instance that watches it, or an unpolled one when epoll cannot. Any other failure of
 // the kernel is the machine failing under the program, which crashes it.
-fn watching(file: Int) -> Listener {
+fn watching(file: Descriptor) -> Listener {
    match Floor::epoll_create1(0) {
    | poller: Descriptor => watched(poller, file)
    | e: Errno => {
@@ -134,9 +135,9 @@ fn watching(file: Int) -> Listener {
 }
 
 // The listener of `file` that `poller` watches once epoll_ctl adds it, or an unpolled one when epoll cannot watch it.
-fn watched(poller: Descriptor, file: Int) -> Listener {
-   match Floor::epoll_ctl(poller, watch_added, file::<Descriptor>, EpollEvent { events: readable, low: 0, high: 0 }) {
-   | Unit => Listener { polled: true, poller: poller::<Int> }
+fn watched(poller: Descriptor, file: Descriptor) -> Listener {
+   match Floor::epoll_ctl(poller, watch_added, file, EpollEvent { events: readable, low: 0, high: 0 }) {
+   | Unit => Listener { poller: Some(poller) }
    | e: Errno => {
       if e.number != not_pollable {
          MachineFailure::crashed("epoll_ctl", e);
@@ -147,7 +148,7 @@ fn watched(poller: Descriptor, file: Int) -> Listener {
 }
 
 // The listener of a transport no epoll instance watches, always ready.
-fn unpolled() -> Listener = Listener { polled: false, poller: 0 }
+fn unpolled() -> Listener = Listener { poller: None }
 
 // The milliseconds `ready` waits: none while an actor has work, and as long as it takes, -1, while none has.
 fn waiting(busy: Bool) -> Int {

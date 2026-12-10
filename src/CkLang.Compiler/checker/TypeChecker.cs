@@ -171,7 +171,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return false;
         }
 
-        return ConstantValues.Unbuilt(tail, _program.TypeOf) is null;
+        return ConstantValues.Unbuilt(tail, _program.TypeOf, _state.Known.Built) is null;
     }
 
     /// <summary>
@@ -191,7 +191,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return;
         }
 
-        var part = ConstantValues.Unbuilt(value, _program.TypeOf);
+        var part = ConstantValues.Unbuilt(value, _program.TypeOf, _state.Known.Built);
         if (part is not null)
         {
             throw _sink.Refuse(part.Span.Id, $"{what} of a list or a record is built of literals and other constants",
