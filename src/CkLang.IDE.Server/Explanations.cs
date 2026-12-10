@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace CkLang.IDE.Server;
 
 /// <summary>
@@ -7,17 +9,18 @@ namespace CkLang.IDE.Server;
 /// </summary>
 public sealed class Explanations(IReadOnlyList<string> lines)
 {
-    private const string Cell = "|";
+    private const char Cell = '|';
+    private const char Escape = '\\';
     private const string Section = "### ";
     private const string Heading = "#";
     private const string TitleStart = ": ";
 
-    /// <summary>The appendix at <paramref name="path"/>, or one that explains nothing when it is not there.</summary>
-    public static Explanations Read(string path)
+    /// <summary>The appendix at <paramref name="path"/>, or null when it is not there, which is a broken install.</summary>
+    public static Explanations? Read(string path)
     {
         if (!File.Exists(path))
         {
-            return new Explanations([]);
+            return null;
         }
 
         return new Explanations(File.ReadAllLines(path));
@@ -31,17 +34,30 @@ public sealed class Explanations(IReadOnlyList<string> lines)
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var cells = line.Split(Cell);
-            if (line.StartsWith(Cell, StringComparison.Ordinal) && cells.Length > 2 && cells[1].Trim() == code)
-            {
-                meaning = cells[2].Trim();
-                continue;
-            }
-
             if (line.StartsWith($"{Section}{code}{TitleStart}", StringComparison.Ordinal))
             {
                 sections.Add(new SectionView(line[(Section.Length + code.Length + TitleStart.Length)..], Body(i + 1)));
+                continue;
             }
+
+            if (!line.StartsWith(Cell))
+            {
+                continue;
+            }
+
+            var row = Cells(line);
+            if (row.Count < 3)
+            {
+                continue;
+            }
+
+            var codeCell = row[1].Trim();
+            if (codeCell != code)
+            {
+                continue;
+            }
+
+            meaning = row[2].Trim();
         }
 
         if (meaning is null)
@@ -50,6 +66,40 @@ public sealed class Explanations(IReadOnlyList<string> lines)
         }
 
         return new ExplanationView(code, meaning, sections);
+    }
+
+    /// <summary>
+    /// The cells of a table row, split at each `|` the row does not escape, with each `\|` read as the `|` it writes:
+    /// `| E0993 | `\|&gt; scale(2)` |` holds the cells before the first `|`, `E0993`, `` `|&gt; scale(2)` `` and the
+    /// empty one after the last.
+    /// </summary>
+    private static List<string> Cells(string line)
+    {
+        var cells = new List<string>();
+        var cell = new StringBuilder();
+        for (var at = 0; at < line.Length; at++)
+        {
+            var character = line[at];
+            var escaped = character == Escape && at + 1 < line.Length && line[at + 1] == Cell;
+            if (escaped)
+            {
+                cell.Append(Cell);
+                at++;
+                continue;
+            }
+
+            if (character == Cell)
+            {
+                cells.Add(cell.ToString());
+                cell.Clear();
+                continue;
+            }
+
+            cell.Append(character);
+        }
+
+        cells.Add(cell.ToString());
+        return cells;
     }
 
     /// <summary>The markdown from line <paramref name="start"/> to the next heading, its blank lines at both ends trimmed.</summary>

@@ -29,6 +29,13 @@ public static class Ide
             return FailedStatus;
         }
 
+        var appendix = Path.Combine(AppContext.BaseDirectory, Appendix);
+        if (Explanations.Read(appendix) is not { } explanations)
+        {
+            errors.WriteLine($"ckc ide: the book's appendix of diagnostics, which explains each code, is not at {appendix}: the install is broken");
+            return FailedStatus;
+        }
+
         var sink = new ErrorSink(new SourceMap());
         if (CompiledStdlib.Load(stdlibFolder, folder, sink, PhaseClock.Unmeasured) is not { } stdlib)
         {
@@ -42,7 +49,6 @@ public static class Ide
 
         var workspace = new Workspace(folder, stdlib);
         workspace.Compile();
-        var explanations = Explanations.Read(Path.Combine(AppContext.BaseDirectory, Appendix));
         var server = new IdeServer(workspace, explanations, Path.Combine(AppContext.BaseDirectory, WebFolder), serving);
         try
         {

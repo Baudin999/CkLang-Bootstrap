@@ -7,8 +7,9 @@ const PLACELESS = "No place in a file";
 
 /**
  * The diagnostics of the last save's compile, from its one sink, listed under the editor: grouped by the file each lies
- * in, by its path in the project or as the compiler shows one outside it, in the order the sink gives them, each telling a refusal of the program, a warning and a defect of the compiler
- * apart. A click on one opens its place. Once the text changes, the list says it is from the last save.
+ * in, by its path in the project or as the compiler shows one outside it, in the order the sink gives them, each
+ * telling a refusal of the program, a warning and a defect of the compiler apart. A click on one opens its place. Once
+ * the text changes, the list says it is from the last save.
  */
 export class Problems {
   private diagnostics: Diagnostic[] = [];

@@ -99,6 +99,20 @@ export interface Memory {
   diagnostics: Diagnostic[];
 }
 
+/** The status the server answers a request with when it holds nothing of what the request names. */
+const NOT_FOUND = 404;
+
+/** A request the server answered with a failure: its status and what it said. */
+export class ApiError extends Error {
+  constructor(
+    route: string,
+    readonly status: number,
+    said: string,
+  ) {
+    super(`${route}: ${status} ${said}`);
+  }
+}
+
 async function call(route: string, query: Record<string, string>, body: string | null): Promise<Response> {
   const url = `/api/${route}?${new URLSearchParams(query).toString()}`;
   const init: RequestInit = { method: body === null ? "GET" : "POST", headers: { [API_HEADER]: "1" } };
@@ -108,7 +122,7 @@ async function call(route: string, query: Record<string, string>, body: string |
 
   const response = await fetch(url, init);
   if (!response.ok) {
-    throw new Error(`${route}: ${response.status} ${await response.text()}`);
+    throw new ApiError(route, response.status, await response.text());
   }
 
   return response;
@@ -140,10 +154,18 @@ export async function save(path: string, text: string): Promise<Compiled> {
   return (await response.json()) as Compiled;
 }
 
-/** What the book says of `code`. */
-export async function explain(code: string): Promise<Explanation> {
-  const response = await call("explain", { code }, null);
-  return (await response.json()) as Explanation;
+/** What the book says of `code`, or null when its appendix says nothing of it. */
+export async function explain(code: string): Promise<Explanation | null> {
+  try {
+    const response = await call("explain", { code }, null);
+    return (await response.json()) as Explanation;
+  } catch (failed) {
+    if (failed instanceof ApiError && failed.status === NOT_FOUND) {
+      return null;
+    }
+
+    throw failed;
+  }
 }
 
 export async function memory(path: string, line: number, column: number): Promise<Memory> {

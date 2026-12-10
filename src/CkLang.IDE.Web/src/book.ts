@@ -9,7 +9,7 @@ const FENCE = "```";
 /** A markdown link, `[words](target)`, which the page shows as its words. */
 const LINK = /\[([^\]]+)\]\([^)]+\)/g;
 
-const asked = new Map<string, Promise<Explanation>>();
+const asked = new Map<string, Promise<Explanation | null>>();
 
 /** The book's explanation of `code`, asked of the server once. */
 export async function explanation(code: string): Promise<HTMLElement> {
@@ -19,12 +19,20 @@ export async function explanation(code: string): Promise<HTMLElement> {
     asked.set(code, answer);
   }
 
+  let explained: Explanation | null;
   try {
-    return render(await answer);
-  } catch {
+    explained = await answer;
+  } catch (failed) {
     asked.delete(code);
+    const why = failed instanceof Error ? failed.message : String(failed);
+    return el("p", "note", `The page could not read the book's explanation of ${code}: ${why}`);
+  }
+
+  if (explained === null) {
     return el("p", "note", `The book's appendix of diagnostics says nothing of ${code}.`);
   }
+
+  return render(explained);
 }
 
 function render(explained: Explanation): HTMLElement {
