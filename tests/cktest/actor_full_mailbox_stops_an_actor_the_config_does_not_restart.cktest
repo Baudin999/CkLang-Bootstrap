@@ -33,25 +33,25 @@ record Tick { n: Int }
 // hold, and one more in the round after.
 actor Feeder {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Feeder>(Go { n: 1 });
+    Supervisor::send<Feeder>(Go { n: 1 });
   }
 
   fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
     match go.n {
       | 1 => {
-        Supervisor::SendMessage<Counter>(Tick { n: 100 });
-        Supervisor::SendMessage<Feeder>(Go { n: 2 });
+        Supervisor::send<Counter>(Tick { n: 100 });
+        Supervisor::send<Feeder>(Go { n: 2 });
       }
       | 2 => {
-        Supervisor::SendMessage<Counter>(Tick { n: 1 });
-        Supervisor::SendMessage<Counter>(Tick { n: 2 });
-        Supervisor::SendMessage<Counter>(Tick { n: 3 });
-        Supervisor::SendMessage<Counter>(Tick { n: 4 });
-        Supervisor::SendMessage<Counter>(Tick { n: 5 });
-        Supervisor::SendMessage<Feeder>(Go { n: 3 });
+        Supervisor::send<Counter>(Tick { n: 1 });
+        Supervisor::send<Counter>(Tick { n: 2 });
+        Supervisor::send<Counter>(Tick { n: 3 });
+        Supervisor::send<Counter>(Tick { n: 4 });
+        Supervisor::send<Counter>(Tick { n: 5 });
+        Supervisor::send<Feeder>(Go { n: 3 });
       }
       | _ => {
-        Supervisor::SendMessage<Counter>(Tick { n: 6 });
+        Supervisor::send<Counter>(Tick { n: 6 });
         Supervisor::stop<Feeder>();
       }
     }
@@ -88,7 +88,7 @@ returns: 0
 memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, slots: 4> @16, 48 B to fill its last line
 
 // When the Counter's turn halts it, it is marked crashed, `received` is still 100, and the four ticks still wait in
-// its four calls, at 24, 56, 88 and 120, each Released, tag 1, as a SendMessage leaves it.
+// its four calls, at 24, 56, 88 and 120, each Released, tag 1, as a send leaves it.
 state Counter (256) at entry of fn Counting::Actor<Counter>::halt: i64 @0 100, u8 @8 0, u8 @9 1, bits @16 1111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1
 
 // When the run ends, the Counter stopped with `received` at 100, still marked crashed, since no restart cleared the

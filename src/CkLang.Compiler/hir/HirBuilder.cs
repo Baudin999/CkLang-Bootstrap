@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
@@ -47,6 +48,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
     private readonly Stack<List<HirStatement>> _blocks = new();
+
+    /// <summary>The name of what an await's send answers, numbered after its await point.</summary>
+    private const string AwaitAsked = "await.asked";
 
     /// <summary>The name of the ticket an await keeps, numbered after its await point.</summary>
     private const string AwaitTicket = "await.ticket";
@@ -663,23 +667,25 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         new(Spans.Of(call), Expression(call.Callee), [.. call.Arguments.Select(argument => Expression(argument.Value))]);
 
     /// <summary>
-    /// `await Supervisor::SendMessage&lt;A&gt;(m)`: the operand bound as the ticket of the call's next await point, and the
-    /// answer taken over it, as <see cref="HirAwait"/> says. Whether the operand is a send the checker holds, once its
-    /// name is resolved.
+    /// `await Supervisor::send&lt;A&gt;(m)`: the operand bound as what the send answers at the call's next await point,
+    /// the ticket it holds when the Supervisor delivered the message, and the answer taken over that ticket, as
+    /// <see cref="HirAwait"/> says. Whether the operand is a send the checker holds, once its name is resolved.
     /// </summary>
     public HirExpression VisitAwait(AwaitExpression awaited)
     {
         var make = new Synthesis(awaited.File, awaited.Span);
         _awaited.Add(Actor(awaited.Operand));
         var point = _awaited.Count;
+        var tickets = make.Type(LanguageNames.Option, [make.Type(ActorDesugaring.TicketRecord)]);
+        var asked = make.Let($"{AwaitAsked}{point}", tickets, Expression(awaited.Operand));
         var ticket = $"{AwaitTicket}{point}";
-        var let = make.Let(ticket, make.Type(ActorDesugaring.TicketRecord), Expression(awaited.Operand));
+        var delivered = new HirBindingPattern(make.Span, make.Word(ticket), make.Type(ActorDesugaring.TicketRecord));
         var answer = make.Call(make.Segment(ActorDesugaring.SupervisorEffect), make.Segment(ActorDesugaring.TakeAnswerOperation), [make.Name(ticket)]);
-        return new HirAwait(Spans.Of(awaited), let, answer, point);
+        return new HirAwait(Spans.Of(awaited), asked, delivered, answer, point);
     }
 
     /// <summary>
-    /// The actor <paramref name="operand"/> sends to when it is written as a send, `Supervisor::SendMessage&lt;A&gt;(m)`: A,
+    /// The actor <paramref name="operand"/> sends to when it is written as a send, `Supervisor::send&lt;A&gt;(m)`: A,
     /// the first type it writes after the operation's name. Null for an operand written otherwise, which the checker
     /// refuses as no send.
     /// </summary>

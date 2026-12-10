@@ -6,7 +6,7 @@ record Tick { n: Int }
 
 actor Counter {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Counter>(Tick { n: 1 });
+        Supervisor::send<Counter>(Tick { n: 1 });
     }
 
     // ANCHOR: stop

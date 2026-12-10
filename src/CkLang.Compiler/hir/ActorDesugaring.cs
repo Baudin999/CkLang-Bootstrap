@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Hir;
 /// <code>
 /// actor Asker {
 ///   let mut seen: Int = 0;
-///   fn receive&lt;Go, 8&gt;(go: Go) effect Supervisor -> Int { … await Supervisor::SendMessage&lt;Store&gt;(…) … }
+///   fn receive&lt;Go, 8&gt;(go: Go) effect Supervisor -> Int { … await Supervisor::send&lt;Store&gt;(…) … }
 /// }
 /// </code>
 /// is the record `Asker` of its state: `seen` and, apart from any name a program writes, `actor.stopped`,
@@ -70,9 +70,9 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     public const string ListedType = "Listed";
     public const string ActorsModule = "Actors";
     public const string SupervisorEffect = "Supervisor";
-    public const string SendOperation = "SendMessage";
-    public const string AskOperation = "Ask";
-    public const string TakeAnswerOperation = "TakeAnswer";
+    public const string SendOperation = "send";
+    public const string AskOperation = "ask";
+    public const string TakeAnswerOperation = "takeAnswer";
 
     /// <summary>
     /// The record of a ticket, as Actors.ck declares it: the mailbox of an actor and the slot of it a call awaits.
@@ -84,8 +84,6 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private const string CallRecord = "Call";
     private const string StandingData = "Standing";
     private const string MailboxFullRecord = "MailboxFull";
-    private const string WaitsOperation = "Waits";
-    private const string ReleaseOperation = "Release";
 
     private const string Start = "start";
     private const string Stop = "stop";
@@ -397,8 +395,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
     /// <summary>
     /// The body of a method of `actor.ticket`: <paramref name="held"/> of the receive whose mailbox the ticket names,
-    /// and <paramref name="otherwise"/> for a ticket of none. The Supervisor passes no ticket of a message it did not
-    /// deliver, whose slot is -1.
+    /// and <paramref name="otherwise"/> for a ticket of none.
     /// </summary>
     private static HirBlock OnTicket(Shape shape, IReadOnlyList<Receiving> receives, Func<Receiving, HirBlock> held, HirBlock otherwise)
     {
@@ -468,7 +465,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// <summary>
     /// `impl Frames&lt;A.frameI&gt;`, where a call of <paramref name="receive"/> stands in its frame: `ready`, the
     /// frame of a call still to start; `standing`, ready, paused at an await or never going on; and, at each await
-    /// point, the Supervisor's `Waits` and `Release` of the actor that point awaits, on the ticket the call holds.
+    /// point, the Supervisor's `waits` and `release` of the actor that point awaits, on the ticket the call holds.
     /// </summary>
     private static HirImpl FramesOf(Shape shape, Receiving receive)
     {
@@ -491,10 +488,10 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         var ready = make.Fn(Ready, [], effect: null, Framed(), make.Block([], make.Variant(shape.FrameOf(receive), PointOf(0))));
         var standing = make.Fn(Standing, [make.Parameter(Frame, Framed())], effect: null, make.Type(StandingData),
             make.Block([], FrameMatch(shape, receive, make.Block([], Stands(Unpaused)), _ => make.Block([], Stands(Paused)), make.Block([], Stands(Never)))));
-        HirBlock Waiting(int point) => Awaited(point, actor => make.Block([], Supervised(WaitsOperation, actor)), make.Block([], make.Bool(false)));
+        HirBlock Waiting(int point) => Awaited(point, actor => make.Block([], Supervised(Waits, actor)), make.Block([], make.Bool(false)));
         var waits = make.Fn(Waits, [make.Parameter(Frame, Framed()), make.Parameter(Ticket, make.Type(TicketRecord))], Effect(receive), make.Type(Bool),
             make.Block([], FrameMatch(shape, receive, make.Block([], make.Bool(false)), Waiting, make.Block([], make.Bool(false)))));
-        HirBlock Releasing(int point) => Awaited(point, actor => make.Block([make.Statement(Supervised(ReleaseOperation, actor))]), make.Block([]));
+        HirBlock Releasing(int point) => Awaited(point, actor => make.Block([make.Statement(Supervised(Release, actor))]), make.Block([]));
         var release = make.Fn(Release, [make.Parameter(Frame, Framed()), make.Parameter(Ticket, make.Type(TicketRecord))], Effect(receive), make.Type(Unit),
             make.Block([new HirMatchStatement(FrameMatch(shape, receive, make.Block([]), Releasing, make.Block([])), ends: false)]));
         return make.Impl(make.Type(FramesTrait, [Framed()]), [ready, standing, waits, release], state: null);

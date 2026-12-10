@@ -46,16 +46,16 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let first: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    let first: Int = await Supervisor::send<Store>(Get { key: go.key });
     if first == 20 {
       Console::line("first 20");
     } else {
     }
-    let second: Int = await Supervisor::SendMessage<Store>(Get { key: 3 });
+    let second: Int = await Supervisor::send<Store>(Get { key: 3 });
     if first == 20 && second == 40 {
       Console::line("both");
     } else {
@@ -97,7 +97,7 @@ memory registered  256 B   actor Store 128, actor Asker 128
 // The machine's own reading of the first round, at the point where the Store's receive starts for the first time. The
 // Asker was served first, and its call stopped at the first await: its one call, bit 0 at 8 set, holds the Go of key 1
 // at 16, the ticket of the call it waits on, the Store's slot 0 of its mailbox 0, two Ints at 24, its state, Released,
-// 1, at 40, since the start sent the Go with a SendMessage, and its frame at 48, whose tag is the await point it
+// 1, at 40, since the start sent the Go with a send, and its frame at 48, whose tag is the await point it
 // stopped at, `await.1`, 1, which keeps nothing. The Asker's turn took the Go from its order at 64, so no slot of the
 // order is held, and both its heads, at 80 and 88, went round to 0. The Asker is neither stopped nor crashed.
 state Asker (128) at entry of fn Asking::Receive<Store, Get, Unit, Int>::receive.mocked: u8 @0 0, u8 @1 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1, u8 @48 1, bits @64 0, i64 @80 0, i64 @88 0

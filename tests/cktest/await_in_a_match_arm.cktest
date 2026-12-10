@@ -46,12 +46,12 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: Some(3) });
+    Supervisor::send<Asker>(Go { key: Some(3) });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
     let n: Int = match go.key {
-      | Some(key) => await Supervisor::SendMessage<Store>(Get { key: key })
+      | Some(key) => await Supervisor::send<Store>(Get { key: key })
       | None => 0
     };
     if n == 40 {

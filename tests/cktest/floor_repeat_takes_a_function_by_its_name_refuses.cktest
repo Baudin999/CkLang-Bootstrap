@@ -37,62 +37,51 @@ fn start() -> Unit {
    Floor::repeat(() => Roster<Listed>::serve())
 }
 
-fn stop<A>() where A is Actor -> Unit {
+fn stop<A>() where A is Actor -> Unit = stopped<A>()
+
+fn restart<A>() where A is Actor -> Unit = restarted<A>()
+
+fn send<A>(message: M) where A is Actor -> Unit = released<A>(delivery<A>(message))
+
+fn ask<A>(message: M) where A is Actor -> Option<MailTicket> = delivery<A>(message)
+
+fn waits<A>(ticket: MailTicket) where A is Actor -> Bool = Actor<A>::waits(ticket)
+
+fn takeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> = Answered<A, M, R>::take(ticket.slot)
+
+fn release<A>(ticket: MailTicket) where A is Actor -> Unit = Actor<A>::release(ticket)
+
+fn stopped<A>() where A is Actor -> Unit {
    Actor<A>::flush();
    Actor<A>::halt()
 }
 
-fn restart<A>() where A is Actor -> Unit {
+fn restarted<A>() where A is Actor -> Unit {
    Actor<A>::flush();
    Actor<A>::reset()
 }
 
-fn SendMessage<A>(message: M) where A is Actor -> Unit {
-   let ticket: MailTicket = Ask<A>(message);
-   Release<A>(ticket)
-}
-
-fn Ask<A>(message: M) where A is Actor -> MailTicket {
+// The message delivered to A's mailbox for M, and the ticket of its call; none when A stopped, or when the mailbox
+// answers that it is full, and then A crashes.
+fn delivery<A>(message: M) where A is Actor -> Option<MailTicket> {
    if Actor<A>::stopped() {
-      undelivered()
+      None
    } else {
       match Inbox<A, M>::post(message) {
-         | ticket: MailTicket => ticket
+         | ticket: MailTicket => Some(ticket)
          | MailboxFull => {
             Actor<A>::crash();
-            undelivered()
+            None
          }
       }
    }
 }
 
-// The ticket of a message the Supervisor did not deliver: one sent to a stopped actor, or one that found a mailbox
-// full. Its slot -1 names no slot, so a call that awaits it is flushed.
-fn undelivered() -> MailTicket = MailTicket { mailbox: -1, slot: -1 }
-
-// Whether the ticket is the one of a message the Supervisor did not deliver.
-fn flushed(ticket: MailTicket) -> Bool = ticket.slot == -1
-
-fn Waits<A>(ticket: MailTicket) where A is Actor -> Bool {
-   if flushed(ticket) {
-      false
-   } else {
-      Actor<A>::waits(ticket)
-   }
-}
-
-fn TakeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> {
-   if flushed(ticket) {
-      None
-   } else {
-      Answered<A, M, R>::take(ticket.slot)
-   }
-}
-
-fn Release<A>(ticket: MailTicket) where A is Actor -> Unit {
-   if flushed(ticket) {
-   } else {
-      Actor<A>::release(ticket)
+// Lets go of the call the ticket names, when the message was delivered.
+fn released<A>(ticket: Option<MailTicket>) where A is Actor -> Unit {
+   match ticket {
+      | Some(delivered) => Actor<A>::release(delivered)
+      | None => {}
    }
 }
 

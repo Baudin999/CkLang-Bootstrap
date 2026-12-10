@@ -46,14 +46,14 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { times: 4 });
+    Supervisor::send<Asker>(Go { times: 4 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
     let mut total: Int = 0;
     let mut key: Int = 0;
     while<4> key < go.times {
-      let value: Int = await Supervisor::SendMessage<Store>(Get { key: key });
+      let value: Int = await Supervisor::send<Store>(Get { key: key });
       mut total with total + value;
       mut key with key + 1;
     }

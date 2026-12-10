@@ -39,7 +39,7 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Done, 1>(done: Done) effect Supervisor, Console -> Unit {
@@ -49,9 +49,9 @@ actor Asker {
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
     Console::line("answered");
-    Supervisor::SendMessage<Asker>(Done { key: 0 });
+    Supervisor::send<Asker>(Done { key: 0 });
   }
 }
 

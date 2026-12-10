@@ -7,7 +7,7 @@ record Ball { n: Int }
 actor Ping {
     fn start() effect Supervisor, Console -> Unit {
         Console::line("ping starts");
-        Supervisor::SendMessage<Ping>(Ball { n: 1 });
+        Supervisor::send<Ping>(Ball { n: 1 });
     }
 
     fn receive<Ball, 1>(ball: Ball) effect Supervisor, Console -> Unit {
@@ -19,7 +19,7 @@ actor Ping {
 actor Pong {
     fn start() effect Supervisor, Console -> Unit {
         Console::line("pong starts");
-        Supervisor::SendMessage<Pong>(Ball { n: 1 });
+        Supervisor::send<Pong>(Ball { n: 1 });
     }
 
     fn receive<Ball, 1>(ball: Ball) effect Supervisor, Console -> Unit {

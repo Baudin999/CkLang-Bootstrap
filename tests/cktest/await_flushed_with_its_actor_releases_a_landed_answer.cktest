@@ -40,25 +40,25 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Quit, 1>(quit: Quit) effect Supervisor -> Unit {
-    Supervisor::SendMessage<Prober>(Probe { key: 2 });
-    Supervisor::SendMessage<Prober>(Probe { key: 3 });
+    Supervisor::send<Prober>(Probe { key: 2 });
+    Supervisor::send<Prober>(Probe { key: 3 });
     Supervisor::stop<Asker>();
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    Supervisor::SendMessage<Asker>(Quit { key: 0 });
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    Supervisor::send<Asker>(Quit { key: 0 });
+    let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
     Console::line("answered");
   }
 }
 
 actor Prober {
   fn receive<Probe, 2>(probe: Probe) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: probe.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: probe.key });
     match answer {
       | 2 => Console::line("probed 2")
       | _ => Console::line("probed 3")
@@ -90,9 +90,9 @@ memory actor Store  size 192  align 64   actor.stopped Bool @0, actor.crashed Bo
 
 // When the Asker's flush begins, the answer of the Get of key 1 has landed in call 0: bit 0 set, the Get at 16, its
 // state Answered, 2, at 40, and the answer 1 at 48.
-state Store (192) at entry of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 10, i64 @16 1, u8 @40 2, i64 @48 1
+state Store (192) at entry of fn Asking::Actor<Asker>::flush.mocked: u8 @0 0, bits @8 10, i64 @16 1, u8 @40 2, i64 @48 1
 // When it returns, the flush has let go of that call, which ended, so its slot is free: both bits are clear. The order
 // holds no call, its heads both moved past slot 0 to slot 1.
-state Store (192) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 00, bits @96 00, i64 @120 1, i64 @128 1
+state Store (192) at return of fn Asking::Actor<Asker>::flush.mocked: u8 @0 0, bits @8 00, bits @96 00, i64 @120 1, i64 @128 1
 // When the run ends, the Store has stopped, which emptied its mailbox.
 state Store (192) at exit: u8 @0 1, bits @8 00, bits @96 00, i64 @120 0, i64 @128 0

@@ -43,7 +43,7 @@ actor Asker {
 
   fn receive<Query, 1>(query: Query) effect Supervisor, Console -> Int {
     mut asked with true;
-    let got: Int = await Supervisor::SendMessage<Store>(Get { key: query.key });
+    let got: Int = await Supervisor::send<Store>(Get { key: query.key });
     Console::line("asker answered");
     got
   }
@@ -51,22 +51,22 @@ actor Asker {
 
 actor Caller {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Caller>(Go { key: 1 });
+    Supervisor::send<Caller>(Go { key: 1 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Asker>(Query { key: go.key });
+    let answer: Int = await Supervisor::send<Asker>(Query { key: go.key });
     Console::line("caller answered");
   }
 }
 
 actor Flooder {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Flooder>(Go { key: 2 });
+    Supervisor::send<Flooder>(Go { key: 2 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Asker>(Query { key: go.key });
+    let answer: Int = await Supervisor::send<Asker>(Query { key: go.key });
     Console::line("flooder answered");
   }
 }
@@ -74,13 +74,13 @@ actor Flooder {
 // The Closer waits two rounds, then stops every actor.
 actor Closer {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Closer>(Wait { left: 2 });
+    Supervisor::send<Closer>(Wait { left: 2 });
   }
 
   fn receive<Wait, 2>(wait: Wait) effect Supervisor -> Unit {
     match wait.left {
-      | 2 => Supervisor::SendMessage<Closer>(Wait { left: 1 })
-      | 1 => Supervisor::SendMessage<Closer>(Wait { left: 0 })
+      | 2 => Supervisor::send<Closer>(Wait { left: 1 })
+      | 1 => Supervisor::send<Closer>(Wait { left: 0 })
       | _ => {
         Supervisor::stop<Caller>();
         Supervisor::stop<Asker>();

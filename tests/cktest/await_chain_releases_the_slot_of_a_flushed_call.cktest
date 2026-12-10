@@ -43,32 +43,32 @@ actor Store {
 
 actor Middle {
   fn receive<Get, 1>(get: Get) effect Supervisor -> Int {
-    let fetched: Int = await Supervisor::SendMessage<Store>(Fetch { key: get.key });
+    let fetched: Int = await Supervisor::send<Store>(Fetch { key: get.key });
     fetched
   }
 }
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Quit, 1>(quit: Quit) effect Supervisor -> Unit {
-    Supervisor::SendMessage<Prober>(Probe { key: 2 });
+    Supervisor::send<Prober>(Probe { key: 2 });
     Supervisor::stop<Asker>();
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    Supervisor::SendMessage<Asker>(Quit { key: 0 });
-    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: go.key });
+    Supervisor::send<Asker>(Quit { key: 0 });
+    let answer: Int = await Supervisor::send<Middle>(Get { key: go.key });
     Console::line("answered");
   }
 }
 
 actor Prober {
   fn receive<Probe, 1>(probe: Probe) effect Supervisor, Console -> Unit {
-    Supervisor::SendMessage<Prober>(Done { key: 0 });
-    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: probe.key });
+    Supervisor::send<Prober>(Done { key: 0 });
+    let answer: Int = await Supervisor::send<Middle>(Get { key: probe.key });
     Console::line("probed");
   }
 
@@ -97,7 +97,7 @@ returns: 0
 // its one call at 16, the Get, the ticket at 24, its state at 40, its frame's tag at 41 and its answer at 48, and its
 // order at 56. When the Asker's flush returns, the Middle's call is held, bit 0 set, with the Get of key 1 at 16; its
 // awaiter let it go, so its state is Released, 1, and its frame's tag is the await point its call stopped at, 1.
-state Middle (128) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, u8 @40 1, u8 @41 1
+state Middle (128) at return of fn Asking::Actor<Asker>::flush.mocked: u8 @0 0, bits @8 1, i64 @16 1, u8 @40 1, u8 @41 1
 // When the Prober's Probe starts, the Middle's flushed call has ended and freed its slot, and its order holds none.
 state Middle (128) at entry of fn Asking::Receive<Prober, Probe, Prober.frame0, Unit>::receive.mocked: u8 @0 0, bits @8 0, bits @56 0, i64 @72 0, i64 @80 0
 // When the run ends, the Middle has stopped, which emptied its mailbox.

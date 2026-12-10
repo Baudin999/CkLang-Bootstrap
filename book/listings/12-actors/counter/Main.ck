@@ -13,9 +13,9 @@ actor Counter {
 
     fn start() effect Supervisor, Console -> Unit {
         Console::line("start");
-        Supervisor::SendMessage<Counter>(Tick { n: 1 });
-        Supervisor::SendMessage<Counter>(Tick { n: 2 });
-        Supervisor::SendMessage<Counter>(Tick { n: 3 });
+        Supervisor::send<Counter>(Tick { n: 1 });
+        Supervisor::send<Counter>(Tick { n: 2 });
+        Supervisor::send<Counter>(Tick { n: 3 });
     }
 
     fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {

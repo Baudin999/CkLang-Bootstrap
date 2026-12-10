@@ -26,7 +26,7 @@ record Tock { n: Int }
 
 actor Counter {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Counter>(Tock { n: 7 });
+    Supervisor::send<Counter>(Tock { n: 7 });
   }
 
   fn receive<Tick, 1>(tick: Tick) -> Unit {

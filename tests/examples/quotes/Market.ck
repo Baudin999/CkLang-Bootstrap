@@ -35,17 +35,17 @@ fn decision(text: String, price: Int) -> String {
 // Trader asks Quotes for two prices and waits for each answer before it decides.
 actor Trader {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Trader>(Go { budget: 100 });
+        Supervisor::send<Trader>(Go { budget: 100 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-        let first: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 0 });
+        let first: Int = await Supervisor::send<Quotes>(Question { symbol: 0 });
         if first <= go.budget {
             Console::line(decision("buy symbol 0 at ", first));
         } else {
             Console::line(decision("skip symbol 0 at ", first));
         }
-        let second: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 1 });
+        let second: Int = await Supervisor::send<Quotes>(Question { symbol: 1 });
         if second <= go.budget {
             Console::line(decision("buy symbol 1 at ", second));
         } else {

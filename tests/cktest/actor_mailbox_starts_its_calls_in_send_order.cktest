@@ -32,18 +32,18 @@ record Ping { n: Int, echo: Bool }
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { n: 1 });
-    Supervisor::SendMessage<Asker>(Go { n: 2 });
+    Supervisor::send<Asker>(Go { n: 1 });
+    Supervisor::send<Asker>(Go { n: 2 });
   }
 
   fn receive<Go, 3>(go: Go) effect Supervisor -> Unit {
     if go.n == 1 {
-      let first: Int = await Supervisor::SendMessage<Echo>(Ping { n: 1, echo: false });
-      let third: Int = await Supervisor::SendMessage<Echo>(Ping { n: 3, echo: false });
+      let first: Int = await Supervisor::send<Echo>(Ping { n: 1, echo: false });
+      let third: Int = await Supervisor::send<Echo>(Ping { n: 3, echo: false });
     } else {
       if go.n == 2 {
-        Supervisor::SendMessage<Mirror>(Ping { n: 1, echo: false });
-        Supervisor::SendMessage<Asker>(Go { n: 3 });
+        Supervisor::send<Mirror>(Ping { n: 1, echo: false });
+        Supervisor::send<Asker>(Go { n: 3 });
       } else {
         Supervisor::stop<Asker>();
       }
@@ -53,13 +53,13 @@ actor Asker {
 
 actor Feeder {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Feeder>(Feed { n: 2 });
-    Supervisor::SendMessage<Feeder>(Feed { n: 0 });
+    Supervisor::send<Feeder>(Feed { n: 2 });
+    Supervisor::send<Feeder>(Feed { n: 0 });
   }
 
   fn receive<Feed, 2>(feed: Feed) effect Supervisor -> Unit {
     if feed.n == 2 {
-      let echoed: Int = await Supervisor::SendMessage<Echo>(Ping { n: 2, echo: false });
+      let echoed: Int = await Supervisor::send<Echo>(Ping { n: 2, echo: false });
     } else {
       Supervisor::stop<Feeder>();
     }
@@ -90,12 +90,12 @@ actor Mirror {
       | _ => Console::line("mirror 4")
     }
     if ping.n == 1 {
-      Supervisor::SendMessage<Mirror>(Ping { n: 2, echo: true });
+      Supervisor::send<Mirror>(Ping { n: 2, echo: true });
     } else {
     }
     if ping.echo {
-      Supervisor::SendMessage<Mirror>(Ping { n: 3, echo: false });
-      Supervisor::SendMessage<Mirror>(Ping { n: 4, echo: false });
+      Supervisor::send<Mirror>(Ping { n: 3, echo: false });
+      Supervisor::send<Mirror>(Ping { n: 4, echo: false });
     } else {
     }
     if ping.n == 4 {

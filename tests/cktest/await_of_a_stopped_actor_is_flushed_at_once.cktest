@@ -1,0 +1,71 @@
+# page: /project.ck
+mod Project
+
+const name: String = "await_of_a_stopped_actor_is_flushed_at_once";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Store, Asker ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["asks", "done"]);
+  Assert::that(RoundRobin::mock.undelivered == 1);
+}
+
+# page: /Asking.ck
+mod Asking
+
+record Go { key: Int }
+record Get { key: Int }
+record Done { key: Int }
+
+// The Store stops in its start, before any message reaches it.
+actor Store {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::stop<Store>();
+  }
+
+  fn receive<Get, 1>(get: Get) -> Int = get.key
+}
+
+actor Asker {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::send<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Done { key: 1 });
+  }
+
+  fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
+    Console::line("asks");
+    let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
+    Console::line("answered");
+  }
+
+  fn receive<Done, 1>(done: Done) effect Supervisor, Console -> Unit {
+    Console::line("done");
+    Supervisor::stop<Asker>();
+  }
+}
+
+# expected:
+// The Asker's Go writes `asks` and awaits the Store, which stopped: the Supervisor does not deliver the Get, and `ask`
+// answers no ticket, so the call has nothing to wait on and ends flushed at once, without `answered`. Its send let it
+// go, so its slot frees in the same turn. The Done then writes `done` and stops the Asker, and main returns 0.
+check clean
+returns: 0
+
+// The Asker's two mailboxes, as the layout gives them: its stopped mark at 0, the Go's at 8, whose bits are its first
+// byte, and the Done's at 80. When the Done's receive starts, in the same turn as the Go's, the Go's call has ended and
+// freed its slot: the Go mailbox's bit is clear. A call that waited for a ticket would still hold it.
+state Asker (192) at entry of fn Asking::Receive<Asker, Done, Unit, Unit>::receive.mocked: u8 @0 0, bits @8 0, bits @80 1

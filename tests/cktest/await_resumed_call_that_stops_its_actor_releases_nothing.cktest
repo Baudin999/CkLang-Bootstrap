@@ -38,23 +38,23 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
     match answer {
       | 1 => Console::line("answered 1")
       | _ => Console::line("answered other")
     }
-    Supervisor::SendMessage<Prober>(Probe { key: 2 });
+    Supervisor::send<Prober>(Probe { key: 2 });
     Supervisor::stop<Asker>();
   }
 }
 
 actor Prober {
   fn receive<Probe, 1>(probe: Probe) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: probe.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: probe.key });
     match answer {
       | 2 => Console::line("probed 2")
       | _ => Console::line("probed other")
@@ -80,10 +80,10 @@ memory Call<Go, Asker.frame0, Unit>  size 32  align 8   message Go @0 (8), ticke
 memory actor Asker  size 128  align 64   actor.stopped Bool @0, actor.crashed Bool @1, actor.mail0 OrderedMailbox<Go, Asker.frame0, Unit, slots: 1> @8, 48 B to fill its last line
 
 // When the flush begins, the Go's call is held, bit 0 set, the Go of key 1 at 16 and the ticket of the Store's slot 0
-// of its mailbox 0 at 24 and 32; its state at 40 is Released, 1, since the start sent the Go with a SendMessage, and
+// of its mailbox 0 at 24 and 32; its state at 40 is Released, 1, since the start sent the Go with a send, and
 // its frame's tag at 41 is 0, no await, which the call's entry wrote back when it went on.
-state Asker (128) at entry of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1, u8 @41 0
+state Asker (128) at entry of fn Asking::Actor<Asker>::flush.mocked: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1, u8 @41 0
 // The Store's call, which that ticket names, is free: the Go took its answer. Its order at 56 holds no call.
-state Store (128) at entry of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 0, bits @56 0
+state Store (128) at entry of fn Asking::Actor<Asker>::flush.mocked: u8 @0 0, bits @8 0, bits @56 0
 // When the run ends, the Store has stopped, which emptied its mailbox.
 state Store (128) at exit: u8 @0 1, bits @8 0, bits @56 0

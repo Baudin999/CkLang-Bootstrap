@@ -21,18 +21,18 @@ actor Worker {
 // The Sender sends its Worker Job 1, 2 and 3 in that order, each from a call of its own that awaits its answer.
 actor Sender {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Sender>(Go { n: 0 });
+        Supervisor::send<Sender>(Go { n: 0 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-        Supervisor::SendMessage<Sender>(Kick { n: 0 });
-        let first: Int = await Supervisor::SendMessage<Worker>(Job { n: 1 });
-        let third: Int = await Supervisor::SendMessage<Worker>(Job { n: 3 });
-        Supervisor::SendMessage<Sender>(Done { n: 0 });
+        Supervisor::send<Sender>(Kick { n: 0 });
+        let first: Int = await Supervisor::send<Worker>(Job { n: 1 });
+        let third: Int = await Supervisor::send<Worker>(Job { n: 3 });
+        Supervisor::send<Sender>(Done { n: 0 });
     }
 
     fn receive<Kick, 1>(kick: Kick) effect Supervisor -> Unit {
-        let second: Int = await Supervisor::SendMessage<Worker>(Job { n: 2 });
+        let second: Int = await Supervisor::send<Worker>(Job { n: 2 });
     }
 
     fn receive<Done, 1>(done: Done) effect Supervisor -> Unit {

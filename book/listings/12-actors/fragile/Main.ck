@@ -8,18 +8,18 @@ record Tick { n: Int }
 // cannot hold the fourth.
 actor Feeder {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Feeder>(Go { n: 1 });
+        Supervisor::send<Feeder>(Go { n: 1 });
     }
 
     fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
         if go.n == 1 {
-            Supervisor::SendMessage<Counter>(Tick { n: 100 });
-            Supervisor::SendMessage<Feeder>(Go { n: 2 });
+            Supervisor::send<Counter>(Tick { n: 100 });
+            Supervisor::send<Feeder>(Go { n: 2 });
         } else {
-            Supervisor::SendMessage<Counter>(Tick { n: 1 });
-            Supervisor::SendMessage<Counter>(Tick { n: 2 });
-            Supervisor::SendMessage<Counter>(Tick { n: 3 });
-            Supervisor::SendMessage<Counter>(Tick { n: 4 });
+            Supervisor::send<Counter>(Tick { n: 1 });
+            Supervisor::send<Counter>(Tick { n: 2 });
+            Supervisor::send<Counter>(Tick { n: 3 });
+            Supervisor::send<Counter>(Tick { n: 4 });
             Supervisor::stop<Feeder>();
         }
     }

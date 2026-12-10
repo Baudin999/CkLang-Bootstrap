@@ -25,7 +25,7 @@ record Tick { n: Int }
 
 actor Counter {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Counter, Tick, Tick>(Tick { n: 1 });
+    Supervisor::send<Counter, Tick, Tick>(Tick { n: 1 });
   }
 
   fn receive<Tick, 1>(tick: Tick) -> Unit {
@@ -38,6 +38,6 @@ actor Counter {
 E0708: 7, 5
 
 # expected:
-// SendMessage takes the actor after its name; its parameter binds the message's type, which the message pins, so a
+// send takes the actor after its name; its parameter binds the message's type, which the message pins, so a
 // second and a third have nothing to name.
-check Counting.ck:7:5: error[E0708]: `SendMessage` takes 1 type argument after its name, found 3
+check Counting.ck:7:5: error[E0708]: `send` takes 1 type argument after its name, found 3

@@ -567,16 +567,16 @@ itself. Every send goes through the `Supervisor` effect:
 // The Clerk hands the Teller the day's transfers and is done.
 actor Clerk {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Teller>(Transfer { from: 1, to: 3, amount: 200 });
-        Supervisor::SendMessage<Teller>(Transfer { from: 2, to: 3, amount: 400 });
-        Supervisor::SendMessage<Teller>(Transfer { from: 3, to: 9, amount: 50 });
-        Supervisor::SendMessage<Teller>(Transfer { from: 2, to: 1, amount: 100 });
+        Supervisor::send<Teller>(Transfer { from: 1, to: 3, amount: 200 });
+        Supervisor::send<Teller>(Transfer { from: 2, to: 3, amount: 400 });
+        Supervisor::send<Teller>(Transfer { from: 3, to: 9, amount: 50 });
+        Supervisor::send<Teller>(Transfer { from: 2, to: 1, amount: 100 });
         Supervisor::stop<Clerk>();
     }
 }
 ```
 
-`main` starts the Supervisor, which starts each listed actor and then serves them round after round until none runs:
+`main` starts the Supervisor, which starts each listed actor and then gives each one turn after another until none runs:
 
 ```ck 16-writing-an-application/teller/Main.ck
 mod Main

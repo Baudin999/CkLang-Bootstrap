@@ -26,11 +26,11 @@ actor Logger {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-    await Supervisor::SendMessage<Logger>(Note { key: go.key })
+    await Supervisor::send<Logger>(Note { key: go.key })
   }
 }
 
@@ -44,4 +44,4 @@ E0924: 20, 11
 
 # expected:
 // The Logger's receive answers Unit: a send to it is fire and forget, and no call waits on an answer it never writes.
-check Main.ck:20:11: error[E0924]: `Supervisor::SendMessage<Logger>(Note { key: go.key })` awaits the answer of `Logger` to a `Note`, whose receive answers Unit
+check Main.ck:20:11: error[E0924]: `Supervisor::send<Logger>(Note { key: go.key })` awaits the answer of `Logger` to a `Note`, whose receive answers Unit

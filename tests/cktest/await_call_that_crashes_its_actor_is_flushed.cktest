@@ -33,11 +33,11 @@ record Wait { left: Int }
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { n: 1 });
+    Supervisor::send<Asker>(Go { n: 1 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let done: Int = await Supervisor::SendMessage<Worker>(Job { n: go.n });
+    let done: Int = await Supervisor::send<Worker>(Job { n: go.n });
     Console::line("asker answered");
   }
 }
@@ -49,8 +49,8 @@ actor Worker {
 
   fn receive<Job, 1>(job: Job) effect Supervisor, Console -> Int {
     mut done with 7;
-    Supervisor::SendMessage<Worker>(Poke { n: 1 });
-    Supervisor::SendMessage<Worker>(Poke { n: 2 });
+    Supervisor::send<Worker>(Poke { n: 1 });
+    Supervisor::send<Worker>(Poke { n: 2 });
     mut done with 8;
     Console::line("job ends");
     done
@@ -67,13 +67,13 @@ actor Worker {
 // The Closer waits two rounds, then stops every actor.
 actor Closer {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Closer>(Wait { left: 2 });
+    Supervisor::send<Closer>(Wait { left: 2 });
   }
 
   fn receive<Wait, 2>(wait: Wait) effect Supervisor -> Unit {
     match wait.left {
-      | 2 => Supervisor::SendMessage<Closer>(Wait { left: 1 })
-      | 1 => Supervisor::SendMessage<Closer>(Wait { left: 0 })
+      | 2 => Supervisor::send<Closer>(Wait { left: 1 })
+      | 1 => Supervisor::send<Closer>(Wait { left: 0 })
       | _ => {
         Supervisor::stop<Asker>();
         Supervisor::stop<Worker>();
@@ -104,7 +104,7 @@ memory actor Worker  size 192  align 64   done Int as i64 @0, actor.stopped Bool
 
 // When the Job returns, its writes have landed on the Worker's own fields: `done` is 8, and the Worker is marked
 // crashed. The Job's call is still Live, 0, at 48, since the Asker awaits it. Poke 1 waits in its Poke mailbox, n = 1
-// at 104 and Released, 1, at 128, as a SendMessage leaves it.
+// at 104 and Released, 1, at 128, as a send leaves it.
 state Worker (192) at return of fn Working::Receive<Worker, Job, Unit, Int>::receive.mocked: i64 @0 8, u8 @8 0, u8 @9 1, bits @16 1, u8 @48 0, bits @96 1, i64 @104 1, u8 @128 1
 // When the Worker's first turn returns, the Job's call has ended flushed, its state Flushed, 3, at 48, with no answer
 // written, for the Asker to take; Poke 1 still waits, and its order at 136 still holds its slot, 0, at 144.

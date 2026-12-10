@@ -7,13 +7,13 @@ record Tick { n: Int }
 // full: the send crashes the Looper, and tick 2 is never delivered.
 actor Looper {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Looper>(Tick { n: 1 });
+        Supervisor::send<Looper>(Tick { n: 1 });
     }
 
     fn receive<Tick, 1>(tick: Tick) effect Supervisor, Console -> Unit {
         Console::line(tick.n.show());
         if tick.n == 1 {
-            Supervisor::SendMessage<Looper>(Tick { n: 2 });
+            Supervisor::send<Looper>(Tick { n: 2 });
         } else {
             Supervisor::stop<Looper>();
         }

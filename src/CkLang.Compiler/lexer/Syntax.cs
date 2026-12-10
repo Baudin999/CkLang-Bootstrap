@@ -83,7 +83,7 @@ public static class Syntax
     /// <summary>`match o { | Some(v) =&gt; v | None =&gt; 0 }`: `|` starts each arm, and `=&gt;` opens its body.</summary>
     public const string Match = "match";
 
-    /// <summary>`await Supervisor::SendMessage&lt;Store&gt;(m)`: the call waits for the answer of the send, in a receive alone.</summary>
+    /// <summary>`await Supervisor::send&lt;Store&gt;(m)`: the call waits for the answer of the send, in a receive alone.</summary>
     public const string Await = "await";
 
     /// <summary>The name a binding takes when no code reads it, as in `| Some(_) =&gt;`.</summary>

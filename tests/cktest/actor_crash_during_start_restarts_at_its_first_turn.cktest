@@ -33,11 +33,11 @@ actor Counter {
   let mut received: Int = 0;
 
   fn start() effect Supervisor, Console -> Unit {
-    Supervisor::SendMessage<Counter>(Tick { n: 1 });
-    Supervisor::SendMessage<Counter>(Tick { n: 2 });
-    Supervisor::SendMessage<Counter>(Tick { n: 3 });
-    Supervisor::SendMessage<Counter>(Tick { n: 4 });
-    Supervisor::SendMessage<Counter>(Tick { n: 5 });
+    Supervisor::send<Counter>(Tick { n: 1 });
+    Supervisor::send<Counter>(Tick { n: 2 });
+    Supervisor::send<Counter>(Tick { n: 3 });
+    Supervisor::send<Counter>(Tick { n: 4 });
+    Supervisor::send<Counter>(Tick { n: 5 });
     mut received with 50;
     Console::line("start ends");
   }

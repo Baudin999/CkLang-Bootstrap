@@ -18,7 +18,7 @@ public sealed class Paths(Effects effects)
 
     /// <summary>
     /// The call of <paramref name="path"/>, which names an operation of an effect, made as a call of the operation of
-    /// that effect named <paramref name="operation"/> instead, which its provider answers: an awaited send is an `Ask`.
+    /// that effect named <paramref name="operation"/> instead, which its provider answers: an awaited send is an `ask`.
     /// </summary>
     public ResolvedCall Instead(HirPath path, IReadOnlyList<HirExpression> arguments, string operation) => Resolve(path, arguments, operation);
 

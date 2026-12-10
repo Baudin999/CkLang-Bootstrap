@@ -518,7 +518,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0907 | A stack past the most bytes x86-64 Linux can ever map for a process. | `recursion_stack_past_the_target_refuses` |
 | E0908 | A value or a frame whose bytes an x86-64 address cannot reach from its base. | `layout_past_the_reach_of_an_address_refuses` |
 | E0911 | An actor the config file's `actors: [ … ]` does not name, which the Supervisor would never start. | `actor_the_config_does_not_list_refuses` |
-| E0913 | `Supervisor::SendMessage<A>(m)` where the actor A declares no `receive` for the type of m. | `actor_sent_a_message_it_has_no_receive_for_refuses` |
+| E0913 | `Supervisor::send<A>(m)` where the actor A declares no `receive` for the type of m. | `actor_sent_a_message_it_has_no_receive_for_refuses` |
 | E0914 | An actor the config file's `actors: [ … ]` names twice; an actor runs once. | `actor_listed_twice_refuses` |
 | E0915 | A function of an actor other than `start` and `receive`. | `actor_function_other_than_start_and_receive_refuses` |
 | E0916 | A `receive` that does not write its message's type and its slots as `receive<M, N>`. | `actor_receive_without_its_message_type_refuses` |
@@ -528,7 +528,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0920 | An actor that declares its `start` twice, or two receives of one message type. An actor has one `start` and one `receive` for each type of message it takes. | `actor_declares_start_twice_refuses` |
 | E0921 | A receive whose one parameter is not written as the message type it names, as `receive<Tick, 1>(tock: Tock)`. | `actor_receive_takes_another_type_than_its_message_refuses` |
 | E0922 | An `await` outside the body of an actor's receive, whose slot alone holds a frame that waits. | `await_outside_a_receive_refuses` |
-| E0923 | An `await` of anything but a send to an actor, a call that resolves to the Supervisor's `SendMessage<A>(m)`, whose answer alone fills the slot it waits on. | `await_of_no_send_refuses` |
+| E0923 | An `await` of anything but a send to an actor, a call that resolves to the Supervisor's `send<A>(m)`, whose answer alone fills the slot it waits on. | `await_of_no_send_refuses` |
 | E0924 | An `await` of a send whose receive answers Unit, which is fire and forget, so no call awaits it. | `await_of_a_receive_that_answers_unit_refuses` |
 | E0925 | A send that is not awaited to a receive that answers a value, which only an await takes. | `send_to_a_receive_that_answers_refuses` |
 | E0926 | An effect the config file's `effects: [ … ]` names twice, choosing its provider twice. | `effect_config_lists_an_effect_twice_refuses` |

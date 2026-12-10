@@ -1,0 +1,71 @@
+# page: /project.ck
+mod Project
+
+const name: String = "supervisor_mock_counts_what_it_delivers";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Pong, Ping ]
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(StdioConsole::mock.lines == ["pong", "ping"]);
+  Assert::that(RoundRobin::mock.delivered == 2);
+  Assert::that(RoundRobin::mock.undelivered == 2);
+}
+
+# page: /Players.ck
+mod Players
+
+record Ball { n: Int }
+record Serve { n: Int }
+
+// Pong's mailbox holds one ball, and Pong stops on the first it plays.
+actor Pong {
+  fn receive<Ball, 1>(ball: Ball) effect Console -> Unit {
+    Console::line("pong");
+    Actor<Pong>::stop();
+  }
+}
+
+// Ping's start sends Pong two balls, one more than its mailbox holds, and itself a serve; the serve sends Pong a third
+// ball once Pong has stopped.
+actor Ping {
+  fn start() effect Supervisor -> Unit {
+    Supervisor::send<Pong>(Ball { n: 1 });
+    Supervisor::send<Pong>(Ball { n: 2 });
+    Supervisor::send<Ping>(Serve { n: 3 });
+  }
+
+  fn receive<Serve, 1>(serve: Serve) effect Supervisor, Console -> Unit {
+    Supervisor::send<Pong>(Ball { n: 4 });
+    Console::line("ping");
+    Actor<Ping>::stop();
+  }
+}
+
+# expected:
+// Every message goes through the Supervisor, and a test's run calls its mock, which delivers each as the Supervisor does
+// and counts it. Ball 1 takes Pong's one slot: delivered. Ball 2 finds the mailbox full, which answers so, and the
+// Supervisor crashes Pong: not delivered. The serve takes Ping's slot: delivered. Pong's turn restarts it, its mailbox
+// kept, and ball 1 writes `pong` and stops it. Ping's turn plays the serve, whose ball 4 finds Pong stopped: not
+// delivered. Ping writes `ping` and stops. Two messages were delivered and two were not.
+check clean
+returns: 0
+
+// The machine's own reading of the mock's state: one object of the record its fields make, `delivered`, an Int at 0,
+// and `undelivered`, an Int at 8, on a cache line of its own, 64 bytes. When Ping's serve starts, the mock has delivered
+// ball 1 and the serve and has not delivered ball 2; when the run ends it has not delivered ball 4 either.
+state RoundRobin::mock (64) at entry of fn Players::Receive<Ping, Serve, Unit, Unit>::receive.mocked: i64 @0 2, i64 @8 1
+state RoundRobin::mock (64) at exit: i64 @0 2, i64 @8 2

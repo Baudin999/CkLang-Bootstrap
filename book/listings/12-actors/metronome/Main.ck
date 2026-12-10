@@ -20,14 +20,14 @@ actor Metronome {
 
     fn start() effect Supervisor, Clock -> Unit {
         mut deadline with Clock::now();
-        Supervisor::SendMessage<Metronome>(Tick { n: 1 });
+        Supervisor::send<Metronome>(Tick { n: 1 });
     }
 
     fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
         mut deadline with deadline + period;
         Clock::sleepUntil(deadline);
-        Supervisor::SendMessage<Counter>(tick);
-        Supervisor::SendMessage<Metronome>(Tick { n: tick.n + 1 });
+        Supervisor::send<Counter>(tick);
+        Supervisor::send<Metronome>(Tick { n: tick.n + 1 });
     }
 }
 // ANCHOR_END: metronome

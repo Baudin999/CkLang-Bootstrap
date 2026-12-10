@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "actor_round_robin_serves_in_config_order";
+const name: String = "actor_turns_follow_config_order";
 const deps: List<String> = [];
 
 # page: /config.dev.ck
@@ -32,7 +32,7 @@ record Ball { n: Int }
 actor Ping {
   fn start() effect Supervisor, Console -> Unit {
     Console::line("ping start");
-    Supervisor::SendMessage<Ping>(Ball { n: 1 });
+    Supervisor::send<Ping>(Ball { n: 1 });
   }
 
   fn receive<Ball, 1>(ball: Ball) effect Console -> Unit {
@@ -44,7 +44,7 @@ actor Ping {
 actor Pong {
   fn start() effect Supervisor, Console -> Unit {
     Console::line("pong start");
-    Supervisor::SendMessage<Pong>(Ball { n: 1 });
+    Supervisor::send<Pong>(Ball { n: 1 });
   }
 
   fn receive<Ball, 1>(ball: Ball) effect Console -> Unit {
@@ -54,7 +54,7 @@ actor Pong {
 }
 
 # expected:
-// The Supervisor starts the actors in the config's order, Pong then Ping, and each round serves them in that order too,
+// The Supervisor starts the actors in the config's order, Pong then Ping, and gives them their turns in that order too,
 // whatever order the source declares them in.
 check clean
 returns: 0

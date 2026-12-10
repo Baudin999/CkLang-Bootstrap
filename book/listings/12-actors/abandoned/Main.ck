@@ -9,7 +9,7 @@ record Done { key: Int }
 actor Store {
     fn receive<Get, 1>(get: Get) effect Supervisor, Console -> Int {
         Console::line("get");
-        Supervisor::SendMessage<Asker>(Done { key: get.key });
+        Supervisor::send<Asker>(Done { key: get.key });
         Supervisor::stop<Store>();
         get.key
     }
@@ -19,11 +19,11 @@ actor Store {
 // ANCHOR: asker
 actor Asker {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Asker>(Go { key: 1 });
+        Supervisor::send<Asker>(Go { key: 1 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-        let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+        let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
         Console::line("answered");
     }
 

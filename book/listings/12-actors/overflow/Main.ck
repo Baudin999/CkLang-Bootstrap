@@ -8,18 +8,18 @@ record Tick { n: Int }
 // cannot hold the fourth.
 actor Feeder {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Feeder>(Go { n: 1 });
+        Supervisor::send<Feeder>(Go { n: 1 });
     }
 
     fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
         if go.n == 1 {
-            Supervisor::SendMessage<Counter>(Tick { n: 100 });
-            Supervisor::SendMessage<Feeder>(Go { n: 2 });
+            Supervisor::send<Counter>(Tick { n: 100 });
+            Supervisor::send<Feeder>(Go { n: 2 });
         } else {
-            Supervisor::SendMessage<Counter>(Tick { n: 1 });
-            Supervisor::SendMessage<Counter>(Tick { n: 2 });
-            Supervisor::SendMessage<Counter>(Tick { n: 3 });
-            Supervisor::SendMessage<Counter>(Tick { n: 4 });
+            Supervisor::send<Counter>(Tick { n: 1 });
+            Supervisor::send<Counter>(Tick { n: 2 });
+            Supervisor::send<Counter>(Tick { n: 3 });
+            Supervisor::send<Counter>(Tick { n: 4 });
             Supervisor::stop<Feeder>();
         }
     }
@@ -63,3 +63,13 @@ fn main() effect Supervisor -> Int {
     Supervisor::start();
     0
 }
+
+// ANCHOR: test
+// A test's run calls the Supervisor's mock, which delivers every message as the Supervisor does and counts it: the Go,
+// tick 100, the second Go and ticks 1 to 3 were delivered, and tick 4, which found the mailbox full, was not.
+test fn the_fourth_tick_is_not_delivered() -> Unit {
+    let returned: Int = main();
+    Assert::that(RoundRobin::mock.delivered == 6);
+    Assert::that(RoundRobin::mock.undelivered == 1);
+}
+// ANCHOR_END: test

@@ -32,9 +32,9 @@ actor Counter {
 
     fn start() effect Supervisor, Console -> Unit {
         Console::line("start");
-        Supervisor::SendMessage<Counter>(Tick { n: 1 });
-        Supervisor::SendMessage<Counter>(Tick { n: 2 });
-        Supervisor::SendMessage<Counter>(Tick { n: 3 });
+        Supervisor::send<Counter>(Tick { n: 1 });
+        Supervisor::send<Counter>(Tick { n: 2 });
+        Supervisor::send<Counter>(Tick { n: 3 });
     }
 
     fn receive<Tick, 3>(tick: Tick) effect Supervisor, Console -> Unit {
@@ -52,7 +52,7 @@ Read it piece by piece:
 
 - `receive<Tick, 3>` takes messages of type `Tick`, and its mailbox has 3 slots: at most three ticks wait for it at
   once. The number is part of the source, so the compiler knows the memory every mailbox takes.
-- `Supervisor::SendMessage<Counter>(Tick { n: 1 })` sends a tick. The actor is named by its type, written after the
+- `Supervisor::send<Counter>(Tick { n: 1 })` sends a tick. The actor is named by its type, written after the
   operation's name, so there is no handle or address to pass around. The Supervisor finds the one `Counter`.
 - `Supervisor::stop<Counter>()` stops the actor.
 - `tick.n.show()` answers the digits of the Int as a `String`, which `Console::line` writes.
@@ -127,11 +127,11 @@ unlisted/Main.ck:7:1: error[E0911]: the config does not list the actor `Counter`
 | Operation | What it does |
 |---|---|
 | `Supervisor::start()` | Starts every listed actor, serves them until none runs, then returns. |
-| `Supervisor::SendMessage<A>(message)` | Puts the message in a free slot of A's mailbox for its type. |
+| `Supervisor::send<A>(message)` | Puts the message in a free slot of A's mailbox for its type. |
 | `Supervisor::stop<A>()` | Stops A. |
 
 `RoundRobin` starts the actors in the order the config lists them, whatever order the source declares them in. Then
-it serves them in rounds: each round gives every running actor one turn, in the same order:
+it gives every running actor one turn after another, in the same order, until none runs:
 
 ```ck 12-actors/order/config.dev.ck
 config {
@@ -145,7 +145,7 @@ config {
 actor Ping {
     fn start() effect Supervisor, Console -> Unit {
         Console::line("ping starts");
-        Supervisor::SendMessage<Ping>(Ball { n: 1 });
+        Supervisor::send<Ping>(Ball { n: 1 });
     }
 
     fn receive<Ball, 1>(ball: Ball) effect Supervisor, Console -> Unit {
@@ -157,7 +157,7 @@ actor Ping {
 actor Pong {
     fn start() effect Supervisor, Console -> Unit {
         Console::line("pong starts");
-        Supervisor::SendMessage<Pong>(Ball { n: 1 });
+        Supervisor::send<Pong>(Ball { n: 1 });
     }
 
     fn receive<Ball, 1>(ball: Ball) effect Supervisor, Console -> Unit {
@@ -190,12 +190,12 @@ that impl, which goes through the Supervisor:
 // Supervisor, and itself through its own impl of Actor.
 actor Asker {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Asker>(Go { key: 1 });
+        Supervisor::send<Asker>(Go { key: 1 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-        let first: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
-        let second: Int = await Supervisor::SendMessage<Store>(Get { key: 3 });
+        let first: Int = await Supervisor::send<Store>(Get { key: go.key });
+        let second: Int = await Supervisor::send<Store>(Get { key: 3 });
         if first == 20 && second == 40 {
             Console::line("20 and 40");
         } else {
@@ -250,13 +250,13 @@ answers a value is asked and awaited. Sending to it without `await` would drop i
 
 ```ck 12-actors/forgotten/Main.ck#send
     fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-        Supervisor::SendMessage<Store>(Get { key: go.key });
+        Supervisor::send<Store>(Get { key: go.key });
         Supervisor::stop<Asker>();
     }
 ```
 
 ```output 12-actors/forgotten check
-forgotten/Main.ck:19:9: error[E0925]: `Supervisor::SendMessage<Store>(Get { key: go.key })` sends to the receive of `Store` for a `Get` without awaiting its answer `Int as i64`
+forgotten/Main.ck:19:9: error[E0925]: `Supervisor::send<Store>(Get { key: go.key })` sends to the receive of `Store` for a `Get` without awaiting its answer `Int as i64`
 ```
 
 A receive that answers `Unit` is fire and forget: the sender goes on at once. There is nothing to wait for, so an
@@ -264,12 +264,12 @@ A receive that answers `Unit` is fire and forget: the sender goes on at once. Th
 
 ```ck 12-actors/pointless/Main.ck#await
     fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-        await Supervisor::SendMessage<Logger>(Note { key: go.key })
+        await Supervisor::send<Logger>(Note { key: go.key })
     }
 ```
 
 ```output 12-actors/pointless check
-pointless/Main.ck:19:15: error[E0924]: `Supervisor::SendMessage<Logger>(Note { key: go.key })` awaits the answer of `Logger` to a `Note`, whose receive answers Unit
+pointless/Main.ck:19:15: error[E0924]: `Supervisor::send<Logger>(Note { key: go.key })` awaits the answer of `Logger` to a `Note`, whose receive answers Unit
 ```
 
 Only a receive waits. Its paused call lives in its slot, and no other function has one:
@@ -277,13 +277,13 @@ Only a receive waits. Its paused call lives in its slot, and no other function h
 ```ck 12-actors/outside/Main.ck#main
 fn main() effect Supervisor -> Int {
     Supervisor::start();
-    let key: Int = await Supervisor::SendMessage<Store>(Get { key: 1 });
+    let key: Int = await Supervisor::send<Store>(Get { key: 1 });
     key
 }
 ```
 
 ```output 12-actors/outside check
-outside/Main.ck:23:20: error[E0922]: `await Supervisor::SendMessage<Store>(Get { key: 1 })` awaits outside the body of a receive
+outside/Main.ck:23:20: error[E0922]: `await Supervisor::send<Store>(Get { key: 1 })` awaits outside the body of a receive
 ```
 
 When the actor it waits on stops before it answers, the waiting call is flushed: it ends where it paused, and nobody
@@ -294,7 +294,7 @@ writes code to clean it up. Here the Store stops itself before it answers:
 actor Store {
     fn receive<Get, 1>(get: Get) effect Supervisor, Console -> Int {
         Console::line("get");
-        Supervisor::SendMessage<Asker>(Done { key: get.key });
+        Supervisor::send<Asker>(Done { key: get.key });
         Supervisor::stop<Store>();
         get.key
     }
@@ -304,11 +304,11 @@ actor Store {
 ```ck 12-actors/abandoned/Main.ck#asker
 actor Asker {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Asker>(Go { key: 1 });
+        Supervisor::send<Asker>(Go { key: 1 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-        let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+        let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
         Console::line("answered");
     }
 
@@ -328,9 +328,10 @@ done
 
 ## A full mailbox crashes the receiver
 
-A mailbox has the slots its receive names and no more. A send that finds them all full crashes the actor that owns
-the mailbox, never the sender, and the message is not delivered. A bound that was wrong is a defect, so the program
-does not wait or grow a queue: it crashes the actor at once, like a pipeline flush in a CPU.
+A mailbox has the slots its receive names and no more. Every send goes through the Supervisor, which calls the
+mailbox: the mailbox copies the message into a free slot, or answers that it has none. Then the Supervisor crashes the
+actor that owns the mailbox, never the sender, and the message is not delivered. A bound that was wrong is a defect,
+so the program does not wait or grow a queue: it crashes the actor at once, like a pipeline flush in a CPU.
 
 The `Feeder` sends the `Counter` one tick, then four, and the Counter's mailbox for ticks has three slots:
 
@@ -339,18 +340,18 @@ The `Feeder` sends the `Counter` one tick, then four, and the Counter's mailbox 
 // cannot hold the fourth.
 actor Feeder {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Feeder>(Go { n: 1 });
+        Supervisor::send<Feeder>(Go { n: 1 });
     }
 
     fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
         if go.n == 1 {
-            Supervisor::SendMessage<Counter>(Tick { n: 100 });
-            Supervisor::SendMessage<Feeder>(Go { n: 2 });
+            Supervisor::send<Counter>(Tick { n: 100 });
+            Supervisor::send<Feeder>(Go { n: 2 });
         } else {
-            Supervisor::SendMessage<Counter>(Tick { n: 1 });
-            Supervisor::SendMessage<Counter>(Tick { n: 2 });
-            Supervisor::SendMessage<Counter>(Tick { n: 3 });
-            Supervisor::SendMessage<Counter>(Tick { n: 4 });
+            Supervisor::send<Counter>(Tick { n: 1 });
+            Supervisor::send<Counter>(Tick { n: 2 });
+            Supervisor::send<Counter>(Tick { n: 3 });
+            Supervisor::send<Counter>(Tick { n: 4 });
             Supervisor::stop<Feeder>();
         }
     }
@@ -393,6 +394,19 @@ last is back to 0
 3
 ```
 
+A test sees what went through the Supervisor. Its run calls the mock `RoundRobin` carries, which delivers every message
+as the Supervisor does and counts each one it delivered and each one it did not:
+
+```ck 12-actors/overflow/Main.ck#test
+// A test's run calls the Supervisor's mock, which delivers every message as the Supervisor does and counts it: the Go,
+// tick 100, the second Go and ticks 1 to 3 were delivered, and tick 4, which found the mailbox full, was not.
+test fn the_fourth_tick_is_not_delivered() -> Unit {
+    let returned: Int = main();
+    Assert::that(RoundRobin::mock.delivered == 6);
+    Assert::that(RoundRobin::mock.undelivered == 1);
+}
+```
+
 The config chooses per actor. `restartOnCrash: false` stops a crashed actor instead, at its next turn, and drops the
 messages that wait for it:
 
@@ -419,13 +433,13 @@ second slot, which is why the Feeder's receive has two. With one slot, the send 
 // full: the send crashes the Looper, and tick 2 is never delivered.
 actor Looper {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Looper>(Tick { n: 1 });
+        Supervisor::send<Looper>(Tick { n: 1 });
     }
 
     fn receive<Tick, 1>(tick: Tick) effect Supervisor, Console -> Unit {
         Console::line(tick.n.show());
         if tick.n == 1 {
-            Supervisor::SendMessage<Looper>(Tick { n: 2 });
+            Supervisor::send<Looper>(Tick { n: 2 });
         } else {
             Supervisor::stop<Looper>();
         }
@@ -463,18 +477,18 @@ actor Worker {
 // The Sender sends its Worker Job 1, 2 and 3 in that order, each from a call of its own that awaits its answer.
 actor Sender {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Sender>(Go { n: 0 });
+        Supervisor::send<Sender>(Go { n: 0 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-        Supervisor::SendMessage<Sender>(Kick { n: 0 });
-        let first: Int = await Supervisor::SendMessage<Worker>(Job { n: 1 });
-        let third: Int = await Supervisor::SendMessage<Worker>(Job { n: 3 });
-        Supervisor::SendMessage<Sender>(Done { n: 0 });
+        Supervisor::send<Sender>(Kick { n: 0 });
+        let first: Int = await Supervisor::send<Worker>(Job { n: 1 });
+        let third: Int = await Supervisor::send<Worker>(Job { n: 3 });
+        Supervisor::send<Sender>(Done { n: 0 });
     }
 
     fn receive<Kick, 1>(kick: Kick) effect Supervisor -> Unit {
-        let second: Int = await Supervisor::SendMessage<Worker>(Job { n: 2 });
+        let second: Int = await Supervisor::send<Worker>(Job { n: 2 });
     }
 
     fn receive<Done, 1>(done: Done) effect Supervisor -> Unit {
@@ -529,14 +543,14 @@ actor Metronome {
 
     fn start() effect Supervisor, Clock -> Unit {
         mut deadline with Clock::now();
-        Supervisor::SendMessage<Metronome>(Tick { n: 1 });
+        Supervisor::send<Metronome>(Tick { n: 1 });
     }
 
     fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
         mut deadline with deadline + period;
         Clock::sleepUntil(deadline);
-        Supervisor::SendMessage<Counter>(tick);
-        Supervisor::SendMessage<Metronome>(Tick { n: tick.n + 1 });
+        Supervisor::send<Counter>(tick);
+        Supervisor::send<Metronome>(Tick { n: tick.n + 1 });
     }
 }
 ```
@@ -580,7 +594,7 @@ test fn the_metronome_ticks_five_times_on_the_mock_clock() -> Unit {
 
 ```output 12-actors/metronome test
 metronome/Main.ck:27:27: warning[E0795]: `deadline + period` may overflow `i64`, and the program crashes at run time if it does
-metronome/Main.ck:30:54: warning[E0795]: `tick.n + 1` may overflow `i64`, and the program crashes at run time if it does
+metronome/Main.ck:30:47: warning[E0795]: `tick.n + 1` may overflow `i64`, and the program crashes at run time if it does
 metronome/Main.ck:41:26: warning[E0795]: `counted + 1` may overflow `i64`, and the program crashes at run time if it does
 ok    metronome::the_metronome_ticks_five_times_on_the_mock_clock
 tests: 1 passed, 0 failed
@@ -613,14 +627,14 @@ The Desk awaits the Stock, which answers a `Bool`, and sends the Log a note it d
 // does not answer. The last order closes the shop: it stops the Stock and the Desk.
 actor Desk {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Desk>(Order { n: 1, apples: 3 });
-        Supervisor::SendMessage<Desk>(Order { n: 2, apples: 2 });
-        Supervisor::SendMessage<Desk>(Order { n: 3, apples: 1 });
+        Supervisor::send<Desk>(Order { n: 1, apples: 3 });
+        Supervisor::send<Desk>(Order { n: 2, apples: 2 });
+        Supervisor::send<Desk>(Order { n: 3, apples: 1 });
     }
 
     fn receive<Order, 3>(order: Order) effect Supervisor -> Unit {
-        let reserved: Bool = await Supervisor::SendMessage<Stock>(Reserve { apples: order.apples });
-        Supervisor::SendMessage<Log>(Note { n: order.n, reserved: reserved });
+        let reserved: Bool = await Supervisor::send<Stock>(Reserve { apples: order.apples });
+        Supervisor::send<Log>(Note { n: order.n, reserved: reserved });
         if order.n == 3 {
             Supervisor::stop<Stock>();
             Supervisor::stop<Desk>();

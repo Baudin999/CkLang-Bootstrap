@@ -26,7 +26,7 @@ actor Store {
 
 fn main() effect Supervisor -> Int {
   Supervisor::start();
-  await Supervisor::SendMessage<Store>(Get { key: 1 })
+  await Supervisor::send<Store>(Get { key: 1 })
 }
 
 # refusals
@@ -34,4 +34,4 @@ E0922: 16, 3
 
 # expected:
 // main is no receive: no slot keeps its frame while it waits, so it cannot await.
-check Main.ck:16:3: error[E0922]: `await Supervisor::SendMessage<Store>(Get { key: 1 })` awaits outside the body of a receive
+check Main.ck:16:3: error[E0922]: `await Supervisor::send<Store>(Get { key: 1 })` awaits outside the body of a receive

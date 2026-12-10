@@ -249,7 +249,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitCollect(HirCollect collect) => $"collect {Mark(collect.Loop, VisitLoop(collect.Loop))}";
 
     public string VisitAwait(HirAwait awaited) =>
-        $"await {{ {VisitLet(awaited.Ticket)}; stop {awaited.Point}; {Expression(awaited.Answer)} }}";
+        $"await {{ {VisitLet(awaited.Asked)}; Some({VisitBinding(awaited.Ticket)}) of {awaited.Asked.Binding.Name.Text}; stop {awaited.Point}; {Expression(awaited.Answer)} }}";
 
     public string VisitLiteral(HirLiteralPattern pattern) => Expression(pattern.Literal);
 

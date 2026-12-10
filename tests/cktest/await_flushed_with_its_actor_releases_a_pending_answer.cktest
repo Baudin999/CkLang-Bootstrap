@@ -40,25 +40,25 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
-    Supervisor::SendMessage<Asker>(Quit { key: 0 });
+    Supervisor::send<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Quit { key: 0 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
     Console::line("answered");
   }
 
   fn receive<Quit, 1>(quit: Quit) effect Supervisor -> Unit {
-    Supervisor::SendMessage<Prober>(Probe { key: 2 });
-    Supervisor::SendMessage<Prober>(Probe { key: 3 });
+    Supervisor::send<Prober>(Probe { key: 2 });
+    Supervisor::send<Prober>(Probe { key: 3 });
     Supervisor::stop<Asker>();
   }
 }
 
 actor Prober {
   fn receive<Probe, 2>(probe: Probe) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: probe.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: probe.key });
     match answer {
       | 2 => Console::line("probed 2")
       | _ => Console::line("probed 3")
@@ -91,7 +91,7 @@ memory actor Store  size 192  align 64   actor.stopped Bool @0, actor.crashed Bo
 // When the Asker's flush returns, the Get of key 1 is still to start in call 0, bit 0 set, the Get at 16; its awaiter
 // let it go, so its state at 40 is Released, 1: the slot stays held while its call is still to run. Its order holds
 // it, slot 0 at 104, bit 0 set, with the write head moved on to 1 and the read head still at 0.
-state Store (192) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 10, i64 @16 1, u8 @40 1, bits @96 10, i64 @104 0, i64 @120 1, i64 @128 0
+state Store (192) at return of fn Asking::Actor<Asker>::flush.mocked: u8 @0 0, bits @8 10, i64 @16 1, u8 @40 1, bits @96 10, i64 @104 0, i64 @120 1, i64 @128 0
 // When the Prober's first Probe starts, the Store has run the released Get and freed its slot: both bits are clear, and
 // its order holds none, its heads both at 1.
 state Store (192) at entry of fn Asking::Receive<Prober, Probe, Prober.frame0, Unit>::receive.mocked: u8 @0 0, bits @8 00, bits @96 00, i64 @120 1, i64 @128 1

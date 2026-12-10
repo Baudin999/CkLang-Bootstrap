@@ -25,12 +25,12 @@ actor Store {
 // Supervisor, and itself through its own impl of Actor.
 actor Asker {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Asker>(Go { key: 1 });
+        Supervisor::send<Asker>(Go { key: 1 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-        let first: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
-        let second: Int = await Supervisor::SendMessage<Store>(Get { key: 3 });
+        let first: Int = await Supervisor::send<Store>(Get { key: go.key });
+        let second: Int = await Supervisor::send<Store>(Get { key: 3 });
         if first == 20 && second == 40 {
             Console::line("20 and 40");
         } else {

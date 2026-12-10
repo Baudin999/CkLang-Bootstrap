@@ -175,8 +175,8 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     }
 
     /// <summary>
-    /// The operand of an `await`, which must be a send, a call of the Supervisor's `SendMessage`, as its resolved name
-    /// says: it is sent as the `Ask` of that effect, whose answer is the ticket of the slot the call waits on. Anything
+    /// The operand of an `await`, which must be a send, a call of the Supervisor's `send`, as its resolved name
+    /// says: it is sent as the `ask` of that effect, whose answer holds the ticket of the slot the call waits on. Anything
     /// else is refused.
     /// </summary>
     public CkType Asked(HirExpression operand)
@@ -198,10 +198,10 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
 
     private ReportedRefusal NoSend(HirExpression operand) => Refuse.At(state.Sink, operand,
         $"`await` waits for the answer of a send to an actor, and `{Spans.Text(operand)}` is no send",
-        "Await a send, as in `await Supervisor::SendMessage<Store>(message)`; call anything else without `await`.", ErrorCodes.AwaitTakesSend);
+        "Await a send, as in `await Supervisor::send<Store>(message)`; call anything else without `await`.", ErrorCodes.AwaitTakesSend);
 
     /// <summary>
-    /// `Supervisor::TakeAnswer(ticket)`, the answer an await takes: the operation its path names, pinned to
+    /// `Supervisor::takeAnswer(ticket)`, the answer an await takes: the operation its path names, pinned to
     /// <paramref name="types"/>, which the await's send pins and no value it takes does.
     /// </summary>
     public CkType Pinned(HirCall call, IReadOnlyList<CkType> types)
@@ -328,7 +328,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// <summary>
     /// Pins each type parameter of its own that <paramref name="callee"/>'s function declares and <paramref name="call"/>
     /// names after the function's name, as `make&lt;Int&gt;(42)`, `grid&lt;3, 4&gt;(cells)`, `xs.cut&lt;n: 2&gt;()` or
-    /// `Supervisor::SendMessage&lt;Counter&gt;(tick)`: by its position among them or by its name, as the declaration
+    /// `Supervisor::send&lt;Counter&gt;(tick)`: by its position among them or by its name, as the declaration
     /// that the call names declares them, the trait's for a method an impl answers, whose own type parameters the impl's
     /// method declares in the same places, of the kind the impl gives one the trait leaves open, as `q` of
     /// `fn widen&lt;q&gt;`. Its values pin the rest. A type is held to its parameter's guard.

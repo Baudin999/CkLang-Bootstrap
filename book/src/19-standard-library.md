@@ -219,7 +219,7 @@ Six effects are declared in the stdlib, each with its provider, so a program has
 | `Clock` | `Time` | `now()`, `sleepUntil(at)` | `MonotonicClock` | `MonotonicClock::mock.time`, `.sleeps` |
 | `File` | `Files` | `read(path, into)`, `write(path, bytes)`, `append(path, bytes)`, `size(path)`, `remove(path)` | `LinuxDisk` | none |
 | `Directory` | `Directories` | `entries(path, into)`, `make(path)`, `remove(path)` | `LinuxDisk` | none |
-| `Supervisor` | `Actors` | `start`, `stop`, `restart`, `SendMessage`, ... | `RoundRobin` | none |
+| `Supervisor` | `Actors` | `start`, `stop`, `restart`, `send`, `ask`, ... | `RoundRobin` | `RoundRobin::mock.delivered`, `.undelivered` |
 
 [Effects](11-effects.md) shows `Console` and `Assert`, and [Actors](12-actors.md) the `Supervisor`.
 
@@ -276,8 +276,33 @@ An `actor` is no machinery of the compiler's own. `Actors.ck` declares what an a
 the trait `Actor` of what the Supervisor does to it, `Inbox` and `Answered` for its mail, `Roster`, through which the
 config's list of actors is started and served, and the effect `Supervisor`. `Mailboxes.ck` declares where an actor's
 calls wait, the trait `Mailbox` and its two impls, `OrderedMailbox`, the one an actor gets when its config names
-none, and `UnorderedMailbox`. `RoundRobin.ck` provides the `Supervisor`: it starts every listed actor and serves each
-once a round, in the order the config lists them.
+none, and `UnorderedMailbox`. `RoundRobin.ck` provides the `Supervisor`: it starts every listed actor, then gives
+each one turn after another, in the order the config lists them, until none runs.
+
+The mailbox is the seam between the Supervisor and an actor. Every message goes through the Supervisor, which calls the
+mailbox for the message's type. The mailbox copies the message into a free slot and answers the ticket of its call, or
+answers that it is full, and then the Supervisor crashes the actor. The mailbox owns its slots, and the Supervisor owns
+what happens to the actor. A message to a stopped actor is not delivered either.
+
+The Supervisor's operations name the actor A after their name:
+
+| Operation | What it does |
+|---|---|
+| `start()` | Starts every listed actor and gives them turns until none runs. |
+| `stop<A>()`, `restart<A>()` | Stops A, or puts its fields back to their declared values. |
+| `send<A>(message)` | Delivers the message, and lets go of its call at once. |
+| `ask<A>(message)` | Delivers the message, and answers `Some` ticket of its call, or `None` when it was not delivered. |
+| `waits<A>(ticket)` | Whether the call the ticket names is still to end. |
+| `takeAnswer<A, M, R>(ticket)` | The call's answer, `None` when it was flushed, and frees its slot. |
+| `release<A>(ticket)` | Lets go of the call, which frees its slot once it ends. |
+
+A program writes `send` and `await` a `send`; the compiler turns an awaited send into `ask`, waits on its ticket and
+takes its answer. An await whose message was not delivered has no ticket to wait on, so its call ends flushed at once.
+The operations that take a ticket only ever see the ticket of a delivered message.
+
+A test's run calls the mock `RoundRobin` carries. It delivers every message as the Supervisor does and counts each one
+it delivered in `delivered` and each one it did not in `undelivered`, which [Actors](12-actors.md) reads in a test of
+a full mailbox.
 
 So the rules of [Actors](12-actors.md), the order an actor's calls start in, what a full mailbox does and how a
 crashed actor restarts, are CkLang a program can read in these three files.

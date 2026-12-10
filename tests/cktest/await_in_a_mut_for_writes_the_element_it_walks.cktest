@@ -46,13 +46,13 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { first: 1 });
+    Supervisor::send<Asker>(Go { first: 1 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
     let mut keys: List<Int, size: 3> = [go.first, 2, 3];
     mut for (key, at) in keys {
-      mut key with await Supervisor::SendMessage<Store>(Get { key: key });
+      mut key with await Supervisor::send<Store>(Get { key: key });
     }
     if keys == [20, 30, 40] {
       Console::line("answers in place");

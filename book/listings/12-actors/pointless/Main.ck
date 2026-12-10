@@ -11,12 +11,12 @@ actor Logger {
 
 actor Asker {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Asker>(Go { key: 1 });
+        Supervisor::send<Asker>(Go { key: 1 });
     }
 
     // ANCHOR: await
     fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-        await Supervisor::SendMessage<Logger>(Note { key: go.key })
+        await Supervisor::send<Logger>(Note { key: go.key })
     }
     // ANCHOR_END: await
 }

@@ -606,9 +606,13 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>The value coming down a pipe names nothing.</summary>
     public Symbol? VisitPiped(HirPiped piped) => null;
 
-    /// <summary>An await binds its ticket where it stands, and its polls read it.</summary>
+    /// <summary>
+    /// An await binds what its send answers and the ticket that answer holds where it stands, and its answer reads the
+    /// ticket.
+    /// </summary>
     public Symbol? VisitAwait(HirAwait awaited)
     {
+        awaited.Asked.Accept(this);
         awaited.Ticket.Accept(this);
         awaited.Answer.Accept(this);
         return null;

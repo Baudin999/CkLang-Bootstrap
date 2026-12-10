@@ -3,7 +3,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`await Supervisor::SendMessage&lt;Store&gt;(m)`: the word, and the send whose answer the call waits for.</summary>
+/// <summary>`await Supervisor::send&lt;Store&gt;(m)`: the word, and the send whose answer the call waits for.</summary>
 public sealed class AwaitExpression(SourceText file, Token word, Expression operand) : Expression(file)
 {
     public Token Word { get; } = word;

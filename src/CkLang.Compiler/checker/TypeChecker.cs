@@ -348,22 +348,22 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// `await Supervisor::SendMessage&lt;A&gt;(m)`, in the body of a receive alone, whose slot keeps the frame while the
-    /// call waits: its send sent as an `Ask`, whose ticket it binds, and its answer, which the receive of A that takes m
-    /// gives. Sends.Require refuses an await of a receive that answers Unit.
+    /// `await Supervisor::send&lt;A&gt;(m)`, in the body of a receive alone, whose slot keeps the frame while the
+    /// call waits: its send sent as an `ask`, whose answer and ticket it binds, and its answer, which the receive of A
+    /// that takes m gives. Sends.Require refuses an await of a receive that answers Unit.
     /// </summary>
     public CkType VisitAwait(HirAwait awaited)
     {
         if (_scopes.Caller?.Home is null || _scopes.Fenced is not null)
         {
             throw Refuse.At(_sink, awaited, $"`{Spans.Text(awaited)}` awaits outside the body of a receive",
-                "Await in an actor's `receive`, whose slot keeps its frame while it waits; elsewhere, send with `Supervisor::SendMessage` and let a receive answer.",
+                "Await in an actor's `receive`, whose slot keeps its frame while it waits; elsewhere, send with `Supervisor::send` and let a receive answer.",
                 ErrorCodes.AwaitOutsideReceive);
         }
 
-        var sent = awaited.Ticket.Binding.Value;
+        var sent = awaited.Asked.Binding.Value;
         _calls.Asked(sent);
-        _statements.Bind(awaited.Ticket);
+        _statements.Bind(awaited);
         var asked = _program.Calls.Site((HirCall)sent);
         var (actor, message) = (asked.Types[0], asked.Types[1]);
         var answer = _sends.Answer(actor, message);

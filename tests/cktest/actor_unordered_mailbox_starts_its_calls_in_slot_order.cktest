@@ -53,11 +53,11 @@ actor Strict {
 // Each sender sends its worker Job 1, 2 and 3 in that order, each from a call of its own that awaits its answer.
 actor LooseSender {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<LooseSender>(Go { n: 0 });
+    Supervisor::send<LooseSender>(Go { n: 0 });
   }
 
   fn receive<Kick, 1>(kick: Kick) effect Supervisor -> Unit {
-    let second: Int = await Supervisor::SendMessage<Loose>(Job { n: 2 });
+    let second: Int = await Supervisor::send<Loose>(Job { n: 2 });
   }
 
   fn receive<Done, 1>(done: Done) effect Supervisor -> Unit {
@@ -66,20 +66,20 @@ actor LooseSender {
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-    Supervisor::SendMessage<LooseSender>(Kick { n: 0 });
-    let first: Int = await Supervisor::SendMessage<Loose>(Job { n: 1 });
-    let third: Int = await Supervisor::SendMessage<Loose>(Job { n: 3 });
-    Supervisor::SendMessage<LooseSender>(Done { n: 0 });
+    Supervisor::send<LooseSender>(Kick { n: 0 });
+    let first: Int = await Supervisor::send<Loose>(Job { n: 1 });
+    let third: Int = await Supervisor::send<Loose>(Job { n: 3 });
+    Supervisor::send<LooseSender>(Done { n: 0 });
   }
 }
 
 actor StrictSender {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<StrictSender>(Go { n: 0 });
+    Supervisor::send<StrictSender>(Go { n: 0 });
   }
 
   fn receive<Kick, 1>(kick: Kick) effect Supervisor -> Unit {
-    let second: Int = await Supervisor::SendMessage<Strict>(Job { n: 2 });
+    let second: Int = await Supervisor::send<Strict>(Job { n: 2 });
   }
 
   fn receive<Done, 1>(done: Done) effect Supervisor -> Unit {
@@ -88,10 +88,10 @@ actor StrictSender {
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-    Supervisor::SendMessage<StrictSender>(Kick { n: 0 });
-    let first: Int = await Supervisor::SendMessage<Strict>(Job { n: 1 });
-    let third: Int = await Supervisor::SendMessage<Strict>(Job { n: 3 });
-    Supervisor::SendMessage<StrictSender>(Done { n: 0 });
+    Supervisor::send<StrictSender>(Kick { n: 0 });
+    let first: Int = await Supervisor::send<Strict>(Job { n: 1 });
+    let third: Int = await Supervisor::send<Strict>(Job { n: 3 });
+    Supervisor::send<StrictSender>(Done { n: 0 });
   }
 }
 

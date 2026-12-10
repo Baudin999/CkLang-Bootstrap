@@ -623,7 +623,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <summary>
     /// Adds <paramref name="instance"/> to <paramref name="graph"/> with each call it runs, then each instance those
     /// calls reach that the graph lacks, at the end of <paramref name="chain"/>, the instances whose calls led here, made
-    /// by the calls of <paramref name="sites"/>, one for each but the first.
+    /// by the calls of <paramref name="sites"/>, one for each but the first. A call of an operation whose provider holds
+    /// a mock reaches the provider's function and, for a test's run, the mock's, at the same types.
     /// </summary>
     private void Visit(FunctionInstance instance, List<FunctionInstance> chain, List<CallSite> sites,
         Dictionary<FunctionInstance, List<(CallSite Site, FunctionInstance Callee)>> graph, CheckedProgram program, TypeResolver resolver)
@@ -633,25 +634,43 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         chain.Add(instance);
         foreach (var site in Running(instance, program))
         {
-            var callee = new FunctionInstance(site.Callee, Pinned(site, instance.Types), []);
-            calls.Add((site, callee));
-            if (graph.ContainsKey(callee))
+            foreach (var callee in Callees(site, instance))
             {
-                continue;
-            }
+                calls.Add((site, callee));
+                if (graph.ContainsKey(callee))
+                {
+                    continue;
+                }
 
-            if (chain.FirstOrDefault(above => Grows(above, callee)) is { } grown)
-            {
-                throw Grown(site, grown, callee);
-            }
+                if (chain.FirstOrDefault(above => Grows(above, callee)) is { } grown)
+                {
+                    throw Grown(site, grown, callee);
+                }
 
-            sites.Add(site);
-            Instantiate(callee, sites, program, resolver);
-            Visit(callee, chain, sites, graph, program, resolver);
-            sites.RemoveAt(sites.Count - 1);
+                sites.Add(site);
+                Instantiate(callee, sites, program, resolver);
+                Visit(callee, chain, sites, graph, program, resolver);
+                sites.RemoveAt(sites.Count - 1);
+            }
         }
 
         chain.RemoveAt(chain.Count - 1);
+    }
+
+    /// <summary>
+    /// The instances <paramref name="site"/> reaches from <paramref name="caller"/>: its callee and, when the provider of
+    /// the operation it calls holds a mock, the mock's function, which a test's run calls in its place, at the same types.
+    /// </summary>
+    private List<FunctionInstance> Callees(CallSite site, FunctionInstance caller)
+    {
+        var pinned = Pinned(site, caller.Types);
+        var callees = new List<FunctionInstance> { new(site.Callee, pinned, []) };
+        if (site.Through?.Mock is { } mock)
+        {
+            callees.Add(new(mock, pinned, []));
+        }
+
+        return callees;
     }
 
     /// <summary>

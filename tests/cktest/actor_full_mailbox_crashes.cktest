@@ -33,19 +33,19 @@ record Tick { n: Int }
 // hold.
 actor Feeder {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Feeder>(Go { n: 1 });
+    Supervisor::send<Feeder>(Go { n: 1 });
   }
 
   fn receive<Go, 2>(go: Go) effect Supervisor -> Unit {
     if go.n == 1 {
-      Supervisor::SendMessage<Counter>(Tick { n: 100 });
-      Supervisor::SendMessage<Feeder>(Go { n: 2 });
+      Supervisor::send<Counter>(Tick { n: 100 });
+      Supervisor::send<Feeder>(Go { n: 2 });
     } else {
-      Supervisor::SendMessage<Counter>(Tick { n: 1 });
-      Supervisor::SendMessage<Counter>(Tick { n: 2 });
-      Supervisor::SendMessage<Counter>(Tick { n: 3 });
-      Supervisor::SendMessage<Counter>(Tick { n: 4 });
-      Supervisor::SendMessage<Counter>(Tick { n: 5 });
+      Supervisor::send<Counter>(Tick { n: 1 });
+      Supervisor::send<Counter>(Tick { n: 2 });
+      Supervisor::send<Counter>(Tick { n: 3 });
+      Supervisor::send<Counter>(Tick { n: 4 });
+      Supervisor::send<Counter>(Tick { n: 5 });
       Supervisor::stop<Feeder>();
     }
   }
@@ -91,7 +91,7 @@ returns: 0
 memory actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool @8, actor.crashed Bool @9, actor.mail0 OrderedMailbox<Tick, Unit, Unit, slots: 4> @16, 48 B to fill its last line
 
 // When the Counter's reset returns, `received` is back at 0, and its mailbox holds ticks 1 to 4 in its four calls, at
-// 24, 56, 88 and 120, each Released, tag 1, as a SendMessage leaves it: no fifth tick. The tick of 100 ran from slot 0
+// 24, 56, 88 and 120, each Released, tag 1, as a send leaves it: no fifth tick. The tick of 100 ran from slot 0
 // and moved both heads of the order to slot 1, so the order at 152 holds the slots of ticks 1 to 4 from its slot 1
 // round to its slot 0: 0 at 168, 1 at 176, 2 at 184 and 3 at 160. Its write head went round to slot 1, at 192, where
 // its read head still stands, at 200.

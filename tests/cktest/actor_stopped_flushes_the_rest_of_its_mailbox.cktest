@@ -35,11 +35,11 @@ actor Counter {
 
   fn start() effect Supervisor, Console -> Unit {
     Console::line("start");
-    Supervisor::SendMessage<Counter>(Tick { n: 1 });
-    Supervisor::SendMessage<Counter>(Tick { n: 2 });
-    Supervisor::SendMessage<Counter>(Tick { n: 3 });
-    Supervisor::SendMessage<Counter>(Tick { n: 4 });
-    Supervisor::SendMessage<Counter>(Tick { n: 5 });
+    Supervisor::send<Counter>(Tick { n: 1 });
+    Supervisor::send<Counter>(Tick { n: 2 });
+    Supervisor::send<Counter>(Tick { n: 3 });
+    Supervisor::send<Counter>(Tick { n: 4 });
+    Supervisor::send<Counter>(Tick { n: 5 });
   }
 
   fn receive<Tick, 5>(tick: Tick) effect Console -> Unit {
@@ -54,7 +54,7 @@ actor Counter {
 }
 
 # expected:
-// Five ticks wait in the mailbox when the first round serves it. The first writes `first` and sets `received` to 10;
+// Five ticks wait in the mailbox when its first turn begins. The first writes `first` and sets `received` to 10;
 // the second writes `stop` and stops the Counter through its Actor's stop, which asks the Supervisor; ticks 3, 4 and 5
 // are flushed, so nothing more is written, the Supervisor finds no actor running, and main returns 0.
 check clean
@@ -62,11 +62,11 @@ returns: 0
 
 // The machine's own reading of the Counter, an object of four cache lines: `received` at 0, its marks at 8 and 9, and
 // at 16 its OrderedMailbox of five calls of 32 bytes from 24, then at 184 the order they start in, a Ring<Int, size: 5> of
-// five Ints from 192 and its heads at 232 and 240. Before the first round serves it, start has posted five ticks into
+// five Ints from 192 and its heads at 232 and 240. Before its first turn, start has posted five ticks into
 // the five calls in the order sent: every bit is set, call i holds the tick of n = i + 1 at 24 + 32 * i and is
-// Released, tag 1, at 48 + 32 * i, as a SendMessage leaves it; the order holds slot i in its slot i, its write head
+// Released, tag 1, at 48 + 32 * i, as a send leaves it; the order holds slot i in its slot i, its write head
 // went round to 0 and its read head stands at 0.
-state Counter (256) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1, i64 @152 5, u8 @176 1, bits @184 11111, i64 @192 0, i64 @200 1, i64 @208 2, i64 @216 3, i64 @224 4, i64 @232 0, i64 @240 0
+state Counter (256) at entry of fn RoundRobin::turn.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1, i64 @152 5, u8 @176 1, bits @184 11111, i64 @192 0, i64 @200 1, i64 @208 2, i64 @216 3, i64 @224 4, i64 @232 0, i64 @240 0
 // When main returns, only the first tick set `received` to 10 and the second stopped the Counter: it is stopped, and
 // the stop emptied its mailbox, the three ticks still in it among the calls: every bit of its calls and of its order
 // is clear, and both heads of the order stand at 0.

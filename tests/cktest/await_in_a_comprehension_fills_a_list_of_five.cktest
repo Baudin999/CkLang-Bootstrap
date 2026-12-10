@@ -46,11 +46,11 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { keys: [0, 1, 2, 3, 0] });
+    Supervisor::send<Asker>(Go { keys: [0, 1, 2, 3, 0] });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    let answers: List<Int, size: 5> = [for key in go.keys => await Supervisor::SendMessage<Store>(Get { key: key })];
+    let answers: List<Int, size: 5> = [for key in go.keys => await Supervisor::send<Store>(Get { key: key })];
     if answers == [10, 20, 30, 40, 10] {
       Console::line("five answers");
     } else {

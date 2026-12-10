@@ -10,8 +10,14 @@
 // message, the `Receive` and the `Frames` of Mailboxes.ck, and for a receive that answers an `Answered`, which takes
 // the answer of a call. A `MailTicket` names a slot of a mailbox of an actor, the call an awaiting call waits on.
 //
+// The mailbox is the seam between the Supervisor and an actor. Every message goes through the Supervisor, which calls
+// the actor's mailbox for its type: the mailbox copies the message into a free slot and answers the ticket of its call,
+// or answers that it is full, and then the Supervisor crashes the actor. The mailbox owns its slots; the Supervisor
+// owns what happens to the actor. `ask` answers the ticket, or none when the Supervisor did not deliver the message, so
+// the ticket operations only ever see the ticket of a delivered message.
+//
 // A send takes one of two paths, and the answer type of the receive picks it: a receive that answers Unit is fire and
-// forget, and awaiting it is refused; one that answers a value is awaited, and a plain `SendMessage` to it is refused.
+// forget, and awaiting it is refused; one that answers a value is awaited, and a plain `send` to it is refused.
 // The config's `actors: [ … ]` is the impl of `Roster` at `Listed`, which each project makes in its environment, the
 // module `config`: it starts each listed actor and serves each once, in the order the config lists them. Every
 // stopping, starting, sending, waiting, answering and releasing goes through the Supervisor, an effect, so a test can
@@ -56,9 +62,9 @@ effect Supervisor {
    fn start() -> Unit
    fn stop<A>() where A is Actor -> Unit
    fn restart<A>() where A is Actor -> Unit
-   fn SendMessage<A>(message: M) where A is Actor -> Unit
-   fn Ask<A>(message: M) where A is Actor -> MailTicket
-   fn Waits<A>(ticket: MailTicket) where A is Actor -> Bool
-   fn TakeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R>
-   fn Release<A>(ticket: MailTicket) where A is Actor -> Unit
+   fn send<A>(message: M) where A is Actor -> Unit
+   fn ask<A>(message: M) where A is Actor -> Option<MailTicket>
+   fn waits<A>(ticket: MailTicket) where A is Actor -> Bool
+   fn takeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R>
+   fn release<A>(ticket: MailTicket) where A is Actor -> Unit
 }

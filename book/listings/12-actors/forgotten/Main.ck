@@ -11,12 +11,12 @@ actor Store {
 
 actor Asker {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Asker>(Go { key: 1 });
+        Supervisor::send<Asker>(Go { key: 1 });
     }
 
     // ANCHOR: send
     fn receive<Go, 1>(go: Go) effect Supervisor -> Unit {
-        Supervisor::SendMessage<Store>(Get { key: go.key });
+        Supervisor::send<Store>(Get { key: go.key });
         Supervisor::stop<Asker>();
     }
     // ANCHOR_END: send

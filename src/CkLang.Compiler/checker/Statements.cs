@@ -43,15 +43,22 @@ public sealed class Statements(CheckerState state, TypeChecker checker, Writes w
     }
 
     /// <summary>
-    /// A `let` whose value the checker already read, an await's ticket, which its send answers: bound at the type it
-    /// writes, which that answer is.
+    /// What an await's send answers and the ticket that answer holds, which the checker already read: each bound at the
+    /// type its desugaring writes, which that answer and its ticket are. The ticket is a copy, which lies in no list.
     /// </summary>
-    public void Bind(HirLet let)
+    public void Bind(HirAwait awaited)
     {
-        writes.Declared(let);
-        var written = let.Binding.Type
+        var asked = awaited.Asked;
+        writes.Declared(asked);
+        var answered = asked.Binding.Type
+            ?? throw new InvalidOperationException("compiler bug: what an await's send answers is bound without the type its desugaring writes");
+        state.Write(asked.Binding.Stored, checker.Written.ResolveStored(answered));
+
+        var ticket = awaited.Ticket;
+        var held = ticket.Type
             ?? throw new InvalidOperationException("compiler bug: an await's ticket is bound without the type its desugaring writes");
-        state.Write(let.Binding.Stored, checker.Written.ResolveStored(written));
+        state.Write(ticket.Stored, checker.Written.ResolveStored(held));
+        state.Write(ticket.LiesIn, null);
     }
 
     /// <summary>`mut target with value;` and `target = value;` write a value of the place's type into a place a write may write.</summary>

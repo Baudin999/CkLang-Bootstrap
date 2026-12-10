@@ -881,14 +881,14 @@ actor Metronome {
 
     fn start() effect Supervisor, Clock -> Unit {
         mut deadline with Clock::now();
-        Supervisor::SendMessage<Metronome>(Tick { n: 1 });
+        Supervisor::send<Metronome>(Tick { n: 1 });
     }
 
     fn receive<Tick, 2>(tick: Tick) effect Supervisor, Clock -> Unit {
         mut deadline with Int::clamp(deadline + period);
         Clock::sleepUntil(deadline);
-        Supervisor::SendMessage<World>(tick);
-        Supervisor::SendMessage<Metronome>(Tick { n: Int::wrap(tick.n + 1) });
+        Supervisor::send<World>(tick);
+        Supervisor::send<Metronome>(Tick { n: Int::wrap(tick.n + 1) });
     }
 }
 
@@ -1509,17 +1509,17 @@ fn decision(text: String, price: Int) -> String {
 // Trader asks Quotes for two prices and waits for each answer before it decides.
 actor Trader {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Trader>(Go { budget: 100 });
+        Supervisor::send<Trader>(Go { budget: 100 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-        let first: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 0 });
+        let first: Int = await Supervisor::send<Quotes>(Question { symbol: 0 });
         if first <= go.budget {
             Console::line(decision("buy symbol 0 at ", first));
         } else {
             Console::line(decision("skip symbol 0 at ", first));
         }
-        let second: Int = await Supervisor::SendMessage<Quotes>(Question { symbol: 1 });
+        let second: Int = await Supervisor::send<Quotes>(Question { symbol: 1 });
         if second <= go.budget {
             Console::line(decision("buy symbol 1 at ", second));
         } else {
@@ -1532,7 +1532,7 @@ actor Trader {
 ```
 
 A `receive` that answers a value, as the one of Quotes answers an `Int`, is awaited:
-`await Supervisor::SendMessage<Quotes>(...)` sends the question and waits for the answer, and the Trader's receive
+`await Supervisor::send<Quotes>(...)` sends the question and waits for the answer, and the Trader's receive
 goes on with the price once Quotes has answered.
 A `receive` that answers `Unit` is fire and forget, as the Trader's own.
 

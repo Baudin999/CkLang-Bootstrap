@@ -603,7 +603,7 @@ public static class ErrorCodes
     public const string ActorNotListed = "E0911";
 
     /// <summary>
-    /// tests/cktest/actor_sent_a_message_it_has_no_receive_for_refuses.cktest: `Supervisor::SendMessage&lt;A&gt;(m)` where
+    /// tests/cktest/actor_sent_a_message_it_has_no_receive_for_refuses.cktest: `Supervisor::send&lt;A&gt;(m)` where
     /// the actor A declares no `receive` for the type of m.
     /// </summary>
     public const string NoReceiveForMessage = "E0913";
@@ -826,7 +826,7 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/await_of_no_send_refuses.cktest: an `await` of anything but a send to an actor, a call that resolves
-    /// to the Supervisor's `SendMessage&lt;A&gt;(m)`, whose answer alone fills the slot it waits on.
+    /// to the Supervisor's `send&lt;A&gt;(m)`, whose answer alone fills the slot it waits on.
     /// </summary>
     public const string AwaitTakesSend = "E0923";
 

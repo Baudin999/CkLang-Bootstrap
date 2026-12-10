@@ -41,31 +41,31 @@ actor Store {
 
 actor Middle {
   fn receive<Get, 1>(get: Get) effect Supervisor -> Int {
-    let fetched: Int = await Supervisor::SendMessage<Store>(Fetch { key: get.key });
+    let fetched: Int = await Supervisor::send<Store>(Fetch { key: get.key });
     fetched
   }
 }
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Quit, 1>(quit: Quit) effect Supervisor -> Unit {
-    Supervisor::SendMessage<Prober>(Probe { key: 2 });
+    Supervisor::send<Prober>(Probe { key: 2 });
     Supervisor::stop<Asker>();
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    Supervisor::SendMessage<Asker>(Quit { key: 0 });
-    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: go.key });
+    Supervisor::send<Asker>(Quit { key: 0 });
+    let answer: Int = await Supervisor::send<Middle>(Get { key: go.key });
     Console::line("answered");
   }
 }
 
 actor Prober {
   fn receive<Probe, 1>(probe: Probe) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Middle>(Get { key: probe.key });
+    let answer: Int = await Supervisor::send<Middle>(Get { key: probe.key });
     match answer {
       | 2 => Console::line("probed 2")
       | _ => Console::line("probed other")
@@ -99,7 +99,7 @@ memory actor Middle  size 128  align 64   actor.stopped Bool @0, actor.crashed B
 // When the Asker's flush returns, the Middle's call is held, bit 0 at 8 set, with the Get of key 1 at 16 and the
 // ticket of the Store's slot 0 of its mailbox 0 at 24 and 32; its awaiter let it go, so its state at 40 is Released,
 // 1, and its frame's tag at 41 is 1, the await point its call stopped at.
-state Middle (128) at return of fn Asking::Actor<Asker>::flush: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1, u8 @41 1
+state Middle (128) at return of fn Asking::Actor<Asker>::flush.mocked: u8 @0 0, bits @8 1, i64 @16 1, i64 @24 0, i64 @32 0, u8 @40 1, u8 @41 1
 // When the Prober's Probe starts, the Middle's call has ended and freed its slot, and its order at 56 holds no call:
 // both its heads, at 72 and 80, went round to 0.
 state Middle (128) at entry of fn Asking::Receive<Prober, Probe, Prober.frame0, Unit>::receive.mocked: u8 @0 0, bits @8 0, bits @56 0, i64 @72 0, i64 @80 0

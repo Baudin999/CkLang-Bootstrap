@@ -39,21 +39,21 @@ actor Store {
 
 actor Asker {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Asker>(Go { key: 1 });
+    Supervisor::send<Asker>(Go { key: 1 });
   }
 
   fn receive<Go, 1>(go: Go) effect Supervisor, Console -> Unit {
-    Supervisor::SendMessage<Prober>(Probe { key: 2 });
-    Supervisor::SendMessage<Prober>(Probe { key: 3 });
+    Supervisor::send<Prober>(Probe { key: 2 });
+    Supervisor::send<Prober>(Probe { key: 3 });
     Supervisor::stop<Asker>();
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: go.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: go.key });
     Console::line("answered");
   }
 }
 
 actor Prober {
   fn receive<Probe, 2>(probe: Probe) effect Supervisor, Console -> Unit {
-    let answer: Int = await Supervisor::SendMessage<Store>(Get { key: probe.key });
+    let answer: Int = await Supervisor::send<Store>(Get { key: probe.key });
     match answer {
       | 2 => Console::line("probed 2")
       | _ => Console::line("probed 3")

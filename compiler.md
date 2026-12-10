@@ -194,9 +194,17 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   variants by their names or paths and literals. The language checks it as every value: a field the record or a variant
   does not declare is refused, and so is a field it leaves out. The config file becomes the module `config`, which no
   other file reaches: those types and the value, a `HirConfig`, which holds what the value says, the provider each
-  effect it lists chooses and the actors it lists, in the order the Supervisor starts and serves them. It comes first
-  among the project's files, so a project type that takes the name of one of its types is refused as a shadow. An
-  effect or an actor listed twice, and an actor not listed, are refused at the build of the HIR.
+  effect it lists chooses and the actors it lists, in the order the Supervisor starts them and gives them turns. It
+  comes first among the project's files, so a project type that takes the name of one of its types is refused as a
+  shadow. An effect or an actor listed twice, and an actor not listed, are refused at the build of the HIR.
+- Actors: `ActorDesugaring` turns an `actor` into the record of its state and impls of the traits of the stdlib's
+  `Actors.ck` and `Mailboxes.ck`. The mailbox is the seam between the Supervisor and an actor: every message goes
+  through the effect `Supervisor`, whose provider calls the actor's `Inbox`, and the mailbox answers the ticket of the
+  call or that it is full. A program writes `Supervisor::send<A>(m)`. `await Supervisor::send<A>(m)` becomes a
+  `HirAwait`: `let await.askedK: Option<MailTicket>` binds what the send answers once the checker sends it as `ask`,
+  `await.ticketK: MailTicket` binds the ticket its `Some` holds, and `Supervisor::takeAnswer(await.ticketK)` takes the
+  answer. The MIR ends the call flushed at once on `None`, a message the Supervisor did not deliver, and stops it at its
+  await point on `Some`.
 - Never does: resolve a name. Every name stays as written.
 - Every HIR node carries a `HirSpan` and slots, one `Slot<T>` per fact a later pass settles. A slot names the pass that
   may write it, is written once, and is readable only after its phase is sealed. A pass cannot skip a node, because an
@@ -269,6 +277,9 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   as `effects: [ Meter { provider: Gauge } ]`.
   Each call of an operation is then a static call, so an effect costs nothing at run time. A provider holds its own
   `mock` block. A test's run calls the mock where `main`'s run calls the provider, as the instance flagged `Mocked`.
+  The call graph's walk reaches both at each call of an operation, the provider's function and the mock's at the same
+  types, so a generic operation's mock, as the `Supervisor` mock of `RoundRobin`, is made at each type a test's run
+  calls it at.
 - Folder: `checker/`. Checked-node types are in `hir/checked/`, types in `hir/types/`.
 
 ### 2.7 Layout (a forgotten step)

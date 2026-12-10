@@ -16,14 +16,14 @@ record Note { n: Int, reserved: Bool }
 // does not answer. The last order closes the shop: it stops the Stock and the Desk.
 actor Desk {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Desk>(Order { n: 1, apples: 3 });
-        Supervisor::SendMessage<Desk>(Order { n: 2, apples: 2 });
-        Supervisor::SendMessage<Desk>(Order { n: 3, apples: 1 });
+        Supervisor::send<Desk>(Order { n: 1, apples: 3 });
+        Supervisor::send<Desk>(Order { n: 2, apples: 2 });
+        Supervisor::send<Desk>(Order { n: 3, apples: 1 });
     }
 
     fn receive<Order, 3>(order: Order) effect Supervisor -> Unit {
-        let reserved: Bool = await Supervisor::SendMessage<Stock>(Reserve { apples: order.apples });
-        Supervisor::SendMessage<Log>(Note { n: order.n, reserved: reserved });
+        let reserved: Bool = await Supervisor::send<Stock>(Reserve { apples: order.apples });
+        Supervisor::send<Log>(Note { n: order.n, reserved: reserved });
         if order.n == 3 {
             Supervisor::stop<Stock>();
             Supervisor::stop<Desk>();

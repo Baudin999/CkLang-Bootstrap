@@ -40,15 +40,15 @@ actor Pong {
 
 actor Ping {
   fn start() effect Supervisor -> Unit {
-    Supervisor::SendMessage<Pong>(Ball { n: 1 });
-    Supervisor::SendMessage<Pong>(Ball { n: 2 });
-    Supervisor::SendMessage<Ping>(Serve { n: 3 });
+    Supervisor::send<Pong>(Ball { n: 1 });
+    Supervisor::send<Pong>(Ball { n: 2 });
+    Supervisor::send<Ping>(Serve { n: 3 });
   }
 
   fn receive<Serve, 1>(serve: Serve) effect Supervisor, Console -> Unit {
-    Supervisor::SendMessage<Pong>(Ball { n: 4 });
-    Supervisor::SendMessage<Pong>(Ball { n: 5 });
-    Supervisor::SendMessage<Pong>(Ball { n: 6 });
+    Supervisor::send<Pong>(Ball { n: 4 });
+    Supervisor::send<Pong>(Ball { n: 5 });
+    Supervisor::send<Pong>(Ball { n: 6 });
     Console::line("ping");
     Actor<Ping>::stop();
   }

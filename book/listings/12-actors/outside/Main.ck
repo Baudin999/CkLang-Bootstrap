@@ -11,7 +11,7 @@ actor Store {
 
 actor Asker {
     fn start() effect Supervisor -> Unit {
-        Supervisor::SendMessage<Asker>(Go { key: 1 });
+        Supervisor::send<Asker>(Go { key: 1 });
     }
 
     fn receive<Go, 1>(go: Go) effect Supervisor -> Unit = Supervisor::stop<Asker>()
@@ -20,7 +20,7 @@ actor Asker {
 // ANCHOR: main
 fn main() effect Supervisor -> Int {
     Supervisor::start();
-    let key: Int = await Supervisor::SendMessage<Store>(Get { key: 1 });
+    let key: Int = await Supervisor::send<Store>(Get { key: 1 });
     key
 }
 // ANCHOR_END: main
