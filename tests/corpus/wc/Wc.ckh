@@ -1,0 +1,15 @@
+mod Wc
+
+// The most bytes of a file that `count` reads.
+const capacity: Int = 64;
+
+// What a text holds: its line breaks, its words and its bytes.
+record Counts { lines: Int, words: Int, bytes: Int }
+
+// The line breaks, the words and the bytes of the filled slots of `text`. A line break is the byte 10, and a word is a
+// run of bytes that are none of a space, a tab or a line break.
+fn tally(text: List<byte, size: n>) -> Counts
+
+// The counts of the file at `path`, read whole into `capacity` slots. A missing file answers `NotFound`, a refused one
+// `NoAccess`, and a file of more than `capacity` bytes `FileTooLarge`.
+fn count(path: String) effect File -> Counts or NotFound or NoAccess or FileTooLarge

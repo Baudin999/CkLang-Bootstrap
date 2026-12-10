@@ -3,7 +3,7 @@
 This chapter is a gallery of small programs to read, run and change. They come from two places in the repository:
 
 - `tests/corpus/` holds the canonical programs: a prime sieve, a ledger, an order book, an autopilot, a perceptron, a
-  shop in folders and a game server.
+  shop in folders, a game server and a word count over files.
   They are the language's documentation, written to read as idiomatic CkLang.
 - `tests/examples/` holds little apps written for this book: a thermostat, a sensor monitor, a calculator, a checksum
   and two actors trading.
@@ -977,6 +977,229 @@ The four players take 200 bytes in place, with no pointer to a heap.
 
 **Try:** set `hit_damage` to 0 in `Game.ck`, so the three players that meet pass through each other, and pin the
 checksum the World then writes.
+
+## Files: wc
+
+**What it shows:** the effect `File` and its provider `LinuxDisk`, a function that reads a file whole into a fixed
+list, and tests that seed the mock disk instead of touching a real one.
+
+```ck 17-examples/wc/Wc.ckh
+mod Wc
+
+// The most bytes of a file that `count` reads.
+const capacity: Int = 64;
+
+// What a text holds: its line breaks, its words and its bytes.
+record Counts { lines: Int, words: Int, bytes: Int }
+
+// The line breaks, the words and the bytes of the filled slots of `text`. A line break is the byte 10, and a word is a
+// run of bytes that are none of a space, a tab or a line break.
+fn tally(text: List<byte, size: n>) -> Counts
+
+// The counts of the file at `path`, read whole into `capacity` slots. A missing file answers `NotFound`, a refused one
+// `NoAccess`, and a file of more than `capacity` bytes `FileTooLarge`.
+fn count(path: String) effect File -> Counts or NotFound or NoAccess or FileTooLarge
+```
+
+`Wc.ckh` is the module's surface: `tally` counts a text, and `count` counts a file. `tally` takes `List<byte, size: n>`,
+so it counts a `String` and a list of any other size alike, and it names no effect: it is a pure function of its
+bytes. `count` is the only function of `Wc` that touches the disk, and its row says so: `effect File`. Its answer is
+`Counts or NotFound or NoAccess or FileTooLarge`, the three errors `File::read` can answer, which the caller matches.
+
+```ck 17-examples/wc/Wc.ck
+mod Wc
+
+// The bytes that end a word: a tab, a line break and a space.
+const tab: byte = 9;
+const newline: byte = 10;
+const space: byte = 32;
+
+fn is_blank(b: byte) -> Bool = b == tab || b == newline || b == space
+
+fn tally(text: List<byte, size: n>) -> Counts {
+    let mut lines: Int = 0;
+    let mut words: Int = 0;
+    let mut inside: Bool = false;
+    for b in text {
+        if b == newline {
+            mut lines with lines + 1;
+        }
+        if is_blank(b) {
+            mut inside with false;
+        } else {
+            if !inside {
+                mut words with words + 1;
+            }
+            mut inside with true;
+        }
+    }
+    Counts { lines: lines, words: words, bytes: text.pos() }
+}
+
+fn count(path: String) effect File -> Counts or NotFound or NoAccess or FileTooLarge {
+    let mut into: List<byte, size: capacity> = [];
+    match File::read(path, into) {
+    | read: Int => tally(into)
+    | NotFound => NotFound
+    | NoAccess => NoAccess
+    | FileTooLarge => FileTooLarge
+    }
+}
+```
+
+`File::read(path, into)` fills the first slots of `into` with the file's bytes and answers how many it wrote. It takes
+the whole file or none: a file of more than `capacity` bytes answers `FileTooLarge` and writes nothing, so `count` never
+counts half a file. `tally` then walks the filled slots once. A line break is the byte 10. A word starts at a byte that
+is no tab, no line break and no space, after a byte that was one or after nothing, so `inside` remembers whether the
+last byte was part of a word. Two spaces between words, as in `three  four`, make one word. The bytes are `text.pos()`,
+the filled slots. No allocation happens: `into` is a local list of 64 slots, and `tally` builds one record.
+
+```ck 17-examples/wc/Main.ck
+mod Main
+
+// The directory main writes in, which Linux keeps for temporary files, and the file it writes there.
+const directory: String = "/tmp";
+const path: String = "/tmp/poem.txt";
+
+// What the file holds: four lines, the second with two spaces between its words, the third empty.
+const text: String = "one two\nthree  four\n\nfive\n";
+
+// What main answers when the file cannot be written or counted.
+const failed: Int = -1;
+
+// main writes the text to the file, 26 bytes: "one two" and its break are 8, "three  four" and its break 12, the empty
+// line 1, and "five" and its break 5. It reads them back and counts 4 line breaks, 5 words and 26 bytes, and answers
+// the bytes.
+// prints: 4
+// prints: 5
+// prints: 26
+// returns: 26
+fn main() effect File, Console -> Int {
+    match File::write(path, text) {
+    | Unit => {
+        match Wc::count(path) {
+        | counts: Wc::Counts => {
+            Console::line(counts.lines.show());
+            Console::line(counts.words.show());
+            Console::line(counts.bytes.show());
+            counts.bytes
+        }
+        | NotFound => failed
+        | NoAccess => failed
+        | FileTooLarge => failed
+        }
+    }
+    | NotFound => failed
+    | NoAccess => failed
+    }
+}
+
+// The mock disk starts empty in each test, so the seeded file is the only one: its counts are the text's.
+test fn count_reads_the_seeded_file_and_counts_it() -> Unit {
+    LinuxDisk::mock.seedFile("seeded.txt", text);
+    match Wc::count("seeded.txt") {
+    | counts: Wc::Counts => {
+        Assert::that(counts.lines == 4);
+        Assert::that(counts.words == 5);
+        Assert::that(counts.bytes == 26)
+    }
+    | NotFound => Assert::that(false)
+    | NoAccess => Assert::that(false)
+    | FileTooLarge => Assert::that(false)
+    }
+}
+
+test fn an_empty_text_has_no_line_no_word_and_no_byte() -> Unit {
+    let counts: Wc::Counts = Wc::tally("");
+    Assert::that(counts.lines == 0);
+    Assert::that(counts.words == 0);
+    Assert::that(counts.bytes == 0)
+}
+
+// A last line with no break ends no line, but its word counts: "a b" holds 0 line breaks, 2 words and 3 bytes.
+test fn a_last_line_without_a_break_counts_its_words_not_a_line() -> Unit {
+    let counts: Wc::Counts = Wc::tally("a b");
+    Assert::that(counts.lines == 0);
+    Assert::that(counts.words == 2);
+    Assert::that(counts.bytes == 3)
+}
+
+test fn a_missing_path_answers_not_found() -> Unit {
+    match Wc::count("missing.txt") {
+    | counts: Wc::Counts => Assert::that(false)
+    | NotFound => {}
+    | NoAccess => Assert::that(false)
+    | FileTooLarge => Assert::that(false)
+    }
+}
+
+test fn a_refused_path_answers_no_access() -> Unit {
+    LinuxDisk::mock.seedFile("secret.txt", text);
+    LinuxDisk::mock.refuse("secret.txt");
+    match Wc::count("secret.txt") {
+    | counts: Wc::Counts => Assert::that(false)
+    | NotFound => Assert::that(false)
+    | NoAccess => {}
+    | FileTooLarge => Assert::that(false)
+    }
+}
+
+// The file holds 65 bytes, one past the 64 slots count reads into.
+test fn a_file_past_the_capacity_answers_file_too_large() -> Unit {
+    let mut big: List<byte, size: 100> = [];
+    for _ in 65 {
+        match big.append([97]) {
+        | Unit => {}
+        | CollectionFull => {}
+        }
+    }
+    LinuxDisk::mock.seedFile("big.txt", big);
+    match Wc::count("big.txt") {
+    | counts: Wc::Counts => Assert::that(false)
+    | NotFound => Assert::that(false)
+    | NoAccess => Assert::that(false)
+    | FileTooLarge => {}
+    }
+}
+
+// main runs over the mock disk too. The mock starts with no directory, so the test seeds the one main writes in; then
+// main writes the file there and reads it back, and the lines it printed are kept.
+test fn main_writes_the_file_counts_it_and_prints_the_counts() -> Unit {
+    LinuxDisk::mock.seedDirectory(directory);
+    let returned: Int = main();
+    Assert::that(returned == 26);
+    Assert::that(StdioConsole::mock.lines == ["4", "5", "26"])
+}
+```
+
+`main` writes `text` to `/tmp/poem.txt` with `File::write`. It then reads the file back through `Wc::count` and writes
+the three counts, one on a line. Its row names `File` for the write and `Console` for the lines, and `count` names
+`File` itself. Each error of both unions has an arm, and each answers `failed`, -1. The text holds 26 bytes, 4 line
+breaks and 5 words, so main prints 4, 5 and 26 and answers 26. Its comment derives them from the text, not from a run.
+The path is in `/tmp`, the directory Linux keeps for temporary files, which every user may write in.
+
+```output 17-examples/wc run
+4
+5
+26
+```
+
+A test's run does not call Linux. `LinuxDisk` keeps a mock disk in memory, empty at the start of each test. The test
+sets it up with the mock's own functions, `LinuxDisk::mock.seedFile(path, bytes)` to put a file there and
+`LinuxDisk::mock.refuse(path)` to make every operation on a path answer `NoAccess`. Then it calls `Wc::count` and reads
+what comes back. So the tests pin what no real disk could pin without setting one up: the counts of a seeded file, a
+path that is not there, a path the kernel refuses and a file of 65 bytes, one past the 64 slots. The two tests of the
+counting rules, an empty text and a last line with no break, call `Wc::tally` directly: it needs no disk.
+
+`main_writes_the_file_counts_it_and_prints_the_counts` runs `main` itself over the mock. The mock holds no directory
+until a test seeds one, as `seedDirectory` does for `/tmp`, so a write into a missing directory answers `NotFound`. With
+`/tmp` seeded, the write goes to the mock disk, and the three lines `main` prints are kept in
+`StdioConsole::mock.lines`. A record has no `==` here, since `==` goes through `Equals` and `Counts` has no impl, so
+each test checks one field at a time.
+
+**Try:** change `text` and the three `// prints:` lines with it. Add a tab to a word gap and see that the count of words
+holds. Lower `capacity` to 16: the 26 bytes of the file no longer fit, `count` answers `FileTooLarge`, `main` answers
+-1 and prints nothing, and the tests that read the file fail.
 
 ## A thermostat
 
