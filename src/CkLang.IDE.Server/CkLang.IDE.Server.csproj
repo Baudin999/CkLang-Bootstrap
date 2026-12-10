@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ckide</AssemblyName>
+    <RootNamespace>CkLang.IDE.Server</RootNamespace>
+    <!-- ckide reads and writes no culture's text, as ckc does. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Web>$(MSBuildThisFileDirectory)../CkLang.IDE.Web/</Web>
+    <CodeMirror>$(Web)vendor/codemirror-5.65.18/</CodeMirror>
+    <!-- The page's TypeScript compiles with the standalone tsgo binary that mise installs, named tsc, at this version
+         alone: no npm, no node_modules, no bundler. -->
+    <Tsgo>tsc</Tsgo>
+    <TsgoVersion>Version 7.0.2</TsgoVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CkLang.Compiler/CkLang.Compiler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The page and what it loads travel beside ckide, in web/. -->
+    <None Include="$(Web)index.html;$(Web)ide.css" Link="web/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(CodeMirror)codemirror.js;$(CodeMirror)codemirror.css" Link="web/vendor/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <PageSource Include="$(Web)src/*.ts;$(Web)tsconfig.json" />
+    <!-- In the order SHA256SUMS lists them. -->
+    <Vendored Include="$(CodeMirror)codemirror.js;$(CodeMirror)codemirror.css;$(CodeMirror)LICENSE" />
+  </ItemGroup>
+
+  <!-- Every vendored file holds the bytes SHA256SUMS records for it, or the build fails. -->
+  <Target Name="VerifyVendored" BeforeTargets="Build">
+    <GetFileHash Files="@(Vendored)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="VendoredHash" />
+    </GetFileHash>
+    <ReadLinesFromFile File="$(CodeMirror)SHA256SUMS">
+      <Output TaskParameter="Lines" ItemName="RecordedSum" />
+    </ReadLinesFromFile>
+    <!-- A condition compares strings ignoring case, so the hex of either case matches. -->
+    <PropertyGroup>
+      <ComputedSums>@(VendoredHash->'%(FileHash)  %(Filename)%(Extension)')</ComputedSums>
+      <RecordedSums>@(RecordedSum)</RecordedSums>
+    </PropertyGroup>
+    <Error Condition="'$(ComputedSums)' != '$(RecordedSums)'" Text="a vendored file of $(CodeMirror) does not hold the bytes its SHA256SUMS records: $(ComputedSums)" />
+  </Target>
+
+  <!-- tsgo type-checks the page and writes its ES modules to web/js; a page that does not type-check fails the build. -->
+  <Target Name="CompilePage" BeforeTargets="Build" Inputs="@(PageSource)" Outputs="$(OutDir)web/js/main.js">
+    <Exec Command="$(Tsgo) --version" ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="FoundTsgo" />
+    </Exec>
+    <Error Condition="'$(FoundTsgo)' != '$(TsgoVersion)'" Text="the page compiles with tsgo $(TsgoVersion) from mise, and `$(Tsgo) --version` says `$(FoundTsgo)`" />
+    <Exec Command="$(Tsgo) -p &quot;$(Web)tsconfig.json&quot; --outDir &quot;$(OutDir)web/js&quot;" />
+  </Target>
+</Project>

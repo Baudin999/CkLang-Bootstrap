@@ -1,0 +1,81 @@
+:root {
+  --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #dcdad2; --accent: #2457c5;
+  --keyword: #8a2a6a; --type: #1f5f8b; --number: #9a5b00; --text: #2f7a3a; --comment: #8a8880;
+  --error: #c62828; --warning: #b8860b;
+  --field: #8fb3f0; --bits: #f2c46d; --bytes: #7fd1c2; --items: #9fd68a; --tag: #c3a3ef; --payload: #f6d7e5;
+  --temporary: #c9c7bf; --outgoing: #e8b98f; --pad: #eeece6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181b; --panel: #202126; --ink: #ecebe6; --muted: #9b9a94; --line: #33343a; --accent: #7ea4ff;
+    --keyword: #d38ac0; --type: #7fb8e0; --number: #e0a95a; --text: #8fd19a; --comment: #7d7c76;
+    --error: #ff6b6b; --warning: #e6c35c;
+    --field: #3d5f9e; --bits: #8a6a26; --bytes: #2f7a6c; --items: #4b7a3a; --tag: #6a4f99; --payload: #4a2a3a;
+    --temporary: #4a4a50; --outgoing: #7a5230; --pad: #26272c;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, sans-serif;
+  display: flex; flex-direction: column; }
+header { display: flex; gap: 16px; align-items: baseline; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+header h1 { margin: 0; font-size: 15px; font-weight: 650; }
+#file { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; }
+#status { color: var(--muted); margin-left: auto; }
+h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+h3 { font-size: 14px; margin: 8px 0 2px; font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; }
+.ide { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr) 360px; }
+nav, aside { overflow: auto; padding: 10px; }
+nav { border-right: 1px solid var(--line); }
+aside { border-left: 1px solid var(--line); }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#editor { flex: 1; min-height: 0; }
+#editor .CodeMirror { height: 100%; background: var(--panel); color: var(--ink);
+  font: 13px/1.5 ui-monospace, "JetBrains Mono", Menlo, monospace; }
+#editor .CodeMirror-gutters { background: var(--bg); border-right: 1px solid var(--line); }
+#editor .CodeMirror-cursor { border-left-color: var(--ink); }
+#problems { max-height: 30%; overflow: auto; border-top: 1px solid var(--line); padding: 8px 12px; }
+#problems ul { list-style: none; margin: 0; padding: 0; }
+#problems li { border-left: 3px solid var(--error); padding: 2px 8px; margin: 4px 0; }
+#problems li.warning { border-left-color: var(--warning); }
+#problems li.placed { cursor: pointer; }
+#problems li.placed:hover { background: var(--pad); }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, "JetBrains Mono", Menlo, monospace; }
+
+/* The lexer's classes, one per HighlightClass of the compiler. */
+.ck-keyword { color: var(--keyword); font-weight: 600; }
+.ck-type { color: var(--type); }
+.ck-number { color: var(--number); }
+.ck-text { color: var(--text); }
+.ck-comment { color: var(--comment); font-style: italic; }
+
+/* The last save's diagnostics, where each lies. */
+.ck-error-mark { text-decoration: underline wavy var(--error); }
+.ck-warning-mark { text-decoration: underline wavy var(--warning); }
+
+ul.tree { list-style: none; margin: 0; padding-left: 14px; }
+nav > ul.tree { padding-left: 0; }
+li.folder > span { color: var(--muted); }
+button.file { border: 0; background: none; color: var(--ink); font: inherit; padding: 2px 6px; border-radius: 4px; cursor: pointer;
+  width: 100%; text-align: left; }
+button.file:hover { background: var(--pad); }
+button.file.open { background: var(--accent); color: #fff; }
+
+.note { color: var(--muted); font-size: 12px; }
+.facts { color: var(--muted); margin: 0 0 6px; }
+pre.line { color: var(--muted); margin-bottom: 8px; }
+.crumbs { color: var(--muted); font-size: 12px; }
+.crumbs a { color: var(--accent); cursor: pointer; }
+.strip { display: flex; height: 26px; border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.strip span { flex-basis: 0; min-width: 2px; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 26px; padding: 0 3px;
+  border-right: 1px solid var(--bg); }
+.strip .pad { background: var(--pad); color: var(--muted); }
+.k-Field { background: var(--field); } .k-Bits { background: var(--bits); } .k-Bytes { background: var(--bytes); }
+.k-Items { background: var(--items); } .k-Tag { background: var(--tag); } .k-Payload { background: var(--payload); }
+.k-Temporary { background: var(--temporary); } .k-Outgoing { background: var(--outgoing); }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.step { cursor: zoom-in; }
+tr.step:hover td { background: var(--pad); }

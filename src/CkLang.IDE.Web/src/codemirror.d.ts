@@ -1,0 +1,42 @@
+// The part of CodeMirror 5's API the page uses. vendor/codemirror-5.65.18/codemirror.js defines the global
+// `CodeMirror` as a classic script, before the page's modules run.
+
+interface CodeMirrorPosition {
+  line: number;
+  ch: number;
+}
+
+interface CodeMirrorMark {
+  clear(): void;
+}
+
+interface CodeMirrorMarkOptions {
+  className: string;
+  title?: string;
+}
+
+interface CodeMirrorEditor {
+  getValue(): string;
+  setValue(text: string): void;
+  clearHistory(): void;
+  focus(): void;
+  getCursor(): CodeMirrorPosition;
+  setCursor(position: CodeMirrorPosition): void;
+  posFromIndex(index: number): CodeMirrorPosition;
+  markText(from: CodeMirrorPosition, to: CodeMirrorPosition, options: CodeMirrorMarkOptions): CodeMirrorMark;
+  operation(work: () => void): void;
+  changeGeneration(): number;
+  isClean(generation: number): boolean;
+  setOption(name: "readOnly", value: boolean): void;
+  on(event: "changes" | "cursorActivity", handler: () => void): void;
+}
+
+interface CodeMirrorOptions {
+  value: string;
+  lineNumbers: boolean;
+  indentUnit: number;
+  readOnly: boolean;
+  extraKeys: Record<string, () => void>;
+}
+
+declare function CodeMirror(host: HTMLElement, options: CodeMirrorOptions): CodeMirrorEditor;

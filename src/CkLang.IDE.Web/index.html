@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ckide</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/codemirror.css">
+<link rel="stylesheet" href="ide.css">
+<script src="vendor/codemirror.js"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header>
+  <h1>ckide</h1>
+  <span id="file"></span>
+  <span id="status"></span>
+</header>
+<div class="ide">
+  <nav id="tree"></nav>
+  <main>
+    <div id="editor"></div>
+    <section id="problems"></section>
+  </main>
+  <aside id="memory">
+    <h2>Memory</h2>
+    <p class="note">Put the cursor in a record or a data type to see how the compiler lays it out.</p>
+  </aside>
+</div>
+</body>
+</html>

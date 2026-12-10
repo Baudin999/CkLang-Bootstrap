@@ -2,4 +2,5 @@
   <Project Path="CkLang.Compiler/CkLang.Compiler.csproj" />
   <Project Path="CkLang.CLI/CkLang.CLI.csproj" />
   <Project Path="CkLang.Book/CkLang.Book.csproj" />
+  <Project Path="CkLang.IDE.Server/CkLang.IDE.Server.csproj" />
 </Solution>
