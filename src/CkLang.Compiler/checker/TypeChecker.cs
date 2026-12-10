@@ -192,19 +192,21 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var part = ConstantValues.Unbuilt(value, _program.TypeOf, _state.Known.Built);
-        if (part is not null && _program.TypeOf(part) is DataType)
+        if (part is null)
+        {
+            return;
+        }
+
+        if (_program.TypeOf(part) is DataType)
         {
             throw _sink.Refuse(part.Span.Id, $"{what} holds a data value that holds something, which static data cannot",
                 $"Static data holds a variant of a data type that holds nothing, as `None`; a variant with a value is made when the program runs, and {what} has its bytes when the program is built.",
                 ErrorCodes.ConstantNotBuilt);
         }
 
-        if (part is not null)
-        {
-            throw _sink.Refuse(part.Span.Id, $"{what} of a list or a record is built of literals and other constants",
-                $"Write each part as a literal, or name another constant; a call or an operator runs when the program runs, and {what} has its bytes when the program is built.",
-                ErrorCodes.ConstantNotBuilt);
-        }
+        throw _sink.Refuse(part.Span.Id, $"{what} of a list or a record is built of literals and other constants",
+            $"Write each part as a literal, or name another constant; a call or an operator runs when the program runs, and {what} has its bytes when the program is built.",
+            ErrorCodes.ConstantNotBuilt);
     }
 
     /// <summary>A function's body answers its result, and its row names exactly the effects the body uses.</summary>
