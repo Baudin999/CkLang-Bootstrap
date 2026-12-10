@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run dotnet on the E-cores only, one build at a time, niced.
+# Run dotnet on the E-cores only, niced, without waiting on any other build.
 #
 #   scripts/dotnet-guard.sh build src/CkLang.slnx
 #
@@ -7,8 +7,8 @@
 # to 13th/14th-gen voltage degradation, which sustained load on the P-cores
 # (0-15) causes. The E-cores run on a lower rail. See cpu_broken.md.
 #
-# The lock is the machine-wide build lock that lib/rotate-cpus.sh names, so no
-# two builds on this host run at once. build, test and publish also get two MSBuild nodes, no node
+# It takes no lock and no build slot, so every agent builds at once and none
+# waits (owner, 2026-12-10). build, test and publish get two MSBuild nodes, no node
 # reuse and no shared compiler server, so nothing outlives the command and
 # nothing escapes the pin. A gate leg that computed the rotating mask passes it
 # in CK_CPU_LIST; otherwise the pin is every E-core.
@@ -28,5 +28,5 @@ case "${1:-}" in
     build | test | publish) extra=(-m:2 -nodeReuse:false -p:UseSharedCompilation=false) ;;
 esac
 
-take_build_lock
+nice_build
 exec nice -n 19 taskset -c "$cpus" timeout "$limit" dotnet "$@" "${extra[@]}"

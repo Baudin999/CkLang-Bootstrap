@@ -48,7 +48,7 @@ STDLIB="$root/tests/stdlib"
 # shellcheck source=lib/pins.sh
 . "$here/lib/pins.sh"
 refuse_if_bad_cpus_online "test.sh" || exit $?
-compute_rotating_mask # sets cpu_list and takes the build lock
+compute_rotating_mask # sets cpu_list and nices the gate
 run() { taskset -c "$cpu_list" "$@"; }
 
 # The image is tagged with its Dockerfile's hash: built once, and again only

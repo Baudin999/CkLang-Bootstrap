@@ -19,10 +19,10 @@
 #   3. E-cores only (owner, 2026-09-29). The degradation is driven by
 #      sustained high-voltage load on the P-cores; the E-cores run on a lower
 #      rail and are not the part that fails. So the mask is drawn from the
-#      kernel's E-core list (`/sys/devices/cpu_atom/cpus`), the process is
-#      niced, and it takes the machine-wide build lock, so a
-#      gate and any other agent's build never run at once. Rotation (2) now
-#      spreads the wear across the E-cores.
+#      kernel's E-core list (`/sys/devices/cpu_atom/cpus`) and the process is
+#      niced. It takes no build lock and no slot (owner, 2026-12-10): every
+#      agent builds at once and none waits. Rotation (2) now spreads the wear
+#      across the E-cores.
 #
 # The index lives in /tmp/ck-test-rotate.idx (flock-guarded, shared by every
 # caller — each caller advances it by one rotation; resets on reboot,
@@ -39,12 +39,6 @@ ROTATE_BAD_CPUS=(8 9)
 ROTATE_STATE=/tmp/ck-test-rotate.idx
 ROTATE_LOCK=/tmp/ck-test-rotate.lock
 ROTATE_ECORES=/sys/devices/cpu_atom/cpus
-# The one build lock for the whole machine. Every repo and agent on this host
-# takes it under this name, so the name stays though cargo is gone from here.
-BUILD_LOCK="/run/user/$(id -u)/cargo-guard.lock"
-# The user's switch ~/TEMP/cpu-guard-off.sh creates this marker to lift the
-# build lock until midnight.
-BUILD_LOCK_OFF="/run/user/$(id -u)/build-lock.off"
 
 refuse_if_bad_cpus_online() {
     local label="$1" c online_f
@@ -74,15 +68,9 @@ ecore_cpus() {
     done
 }
 
-# Nice this process and take the build lock, once per process tree: a leg
-# that runs a nested gate would otherwise wait on its own lock.
-take_build_lock() {
+# Nice this process. It takes no lock, so no build ever waits on another.
+nice_build() {
     renice -n 19 -p $$ >/dev/null
-    [[ -n "${CK_BUILD_LOCK_HELD:-}" ]] && return 0
-    [[ -e "$BUILD_LOCK_OFF" ]] && return 0
-    exec {_ck_build_lock_fd}>"$BUILD_LOCK"
-    flock "$_ck_build_lock_fd"
-    export CK_BUILD_LOCK_HELD=1
 }
 
 compute_rotating_mask() {
@@ -122,5 +110,5 @@ compute_rotating_mask() {
     done
     local IFS=,
     cpu_list="${cpus[*]}"
-    take_build_lock
+    nice_build
 }
