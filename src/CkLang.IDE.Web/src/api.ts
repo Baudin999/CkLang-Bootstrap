@@ -82,11 +82,16 @@ export interface MemoryPart {
   slot: MemorySlot | null;
 }
 
-/** A function of a call stack: the bytes a call to it takes on the stack, and how many of its frames the chain holds at once. */
+/**
+ * A function of a call stack: the bytes a call to it takes on the stack, how many of its frames the chain holds at once,
+ * the bytes those frames take together, and how a line of the stack names it, as `fn down 80 x 3`.
+ */
 export interface MemoryFunction {
   label: string;
   stackBytes: number;
   frames: number;
+  bytes: number;
+  text: string;
 }
 
 /** A function's call stack: the deepest chain of calls down from a call of it, its own frame first, and its bytes. */

@@ -113,32 +113,15 @@ public sealed class LayoutReport
     /// name="root"/>, which that run reserves: what the root's entry takes, the bytes each frame takes and the frames of
     /// it the deepest chain holds at once.
     /// </summary>
-    private static MemoryStack Stack(IrProgram lir, IrRoot root)
-    {
-        var deepest = root.Stack.Deepest;
-        var frames = new long[lir.Functions.Count];
-        for (var place = 0; place < deepest.Functions.Count; place++)
-        {
-            frames[deepest.Functions[place]] = deepest.Frames[place];
-        }
-
-        IReadOnlyList<MemoryFunction> functions = [.. lir.Functions.Select((function, index) =>
-            new MemoryFunction(Label(function), function.Frame.StackBytes, frames[index]))];
-        return new MemoryStack(functions, deepest.Functions, root.Entry.Frame.StackBytes, IrTarget.CrtBytes, root.Stack.Bytes);
-    }
+    private static MemoryStack Stack(IrProgram lir, IrRoot root) =>
+        new(Chain(lir, root.Stack.Deepest), root.Entry.Frame.StackBytes, IrTarget.CrtBytes, root.Stack.Bytes);
 
     /// <summary>
-    /// The call stack of a function, <paramref name="chain"/>, the deepest chain down from a call that enters it, each
-    /// of its functions, of <paramref name="lir"/>, with the bytes a call to it takes and its frames on the chain; null
-    /// when the function counts no chain of its own.
+    /// <paramref name="chain"/>, a chain of calls of <paramref name="lir"/>, each of its functions with the bytes a call
+    /// to it takes and its frames on the chain.
     /// </summary>
-    private static MemoryChain? Calls(IrProgram lir, IrChain? chain)
+    private static MemoryChain Chain(IrProgram lir, IrChain chain)
     {
-        if (chain is null)
-        {
-            return null;
-        }
-
         IReadOnlyList<MemoryFunction> functions = [.. chain.Functions.Select((index, place) =>
             new MemoryFunction(Label(lir.Functions[index]), lir.Functions[index].Frame.StackBytes, chain.Frames[place]))];
         return new MemoryChain(functions, chain.Bytes);
@@ -210,7 +193,12 @@ public sealed class LayoutReport
 
         var label = Label(function);
         var entry = Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. temporaries, .. incoming]);
-        return entry with { Declared = function.Source, Calls = Calls(lir, function.Chain) };
+        if (function.Chain is not { } chain)
+        {
+            return entry with { Declared = function.Source };
+        }
+
+        return entry with { Declared = function.Source, Calls = Chain(lir, chain) };
     }
 
     /// <summary>

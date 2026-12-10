@@ -105,8 +105,17 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// </summary>
     public MemoryMap? MemoryAt(Lowering lowering, HirFn root, string file, int line, int column)
     {
-        var at = SubjectAt(Project.PathOf(file), line, column);
-        return Memory(lowering, root, null)?.DeclaredAt(Sink.Map, at);
+        if (Memory(lowering, root, null) is not { } map)
+        {
+            return null;
+        }
+
+        if (SubjectAt(Project.PathOf(file), line, column) is not { } at)
+        {
+            return map.Nothing;
+        }
+
+        return map.DeclaredAt(Sink.Map, at);
     }
 
     /// <summary>

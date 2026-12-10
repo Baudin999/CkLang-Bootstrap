@@ -6,8 +6,8 @@ import { Problems } from "./problems.js";
 import { FileTree } from "./tree.js";
 
 // The page: the project's files on the left, the editor in the middle with the last save's diagnostics inline in it and
-// listed under it, and the memory of what the cursor names on the right, a record's layout or a function's call stack. An edit runs the lexer alone; a save,
-// Ctrl-S, writes the file and runs the full compile.
+// listed under it, and the memory of what the cursor names on the right, a record's layout or a function's call stack.
+// An edit runs the lexer alone; a save, Ctrl-S, writes the file and runs the full compile.
 
 /** How long the cursor rests before the side bar asks for the memory where it stands. */
 const MEMORY_DELAY_MS = 120;

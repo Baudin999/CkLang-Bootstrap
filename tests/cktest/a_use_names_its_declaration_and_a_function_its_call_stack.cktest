@@ -48,6 +48,13 @@ memory at Main.ck:12:15 calls     72 B   fn first 32, fn second 24, fn third 16
 // main's deepest chain is the one through down, 48 + 312, and that chain is its run's stack.
 memory at Main.ck:15:1 calls     360 B   fn main 48, fn down 80 x 3, fn first 32, fn second 24, fn third 16
 memory fn main 48, fn down 80 x 3, fn first 32, fn second 24, fn third 16, crt 23
+// The run takes that chain. first(p) reads p.x, 2, through second and third, so main calls down(2): down stacks its
+// levels 2, 1 and 0, all three rec<3> allows, and level 0 calls first(Point { x: 0, y: 0 }), which calls second, which
+// calls third, and answers 0 back up. The entry under main takes the Int main returns into a register it saves,
+// 0 + 8 + 8, and third, the last frame, pushes the register it saves into the lowest word of the chain, so the run
+// touches the entry and the whole chain, 16 + 360, and none of the crt's 23 bytes.
+returns: 0
+touches: 376 B
 memory at Main.ck:16:3 fn main   size 16  align 8
 // A use of a record names the record, and a field read through a value names the record that declares the field.
 memory at Main.ck:12:21 Point     size 16  align 8   x Int as i64 @0, y Int as i64 @8

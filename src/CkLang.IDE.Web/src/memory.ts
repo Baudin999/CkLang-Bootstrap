@@ -100,8 +100,7 @@ export class MemoryBar {
   private chain(calls: MemoryChain): HTMLElement {
     const strip = el("div", "strip");
     for (const fn of calls.functions) {
-      const bytes = fn.stackBytes * fn.frames;
-      strip.append(this.segment("k-Call", fn.label, bytes, calls.bytes, `${fn.label}: ${this.taken(fn.stackBytes, fn.frames)}`));
+      strip.append(this.segment("k-Call", fn.label, fn.bytes, calls.bytes, `${fn.text}: ${fn.bytes} B`));
     }
 
     return strip;
@@ -111,21 +110,11 @@ export class MemoryBar {
     const head = el("tr", "", el("th", "", "function"), el("th", "num", "a call"), el("th", "num", "frames"), el("th", "num", "on the chain"));
     const rows: HTMLElement[] = [head];
     for (const fn of calls.functions) {
-      const bytes = fn.stackBytes * fn.frames;
-      const row = el("tr", "", el("td", "", fn.label), el("td", "num", `${fn.stackBytes} B`), el("td", "num", String(fn.frames)), el("td", "num", `${bytes} B`));
+      const row = el("tr", "", el("td", "", fn.label), el("td", "num", `${fn.stackBytes} B`), el("td", "num", String(fn.frames)), el("td", "num", `${fn.bytes} B`));
       rows.push(row);
     }
 
     return el("table", "", ...rows);
-  }
-
-  /** The bytes a function's frames take, as `56 B` or `88 B x 3`. */
-  private taken(stackBytes: number, frames: number): string {
-    if (frames === 1) {
-      return `${stackBytes} B`;
-    }
-
-    return `${stackBytes} B x ${frames}`;
   }
 
   /** The way back from a type stepped into, each step a link. */

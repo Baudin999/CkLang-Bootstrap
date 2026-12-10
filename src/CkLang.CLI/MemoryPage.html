@@ -65,18 +65,10 @@ tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); padding: 6px 9px; border-radius: 6px; font-size: 12px; display: none;
   max-width: 340px; z-index: 10; }
 #tip b { display: block; }
-.stack { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
 .tower { display: flex; flex-direction: column-reverse; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; height: 360px; }
 .tower div { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--chain-soft); border-top: 1px solid var(--panel);
   font-size: 12px; min-height: 22px; cursor: pointer; overflow: hidden; }
 .tower div:hover { outline: 2px solid var(--chain); outline-offset: -2px; }
-.tree ul { list-style: none; margin: 0; padding-left: 18px; border-left: 1px dashed var(--line); }
-.tree > ul { padding-left: 0; border: 0; }
-.tree li { margin: 2px 0; }
-.tree .fn { display: inline-flex; gap: 10px; align-items: center; padding: 2px 8px; border-radius: 5px; cursor: pointer; border: 1px solid transparent; }
-.tree .fn:hover { border-color: var(--line); }
-.tree .fn.deep { background: var(--chain-soft); border-color: var(--chain); font-weight: 600; }
-.tree .bar { display: inline-block; height: 6px; background: var(--chain); opacity: .55; border-radius: 3px; }
 .total { font-size: 15px; margin: 0 0 10px; }
 .total b { color: var(--chain); }
 .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
@@ -86,7 +78,7 @@ tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
 .fields { display: grid; gap: 4px; }
 .fields div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 8px; border-radius: 5px; background: var(--pad); font-size: 12px; }
 .fields div.zoom { cursor: zoom-in; }
-@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } nav { position: static; max-height: none; border-right: 0; } .stack { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } nav { position: static; max-height: none; border-right: 0; } }
 </style>
 </head>
 <body>
@@ -273,37 +265,24 @@ function list() {
   if (trail.length) render();
 }
 
-// The stack: every function reached from the entry as a tree of its calls, the deepest chain marked, and that chain
-// drawn as a tower of frames, each as tall as the bytes the map gives it; a function that stacks its own frames takes
-// them all together.
+// The stack: its deepest chain drawn as a tower of frames, each as tall as the bytes the map gives it; a function that
+// stacks its own frames takes them all together.
 function stack() {
-  const { functions, entry, deepest, entryBytes, crtBytes, bytes } = MAP.stack;
-  const frameOf = index => MAP.entries.find(each => each.kind === "Frame" && each.label === functions[index].label);
-  const largest = Math.max(1, ...functions.map(fn => fn.stackBytes * fn.frames));
+  const { deepest, entryBytes, crtBytes, bytes } = MAP.stack;
+  const frameOf = fn => MAP.entries.find(each => each.kind === "Frame" && each.label === fn.label);
   const holder = document.getElementById("stack");
   const tower = el("div", { class: "tower mono" });
-  const taken = fn => fn.frames === 1 ? fn.stackBytes + " B" : fn.stackBytes + " B x " + fn.frames;
-  for (const index of deepest) {
-    const fn = functions[index];
-    tower.append(el("div", { style: `flex: ${Math.max(fn.stackBytes * fn.frames, 1)} 1 0`, onclick: () => frameOf(index) && open(frameOf(index)),
-      title: `${fn.label}: ${taken(fn)}` }, el("span", {}, fn.label), el("span", {}, taken(fn))));
+  for (const fn of deepest.functions) {
+    tower.append(el("div", { style: `flex: ${Math.max(fn.bytes, 1)} 1 0`, onclick: () => frameOf(fn) && open(frameOf(fn)), title: fn.text },
+      el("span", {}, fn.label), el("span", {}, fn.bytes + " B")));
   }
-  let drawn = 0;
-  const node = (index, depth, onChain) => {
-    const fn = functions[index];
-    const deep = onChain && deepest[depth] === index;
-    const item = el("li", {}, el("span", { class: `fn mono${deep ? " deep" : ""}`, onclick: () => frameOf(index) && open(frameOf(index)) },
-      fn.label, el("span", {}, taken(fn)), el("span", { class: "bar", style: `width: ${fn.stackBytes * fn.frames / largest * 120}px` })));
-    if (fn.calls.length && ++drawn < 400) item.append(el("ul", {}, fn.calls.map(callee => node(callee, depth + 1, deep))));
-    return item;
-  };
+  const count = deepest.functions.length;
   holder.replaceChildren(el("h2", { class: "title" }, "The stack"),
     el("p", { class: "total" }, "The stack: ", el("b", { class: "mono" }, bytes + " B"), ", the entry's ", entryBytes + " B, the deepest call chain over ",
-      deepest.length, deepest.length === 1 ? " frame: " : " frames: ", el("span", { class: "mono" }, deepest.map(index => functions[index].label).join(" > ")),
+      count, count === 1 ? " function: " : " functions: ", el("span", { class: "mono" }, deepest.functions.map(fn => fn.label).join(" > ")),
       ", and at most " + crtBytes + " B a call into the crt takes past it."),
-    el("div", { class: "stack" }, tower, el("div", { class: "tree" }, el("ul", {}, node(entry, 0, true)))),
-    el("p", { class: "note" }, "Each function is called from the one above it in the tree. ",
-      "A function takes its return address, the registers it saves and its frame, its slots as the LIR lays them out."));
+    tower,
+    el("p", { class: "note" }, "A function takes its return address, the registers it saves and its frame, its slots as the LIR lays them out."));
 }
 
 // The actors the config lists, as the Supervisor registers them beside the stack: each one's fields, its mailboxes

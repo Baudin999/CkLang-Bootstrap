@@ -253,9 +253,7 @@ stack, and a bit of main's result that the two runs read apart came from the pai
 
 Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
 the deepest call chain can take, and past it the most a call into the crt takes, a raise's 23 bytes, which cover a write
-to stdout's 8. A function's own share of it follows its frame in `ckc memory` output, as `calls     312 B   fn down 80
-x 3, fn first 32`: the deepest chain of calls down from a call of it, entered afresh, its own frame first, so the
-`calls` line of a root is its run's stack less the entry and the crt. A `binary stack` line is what the built binary asks the crt to map and commit, read from its own symbol
+to stdout's 8. A `binary stack` line is what the built binary asks the crt to map and commit, read from its own symbol
 table. A `touches:` line is the machine's: the test runner runs the binary a user runs, unchanged, under Linux's ptrace,
 and `src/CkLang.CLI/StackInspector.cs` says how it measures and why the measure is exact to the byte. Its author derives
 it from the chain the run takes, from the test down: each frame on it, the return address its call pushes, the registers
@@ -270,6 +268,11 @@ crt pushes below its frame. A raise touches its %rsp rounded down to 16, and the
 below that, and so does a failed assert. The program runs twice, under two paints of its stack, and both runs must
 answer the same. Whatever its lines say, every test whose program runs holds the language's promise: the run touches no
 more of its stack than the binary reserves, else the test fails.
+
+Each function's frame in `ckc memory` output is followed by its call stack, a `calls` line, the compiler's account too,
+as `calls     312 B   fn down 80 x 3, fn first 32`: the deepest chain of calls down from a call of the function,
+entered afresh, its own frame first. The `calls` line of a root is its run's chain, the `memory stack` line less the
+entry and the crt, so a `touches:` line derived from that chain checks it against the machine.
 
 Three lines speak of what the Supervisor registers beside the stack, all from the compiler's account. A `memory actor`
 line is one actor the config lists, as `actor Counter  size 256  align 64   received Int as i64 @0, actor.stopped Bool

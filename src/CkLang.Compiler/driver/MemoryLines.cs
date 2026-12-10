@@ -3,7 +3,8 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// The rendering of a <see cref="MemoryMap"/> a compiler test checks: one line for each entry, then a frame's call stack,
 /// each actor, the stack and each total, the lines of <see cref="MemoryEntry.Text"/>, <see cref="MemoryChain.Text"/>,
-/// <see cref="MemoryActor.Text"/>, <see cref="MemoryStack.Text"/> and <see cref="MemoryMap.Totals"/>. `MemoryTable` in the CLI renders the same map to people.
+/// <see cref="MemoryActor.Text"/>, <see cref="MemoryStack.Text"/> and <see cref="MemoryMap.Totals"/>. `MemoryTable` in
+/// the CLI renders the same map to people.
 /// </summary>
 public static class MemoryLines
 {

@@ -6,8 +6,8 @@ namespace CkLang.CLI;
 /// <summary>
 /// The second rendering of a <see cref="MemoryMap"/>, the one `ckc memory` prints to people, as `ckc memory --html`
 /// draws the same map: each entry, a frame's call stack after it, the stack, each actor and the totals as a header and
-/// a row per slot, in the order of the offsets, with a row of padding for each run of bytes no slot takes. A slot that holds a record, a data type or a
-/// list has the slots of the type it holds indented under it, at its offset. A row's size is the bytes the slot takes
+/// a row per slot, in the order of the offsets, with a row of padding for each run of bytes no slot takes. A slot that
+/// holds a record, a data type or a list has the slots of the type it holds indented under it, at its offset. A row's size is the bytes the slot takes
 /// in its entry, so a slot in a register takes none. A frame's temporary ends its row with the source it came from. The
 /// one-line form of <see cref="MemoryEntry.Text"/> is what the compiler tests check:
 /// <code>
@@ -157,7 +157,7 @@ public static class MemoryTable
     private static List<Cell> StackCells(MemoryStack stack)
     {
         var cells = new List<Cell> { Part(Entry, string.Empty, stack.EntryBytes) };
-        cells.AddRange(ChainCells(stack.Deepest.Select(index => stack.Functions[index])));
+        cells.AddRange(ChainCells(stack.Deepest.Functions));
         cells.Add(Part(Crt, string.Empty, stack.CrtBytes));
         return cells;
     }
@@ -169,7 +169,7 @@ public static class MemoryTable
         foreach (var function in chain)
         {
             var frames = function.Frames == 1 ? string.Empty : Text($"{function.Frames} frames of {function.StackBytes}");
-            cells.Add(Part(function.Label, frames, function.StackBytes * function.Frames));
+            cells.Add(Part(function.Label, frames, function.Bytes));
         }
 
         return cells;

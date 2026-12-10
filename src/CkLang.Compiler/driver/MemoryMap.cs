@@ -20,6 +20,9 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
     public IReadOnlyDictionary<string, MemoryEntry> TypesByIndex =>
         Types.ToDictionary(type => type.Key.Index.ToString(CultureInfo.InvariantCulture), type => type.Value);
 
+    /// <summary>The map of no entry and no actor: what no place names.</summary>
+    public MemoryMap Nothing => this with { Entries = [], Actors = [] };
+
     /// <summary>The bytes the Supervisor registers for the actors, every one's state and mailboxes.</summary>
     public long Registered => Actors.Sum(actor => (long)actor.Size);
 
@@ -31,16 +34,11 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
     /// <paramref name="sources"/>: the entries of the innermost declaration of a record, a data type, a function or a
     /// lambda that holds the place where <paramref name="at"/> starts, from its first character to the place just past
     /// its last: a variant inside its data type, a lambda inside its function, every instance of a generic one, and no
-    /// actor. Its entries are none when no declaration holds the place, or there is no place.
+    /// actor. Its entries are none when no declaration holds the place.
     /// </summary>
-    public MemoryMap DeclaredAt(SourceMap sources, SourcePlace? at)
+    public MemoryMap DeclaredAt(SourceMap sources, SourcePlace at)
     {
-        if (at is not { } subject)
-        {
-            return this with { Entries = [], Actors = [] };
-        }
-
-        var offset = subject.Span.Start;
+        var offset = at.Span.Start;
         var declared = new List<(MemoryEntry Entry, TextSpan Span)>();
         foreach (var entry in Entries)
         {
@@ -50,7 +48,7 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
             }
 
             var place = sources.Resolve(id);
-            if (place.File.Path != subject.File.Path)
+            if (place.File.Path != at.File.Path)
             {
                 continue;
             }
@@ -65,7 +63,7 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
 
         if (declared.Count == 0)
         {
-            return this with { Entries = [], Actors = [] };
+            return Nothing;
         }
 
         var innermost = declared.Min(each => each.Span.Length);
