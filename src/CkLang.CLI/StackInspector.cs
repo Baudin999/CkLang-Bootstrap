@@ -11,7 +11,8 @@ namespace CkLang.CLI;
 /// lowest byte the run changed. It also pauses the run where a compiler test asks, at a function's entry or at its
 /// return, and reads the frame's bytes there, or the bytes of a state's static object, there or when the process
 /// exits, and it reads the word a function returns, whole, as main's to its test.
-/// Nothing in the binary changes, and a run outside a test pays nothing.  How. `/bin/sh` starts the binary: it waits
+/// Nothing in the binary changes, and a run outside a test pays nothing.  How. `/bin/sh` starts the binary: it moves into
+/// the run's own working directory, which the inspector makes empty for that run alone and removes once it ends, waits
 /// for a line on its stdin, then execs the binary in its own process, so the inspector seizes that process before the
 /// program's first instruction. The seize may land while the spawn still execs the shell, so the inspector acts only at
 /// the exec whose image is the binary. A hardware breakpoint, set in a debug register and in no byte of the code, stops
@@ -64,7 +65,8 @@ public static class StackInspector
     public const string Phase = "inspected run";
 
     private const string Shell = "/bin/sh";
-    private const string StartOnALine = "read -r start && exec \"$0\"";
+    private const string StartOnALine = "cd \"$1\" && read -r start && exec \"$0\"";
+    private const string WorkingDirectory = "inspected.cwd";
     private const string Discard = "/dev/null";
     private const string ErrorsFile = "inspected.stderr";
     private const byte FirstPaint = 0xA5;
@@ -193,8 +195,9 @@ public static class StackInspector
                 : null,
         ];
         var unwritten = Unwritten(pauses, states);
-        var first = Traced(binary, (long)enter.Value, FirstPaint, errors, stops, unwritten);
-        var second = Traced(binary, (long)enter.Value, SecondPaint, errors, stops, unwritten);
+        var working = Path.Combine(scratch, WorkingDirectory);
+        var first = Traced(binary, working, (long)enter.Value, FirstPaint, errors, stops, unwritten);
+        var second = Traced(binary, working, (long)enter.Value, SecondPaint, errors, stops, unwritten);
         if (first.Status != second.Status || first.Errors != second.Errors || first.Deepest.HasValue != second.Deepest.HasValue
             || !first.Read.Select(read => read is null).SequenceEqual(second.Read.Select(read => read is null)))
         {
@@ -274,11 +277,15 @@ public static class StackInspector
     /// <summary>
     /// One run of <paramref name="binary"/> traced, its stack and the <paramref name="unwritten"/> bytes of its states
     /// painted with <paramref name="paint"/> at <paramref name="enter"/>, paused at each of <paramref name="stops"/> but
-    /// those that are null.
+    /// those that are null. The run works in <paramref name="working"/>, a directory made fresh and empty for it alone and
+    /// removed with all it holds once the run ends, so a relative path the program names lies inside it and no run sees
+    /// what another left.
     /// </summary>
-    private static Run Traced(string binary, long enter, byte paint, string errors, IReadOnlyList<Stop?> stops, IReadOnlyList<(long Address, long Bytes)> unwritten)
+    private static Run Traced(string binary, string working, long enter, byte paint, string errors, IReadOnlyList<Stop?> stops,
+        IReadOnlyList<(long Address, long Bytes)> unwritten)
     {
-        var pid = Spawned(binary, errors, out var start);
+        Emptied(working);
+        var pid = Spawned(binary, working, errors, out var start);
         var reaped = false;
         try
         {
@@ -359,7 +366,20 @@ public static class StackInspector
                 {
                 }
             }
+
+            Directory.Delete(working, recursive: true);
         }
+    }
+
+    /// <summary><paramref name="directory"/> made, and empty: a directory a run before left there is removed first with all it holds.</summary>
+    private static void Emptied(string directory)
+    {
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        Directory.CreateDirectory(directory);
     }
 
     /// <summary>A breakpoint at each address of every stop, written into the process's code; answers the byte each one took the place of, by its address.</summary>
@@ -425,16 +445,17 @@ public static class StackInspector
     }
 
     /// <summary>
-    /// The process of `/bin/sh` that execs <paramref name="binary"/> once a line arrives on its stdin, through the
-    /// write end of a pipe given in <paramref name="start"/>; its stdout is dropped and its stderr goes to <paramref name="errors"/>.
+    /// The process of `/bin/sh` that moves into <paramref name="working"/> and execs <paramref name="binary"/> there once a
+    /// line arrives on its stdin, through the write end of a pipe given in <paramref name="start"/>; its stdout is dropped
+    /// and its stderr goes to <paramref name="errors"/>.
     /// </summary>
-    private static int Spawned(string binary, string errors, out int start)
+    private static int Spawned(string binary, string working, string errors, out int start)
     {
         var ends = new int[2];
         Checked(Libc.Pipe(ends, Libc.CloseOnExec), "make the pipe that starts the program");
         start = ends[1];
         var actions = Marshal.AllocHGlobal(Libc.FileActionsBytes);
-        string[] words = [Shell, "-c", StartOnALine, binary];
+        string[] words = [Shell, "-c", StartOnALine, binary, working];
         var arguments = words.Select(Marshal.StringToCoTaskMemUTF8).Append(0).ToArray();
         try
         {

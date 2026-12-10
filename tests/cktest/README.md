@@ -24,6 +24,11 @@ test fn runs() -> Unit {
 }
 ```
 
+Each run of a test works in a directory of its own: the test runner makes it, empty, before the run starts, runs the
+program in it, and removes it with all it holds once the run ends, for each of the two runs the inspector makes. A
+relative path the program names lies inside it, so a test that writes files writes them there, never cleans them up,
+and finds none another run left.
+
 A test's run calls mocks. A module that provides an effect may hold a `mock { … }` beside its functions: one function
 for each operation of the effect, of the operation's types, and its state as `let mut` fields, each built of literals
 and constants. Wherever a test's run calls an operation, through any chain of calls, it calls the mock of the provider
