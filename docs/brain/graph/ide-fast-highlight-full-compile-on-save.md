@@ -12,6 +12,9 @@ layout when you click it, a side bar that shows how a function's call stack is l
 assembly on request. It lives in this repo as CkLang.IDE projects, a web IDE: a local C# server that uses
 CkLang.Compiler as a library, and a page that edits with CodeMirror.
 
+It starts as a verb of ckc, in the user's words "ckc ide --path <path> --stdlib <path>", and the stdlib defaults to our
+stdlib, as it does for every ckc verb.
+
 Highlighting comes from ckc's own lexer, never from a second grammar. On every edit only the lexer runs. The rest of the
 pipeline, with its proofs and checks, runs when the file is saved.
 
