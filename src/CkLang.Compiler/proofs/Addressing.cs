@@ -67,6 +67,10 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitFilled(MirFilled filled) => [.. Place(filled.List), .. filled.Slot.Accept(this)];
 
+    public IEnumerable<Use> VisitEntrySpan(MirEntrySpan span) => Place(span.Record);
+
+    public IEnumerable<Use> VisitEntryName(MirEntryName name) => name.Record.Accept(this);
+
     public IEnumerable<Use> VisitRead(MirRead read) => [new(read.Local, AsWord: true)];
 
     public IEnumerable<Use> VisitConstant(MirConstant constant) => [];

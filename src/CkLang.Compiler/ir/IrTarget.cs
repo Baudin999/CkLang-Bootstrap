@@ -110,6 +110,13 @@ public static class IrTarget
 
     public const int SeekFromEnd = 2;
 
+    /// <summary>Where, in the record Linux's getdents64 writes for an entry, linux_dirent64, its span, a u16, and its name lie.</summary>
+    public const int EntrySpanAt = 16;
+
+    public const int EntryNameAt = 19;
+
+    public static readonly IntegerFormat EntrySpanFormat = new(16, Signed: false);
+
     /// <summary>
     /// The greatest error number a syscall answers, negated: Linux answers a failure as a word from -4095 to -1, and any
     /// other word is no failure.

@@ -87,6 +87,10 @@ public abstract class MirRewriter
 
     public virtual MirRvalue VisitFilled(MirFilled filled) => filled with { List = Place(filled.List), Slot = filled.Slot.Accept(this) };
 
+    public virtual MirRvalue VisitEntrySpan(MirEntrySpan span) => span with { Record = Place(span.Record) };
+
+    public virtual MirRvalue VisitEntryName(MirEntryName name) => name with { Record = name.Record.Accept(this) };
+
     public virtual MirOperand VisitRead(MirRead read) => read with { Local = Local(read.Local) };
 
     public virtual MirOperand VisitConstant(MirConstant constant) => constant;

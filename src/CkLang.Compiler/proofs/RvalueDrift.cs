@@ -38,5 +38,9 @@ public sealed class RvalueDrift(Facts facts, MirBlockId head) : IMirRvalueVisito
 
     public Drift? VisitFilled(MirFilled filled) => null;
 
+    public Drift? VisitEntrySpan(MirEntrySpan span) => null;
+
+    public Drift? VisitEntryName(MirEntryName name) => null;
+
     private Drift? Of(MirOperand operand) => operand is MirRead read ? facts.Since(head, read.Local) : null;
 }

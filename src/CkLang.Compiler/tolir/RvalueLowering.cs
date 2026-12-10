@@ -74,6 +74,21 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
 
     public bool VisitFilled(MirFilled filled) => Emitted(new IrTestBit(Slot, lowering.Bits(filled.List), lowering.Word(filled.Slot)));
 
+    /// <summary>The span of an entry, the u16 Linux's linux_dirent64 holds at <see cref="IrTarget.EntrySpanAt"/> of its record.</summary>
+    public bool VisitEntrySpan(MirEntrySpan span)
+    {
+        var record = lowering.Location(span.Record);
+        var at = record with { Offset = record.Offset + IrTarget.EntrySpanAt };
+        return Emitted(new IrLoad(Slot, new IrPlace(at, IrTarget.EntrySpanFormat)));
+    }
+
+    /// <summary>Where an entry's name starts: <see cref="IrTarget.EntryNameAt"/> bytes past the start of its record.</summary>
+    public bool VisitEntryName(MirEntryName name)
+    {
+        var start = FunctionLowering.Constant(IrTarget.EntryNameAt);
+        return Emitted(new IrLeaf(FloorOperation.Add, IntegerFormat.Word(signed: true), Slot, [lowering.Word(name.Record), start], null));
+    }
+
     private bool Emitted(IrInstruction instruction)
     {
         lowering.Emit(instruction);

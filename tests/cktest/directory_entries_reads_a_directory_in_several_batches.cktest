@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_entries_reads_a_directory_in_several_batches";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes 40 files named file00 to file39 in the run's directory, then reads its entries into a list of 48 slots.
+fn main() effect File, Directory -> Int {
+  let bytes: List<byte, size: 8> = "hi";
+  for i in 40 {
+    let mut name: String = "file";
+    let tens: byte = (48 + i / 10)::<byte>;
+    let ones: byte = (48 + i rem 10)::<byte>;
+    match name.append([tens, ones]) { | Unit => {} | CollectionFull => {} }
+    match File::write(name, bytes) { | Unit => {} | NotFound => {} | NoAccess => {} }
+  }
+  let mut names: List<String<size: 8>, size: 48> = [];
+  match Directory::entries(".", names) { | k: Int => k | NotFound => 101 | NoAccess => 102 | TooMany => 103 | NameTooLong => 104 }
+}
+
+# expected:
+// Each entry of a name of 6 bytes takes a record of 32 bytes, so a read of 1024 bytes holds at most 32 of the 42 the
+// directory lists with `.` and `..`, and the walk reads a second batch for the rest. It answers 40, and fills the first
+// 40 slots of names, whatever order Linux lists them in.
+returns: 40
+frame fn main at return: names List<String<size: 8> as List<byte, size: 8>, size: 48> @120 (438) = bits @0 111111111111111111111111111111111111111100000000

@@ -22,8 +22,8 @@ record Exists
 // What `remove` answers when the directory holds entries.
 record NotEmpty
 
-// What `entries` answers when the directory holds `entries`, more than its list has slots.
-record TooMany { entries: Int }
+// What `entries` answers when the directory holds more entries than its list has slots.
+record TooMany
 
-// What `entries` answers when an entry's name takes `bytes`, more than the string a slot of its list holds.
-record NameTooLong { bytes: Int }
+// What `entries` answers when an entry's name takes more bytes than the string a slot of its list holds.
+record NameTooLong

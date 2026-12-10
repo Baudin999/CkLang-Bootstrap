@@ -229,9 +229,8 @@ when the kernel refuses the program, and for `read` `FileTooLarge` when the file
 Any other failure, as a full disk, is the machine failing under the program, and crashes it.
 
 `Directory` works the same way on directories. `entries(path, into)` writes the name of each entry but `.` and `..`
-into a slot of `into`, a list of strings, and answers how many it wrote; it answers `TooMany` with the count of entries
-when they outnumber the slots, and `NameTooLong` with a name's bytes when a name does not fit a slot's string, and then
-writes nothing. `make` answers `Exists` when something is at the path, and `remove` answers `NotEmpty` for a directory
+into a slot of `into`, a list of strings, and answers how many it wrote; it answers `TooMany` when they outnumber the
+slots, and `NameTooLong` when a name does not fit a slot's string, and then writes nothing. `make` answers `Exists` when something is at the path, and `remove` answers `NotEmpty` for a directory
 that holds entries. `LinuxDisk` provides both effects, so it names each operation it answers, as `fn File::remove` and
 `fn Directory::remove`.
 
