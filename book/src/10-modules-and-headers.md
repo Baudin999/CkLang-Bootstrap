@@ -363,5 +363,7 @@ two-meanings/Game/Net/Socket/Buffer.ckh:1:1: error[E0312]: `Buffer` names `Game:
 Every `ckc` command takes the stdlib's directory with `--stdlib <dir>`, and the launcher of
 [Getting started](02-getting-started.md) adds it. `ckc` reads every `.ck` and `.ckh` file of that directory and finds
 each unit by the module it declares, not by its file name. `Types` declares the types every program needs, such as
-`Int`, `String`, `List` and `Option`; `Prelude` the operator traits and their impls; `Operators` the operators; and
-`Terminal` and `Assertions` the effects `Console` and `Assert`. A program uses them without naming a module.
+`Int`, `String`, `List` and `Option`; `Prelude` the operator traits and their impls; `Operators` the operators;
+`Currencies` the money of the marked literals; `Terminal`, `Assertions` and `Time` the effects `Console`, `Assert` and
+`Clock`, which `StdioConsole`, `Crash` and `MonotonicClock` provide; and `Actors`, `Mailboxes`, `Rings` and
+`RoundRobin` the actors, their mail and the `Supervisor` effect. A program uses them without naming a module.

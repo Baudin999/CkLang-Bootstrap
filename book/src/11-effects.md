@@ -6,7 +6,8 @@ implementation, and every function that calls an operation of the effect names i
 call to one provider when it builds the program.
 
 This chapter declares an effect, provides it twice, chooses between the providers, mocks one for tests, and then shows
-the two effects every program already has: `Console` and `Assert`.
+two of the effects every program already has: `Console` and `Assert`. The other two, `Clock` and `Supervisor`, serve
+actors, in [Actors](12-actors.md).
 
 ## Declaring an effect
 

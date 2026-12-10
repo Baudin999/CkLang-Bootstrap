@@ -1,8 +1,12 @@
 # Lists and strings
 
-CkLang has one sequence, `List<T, N>`: `N` slots of type `T`. `N` is the list's capacity, and it is part of the type,
-so it is known when the program compiles. A list never grows, and nothing is allocated at run time: a `List<Int, 4>`
-is four `Int` slots wherever it lies. A string is a list of bytes.
+CkLang has one sequence, `List<T, size: n>`: `n` slots of type `T`. `n` is the list's capacity, and it is part of the
+type, so it is known when the program compiles. A list never grows, and nothing is allocated at run time: a
+`List<Int, 4>` is four `Int` slots wherever it lies. A string is a list of bytes.
+
+The capacity is the list's part `size`. Where the type is set, as a `let`'s type or a function's answer, it may stand
+alone, `List<Int, 4>`. A parameter's type is a pattern, so it names the part, `List<Int, size: 4>`; a capacity by
+position there is refused, E1001. [Traits and generics](09-traits-and-generics.md) says what a pattern binds.
 
 ## Slots, filled or empty
 
