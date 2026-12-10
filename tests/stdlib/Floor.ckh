@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves, `f32`, `f64`, `Bool`, `usize`, and
-// the leaf functions Prelude.ck, Crash.ck, StdioConsole.ck and MonotonicClock.ck call, each from
+// the leaf functions Prelude.ck, Crash.ck, StdioConsole.ck, MonotonicClock.ck and LinuxDisk.ck call, each from
 // tests/stdlib_parked/Floor.ckh with its `where` before the result, as the grammar reads it, but the shifts, whose
-// amount is any integer type, the floats, `Unit`, `assert`, `stdout`, `stdin`, `repeat` and the clock's.
+// amount is any integer type, the floats, `Unit`, `assert`, `stdout`, `stdin`, `repeat`, the clock's and the files'.
 
 mod Floor
 
@@ -134,6 +134,20 @@ fn stdin(mut b: byte) -> Bool
 record Timespec { seconds: i64, nanoseconds: i64 }
 fn monotonic(mut time: Timespec) -> Unit
 fn sleepUntil(at: Timespec) -> Unit
+
+// ── Files — the whole file or directory a path names, by Linux's syscalls. A path is the bytes of its list before its
+// first empty slot. Each leaf opens what it works on, if it opens it, and closes it again within the one call, so no
+// descriptor outlives it. Each answers the errors its union names, and any other failure of the kernel crashes the
+// program: the machine failed under it. `readFile` writes the file's bytes into the first slots of `into`, empties the
+// slots past them and answers how many it wrote, or `FileTooLarge` and writes nothing when the file holds more bytes than
+// `into` has slots. `writeFile` writes the bytes before the first empty slot of `bytes` as the whole file, which it
+// creates or replaces, and `appendFile` after the file's bytes, which it creates when it is missing. `fileSize`
+// answers the file's bytes, and `removeFile` removes it. A leaf that writes its list takes it mut. ──
+fn readFile(path: List<byte, size: p>, mut into: List<byte, size: n>) -> Int or NotFound or NoAccess or FileTooLarge
+fn writeFile(path: List<byte, size: p>, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
+fn appendFile(path: List<byte, size: p>, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
+fn fileSize(path: List<byte, size: p>) -> Int or NotFound or NoAccess
+fn removeFile(path: List<byte, size: p>) -> Unit or NotFound or NoAccess
 
 // ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
 // fails logs and crashes the program, which nothing traps; one that holds does

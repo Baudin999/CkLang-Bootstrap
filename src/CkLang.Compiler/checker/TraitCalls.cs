@@ -132,6 +132,11 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             return null;
         }
 
+        if (function.Declares.Value is not ImplMethodSymbol)
+        {
+            return null;
+        }
+
         if (function.Body is not { Statements: [], Tail: HirCall tail } || !tail.OfList.Holds(phase))
         {
             return null;

@@ -11,6 +11,9 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public sealed class TerminatorSelection(MachineCode code, SlotOperands operands, ReadOnlyData data, FrameSelection frame, IrLabel? next) : IIrTerminatorVisitor
 {
+    /// <summary>The stem of the code point a call of the kernel goes on at once its answer is no failure.</summary>
+    private const string AnsweredStem = "answered";
+
     public void VisitJump(IrJump jump) => GoTo(jump.Target);
 
     /// <summary>
@@ -82,6 +85,43 @@ public sealed class TerminatorSelection(MachineCode code, SlotOperands operands,
         if (call.FloatTarget is { } number)
         {
             code.Op(IrOpcode.Movsd, Quad(IrRegisters.FloatResult), operands.Slot(number));
+        }
+
+        GoTo(call.Return);
+    }
+
+    /// <summary>
+    /// Each word into its register and the call into `ck_syscall`, which answers in %rax: a word from -4095 to -1 is a
+    /// failure, the error number negated, as Linux answers one. A call that tests its failures jumps on from each it
+    /// names, and from any other; it writes any other answer into its target slot, when it has one, before it goes on to
+    /// its return block.
+    /// </summary>
+    public void VisitSystemCall(IrSystemCall call)
+    {
+        foreach (var (word, register) in call.Words.Zip(FrameSelection.Arguments(call.Words.Count)))
+        {
+            operands.Load(word, register);
+        }
+
+        code.Call(IrTarget.SyscallSymbol);
+        if (call.Failed is { } failed)
+        {
+            var answered = new IrDestination.Point(code.Fresh(AnsweredStem));
+            code.Op(IrOpcode.Cmp, Immediate(-IrTarget.MostErrorNumber), Quad(IrRegister.Rax));
+            code.JumpWhen(IrCondition.Below, answered);
+            foreach (var failure in call.Failures)
+            {
+                code.Op(IrOpcode.Cmp, Immediate(failure.Answer), Quad(IrRegister.Rax));
+                code.JumpWhen(IrCondition.Equal, failure.To);
+            }
+
+            code.Jump(failed);
+            code.Point(answered.Label);
+        }
+
+        if (call.Target is { } result)
+        {
+            operands.Settle(IrRegister.Rax, result);
         }
 
         GoTo(call.Return);

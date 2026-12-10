@@ -101,7 +101,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>The first <paramref name="count"/> slots of <paramref name="list"/> filled, every other empty, and every slot past them zeroed.</summary>
-    private void Start(StoredList list, int count)
+    public void Start(StoredList list, int count)
     {
         Frame.Builder.Emit(new MirOccupy(list.At, count));
         if (count < list.Type.StoredCapacity)
@@ -361,5 +361,5 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private MirIndex Step(StoredList list, MirOperand at) => new(at, Frame.Id(list.Type), Frame.Id(list.Type.Element));
 
     /// <summary>Where element <paramref name="at"/> of <paramref name="list"/> lies.</summary>
-    private MirPlace Element(StoredList list, MirOperand at) => list.At.Index(Step(list, at));
+    public MirPlace Element(StoredList list, MirOperand at) => list.At.Index(Step(list, at));
 }

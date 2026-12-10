@@ -90,20 +90,34 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     /// <summary>
     /// A call of the kernel is the call into the crt's `ck_syscall` with the call's number and its arguments. The call
     /// pushes its return address and nothing else past the frame, <see cref="IrTarget.SyscallBytes"/>, which the
-    /// <see cref="IrTarget.CrtBytes"/> the stack reserves past the deepest frame cover.
+    /// <see cref="IrTarget.CrtBytes"/> the stack reserves past the deepest frame cover. Each failure it names is the
+    /// answer Linux spells it by, its error number negated.
     /// </summary>
     public IrTerminator VisitSystemCall(MirSystemCall call)
     {
         var operands = call.Operands.Select(lowering.Word).ToList();
-        var destination = call.Destination is { } local ? FunctionLowering.Slot(local) : (IrSlot?)null;
-        return new IrCall(IrTarget.SyscallSymbol, Words(call.Call, operands), [], destination, null, To(call.Return));
+        IrSlot? destination = null;
+        if (call.Destination is { } local)
+        {
+            destination = FunctionLowering.Slot(local);
+        }
+
+        IReadOnlyList<IrFailure> failures = [.. call.Failures.Select(failure => new IrFailure(-ErrorNumber(failure.Error), To(failure.To)))];
+        IrDestination? failed = null;
+        if (call.Failed is { } block)
+        {
+            failed = To(block);
+        }
+
+        return new IrSystemCall(Words(call.Call, operands), destination, failures, failed, To(call.Return));
     }
 
     /// <summary>
-    /// The words `ck_syscall` takes for <paramref name="call"/>: Linux's write on stdout of the count of bytes from
-    /// the address; Linux's read from stdin of at most the count of bytes into the address; clock_gettime of the
-    /// monotonic clock into the time at the address; or clock_nanosleep on the monotonic clock until the time at the
-    /// address, with no remainder to write back.
+    /// The words `ck_syscall` takes for <paramref name="call"/>: Linux's write on stdout of the count of bytes from the
+    /// address; Linux's read from stdin of at most the count of bytes into the address; clock_gettime of the monotonic
+    /// clock into the time at the address; clock_nanosleep on the monotonic clock until the time at the address, with no
+    /// remainder to write back; open with the flags and the permissions of what it opens for; pread64 from the file's
+    /// start; write; lseek to the file's end, which answers its bytes; close; and unlink.
     /// </summary>
     private static IReadOnlyList<IrOperand> Words(SystemCall call, IReadOnlyList<IrOperand> operands)
     {
@@ -117,9 +131,34 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
             SystemCall.ReadClock => [FunctionLowering.Constant(IrTarget.ClockGetTimeCall), monotonic, operands[0]],
             SystemCall.SleepUntil =>
                 [FunctionLowering.Constant(IrTarget.ClockSleepCall), monotonic, FunctionLowering.Constant(IrTarget.AbsoluteTime), operands[0], FunctionLowering.Constant(0)],
+            SystemCall.OpenToRead => Open(operands[0], IrTarget.OpenReadOnly),
+            SystemCall.OpenToWrite => Open(operands[0], IrTarget.OpenWriteOnly | IrTarget.OpenCreate | IrTarget.OpenTruncate),
+            SystemCall.OpenToAppend => Open(operands[0], IrTarget.OpenWriteOnly | IrTarget.OpenCreate | IrTarget.OpenAppend),
+            SystemCall.ReadFromStart => [FunctionLowering.Constant(IrTarget.ReadAtCall), operands[0], operands[1], operands[2], FunctionLowering.Constant(0)],
+            SystemCall.WriteBytes => [FunctionLowering.Constant(IrTarget.WriteCall), operands[0], operands[1], operands[2]],
+            SystemCall.MeasureFile => [FunctionLowering.Constant(IrTarget.SeekCall), operands[0], FunctionLowering.Constant(0), FunctionLowering.Constant(IrTarget.SeekFromEnd)],
+            SystemCall.Close => [FunctionLowering.Constant(IrTarget.CloseCall), operands[0]],
+            SystemCall.RemoveFile => [FunctionLowering.Constant(IrTarget.UnlinkCall), operands[0]],
             _ => throw new InvalidOperationException($"compiler bug: `{call}` is no call of the kernel"),
         };
     }
+
+    /// <summary>The words of Linux's open of the path at <paramref name="path"/> with <paramref name="flags"/>, closed on exec, and the permissions of a file it creates.</summary>
+    private static IReadOnlyList<IrOperand> Open(IrOperand path, int flags) =>
+        [FunctionLowering.Constant(IrTarget.OpenCall), path, FunctionLowering.Constant(flags | IrTarget.OpenCloseOnExec), FunctionLowering.Constant(IrTarget.FileMode)];
+
+    /// <summary>The number Linux spells <paramref name="error"/> by.</summary>
+    private static int ErrorNumber(KernelError error) => error switch
+    {
+        KernelError.NoEntry => IrTarget.NoEntryError,
+        KernelError.NotDirectory => IrTarget.NotDirectoryError,
+        KernelError.IsDirectory => IrTarget.IsDirectoryError,
+        KernelError.Denied => IrTarget.DeniedError,
+        KernelError.NotPermitted => IrTarget.NotPermittedError,
+        KernelError.ReadOnly => IrTarget.ReadOnlyError,
+        KernelError.Busy => IrTarget.BusyError,
+        _ => throw new InvalidOperationException($"compiler bug: `{error}` is no failure of the kernel"),
+    };
 
     /// <summary>A stop reaches no LIR: <see cref="Pausing"/> lowers it into the stores and the return it is first.</summary>
     public IrTerminator VisitPause(MirPause pause) => throw new InvalidOperationException("compiler bug: a stop reached the lowering into LIR before the pausing pass");

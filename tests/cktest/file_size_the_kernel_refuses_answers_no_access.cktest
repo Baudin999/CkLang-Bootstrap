@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_size_the_kernel_refuses_answers_no_access";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Asks the size of /etc/shadow, which only root and the shadow group may open.
+fn main() effect File -> Int {
+  match File::size("/etc/shadow") { | n: Int => n | NotFound => 1 | NoAccess => 2 }
+}
+
+# expected:
+// The kernel refuses the program the file: NoAccess.
+returns: 2

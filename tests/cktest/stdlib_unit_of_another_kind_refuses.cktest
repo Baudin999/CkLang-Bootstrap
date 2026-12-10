@@ -89,6 +89,21 @@ mod MonotonicClock
 
 // This test's stdlib core lacks what the clock is built on: the unit is empty.
 
+# page: /stdlib/Files.ckh
+mod Files
+
+// This test's stdlib core lacks what a file is built on: the unit is empty.
+
+# page: /stdlib/LinuxDisk.ckh
+mod LinuxDisk
+
+// This test's stdlib core lacks what a disk is built on: the unit is empty.
+
+# page: /stdlib/LinuxDisk.ck
+mod LinuxDisk
+
+// This test's stdlib core lacks what a disk is built on: the unit is empty.
+
 # page: /stdlib/Currencies.ck
 mod Currencies
 

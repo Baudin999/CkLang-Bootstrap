@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_append_into_a_missing_directory_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Appends to missing/note.txt, though no directory missing is in the run's directory.
+fn main() effect File -> Int {
+  let bytes: List<byte, size: 8> = "hello";
+  match File::append("missing/note.txt", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 }
+}
+
+# expected:
+// No directory to make the file in: NotFound.
+returns: 1

@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_read_of_a_directory_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads the run's own directory, `.`, which is no file.
+fn main() effect File -> Int {
+  let mut into: List<byte, size: 16> = [];
+  match File::read(".", into) { | n: Int => n | NotFound => 1 | NoAccess => 2 | FileTooLarge => 3 }
+}
+
+# expected:
+// A directory is no file to read: NotFound.
+returns: 1

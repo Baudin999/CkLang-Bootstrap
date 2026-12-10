@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_write_replaces_the_bytes_a_file_held";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes "hello" as note.txt, then "ab" as the whole of it, then reads it.
+fn main() effect File -> Int {
+  let first: List<byte, size: 8> = "hello";
+  let second: List<byte, size: 8> = "ab";
+  let one: Int = match File::write("note.txt", first) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let two: Int = match File::write("note.txt", second) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut into: List<byte, size: 16> = [];
+  let read: Int = match File::read("note.txt", into) { | n: Int => n | NotFound => 1 | NoAccess => 2 | FileTooLarge => 3 };
+  Int::clamp(one * 100 + two * 10 + read)
+}
+
+# expected:
+// Both writes answer Unit, and the second leaves the file its 2 bytes alone.
+returns: 2
+frame fn main at return: into List<byte, size: 16> @18 (18) = bits @0 1100000000000000, bytes @2 "ab"

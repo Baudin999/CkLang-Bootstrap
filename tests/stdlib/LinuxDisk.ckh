@@ -1,0 +1,3 @@
+// LinuxDisk.ckh — the provider of `File` every program has, over Linux's syscalls: no other module calls it by name.
+
+mod LinuxDisk provides File

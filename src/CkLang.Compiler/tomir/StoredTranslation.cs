@@ -18,6 +18,7 @@ public sealed class StoredTranslation : IStoredTranslation
     {
         Frame = frame;
         Lists = new ListTranslation(this);
+        Files = new FileTranslation(this, Lists);
         Records = new RecordTranslation(this);
         Data = new DataTranslation(this);
     }
@@ -27,6 +28,8 @@ public sealed class StoredTranslation : IStoredTranslation
     private FunctionState State => Frame.State;
 
     public ListTranslation Lists { get; }
+
+    public FileTranslation Files { get; }
 
     public RecordTranslation Records { get; }
 

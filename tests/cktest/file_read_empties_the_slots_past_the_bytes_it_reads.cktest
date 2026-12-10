@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_read_empties_the_slots_past_the_bytes_it_reads";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes "ab" as note.txt, then reads it into into, which holds "hello" already.
+fn main() effect File -> Int {
+  let bytes: List<byte, size: 8> = "ab";
+  let wrote: Int = match File::write("note.txt", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut into: List<byte, size: 8> = "hello";
+  let read: Int = match File::read("note.txt", into) { | n: Int => n | NotFound => 1 | NoAccess => 2 | FileTooLarge => 3 };
+  Int::clamp(wrote * 100 + read)
+}
+
+# expected:
+// The read answers the 2 bytes it read, writes them into the first 2 slots, and empties the 3 slots "hello" filled
+// past them, zeroed.
+check clean
+returns: 2
+frame fn main at return: into List<byte, size: 8> @9 (9) = bits @0 11000000, bytes @1 "ab", u8 @3 0, u8 @4 0, u8 @5 0

@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_append_the_kernel_refuses_answers_no_access";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Appends to /proc/version, which no program may write.
+fn main() effect File -> Int {
+  let bytes: List<byte, size: 8> = "hello";
+  match File::append("/proc/version", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 }
+}
+
+# expected:
+// The kernel refuses the program the file: NoAccess.
+returns: 2

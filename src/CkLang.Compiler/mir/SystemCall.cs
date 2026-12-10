@@ -1,6 +1,9 @@
 namespace CkLang.Compiler.Mir;
 
-/// <summary>The call of the kernel a <see cref="MirSystemCall"/> makes for a Floor leaf.</summary>
+/// <summary>
+/// The call of the kernel a <see cref="MirSystemCall"/> makes for a Floor leaf. A path is the address of its bytes, which
+/// end at a 0 byte; a descriptor is the word an open answered.
+/// </summary>
 public enum SystemCall
 {
     /// <summary>
@@ -21,4 +24,40 @@ public enum SystemCall
     /// kernel refuses the read.
     /// </summary>
     ReadStandardInput,
+
+    /// <summary>Opens the file at the path, its one operand, to read it, and answers its descriptor.</summary>
+    OpenToRead,
+
+    /// <summary>
+    /// Opens the file at the path, its one operand, to write it from its start, creating it when it is missing and
+    /// emptying it when it is not, and answers its descriptor.
+    /// </summary>
+    OpenToWrite,
+
+    /// <summary>
+    /// Opens the file at the path, its one operand, to write it after its bytes, creating it when it is missing, and
+    /// answers its descriptor.
+    /// </summary>
+    OpenToAppend,
+
+    /// <summary>
+    /// Reads at most the count of bytes, its third operand, of the file of the descriptor, its first, from the file's
+    /// start, into the address, its second, and answers how many it read.
+    /// </summary>
+    ReadFromStart,
+
+    /// <summary>
+    /// Writes the count of bytes, its third operand, from the address, its second, into the file of the descriptor, its
+    /// first, and answers how many it wrote.
+    /// </summary>
+    WriteBytes,
+
+    /// <summary>Answers the bytes the file of the descriptor, its one operand, holds.</summary>
+    MeasureFile,
+
+    /// <summary>Closes the descriptor, its one operand.</summary>
+    Close,
+
+    /// <summary>Removes the file at the path, its one operand.</summary>
+    RemoveFile,
 }

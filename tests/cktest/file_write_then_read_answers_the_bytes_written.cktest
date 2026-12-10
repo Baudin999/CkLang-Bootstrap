@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_write_then_read_answers_the_bytes_written";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes "hello" as the whole of note.txt, a relative path in the run's own directory, then reads it back into into.
+fn main() effect File -> Int {
+  let bytes: List<byte, size: 8> = "hello";
+  let wrote: Int = match File::write("note.txt", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut into: List<byte, size: 16> = [];
+  let read: Int = match File::read("note.txt", into) { | n: Int => n | NotFound => 1 | NoAccess => 2 | FileTooLarge => 3 };
+  Int::clamp(wrote * 100 + read)
+}
+
+# expected:
+// The write answers Unit, and the read answers the 5 bytes it read, writes them into the first 5 slots of into,
+// which it fills, and leaves the other 11 empty.
+check clean
+returns: 5
+frame fn main at return: into List<byte, size: 16> @9 (18) = bits @0 1111100000000000, bytes @2 "hello"

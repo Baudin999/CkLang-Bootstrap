@@ -12,4 +12,6 @@ public interface IIrTerminatorVisitor
     void VisitRaise(IrRaise raise);
 
     void VisitCall(IrCall call);
+
+    void VisitSystemCall(IrSystemCall call);
 }

@@ -18,6 +18,7 @@ are in `tests/stdlib` of the compiler's repository, and each opens with a commen
 | `Terminal`, `StdioConsole` | `Terminal.ck`, `StdioConsole.ck` | The effect `Console` and its provider, with a mock |
 | `Assertions`, `Crash` | `Assertions.ck`, `Crash.ck` | The effect `Assert` and its provider |
 | `Time`, `MonotonicClock` | `Time.ck`, `MonotonicClock.ck` | The effect `Clock` and its provider, with a mock |
+| `Files`, `LinuxDisk` | `Files.ckh`, `LinuxDisk.ckh`, `LinuxDisk.ck` | The effect `File`, its errors, and its provider |
 | `Actors`, `Mailboxes`, `RoundRobin` | `Actors.ck`, `Mailboxes.ck`, `RoundRobin.ck` | What an actor becomes, its mail, and the `Supervisor` |
 
 ## Floor: the machine
@@ -209,16 +210,22 @@ An actor's mail is the stdlib's other queue, below.
 
 ## The effects every program has
 
-Four effects are declared in the stdlib, each with its provider, so a program has them with no config:
+Five effects are declared in the stdlib, each with its provider, so a program has them with no config:
 
 | Effect | Declared in | Operations | Provider | Mock |
 |---|---|---|---|---|
 | `Console` | `Terminal` | `line(text)` | `StdioConsole` | `StdioConsole::mock.lines` |
 | `Assert` | `Assertions` | `that(condition)` | `Crash` | none |
 | `Clock` | `Time` | `now()`, `sleepUntil(at)` | `MonotonicClock` | `MonotonicClock::mock.time`, `.sleeps` |
+| `File` | `Files` | `read(path, into)`, `write(path, bytes)`, `append(path, bytes)`, `size(path)`, `remove(path)` | `LinuxDisk` | none |
 | `Supervisor` | `Actors` | `start`, `stop`, `restart`, `SendMessage`, ... | `RoundRobin` | none |
 
 [Effects](11-effects.md) shows `Console` and `Assert`, and [Actors](12-actors.md) the `Supervisor`.
+
+`File` works on the whole file a path names, a `String`, so no handle stays open between two calls. Each operation
+answers its errors in a union: `NotFound` when nothing is at the path, or no directory to make the file in, `NoAccess`
+when the kernel refuses the program, and for `read` `FileTooLarge` when the file holds more bytes than `into` has slots.
+Any other failure, as a full disk, is the machine failing under the program, and crashes it.
 
 `Clock` reads the time as the nanoseconds of the machine's monotonic clock, an `Int`, which counts on from a point
 fixed at boot and never steps back. `Clock::sleepUntil(at)` returns once the time is `at`, and at once when it is past

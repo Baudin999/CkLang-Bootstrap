@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_append_creates_the_file_then_writes_after_its_bytes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Appends "ab" to note.txt, which is missing, then "cde", then reads it.
+fn main() effect File -> Int {
+  let first: List<byte, size: 8> = "ab";
+  let second: List<byte, size: 8> = "cde";
+  let one: Int = match File::append("note.txt", first) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let two: Int = match File::append("note.txt", second) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut into: List<byte, size: 16> = [];
+  let read: Int = match File::read("note.txt", into) { | n: Int => n | NotFound => 1 | NoAccess => 2 | FileTooLarge => 3 };
+  Int::clamp(one * 100 + two * 10 + read)
+}
+
+# expected:
+// Both appends answer Unit: the first creates the file, the second writes after its 2 bytes, 5 in all.
+returns: 5
+frame fn main at return: into List<byte, size: 16> @18 (18) = bits @0 1111100000000000, bytes @2 "abcde"

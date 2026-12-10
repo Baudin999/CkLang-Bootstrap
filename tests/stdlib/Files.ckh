@@ -1,0 +1,30 @@
+// Files.ckh — the effect a program keeps files with, and the errors its operations answer. A path is a `String`, and
+// each operation works on the whole file it names: no handle and no cursor surfaces, so nothing stays open between two
+// calls. An operation answers each error it can meet in a union, which its caller matches; any other failure, as a full
+// disk or an I/O error, is the machine failing under the program, and crashes it. Only a function whose row names
+// `File` calls it. Its provider is LinuxDisk.ck.
+//
+// `read(path, into)` writes the file's bytes into the first slots of `into`, empties the slots past them, and answers
+// how many it wrote; a file larger than `into` answers `FileTooLarge` and writes nothing. `write(path, bytes)` writes the
+// filled bytes of `bytes` as the whole file, which it creates or replaces. `append(path, bytes)` writes them after the
+// file's bytes, and creates the file when it is missing. `size(path)` answers the file's bytes. `remove(path)` removes
+// the file. `NotFound` is no file at the path, or, for `write` and `append`, no directory to make it in.
+
+mod Files
+
+effect File {
+   fn read(path: String, mut into: List<byte, size: n>) -> Int or NotFound or NoAccess or FileTooLarge
+   fn write(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
+   fn append(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
+   fn size(path: String) -> Int or NotFound or NoAccess
+   fn remove(path: String) -> Unit or NotFound or NoAccess
+}
+
+// What an operation answers when nothing is at its path: no file, or no directory.
+record NotFound
+
+// What an operation answers when the kernel refuses the program what it asks at its path.
+record NoAccess
+
+// What a read answers when the file holds more bytes than the list it is read into has slots.
+record FileTooLarge

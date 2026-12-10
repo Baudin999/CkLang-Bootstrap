@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_operation_whose_provider_is_one_floor_leaf_is_called";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// LinuxDisk answers `File::size` with a function whose body is the one Floor leaf `fileSize` over its first
+// parameter. Only a method of a stdlib impl so written is the leaf in place, as `len` is: this call calls the provider,
+// so main's row names `File`, which its body calls.
+fn main() effect File -> Int = match File::size("note.txt") { | n: Int => n | NotFound => 1 | NoAccess => 2 }
+
+# expected:
+// The call is a call of the provider's function, which the program holds, and main's row is clean.
+check clean
+memory fn LinuxDisk::size

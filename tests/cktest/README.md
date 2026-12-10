@@ -48,7 +48,8 @@ answers the run's exit status; a test's entry names no word, and takes the 8 byt
 takes the Int main returns into a register it saves, 0 + 8 + 8. A test that holds no `test fn` speaks of the program
 main starts: a test that only checks, pinning refusals, warnings, HIR or flow, and a test that runs the program as a
 user runs it, with the real providers and no mock, its `# stdin` on its standard input. Its `returns:` is the Int main
-returns, and its `frame`, `state` and `memory` lines hold of that run.
+returns, and the run exits with its low 8 bits, as Linux keeps them; its `frame`, `state` and `memory` lines hold of
+that run.
 
 ## Format
 
@@ -127,7 +128,7 @@ the next header. Text before the first header is ignored.
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
 | `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:81:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |
 | `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
-| `returns: <n>` | the test's run, under the inspector, reaches main's return to the test, and the Int main returns holds `<n>` in all 64 bits, as `returns: 78498`; the test then returns, and the run exits 0: see below |
+| `returns: <n>` | the test's run, under the inspector, reaches main's return to the test, and the Int main returns holds `<n>` in all 64 bits, as `returns: 78498`; the test then returns, and the run exits 0, or, run from main with no `test fn`, exits with the low 8 bits of `<n>`: see below |
 | `crashes: <status>` | the test's run, under the inspector, crashes, in main or in the test after main returns, and exits `<status>`, one of two: a raise or a failed assert is `crashes: 101`, and a run the machine cannot give its stack is `crashes: 102` |
 | `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
 | `frame fn <label> at entry: <local>` | when the first call of the function enters, in the real built binary run under the inspector, with its frame entered and every parameter in its slot, the frame holds the local as `<local>` says: see below |

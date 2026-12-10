@@ -845,6 +845,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _stored.Lists.Appended(append, at);
         }
+        else if (stored && value is HirCall file && _state.Listed(file) is { } leaf && FileTranslation.Works(leaf.Method))
+        {
+            _stored.Files.Into(file, at);
+        }
         else if (stored && value is HirAwait awaited)
         {
             _stored.Copy(_awaits.Answer(awaited).At, at);

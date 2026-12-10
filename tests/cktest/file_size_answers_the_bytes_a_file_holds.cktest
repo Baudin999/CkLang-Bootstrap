@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_size_answers_the_bytes_a_file_holds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes 6 bytes as note.txt, then asks its size.
+fn main() effect File -> Int {
+  let bytes: List<byte, size: 8> = "abcdef";
+  let wrote: Int = match File::write("note.txt", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let size: Int = match File::size("note.txt") { | n: Int => n | NotFound => 1 | NoAccess => 2 };
+  Int::clamp(wrote * 100 + size)
+}
+
+# expected:
+// The write answers Unit, and the size the 6 bytes.
+returns: 6

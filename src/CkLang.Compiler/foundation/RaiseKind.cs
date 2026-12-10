@@ -32,4 +32,10 @@ public enum RaiseKind
     /// ever traps it: the programmer said the condition must hold, and it did not.
     /// </summary>
     AssertFailed,
+
+    /// <summary>
+    /// The kernel failed a call of a Floor leaf in a way the leaf names no error for, as a full disk or a broken device:
+    /// the machine failed under the program. It logs and crashes the program, and nothing traps it.
+    /// </summary>
+    MachineFailed,
 }

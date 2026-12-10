@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_remove_removes_the_file";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes note.txt, removes it, then asks its size.
+fn main() effect File -> Int {
+  let bytes: List<byte, size: 8> = "hello";
+  let wrote: Int = match File::write("note.txt", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let removed: Int = match File::remove("note.txt") { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let size: Int = match File::size("note.txt") { | n: Int => n | NotFound => 1 | NoAccess => 2 };
+  Int::clamp(wrote * 100 + removed * 10 + size)
+}
+
+# expected:
+// The write and the remove answer Unit, and the size NotFound, as nothing is at the path any more.
+returns: 1

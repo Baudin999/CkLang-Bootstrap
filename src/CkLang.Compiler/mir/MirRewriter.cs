@@ -122,7 +122,20 @@ public abstract class MirRewriter
             destination = Local(local);
         }
 
-        return call with { Operands = Operands(call.Operands), Destination = destination, Return = Target(call.Return) };
+        var failed = call.Failed;
+        if (failed is { } block)
+        {
+            failed = Target(block);
+        }
+
+        return call with
+        {
+            Operands = Operands(call.Operands),
+            Destination = destination,
+            Return = Target(call.Return),
+            Failures = [.. call.Failures.Select(failure => failure with { To = Target(failure.To) })],
+            Failed = failed,
+        };
     }
 
     public virtual MirTerminator VisitPause(MirPause pause) => pause.Resume is { } resume ? pause with { Resume = Target(resume) } : pause;

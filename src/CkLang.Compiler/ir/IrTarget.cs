@@ -65,6 +65,57 @@ public static class IrTarget
     /// <summary>The file descriptor of stdin, which the Floor leaf `stdin` reads from.</summary>
     public const int StandardInput = 0;
 
+    /// <summary>The numbers of Linux's open, close, pread64, lseek and unlink, which the file leaves make.</summary>
+    public const int OpenCall = 2;
+
+    public const int CloseCall = 3;
+
+    public const int ReadAtCall = 17;
+
+    public const int SeekCall = 8;
+
+    public const int UnlinkCall = 87;
+
+    /// <summary>The flags of an open: to read, to write, to create a missing file, to empty one, to append, and to close on exec.</summary>
+    public const int OpenReadOnly = 0;
+
+    public const int OpenWriteOnly = 0x1;
+
+    public const int OpenCreate = 0x40;
+
+    public const int OpenTruncate = 0x200;
+
+    public const int OpenAppend = 0x400;
+
+    public const int OpenCloseOnExec = 0x80000;
+
+    /// <summary>The permissions a file a leaf creates asks for, read and write for all; the process's umask takes away what it masks.</summary>
+    public const int FileMode = 0x1B6;
+
+    /// <summary>Linux's SEEK_END, which has lseek answer the bytes of the file.</summary>
+    public const int SeekFromEnd = 2;
+
+    /// <summary>
+    /// The greatest error number a syscall answers, negated: Linux answers a failure as a word from -4095 to -1, and any
+    /// other word is no failure.
+    /// </summary>
+    public const int MostErrorNumber = 4095;
+
+    /// <summary>The error numbers of the failures a file leaf names, as Linux on x86-64 numbers them.</summary>
+    public const int NoEntryError = 2;
+
+    public const int NotDirectoryError = 20;
+
+    public const int IsDirectoryError = 21;
+
+    public const int DeniedError = 13;
+
+    public const int NotPermittedError = 1;
+
+    public const int ReadOnlyError = 30;
+
+    public const int BusyError = 16;
+
     /// <summary>The file descriptor of stdout, which the Floor leaf `stdout` writes to.</summary>
     public const int StandardOutput = 1;
 

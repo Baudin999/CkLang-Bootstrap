@@ -11,8 +11,9 @@ namespace CkLang.CLI;
 /// in the test after main returns, and `crashes: 101` states the status it exits with: 101 for a raise or a failed
 /// assert and 102 for a stack the machine cannot give, the ways the language ends a run early. The inspector reads
 /// main's result from the real running binary, so the line holds of the machine, never of the compiler's account. A run
-/// in which main returns goes on in the test, which returns and exits 0, and the line holds that too: one line never
-/// means both a value and a crash.
+/// in which main returns goes on in the test, which returns and exits 0, and the line holds that too; a run started at
+/// main, in a test with no `test fn`, exits with the low 8 bits of what main returns. One line never means both a value
+/// and a crash.
 /// </summary>
 public sealed partial class EndLine
 {
@@ -24,6 +25,9 @@ public sealed partial class EndLine
 
     /// <summary>The status of a run whose test returned.</summary>
     private const int Passed = 0;
+
+    /// <summary>The bits of a process's exit status Linux keeps.</summary>
+    private const long StatusMask = 0xFF;
 
     private readonly string _line;
     private readonly bool _returns;
@@ -73,8 +77,11 @@ public sealed partial class EndLine
         return null;
     }
 
-    /// <summary>Why the line does not hold of <paramref name="inspection"/>; null when it holds.</summary>
-    public string? Failed(StackInspector.Inspection? inspection)
+    /// <summary>
+    /// Why the line does not hold of <paramref name="inspection"/>, a run started at a `test fn` when
+    /// <paramref name="tested"/> holds, else at main; null when it holds.
+    /// </summary>
+    public string? Failed(StackInspector.Inspection? inspection, bool tested)
     {
         if (inspection is null)
         {
@@ -107,9 +114,29 @@ public sealed partial class EndLine
             return $"main returns {value}, not `{_line}`\n{Machine(reading)}";
         }
 
+        if (!tested)
+        {
+            return Exited(inspection.Status, value);
+        }
+
         if (inspection.Status != Passed)
         {
             return $"main returns {value}, and the run exits {inspection.Status}, not {Passed}: the test does not return: `{_line}`";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Why a run started at main, which returned <paramref name="value"/>, does not exit with it: the process exits with
+    /// the low 8 bits of the Int main returns, as Linux keeps them of the status; null when it does.
+    /// </summary>
+    private string? Exited(int status, long value)
+    {
+        var low = (int)(value & StatusMask);
+        if (status != low)
+        {
+            return $"main returns {value}, and the run exits {status}, not {low}: `{_line}`";
         }
 
         return null;

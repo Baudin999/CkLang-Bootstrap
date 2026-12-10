@@ -151,6 +151,19 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         }
     }
 
+    public void VisitSystemCall(IrSystemCall call)
+    {
+        foreach (var word in call.Words)
+        {
+            Operand(word);
+        }
+
+        if (call.Target is { } result)
+        {
+            Scalar(result);
+        }
+    }
+
     public void VisitJump(IrJump jump)
     {
     }

@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_remove_of_a_missing_file_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Removes note.txt, which nothing wrote.
+fn main() effect File -> Int {
+  match File::remove("note.txt") { | Unit => 0 | NotFound => 1 | NoAccess => 2 }
+}
+
+# expected:
+// No file is at the path: NotFound.
+returns: 1

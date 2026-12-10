@@ -224,7 +224,8 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
             }
 
             var ran = Ran();
-            return end.Failed(ran.Inspection) is { } failed ? With(failed, ran.Inspection?.Errors + ran.Output, RunLines) : null;
+            var tested = Load()?.Root.Test ?? false;
+            return end.Failed(ran.Inspection, tested) is { } failed ? With(failed, ran.Inspection?.Errors + ran.Output, RunLines) : null;
         }
 
         if (line.StartsWith(StderrPrefix, StringComparison.Ordinal))

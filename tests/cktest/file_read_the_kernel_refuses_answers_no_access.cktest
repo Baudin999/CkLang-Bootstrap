@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "file_read_the_kernel_refuses_answers_no_access";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads /etc/shadow, which only root and the shadow group may read; the test runs as neither.
+fn main() effect File -> Int {
+  let mut into: List<byte, size: 16> = [];
+  match File::read("/etc/shadow", into) { | n: Int => n | NotFound => 1 | NoAccess => 2 | FileTooLarge => 3 }
+}
+
+# expected:
+// The kernel refuses the program the file: NoAccess.
+returns: 2
