@@ -1,0 +1,30 @@
+---
+kind: information
+subjects: [effects-and-config, stdlib]
+named-by: user
+born: 2026-12-10
+session: cb426912-cd97-4f24-8496-30c03d054451
+---
+# Thin syscalls in Floor, logic in the provider: LinuxDisk.ck composes Linux's syscalls in CkLang
+
+Floor.ckh declares Linux's syscalls as thin leaves, one per syscall, each passing the kernel's answer through: open,
+close, read, write, getdents64, mkdir, rmdir, unlink. The provider does the composing in CkLang: LinuxDisk.ck opens,
+reads or writes and closes within one operation, walks the directory records, and maps the kernel's errors onto the
+effect's unions. StdioConsole.ck reads and writes through the same leaves. The compiler keeps only what CkLang cannot
+say: the syscall instruction, its calling convention and the layout of the kernel's records.
+
+A descriptor is not a handle in the Laws' sense as long as it never crosses an effect's surface: it lives inside one
+operation of a provider, from its open to its close, and the code that calls the effect never sees it.
+
+Another provider of the same effects, such as a WindowsDisk.ck over Windows' calls, is substituted through the config,
+and no caller changes.
+
+## Why
+Logic written in CkLang is read, checked and tested as CkLang; logic hidden in the compiler's lowering is not. A thin
+Floor keeps the compiler to what only it can do.
+
+## Edges
+- relates-to -> provider-carries-its-mock
+- relates-to -> ck-and-ckh
+- relates-to -> no-runtime-raise
+- relates-to -> ring-lives-in-the-stdlib
