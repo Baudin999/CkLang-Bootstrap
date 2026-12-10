@@ -10,20 +10,7 @@ public static class ReachedFunctions
     /// <summary><paramref name="program"/> with only the functions a root reaches, renumbered in their order.</summary>
     public static MirProgram Of(MirProgram program)
     {
-        var roots = program.Roots.Select(root => root.Index).ToList();
-        var reached = new SortedSet<int>(roots);
-        var pending = new Stack<int>(roots);
-        while (pending.TryPop(out var caller))
-        {
-            foreach (var call in program.Functions[caller].Calls)
-            {
-                if (reached.Add(call.Callee.Index))
-                {
-                    pending.Push(call.Callee.Index);
-                }
-            }
-        }
-
+        var reached = From(program, program.Roots);
         if (reached.Count == program.Functions.Count)
         {
             return program;
@@ -45,6 +32,26 @@ public static class ReachedFunctions
 
         var placed = program.Roots.Select(root => places[root.Index]).ToList();
         return program with { Functions = functions, Roots = placed };
+    }
+
+    /// <summary>The indices of the functions of <paramref name="program"/> that <paramref name="roots"/> reach through the calls they make, the roots among them, in order.</summary>
+    public static SortedSet<int> From(MirProgram program, IEnumerable<MirFunctionId> roots)
+    {
+        var starts = roots.Select(root => root.Index).ToList();
+        var reached = new SortedSet<int>(starts);
+        var pending = new Stack<int>(starts);
+        while (pending.TryPop(out var caller))
+        {
+            foreach (var call in program.Functions[caller].Calls)
+            {
+                if (reached.Add(call.Callee.Index))
+                {
+                    pending.Push(call.Callee.Index);
+                }
+            }
+        }
+
+        return reached;
     }
 
     /// <summary><paramref name="block"/> with the call it ends in, if any, naming its callee's place in <paramref name="places"/>.</summary>

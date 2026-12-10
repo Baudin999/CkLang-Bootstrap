@@ -117,6 +117,16 @@ fn primes_below(limit: Int) -> Int {
     }
     count
 }
+
+// The sieve starts at 2, the least prime, so no number below 2 is counted.
+test fn no_prime_lies_below_two() -> Unit = Assert::that(primes_below(2) == 0)
+
+// Below 10 the primes are 2, 3, 5 and 7: 4, 6, 8 and 9 are multiples of 2 or 3.
+test fn four_primes_lie_below_ten() -> Unit = Assert::that(primes_below(10) == 4)
+
+// Below 30 the primes are 2, 3, 5, 7, 11, 13, 17, 19, 23 and 29: every other number from 4 to 29 is a multiple of 2, 3
+// or 5, the primes whose square lies below 30.
+test fn ten_primes_lie_below_thirty() -> Unit = Assert::that(primes_below(30) == 10)
 ```
 
 A slot of a list is filled or empty, so reading one answers an `Option`: `Some(taken)` for a filled slot, `None` for

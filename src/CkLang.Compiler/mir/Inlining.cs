@@ -6,18 +6,21 @@ namespace CkLang.Compiler.Mir;
 /// The MIR pass that inlines calls: it replaces a call with a copy of its callee's body, so the callee's work runs in
 /// the caller's frame. It is an optimisation, so it runs on the proven program: the proofs check the program as it is
 /// written, with its calls, and the copy keeps each check as the proofs left it. A call is inlined when its callee is
-/// called once in the whole program, or is a small leaf: a callee that, as the program was built, makes no call and
-/// holds at most <see cref="Small"/> statements. A call is never inlined when its callee is an instance of a root,
-/// which stays for its own run, as the instance of `main` a test's run calls when it reaches a mock stays the function
-/// that run returns from; when it recurses, since a copy of its body cannot end; or when it answers an operation of an
-/// effect, which the world answers whatever its provider's body says. Nothing is inlined into a caller that recurses:
-/// each level of a recursion stacks its frame, so a copy in it would grow every level by the callee's words. The copy
-/// takes a local of the caller for each of the callee's and a block for each of its blocks: the call's block binds each
-/// parameter to its argument and goes to the copy's entry, and each return of the copy writes the call's destination
-/// and goes to the call's return block. Each copied statement and terminator keeps its own source id and adds the
-/// call's to the calls it was inlined through. Functions are inlined in the order of the call graph's components,
-/// <see cref="Cycles.Of"/>, so a callee's body is copied with its own calls already inlined. A function every call of
-/// which is inlined stays until <see cref="ReachedFunctions"/> cuts the program to the functions its roots reach.
+/// called once in its caller's part of the program, or is a small leaf. The program has two parts: the functions main
+/// reaches, the program main starts, and the functions only tests reach. A test is not part of the program main starts,
+/// so no test changes how main's binary is compiled, and a test's own calls are counted apart from main's. A small leaf
+/// is a callee that, as the program was built, makes no call and holds at most <see cref="Small"/> statements. A call
+/// is never inlined when its callee is an instance of a root, which stays for its own run, as the instance of `main` a
+/// test's run calls when it reaches a mock stays the function that run returns from; when it recurses, since a copy of
+/// its body cannot end; or when it answers an operation of an effect, which the world answers whatever its provider's
+/// body says. Nothing is inlined into a caller that recurses: each level of a recursion stacks its frame, so a copy in
+/// it would grow every level by the callee's words. The copy takes a local of the caller for each of the callee's and a
+/// block for each of its blocks: the call's block binds each parameter to its argument and goes to the copy's entry,
+/// and each return of the copy writes the call's destination and goes to the call's return block. Each copied statement
+/// and terminator keeps its own source id and adds the call's to the calls it was inlined through. Functions are
+/// inlined in the order of the call graph's components, <see cref="Cycles.Of"/>, so a callee's body is copied with its
+/// own calls already inlined. A function every call of which is inlined stays until <see cref="ReachedFunctions"/> cuts
+/// the program to the functions its roots reach.
 /// </summary>
 public sealed class Inlining
 {
@@ -30,7 +33,9 @@ public sealed class Inlining
     public const int Small = 8;
 
     private readonly MirProgram _program;
-    private readonly int[] _sites;
+    private readonly SortedSet<int> _main;
+    private readonly int[] _mainSites;
+    private readonly int[] _testSites;
     private readonly HashSet<SourceId> _rootDeclarations;
     private readonly HashSet<int> _recursive = [];
     private readonly MirFunction[] _inlined;
@@ -38,14 +43,17 @@ public sealed class Inlining
     private Inlining(MirProgram program)
     {
         _program = program;
-        _sites = new int[program.Functions.Count];
+        _main = ReachedFunctions.From(program, [program.Roots[0]]);
+        _mainSites = new int[program.Functions.Count];
+        _testSites = new int[program.Functions.Count];
         _rootDeclarations = [.. program.Roots.Select(root => program.Functions[root.Index].Source)];
         _inlined = [.. program.Functions];
-        foreach (var function in program.Functions)
+        for (var index = 0; index < program.Functions.Count; index++)
         {
-            foreach (var call in function.Calls)
+            var sites = Sites(index);
+            foreach (var call in program.Functions[index].Calls)
             {
-                _sites[call.Callee.Index]++;
+                sites[call.Callee.Index]++;
             }
         }
     }
@@ -143,12 +151,26 @@ public sealed class Inlining
             return false;
         }
 
-        if (_sites[index] == 1)
+        if (Sites(caller)[index] == 1)
         {
             return true;
         }
 
         return SmallLeaf(_program.Functions[index]);
+    }
+
+    /// <summary>
+    /// The count of call sites of each function in the part of the program function <paramref name="caller"/> lies in:
+    /// the program main starts when main reaches it, the functions only tests reach otherwise.
+    /// </summary>
+    private int[] Sites(int caller)
+    {
+        if (_main.Contains(caller))
+        {
+            return _mainSites;
+        }
+
+        return _testSites;
     }
 
     /// <summary>

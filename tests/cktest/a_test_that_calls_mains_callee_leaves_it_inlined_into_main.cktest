@@ -1,0 +1,39 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "a_test_that_calls_mains_callee_leaves_it_inlined_into_main";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { low: Int, high: Int }
+
+fn wide(x: i32) -> Int = x::<Int>
+
+fn spread(x: i32) -> Int {
+  let pair: Pair = Pair { low: wide(x) - 1, high: wide(x) + 1 };
+  pair.high
+}
+
+fn main() -> Int = spread(20)
+
+test fn four_spreads_to_five() -> Unit {
+  let returned: Int = main();
+  Assert::that(spread(4) == 5)
+}
+
+# expected:
+// A test is not part of the program main starts, so it does not change how main is compiled: in the program main
+// starts, spread is called from one place, main, so after the proofs the call is inlined, whatever the test calls.
+// spread makes calls, so it is no small leaf: only being called once inlines it. Its `pair` is a local of main,
+// labelled under main, and the only one main holds in memory, so it lies at the base of main's frame: a Pair lays out
+// low, an Int, @0 and high @8, 16 bytes. 20 widened to Int is 20, so pair holds 19 and 21, and main answers 21.
+check clean
+memory main_pair Pair @0 (16)
+frame fn main at return: pair Pair @0 (16) = i64 @0 19, i64 @8 21
+returns: 21
+// The test's run calls spread from one place too, so the test runs its own copy of spread, and no run calls spread:
+// it leaves the program. spread(4) answers 4 + 1, 5, so the assert holds and the run returns.
+no memory fn spread
