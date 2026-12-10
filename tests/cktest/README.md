@@ -117,8 +117,10 @@ the next header. Text before the first header is ignored.
 - `# http` holds requests and their answers, in pairs of lines: the request, its method and its path, as
   `GET /hello`, then the answer it gets, its status and its body, as `200 Hello, world`, or the status alone for an
   empty body, as `404`. The test builds its program and serves it as `ckc serve` does, on the port its config writes,
-  sends each request in order as an HTTP client sends it, and holds each answer to its line. After the last it closes
-  the program's transport, and the program must end with status 0. A process serves one test at a time, so two tests
+  sends each request in order as an HTTP client sends it, and holds each answer to its line. After the last it sends
+  none for 300 ms, across which the program, whose actors have no work, may spend at most 30 ms of the processor: its
+  event loop sleeps in the kernel until a request comes, and never spins. Then it closes the program's transport, and
+  the program must end with status 0. A process serves one test at a time, so two tests
   never bind a port at once. A line starting with `//` is a comment.
 - `# expected:` holds one expectation per line:
 

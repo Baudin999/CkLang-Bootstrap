@@ -6,7 +6,8 @@
 // the Supervisor `restart` or `stop` it, as the config's `restartOnCrash` for it chooses, restart when the config
 // writes none; its `flush`, which flushes each call stopped at an await; its `halt`, which empties its mailboxes; its
 // `reset`, which writes each field back to its declared value and keeps the mailboxes; its `serve`, a turn of each
-// mailbox; its `waits` and its `release`, of the call a ticket names. For each receive an `Inbox`, which posts a
+// mailbox; its `busy`, whether a later turn has work, a call still to end or a crash to answer; its `waits` and its
+// `release`, of the call a ticket names. For each receive an `Inbox`, which posts a
 // message, the `Receive` and the `Frames` of Mailboxes.ck, and for a receive that answers an `Answered`, which takes
 // the answer of a call. A `MailTicket` names a slot of a mailbox of an actor, the call an awaiting call waits on.
 //
@@ -38,6 +39,7 @@ trait Actor<A> {
    fn halt() -> Unit
    fn reset() -> Unit
    fn serve() -> Bool
+   fn busy() -> Bool
    fn waits(ticket: MailTicket) -> Bool
    fn release(ticket: MailTicket) -> Unit
 }

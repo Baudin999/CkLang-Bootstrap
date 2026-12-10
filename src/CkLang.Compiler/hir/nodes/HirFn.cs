@@ -18,6 +18,15 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
 
     public Token Name { get; } = name;
 
+    /// <summary>
+    /// The name its source writes, when the desugaring names it otherwise: `get`, a web actor's verb, which is the method
+    /// `receive` of its trait. Null when its source writes <see cref="Name"/>.
+    /// </summary>
+    public Token? Written { get; init; }
+
+    /// <summary>The name a diagnostic calls it by: the one its source writes.</summary>
+    public string Called => (Written ?? Name).Text;
+
     /// <summary>`File` of `fn File::remove`, the effect whose operation it answers, or null when its name stands alone.</summary>
     public Token? Answers { get; init; }
 

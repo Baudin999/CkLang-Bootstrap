@@ -36,6 +36,12 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     private const char PlaceSeparator = ':';
     private const string VerbEnd = " ";
     private const char PathStart = '/';
+
+    /// <summary>How long a served program waits with no request, after the last, while the test reads its processor time.</summary>
+    private static readonly TimeSpan IdleWindow = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>The processor time a waiting program may spend across <see cref="IdleWindow"/>: a loop that sleeps in the kernel spends next to none.</summary>
+    private static readonly TimeSpan IdleBudget = TimeSpan.FromMilliseconds(30);
     private const string CheckVerboseVerb = Verbs.CheckVerb + " --verbose";
     private const string FlowVerboseVerb = Verbs.FlowVerb + " --verbose";
     private const string MainName = "main";
@@ -372,7 +378,8 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
 
     /// <summary>
     /// The `# http` lines hold when the program, built and served by <see cref="WebHost"/> on the port its config writes,
-    /// answers each request with its status and body, and ends with status 0 once its transport closes after the last.
+    /// answers each request with its status and body, waits for the next asleep, spending next to no processor time
+    /// while none comes, and ends with status 0 once its transport closes after the last.
     /// Each request is sent as an HTTP client sends it, and its lines come in pairs: the request, `GET /hello`, then
     /// its answer, `200 Hello, world`.
     /// </summary>
@@ -418,6 +425,13 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
                 {
                     failures.Add(failed);
                 }
+            }
+
+            var spent = host.Idle(IdleWindow);
+            if (spent > IdleBudget)
+            {
+                failures.Add(string.Create(CultureInfo.InvariantCulture,
+                    $"the program spends {spent.TotalMilliseconds:0} ms of the processor in the {IdleWindow.TotalMilliseconds:0} ms no request comes: its event loop spins while it waits"));
             }
 
             host.Stop();

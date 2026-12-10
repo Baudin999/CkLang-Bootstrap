@@ -106,6 +106,13 @@ public sealed class Synthesis(SourceText file, TextSpan span)
         return new(Span, new HirVariantPattern(Span, [Segment(variant)], values), where: null, body);
     }
 
+    /// <summary>`| binding: Type =&gt; body`, an arm of a union's side of <paramref name="type"/>, its value bound to <paramref name="binding"/>.</summary>
+    public HirMatchArm Side(string binding, string type, HirBlock body) =>
+        new(Span, new HirBindingPattern(Span, Word(binding), Type(type)), where: null, body);
+
+    /// <summary>`| Case =&gt; body`, an arm that names a case bare, as a union's side of a type of no field.</summary>
+    public HirMatchArm Case(string name, HirBlock body) => new(Span, new HirCasePattern(Span, Word(name), []), where: null, body);
+
     /// <summary>`| Owner::Variant =&gt; body`, an arm that names a variant of no value by its data type's path.</summary>
     public HirMatchArm VariantArm(string owner, string variant, HirBlock body) =>
         new(Span, new HirVariantPattern(Span, [Segment(owner), Segment(variant)], values: null), where: null, body);

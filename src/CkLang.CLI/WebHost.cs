@@ -52,29 +52,50 @@ public sealed class WebHost : IDisposable
         Bound.Wait();
         var listener = new HttpListener();
         listener.Prefixes.Add(Address(port));
+        var program = Started(binary, listener, out error);
+        if (program is null)
+        {
+            listener.Close();
+            Bound.Release();
+            return null;
+        }
+
+        return new WebHost(program, listener);
+    }
+
+    /// <summary>
+    /// <paramref name="binary"/> started once <paramref name="listener"/> listens; null when the port does not bind or
+    /// the program does not start, why in <paramref name="error"/>, and the caller lets go of what it holds.
+    /// </summary>
+    private static Process? Started(string binary, HttpListener listener, out string error)
+    {
         try
         {
             listener.Start();
         }
         catch (HttpListenerException refused)
         {
-            Bound.Release();
-            error = $"could not listen on {Address(port)}: {refused.Message}";
+            error = $"could not listen on {listener.Prefixes.First()}: {refused.Message}";
             return null;
         }
 
         var start = new ProcessStartInfo(binary) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
-        var program = Process.Start(start);
-        if (program is null)
+        try
         {
-            listener.Close();
-            Bound.Release();
-            error = $"could not start {binary}";
+            if (Process.Start(start) is { } program)
+            {
+                error = string.Empty;
+                return program;
+            }
+        }
+        catch (System.ComponentModel.Win32Exception refused)
+        {
+            error = $"could not start {binary}: {refused.Message}";
             return null;
         }
 
-        error = string.Empty;
-        return new WebHost(program, listener);
+        error = $"could not start {binary}";
+        return null;
     }
 
     /// <summary>Answers every request, one after the other, until the listener closes or the program ends.</summary>
@@ -117,6 +138,19 @@ public sealed class WebHost : IDisposable
         _program.StandardInput.Close();
         _program.WaitForExit();
         return _program.ExitCode;
+    }
+
+    /// <summary>
+    /// The processor time the program spends across <paramref name="pause"/>, while no request comes: next to none when
+    /// its event loop sleeps in the kernel, and all of it when the loop spins.
+    /// </summary>
+    public TimeSpan Idle(TimeSpan pause)
+    {
+        _program.Refresh();
+        var before = _program.TotalProcessorTime;
+        Thread.Sleep(pause);
+        _program.Refresh();
+        return _program.TotalProcessorTime - before;
     }
 
     public void Dispose()

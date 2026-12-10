@@ -63,7 +63,8 @@ trait Receive<A, M, F, R> {
 // answers its ticket, which names the mailbox by the number its actor gives it, or `MailboxFull`; `turn` first goes on
 // with each paused call whose answer came, then starts calls; `flush` ends each paused call with no answer; `waits`
 // says whether the call in a slot is still to end; `release` lets go of the call in a slot, whose awaiter is gone;
-// `take` takes the answer of the call in a slot and frees the slot.
+// `take` takes the answer of the call in a slot and frees the slot; `busy` says whether any call is still to end, so a
+// later turn has work.
 //
 // The two impls differ in the order a turn starts calls in. An `OrderedMailbox` starts the calls sent before the turn,
 // in the order they were sent, so two messages from one sender run in that order. An `UnorderedMailbox` starts, in slot
@@ -77,6 +78,7 @@ trait Mailbox<B, M, F, R> {
    fn waits(box: B, slot: Int) -> Bool
    fn release(mut box: B, slot: Int) -> Unit
    fn take(mut box: B, slot: Int) -> Option<R>
+   fn busy(box: B) -> Bool
 }
 
 // Its slots, each free or holding one call.
@@ -105,6 +107,8 @@ impl Mailbox<UnorderedMailbox<M, F, R, slots: n>, M, F, R> {
    fn release(mut box: UnorderedMailbox<M, F, R, slots: n>, slot: Int) -> Unit = released(box.calls, slot)
 
    fn take(mut box: UnorderedMailbox<M, F, R, slots: n>, slot: Int) -> Option<R> = taken(box.calls, slot)
+
+   fn busy(box: UnorderedMailbox<M, F, R, slots: n>) -> Bool = working(box.calls)
 }
 
 impl Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R> {
@@ -147,6 +151,8 @@ impl Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R> {
    fn release(mut box: OrderedMailbox<M, F, R, slots: n>, slot: Int) -> Unit = released(box.calls, slot)
 
    fn take(mut box: OrderedMailbox<M, F, R, slots: n>, slot: Int) -> Option<R> = taken(box.calls, slot)
+
+   fn busy(box: OrderedMailbox<M, F, R, slots: n>) -> Bool = working(box.calls)
 }
 
 // The message copied into the first free slot as a call to start, and the slot; `MailboxFull` when no slot is free.
@@ -182,6 +188,24 @@ fn open(state: CallState) -> Bool {
       | Answered => false
       | Flushed => false
    }
+}
+
+// Whether any call is still to end: one waits to start, or stands at an await, which a later turn goes on with.
+fn working(calls: List<Call<M, F, R>, size: n>) -> Bool {
+   let mut any: Bool = false;
+   for at in n {
+      match calls[at::<Int>] {
+         | Some(call) => {
+            if open(call.state) {
+               mut any with true;
+            } else {
+            }
+         }
+         | None => {}
+      }
+   }
+
+   any
 }
 
 // Whether the call waits to start: still to end, at the start of its frame.

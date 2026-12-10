@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "web_verb_calling_an_effect_its_row_does_not_name_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [ ],
+  actors: [ Hello ],
+  port: 8371
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Supervisor -> Int {
+  Supervisor::start();
+  0
+}
+
+# page: /Greeting.ck
+mod Greeting
+
+actor Hello {
+  let path: String = "/hello";
+
+  fn get(r: Request) -> Unit {
+    Console::line("hi");
+    let response: Response = r.createResponse(HttpStatusCode::Ok, "Hello, world");
+    response.send();
+  }
+}
+
+# refusals
+E0413: 7, 5
+
+# expected:
+// A diagnostic calls a verb by the name its source writes, `get`, though it is the method `receive` of its trait.
+check Greeting.ck:7:5: error[E0413]: this call uses the effect `Console`, which the row of `get` does not name
+check --verbose Name it in the row, before the result: `fn get(…) effect Console -> …`.

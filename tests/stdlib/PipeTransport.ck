@@ -5,14 +5,14 @@
 // request in one write, which a pipe delivers whole, so the event loop reads one whole, a byte at a time, once epoll
 // finds stdin ready.
 // The transport closes when its host closes stdin. A test's run calls its mock instead, which hands the event loop no
-// file, so the transport is closed from the start.
+// file and answers that the transport closed.
 
 mod PipeTransport provides Transport
 
 mock {
-   fn descriptor() -> Int = -1
+   fn descriptor() -> Option<Int> = None
 
-   fn take() -> Option<Request> = None
+   fn take() -> Request or UnknownVerb or TransportClosed = TransportClosed
 
    fn answer(response: Response) -> Unit {
    }
@@ -27,9 +27,12 @@ const response_bytes: Int = 67;
 // The bytes a path or a body takes in a record, a `String`'s 64.
 const text_bytes: Int = 64;
 
-fn descriptor() -> Int = 0
+fn descriptor() -> Option<Int> = Some(0)
 
-fn take() -> Option<Request> {
+// What the next record holds: a request, or `UnknownVerb` for one of a verb this transport carries none of. Fewer
+// bytes than a record mean the host closed stdin: at a record's start, where no byte comes, or within one, whose rest
+// never comes, so no later record could be read in step; either way the transport closed.
+fn take() -> Request or UnknownVerb or TransportClosed {
    let mut bytes: List<byte, request_bytes> = [];
    for at in request_bytes {
       let mut next: byte = 0;
@@ -42,14 +45,14 @@ fn take() -> Option<Request> {
    }
 
    if bytes.pos() == request_bytes {
-      parsed(bytes)
+      parsed(bytes)::<Request or UnknownVerb or TransportClosed>
    } else {
-      None
+      TransportClosed
    }
 }
 
-// The request a record holds, or none when its verb is none this transport carries.
-fn parsed(bytes: List<byte, size: request_bytes>) -> Option<Request> {
+// The request a record holds, or `UnknownVerb` when its verb is none this transport carries.
+fn parsed(bytes: List<byte, size: request_bytes>) -> Request or UnknownVerb {
    let length: Int = byteAt(bytes, 1)::<Int>;
    let mut path: String = [];
    for (each, at) in bytes {
@@ -62,9 +65,9 @@ fn parsed(bytes: List<byte, size: request_bytes>) -> Option<Request> {
    }
 
    if byteAt(bytes, 0)::<Int> == 0 {
-      Some(Request { verb: Verb::Get, path: path })
+      Request { verb: Verb::Get, path: path }
    } else {
-      None
+      UnknownVerb
    }
 }
 

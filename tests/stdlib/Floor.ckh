@@ -156,17 +156,19 @@ fn directoryEntries(path: List<byte, size: p>, mut into: List<List<byte, size: m
 fn makeDirectory(path: List<byte, size: p>) -> Unit or Exists or NotFound or NoAccess
 fn removeDirectory(path: List<byte, size: p>) -> Unit or NotFound or NoAccess or NotEmpty
 
-// ── Epoll — Linux's epoll, which a web actor's transport polls its file with, so the event loop never blocks on it.
-// Each answers what the kernel answers: a descriptor, a count or 0, or a negated errno when the call fails.
-// `epollCreate` makes an epoll instance with the flags epoll_create1 takes. `epollWatch` adds a file to the files an
-// instance watches, for the events `event` names. `epollWait` waits at most `timeout` milliseconds, 0 for none, for a
-// file the instance watches to be ready, writes its event into `event` and answers 1, or 0 when none is ready. An
-// `EpollEvent` is the kernel's epoll_event as x86-64 Linux lays it out, packed into 12 bytes: the events, then the 64
-// bits of data the watch gave, as their low and high halves. ──
+// ── Epoll — Linux's epoll, which the event loop polls a web actor's transport with. `epollCreate` makes an epoll
+// instance with the flags epoll_create1 takes and answers its descriptor. `epollWatch` adds a file to the files an
+// instance watches, for the events `event` names, or answers `NotPollable` when epoll cannot watch it, as a regular file,
+// which is always ready. `epollWait` waits at most `timeout` milliseconds, 0 for none and -1 for as long as it takes,
+// for a file the instance watches to be ready, writes its event into `event` and answers whether one was. Any other
+// failure of the kernel crashes the program: the machine failed under it. An `EpollEvent` is the kernel's epoll_event
+// as x86-64 Linux lays it out, packed into 12 bytes: the events, then the 64 bits of data the watch gave, as their low
+// and high halves. ──
 record EpollEvent { events: u32, low: u32, high: u32 }
+record NotPollable
 fn epollCreate(flags: Int) -> Int
-fn epollWatch(epoll: Int, file: Int, event: EpollEvent) -> Int
-fn epollWait(epoll: Int, mut event: EpollEvent, timeout: Int) -> Int
+fn epollWatch(epoll: Int, file: Int, event: EpollEvent) -> Unit or NotPollable
+fn epollWait(epoll: Int, mut event: EpollEvent, timeout: Int) -> Bool
 
 // ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
 // fails logs and crashes the program, which nothing traps; one that holds does

@@ -46,7 +46,6 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>The actors the config lists, with the crash policy of each, once its value is read; none without one.</summary>
     private IReadOnlyList<ListedActor> _listed = [];
 
-    /// <summary>The web actors of the project, each an actor whose verb and path the desugaring took, by name.</summary>
     private readonly HashSet<string> _routes = new(StringComparer.Ordinal);
 
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
@@ -117,23 +116,19 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
                 files.Add(written);
             }
 
-            IReadOnlyList<string> started = [];
-            var rosters = Rosters(units);
-            if (rosters)
-            {
-                started = desugaring.Started(value);
-            }
-
             List<HirFile> built = [.. headers.Select(file => builder.File(file, HirSide.Project, header: true)),
                 .. sources.Select(file => builder.File(file, HirSide.Project, header: false))];
-            if (rosters)
+            if (Rosters(units))
             {
-                files.Add(ConfigDesugaring.Roster(started, builder._routes, config, manifest));
+                files.Add(ConfigDesugaring.Roster(desugaring.Started(value), builder.Routes, config, manifest));
             }
 
             files.AddRange(built);
             return (files, providers);
         });
+
+    /// <summary>The web actors of the files this builder built, by name: each an actor whose verb and path the desugaring took.</summary>
+    private IReadOnlySet<string> Routes => _routes;
 
     private HirFile File(SourceFile file, HirSide side, bool header) =>
         _sink.Within(file.Id, () => Items(file, side, header));
@@ -215,9 +210,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>An actor: its type, its state and the impls it desugars into, as <see cref="ActorDesugaring"/> says.</summary>
     void IItemVisitor.VisitActor(ActorDecl actor)
     {
-        var desugaring = new ActorDesugaring(_sink, Awaiting, StateField);
-        _items.AddRange(desugaring.Items(actor, Listed(actor)));
-        if (desugaring.Routes)
+        var (items, routes) = new ActorDesugaring(_sink, Awaiting, StateField).Items(actor, Listed(actor));
+        _items.AddRange(items);
+        if (routes)
         {
             _routes.Add(actor.Name.Text);
         }

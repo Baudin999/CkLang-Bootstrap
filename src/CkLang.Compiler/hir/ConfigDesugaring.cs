@@ -161,7 +161,6 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
         return [make.Record(ConfigType, fields), .. types];
     }
 
-
     /// <summary>`List&lt;element, size: capacity&gt;`.</summary>
     private static HirNamedType List(Synthesis make, string element, int capacity) =>
         make.List(make.Type(element), make.Size(capacity.ToString(System.Globalization.CultureInfo.InvariantCulture)));

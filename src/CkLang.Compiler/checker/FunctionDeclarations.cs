@@ -92,7 +92,7 @@ public static class FunctionDeclarations
                 }
 
                 throw Refuse.At(sink, parameter.Type.Span,
-                    $"the parameter type `{Spans.Text(parameter.Type.Span)}` of `{fn.Name.Text}` takes the size `{size}`, which a call would have to solve for `{loose.Name}` from its argument",
+                    $"the parameter type `{Spans.Text(parameter.Type.Span)}` of `{fn.Called}` takes the size `{size}`, which a call would have to solve for `{loose.Name}` from its argument",
                     $"A pattern solves no equation: pin `{loose.Name}` by another parameter where it stands alone, as `y: List<T, size: {loose.Name}>`, declare it among the function's own for a call to name, or write the size where it is computed, as the result.",
                     ErrorCodes.SizeSolved);
             }

@@ -52,7 +52,7 @@ public static class EffectRows
 
         if (Written(fn).FirstOrDefault(named => !incurred.Contains(named.Text)) is { } idle)
         {
-            throw Refuse.At(sink, fn.Span, idle, $"`{fn.Name.Text}` names the effect `{idle.Text}`, but its body calls none of its operations",
+            throw Refuse.At(sink, fn.Span, idle, $"`{fn.Called}` names the effect `{idle.Text}`, but its body calls none of its operations",
                 $"A row names exactly the effects its own body calls; remove `{idle.Text}`.", ErrorCodes.IdleEffect);
         }
     }
@@ -62,8 +62,8 @@ public static class EffectRows
     {
         if (!row.Contains(effect, StringComparer.Ordinal))
         {
-            throw Refuse.At(sink, at, $"{uses} the effect `{effect}`, which the row of `{fn.Name.Text}` does not name",
-                $"Name it in the row, before the result: `fn {fn.Name.Text}(…) effect {effect} -> …`.", ErrorCodes.MissingEffect);
+            throw Refuse.At(sink, at, $"{uses} the effect `{effect}`, which the row of `{fn.Called}` does not name",
+                $"Name it in the row, before the result: `fn {fn.Called}(…) effect {effect} -> …`.", ErrorCodes.MissingEffect);
         }
     }
 

@@ -7,7 +7,8 @@
 // they travel. The event loop knows only the file the transport hands it, which a `Listener` watches. For a config that
 // lists a web actor, the compiler writes the impl of `Send` at `Response`, which answers through the transport, and a
 // roster that keeps a `Listener`, asks it each round, routes each request the transport takes to the web actor whose
-// path it names, answers one no actor routes as `unrouted`, and stops every web actor once the transport closes.
+// path it names, answers one no actor routes as `unrouted` and one of an unknown verb as its `refusal`, and stops
+// every web actor once the transport closed.
 
 mod Http
 
@@ -15,7 +16,7 @@ mod Http
 data Verb { | Get }
 
 // How a response answers, each status by the name HTTP gives it.
-data HttpStatusCode { | Ok | NotFound }
+data HttpStatusCode { | Ok | NotFound | NotImplemented }
 
 // A request: its verb and the path it names.
 record Request { verb: Verb, path: String }
@@ -23,11 +24,18 @@ record Request { verb: Verb, path: String }
 // A response: its status and its body.
 record Response { status: HttpStatusCode, body: String }
 
-// Where requests come from and responses go. `descriptor` is the file the event loop polls for requests; `take` reads
-// the request that file holds once it is ready, or answers none once the transport closed; `answer` sends a response.
+// A request the transport read whole, of a verb it carries none of, which no web actor answers.
+record UnknownVerb
+
+// The end of the transport: its host closed it, and no request comes any more.
+record TransportClosed
+
+// Where requests come from and responses go. `descriptor` is the file the event loop polls for requests, or none for a
+// transport of no file; `take` reads what that file holds once it is ready: a request, one of a verb it carries none
+// of, or the end of the transport; `answer` sends a response.
 effect Transport {
-   fn descriptor() -> Int
-   fn take() -> Option<Request>
+   fn descriptor() -> Option<Int>
+   fn take() -> Request or UnknownVerb or TransportClosed
    fn answer(response: Response) -> Unit
 }
 
@@ -46,6 +54,15 @@ impl Respond<Request> {
    fn unrouted(r: Request) -> Response = Response { status: HttpStatusCode::NotFound, body: "" }
 }
 
+// The response to a request the transport read but no web actor answers: one of an unknown verb is 501 with no body.
+trait Refused<R> {
+   fn refusal(refused: R) -> Response
+}
+
+impl Refused<UnknownVerb> {
+   fn refusal(refused: UnknownVerb) -> Response = Response { status: HttpStatusCode::NotImplemented, body: "" }
+}
+
 // A response sent back to whoever asked: `response.send()`.
 trait Send<R> {
    fn send(response: R) -> Unit
@@ -56,44 +73,60 @@ trait Routed<A> {
    fn path() -> String
 }
 
-// The epoll instance the event loop asks whether the transport has something to say, by its file descriptor, or -1
-// for none.
-record Listener { poller: Int }
+// What the event loop hears the transport by: when it is `polled`, the epoll instance that watches its file, `poller`;
+// when it is not, a transport of no file, or of one epoll cannot watch, as a regular file, which is always ready to
+// read, and its `poller` is no instance. A roster's listener lies in static data, which holds no data value yet, so a
+// Bool tells the two apart.
+record Listener { polled: Bool, poller: Int }
 
-// `listen` makes the epoll instance that watches `file` for a request or its close, or none when epoll cannot watch it,
-// as a file that is not there. `ready` asks it, without waiting, whether the transport has something to say: a
-// request, or that it closed. A listener of no instance watches no file, so its transport is closed, which it always
-// has to say.
+// `listen` makes the listener of the transport's file. `ready` asks it whether the transport has something to say, a
+// request or its end: at once while an actor has work for the next round, `busy`, and else once it does, so an idle
+// event loop sleeps in the kernel until a request comes.
 trait Listening<L> {
-   fn listen(file: Int) -> L
-   fn ready(listener: L) -> Bool
+   fn listen(file: Option<Int>) -> L
+   fn ready(listener: L, busy: Bool) -> Bool
 }
 
 // EPOLLIN, the event of a file with bytes to read, or whose writer closed it.
 const readable: u32 = 1;
 
 impl Listening<Listener> {
-   fn listen(file: Int) -> Listener {
-      let poller: Int = Floor::epollCreate(0);
-      let watched: Int = Floor::epollWatch(poller, file, EpollEvent { events: readable, low: 0, high: 0 });
-      if watched < 0 {
-         Listener { poller: -1 }
-      } else {
-         Listener { poller: poller }
+   fn listen(file: Option<Int>) -> Listener {
+      match file {
+         | Some(polled) => watching(polled)
+         | None => unpolled()
       }
    }
 
-   fn ready(listener: Listener) -> Bool {
-      if listener.poller < 0 {
-         true
+   fn ready(listener: Listener, busy: Bool) -> Bool {
+      if listener.polled {
+         let mut heard: EpollEvent = EpollEvent { events: 0, low: 0, high: 0 };
+         Floor::epollWait(listener.poller, heard, waiting(busy))
       } else {
-         let mut event: EpollEvent = EpollEvent { events: 0, low: 0, high: 0 };
-         if Floor::epollWait(listener.poller, event, 0) == 0 {
-            false
-         } else {
-            true
-         }
+         true
       }
+   }
+}
+
+// The listener of `file`: an epoll instance that watches it, or an unpolled one when epoll cannot.
+fn watching(file: Int) -> Listener {
+   let poller: Int = Floor::epollCreate(0);
+   let watched: Unit or NotPollable = Floor::epollWatch(poller, file, EpollEvent { events: readable, low: 0, high: 0 });
+   match watched {
+      | Unit => Listener { polled: true, poller: poller }
+      | NotPollable => unpolled()
+   }
+}
+
+// The listener of a transport no epoll instance watches, always ready.
+fn unpolled() -> Listener = Listener { polled: false, poller: 0 }
+
+// The milliseconds `ready` waits: none while an actor has work, and as long as it takes, -1, while none has.
+fn waiting(busy: Bool) -> Int {
+   if busy {
+      0
+   } else {
+      -1
    }
 }
 
@@ -102,5 +135,6 @@ fn code(status: HttpStatusCode) -> Int {
    match status {
       | Ok => 200
       | NotFound => 404
+      | NotImplemented => 501
    }
 }

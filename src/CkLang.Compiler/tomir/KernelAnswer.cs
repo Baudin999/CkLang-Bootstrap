@@ -7,7 +7,7 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// What one call of a leaf of files or directories answers, written at <see cref="At"/>, a value of <see cref="Union"/>. The leaf's
+/// What one call of a leaf of files, directories or epoll answers, written at <see cref="At"/>, a value of <see cref="Union"/>. The leaf's
 /// path runs block after block, and each block it may leave it for, an error side, a close before one, or the crash,
 /// is made when the path first names it and built once the path is done: <see cref="Finish"/> builds them, each going
 /// on to <see cref="Join"/>, where the builder goes on. Each of its calls of the kernel writes its answer into a word
@@ -20,6 +20,9 @@ public sealed class KernelAnswer
 
     /// <summary>The error of a path the kernel refuses the program.</summary>
     public const string NoAccessName = "NoAccess";
+
+    /// <summary>The error of a file epoll cannot watch, as a regular file, which is always ready.</summary>
+    public const string NotPollableName = "NotPollable";
 
     /// <summary>The failures of the kernel that mean nothing is at the path a call names.</summary>
     public static readonly IReadOnlyList<KernelError> Missing = [KernelError.NoEntry, KernelError.NotDirectory, KernelError.IsDirectory];
@@ -148,11 +151,20 @@ public sealed class KernelAnswer
             return crash;
         }
 
-        var written = Spans.Written(Call);
-        var (line, column) = written.File.Position(written.Span.Start);
-        var log = $"{written.File.Shown}:{line}:{column}: {Spans.Text(written)} failed: the machine failed under it";
+        var log = Failure(Call);
         crash = Later(() => Builder.Seal(new MirRaise(RaiseKind.MachineFailed, log)));
         _crash = crash;
         return crash;
+    }
+
+    /// <summary>
+    /// What the crash of a leaf's call <paramref name="call"/> logs: where the leaf is called and that the machine failed
+    /// under it.
+    /// </summary>
+    public static string Failure(HirCall call)
+    {
+        var written = Spans.Written(call);
+        var (line, column) = written.File.Position(written.Span.Start);
+        return $"{written.File.Shown}:{line}:{column}: {Spans.Text(written)} failed: the machine failed under it";
     }
 }

@@ -1067,7 +1067,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         {
             var bound = $"rec<{Spans.Text(rec)}>";
             throw Refuse.At(sink, rec,
-                $"`{function.Name.Text}` declares `{bound}` but no instance of it, the function at the types a call runs it at, ever reaches itself, directly or through other functions; a declared bound must match what the function does",
+                $"`{function.Called}` declares `{bound}` but no instance of it, the function at the types a call runs it at, ever reaches itself, directly or through other functions; a declared bound must match what the function does",
                 $"Drop `{bound}`: an instance that never reaches itself runs one level.", ErrorCodes.UnusedRecursionBound);
         }
     }

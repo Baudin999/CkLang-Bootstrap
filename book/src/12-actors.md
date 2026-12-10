@@ -770,10 +770,11 @@ from a status and a body, and `response.send()` sends it. `Request`, `Response` 
 
 The request comes in through the effect `Transport`, which `Http.ck` declares, as any effect of
 [Effects](11-effects.md). Its provider is `PipeTransport`: each request is a fixed record on the program's standard
-input, and each response one on its standard output. The Supervisor polls the transport each round beside the
-mailboxes, and never blocks on it, so the other actors keep running while no request comes. A request goes to the web
-actor whose `path` it names; a path no web actor routes is answered 404 Not Found. When the transport closes, every
-web actor stops.
+input, and each response one on its standard output. Each round the Supervisor asks the transport, through epoll,
+whether a request came. While an actor has work, a call still to end in a mailbox, it asks without waiting, so the
+other actors keep running. While none has, it sleeps in the kernel until a request comes, and spends no processor
+time. A request goes to the web actor whose `path` it names; a path no web actor routes is answered 404 Not Found.
+When the transport closes, every web actor stops.
 
 The config lists a web actor as any actor, and writes the `port` its host listens on:
 

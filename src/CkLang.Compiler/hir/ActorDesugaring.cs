@@ -99,6 +99,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private const string Receive = "receive";
     private const string Post = "post";
     private const string Waits = "waits";
+    public const string Busy = "busy";
     private const string Release = "release";
     private const string Take = "take";
     private const string Ready = "ready";
@@ -163,19 +164,14 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     }
 
     /// <summary>
-    /// Whether the last actor <see cref="Items"/> read is a web actor: its verb `get` and its `path` are as Http.ck needs
-    /// them, so the roster routes requests to it.
-    /// </summary>
-    public bool Routes { get; private set; }
-
-    /// <summary>
     /// The items <paramref name="actor"/> is: its type, its state, the frame of each receive that awaits and its impls,
-    /// and, for a web actor, the path it routes. <paramref name="listed"/> is its crash policy and its mailbox, as the
+    /// and, for a web actor, the path it routes; and whether it is a web actor, whose verb `get` and `path` are as Http.ck
+    /// needs them, so the roster routes requests to it. <paramref name="listed"/> is its crash policy and its mailbox, as the
     /// config writes them. A function other than `start`, `receive` and the verb `get`, a receive that does not write
     /// its message's type, and a verb not written as `fn get(r: Request) -> Unit` or of an actor with no `path` of type
     /// `String`, are refused into the sink and left out.
     /// </summary>
-    public IReadOnlyList<HirItem> Items(ActorDecl actor, ListedActor listed)
+    public (IReadOnlyList<HirItem> Items, bool Routes) Items(ActorDecl actor, ListedActor listed)
     {
         var make = new Synthesis(actor.File, actor.Span);
         var name = actor.Name.Text;
@@ -230,13 +226,13 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
             }
         }
 
-        Routes = verb is not null && Pathed(actor, verb);
-        if (Routes)
+        var routes = verb is not null && Pathed(actor, verb);
+        if (routes)
         {
             items.Add(WebDesugaring.Routed(make, name, state));
         }
 
-        return items;
+        return (items, routes);
     }
 
     /// <summary>
@@ -272,7 +268,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         }
 
         starts.Add(WebDesugaring.Listens(make));
-        serves.Insert(0, WebDesugaring.Hears(make, served));
+        serves.Insert(0, WebDesugaring.Hears(make, listed, served));
         var listens = make.Fn(Start, [], WebDesugaring.TransportEffect, make.Type(Unit), make.Block(starts));
         var hears = make.Fn(Serve, [], [SupervisorEffect, WebDesugaring.TransportEffect], make.Type(Bool), make.Block(serves, runs));
         return [state.Record, state, make.Impl(trait, [listens, hears], state), WebDesugaring.Sends(make)];
@@ -348,7 +344,7 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
 
     /// <summary>
     /// `impl Actor&lt;A&gt;`: the actor's start, or one that does nothing, its stop, its stopped and crashed marks, its
-    /// crash, its flush, its halt, its reset, its turn, its waits and its release. Its turn begins with the policy the
+    /// crash, its flush, its halt, its reset, its turn, whether it is busy, its waits and its release. Its turn begins with the policy the
     /// config writes in <paramref name="restartsOnCrash"/>, once the actor crashed: `Supervisor::restart&lt;A&gt;()`,
     /// or `Supervisor::stop&lt;A&gt;()` for an actor the config does not restart; then each mailbox takes its turn.
     /// </summary>
@@ -383,12 +379,30 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         var reset = make.Fn(Reset, [], effect: null, make.Type(Unit), make.Block(Resets(make, fields)));
         var runs = make.If(make.Name(Stopped), make.Block([], make.Bool(false)), make.Block([], make.Bool(true)));
         var serve = make.Fn(Serve, [], SupervisorEffect, make.Type(Bool), make.Block(serves, runs));
+        var busy = make.Fn(Busy, [], effect: null, make.Type(Bool), make.Block([], Working(shape, receives)));
         var waits = make.Fn(Waits, [make.Parameter(Ticket, make.Type(TicketRecord))], effect: null, make.Type(Bool),
             OnTicket(shape, receives, receive => make.Block([], shape.Calls(receive, Waits, [Slot(make)])), make.Block([], make.Bool(false))));
         var release = make.Fn(Release, [make.Parameter(Ticket, make.Type(TicketRecord))], effect: null, make.Type(Unit),
             OnTicket(shape, receives, receive => make.Block([make.Statement(shape.Calls(receive, Release, [Slot(make)]))]), make.Block([])));
         return make.Impl(make.Type(ActorTrait, [make.Type(name)]),
-            [started, stop, stopped, crashed, crash, flush, halt, reset, serve, waits, release], state);
+            [started, stop, stopped, crashed, crash, flush, halt, reset, serve, busy, waits, release], state);
+    }
+
+    /// <summary>
+    /// Whether the actor has work a later turn runs: none once it stopped; a crash its next turn answers; else a call of
+    /// one of its mailboxes still to end, `Mailbox&lt;B, M, F, R&gt;::busy(actor.mail0)` or the next.
+    /// </summary>
+    private static HirIf Working(Shape shape, IReadOnlyList<Receiving> receives)
+    {
+        var make = shape.Make;
+        HirExpression mails = make.Bool(false);
+        foreach (var receive in receives.Reverse())
+        {
+            mails = make.If(shape.Calls(receive, Busy, []), make.Block([], make.Bool(true)), make.Block([], mails));
+        }
+
+        var live = make.If(make.Name(Crashed), make.Block([], make.Bool(true)), make.Block([], mails));
+        return make.If(make.Name(Stopped), make.Block([], make.Bool(false)), make.Block([], live));
     }
 
     /// <summary>
@@ -451,7 +465,8 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     /// <summary>
     /// The receive of <paramref name="receive"/>, taking its call after its message, a mut parameter, which is its
     /// home: the frame of a call that stops at an await waits there, and the call goes on from it. It is the method
-    /// `receive` of the trait, a verb's `get` among them, at the place its function's name is written.
+    /// `receive` of the trait, a verb's `get` among them, at the place its function's name is written; a diagnostic calls a
+    /// verb by its `get`.
     /// </summary>
     private static HirFn Homed(ActorDecl actor, Shape shape, Receiving receive)
     {
@@ -462,7 +477,13 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
         var parameters = new HirParameterList<HirValueParameter>(make.Span, signature.Parameters.Open, [.. signature.Parameters.Parameters, home]);
         var homed = new HirSignature(make.Span, signature.Generics, parameters, signature.Where, signature.Row, signature.Returns);
         var named = new Token(TokenKind.Identifier, string.Empty, built.Name.Span.Start, Receive, built.Name.Span);
-        return new HirFn(built.Span, built.Test, named, built.Rec, homed, built.Body) { Home = new HirHome(home, TicketField, FrameField) };
+        Token? written = null;
+        if (!built.Name.Is(Receive))
+        {
+            written = built.Name;
+        }
+
+        return new HirFn(built.Span, built.Test, named, built.Rec, homed, built.Body) { Home = new HirHome(home, TicketField, FrameField), Written = written };
     }
 
     /// <summary>

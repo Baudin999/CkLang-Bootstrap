@@ -523,9 +523,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                 return Input(floor);
             }
 
-            if (floor.Leaf.Operation is FloorOperation.EpollCreate or FloorOperation.EpollWatch or FloorOperation.EpollWait)
+            if (floor.Leaf.Operation is FloorOperation.EpollCreate or FloorOperation.EpollWait)
             {
-                return Polled(floor);
+                return Polled(call, floor);
             }
 
             return Applied(call, Leaf(floor, "Floor"), null);
@@ -854,6 +854,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _stored.Disk.Into(disk, at);
         }
+        else if (stored && value is HirCall watch && _state.Floor(watch) is { Leaf.Operation: FloorOperation.EpollWatch } watching)
+        {
+            Watched(watch, watching, at);
+        }
         else if (stored && value is HirAwait awaited)
         {
             _stored.Copy(_awaits.Answer(awaited).At, at);
@@ -1054,31 +1058,63 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// An epoll leaf, <paramref name="leaf"/>: a call of the kernel on its words and on the address of its event, where
-    /// it lies, whose answer it is.
+    /// `Floor::epollCreate(flags)` or `Floor::epollWait(epoll, event, timeout)`, <paramref name="leaf"/> of
+    /// <paramref name="call"/>: a call of the kernel on its words, and on the address of its event where it lies, which
+    /// crashes the program on any failure, as the machine failing under it. `epollCreate` answers the descriptor, and
+    /// `epollWait` whether a file was ready, its one event. `epollWatch` answers a union, written where its value goes.
     /// </summary>
-    private Translated Polled(ResolvedOperator leaf)
+    private Translated Polled(HirCall call, ResolvedOperator leaf)
     {
         var arguments = leaf.Arguments;
-        var call = SystemCall.EpollCreate;
-        IReadOnlyList<MirOperand> operands = [Translate(arguments[0])];
-        if (leaf.Leaf.Operation == FloorOperation.EpollWatch)
+        if (leaf.Leaf.Operation == FloorOperation.EpollCreate)
         {
-            call = SystemCall.EpollWatch;
-            operands = [Translate(arguments[0]), Translate(arguments[1]), _frame.Address(_stored.Place(arguments[2]))];
+            var descriptor = Kernel(call, SystemCall.EpollCreate, [Translate(arguments[0])]);
+            return new Translated.Held(descriptor);
         }
 
-        if (leaf.Leaf.Operation == FloorOperation.EpollWait)
+        if (leaf.Leaf.Operation != FloorOperation.EpollWait)
         {
-            call = SystemCall.EpollWait;
-            operands = [Translate(arguments[0]), _frame.Address(_stored.Place(arguments[1])), Translate(arguments[2])];
+            throw new InvalidOperationException($"compiler bug: `{leaf.Leaf.Operation}` answers no word");
         }
 
+        var epoll = Translate(arguments[0]);
+        var heard = _frame.Address(_stored.Place(arguments[1]));
+        var timeout = Translate(arguments[2]);
+        var ready = Kernel(call, SystemCall.EpollWait, [epoll, heard, timeout]);
+        return new Translated.Assigned(new MirLeaf(FloorOperation.Equal, _state.Int.Format, [ready, _frame.Constant(1, _state.Int)], null));
+    }
+
+    /// <summary>
+    /// `Floor::epollWatch(epoll, file, event)`, <paramref name="call"/>, its union written at <paramref name="at"/>: Unit
+    /// once the instance watches the file, `NotPollable` when the kernel answers that epoll cannot watch it, as a regular
+    /// file, which is always ready, and any other failure crashes the program.
+    /// </summary>
+    private void Watched(HirCall call, ResolvedOperator leaf, MirPlace at)
+    {
+        var answer = new KernelAnswer(_stored, call, (UnionType)_state.TypeOf(call), at);
+        var epoll = Translate(leaf.Arguments[0]);
+        var file = Translate(leaf.Arguments[1]);
+        var watched = _frame.Address(_stored.Place(leaf.Arguments[2]));
+        var unpollable = new MirFailure(KernelError.NotPermitted, answer.Error(KernelAnswer.NotPollableName));
+        answer.Kernel(SystemCall.EpollWatch, [epoll, file, watched], [unpollable]);
+        answer.Side(_state.Unit, null);
+        answer.Finish();
+    }
+
+    /// <summary>
+    /// A call of the kernel, <paramref name="kind"/> on <paramref name="operands"/>, for the leaf <paramref name="call"/>,
+    /// which crashes the program on any failure; answers the word it answered.
+    /// </summary>
+    private MirOperand Kernel(HirCall call, SystemCall kind, IReadOnlyList<MirOperand> operands)
+    {
         var answer = _frame.NewLocal(null, _state.Int);
         var after = _frame.Builder.NewBlock();
-        _frame.Builder.Seal(new MirSystemCall(call, operands, answer, after));
+        var crash = _frame.Builder.NewBlock();
+        _frame.Builder.Seal(new MirSystemCall(kind, operands, answer, after) { Failed = crash });
+        _frame.Builder.Start(crash);
+        _frame.Builder.Seal(new MirRaise(RaiseKind.MachineFailed, KernelAnswer.Failure(call)));
         _frame.Builder.Start(after);
-        return new Translated.Held(new MirRead(answer));
+        return new MirRead(answer);
     }
 
     public void Statements(IEnumerable<HirStatement> statements)
