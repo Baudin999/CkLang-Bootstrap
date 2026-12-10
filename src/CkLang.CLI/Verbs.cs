@@ -186,10 +186,12 @@ public static class Verbs
 
         if (PlaceSubject.Parse(subject) is { } place)
         {
-            return Found(project, project.MemoryAt(lowering, root, place.File, place.Line, place.Column), $"declares no record or data type at {subject}");
+            var declared = project.MemoryAt(lowering, root, place.File, place.Line, place.Column);
+            return Found(project, declared, $"declares no record or data type at {subject}");
         }
 
-        return Found(project, project.Memory(lowering, root, subject), $"declares no record or local named `{subject}`");
+        var named = project.Memory(lowering, root, subject);
+        return Found(project, named, $"declares no record or local named `{subject}`");
     }
 
     /// <summary><paramref name="map"/> when it holds an entry; else null, its refusal, that the project <paramref name="missing"/>, reported.</summary>
