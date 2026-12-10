@@ -14,8 +14,8 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
     private const char Hidden = '.';
     private const char FolderSeparator = '/';
 
-    /// <summary>The last full compile, from the parse to the lowering into LIR; null when it was refused.</summary>
-    private Lowered? _last;
+    /// <summary>The last full compile, checked and started at `main`, which reached the lowering into LIR; null when it was refused.</summary>
+    private Rooted? _last;
 
     /// <summary>What the last compile's sink held, warnings among it.</summary>
     public IReadOnlyList<DiagnosticView> Diagnostics { get; private set; } = [];
@@ -115,9 +115,14 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
             return MemoryView.Without("the last save did not compile, so the compiler laid nothing out");
         }
 
+        if (last.Lowering() is not { } lowering)
+        {
+            return MemoryView.Without("the last save did not compile, so the compiler laid nothing out");
+        }
+
         var sink = last.Project.Sink;
         var mark = sink.Count;
-        var map = Boundary.Run(sink, () => last.Project.MemoryAt(last.Lowering, last.Project.Main, name, line, column));
+        var map = Boundary.Run(sink, () => last.Project.MemoryAt(lowering, last.Root, name, line, column));
         if (map is null)
         {
             return MemoryView.Without("the compiler could not lay it out", Views(sink, sink.Since(mark)));
@@ -131,32 +136,25 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
         return new MemoryView(map.Entries, map.TypesByIndex, string.Empty, []);
     }
 
-    private Lowered? Lower(ErrorSink sink)
+    /// <summary>The project checked, started at `main` and lowered into LIR, as `ckc check` runs it; null when a phase refuses it.</summary>
+    private Rooted? Lower(ErrorSink sink)
     {
         stdlib.ReportTo(sink);
-        if (Project.Load(folder, folder, stdlib, sink, PhaseClock.Unmeasured) is not { } project)
+        if (Rooted.Load(folder, folder, stdlib, sink, PhaseClock.Unmeasured) is not { } rooted)
         {
             return null;
         }
 
-        if (CheckedProject.Load(project) is not { } checkedProject)
+        if (rooted.Lowering() is null)
         {
             return null;
         }
 
-        if (Compilation.Lower(checkedProject) is not { } lowering)
-        {
-            return null;
-        }
-
-        return new Lowered(checkedProject, lowering);
+        return rooted;
     }
 
     private IReadOnlyList<DiagnosticView> Views(ErrorSink sink) => Views(sink, sink.Diagnostics);
 
     private IReadOnlyList<DiagnosticView> Views(ErrorSink sink, IReadOnlyList<Diagnostic> diagnostics) =>
         [.. diagnostics.Select(diagnostic => DiagnosticView.Of(diagnostic, sink, NameOf))];
-
-    /// <summary>A compile that reached the lowering into LIR: the checked project and its lowering, which every layout is read from.</summary>
-    private sealed record Lowered(CheckedProject Project, Lowering Lowering);
 }

@@ -131,9 +131,9 @@ public sealed class IdeServer(Workspace workspace, string web, int port)
         }
 
         var posted = request.HttpMethod == Post;
-        if (route == FileRoute && File.Exists(path))
+        if (route == FileRoute)
         {
-            Send(response, HttpStatusCode.OK, TextType, File.ReadAllText(path));
+            Text(response, name, path);
             return;
         }
 
@@ -157,6 +157,18 @@ public sealed class IdeServer(Workspace workspace, string web, int port)
         }
 
         Send(response, HttpStatusCode.NotFound, TextType, $"no API answers `{request.HttpMethod} {route}` for {name}");
+    }
+
+    /// <summary>The text of the file named <paramref name="name"/>, at <paramref name="path"/>, or that the folder holds no such file.</summary>
+    private void Text(HttpListenerResponse response, string name, string path)
+    {
+        if (!File.Exists(path))
+        {
+            Send(response, HttpStatusCode.NotFound, TextType, $"{workspace.Folder} holds no file `{name}`");
+            return;
+        }
+
+        Send(response, HttpStatusCode.OK, TextType, File.ReadAllText(path));
     }
 
     /// <summary>What the last compile reported, and whether it is clean: whether its sink holds nothing but warnings.</summary>

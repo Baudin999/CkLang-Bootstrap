@@ -1,7 +1,7 @@
-using CkLang.Compiler.Driver;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 
-namespace CkLang.CLI;
+namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// A checked project and the root a verb's run starts at, one of its roots: `main` for a project on disk, and for a
@@ -18,6 +18,26 @@ public sealed class Rooted(CheckedProject project, HirFn root)
 
     /// <summary><paramref name="project"/>, started at `main`.</summary>
     public static Rooted AtMain(CheckedProject project) => new(project, project.Main);
+
+    /// <summary>
+    /// The project in <paramref name="directory"/>, read from <paramref name="within"/> when it is relative, loaded
+    /// against <paramref name="stdlib"/> and checked into <paramref name="sink"/>, started at `main`; null when it is
+    /// refused, and why is in the sink.
+    /// </summary>
+    public static Rooted? Load(string directory, string within, CompiledStdlib stdlib, ErrorSink sink, PhaseClock clock)
+    {
+        if (Driver.Project.Load(directory, within, stdlib, sink, clock) is not { } project)
+        {
+            return null;
+        }
+
+        if (CheckedProject.Load(project) is not { } checkedProject)
+        {
+            return null;
+        }
+
+        return AtMain(checkedProject);
+    }
 
     /// <summary>
     /// The project lowered, as <see cref="Compilation.Lower"/> lowers it; null when a phase refuses it, and why is in

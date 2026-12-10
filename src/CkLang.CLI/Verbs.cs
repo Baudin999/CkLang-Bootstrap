@@ -1,6 +1,7 @@
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
+using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
 
@@ -155,22 +156,8 @@ public static class Verbs
         var maps = new List<MemoryMap>();
         foreach (var subject in wanted)
         {
-            var place = subject is null ? null : PlaceSubject.Parse(subject);
-            var map = place is null ? project.Memory(lowering, root, subject) : project.MemoryAt(lowering, root, place.File, place.Line, place.Column);
-            if (map is null)
+            if (Subject(project, lowering, root, subject) is not { } map)
             {
-                return null;
-            }
-
-            if (map.Entries.Count == 0 && place is not null)
-            {
-                project.Sink.Report($"{project.Project.Directory} declares no record or data type at {subject}", ErrorCodes.SubjectNotFound);
-                return null;
-            }
-
-            if (map.Entries.Count == 0)
-            {
-                project.Sink.Report($"{project.Project.Directory} declares no record or local named `{subject}`", ErrorCodes.SubjectNotFound);
                 return null;
             }
 
@@ -183,6 +170,43 @@ public static class Verbs
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// The memory of <paramref name="subject"/>: every entry when it is null, the record or data type declared at it when
+    /// it is a place, as `Main.ck:3:8`, and else the entries named so. Null when it lays out nothing, the refusal in the
+    /// project's sink.
+    /// </summary>
+    private static MemoryMap? Subject(CheckedProject project, Lowering lowering, HirFn root, string? subject)
+    {
+        if (subject is null)
+        {
+            return project.Memory(lowering, root, null);
+        }
+
+        if (PlaceSubject.Parse(subject) is { } place)
+        {
+            return Found(project, project.MemoryAt(lowering, root, place.File, place.Line, place.Column), $"declares no record or data type at {subject}");
+        }
+
+        return Found(project, project.Memory(lowering, root, subject), $"declares no record or local named `{subject}`");
+    }
+
+    /// <summary><paramref name="map"/> when it holds an entry; else null, its refusal, that the project <paramref name="missing"/>, reported.</summary>
+    private static MemoryMap? Found(CheckedProject project, MemoryMap? map, string missing)
+    {
+        if (map is null)
+        {
+            return null;
+        }
+
+        if (map.Entries.Count == 0)
+        {
+            project.Sink.Report($"{project.Project.Directory} {missing}", ErrorCodes.SubjectNotFound);
+            return null;
+        }
+
+        return map;
     }
 
     /// <summary>
@@ -536,12 +560,7 @@ public static class Verbs
             return null;
         }
 
-        if (Project.Load(directory, here.Here, loaded, sink, clock) is not { } project)
-        {
-            return null;
-        }
-
-        return CheckedProject.Load(project) is { } checkedProject ? Rooted.AtMain(checkedProject) : null;
+        return Rooted.Load(directory, here.Here, loaded, sink, clock);
     };
 
     /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called, started at its test.</summary>
