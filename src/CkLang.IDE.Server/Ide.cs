@@ -11,7 +11,7 @@ namespace CkLang.IDE.Server;
 public static class Ide
 {
     /// <summary>The port the IDE serves on when the command names none.</summary>
-    public const int DefaultPort = 4610;
+    private const int DefaultPort = 4610;
 
     private const int FailedStatus = 1;
     private const string WebFolder = "web";
