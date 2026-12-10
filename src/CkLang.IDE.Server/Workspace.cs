@@ -7,12 +7,15 @@ namespace CkLang.IDE.Server;
 /// <summary>
 /// The project the IDE edits: its folder, the stdlib it compiles against, compiled once, and the last full compile,
 /// which a save runs. Every answer is the compiler's: the lexer's classes on every edit, the diagnostics of the one
-/// sink of a compile, and the memory layout of what the source names at a place. The workspace decides nothing.
+/// sink of a compile, and the memory layout of what the source names at a place and the assembly of the function there.
+/// The workspace decides nothing.
 /// </summary>
 public sealed class Workspace(string folder, CompiledStdlib stdlib)
 {
     private const char Hidden = '.';
     private const char FolderSeparator = '/';
+    private const string NotLaidOut = "the last save did not compile, so the compiler laid nothing out";
+    private const string NotEmitted = "the last save did not compile, so the compiler emitted no assembly";
 
     /// <summary>The last full compile, checked and started at `main`, which reached the lowering into LIR; null when it was refused.</summary>
     private Rooted? _last;
@@ -115,12 +118,12 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
     {
         if (_last is not { } last)
         {
-            return MemoryView.Without("the last save did not compile, so the compiler laid nothing out");
+            return MemoryView.Without(NotLaidOut);
         }
 
         if (last.Lowering() is not { } lowering)
         {
-            return MemoryView.Without("the last save did not compile, so the compiler laid nothing out");
+            return MemoryView.Without(NotLaidOut);
         }
 
         var sink = last.Project.Sink;
@@ -137,6 +140,40 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
         }
 
         return new MemoryView(map.Entries, map.TypesByIndex, string.Empty, []);
+    }
+
+    /// <summary>
+    /// The assembly of the function the source names at <paramref name="line"/> and <paramref name="column"/> of the
+    /// file named <paramref name="name"/>, found as <see cref="Memory"/> finds its frame, from the binary the last
+    /// compile emits, as `ckc assembly` prints it; or why there is none.
+    /// </summary>
+    public AssemblyView Assembly(string name, int line, int column)
+    {
+        if (_last is not { } last)
+        {
+            return AssemblyView.Without(string.Empty, NotEmitted);
+        }
+
+        if (last.Lowering() is not { } lowering)
+        {
+            return AssemblyView.Without(string.Empty, NotEmitted);
+        }
+
+        var project = last.Project;
+        var sink = project.Sink;
+        var mark = sink.Count;
+        if (Compilation.EmitAssembly(project, lowering.Lir, last.Root) is not { } assembly)
+        {
+            return AssemblyView.Without(string.Empty, "the compiler could not emit the program", Views(sink, sink.Since(mark)));
+        }
+
+        var code = project.AssemblyAt(lowering, assembly, name, line, column);
+        if (code.Missing is { } missing)
+        {
+            return AssemblyView.Without(code.Label, missing);
+        }
+
+        return new AssemblyView(code.Label, code.Text, string.Empty, []);
     }
 
     /// <summary>The project checked, started at `main` and lowered into LIR, as `ckc check` runs it; null when a phase refuses it.</summary>

@@ -34,9 +34,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    or of what the place names, as `Main.ck:3:8`: the record, data type
                                    or function a name written there refers to, else the innermost one
                                    declared around it; a function with its call stack
-          ckc assembly <dir|file.cktest> [fn]
+          ckc assembly <dir|file.cktest> [fn|file:line:column]
                                    the x86 assembly `build` links, as the emitter wrote it, without the crt;
-                                   or only the text of the function named
+                                   or only the text of the function named; or of the function the place
+                                   names, as `Main.ck:3:8`, found as `ckc memory` finds its frame
           ckc binary <dir|file.cktest>
                                    build, then print the stack the binary asks the crt to map and
                                    commit at start, read from its own symbol table: ck_stack_bytes
@@ -225,7 +226,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
 
         if (verb == Verbs.AssemblyVerb && paths.Count > 2)
         {
-            return (null, $"`{verb}` takes a project and at most one function name");
+            return (null, $"`{verb}` takes a project and at most one function, by its name or a place");
         }
 
         return paths.Count == 0 ? (null, $"`{verb}` needs at least one path")

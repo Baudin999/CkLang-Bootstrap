@@ -49,6 +49,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
     private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
     private const string MemoryAtVerb = Verbs.MemoryVerb + " at ";
+    private const string AssemblyAtVerb = Verbs.AssemblyVerb + " at ";
     private const int VerbLines = 6;
     private const int RunLines = 7;
     private const int DefectLines = 16;
@@ -349,27 +350,46 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
     }
 
     /// <summary>
-    /// The verb <paramref name="line"/> names: `memory at` and the place it writes, as `memory at Main.ck:3:8`, which
-    /// prints the layout of the declaration there, or else the longest verb of <see cref="Printers"/> it starts with;
-    /// null when it names none.
+    /// The verb <paramref name="line"/> names: `memory at` or `assembly at` and the place it writes, as
+    /// `memory at Main.ck:3:8`, which prints the layout of the declaration there or the code of the function there, or
+    /// else the longest verb of <see cref="Printers"/> it starts with; null when it names none.
     /// </summary>
     private static string? VerbOf(string line)
     {
-        if (line.StartsWith(MemoryAtVerb, StringComparison.Ordinal))
+        foreach (var placed in (string[])[MemoryAtVerb, AssemblyAtVerb])
         {
-            var end = line.IndexOf(VerbEnd, MemoryAtVerb.Length, StringComparison.Ordinal);
-            return end < 0 ? null : line[..end];
+            if (!line.StartsWith(placed, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var end = line.IndexOf(VerbEnd, placed.Length, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                return null;
+            }
+
+            return line[..end];
         }
 
         return Printers.Keys.Where(key => line.StartsWith(key + VerbEnd, StringComparison.Ordinal)).MaxBy(key => key.Length);
     }
 
-    /// <summary>How <paramref name="verb"/>, as <see cref="VerbOf"/> names it, prints: as <see cref="Printers"/> says, or `memory` of its place.</summary>
+    /// <summary>
+    /// How <paramref name="verb"/>, as <see cref="VerbOf"/> names it, prints: as <see cref="Printers"/> says, or
+    /// `memory` or `assembly` of its place.
+    /// </summary>
     private static (Func<TestRun, TextWriter, int?> Print, bool Whole, bool Verbose) Printer(string verb)
     {
         if (Printers.TryGetValue(verb, out var printer))
         {
             return printer;
+        }
+
+        if (verb.StartsWith(AssemblyAtVerb, StringComparison.Ordinal))
+        {
+            var function = verb[AssemblyAtVerb.Length..];
+            return ((run, output) => Verbs.Assembly(run.Load, function, output), false, false);
         }
 
         var place = verb[MemoryAtVerb.Length..];

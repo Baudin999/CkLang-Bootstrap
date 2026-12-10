@@ -1,13 +1,16 @@
-import { compiled, file, memory, save, tree, type Diagnostic, type Lexed, type Compiled, type Place } from "./api.js";
+import { assembly, compiled, file, memory, save, tree, type Diagnostic, type Lexed, type Compiled, type Place } from "./api.js";
+import { AssemblyBar } from "./assembly.js";
 import { Highlighter } from "./highlight.js";
 import { Inline } from "./inline.js";
 import { MemoryBar } from "./memory.js";
 import { Problems } from "./problems.js";
+import { SavedText } from "./saved.js";
 import { FileTree } from "./tree.js";
 
 // The page: the project's files on the left, the editor in the middle with the last save's diagnostics inline in it and
-// listed under it, and the memory of what the cursor names on the right, a record's layout or a function's call stack.
-// An edit runs the lexer alone; a save, Ctrl-S, writes the file and runs the full compile.
+// listed under it, and on the right the memory of what the cursor names, a record's layout or a function's call stack,
+// and, when asked, the function's assembly. An edit runs the lexer alone; a save, Ctrl-S, writes the file and runs the
+// full compile. The side bar asks the last save's compile about the cursor's place in the text that save saw.
 
 /** How long the cursor rests before the side bar asks for the memory where it stands. */
 const MEMORY_DELAY_MS = 120;
@@ -47,6 +50,8 @@ const files = new FileTree(byId("tree"), name => void openFile(name));
 const problems = new Problems(byId("problems"), diagnostic => void openAt(diagnostic));
 const inline = new Inline(editor, place => void openPlace(place));
 const memoryBar = new MemoryBar(byId("memory"));
+const assemblyBar = new AssemblyBar(byId("assembly"), () => void showAssembly());
+const savedText = new SavedText();
 const highlighter = new Highlighter(editor, () => path, lexed);
 
 /** What the lexer said of the text as it stands: its refusal, while it refuses. */
@@ -96,6 +101,7 @@ async function openFile(name: string): Promise<void> {
   editor.setValue(text);
   editor.clearHistory();
   saved = editor.changeGeneration();
+  savedText.reset();
   editor.setOption("readOnly", false);
   files.select(name);
   inline.show(diagnostics, name);
@@ -146,24 +152,74 @@ async function saveOpen(): Promise<void> {
 
   status.textContent = "Compiling...";
   const generation = editor.changeGeneration();
+  const mark = savedText.mark();
   const answer = await save(path, editor.getValue());
   saved = generation;
+  savedText.saved(mark);
   showCompile(answer);
   showTitle();
+  await showSide();
+}
+
+/**
+ * The file the side bar asks about, and the cursor's place in it as the last save saw it, or null where it stands in
+ * text that save never saw.
+ */
+interface Asked {
+  path: string;
+  place: CodeMirrorPosition | null;
+}
+
+/** What the side bar asks about where the cursor stands; null when the open file is none the compiler reads. */
+function asked(): Asked | null {
+  if (path === null || !SOURCE.test(path)) {
+    return null;
+  }
+
+  return { path, place: savedText.place(editor.getCursor()) };
+}
+
+async function showSide(): Promise<void> {
   await showMemory();
+  await showAssembly();
 }
 
 async function showMemory(): Promise<void> {
-  if (path === null || !SOURCE.test(path)) {
+  const at = asked();
+  if (at === null) {
     return;
   }
 
-  const cursor = editor.getCursor();
-  const answer = await memory(path, cursor.line + 1, cursor.ch + 1);
+  if (at.place === null) {
+    memoryBar.unseen();
+    return;
+  }
+
+  const answer = await memory(at.path, at.place.line + 1, at.place.ch + 1);
   memoryBar.show(answer, !editor.isClean(saved));
 }
 
-editor.on("changes", () => {
+async function showAssembly(): Promise<void> {
+  if (!assemblyBar.showing) {
+    return;
+  }
+
+  const at = asked();
+  if (at === null) {
+    return;
+  }
+
+  if (at.place === null) {
+    assemblyBar.unseen();
+    return;
+  }
+
+  const answer = await assembly(at.path, at.place.line + 1, at.place.ch + 1);
+  assemblyBar.show(answer, !editor.isClean(saved));
+}
+
+editor.on("changes", (_editor, changes) => {
+  savedText.changed(changes);
   highlighter.edited();
   showTitle();
   showStale();
@@ -172,7 +228,7 @@ editor.on("changes", () => {
 editor.on("cursorActivity", () => {
   inline.cursorAt(editor.getCursor());
   window.clearTimeout(resting);
-  resting = window.setTimeout(() => void showMemory(), MEMORY_DELAY_MS);
+  resting = window.setTimeout(() => void showSide(), MEMORY_DELAY_MS);
 });
 
 const project = await tree();

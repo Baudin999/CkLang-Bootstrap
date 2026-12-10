@@ -96,17 +96,13 @@ public static class Compilation
 
     /// <summary>
     /// The assembly `ckc build` links for the binary that starts at <paramref name="root"/>, one of the project's roots,
-    /// from the same <see cref="EmitAssembly"/> call; or, when <paramref name="function"/> is named, only the text of
-    /// each function of that name the binary holds. Null when the program does not lower or emit, or the binary holds
-    /// no code for that name, and why is in the sink.
+    /// from the same <see cref="EmitAssembly"/> call over <paramref name="lowering"/>, the project's; or, when
+    /// <paramref name="function"/> is named, only the text of each function of that name the binary holds. Null when
+    /// the program does not emit, or the binary holds no code for that name, and why is in the sink.
     /// </summary>
-    public static string? Assembly(CheckedProject project, HirFn root, string? function)
+    public static string? Assembly(CheckedProject project, Lowering lowering, HirFn root, string? function)
     {
-        if (Check(project) is not { } lir)
-        {
-            return null;
-        }
-
+        var lir = lowering.Lir;
         if (EmitAssembly(project, lir, root) is not { } assembly)
         {
             return null;

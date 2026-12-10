@@ -34,6 +34,7 @@ public sealed class IdeServer(Workspace workspace, Explanations explanations, st
     private const string SaveRoute = "save";
     private const string CompiledRoute = "compiled";
     private const string MemoryRoute = "memory";
+    private const string AssemblyRoute = "assembly";
     private const string ExplainRoute = "explain";
     private const string CodeQuery = "code";
     private const string PathQuery = "path";
@@ -161,7 +162,13 @@ public sealed class IdeServer(Workspace workspace, Explanations explanations, st
 
         if (route == MemoryRoute)
         {
-            Memory(request, response, name);
+            At(request, response, (line, column) => workspace.Memory(name, line, column), IdeJson.Default.MemoryView);
+            return;
+        }
+
+        if (route == AssemblyRoute)
+        {
+            At(request, response, (line, column) => workspace.Assembly(name, line, column), IdeJson.Default.AssemblyView);
             return;
         }
 
@@ -227,17 +234,18 @@ public sealed class IdeServer(Workspace workspace, Explanations explanations, st
         Json(response, explanation, IdeJson.Default.ExplanationView);
     }
 
-    private void Memory(HttpListenerRequest request, HttpListenerResponse response, string name)
+    /// <summary>The answer <paramref name="answer"/> gives for the place the request names in its line and column.</summary>
+    private static void At<T>(HttpListenerRequest request, HttpListenerResponse response, Func<int, int, T> answer, JsonTypeInfo<T> info)
     {
         var line = Number(request.QueryString[LineQuery]);
         var column = Number(request.QueryString[ColumnQuery]);
         if (line is null || column is null)
         {
-            Send(response, HttpStatusCode.BadRequest, TextType, $"a memory request names its place in `{LineQuery}` and `{ColumnQuery}`");
+            Send(response, HttpStatusCode.BadRequest, TextType, $"a request of a place names it in `{LineQuery}` and `{ColumnQuery}`");
             return;
         }
 
-        Json(response, workspace.Memory(name, line.Value, column.Value), IdeJson.Default.MemoryView);
+        Json(response, answer(line.Value, column.Value), info);
     }
 
     private static int? Number(string? text)

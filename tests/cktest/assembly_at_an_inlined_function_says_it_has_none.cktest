@@ -1,0 +1,22 @@
+# optimised
+# page: /project.ck
+mod Project
+
+const name: String = "assembly_at_an_inlined_function_says_it_has_none";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(n: Int) -> Int = n * 2
+
+fn main() -> Int = twice(4)
+
+# expected:
+// twice is called from one place, so the optimisation inlines it into main and the binary holds no code of its own for
+// it, at its declaration or at its call; main holds its work.
+check clean
+assembly at Main.ck:3:4 the binary holds no code of its own for fn twice: the compiler inlined it into its callers, or no run reaches it
+assembly at Main.ck:5:20 the binary holds no code of its own for fn twice
+assembly at Main.ck:5:20 error[E0981]
+assembly at Main.ck:5:4 	.type "ck_Main.main", @function

@@ -131,7 +131,10 @@ public sealed class LayoutReport
     /// The label of a function, its name's: `fn first`, `fn keep&lt;Point&gt;`, `fn count&lt;isOdd&gt;`,
     /// `fn Area&lt;Rect&gt;::area`, `fn main.lambda1`.
     /// </summary>
-    private static string Label(IrFunction function) => $"{FunctionLabel}{function.Label}";
+    internal static string Label(IrFunction function) => Label(function.Label);
+
+    /// <summary>The label of the function whose name is labelled <paramref name="label"/>, as `fn first`.</summary>
+    internal static string Label(string label) => $"{FunctionLabel}{label}";
 
     /// <summary>
     /// The frame of <paramref name="function"/>, as the layout layer laid it out once the lowering into LIR allocated

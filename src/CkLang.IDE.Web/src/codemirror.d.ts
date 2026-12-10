@@ -11,6 +11,13 @@ interface CodeMirrorRange {
   to: CodeMirrorPosition;
 }
 
+/** A change of the text: what it replaced, from and to in the text before it, and the lines it put there. */
+interface CodeMirrorChange {
+  from: CodeMirrorPosition;
+  to: CodeMirrorPosition;
+  text: string[];
+}
+
 interface CodeMirrorMark {
   clear(): void;
   find(): CodeMirrorRange | undefined;
@@ -54,7 +61,8 @@ interface CodeMirrorEditor {
   changeGeneration(): number;
   isClean(generation: number): boolean;
   setOption(name: "readOnly", value: boolean): void;
-  on(event: "changes" | "cursorActivity", handler: () => void): void;
+  on(event: "changes", handler: (editor: CodeMirrorEditor, changes: CodeMirrorChange[]) => void): void;
+  on(event: "cursorActivity", handler: () => void): void;
 }
 
 interface CodeMirrorOptions {

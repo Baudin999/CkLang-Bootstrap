@@ -640,4 +640,4 @@ failed. No compiler test triggers them, since a compiler test holds its project 
 | E0980 | `ckc test` given paths that hold no project and no `.cktest` file. No cktest reaches it, since the gate always gives a test directory. |
 | E1022 | `ckc serve`, or a compiler test's `# http`, on a project whose config writes no `port` for the host to listen on. No cktest pins it: a refusal line needs a place in a source file. |
 | E1023 | The host of `ckc serve`, or of a compiler test's `# http`, could not listen on its port or start the program. No cktest reaches it. |
-| E0981 | `ckc assembly` asked for a function the binary main starts holds no code for: it is inlined into its callers, no run from main reaches it, or the project does not declare it. No cktest reaches it: the verb is run by hand. |
+| E0981 | `ckc assembly` asked for a function, by its name or a place, the binary holds no code for: it is inlined into its callers, no run reaches it, or the project declares none of that name or at that place. |

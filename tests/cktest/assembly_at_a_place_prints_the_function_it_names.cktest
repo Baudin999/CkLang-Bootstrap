@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "assembly_at_a_place_prints_the_function_it_names";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn twice(n: Int) -> Int = n * 2
+
+fn pick(first: T, second: T) -> T = first
+
+fn main() -> Int {
+  let p: Point = Point { x: 2, y: 1 };
+  let kept: Bool = pick(true, false);
+  twice(pick(p.x, p.y))
+}
+
+# expected:
+// A place names the function `ckc memory` lays out the frame of: the declaration of a name written there, or else the
+// innermost function that holds the place. Its text is what the binary holds for it, from its `.type` line to its
+// `.size` line, and no other function's.
+check clean
+assembly at Main.ck:5:4 	.type "ck_Main.twice", @function
+no assembly at Main.ck:5:4 	.type "ck_Main.main", @function
+// A call names the function it calls, not the one it is written in.
+assembly at Main.ck:12:3 	.type "ck_Main.twice", @function
+no assembly at Main.ck:12:3 	.type "ck_Main.main", @function
+// A place in a body that names nothing names the function that holds it.
+assembly at Main.ck:10:3 	.type "ck_Main.main", @function
+no assembly at Main.ck:10:3 	.type "ck_Main.twice", @function
+// A generic function's text is each instance's.
+assembly at Main.ck:7:4 	.type "ck_Main.pick<Bool>", @function
+assembly at Main.ck:7:4 	.type "ck_Main.pick<i64>", @function
+// A record is no function, and neither is a place no declaration holds.
+assembly at Main.ck:3:8 the place names no function
+assembly at Main.ck:2:1 the place names no function

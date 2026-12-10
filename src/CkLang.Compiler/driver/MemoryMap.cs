@@ -38,37 +38,17 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
     /// </summary>
     public MemoryMap DeclaredAt(SourceMap sources, SourcePlace at)
     {
-        var offset = at.Span.Start;
-        var declared = new List<(MemoryEntry Entry, TextSpan Span)>();
+        var declared = new List<(MemoryEntry Entry, SourcePlace Place)>();
         foreach (var entry in Entries)
         {
-            if (entry.Declared is not { } id)
+            if (entry.Declared is { } id)
             {
-                continue;
+                declared.Add((entry, sources.Resolve(id)));
             }
-
-            var place = sources.Resolve(id);
-            if (place.File.Path != at.File.Path)
-            {
-                continue;
-            }
-
-            if (offset < place.Span.Start || offset > place.Span.End)
-            {
-                continue;
-            }
-
-            declared.Add((entry, place.Span));
         }
 
-        if (declared.Count == 0)
-        {
-            return Nothing;
-        }
-
-        var innermost = declared.Min(each => each.Span.Length);
-        var entries = declared.Where(each => each.Span.Length == innermost).Select(each => each.Entry).ToList();
-        return this with { Entries = entries, Actors = [] };
+        var innermost = at.Innermost(declared, each => each.Place);
+        return this with { Entries = [.. innermost.Select(each => each.Entry)], Actors = [] };
     }
 
     /// <summary>

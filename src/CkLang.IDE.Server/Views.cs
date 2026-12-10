@@ -31,5 +31,6 @@ public sealed record SectionView(string Title, string Markdown);
 [JsonSerializable(typeof(LexView))]
 [JsonSerializable(typeof(CompileView))]
 [JsonSerializable(typeof(MemoryView))]
+[JsonSerializable(typeof(AssemblyView))]
 [JsonSerializable(typeof(ExplanationView))]
 internal sealed partial class IdeJson : JsonSerializerContext;

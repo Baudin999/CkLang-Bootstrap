@@ -1096,7 +1096,7 @@ public static class ErrorCodes
     public const string TestsNotFound = "E0980";
 
     /// <summary>
-    /// `ckc assembly` asked for a function the binary main starts holds no code for: it is inlined into its callers, no run from main reaches it, or the project does not declare it. No cktest reaches it: the verb is run by hand.
+    /// tests/cktest/assembly_at_an_inlined_function_says_it_has_none.cktest: `ckc assembly` asked for a function, by its name or a place, the binary holds no code for: it is inlined into its callers, no run reaches it, or the project declares none of that name or at that place.
     /// </summary>
     public const string FunctionNotFound = "E0981";
 

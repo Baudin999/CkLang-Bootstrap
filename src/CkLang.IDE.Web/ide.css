@@ -122,3 +122,10 @@ th { color: var(--muted); font-weight: 500; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.step { cursor: zoom-in; }
 tr.step:hover td { background: var(--pad); }
+
+/* The assembly of the function the cursor names, below its memory, when asked for. */
+#assembly { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
+#assembly h2 button { border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+  padding: 0; margin-left: 6px; color: var(--accent); }
+#assembly h2 button:hover { text-decoration: underline; }
+pre.asm { white-space: pre; overflow-x: auto; padding: 6px 8px; background: var(--panel); border-radius: 3px; tab-size: 8; }

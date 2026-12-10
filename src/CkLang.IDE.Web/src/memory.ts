@@ -1,6 +1,9 @@
 import type { Memory, MemoryChain, MemoryEntry, MemorySlot } from "./api.js";
 import { el } from "./dom.js";
 
+/** What the bar says where the cursor stands in text the last save never saw. */
+const UNSEEN = "The cursor stands in text the last save never saw: save to lay it out.";
+
 /** One step of what the side bar shows: an entry, and the slot of the step before it that holds it. */
 interface Step {
   entry: MemoryEntry;
@@ -38,6 +41,12 @@ export class MemoryBar {
 
     this.trail = [{ entry: first, via: null }];
     this.render();
+  }
+
+  /** The cursor stands in text the last save never saw, which the compile knows nothing of. */
+  unseen(): void {
+    this.trail = [];
+    this.host.replaceChildren(el("h2", "", "Memory"), el("p", "note", UNSEEN));
   }
 
   private render(): void {

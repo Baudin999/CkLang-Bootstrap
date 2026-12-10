@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Emitters.X86;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
@@ -14,6 +15,9 @@ namespace CkLang.Compiler.Driver;
 /// </summary>
 public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyList<HirFn> Roots)
 {
+    private const string NoFunction = "the place names no function";
+    private const string LabelSeparator = ", ";
+
     /// <summary>
     /// Whether the compile runs the optimisation passes on the proven MIR, inlining among them: the one option every
     /// verb's compile reads in <see cref="Compilation.Lower"/>. Every compile does but a compiler test that does not ask
@@ -119,6 +123,58 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     }
 
     /// <summary>
+    /// The code <paramref name="assembly"/>, the binary emitted from <paramref name="lowering"/>, holds for the function
+    /// the source names at <paramref name="line"/> and <paramref name="column"/> of the file named <paramref
+    /// name="file"/> in the project, found as <see cref="MemoryAt"/> finds its frame: the function or the lambda a name
+    /// written there refers to, or else the innermost one that holds the place. Every instance of a generic one is
+    /// there. A function the lowering holds no code for, one the compiler inlined into its callers or no run reaches,
+    /// is missing, and so is one the lowering holds but the run the binary starts never reaches.
+    /// </summary>
+    public FunctionCode AssemblyAt(Lowering lowering, EmittedAssembly assembly, string file, int line, int column)
+    {
+        if (SubjectAt(Project.PathOf(file), line, column) is not { } at)
+        {
+            return FunctionCode.Without(string.Empty, NoFunction);
+        }
+
+        var lowered = at.Innermost(lowering.Lir.Functions, function => Sink.Map.Resolve(function.Source));
+        if (lowered.Count == 0)
+        {
+            return Unlowered(at);
+        }
+
+        var label = string.Join(LabelSeparator, lowered.Select(LayoutReport.Label));
+        var held = lowered.Where(function => assembly.Holds(function.Symbol)).ToList();
+        if (held.Count == 0)
+        {
+            return FunctionCode.Without(label, $"the binary holds no code for {label}: the run it starts never reaches it");
+        }
+
+        return new FunctionCode(label, string.Concat(held.Select(function => assembly.Of(function.Symbol))), null);
+    }
+
+    /// <summary>
+    /// Why the binary holds no code for the function declared around <paramref name="at"/>, which the lowering holds
+    /// none for: the compiler inlined it, or no run reaches it; or that no function is declared there.
+    /// </summary>
+    private FunctionCode Unlowered(SourcePlace at)
+    {
+        if (FileAt(at.File.Path) is not { } file)
+        {
+            return FunctionCode.Without(string.Empty, NoFunction);
+        }
+
+        var declared = at.Innermost(file.Nodes.OfType<HirFn>(), function => new SourcePlace(function.Span.File, function.Span.Span));
+        if (declared.Count == 0)
+        {
+            return FunctionCode.Without(string.Empty, NoFunction);
+        }
+
+        var label = LayoutReport.Label(Project.Functions.Of(declared[0], null).Label);
+        return FunctionCode.Without(label, $"the binary holds no code of its own for {label}: the compiler inlined it into its callers, or no run reaches it");
+    }
+
+    /// <summary>
     /// The place a reader asks of at <paramref name="line"/> and <paramref name="column"/> of the file at <paramref
     /// name="path"/>: the name of the declaration the name written there refers to, as <see cref="NamedAt"/> finds it,
     /// or the place itself when no name written there refers to one. Null when the project holds no file at the path,
@@ -126,8 +182,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// </summary>
     private SourcePlace? SubjectAt(string path, int line, int column)
     {
-        var file = Project.Hir.Files.FirstOrDefault(each => each.Span.File.Path == path);
-        if (file is null)
+        if (FileAt(path) is not { } file)
         {
             return null;
         }
@@ -145,6 +200,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
 
         return new SourcePlace(text, new TextSpan(offset, offset));
     }
+
+    /// <summary>The file of the project at <paramref name="path"/>, or null when it holds none there.</summary>
+    private HirFile? FileAt(string path) => Project.Hir.Files.FirstOrDefault(each => each.Span.File.Path == path);
 
     /// <summary>
     /// The label of the instance of `main` the run that starts at <paramref name="root"/> calls: a test's calls `main`

@@ -119,6 +119,14 @@ export interface Memory {
   diagnostics: Diagnostic[];
 }
 
+/** The assembly of the function a place names, as `ckc assembly` prints it, or `note`, why there is none. */
+export interface Assembly {
+  label: string;
+  text: string;
+  note: string;
+  diagnostics: Diagnostic[];
+}
+
 /** The status the server answers a request with when it holds nothing of what the request names. */
 const NOT_FOUND = 404;
 
@@ -191,4 +199,9 @@ export async function explain(code: string): Promise<Explanation | null> {
 export async function memory(path: string, line: number, column: number): Promise<Memory> {
   const response = await call("memory", { path, line: String(line), column: String(column) }, null);
   return (await response.json()) as Memory;
+}
+
+export async function assembly(path: string, line: number, column: number): Promise<Assembly> {
+  const response = await call("assembly", { path, line: String(line), column: String(column) }, null);
+  return (await response.json()) as Assembly;
 }
