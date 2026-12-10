@@ -119,13 +119,13 @@ public sealed class FunctionNames
             {
                 if (item is HirFn function)
                 {
-                    Name(names, main, function, new(inStdlib, module, null, null, function.Name.Text));
+                    Name(names, main, function, new(inStdlib, module, null, null, function.Key));
                 }
                 else if (item is HirMock mock)
                 {
                     foreach (var answer in mock.Functions)
                     {
-                        Name(names, main, answer, new(inStdlib, module, null, null, $"{MockPart}{answer.Name.Text}"));
+                        Name(names, main, answer, new(inStdlib, module, null, null, $"{MockPart}{answer.Key}"));
                     }
                 }
                 else if (item is HirImpl impl)

@@ -63,7 +63,7 @@ public sealed class ModuleTable
             {
                 var symbol = new FunctionSymbol(fn);
                 fn.Declares.Write(phase, symbol);
-                entry.Functions.TryAdd(fn.Name.Text, symbol);
+                entry.Functions.TryAdd(fn.Key, symbol);
             }
 
             foreach (var signature in Items<HirFn>(named.Where(file => file.Header)))
@@ -325,7 +325,7 @@ public sealed class ModuleTable
     /// </summary>
     private static void Sign(Entry entry, HirFn signature, HirPhase phase, Refusals refusals)
     {
-        var name = signature.Name.Text;
+        var name = signature.Key;
         if (entry.Signed.Contains(name))
         {
             signature.Declares.Write(phase, new FunctionSymbol(signature));

@@ -70,6 +70,20 @@ public sealed class PathReader(TokenCursor cursor)
     }
 
     /// <summary>
+    /// The effect and the `::` before a function's name, `File::` of `fn File::remove`, taken when a `::` follows the
+    /// name here; null, taking nothing, when the function's name stands alone.
+    /// </summary>
+    public (Token Effect, Token Separator)? AnsweredEffect()
+    {
+        if (!cursor.Peek(1).Is(PathSeparator))
+        {
+            return null;
+        }
+
+        return (cursor.ExpectName(Expectations.EffectName), cursor.Take());
+    }
+
+    /// <summary>
     /// The trait and the `::` that a part written through its trait starts with, `Foo::` of `Foo::x: n`, taken when a
     /// name and a `:` follow them; null, taking nothing, when none starts here.
     /// </summary>

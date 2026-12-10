@@ -2,6 +2,7 @@ using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Checker;
 
@@ -9,6 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// The effects a program declares, the modules that provide each, and the provider each resolves to at compile time:
 /// the one the config file chooses, else the only one. A provider answers every operation with a function of the
 /// operation's name and exact parameter and result types, so a call to an operation is a static call to that function.
+/// A module that provides several effects names the effect before each function that answers one of its operations,
+/// `fn File::remove`, and its mock does so too.
 /// Which effect each name refers to, the resolver settled, and refused where it names none.
 /// </summary>
 public sealed class Effects
@@ -58,46 +61,75 @@ public sealed class Effects
             yield return new Checking.Step(null, () => RequireAnswer(provider, effect, operation, phase));
         }
 
-        foreach (var (provider, effect, mock) in Mocks().Where(mocked => holds(mocked.Provider)))
+        foreach (var (provider, mock) in Mocks().Where(mocked => holds(mocked.Provider)))
         {
-            yield return new Checking.Step(null, () => RequireMock(provider, effect, mock, phase));
+            yield return new Checking.Step(null, () => RequireMock(provider, mock, phase));
         }
     }
 
     /// <summary>
-    /// Each module that provides an effect and holds a mock, with that effect and its mock, which stands in for the
-    /// module's operations in a test's run.
+    /// Each module that provides an effect and holds a mock, once however many effects it provides, with its mock, which
+    /// stands in for the module's operations in a test's run.
     /// </summary>
-    private IEnumerable<(HirModule Provider, HirEffect Effect, HirMock Mock)> Mocks()
+    private IEnumerable<(HirModule Provider, HirMock Mock)> Mocks()
     {
-        foreach (var (module, effect) in Provided())
+        foreach (var module in Provided().Select(provided => provided.Module).Distinct())
         {
             if (module.Mock.Value is { } mock)
             {
-                yield return (module, effect, mock);
+                yield return (module, mock);
             }
         }
     }
 
     /// <summary>
-    /// The function of the mock of <paramref name="provider"/>, a module that provides an effect, that answers the
-    /// operation <paramref name="operation"/> in a test's run, or null when the provider holds no mock.
+    /// The function of the module <paramref name="provider"/> that answers the operation <paramref name="operation"/> of
+    /// <paramref name="effect"/>, or null when it declares none.
     /// </summary>
-    public HirFn? Mocked(string provider, string operation)
+    public HirFn? Answer(string provider, string effect, string operation)
     {
-        var module = Module(provider);
-        return module?.Mock.Value?.Functions.FirstOrDefault(fn => fn.Name.Text == operation);
+        return Functions(provider).FirstOrDefault(fn => Answers(fn, effect, operation));
     }
 
-    /// <summary>Each module that provides an effect, with the effect it provides, in the order of the providers.</summary>
+    /// <summary>
+    /// The function of the mock of <paramref name="provider"/>, a module that provides <paramref name="effect"/>, that
+    /// answers its operation <paramref name="operation"/> in a test's run, or null when the provider holds no mock.
+    /// </summary>
+    public HirFn? Mocked(string provider, string effect, string operation)
+    {
+        return Module(provider)?.Mock.Value?.Functions.FirstOrDefault(fn => Answers(fn, effect, operation));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="fn"/> answers <paramref name="operation"/> of <paramref name="effect"/>: it bears the
+    /// operation's name, and names that effect before it or none. The resolver holds a provider of several effects to
+    /// name the effect, and one of one effect to name none, so a program it accepts answers each operation with one function.
+    /// </summary>
+    private static bool Answers(HirFn fn, string effect, string operation) => fn.Name.Text == operation && (fn.Answers is null || fn.Answers.Text == effect);
+
+    /// <summary>
+    /// The name <paramref name="provider"/> knows the function that answers <paramref name="operation"/> of
+    /// <paramref name="effect"/> by: the operation's name, after the effect's when the module provides several.
+    /// </summary>
+    private static string Key(HirModule? provider, string effect, string operation)
+    {
+        if (provider is { Effects.Count: > 1 })
+        {
+            return Syntax.Path(effect, operation);
+        }
+
+        return operation;
+    }
+
+    /// <summary>Each module that provides an effect, with each effect it provides, in the order of the providers.</summary>
     private IEnumerable<(HirModule Module, HirEffect Effect)> Provided()
     {
-        foreach (var provider in _providers.Effects.SelectMany(_providers.Of))
+        foreach (var provider in _providers.Effects.SelectMany(_providers.Of).Distinct())
         {
             var module = Module(provider);
-            if (module?.Provides.Value is EffectSymbol provided)
+            foreach (var provided in module?.Provides.Value.OfType<EffectSymbol>() ?? [])
             {
-                yield return (module, provided.Effect);
+                yield return (module!, provided.Effect);
             }
         }
     }
@@ -107,37 +139,65 @@ public sealed class Effects
         _files.Select(file => file.Module).FirstOrDefault(module => module.Name.Text == name);
 
     /// <summary>
-    /// <paramref name="mock"/>, held by <paramref name="provider"/>, answers each operation of
-    /// <paramref name="effect"/> with a function of its name and exact types, as the provider does, and holds no other
-    /// function: a test's run calls the mock wherever it calls an operation. Both signatures are those the steps of
-    /// <paramref name="phase"/> wrote.
+    /// <paramref name="mock"/>, held by <paramref name="provider"/>, answers each operation of each effect the provider
+    /// provides with a function of its name and exact types, as the provider does, and holds no other function: a test's
+    /// run calls the mock wherever it calls an operation. Both signatures are those the steps of <paramref name="phase"/>
+    /// wrote.
     /// </summary>
-    private void RequireMock(HirModule provider, HirEffect effect, HirMock mock, HirPhase phase)
+    private void RequireMock(HirModule provider, HirMock mock, HirPhase phase)
     {
         var module = provider.Name.Text;
+        IReadOnlyList<HirEffect> effects = [.. provider.Provides.Value.OfType<EffectSymbol>().Select(provided => provided.Effect)];
+        var named = string.Join(Separator, effects.Select(effect => effect.Name.Text));
         foreach (var function in mock.Functions)
         {
-            var name = function.Name.Text;
-            var operation = effect.Operations.FirstOrDefault(each => each.Name.Text == name)
-                ?? throw Refuse.At(_sink, function.Span, function.Name, $"the mock of `{module}` declares `{name}`, which is no operation of `{effect.Name.Text}`",
-                    $"A mock holds one function for each operation of the effect its module provides, and no other.", ErrorCodes.MockOfNoOperation);
+            var (effect, operation) = Answered(effects, function)
+                ?? throw Refuse.At(_sink, function.Span, function.Name, $"the mock of `{module}` declares `{function.Key}`, which is no operation of `{named}`",
+                    $"A mock holds one function for each operation of the effects its module provides, and no other.", ErrorCodes.MockOfNoOperation);
             if (ImplSignatures.Mismatch(operation, function, [], phase) is var (found, wanted))
             {
                 throw Refuse.At(_sink, function.Span, function.Name,
-                    $"the mock's `{name}` of `{module}` is `{found}`, but the operation `{effect.Name.Text}::{name}` is `{wanted}`",
+                    $"the mock's `{function.Key}` of `{module}` is `{found}`, but the operation `{effect.Name.Text}::{operation.Name.Text}` is `{wanted}`",
                     "A mock's function takes and answers exactly the operation's types, as its provider's does.", ErrorCodes.MockMismatch);
             }
         }
 
-        foreach (var operation in effect.Operations)
+        foreach (var effect in effects)
         {
-            if (mock.Functions.All(function => function.Name.Text != operation.Name.Text))
+            foreach (var operation in effect.Operations)
             {
-                throw Refuse.At(_sink, mock.Span, $"the mock of `{module}` answers no `{operation.Name.Text}`, an operation of `{effect.Name.Text}`",
-                    $"Write `fn {operation.Name.Text}` in the mock, with the operation's parameter and result types: a test's run calls it in place of `{module}::{operation.Name.Text}`.",
-                    ErrorCodes.MockMissesOperation);
+                var key = Key(provider, effect.Name.Text, operation.Name.Text);
+                if (!mock.Functions.Any(function => Answers(function, effect.Name.Text, operation.Name.Text)))
+                {
+                    throw Refuse.At(_sink, mock.Span, $"the mock of `{module}` answers no `{key}`, an operation of `{effect.Name.Text}`",
+                        $"Write `fn {key}` in the mock, with the operation's parameter and result types: a test's run calls it in place of `{module}::{key}`.",
+                        ErrorCodes.MockMissesOperation);
+                }
             }
         }
+    }
+
+    /// <summary>
+    /// The effect of <paramref name="effects"/>, those a provider provides, and its operation, that
+    /// <paramref name="function"/> answers by its name: the one effect's, or the effect it names before its name when the
+    /// provider provides several; null when it answers none.
+    /// </summary>
+    private static (HirEffect Effect, HirFn Operation)? Answered(IReadOnlyList<HirEffect> effects, HirFn function)
+    {
+        foreach (var effect in effects)
+        {
+            if (function.Answers is { } named && named.Text != effect.Name.Text)
+            {
+                continue;
+            }
+
+            if (effect.Operations.FirstOrDefault(operation => operation.Name.Text == function.Name.Text) is { } operation)
+            {
+                return (effect, operation);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The functions the project's module <paramref name="module"/> gives a body, across all its `.ck` files.</summary>
@@ -188,9 +248,9 @@ public sealed class Effects
     /// </summary>
     private void RequireAnswer(HirModule provider, HirEffect effect, HirFn operation, HirPhase phase)
     {
-        var name = operation.Name.Text;
-        var answer = Functions(provider.Name.Text).FirstOrDefault(fn => fn.Name.Text == name)
-            ?? throw Refuse.At(_sink, provider.Span, provider.Effect!,
+        var name = Key(provider, effect.Name.Text, operation.Name.Text);
+        var answer = Answer(provider.Name.Text, effect.Name.Text, operation.Name.Text)
+            ?? throw Refuse.At(_sink, provider.Span, provider.Effects.First(provided => provided.Text == effect.Name.Text),
                 $"`{provider.Name.Text}` provides `{effect.Name.Text}` but declares no function `{name}`, its operation",
                 $"Write `fn {name}` with the operation's parameter and result types.", ErrorCodes.ProviderMissesOperation);
         if (ImplSignatures.Mismatch(operation, answer, [], phase) is var (found, wanted))

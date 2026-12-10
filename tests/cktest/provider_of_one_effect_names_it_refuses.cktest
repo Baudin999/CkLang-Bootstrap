@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "provider_of_one_effect_names_it_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Lamp -> Int = Lamp::on(3)
+
+# page: /Panel.ck
+mod Panel provides Lamp
+
+fn Lamp::on(level: Int) -> Int = level
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+# refusals
+E0526: 3, 4
+
+# expected:
+// Panel provides Lamp alone, so its functions answer Lamp's operations by their names alone, as every provider of one
+// effect does: one form for one effect.
+check `Panel` provides `Lamp` alone, so `Lamp::on` names no effect

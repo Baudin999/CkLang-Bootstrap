@@ -75,7 +75,7 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
 
         var make = new Synthesis(file.File, file.Span);
         List<HirItem> items = [.. Types(make), value];
-        return new HirFile(Spans.Of(file), HirSide.Project, header: false, new HirModule(make.Span, file.Keyword, effect: null), items);
+        return new HirFile(Spans.Of(file), HirSide.Project, header: false, new HirModule(make.Span, file.Keyword, []), items);
     }
 
     /// <summary>
@@ -91,7 +91,7 @@ public sealed class ConfigDesugaring(ErrorSink sink, IReadOnlyList<SourceFile> p
             make = new Synthesis(config.File, config.Span);
         }
 
-        var module = new HirModule(make.Span, make.Word(Syntax.ConfigWord), effect: null);
+        var module = new HirModule(make.Span, make.Word(Syntax.ConfigWord), []);
         return new HirFile(make.Span, HirSide.Project, header: false, module, [ActorDesugaring.Roster(make, listed)], roster: true);
     }
 

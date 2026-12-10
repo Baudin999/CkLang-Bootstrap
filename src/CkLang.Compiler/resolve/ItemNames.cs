@@ -73,10 +73,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     public void Resolve()
     {
         var module = _reader.Module;
-        if (module.Effect is { } effect)
+        if (module.Effects.Count > 0)
         {
-            _state.Write(module.Provides, Effect(_state, _reader, module.Span, effect) ?? _state.Refusals.Refuse(module.Span, effect,
-                $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
+            _state.Write(module.Provides, [.. module.Effects.Select(effect => Effect(_state, _reader, module.Span, effect) ?? _state.Refusals.Refuse(module.Span, effect,
+                $"`{module.Name.Text}` provides `{effect.Text}`, which is no effect", EffectHelp, ErrorCodes.UnknownEffect))]);
         }
 
         if (_state.Declarations.Mock(_state.Module(_reader)) is { } mock)
@@ -101,7 +101,81 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         return state.Reach(reader, at, name, effect);
     }
 
-    public bool VisitFn(HirFn fn) => Function(fn, _file, taken: []);
+    public bool VisitFn(HirFn fn)
+    {
+        Answer(fn);
+        return Function(fn, _file, taken: []);
+    }
+
+    /// <summary>
+    /// The effect <paramref name="fn"/>, a function of its module or of its module's mock, names before its name, which
+    /// must be one of the several its module provides; and, in a module that provides several, an operation it answers
+    /// names its effect so. A module that provides one effect, or none, names none: its functions answer that one effect
+    /// by their names alone.
+    /// </summary>
+    private void Answer(HirFn fn)
+    {
+        var module = _reader.Module;
+        if (fn.Answers is not { } named)
+        {
+            RequireAnswered(fn);
+            return;
+        }
+
+        var at = module.Effects.Select(effect => effect.Text).ToList().IndexOf(named.Text);
+        if (at < 0)
+        {
+            _state.Write(fn.Answered, _state.Refusals.Refuse(fn.Span, named, $"`{fn.Key}` names the effect `{named.Text}`, which `{module.Name.Text}` does not provide",
+                $"Name an effect `{module.Name.Text}` provides, as its `mod` line lists them, or write `fn {fn.Name.Text}` alone.", ErrorCodes.AnswersUnprovidedEffect));
+            return;
+        }
+
+        var provided = _state.Read(module.Provides)[at];
+        _state.Write(fn.Answered, provided);
+        if (module.Effects.Count == 1)
+        {
+            _state.Refusals.Refuse(fn.Span, named, $"`{module.Name.Text}` provides `{named.Text}` alone, so `{fn.Key}` names no effect",
+                $"Write `fn {fn.Name.Text}`: a function of a module that provides one effect answers its operation by its name alone.",
+                ErrorCodes.AnswersTheOneEffect);
+        }
+    }
+
+    /// <summary>
+    /// In a module that provides several effects, <paramref name="fn"/>, which names no effect before its name, bears the
+    /// name of no operation of them: each operation is answered as `fn File::remove`, so two effects may share a name.
+    /// </summary>
+    private void RequireAnswered(HirFn fn)
+    {
+        var module = _reader.Module;
+        if (module.Effects.Count < 2)
+        {
+            return;
+        }
+
+        foreach (var effect in _state.Read(module.Provides).OfType<EffectSymbol>())
+        {
+            if (effect.Operations.Any(operation => operation.Operation.Name.Text == fn.Name.Text))
+            {
+                _state.Refusals.Refuse(fn.Span, fn.Name, $"`{module.Name.Text}` provides several effects, and `{fn.Name.Text}` names none, though `{effect.Effect.Name.Text}` declares the operation",
+                    $"Write `fn {effect.Effect.Name.Text}::{fn.Name.Text}`: a module that provides several effects names the effect of each operation it answers.",
+                    ErrorCodes.UnansweredOperation);
+                return;
+            }
+        }
+    }
+
+    /// <summary><paramref name="fn"/>, which answers no operation of its module, names no effect before its name.</summary>
+    private void Unanswering(HirFn fn)
+    {
+        if (fn.Answers is not { } named)
+        {
+            return;
+        }
+
+        _state.Write(fn.Answered, _state.Refusals.Refuse(fn.Span, named, $"`{fn.Key}` names the effect `{named.Text}`, and answers no operation where it stands",
+            $"Write `fn {fn.Name.Text}`: only a function of a module that provides several effects, or of its mock, names the effect it answers.",
+            ErrorCodes.AnswersUnprovidedEffect));
+    }
 
     public bool VisitConst(HirConst constant)
     {
@@ -169,6 +243,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         foreach (var operation in effect.Operations)
         {
+            Unanswering(operation);
             Function(operation, _file, taken: []);
         }
 
@@ -185,6 +260,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         Composes(trait.Composes, trait.Head.Name, scope);
         foreach (var method in trait.Methods)
         {
+            Unanswering(method);
             Function(method, scope, taken: []);
         }
 
@@ -202,6 +278,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         _types.Fixed(impl, scope);
         foreach (var method in impl.Methods)
         {
+            Unanswering(method);
             Function(method, scope, taken: _state.Read(impl.Bound));
         }
 
@@ -293,7 +370,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// </summary>
     public bool VisitMock(HirMock mock)
     {
-        if (_reader.Module.Effect is null)
+        if (_reader.Module.Effects.Count == 0)
         {
             _state.Refusals.Refuse(mock.Span, $"`{_state.Module(_reader)}` holds a mock but provides no effect, so no operation reaches it",
                 $"Declare the effect it stands in for, as in `mod {_reader.Module.Name.Text} provides Console`, or drop the mock.", ErrorCodes.MockWithoutEffect);
@@ -309,6 +386,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
         foreach (var function in mock.Functions)
         {
+            Answer(function);
             Function(function, scope, taken: []);
         }
 

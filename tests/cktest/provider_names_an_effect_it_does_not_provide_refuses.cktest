@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "provider_names_an_effect_it_does_not_provide_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Lamp -> Int = Lamp::on(3)
+
+# page: /Panel.ck
+mod Panel provides Lamp, Bell
+
+fn Lamp::on(level: Int) -> Int = level
+
+fn Bell::on(level: Int) -> Int = level
+
+fn Horn::on(level: Int) -> Int = level
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+effect Bell {
+  fn on(level: Int) -> Int
+}
+
+effect Horn {
+  fn on(level: Int) -> Int
+}
+
+# refusals
+E0525: 7, 4
+
+# expected:
+// Panel provides Lamp and Bell, and `fn Horn::on` names Horn, which it does not provide: the name before a function's
+// is the effect it answers, and only one its module provides.
+check `Horn::on` names the effect `Horn`, which `Panel` does not provide

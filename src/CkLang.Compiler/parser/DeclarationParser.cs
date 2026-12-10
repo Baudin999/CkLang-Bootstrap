@@ -14,12 +14,14 @@ public sealed class DeclarationParser
 {
     private readonly TokenCursor _cursor;
     private readonly TypeParser _types;
+    private readonly PathReader _paths;
     private readonly ExpressionParser _expressions;
     private readonly IReadOnlyDictionary<string, Func<Item>> _items;
 
-    public DeclarationParser(TokenCursor cursor, TypeParser types, ExpressionParser expressions)
+    public DeclarationParser(TokenCursor cursor, TypeParser types, PathReader paths, ExpressionParser expressions)
     {
         _cursor = cursor;
+        _paths = paths;
         _types = types;
         _expressions = expressions;
         _items = new Dictionary<string, Func<Item>>(StringComparer.Ordinal)
@@ -65,12 +67,23 @@ public sealed class DeclarationParser
     private FnDecl ParseActorFn() => ParseFn(null, () => null, () => _cursor.Current.Is(Less) ? _types.ParseArguments() : null);
 
     private FnDecl ParseFn(Token? test, Func<ParameterList?> generics, Func<TypeArguments?> takes) =>
-        new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), _cursor.ExpectName(Expectations.FunctionName), generics(), takes(),
+        new(File, test, new FnSignature(File, _cursor.ExpectWord(Fn), ParseRecursion(), ParseAnswered(), _cursor.ExpectName(Expectations.FunctionName), generics(), takes(),
                 _types.ParseFunctionParameters(),
                 _types.ParseWhere(),
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
                 _cursor.Expect(Arrow), ParseResult()),
             ParseBody());
+
+    /// <summary>`File::` before a function's name, the effect whose operation it answers, or null when its name follows alone.</summary>
+    private AnsweredEffect? ParseAnswered()
+    {
+        if (_paths.AnsweredEffect() is not { } answered)
+        {
+            return null;
+        }
+
+        return new AnsweredEffect(File, answered.Effect, answered.Separator);
+    }
 
     /// <summary>`rec&lt;N&gt;` after `fn`, or null when no `rec` follows; N is a bound, as a `while&lt;N&gt;`'s is.</summary>
     private RecursionBound? ParseRecursion()

@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;
 
@@ -405,8 +406,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
 
     /// <summary>
     /// What a call's path through a module names, <paramref name="through"/> the modules and namespaces of its first
-    /// names: the function the module declares, `Game::Net::Socket::foo`, or a variant of a data type it declares,
-    /// `Box::Mark::On`.
+    /// names: the function the module declares, `Game::Net::Socket::foo`, the function that answers an operation of an
+    /// effect it provides, `LinuxDisk::File::remove`, or a variant of a data type it declares, `Box::Mark::On`.
     /// </summary>
     private void ModuleMember(HirPath path, IReadOnlyList<Symbol> through, HirSpan call, Scope scope, TypePlace place)
     {
@@ -417,6 +418,13 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
         }
 
         var left = segments.Count - through.Count;
+        if (left == 2 && Answering(module, segments[^2], segments[^1]) is { } answering)
+        {
+            Write(segments[^2], answering.Effect, scope, place);
+            Write(segments[^1], answering.Function, scope, place);
+            return;
+        }
+
         if (left == 2)
         {
             ThroughModuleVariant(segments, module, through.Count, scope, place);
@@ -483,6 +491,26 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirFile file
 
         return state.Refusals.Refuse(member.Span, member.Name, $"the effect `{effect.Effect.Name.Text}` declares no operation `{text}`",
             "Call an operation the effect declares.", ErrorCodes.NoOperation);
+    }
+
+    /// <summary>
+    /// The effect <paramref name="effect"/> names and the function <paramref name="member"/> names through
+    /// <paramref name="module"/>, when the module declares a function that answers that effect's operation of that name,
+    /// as `LinuxDisk::File::remove` names `fn File::remove` of `LinuxDisk`; null for any other path.
+    /// </summary>
+    private (Symbol Effect, Symbol Function)? Answering(ModuleSymbol module, HirPathSegment effect, HirPathSegment member)
+    {
+        if (effect.Arguments is not null || Declarations.Effect(effect.Name.Text) is not { } declared)
+        {
+            return null;
+        }
+
+        if (_modules.Function(module.Name, Syntax.Path(effect.Name.Text, member.Name.Text)) is not { } function)
+        {
+            return null;
+        }
+
+        return (state.Reach(file, effect.Span, effect.Name, declared), state.Reach(file, member.Span, member.Name, function));
     }
 
     /// <summary>The function <paramref name="member"/> names through <paramref name="module"/>, which must declare it and, for another module, publish it.</summary>

@@ -133,7 +133,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         var module = file.Module;
-        return new HirFile(Spans.Of(file), side, header, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
+        return new HirFile(Spans.Of(file), side, header, new HirModule(Spans.Of(module), module.Name, [.. module.Effects.Select(effect => effect.Name)]), [.. _items]);
     }
 
     /// <summary>Whether the stdlib's `mod Actors` declares `newtype Listed`, the type every project implements its roster at.</summary>
@@ -289,7 +289,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
                 where: HirTypes.Where(signature.Where),
                 row: signature.Row is { } row ? new HirEffectRow(Spans.Of(row), [.. row.Effects.Select(EffectName)]) : null,
                 returns: HirTypes.Type(signature.Returns)),
-            fn.Body is { } body ? Body(body) : null);
+            fn.Body is { } body ? Body(body) : null) { Answers = signature.Answers?.Effect };
     }
 
     /// <summary>An effect a row names, a name or a path of names alone.</summary>

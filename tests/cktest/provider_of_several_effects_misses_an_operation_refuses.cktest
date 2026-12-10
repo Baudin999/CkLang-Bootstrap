@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "provider_of_several_effects_misses_an_operation_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Lamp -> Int = Lamp::on(3)
+
+# page: /Panel.ck
+mod Panel provides Lamp, Bell
+
+fn Lamp::on(level: Int) -> Int = level
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+effect Bell {
+  fn on(level: Int) -> Int
+}
+
+# refusals
+E0938: 1, 26
+
+# expected:
+// Panel provides Bell too, and declares no `fn Bell::on`: a provider answers every operation of every effect it
+// provides, and the refusal points at the effect in its `mod` line.
+check `Panel` provides `Bell` but declares no function `Bell::on`, its operation

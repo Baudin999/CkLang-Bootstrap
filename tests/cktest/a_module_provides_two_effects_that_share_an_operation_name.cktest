@@ -1,0 +1,62 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_module_provides_two_effects_that_share_an_operation_name";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each call reaches the function of Panel that answers its own effect's `on`, and a path through Panel reaches one by
+// the effect's name and the operation's: 1 when each answered as its own function does, else 0.
+fn main() effect Lamp, Bell -> Int {
+  let lit: Int = Lamp::on(3);
+  let rung: Int = Bell::on(3);
+  let direct: Int = Panel::Bell::on(0);
+  if lit == 3 && rung == 7 && direct == 7 {
+    1
+  } else {
+    0
+  }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Panel.ckh
+mod Panel provides Lamp, Bell
+
+fn Lamp::on(level: Int) -> Int
+fn Bell::on(level: Int) -> Int
+
+# page: /Panel.ck
+mod Panel provides Lamp, Bell
+
+fn Lamp::on(level: Int) -> Int = level
+
+fn Bell::on(level: Int) -> Int = 7
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+effect Bell {
+  fn on(level: Int) -> Int
+}
+
+# expected:
+// Panel provides both effects, and each shares the operation name `on`: a module that provides several effects names
+// the effect before each function that answers one, so `fn Lamp::on` and `fn Bell::on` are two functions of Panel, and
+// neither claims the bare name. Panel holds no mock, so the test's run calls them: `Lamp::on(3)` answers its level, 3,
+// and `Bell::on(3)` answers 7, as does `Panel::Bell::on(0)`, a path through the module to the same function. Each
+// answers as its own function does, so main returns 1.
+check clean
+returns: 1
+hir fn Lamp::on(level: Int) -> Int
+hir fn Bell::on(level: Int) -> Int
+memory fn Panel::Lamp::on
+memory fn Panel::Bell::on

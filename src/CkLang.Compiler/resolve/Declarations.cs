@@ -436,14 +436,20 @@ public sealed class Declarations : IHirItemVisitor<bool>
     /// Notes that <paramref name="symbol"/>, declared on <paramref name="side"/>, bears its name, and refuses it, at its
     /// declaration, when an earlier one bears it too: nothing in CkLang shadows. A module, a type, a trait and an effect
     /// bear a name in the whole program. A function or a constant bears it in its own module, where a second is
-    /// refused, and in the whole program against any other kind alone, since two modules may each declare a `double`.
-    /// The stdlib's aliases of one name, `String` and `String<size>`, are one name by arity, so a stdlib alias after
+    /// refused, and in the whole program against any other kind alone, since two modules may each declare a `double`; a
+    /// function that names the effect it answers bears both names, `File::remove`, so it shares no name with another
+    /// effect's. The stdlib's aliases of one name, `String` and `String<size>`, are one name by arity, so a stdlib alias after
     /// another is no second meaning.
     /// </summary>
     private void Claim(Symbol symbol, HirSide side)
     {
         var declared = SymbolNames.Of(symbol)!.Value;
         var name = declared.Name.Text;
+        if (symbol is FunctionSymbol function)
+        {
+            name = function.Function.Key;
+        }
+
         if (IsValue(symbol))
         {
             var key = (DeclaringModule, name);

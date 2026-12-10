@@ -1,0 +1,65 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_mock_of_two_effects_answers_each";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// One call of each effect's `on`: 1 when each reached the mock's function of its own effect, else 0.
+fn main() effect Lamp, Bell -> Int {
+  let lit: Int = Lamp::on(3);
+  let rung: Int = Bell::on(3);
+  if lit == 30 && rung == 70 {
+    1
+  } else {
+    0
+  }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+  Assert::that(Panel::mock.lamps == 1 && Panel::mock.bells == 1)
+}
+
+# page: /Panel.ck
+mod Panel provides Lamp, Bell
+
+mock {
+  let mut lamps: Int = 0;
+  let mut bells: Int = 0;
+
+  fn Lamp::on(level: Int) -> Int {
+    mut lamps with 1;
+    30
+  }
+
+  fn Bell::on(level: Int) -> Int {
+    mut bells with 1;
+    70
+  }
+}
+
+fn Lamp::on(level: Int) -> Int = level
+
+fn Bell::on(level: Int) -> Int = 7
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+effect Bell {
+  fn on(level: Int) -> Int
+}
+
+# expected:
+// Panel's mock answers both effects, and names the effect before each function as Panel does. The test's run calls
+// the mock: `Lamp::on` reaches the mock's `fn Lamp::on`, which marks `lamps` and answers 30, and `Bell::on` the mock's
+// `fn Bell::on`, which marks `bells` and answers 70, so main returns 1 and the test reads both marks set.
+check clean
+returns: 1
+state Panel::mock (64) at exit: i64 @0 1, i64 @8 1

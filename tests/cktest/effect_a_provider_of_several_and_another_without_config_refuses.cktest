@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_a_provider_of_several_and_another_without_config_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Lamp -> Int = Lamp::on(3)
+
+# page: /Panel.ck
+mod Panel provides Lamp, Bell
+
+fn Lamp::on(level: Int) -> Int = level
+
+fn Bell::on(level: Int) -> Int = level
+
+# page: /Torch.ck
+mod Torch provides Lamp
+
+fn on(level: Int) -> Int = level
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+effect Bell {
+  fn on(level: Int) -> Int
+}
+
+# refusals
+E0504: 3, 32
+
+# expected:
+// Lamp has two providers, Panel, which provides Bell too, and Torch, and no config file chooses one: a provider of
+// several effects is one of each effect's providers, and the compiler never picks one silently.
+check the effect `Lamp` has 2 providers, `Panel`, `Torch`, and config.dev.ck chooses none

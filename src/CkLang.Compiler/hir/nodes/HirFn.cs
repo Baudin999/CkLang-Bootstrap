@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// <summary>
 /// A function: whether it is a test, its name, the bound of its recursion when it calls itself, its signature, and its
 /// body, or none for a Floor leaf or a method a trait declares. A test is a root entry of a run of its own, as `main`
-/// is of the program: no call reaches it.
+/// is of the program: no call reaches it. A function of a provider of several effects names the effect whose operation
+/// it answers, `fn File::remove`, and its module knows it by both names, <see cref="Key"/>.
 /// </summary>
 public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? rec, HirSignature signature, HirBlock? body) : HirItem(span)
 {
@@ -16,6 +17,15 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
     public bool Test { get; } = test;
 
     public Token Name { get; } = name;
+
+    /// <summary>`File` of `fn File::remove`, the effect whose operation it answers, or null when its name stands alone.</summary>
+    public Token? Answers { get; init; }
+
+    /// <summary>The effect <see cref="Answers"/> names, or null when it names none. The resolver writes it.</summary>
+    public Slot<Symbol?> Answered { get; } = new(HirPass.Resolve, empty: null);
+
+    /// <summary>The name its module knows it by: its name, after the effect it answers when it names one, as `File::remove`.</summary>
+    public string Key => Answers is { } effect ? Syntax.Path(effect.Text, Name.Text) : Name.Text;
 
     /// <summary>The N of `rec&lt;N&gt;`, a literal or a constant's name, or null for a function that declares no recursion.</summary>
     public HirExpression? Rec { get; } = rec;
@@ -62,9 +72,10 @@ public sealed class HirFn(HirSpan span, bool test, Token name, HirExpression? re
 
     protected override HirNode?[] Parts() => [Rec, Signature, Body];
 
-    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() =>
+        [.. Answers is { } effect && Answered.Value is { } answered ? [(effect, answered)] : Array.Empty<(Token, Symbol)>(), (Name, Declares.Value)];
 
-    protected override IHirSlot[] Slots() => [Declares, Bound, Generics, Reads, Levels];
+    protected override IHirSlot[] Slots() => [Declares, Answered, Bound, Generics, Reads, Levels];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }

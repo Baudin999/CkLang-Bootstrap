@@ -99,6 +99,11 @@ fn read(channel: i8) -> Int = 21
 mismatch/Bench.ck:5:4: error[E0965]: `Bench::read` is `(i8) -> Int as i64`, but the operation `Sensor::read` is `(Int as i64) -> Int as i64`
 ```
 
+One module may provide several effects, as a disk provides both files and directories: `mod Disk provides File,
+Directory`. Such a module names the effect before each operation it answers, `fn File::remove(path: String)` beside
+`fn Directory::remove(path: String)`, so two effects may share an operation's name. A module that provides one effect
+writes the name alone. Its mock follows the same form.
+
 A call needs exactly one provider to answer it. With none, the call is refused:
 
 ```output 11-effects/unprovided check

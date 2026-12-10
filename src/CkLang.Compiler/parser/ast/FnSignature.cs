@@ -7,12 +7,14 @@ namespace CkLang.Compiler.Parser.Ast;
 /// `fn made&lt;n: Size&gt;(a: T) where T is i8 or … effect Panic -> List&lt;T, size: n&gt;`: a function's header, in
 /// the one order it is written, its recursion bound, its generics, its `where` clause and its effect row each when
 /// present. A receive of an actor writes what it takes in place of generics, `fn receive&lt;Add, 64&gt;(m: Add)`: the
-/// type of its message and the slots it reserves.
+/// type of its message and the slots it reserves. A function of a provider of several effects writes the effect whose
+/// operation it answers before its name, `fn File::remove(path: String) -> …`.
 /// </summary>
 public sealed class FnSignature(
     SourceText file,
     Token fn,
     RecursionBound? rec,
+    AnsweredEffect? answers,
     Token name,
     ParameterList? generics,
     TypeArguments? takes,
@@ -26,6 +28,9 @@ public sealed class FnSignature(
 
     /// <summary>`rec&lt;N&gt;`, the bound of a function that calls itself, or null.</summary>
     public RecursionBound? Rec { get; } = rec;
+
+    /// <summary>`File::` before the name, the effect whose operation the function answers, or null.</summary>
+    public AnsweredEffect? Answers { get; } = answers;
 
     public Token Name { get; } = name;
 
@@ -44,5 +49,5 @@ public sealed class FnSignature(
 
     public TypeRef Returns { get; } = returns;
 
-    public override object?[] Parts() => [Fn, Rec, Name, Generics, Takes, Parameters, Where, Row, Arrow, Returns];
+    public override object?[] Parts() => [Fn, Rec, Answers, Name, Generics, Takes, Parameters, Where, Row, Arrow, Returns];
 }

@@ -22,7 +22,7 @@ public sealed class SourceParser
         var paths = new PathReader(cursor);
         var types = new TypeParser(cursor, paths, operators);
         _expressions = new ExpressionParser(cursor, types, paths, operators);
-        _declarations = new DeclarationParser(cursor, types, _expressions);
+        _declarations = new DeclarationParser(cursor, types, paths, _expressions);
     }
 
     private SourceText File => _cursor.File;
@@ -38,8 +38,12 @@ public sealed class SourceParser
     /// The name of the module <paramref name="file"/> declares, read from its header alone with the structural glyphs, so
     /// before the operators of the stdlib are known. A malformed header is refused as <see cref="Parse"/> refuses it.
     /// </summary>
-    public static string ModuleName(SourceText file, ErrorSink sink) =>
-        Header(new TokenCursor(file, CoreLexer.LexFirst(file, LexerRules.Structural, sink, HeaderTokens), sink)).Name.Text;
+    public static string ModuleName(SourceText file, ErrorSink sink)
+    {
+        var cursor = new TokenCursor(file, CoreLexer.LexFirst(file, LexerRules.Structural, sink, NameTokens), sink);
+        cursor.ExpectWord(Mod);
+        return cursor.ExpectName(Expectations.ModuleName).Text;
+    }
 
     /// <summary>
     /// A config file, `config { effects: [ … ], actors: [ … ] }`, which has no module header: the fields of its one value,
@@ -48,15 +52,22 @@ public sealed class SourceParser
     public static ConfigFile ParseConfig(SourceText file, LexerRules rules, OperatorTable operators, ErrorSink sink) =>
         new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules, sink), sink), operators).ParseConfigFile();
 
-    /// <summary>The module header, `mod Name` and then `provides Effect` for a provider: at most this many tokens.</summary>
-    private const int HeaderTokens = 4;
+    /// <summary>The tokens of the module header that name the module, `mod Name`.</summary>
+    private const int NameTokens = 2;
 
+    /// <summary>`mod Name`, and then `provides Effect` for a provider, or `provides File, Directory` for one of several effects.</summary>
     private static ModuleDecl Header(TokenCursor cursor)
     {
         var mod = cursor.ExpectWord(Mod);
         var name = cursor.ExpectName(Expectations.ModuleName);
-        var provides = cursor.Current.Is(Provides) ? cursor.Take() : null;
-        return new ModuleDecl(cursor.File, mod, name, provides, provides is null ? null : cursor.ExpectName(Expectations.EffectName));
+        if (!cursor.Current.Is(Provides))
+        {
+            return new ModuleDecl(cursor.File, mod, name, null, []);
+        }
+
+        var provides = cursor.Take();
+        var effects = cursor.Separated(() => new ProvidedEffect(cursor.File, cursor.ExpectName(Expectations.EffectName), cursor.TakeIf(Comma)));
+        return new ModuleDecl(cursor.File, mod, name, provides, effects);
     }
 
     private SourceFile ParseFile()

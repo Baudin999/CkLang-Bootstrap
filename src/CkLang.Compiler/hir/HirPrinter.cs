@@ -44,7 +44,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
             }
 
             var module = file.Module;
-            yield return printer.Mark(module, $"mod {module.Name.Text}" + (module.Effect is { } effect ? $" provides {effect.Text}" : string.Empty));
+            yield return printer.Mark(module, $"mod {module.Name.Text}" + (module.Effects.Count > 0 ? $" provides {string.Join(", ", module.Effects.Select(effect => effect.Text))}" : string.Empty));
             foreach (var item in file.Items)
             {
                 yield return printer.Mark(item, item.Accept(printer));
@@ -52,7 +52,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         }
     }
 
-    public string VisitFn(HirFn fn) => $"{(fn.Test ? "test " : string.Empty)}fn {(fn.Rec is { } rec ? $"rec<{Expression(rec)}> " : string.Empty)}{fn.Name.Text}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
+    public string VisitFn(HirFn fn) => $"{(fn.Test ? "test " : string.Empty)}fn {(fn.Rec is { } rec ? $"rec<{Expression(rec)}> " : string.Empty)}{fn.Key}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
 
     public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
 

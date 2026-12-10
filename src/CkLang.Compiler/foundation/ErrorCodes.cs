@@ -271,6 +271,24 @@ public static class ErrorCodes
     public const string MockReadOutsideTest = "E0517";
 
     /// <summary>
+    /// tests/cktest/provider_names_an_effect_it_does_not_provide_refuses.cktest: a function that names an effect before
+    /// its name, as `fn File::remove`, which its module does not provide, or that answers no operation where it stands.
+    /// </summary>
+    public const string AnswersUnprovidedEffect = "E0525";
+
+    /// <summary>
+    /// tests/cktest/provider_of_one_effect_names_it_refuses.cktest: a function of a module that provides one effect,
+    /// which names that effect before its name.
+    /// </summary>
+    public const string AnswersTheOneEffect = "E0526";
+
+    /// <summary>
+    /// tests/cktest/provider_of_several_effects_answers_by_name_alone_refuses.cktest: a function of a module that
+    /// provides several effects that bears an operation's name and names no effect before it.
+    /// </summary>
+    public const string UnansweredOperation = "E0527";
+
+    /// <summary>
     /// tests/cktest_parked/known_value_must_fit.cktest and tests/cktest/a_known_decimal_widened_past_its_i64_refuses.cktest:
     /// a value the compiler knows that its target type does not hold, or a call whose body, run on the values it passes,
     /// raises whenever it runs.

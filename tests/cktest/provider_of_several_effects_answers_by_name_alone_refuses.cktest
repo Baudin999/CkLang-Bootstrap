@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "provider_of_several_effects_answers_by_name_alone_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Lamp -> Int = Lamp::on(3)
+
+# page: /Panel.ck
+mod Panel provides Lamp, Bell
+
+fn on(level: Int) -> Int = level
+
+fn Bell::ring(level: Int) -> Int = level
+
+# page: /Signals.ckh
+mod Signals
+
+effect Lamp {
+  fn on(level: Int) -> Int
+}
+
+effect Bell {
+  fn ring(level: Int) -> Int
+}
+
+# refusals
+E0527: 3, 4
+
+# expected:
+// Panel provides two effects, so each function that answers an operation names its effect: `fn on` bears the name of
+// Lamp's operation and names none.
+check `Panel` provides several effects, and `on` names none, though `Lamp` declares the operation

@@ -3,7 +3,7 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Hir;
 
 /// <summary>
-/// Who provides which effect: each module whose `mod … provides` line names an effect, grouped by that name as the line
+/// Who provides which effect: each module whose `mod … provides` line names an effect, under each effect it names, grouped by that name as the line
 /// writes it, in the order the files come. It is the one record of the providers: the config's types offer them, and the
 /// checker resolves each operation to one of them.
 /// </summary>
@@ -17,23 +17,26 @@ public sealed class Providers
     {
         foreach (var module in files.Select(file => file.Module))
         {
-            if (module.Effect is null)
+            foreach (var effect in module.Effects.Select(provided => provided.Name.Text))
             {
-                continue;
+                Add(effect, module.Name.Text);
             }
+        }
+    }
 
-            var effect = module.Effect.Text;
-            if (!_modules.TryGetValue(effect, out var modules))
-            {
-                modules = [];
-                _modules.Add(effect, modules);
-                _effects.Add(effect);
-            }
+    /// <summary>Notes that the module <paramref name="module"/> provides <paramref name="effect"/>, once however many of its files say so.</summary>
+    private void Add(string effect, string module)
+    {
+        if (!_modules.TryGetValue(effect, out var modules))
+        {
+            modules = [];
+            _modules.Add(effect, modules);
+            _effects.Add(effect);
+        }
 
-            if (!modules.Contains(module.Name.Text))
-            {
-                modules.Add(module.Name.Text);
-            }
+        if (!modules.Contains(module))
+        {
+            modules.Add(module);
         }
     }
 
