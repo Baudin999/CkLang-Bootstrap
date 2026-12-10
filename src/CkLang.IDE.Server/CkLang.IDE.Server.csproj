@@ -16,7 +16,7 @@
     <None Include="$(Web)index.html;$(Web)ide.css" Link="web/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(CodeMirror)codemirror.js;$(CodeMirror)codemirror.css" Link="web/vendor/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- The book's appendix explains every code a diagnostic carries; the page shows it beside the diagnostic. -->
-    <None Include="$(MSBuildThisFileDirectory)../../book/src/19-diagnostics.md" Link="book/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)../../book/src/19-diagnostics.md" Link="book/diagnostics.md" CopyToOutputDirectory="PreserveNewest" />
     <PageSource Include="$(Web)src/*.ts;$(Web)tsconfig.json" />
     <!-- In the order SHA256SUMS lists them. -->
     <Vendored Include="$(CodeMirror)codemirror.js;$(CodeMirror)codemirror.css;$(CodeMirror)LICENSE" />

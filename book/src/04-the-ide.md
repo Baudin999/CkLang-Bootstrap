@@ -1,8 +1,5 @@
 # The IDE
 
-With the languages of old, we always got a bespoke IDE. CkLang is such a different system that its author decided to go
-that route too:
-
 > With the languages of old, we always got a bespoke IDE, because CkLang is such a different system, I have decided to
 > go that route.
 
@@ -10,9 +7,9 @@ So the IDE is not a plugin for a general editor. It is built with the compiler, 
 what only this compiler knows: the memory of a value, the stack a function asks for, the reasons behind a proof. It
 reads them from `ckc` itself, so what it shows is what `ckc memory` and `ckc check` print.
 
-This chapter covers what the IDE on master shows today: the files of a project, highlighting, the diagnostics of a
-compile with the reasons of a proof, the layout of a record, and a function's frame and call stack. It has no
-images. Each thing the IDE shows is also a verb of `ckc`, and the outputs below are what the compiler answers.
+This chapter covers the files of a project, highlighting, the diagnostics of a compile with the reasons of a proof, the
+layout of a record, and a function's frame and call stack. Each thing the IDE shows is also a verb of `ckc`, and the
+outputs below are what the compiler answers.
 
 ## Starting it
 
@@ -31,20 +28,20 @@ This chapter's two projects are `rooms`, which lays out a record and a chain of 
 ```ck 04-the-ide/rooms/Main.ck
 mod Main
 
-// A room on a floor plan, in whole metres.
-record Room { width: Int, depth: Int }
+// A room on a floor plan, in whole metres, each side at most 255.
+record Room { width: u8, depth: u8 }
 
-// The floor a room covers, in square metres.
-fn floor(room: Room) -> Int = room.width * room.depth
+// The floor a room covers, in square metres. Two sides of at most 255 cover at most 65025.
+fn floor(room: Room) -> Int = room.width::<Int> * room.depth::<Int>
 
-// The floor of `rows` rooms like this one, counted a room at a time.
-fn rec<8> row(room: Room, rows: Int) -> Int = if rows <= 0 { 0 } else { floor(room) + row(room, rows - 1) }
+// Whether `rows` rooms like this one, one under the other, all have a floor. The call comes first, so each room waits for the next.
+fn rec<8> row(room: Room, rows: Int) -> Bool = if rows <= 0 { true } else { row(room, rows - 1) && floor(room) > 0 }
 
 const hall: Room = Room { width: 2, depth: 5 };
 
-// Three halls of 10 square metres.
-// returns: 30
-fn main() -> Int = row(hall, 3)
+// The hall covers 10 square metres, and so does each room under it.
+// returns: 1
+fn main() -> Int = if row(hall, 3) { 1 } else { 0 }
 ```
 
 and `narrow`, which the compiler refuses.
@@ -64,8 +61,8 @@ colours follow your typing, and every other thing the page shows, the diagnostic
 save. Once the text has changed since the save, the page says so: the diagnostics are marked as from the last save,
 and the side bar asks you to save to lay the changes out.
 
-While the lexer refuses the text, as inside a string you have not closed, the page names the refusal under the editor
-and the colours it gave last stay, moving with your edits.
+While the lexer refuses the text, as inside a string you have not closed, the page names the refusal in the status line
+at the top right, above the editor, and the colours it gave last stay, moving with your edits.
 
 ## Errors and their reasons
 
@@ -133,15 +130,11 @@ On the declaration of `Room`, or on a use of it, the bar shows the record's plex
 its bytes drawn to scale, each field in it, and a table of each field with its type, its offset and its size.
 
 ```output 04-the-ide/rooms memory Main.ck:4:8
-Room      16 bytes, align 8
+Room      2 bytes, align 1
 
-  @0  width  Int as i64    8
-  @8  depth  Int as i64    8
-rooms/Main.ck:10:73: warning[E0795]: `floor(room) + row(room, rows - 1)` may overflow `i64`, and the program crashes at run time if it does
-rooms/Main.ck:10:73: warning[E0795]: `room.width * room.depth` in `floor` may overflow `i64` by the values `floor(room)` passes, and the program crashes at run time if it does
+  @0  width  u8    1
+  @1  depth  u8    1
 ```
-
-`ckc memory` prints the compile's warnings after the layout; the IDE shows them inline instead.
 
 A field that holds a record, a data type or a list is a row you click to step into its own layout, and the way back is
 a link above it. A data type's variants and the padding the compiler leaves between fields show in the strip as they
@@ -156,10 +149,10 @@ function on it with the bytes its frames take on the stack, as one strip to scal
 ```output 04-the-ide/rooms memory Main.ck:10:11
 fn row    32 bytes, align 8
 
-  @0        temporary  address       8  from Main.ck:10:87
-  @8        temporary  Int as i64    8  from Main.ck:10:97
-  @16       temporary  Int as i64    8  from Main.ck:10:87
-  @24       temporary  Int as i64    8  from Main.ck:10:87
+  @0        temporary  Int as i64    8  from Main.ck:10:77
+  @8        temporary  Bool          8  from Main.ck:10:77
+  @16       temporary  address       8  from Main.ck:10:100
+  @24       temporary  Int as i64    8  from Main.ck:10:100
   register  row_room   address       0
   register  row_rows   Int as i64    0
 
@@ -167,26 +160,10 @@ calls     728 bytes
 
   fn row    8 frames of 88    704
   fn floor                     24
-rooms/Main.ck:10:73: warning[E0795]: `floor(room) + row(room, rows - 1)` may overflow `i64`, and the program crashes at run time if it does
-rooms/Main.ck:10:73: warning[E0795]: `room.width * room.depth` in `floor` may overflow `i64` by the values `floor(room)` passes, and the program crashes at run time if it does
 ```
 
 `row` recurses up to its bound of 8, so the chain holds 8 frames of 88 bytes, 704, and then one call of `floor`,
 24: 728 bytes in all. A lambda that reenters a recursion says so, and its calls count in that recursion's call
 stack.
 
-The warnings of the compile print after the layout, as above, and show in the IDE too. `ckc check` prints them alone:
-
-```output 04-the-ide/rooms check
-ckc: rooms is clean
-rooms/Main.ck:10:73: warning[E0795]: `floor(room) + row(room, rows - 1)` may overflow `i64`, and the program crashes at run time if it does
-rooms/Main.ck:10:73: warning[E0795]: `room.width * room.depth` in `floor` may overflow `i64` by the values `floor(room)` passes, and the program crashes at run time if it does
-```
-
-They sit inline under line 10, marked as warnings and not as errors. [Memory](14-memory.md) explains the layouts and
-[Proofs and bounds](15-proofs-and-bounds.md) the proofs.
-
-## What the IDE does not show yet
-
-The assembly of a function, a call chain's effects and its boundaries, and highlighting by call chain are still to
-come. When a slice lands, this chapter gets it.
+[Memory](14-memory.md) explains the layouts and [Proofs and bounds](15-proofs-and-bounds.md) the proofs.
