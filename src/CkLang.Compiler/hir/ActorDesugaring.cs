@@ -50,10 +50,8 @@ namespace CkLang.Compiler.Hir;
 ///     Mailbox::turn&lt;Asker&gt;(actor.mail0);
 ///     if actor.stopped { false } else { true }
 ///   }
-///   fn waits(actor.ticket: MailTicket) -> Bool =
-///     if actor.ticket.mailbox == 0 { Mailbox::waits(actor.mail0, actor.ticket.slot) } else { false }
-///   fn release(actor.ticket: MailTicket) -> Unit =
-///     if actor.ticket.mailbox == 0 { Mailbox::release(actor.mail0, actor.ticket.slot); } else { }
+///   fn waits(actor.ticket: MailTicket) -> Bool = Mailbox::waits(actor.mail0, actor.ticket.slot)
+///   fn release(actor.ticket: MailTicket) -> Unit { Mailbox::release(actor.mail0, actor.ticket.slot); }
 /// }
 /// </code>
 /// where each `Mailbox` is the trait at the mailbox's type, its message, its frame and its answer. The receive's call
@@ -394,15 +392,23 @@ public sealed class ActorDesugaring(ErrorSink sink, Func<FnDecl, (HirFn Fn, IRea
     private static HirField Slot(Synthesis make) => make.Field(make.Name(Ticket), SlotField);
 
     /// <summary>
-    /// The body of a method of `actor.ticket`: <paramref name="held"/> of the receive whose mailbox the ticket names,
-    /// and <paramref name="otherwise"/> for a ticket of none.
+    /// The body of a method of `actor.ticket`: <paramref name="held"/> of the receive whose mailbox the ticket names.
+    /// The Supervisor hands A only the ticket of a message it delivered into one of A's mailboxes, so the last receive
+    /// is the one left when the ticket names none before it, and needs no test. An actor with no receive has no mailbox
+    /// a ticket could name, and its body is <paramref name="unnamed"/>.
     /// </summary>
-    private static HirBlock OnTicket(Shape shape, IReadOnlyList<Receiving> receives, Func<Receiving, HirBlock> held, HirBlock otherwise)
+    private static HirBlock OnTicket(Shape shape, IReadOnlyList<Receiving> receives, Func<Receiving, HirBlock> held, HirBlock unnamed)
     {
-        var make = shape.Make;
-        var mailboxes = otherwise;
-        foreach (var receive in receives.Reverse())
+        if (receives.Count == 0)
         {
+            return unnamed;
+        }
+
+        var make = shape.Make;
+        var mailboxes = held(receives[^1]);
+        for (var index = receives.Count - 2; index >= 0; index--)
+        {
+            var receive = receives[index];
             var named = make.Equal(make.Field(make.Name(Ticket), MailboxField), make.Integer(Digits(receive.Index)));
             mailboxes = make.Block([], make.If(named, held(receive), mailboxes));
         }

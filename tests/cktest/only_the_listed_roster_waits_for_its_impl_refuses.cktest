@@ -28,14 +28,14 @@ fn takeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> = Answe
 
 fn release<A>(ticket: MailTicket) where A is Actor -> Unit = Actor<A>::release(ticket)
 
-// Starts each listed actor, then gives them turns until none runs.
+// Starts each listed actor, then serves them round after round until none runs.
 fn started() -> Unit {
    Roster<Listed>::start();
-   Floor::repeat(turn)
+   Floor::repeat(round)
 }
 
-// One turn of each listed actor, in the config's order; whether any still runs.
-fn turn() -> Bool = Roster<Listed>::serve()
+// One round: a turn of each listed actor, in the config's order; whether any still runs.
+fn round() -> Bool = Roster<Listed>::serve()
 
 fn stopped<A>() where A is Actor -> Unit {
    Actor<A>::flush();

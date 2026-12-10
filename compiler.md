@@ -194,7 +194,7 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
   variants by their names or paths and literals. The language checks it as every value: a field the record or a variant
   does not declare is refused, and so is a field it leaves out. The config file becomes the module `config`, which no
   other file reaches: those types and the value, a `HirConfig`, which holds what the value says, the provider each
-  effect it lists chooses and the actors it lists, in the order the Supervisor starts them and gives them turns. It
+  effect it lists chooses and the actors it lists, in the order the Supervisor starts them and serves them each round. It
   comes first among the project's files, so a project type that takes the name of one of its types is refused as a
   shadow. An effect or an actor listed twice, and an actor not listed, are refused at the build of the HIR.
 - Actors: `ActorDesugaring` turns an `actor` into the record of its state and impls of the traits of the stdlib's

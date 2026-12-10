@@ -131,7 +131,7 @@ unlisted/Main.ck:7:1: error[E0911]: the config does not list the actor `Counter`
 | `Supervisor::stop<A>()` | Stops A. |
 
 `RoundRobin` starts the actors in the order the config lists them, whatever order the source declares them in. Then
-it gives every running actor one turn after another, in the same order, until none runs:
+it serves them in rounds: each round gives every running actor one turn, in the same order:
 
 ```ck 12-actors/order/config.dev.ck
 config {

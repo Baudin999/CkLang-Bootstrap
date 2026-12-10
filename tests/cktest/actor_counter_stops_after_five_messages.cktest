@@ -28,7 +28,7 @@ mod Counting
 
 record Tick { n: Int }
 
-// The Counter sends its five ticks to itself from start, so its mailbox of 5 slots holds them all before its first
+// The Counter sends its five ticks to itself from start, so its mailbox of 5 slots holds them all before the first
 // round serves it, and it stops itself through the Supervisor on the fifth.
 actor Counter {
   let mut received: Int = 0;
@@ -56,8 +56,8 @@ actor Counter {
 E0795: 20, 23
 
 # expected:
-// main starts the Supervisor, which starts the Counter: it writes `start` and posts five ticks into its mailbox. Its
-// first turn starts them in the order sent, each tick writes `tick`, and the fifth stops the Counter, so no actor is
+// main starts the Supervisor, which starts the Counter: it writes `start` and posts five ticks into its mailbox. The
+// first round starts them in the order sent, each tick writes `tick`, and the fifth stops the Counter, so no actor is
 // left running, start returns, and main returns its 0.
 check clean
 returns: 0
@@ -85,15 +85,15 @@ memory registered  256 B   actor Counter 256
 // slots in the order sent, all five of its bits set and slot i, at 192 + 8 * i, holding i; its write head went round
 // past its last slot to slot 0, at 232, and its read head still stands at slot 0, at 240. Nothing has run a receive, so
 // `received` is 0 and the Counter is neither stopped nor crashed.
-state Counter (256) at entry of fn RoundRobin::turn.mocked: i64 @0 0, u8 @8 0, u8 @9 0, bits @16 11111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1, i64 @152 5, u8 @176 1, bits @184 11111, i64 @192 0, i64 @200 1, i64 @208 2, i64 @216 3, i64 @224 4, i64 @232 0, i64 @240 0
+state Counter (256) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, u8 @9 0, bits @16 11111, i64 @24 1, u8 @48 1, i64 @56 2, u8 @80 1, i64 @88 3, u8 @112 1, i64 @120 4, u8 @144 1, i64 @152 5, u8 @176 1, bits @184 11111, i64 @192 0, i64 @200 1, i64 @208 2, i64 @216 3, i64 @224 4, i64 @232 0, i64 @240 0
 // When main returns, the fifth tick has stopped the Counter, which has counted all five: `received` is 5 and it is
 // stopped. Stopping halted it, which wrote its mailbox back to the empty one: no call and no slot of its order is held,
 // every bit clear, and both heads of the order stand at 0.
 state Counter (256) at return of fn main.mocked: i64 @0 5, u8 @8 1, u8 @9 0, bits @16 00000, bits @184 00000, i64 @232 0, i64 @240 0
 
 // The stack is taken from the compiler's own account, not derived here: its deepest chain is the test's frame, then
-// the Supervisor mock's turns down to the Counter's serve, its mailbox's turn, which starts each call, the receive it
+// the Supervisor mock's rounds down to the Counter's serve, its mailbox's turn, which starts each call, the receive it
 // runs and the mock's stop, which flushes the Counter's mailbox. The whole memory is that stack and the 256 bytes the
 // Supervisor registers.
-memory stack     2377 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::mock.start.mocked 8, fn RoundRobin::started.mocked 16, fn RoundRobin::turn.mocked 16, fn config::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 64, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R>::turn<Tick, Unit, Unit, n: 5, Counter>.mocked 152, fn Mailboxes::walk<Counter, Tick, Unit, Unit, n: 5>.mocked 64, fn Mailboxes::stepped<Counter, Tick, Unit, Unit, n: 5>.mocked 72, fn Mailboxes::due<Counter, Tick, Unit, Unit>.mocked 64, fn Mailboxes::run<Counter, Tick, Unit, Unit>.mocked 184, fn Counting::Receive<Counter, Tick, Unit, Unit>::receive.mocked 144, fn RoundRobin::mock.stop<Counter> 8, fn RoundRobin::stopped<Counter> 8, fn Counting::Actor<Counter>::flush 24, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R>::flush<Tick, Unit, Unit, n: 5> 24, fn Mailboxes::flushed<Tick, Unit, Unit, n: 5> 72, fn Mailboxes::flushes<Tick, Unit, Unit> 72, fn Mailboxes::paused<Tick, Unit, Unit> 72, fn Mailboxes::open 48, crt 23
+memory stack     2377 B   entry 8, fn runs.mocked 1202, fn main.mocked 8, fn RoundRobin::mock.start.mocked 8, fn RoundRobin::started.mocked 16, fn RoundRobin::round.mocked 16, fn config::Roster<Listed>::serve.mocked 24, fn Counting::Actor<Counter>::serve.mocked 64, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R>::turn<Tick, Unit, Unit, n: 5, Counter>.mocked 152, fn Mailboxes::walk<Counter, Tick, Unit, Unit, n: 5>.mocked 64, fn Mailboxes::stepped<Counter, Tick, Unit, Unit, n: 5>.mocked 72, fn Mailboxes::due<Counter, Tick, Unit, Unit>.mocked 64, fn Mailboxes::run<Counter, Tick, Unit, Unit>.mocked 184, fn Counting::Receive<Counter, Tick, Unit, Unit>::receive.mocked 144, fn RoundRobin::mock.stop<Counter> 8, fn RoundRobin::stopped<Counter> 8, fn Counting::Actor<Counter>::flush 24, fn Mailboxes::Mailbox<OrderedMailbox<M, F, R, slots: n>, M, F, R>::flush<Tick, Unit, Unit, n: 5> 24, fn Mailboxes::flushed<Tick, Unit, Unit, n: 5> 72, fn Mailboxes::flushes<Tick, Unit, Unit> 72, fn Mailboxes::paused<Tick, Unit, Unit> 72, fn Mailboxes::open 48, crt 23
 memory memory    2633 B   stack 2377, registered 256

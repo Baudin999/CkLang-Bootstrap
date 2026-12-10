@@ -1,9 +1,9 @@
-// RoundRobin.ck — the provider of `Supervisor` every program has. `start` starts each listed actor, then gives them
-// turn after turn, each actor one turn in the config's order, until none runs: then it returns. One turn of every actor
-// is CkLang, the roster's `serve`, which `turn` calls; the Floor leaf `repeat` calls `turn` again and again. `stop<A>`
-// flushes each call of A stopped at an await, then halts A, which empties its mailboxes, so the calls still to start
-// are flushed too. `restart<A>` flushes each call of A stopped at an await, then resets A's fields to their declared
-// values; its mailboxes survive, so the calls still to start run on the fresh fields.
+// RoundRobin.ck — the provider of `Supervisor` every program has. `start` starts each listed actor, then serves them
+// round after round, each round giving every actor one turn in the config's order, until none runs: then it returns. A
+// round is CkLang, the roster's `serve`, which `round` calls; the Floor leaf `repeat` calls `round` again and again.
+// `stop<A>` flushes each call of A stopped at an await, then halts A, which empties its mailboxes, so the calls still
+// to start are flushed too. `restart<A>` flushes each call of A stopped at an await, then resets A's fields to their
+// declared values; its mailboxes survive, so the calls still to start run on the fresh fields.
 //
 // Every message goes through `ask<A>`, and `send<A>` asks and lets go of the ticket at once, so the call frees its slot
 // when it ends. A message to a stopped A is not delivered. Otherwise the Supervisor calls A's mailbox for M, which
@@ -80,14 +80,14 @@ fn takeAnswer<A, M, R>(ticket: MailTicket) where A is Actor -> Option<R> = Answe
 
 fn release<A>(ticket: MailTicket) where A is Actor -> Unit = Actor<A>::release(ticket)
 
-// Starts each listed actor, then gives them turns until none runs.
+// Starts each listed actor, then serves them round after round until none runs.
 fn started() -> Unit {
    Roster<Listed>::start();
-   Floor::repeat(turn)
+   Floor::repeat(round)
 }
 
-// One turn of each listed actor, in the config's order; whether any still runs.
-fn turn() -> Bool = Roster<Listed>::serve()
+// One round: a turn of each listed actor, in the config's order; whether any still runs.
+fn round() -> Bool = Roster<Listed>::serve()
 
 fn stopped<A>() where A is Actor -> Unit {
    Actor<A>::flush();

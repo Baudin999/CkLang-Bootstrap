@@ -54,8 +54,8 @@ actor Pong {
 }
 
 # expected:
-// The Supervisor starts the actors in the config's order, Pong then Ping, and gives them their turns in that order too,
-// whatever order the source declares them in.
+// The Supervisor starts the actors in the config's order, Pong then Ping, and each round gives them their turns in that
+// order too, whatever order the source declares them in.
 check clean
 returns: 0
 

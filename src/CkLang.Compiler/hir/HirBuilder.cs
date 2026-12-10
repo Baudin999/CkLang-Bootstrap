@@ -676,8 +676,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         var make = new Synthesis(awaited.File, awaited.Span);
         _awaited.Add(Actor(awaited.Operand));
         var point = _awaited.Count;
-        var tickets = make.Type(LanguageNames.Option, [make.Type(ActorDesugaring.TicketRecord)]);
-        var asked = make.Let($"{AwaitAsked}{point}", tickets, Expression(awaited.Operand));
+        var maybeTicket = make.Type(LanguageNames.Option, [make.Type(ActorDesugaring.TicketRecord)]);
+        var asked = make.Let($"{AwaitAsked}{point}", maybeTicket, Expression(awaited.Operand));
         var ticket = $"{AwaitTicket}{point}";
         var delivered = new HirBindingPattern(make.Span, make.Word(ticket), make.Type(ActorDesugaring.TicketRecord));
         var answer = make.Call(make.Segment(ActorDesugaring.SupervisorEffect), make.Segment(ActorDesugaring.TakeAnswerOperation), [make.Name(ticket)]);

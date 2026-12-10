@@ -276,8 +276,8 @@ An `actor` is no machinery of the compiler's own. `Actors.ck` declares what an a
 the trait `Actor` of what the Supervisor does to it, `Inbox` and `Answered` for its mail, `Roster`, through which the
 config's list of actors is started and served, and the effect `Supervisor`. `Mailboxes.ck` declares where an actor's
 calls wait, the trait `Mailbox` and its two impls, `OrderedMailbox`, the one an actor gets when its config names
-none, and `UnorderedMailbox`. `RoundRobin.ck` provides the `Supervisor`: it starts every listed actor, then gives
-each one turn after another, in the order the config lists them, until none runs.
+none, and `UnorderedMailbox`. `RoundRobin.ck` provides the `Supervisor`: it starts every listed actor, then serves
+them round after round, each round giving every actor one turn in the order the config lists them, until none runs.
 
 The mailbox is the seam between the Supervisor and an actor. Every message goes through the Supervisor, which calls the
 mailbox for the message's type. The mailbox copies the message into a free slot and answers the ticket of its call, or
@@ -288,7 +288,7 @@ The Supervisor's operations name the actor A after their name:
 
 | Operation | What it does |
 |---|---|
-| `start()` | Starts every listed actor and gives them turns until none runs. |
+| `start()` | Starts every listed actor and serves them round after round until none runs. |
 | `stop<A>()`, `restart<A>()` | Stops A, or puts its fields back to their declared values. |
 | `send<A>(message)` | Delivers the message, and lets go of its call at once. |
 | `ask<A>(message)` | Delivers the message, and answers `Some` ticket of its call, or `None` when it was not delivered. |

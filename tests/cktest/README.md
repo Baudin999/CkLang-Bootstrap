@@ -203,7 +203,7 @@ module, as `Counter` or `Book::mock`, then the bytes it takes in parentheses, wh
 paused, then its parts, spelled as a `frame` line spells them, each at its offset in the object:
 
 ```
-state Counter (256) at entry of fn RoundRobin::turn.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, u8 @48 1
+state Counter (256) at entry of fn RoundRobin::round.mocked: i64 @0 0, u8 @8 0, bits @16 11111, i64 @24 1, u8 @48 1
 state Counter (256) at return of fn main.mocked: i64 @0 5, u8 @8 1, bits @16 00000, bits @184 00000, i64 @232 0
 state Counter (256) at exit: i64 @0 5, u8 @8 1, bits @16 00000
 state Book::mock (64) at return of fn Book::mock.note: i64 @0 1

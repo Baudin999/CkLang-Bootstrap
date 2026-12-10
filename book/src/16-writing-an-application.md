@@ -576,7 +576,7 @@ actor Clerk {
 }
 ```
 
-`main` starts the Supervisor, which starts each listed actor and then gives each one turn after another until none runs:
+`main` starts the Supervisor, which starts each listed actor and then serves them round after round until none runs:
 
 ```ck 16-writing-an-application/teller/Main.ck
 mod Main
