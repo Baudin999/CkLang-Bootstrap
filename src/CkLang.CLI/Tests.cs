@@ -234,7 +234,7 @@ public static class Tests
     {
         try
         {
-            var sink = new ErrorSink(stdlib.Sink.Map);
+            var sink = stdlib.CompileSink();
             return Toolchain.Open(Verbs.CrtSource, sink, PhaseClock.Unmeasured) is { } toolchain ? new Worker(stdlib, toolchain) : null;
         }
         catch (IOException)

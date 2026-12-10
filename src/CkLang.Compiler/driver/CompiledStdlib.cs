@@ -133,6 +133,12 @@ public sealed class CompiledStdlib
     }
 
     /// <summary>
+    /// A sink of a compile over this stdlib of its own: over a layer of the stdlib's map, which reads the compile's files
+    /// and holds their places, so they go with the compile, and the stdlib's map keeps only the stdlib's.
+    /// </summary>
+    public ErrorSink CompileSink() => new(Sink.Map.Layer());
+
+    /// <summary>
     /// Reports into <paramref name="sink"/>, a sink other than <see cref="Sink"/>, what parsing and compiling the stdlib
     /// reported, as a compile into it that took the stdlib would have reported building it. The sink holds a diagnostic
     /// once, so a compile that took the parse first reports it once.

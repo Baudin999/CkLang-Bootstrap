@@ -37,15 +37,15 @@ public sealed class SourceMap
     }
 
     /// <summary>
-    /// A map of a compile's own over this one: it reads the compile's files and holds their places, and resolves every
-    /// id of this one too. Dropping it drops them, and this map keeps only what it held. Only the map of a run takes
-    /// a layer.
+    /// The map a compile over this one reads its files into, which holds their places and resolves every id of this
+    /// one too. Over the map of a run it is a new layer, which goes with the compile and leaves the map only what it
+    /// held. A layer answers itself: a compile over it lives in the compile that owns it, and goes with that one.
     /// </summary>
     public SourceMap Layer()
     {
         if (_under is not null)
         {
-            throw new InvalidOperationException("a layer of the source map was asked for a layer of its own");
+            return this;
         }
 
         return new SourceMap(this);

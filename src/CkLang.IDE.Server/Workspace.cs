@@ -95,13 +95,13 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
 
     /// <summary>
     /// Compiles the project as `ckc check` does, every stage from the parse through the proofs to the lowering into
-    /// LIR, into a sink of its own over a layer of the stdlib's map, and keeps what the sink holds in
-    /// <see cref="Diagnostics"/>. The layer holds the project's files and places and goes with the compile the next
-    /// one replaces, so a save does not grow the stdlib's map.
+    /// LIR, into a sink of its own over the stdlib, and keeps what the sink holds in <see cref="Diagnostics"/>. The
+    /// sink's map holds the project's files and places and goes with the compile the next one replaces, so a save does
+    /// not grow the stdlib's map.
     /// </summary>
     public void Compile()
     {
-        var sink = new ErrorSink(stdlib.Sink.Map.Layer());
+        var sink = stdlib.CompileSink();
         _last = Boundary.Run(sink, () => Lower(sink));
         Diagnostics = Views(sink);
     }

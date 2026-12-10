@@ -31,7 +31,7 @@ public sealed class ProjectTests(string directory, Invocation here, CompiledStdl
     {
         var project = Path.TrimEndingDirectorySeparator(directory);
         var output = new StringWriter();
-        var sink = new ErrorSink(stdlib.Sink.Map);
+        var sink = stdlib.CompileSink();
         stdlib.ReportTo(sink);
         IReadOnlyList<string> broken = [];
         CheckedProject? checkedProject = null;

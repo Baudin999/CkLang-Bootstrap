@@ -67,7 +67,7 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
             [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true, false),
         };
 
-    private readonly ErrorSink _sink = new(stdlib.Sink.Map);
+    private readonly ErrorSink _sink = stdlib.CompileSink();
     private Lazy<Stdlib?>? _stdlib;
     private Lazy<CompiledStdlib?>? _compiled;
     private Lazy<Project?>? _parsed;
