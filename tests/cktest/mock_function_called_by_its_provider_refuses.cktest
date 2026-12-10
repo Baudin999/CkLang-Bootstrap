@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_function_called_by_its_provider_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int = Ledger::note(20)
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with Int::wrap(count + 1);
+    count
+  }
+
+  fn start(at: Int) -> Unit {
+    mut count with at;
+  }
+}
+
+fn note(amount: Int) -> Int {
+  Book::mock.start(amount);
+  amount
+}
+
+# page: /Ledgers.ckh
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0518: 17, 3
+
+# expected:
+// The provider's own `note` is what the run `main` starts calls, which holds no mock: the module that holds the mock
+// calls its functions no more than any other code does.
+check Book.ck:17:3: error[E0518]: `Book::mock.start` calls a function of a mock, which only a test calls

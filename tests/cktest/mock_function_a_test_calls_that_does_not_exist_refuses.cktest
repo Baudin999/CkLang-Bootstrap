@@ -1,13 +1,18 @@
 # page: /project.ck
 mod Project
 
-const name: String = "mock_function_of_no_operation_refuses";
+const name: String = "mock_function_a_test_calls_that_does_not_exist_refuses";
 const deps: List<String> = [];
 
 # page: /Main.ck
 mod Main
 
 fn main() effect Ledger -> Int = Ledger::note(20)
+
+test fn runs() -> Unit {
+  Book::mock.count(5);
+  let returned: Int = main();
+}
 
 # page: /Book.ck
 mod Book provides Ledger
@@ -16,11 +21,9 @@ mock {
   let mut count: Int = 0;
 
   fn note(amount: Int) -> Int {
-    mut count with count + 1;
+    mut count with Int::wrap(count + 1);
     count
   }
-
-  fn forget(amount: Int) -> Int = amount
 }
 
 fn note(amount: Int) -> Int = amount
@@ -33,8 +36,8 @@ effect Ledger {
 }
 
 # refusals
-E0512: 11, 6
+E0514: 6, 14
 
 # expected:
-// A mock holds a function for each operation of its module's effect and no other: no call ever reaches `forget`.
-check Book.ck:11:6: error[E0512]: the mock of `Book` declares `forget`, which is no operation of `Ledger`
+// The mock of Book keeps a field `count`, which a test reads, and declares no function `count`, which a call names.
+check Main.ck:6:14: error[E0514]: the mock of `Book` has no function `count`

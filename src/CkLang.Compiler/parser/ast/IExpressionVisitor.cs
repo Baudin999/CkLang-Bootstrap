@@ -43,7 +43,7 @@ public interface IExpressionVisitor<out T>
 
     T VisitField(FieldExpression field);
 
-    T VisitMockRead(MockRead read);
+    T VisitMockMember(MockMember read);
 
     T VisitIndex(IndexExpression index);
 

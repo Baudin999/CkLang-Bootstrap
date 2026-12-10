@@ -158,9 +158,10 @@ public sealed class Effects
 
     /// <summary>
     /// <paramref name="mock"/>, held by <paramref name="provider"/>, answers each operation of each effect the provider
-    /// provides with a function of its name and exact types, as the provider does, and holds no other function: a test's
-    /// run calls the mock wherever it calls an operation. Both signatures are those the steps of <paramref name="phase"/>
-    /// wrote.
+    /// provides with a function of its name and exact types, as the provider does: a test's run calls the mock wherever
+    /// it calls an operation. A function of the mock that bears no operation's name and names no effect is the test's
+    /// alone, which a test calls by its path, as `StdioConsole::mock.feed(line)`. Both signatures are those the steps of
+    /// <paramref name="phase"/> wrote.
     /// </summary>
     private void RequireMock(HirModule provider, HirMock mock, HirPhase phase)
     {
@@ -169,9 +170,16 @@ public sealed class Effects
         var named = string.Join(Separator, effects.Select(effect => effect.Name.Text));
         foreach (var function in mock.Functions)
         {
-            var (effect, operation) = Answered(effects, function)
+            var answered = Answered(effects, function);
+            if (answered is null && function.Answers is null)
+            {
+                continue;
+            }
+
+            var (effect, operation) = answered
                 ?? throw Refuse.At(_sink, function.Span, function.Name, $"the mock of `{module}` declares `{function.Key}`, which is no operation of `{named}`",
-                    $"A mock holds one function for each operation of the effects its module provides, and no other.", ErrorCodes.MockOfNoOperation);
+                    $"Name an operation of `{named}` after the effect, or write `fn {function.Name.Text}` alone for a function a test sets the mock up with.",
+                    ErrorCodes.AnswersUnprovidedEffect);
             if (ImplSignatures.Mismatch(operation, function, [], phase) is var (found, wanted))
             {
                 throw Refuse.At(_sink, function.Span, function.Name,

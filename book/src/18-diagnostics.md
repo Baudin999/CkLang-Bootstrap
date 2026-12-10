@@ -404,12 +404,12 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0509 | A row naming an effect its body never incurs. | `effect_row_over_covering_refuses` |
 | E0510 | A `mock` in a module that provides no effect. | `mock_in_a_module_that_provides_nothing_refuses` |
 | E0511 | A function of a mock whose signature is not its operation's. | `mock_function_unlike_its_operation_refuses` |
-| E0512 | A function of a mock that no operation of its module's effect bears the name of. | `mock_function_of_no_operation_refuses` |
 | E0513 | A mock that answers some operation of its module's effect with no function. | `mock_without_an_operation_refuses` |
-| E0514 | `M::mock.f` where the mock of M has no field f. | `mock_field_a_test_reads_that_does_not_exist_refuses` |
+| E0514 | `M::mock.f` where the mock of M has no field f, or `M::mock.f(…)` where it has no function f. | `mock_field_a_test_reads_that_does_not_exist_refuses`, `mock_function_a_test_calls_that_does_not_exist_refuses` |
 | E0515 | `M::mock.f` where no module M holds a mock. | `mock_of_a_module_without_one_refuses` |
 | E0516 | A write of a mock's state outside its functions. | `mock_state_written_from_outside_the_mock_refuses` |
 | E0517 | `M::mock.f` in a function that is no test. | `mock_state_read_outside_a_test_refuses` |
+| E0518 | `M::mock.f(…)`, a call of a function of a mock, in a function that is no test. | `mock_function_called_by_the_code_under_test_refuses`, `mock_function_called_by_its_provider_refuses` |
 | E0525 | A provider's function that names an effect before its name, as `fn Lamp::on`, that the module does not provide or that declares no operation of the function's name, or an operation of an effect, a trait or an impl written so. | `provider_names_an_effect_it_does_not_provide_refuses`, `provider_names_an_operation_its_effect_does_not_declare_refuses` |
 | E0526 | A provider of one effect that names the effect before an operation's name. | `provider_of_one_effect_names_it_refuses` |
 | E0527 | A provider of several effects that answers an operation by its name alone. | `provider_of_several_effects_answers_by_name_alone_refuses` |

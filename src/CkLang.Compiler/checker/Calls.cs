@@ -231,7 +231,7 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
     /// </summary>
     public void Callee(HirCall call)
     {
-        if (call.Callee is HirName or HirPath or HirField)
+        if (call.Callee is HirName or HirPath or HirField or HirMockMember)
         {
             state.Write(call.Callee.Type, null);
             state.BuildsNone(call.Callee);
@@ -273,6 +273,11 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
             return traits.Resolve(method, receives!, arguments);
         }
 
+        if (call.Callee is HirMockMember mocked)
+        {
+            return new ResolvedCall(MockFunction(mocked), null, arguments, 0);
+        }
+
         if (path is { Segments: [var only] })
         {
             return new ResolvedCall(Function(only.Symbol.Value, only.Name, only.Span), null, arguments, 0);
@@ -290,6 +295,22 @@ public sealed class Calls(CheckerState state, TypeChecker checker, TraitCalls tr
         }
 
         return new ResolvedCall(Function(callee.Symbol.Value, callee.Name, callee.Span), null, arguments, 0);
+    }
+
+    /// <summary>
+    /// The function of a mock <paramref name="called"/> names, as `StdioConsole::mock.feed`, which only a test calls: a
+    /// test's run holds the mock, and the run `main` starts holds none.
+    /// </summary>
+    private HirFn MockFunction(HirMockMember called)
+    {
+        var function = ((MockFunctionSymbol)Refuse.Resolved(called.Symbol.Value)).Function;
+        if (state.Scopes.Caller is not { Test: true })
+        {
+            throw Refuse.At(state.Sink, called, $"`{Spans.Text(called)}` calls a function of a mock, which only a test calls",
+                "Call it in a `test fn`, before or after the code under test, to set up or read the mock.", ErrorCodes.MockCalledOutsideTest);
+        }
+
+        return function;
     }
 
     /// <summary>The function <paramref name="name"/>, written at <paramref name="at"/>, names, settled as <paramref name="settled"/>.</summary>

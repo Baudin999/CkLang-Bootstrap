@@ -242,7 +242,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitField(HirField field) => $"{Expression(field.Target)}.{field.Name.Text}{Arguments(field.Arguments)}";
 
-    public string VisitMockRead(HirMockRead read) => $"{read.Module.Text}::mock.{read.Field.Text}";
+    public string VisitMockMember(HirMockMember read) => $"{read.Module.Text}::mock.{read.Member.Text}";
 
     public string VisitIndex(HirIndex index) => $"{Expression(index.Target)}[{Expression(index.Index)}]";
 

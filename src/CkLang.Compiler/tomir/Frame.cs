@@ -164,7 +164,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, StaticTab
             return Static(constant, state.TypeOf(place));
         }
 
-        if (place is HirMockRead read)
+        if (place is HirMockMember read)
         {
             return Held(state.Field(read));
         }

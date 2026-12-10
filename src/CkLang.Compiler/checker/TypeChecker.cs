@@ -330,7 +330,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// `StdioConsole::mock.lines` reads a field of a mock's state, of the type the field stores. Only a test reads it: a
     /// test's run calls the mock, and the run `main` starts holds no mock.
     /// </summary>
-    public CkType VisitMockRead(HirMockRead read)
+    public CkType VisitMockMember(HirMockMember read)
     {
         var field = Named.StateField(Refuse.Resolved(read.Symbol.Value)) ?? throw new ReportedRefusal();
         if (_scopes.Caller is not { Test: true })

@@ -370,7 +370,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, Widening wid
     public Int128? VisitField(HirField field) => Named.ConstantPart(field)?.Accept(this);
 
     /// <summary>A mock's state changes as its functions run, so the compiler knows no value a read of it answers.</summary>
-    public Int128? VisitMockRead(HirMockRead read) => null;
+    public Int128? VisitMockMember(HirMockMember read) => null;
 
     public Int128? VisitIndex(HirIndex index) => null;
 

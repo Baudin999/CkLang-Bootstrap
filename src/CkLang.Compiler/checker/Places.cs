@@ -14,7 +14,7 @@ public static class Places
     public static HirName Root(HirExpression place, ErrorSink sink)
     {
         var root = Chain(place).Last();
-        if (root is HirMockRead read)
+        if (root is HirMockMember read)
         {
             throw Refuse.At(sink, read, $"`{Spans.Text(read)}` is the state of a mock, which only the mock's own functions write",
                 "Call the operation the mock answers, and let its function write its state.", ErrorCodes.WriteToMock);

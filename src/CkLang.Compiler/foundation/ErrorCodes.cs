@@ -252,14 +252,15 @@ public static class ErrorCodes
     /// <summary>tests/cktest/mock_function_unlike_its_operation_refuses.cktest: a function of a mock whose signature is not its operation's.</summary>
     public const string MockMismatch = "E0511";
 
-    /// <summary>tests/cktest/mock_function_of_no_operation_refuses.cktest: a function of a mock that no operation of its module's effect bears the name of.</summary>
-    public const string MockOfNoOperation = "E0512";
-
     /// <summary>tests/cktest/mock_without_an_operation_refuses.cktest: a mock that answers some operation of its module's effect with no function.</summary>
     public const string MockMissesOperation = "E0513";
 
-    /// <summary>tests/cktest/mock_field_a_test_reads_that_does_not_exist_refuses.cktest: `M::mock.f` where the mock of M has no field f.</summary>
-    public const string UnknownMockField = "E0514";
+    /// <summary>
+    /// tests/cktest/mock_field_a_test_reads_that_does_not_exist_refuses.cktest and
+    /// tests/cktest/mock_function_a_test_calls_that_does_not_exist_refuses.cktest: `M::mock.f` where the mock of M has no
+    /// field f, or `M::mock.f(…)` where it has no function f.
+    /// </summary>
+    public const string UnknownMockMember = "E0514";
 
     /// <summary>tests/cktest/mock_of_a_module_without_one_refuses.cktest: `M::mock.f` where no module M holds a mock.</summary>
     public const string NoMock = "E0515";
@@ -269,6 +270,12 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/mock_state_read_outside_a_test_refuses.cktest: `M::mock.f` in a function that is no test.</summary>
     public const string MockReadOutsideTest = "E0517";
+
+    /// <summary>
+    /// tests/cktest/mock_function_called_by_the_code_under_test_refuses.cktest and
+    /// tests/cktest/mock_function_called_by_its_provider_refuses.cktest: `M::mock.f(…)` in a function that is no test.
+    /// </summary>
+    public const string MockCalledOutsideTest = "E0518";
 
     /// <summary>
     /// tests/cktest/provider_names_an_effect_it_does_not_provide_refuses.cktest: a function that names an effect before

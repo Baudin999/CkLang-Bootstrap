@@ -440,6 +440,10 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             _paths.Callee(converted, call.Span, _scope);
             _types.Value(coercion.Target, _scope, TypePlace.Setting);
         }
+        else if (call.Callee is HirMockMember mocked)
+        {
+            MockFunction(mocked);
+        }
         else if (call.Callee is HirField method)
         {
             var target = method.Target.Accept(this);
@@ -501,24 +505,61 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// `StdioConsole::mock.lines`: the field of that name of the mock its module holds, of the stdlib or the project;
     /// refused when no module of that name holds a mock, or its mock has no such field.
     /// </summary>
-    public Symbol? VisitMockRead(HirMockRead read)
+    public Symbol? VisitMockMember(HirMockMember read)
     {
-        var module = read.Module.Text;
-        if (Declarations.Mock(module) is not { } mock)
+        if (Mock(read) is not { } mock)
         {
-            _state.Write(read.Symbol, _state.Refusals.Refuse(read.Span, read.Module, $"no module `{module}` holds a mock",
-                "Read the mock of a module that provides an effect and holds one, as in `StdioConsole::mock.lines`.", ErrorCodes.NoMock));
             return null;
         }
 
-        if (mock.State.Fields.FirstOrDefault(field => field.Name.Text == read.Field.Text) is not { } field)
+        var module = read.Module.Text;
+        if (mock.State.Fields.FirstOrDefault(field => field.Name.Text == read.Member.Text) is not { } field)
         {
-            _state.Write(read.Symbol, _state.Refusals.Refuse(read.Span, read.Field, $"the mock of `{module}` has no field `{read.Field.Text}`",
-                "Read a field its `mock { … }` declares with `let`.", ErrorCodes.UnknownMockField));
+            _state.Write(read.Symbol, _state.Refusals.Refuse(read.Span, read.Member, $"the mock of `{module}` has no field `{read.Member.Text}`",
+                "Read a field its `mock { … }` declares with `let`.", ErrorCodes.UnknownMockMember));
             return null;
         }
 
         _state.Write(read.Symbol, _state.Read(field.Declares));
+        return null;
+    }
+
+    /// <summary>
+    /// `StdioConsole::mock.feed`, the callee of a call: the function of that name of the mock its module holds, of the
+    /// stdlib or the project; refused when no module of that name holds a mock, or its mock has no such function.
+    /// </summary>
+    private void MockFunction(HirMockMember called)
+    {
+        if (Mock(called) is not { } mock)
+        {
+            return;
+        }
+
+        var module = called.Module.Text;
+        if (mock.Functions.FirstOrDefault(function => function.Name.Text == called.Member.Text) is not { } function)
+        {
+            _state.Write(called.Symbol, _state.Refusals.Refuse(called.Span, called.Member, $"the mock of `{module}` has no function `{called.Member.Text}`",
+                "Call a function its `mock { … }` declares with `fn`.", ErrorCodes.UnknownMockMember));
+            return;
+        }
+
+        _state.Write(called.Symbol, _state.Read(function.Declares));
+    }
+
+    /// <summary>
+    /// The mock the module <paramref name="read"/> names holds, of the stdlib or the project; null, and the read
+    /// refused, when no module of that name holds one.
+    /// </summary>
+    private HirMock? Mock(HirMockMember read)
+    {
+        var module = read.Module.Text;
+        if (Declarations.Mock(module) is { } mock)
+        {
+            return mock;
+        }
+
+        _state.Write(read.Symbol, _state.Refusals.Refuse(read.Span, read.Module, $"no module `{module}` holds a mock",
+            "Read the mock of a module that provides an effect and holds one, as in `StdioConsole::mock.lines`.", ErrorCodes.NoMock));
         return null;
     }
 

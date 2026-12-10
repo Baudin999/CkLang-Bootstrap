@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_function_called_by_the_code_under_test_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int {
+  Book::mock.start(5);
+  Ledger::note(20)
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with Int::wrap(count + 1);
+    count
+  }
+
+  fn start(at: Int) -> Unit {
+    mut count with at;
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ckh
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# refusals
+E0518: 4, 3
+
+# expected:
+// Only a test calls a function of a mock. main is the code under test, which the run `main` starts runs too, and that
+// run holds no mock, so main never sets one up: the test does, before it calls main.
+check Main.ck:4:3: error[E0518]: `Book::mock.start` calls a function of a mock, which only a test calls

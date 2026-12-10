@@ -701,7 +701,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     public HirExpression VisitField(FieldExpression field) => new HirField(Spans.Of(field), Expression(field.Target), field.Name, HirTypes.Arguments(field.Arguments));
 
-    public HirExpression VisitMockRead(MockRead read) => new HirMockRead(Spans.Of(read), read.Module, read.Field);
+    public HirExpression VisitMockMember(MockMember read) => new HirMockMember(Spans.Of(read), read.Module, read.Member);
 
     public HirExpression VisitIndex(IndexExpression index) =>
         new HirIndex(Spans.Of(index), target: Expression(index.Target), index: Expression(index.Index));

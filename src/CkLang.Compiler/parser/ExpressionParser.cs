@@ -459,7 +459,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, PathR
         var segments = ParseSegments(Expectations.PathName);
         if (paths.AtMock && PathSegment.Bare(segments) is { } module)
         {
-            return new MockRead(File, module, cursor.Take(), cursor.Take(), cursor.Expect(Dot), cursor.ExpectName(Expectations.FieldName));
+            return new MockMember(File, module, cursor.Take(), cursor.Take(), cursor.Expect(Dot), cursor.ExpectName(Expectations.FieldName));
         }
 
         return StartsRecordLiteral() ? ParseRecord(segments, stop) : Named(segments);

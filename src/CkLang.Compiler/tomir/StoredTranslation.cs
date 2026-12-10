@@ -220,7 +220,7 @@ public sealed class StoredTranslation : IStoredTranslation
             return !State.Reads(index);
         }
 
-        if (value is HirMockRead)
+        if (value is HirMockMember)
         {
             return true;
         }

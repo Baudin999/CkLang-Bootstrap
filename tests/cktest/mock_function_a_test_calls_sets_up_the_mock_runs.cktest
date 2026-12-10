@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mock_function_a_test_calls_sets_up_the_mock_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Ledger -> Int {
+  let noted: Int = Ledger::note(20);
+  noted
+}
+
+test fn runs() -> Unit {
+  Book::mock.start(5);
+  let returned: Int = main();
+  Assert::that(Book::mock.count == 6)
+}
+
+# page: /Book.ck
+mod Book provides Ledger
+
+// `start` answers no operation of Ledger: it is the test's own, which sets the count the run starts from.
+mock {
+  let mut count: Int = 0;
+
+  fn note(amount: Int) -> Int {
+    mut count with Int::wrap(count + 1);
+    count
+  }
+
+  fn start(at: Int) -> Unit {
+    mut count with at;
+  }
+}
+
+fn note(amount: Int) -> Int = amount
+
+# page: /Ledgers.ckh
+mod Ledgers
+
+effect Ledger {
+  fn note(amount: Int) -> Int
+}
+
+# expected:
+// A mock may hold a function no operation names, which only a test calls, by its path, as it reads the mock's state.
+// The test calls `start(5)`, which writes the count 5 from inside the mock, so the state stays the mock's own to write.
+// The run then calls the mock's `note` through main, which counts the call, 6, and answers it; main returns 6, and the
+// test reads the state the run left, 6, so its assert holds.
+check clean
+returns: 6
+
+// The machine's reading of the mock's state, one Int at 0 on a cache line of its own: 0 as the run starts, 5 once
+// `start` returns, and 6 once `note` counted the call.
+state Book::mock (64) at entry of fn Book::mock.start: i64 @0 0
+state Book::mock (64) at return of fn Book::mock.start: i64 @0 5
+state Book::mock (64) at return of fn Book::mock.note: i64 @0 6
+state Book::mock (64) at exit: i64 @0 6
