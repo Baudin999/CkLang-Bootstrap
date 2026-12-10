@@ -237,7 +237,8 @@ effects, so it names each operation it answers, as `fn File::remove` and `fn Dir
 A test's run answers both effects from `LinuxDisk`'s mock, one disk in memory that `File` and `Directory` both see. It
 starts empty, and the test sets it up before it calls the code under test: `LinuxDisk::mock.seedFile(path, bytes)`
 puts a file on it, `.seedDirectory(path)` a directory, and `.refuse(path)` has every operation on the path answer
-`NoAccess`. It holds 16 files of at most 256 bytes, 16 directories and 16 refused paths.
+`NoAccess`. It holds 16 files of at most 256 bytes, 16 directories and 16 refused paths, and a write or a make past
+them crashes the run, as a full disk does.
 
 `Clock` reads the time as the nanoseconds of the machine's monotonic clock, an `Int`, which counts on from a point
 fixed at boot and never steps back. `Clock::sleepUntil(at)` returns once the time is `at`, and at once when it is past

@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_a_seventeenth_directory_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes 17 directories, d00 to d16, one more than the mock disk holds, and counts those that answer Unit.
+fn main() effect Directory -> Int {
+  let mut made: Int = 0;
+  for i in 17 {
+    let mut name: String = "d";
+    let tens: byte = (48 + i / 10)::<byte>;
+    let ones: byte = (48 + i rem 10)::<byte>;
+    match name.append([tens, ones]) { | Unit => {} | CollectionFull => {} }
+    match Directory::make(name) { | Unit => mut made with made + 1 | Exists => {} | NotFound => {} | NoAccess => {} }
+  }
+  made
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// The mock disk has no room for d16, so its make crashes the run, and never answers Unit for a directory it did not
+// keep.
+check clean
+crashes: 101

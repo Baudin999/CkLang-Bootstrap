@@ -7,8 +7,8 @@
 // `LinuxDisk::mock.refuse(path)`, which has every operation on that path answer `NoAccess`. A path is a whole name, as
 // `box/note.txt`, and its directory is the name before its last `/`; a path with no `/` lies in the run's own
 // directory, which is always there and which `entries` reads as `.`. It holds at most 16 files of at most 256 bytes
-// each, 16 directories and 16 refused paths: a file, a directory or a path past them finds its list full and is not
-// kept, and a file's bytes past its 256 are not kept.
+// each, 16 directories and 16 refused paths. A write, a make or a seed past them finds the disk full and crashes the
+// run, as a full disk crashes a program over Linux: the mock never answers for what it did not keep.
 
 mod LinuxDisk provides File, Directory
 
@@ -41,9 +41,7 @@ mock {
          if !placed(directories, path) || held(directories, path) {
             NotFound
          } else {
-            let mut kept: List<byte, size: 256> = [];
-            keep(kept, bytes);
-            mut files with stored(files, DiskFile { path: path, bytes: kept });
+            mut files with written(files, path, bytes);
          }
       }
    }
@@ -120,10 +118,7 @@ mock {
             if !placed(directories, path) {
                NotFound
             } else {
-               match directories.append([path]) {
-               | Unit => {}
-               | CollectionFull => {}
-               }
+               room(directories.append([path]));
             }
          }
       }
@@ -148,24 +143,12 @@ mock {
    }
 
    fn seedFile(path: String, bytes: List<byte, size: n>) -> Unit {
-      let mut kept: List<byte, size: 256> = [];
-      keep(kept, bytes);
-      mut files with stored(files, DiskFile { path: path, bytes: kept });
+      mut files with written(files, path, bytes);
    }
 
-   fn seedDirectory(path: String) -> Unit {
-      match directories.append([path]) {
-      | Unit => {}
-      | CollectionFull => {}
-      }
-   }
+   fn seedDirectory(path: String) -> Unit = room(directories.append([path]))
 
-   fn refuse(path: String) -> Unit {
-      match refused.append([path]) {
-      | Unit => {}
-      | CollectionFull => {}
-      }
-   }
+   fn refuse(path: String) -> Unit = room(refused.append([path]))
 }
 
 // The byte `/`, which ends each directory of a path.
@@ -234,21 +217,31 @@ fn stored(files: List<DiskFile, size: 16>, file: DiskFile) -> List<DiskFile, siz
    let mut kept: List<DiskFile, size: 16> = files;
    match fileAt(kept, file.path) {
    | at: Int => mut kept[at] with file
-   | NotFound => match kept.append([file]) {
-      | Unit => {}
-      | CollectionFull => {}
-      }
+   | NotFound => room(kept.append([file]))
    }
    kept
 }
 
-// The bytes of `bytes` appended to `kept`, those past its 256 slots not kept.
+// `files` with a file at `path` that holds `bytes`, in place of the one there.
+fn written(files: List<DiskFile, size: 16>, path: String, bytes: List<byte, size: n>) -> List<DiskFile, size: 16> {
+   let mut kept: List<byte, size: 256> = [];
+   keep(kept, bytes);
+   stored(files, DiskFile { path: path, bytes: kept })
+}
+
+// The bytes of `bytes` appended to `kept`.
 fn keep(mut kept: List<byte, size: 256>, bytes: List<byte, size: n>) -> Unit {
    for b in bytes {
-      match kept.append([b]) {
-      | Unit => {}
-      | CollectionFull => {}
-      }
+      room(kept.append([b]));
+   }
+}
+
+// Crashes the run when the mock disk had no room for what it was given to keep, as a full disk crashes a program over
+// Linux.
+fn room(kept: Unit or CollectionFull) -> Unit {
+   match kept {
+   | Unit => {}
+   | CollectionFull => Floor::assert(false)
    }
 }
 
@@ -270,14 +263,20 @@ fn readInto(bytes: List<byte, size: 256>, mut into: List<byte, size: n>) -> Int 
    }
 }
 
-// The directory `path` lies in: its bytes before its last `/`, or "" for the run's own directory.
-fn directoryOf(path: String) -> String {
+// The index of the last `/` of `path`, or -1 when it holds none.
+fn lastSeparator(path: String) -> Int {
    let mut last: Int = -1;
    for (b, i) in path {
       if b == separator {
          mut last with i;
       }
    }
+   last
+}
+
+// The directory `path` lies in: its bytes before its last `/`, or "" for the run's own directory.
+fn directoryOf(path: String) -> String {
+   let last: Int = lastSeparator(path);
    let mut directory: String = [];
    for (b, i) in path {
       if i < last {
@@ -292,12 +291,7 @@ fn directoryOf(path: String) -> String {
 
 // The name of `path` within its directory: its bytes after its last `/`.
 fn nameOf(path: String) -> String {
-   let mut last: Int = -1;
-   for (b, i) in path {
-      if b == separator {
-         mut last with i;
-      }
-   }
+   let last: Int = lastSeparator(path);
    let mut name: String = [];
    for (b, i) in path {
       if i > last {

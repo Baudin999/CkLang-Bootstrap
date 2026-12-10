@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "disk_mock_a_write_past_a_file_of_256_bytes_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes 257 bytes to big.txt, one more than a file of the mock disk holds.
+fn main() effect File -> Int {
+  let mut bytes: List<byte, size: 257> = [];
+  for i in 257 {
+    let b: byte = 97;
+    match bytes.append([b]) { | Unit => {} | CollectionFull => {} }
+  }
+  let written: Unit or NotFound or NoAccess = File::write("big.txt", bytes);
+  0
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// The mock disk has no room for the 257th byte, so the write crashes the run, as a full disk does over Linux, and
+// never answers Unit for bytes it did not keep.
+check clean
+crashes: 101
