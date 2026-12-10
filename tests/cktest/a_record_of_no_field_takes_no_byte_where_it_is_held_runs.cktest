@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_record_of_no_field_takes_no_byte_where_it_is_held_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// What a step answers once it is done: a record of no field.
+record Ended
+
+// A count and the Ended it came with, so a record that holds a record of no field.
+record Held { end: Ended, count: Int }
+
+fn stop() -> Ended = Ended
+
+fn kept(e: Ended) -> Ended = e
+
+fn main() -> Int {
+   let made: Ended = Ended;
+   let returned: Ended = stop();
+   let passed: Ended = kept(returned);
+   let held: Held = Held { end: passed, count: 7 };
+   held.count
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// The value of a record of no field is built by its name, `Ended`, held in a local, returned by a function and passed
+// to one, as any value is. main returns the count its Held holds, 7.
+check clean
+returns: 7
+
+// Ended takes no byte, alone or in a record. Each local of it lies at 0 and takes 0 bytes, and so does the field `end`
+// of Held, so Held is its Int alone, 8 bytes, at 0. The frame of main holds `held` at 0, its count 7 at 0, and no slot
+// for `made`, which nothing reads after its fresh start.
+memory Ended     size 0  align 1
+memory Held      size 8  align 8   end Ended @0 (0), count Int as i64 @0
+memory fn main   size 8  align 8   main_returned Ended @0 (0), main_passed Ended @0 (0), main_held Held @0 (8)
+frame fn main at return: held Held @0 (8) = i64 @0 7

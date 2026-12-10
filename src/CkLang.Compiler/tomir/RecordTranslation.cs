@@ -15,11 +15,22 @@ public sealed class RecordTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// `R { a: x }` written at <paramref name="at"/>: each field written where it lies, in the order the literal names
-    /// them. Every other record is a place, a call, a choice or a coercion, which the stored translation writes before it
-    /// reaches here.
+    /// them. The name of a record of no field, `EndOfInput`, writes no byte. Every other record is a place, a call, a
+    /// choice or a coercion, which the stored translation writes before it reaches here.
     /// </summary>
     public void Fill(HirExpression value, RecordType type, MirPlace at)
     {
+        if (value is HirName)
+        {
+            var named = State.Built(value);
+            if (named is not { Fields.Count: 0 })
+            {
+                throw new InvalidOperationException("compiler bug: a record is filled from a name, which builds no record of no field");
+            }
+
+            return;
+        }
+
         if (value is not HirRecord literal)
         {
             throw new InvalidOperationException($"compiler bug: a record is filled from {value.GetType().Name}, which is no literal");

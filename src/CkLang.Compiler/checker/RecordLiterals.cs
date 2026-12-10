@@ -108,6 +108,18 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         return symbol;
     }
 
+    /// <summary>
+    /// `EndOfInput`, the bare name of a record of no field, which builds its one value: a value of no byte, which a
+    /// union holds as its side's tag alone.
+    /// </summary>
+    public (CheckedRecord Built, CkType Type) Check(HirName name)
+    {
+        var declared = state.Program.Records.Named(name.Name.Text)
+            ?? throw new InvalidOperationException($"compiler bug: `{name.Name.Text}` names a record of no field the program does not hold");
+        Write(name, declared);
+        return (declared, declared.Type);
+    }
+
     /// <summary>`Color::Red`, a variant named by its path; a path read as a value names nothing else yet.</summary>
     public (CheckedRecord Built, CkType Type) Check(HirPath path) => Variant(path, Path(path.Segments, []));
 

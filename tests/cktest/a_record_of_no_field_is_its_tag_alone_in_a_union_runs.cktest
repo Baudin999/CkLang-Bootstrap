@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_record_of_no_field_is_its_tag_alone_in_a_union_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// What `next` answers past its last step: an error with nothing more to say, so a record of no field.
+record Ended
+
+fn next(n: Int) -> Int or Ended {
+   if n > 3 {
+      Ended
+   } else {
+      n + 1
+   }
+}
+
+fn main() -> Int {
+   let early: Int or Ended = next(2);
+   let late: Int or Ended = next(5);
+   let first: Int = match early {
+   | n: Int => n
+   | Ended => 10
+   };
+   let second: Int = match late {
+   | n: Int => n
+   | Ended => 20
+   };
+   if first == 3 {
+      second
+   } else {
+      0
+   }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# expected:
+// `record Ended` declares a record of no field, written without braces. Its one value is written by its name, `Ended`,
+// and a match arm names it as it names any side. next(2) answers the Int 3 and next(5) answers Ended, so the first
+// match takes the Int, 3, and the second the Ended arm, 20, which main returns.
+check clean
+hir record Ended
+returns: 20
+
+// Ended takes no byte. A union lays out its tag, then its side's value: the sides ordered by their identity, `Ended`
+// before `i64`, so Ended is tag 0 and Int tag 1. Each union takes 16 bytes, the u8 tag at 0 and the Int at 8, and the
+// Ended side holds its tag alone: `late` holds tag 0 and nothing after it, and `early` tag 1 and the Int 3.
+memory Ended     size 0  align 1
+frame fn main at return: early Int as i64 or Ended @0 (16) = u8 @0 1, i64 @8 3
+frame fn main at return: late Int as i64 or Ended @16 (16) = u8 @0 0

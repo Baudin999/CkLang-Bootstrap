@@ -383,6 +383,7 @@ tool's own codes to the codes the compiler declares, so no code is missing.
 | E0160 | An operator of one fixity and glyph declared a second time. | `operator_declared_twice_refuses` |
 | E0161 | An operator declaration with no `precedence`. | `operator_without_a_precedence_refuses` |
 | E0162 | A precedence above the most the compiler holds. | `operator_precedence_past_int128_refuses` |
+| E0163 | A record of no field, written without braces, with type parameters. | `a_record_of_no_field_with_type_parameters_refuses` |
 | E0301 | A type that names nothing. | `is_unknown_variant_refuses` |
 | E0302 | A call's path that starts at no module and no effect, or names no module in a namespace. | `namespace_a_path_that_stops_at_a_namespace_refuses` |
 | E0303 | A path to a variant through a type that is not a data type. | `data_variant_through_a_record_refuses` |

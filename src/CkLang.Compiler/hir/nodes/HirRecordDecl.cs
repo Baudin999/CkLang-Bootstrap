@@ -6,10 +6,10 @@ namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
 /// `record Name { field: Type }` or `record Pair&lt;A, B&gt; { first: A, second: B }`: a record a program declares,
-/// with the type parameters its head declares, and one field or more; or the record of a state, whose fields a `let`
-/// writes.
+/// with the type parameters its head declares, and one field or more; `record EndOfInput`, a record of no field, whose
+/// one value is written by its name; or the record of a state, whose fields a `let` writes.
 /// </summary>
-public sealed class HirRecordDecl(HirSpan span, HirTypeHead<HirTypeParameter> head, HirParameterList<HirFieldDecl> fields, bool state = false)
+public sealed class HirRecordDecl(HirSpan span, HirTypeHead<HirTypeParameter> head, HirParameterList<HirFieldDecl>? fields, bool state = false)
     : HirValueType(span, head), IHirRecord
 {
     public Token Name => Head.Name;
@@ -20,9 +20,8 @@ public sealed class HirRecordDecl(HirSpan span, HirTypeHead<HirTypeParameter> he
     public override CkType Instance(IReadOnlyList<CkType> arguments) =>
         new RecordType(Name.Text, arguments) { Parts = DataType.PartsOf(Head.Generics?.Parameters ?? []) };
 
-    public HirParameterList<HirFieldDecl> Fields { get; } = fields;
-
-    HirParameterList<HirFieldDecl>? IHirRecord.Fields => Fields;
+    /// <summary>Its fields, or null for a record of no field, written without braces.</summary>
+    public HirParameterList<HirFieldDecl>? Fields { get; } = fields;
 
     /// <summary>The record it declares, with its fields. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);

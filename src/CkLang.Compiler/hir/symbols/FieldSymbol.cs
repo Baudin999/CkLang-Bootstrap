@@ -30,13 +30,26 @@ public sealed class FieldSymbol : Symbol
     public static IReadOnlyList<FieldSymbol> Of(HirRecordDecl record) => Declared(record, record.Fields);
 
     /// <summary>The fields of <paramref name="variant"/>: each it declares, or `value` of a variant written `Some&lt;T&gt;`.</summary>
-    public static IReadOnlyList<FieldSymbol> Of(HirVariant variant) =>
-        variant.Fields is { } fields ? Declared(variant, fields)
-        : variant.Head.Generics is { Parameters: [var only] } ? [new FieldSymbol(variant, ValueField, only)]
-        : [];
+    public static IReadOnlyList<FieldSymbol> Of(HirVariant variant)
+    {
+        if (variant is { Fields: null, Head.Generics.Parameters: [var only] })
+        {
+            return [new FieldSymbol(variant, ValueField, only)];
+        }
 
-    private static FieldSymbol[] Declared(IHirRecord record, HirParameterList<HirFieldDecl> fields) =>
-        [.. fields.Parameters.Select(field => new FieldSymbol(record, field.Name.Text, field))];
+        return Declared(variant, variant.Fields);
+    }
+
+    /// <summary>The fields <paramref name="fields"/> declares, of <paramref name="record"/>, or none when it is null.</summary>
+    private static FieldSymbol[] Declared(IHirRecord record, HirParameterList<HirFieldDecl>? fields)
+    {
+        if (fields is null)
+        {
+            return [];
+        }
+
+        return [.. fields.Parameters.Select(field => new FieldSymbol(record, field.Name.Text, field))];
+    }
 
     public override T Accept<T>(ISymbolVisitor<T> visitor) => visitor.VisitField(this);
 }

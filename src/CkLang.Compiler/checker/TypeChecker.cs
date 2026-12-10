@@ -310,6 +310,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return _state.Typed(name, Refuse.Usable(_program.Read(field.Stored)));
         }
 
+        if (symbol is RecordSymbol { Record.Fields: null })
+        {
+            return Built(name, _records.Check(name));
+        }
+
         var local = Named.Local(symbol) ?? throw Refuse.Unbound(_sink, name.Span, name.Name);
         return _state.Typed(name, _scopes.Narrowed(_narrowing.Side(symbol, Refuse.Usable(_program.StoredOf(local)))));
     }

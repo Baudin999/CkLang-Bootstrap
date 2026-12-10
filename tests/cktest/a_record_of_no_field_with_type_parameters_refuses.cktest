@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_record_of_no_field_with_type_parameters_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Phantom<T>
+
+fn main() -> Int = 0
+
+# refusals
+E0163: 3, 15
+
+# expected:
+// A record of no field is its name alone, so it takes no type parameters: `Phantom<Int>` and `Phantom<Bool>` would be
+// two values its one name `Phantom` cannot tell apart. The parser refuses the `<`.
+check Main.ck:3:15: error[E0163]: `Phantom` holds no field, so it takes no type parameters
+check --verbose Declare it as `record Phantom`, or write the fields its type parameters type.

@@ -31,8 +31,7 @@ public sealed class DeclarationParser
             [Const] = () => new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
                 _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
                 _cursor.Expect(Semicolon)),
-            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName), ParseGenerics(),
-                ParseFields()),
+            [Record] = ParseRecord,
             [Data] = ParseData,
             [EffectWord] = ParseEffect,
             [Newtype] = ParseNewtype,
@@ -154,8 +153,12 @@ public sealed class DeclarationParser
         return members;
     }
 
-    /// <summary>`{ field: Type, … }`, the fields of a record or of a variant, one or more.</summary>
-    private ParameterList ParseFields() => _types.ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: true);
+    /// <summary>
+    /// `{ field: Type, … }`, the fields of a record or of a variant, one or more, or null for one of no field, written
+    /// without braces.
+    /// </summary>
+    private ParameterList? ParseOptionalFields() =>
+        _cursor.Current.Is(OpenBrace) ? _types.ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: true) : null;
 
     /// <summary>`data Name&lt;T&gt; { | Variant&lt;T&gt; { field: T, … } | Variant }`, one variant or more.</summary>
     private DataDecl ParseData()
@@ -175,8 +178,7 @@ public sealed class DeclarationParser
 
     /// <summary>`| Name&lt;T&gt; { field: T, … }`, a record opened by its `|`, `| Name`, an empty one, or `| Name&lt;T&gt;`.</summary>
     private RecordDecl ParseVariant() =>
-        new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName), ParseBinders(),
-            _cursor.Current.Is(OpenBrace) ? ParseFields() : null);
+        new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName), ParseBinders(), ParseOptionalFields());
 
     /// <summary>`mock { let mut lines: … = …; fn line(…) … }`: the fields of its state and its functions, in any order.</summary>
     private MockBlock ParseMock()
@@ -348,6 +350,25 @@ public sealed class DeclarationParser
         throw _cursor.Refuse(_cursor.Current.Span, "a type gets a trait through an `impl`, and a newtype also through `derive`; never through `composes`",
             "Write one `impl` per trait, as in `impl Show<Meters> { fn show(x: Meters) -> String = … }`, or derive a trait of a newtype's representation, as in `newtype Meters = Int derive(Show)`.",
             ErrorCodes.ComposesOnAType);
+
+    /// <summary>
+    /// `record Person { name: String }`, or `record EndOfInput`, a record of no field, whose one value is its name, so
+    /// it takes no type parameters: a type argument would be a second value its name cannot tell apart.
+    /// </summary>
+    private RecordDecl ParseRecord()
+    {
+        var keyword = _cursor.Take();
+        var name = _cursor.ExpectName(Expectations.RecordName);
+        var generics = ParseGenerics();
+        var fields = ParseOptionalFields();
+        if (generics is not null && fields is null)
+        {
+            throw _cursor.Refuse(generics.Open.Span, $"`{name.Text}` holds no field, so it takes no type parameters",
+                $"Declare it as `record {name.Text}`, or write the fields its type parameters type.", ErrorCodes.FieldlessRecordGeneric);
+        }
+
+        return new RecordDecl(File, keyword, name, generics, fields);
+    }
 
     private TraitDecl ParseTrait()
     {

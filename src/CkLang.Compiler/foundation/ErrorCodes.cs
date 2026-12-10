@@ -51,6 +51,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/operator_precedence_past_int128_refuses.cktest: a precedence above the most the compiler holds.</summary>
     public const string PrecedenceTooLarge = "E0162";
 
+    /// <summary>tests/cktest/a_record_of_no_field_with_type_parameters_refuses.cktest: a record of no field, written without braces, with type parameters.</summary>
+    public const string FieldlessRecordGeneric = "E0163";
+
     /// <summary>tests/cktest/coherence.cktest: a second impl for a key another impl already holds.</summary>
     public const string DuplicateImpl = "E0709";
 

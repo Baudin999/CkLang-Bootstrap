@@ -43,11 +43,19 @@ public static class RecordDeclarations
                     $"Write its fields, as in `{variant.Name.Text}{Spans.Text(generics.Span)} {{ a: …, b: … }}`.", ErrorCodes.VariantFieldsUnwritten);
         }
 
-        return new CheckedRecord(type, variant, variant.Fields is { } fields ? Fields(fields, resolver) : []);
+        return new CheckedRecord(type, variant, Fields(variant.Fields, resolver));
     }
 
-    private static List<RecordField> Fields(HirParameterList<HirFieldDecl> fields, TypeResolver resolver) =>
-        [.. fields.Parameters.Select(field => new RecordField(field.Name.Text, resolver.ResolveStored(field.Type)))];
+    /// <summary>The fields <paramref name="fields"/> declares, each at its type, or none when it is null.</summary>
+    private static List<RecordField> Fields(HirParameterList<HirFieldDecl>? fields, TypeResolver resolver)
+    {
+        if (fields is null)
+        {
+            return [];
+        }
+
+        return [.. fields.Parameters.Select(field => new RecordField(field.Name.Text, resolver.ResolveStored(field.Type)))];
+    }
 
     /// <summary>
     /// The fields of <paramref name="variant"/> whose type is one of its type parameters, written bare, each with that

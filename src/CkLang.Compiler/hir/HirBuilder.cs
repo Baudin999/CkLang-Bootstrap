@@ -307,10 +307,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private static HirLambdaParameter LambdaParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 
-    /// <summary>A record, with the type parameters it declares, and the fields the parser requires of it, one or more.</summary>
+    /// <summary>A record, with the type parameters it declares, and its fields, one or more, or none when it writes no braces.</summary>
     private static HirRecordDecl Record(RecordDecl record) => new(Spans.Of(record), HirTypes.Head(record, record.Name, record.Generics, TypeParameter),
-        HirTypes.List(record.FieldList ?? throw new InvalidOperationException(
-            $"the record `{record.Name.Text}` reached the HIR without the fields the parser requires of it"), FieldDecl));
+        HirTypes.Optional(record.FieldList, FieldDecl));
 
     private static HirVariant Variant(RecordDecl variant) =>
         new(Spans.Of(variant), HirTypes.Head(variant, variant.Name, variant.Generics, VariantParameter), HirTypes.Optional(variant.FieldList, FieldDecl));
