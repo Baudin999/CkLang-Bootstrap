@@ -1,0 +1,16 @@
+mod Bfs
+
+// The maze is side cells wide and side high.
+const side: Int = 5;
+const cells: Int = side * side;
+
+// The maze, row by row: a dot is an open cell and a hash is a wall. The rows are "...#.", "##.#.", ".....", "#####"
+// and ".....", so the last row can only be reached from itself.
+const maze: String = "...#.##.#.......#####.....";
+
+// Where a cell lies: the column x and the row y, both counted from 0.
+record Cell { x: Int, y: Int }
+
+// The fewest steps from one cell to another, or None when no path joins them. A step moves to an open cell above,
+// below, left or right. A cell that is a wall or lies outside the maze is joined to no cell.
+fn shortest(from: Cell, to: Cell) -> Option<Int>

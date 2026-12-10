@@ -2,8 +2,8 @@
 
 This chapter is a gallery of small programs to read, run and change. They come from two places in the repository:
 
-- `tests/corpus/` holds the canonical programs: a prime sieve, a ledger, an order book, an autopilot, a perceptron, a
-  shop in folders, a game server and a word count over files.
+- `tests/corpus/` holds the canonical programs: a prime sieve, a breadth-first search, a ledger, an order book, an
+  autopilot, a perceptron, a shop in folders, a game server and a word count over files.
   They are the language's documentation, written to read as idiomatic CkLang.
 - `tests/examples/` holds little apps written for this book: a thermostat, a sensor monitor, a calculator, a checksum
   and two actors trading.
@@ -436,6 +436,264 @@ converts a `Numbers` to the list it holds. `[for y in sorted::<Slots> if y <= x 
 at or below `x`. `Sorting.ck` also indexes `sorted::<Slots>` and asks it for `pos`.
 
 **Try:** search for a number that is not in the list, and pin the `-1` main answers then.
+
+## A graph search: bfs
+
+**What it shows:** a breadth-first search over a fixed maze, with a queue and a visited set that never grow, and a
+search that is a pure function: it takes no effect.
+
+```ck 18-examples/bfs/Bfs.ckh
+mod Bfs
+
+// The maze is side cells wide and side high.
+const side: Int = 5;
+const cells: Int = side * side;
+
+// The maze, row by row: a dot is an open cell and a hash is a wall. The rows are "...#.", "##.#.", ".....", "#####"
+// and ".....", so the last row can only be reached from itself.
+const maze: String = "...#.##.#.......#####.....";
+
+// Where a cell lies: the column x and the row y, both counted from 0.
+record Cell { x: Int, y: Int }
+
+// The fewest steps from one cell to another, or None when no path joins them. A step moves to an open cell above,
+// below, left or right. A cell that is a wall or lies outside the maze is joined to no cell.
+fn shortest(from: Cell, to: Cell) -> Option<Int>
+```
+
+`Bfs.ckh` is the surface. The maze is data of the program: `maze` holds the 25 cells of a 5 by 5 grid, row by row, a dot
+for an open cell and a hash for a wall. `shortest` takes two `Cell`s and answers the fewest steps between them as an
+`Option<Int>`: `None` says no path joins them. Its row names no effect.
+
+```ck 18-examples/bfs/Bfs.ck
+mod Bfs
+
+// A cell in the queue, with the steps it took to reach it.
+record Step { cell: Cell, steps: Int }
+
+// The four moves, as the change of column and the change of row: up, down, left, right.
+const moves: Int = 4;
+const across: List<Int, size: moves> = [0, 0, -1, 1];
+const down: List<Int, size: moves> = [-1, 1, 0, 0];
+
+// The byte of an open cell.
+const open: byte = 46;
+
+type Seen = List<Bool, size: cells>
+type Frontier = Ring<Step, size: cells>
+
+// The change one move makes: the move's slot of the list, or 0 when the slot is empty.
+fn shift(changes: List<Int, size: moves>, move: Int) -> Int {
+    match changes[move] {
+    | Some(change) => change
+    | None => 0
+    }
+}
+
+// The place of a cell in the maze and in the seen list, or None when the cell lies outside the maze.
+fn slot(cell: Cell) -> Option<Int> {
+    let x: Int = cell.x;
+    let y: Int = cell.y;
+    if (x >= 0 && x < side) && (y >= 0 && y < side) {
+        Some(y * side + x)
+    } else {
+        None
+    }
+}
+
+fn is_open(cell: Cell) -> Bool {
+    match slot(cell) {
+    | Some(at) => {
+        match maze[at] {
+        | Some(b) => b == open
+        | None => false
+        }
+    }
+    | None => false
+    }
+}
+
+fn is_seen(seen: Seen, cell: Cell) -> Bool {
+    match slot(cell) {
+    | Some(at) => {
+        match seen[at] {
+        | Some(done) => done
+        | None => false
+        }
+    }
+    | None => false
+    }
+}
+
+// Marks the cell seen and queues it. Each cell is queued once, so the queue, which has a slot for every cell, is
+// never full.
+fn enter(mut queue: Frontier, mut seen: Seen, cell: Cell, steps: Int) -> Unit {
+    match slot(cell) {
+    | Some(at) => mut seen[at] with true
+    | None => {}
+    }
+    match queue.write(Step { cell: cell, steps: steps }) {
+    | Unit => {}
+    | RingFull => {}
+    }
+}
+
+fn shortest(from: Cell, to: Cell) -> Option<Int> {
+    let mut found: Option<Int> = None;
+    let mut searching: Bool = is_open(from) && is_open(to);
+    let mut queue: Frontier = Ring { slots: [], write: 0, read: 0 };
+    let mut seen: Seen = [];
+    if searching {
+        enter(queue, seen, from, 0);
+    }
+    // Each pass takes one cell off the queue, and no cell is queued twice, so cells passes empty it.
+    while<cells> searching {
+        match queue.read() {
+        | None => { mut searching with false; }
+        | Some(step) => {
+            if step.cell.x == to.x && step.cell.y == to.y {
+                mut found with Some(step.steps);
+                mut searching with false;
+            } else {
+                // A coordinate or a step count at the edge of an Int stays there. The edge lies outside the maze, so a
+                // cell clamped to it is no open cell, and no path of a 25-cell maze is that long.
+                for move in moves {
+                    let column: Int = Int::clamp(step.cell.x + shift(across, move));
+                    let row: Int = Int::clamp(step.cell.y + shift(down, move));
+                    let next: Cell = Cell { x: column, y: row };
+                    if is_open(next) && !is_seen(seen, next) {
+                        enter(queue, seen, next, Int::clamp(step.steps + 1));
+                    }
+                }
+            }
+        }
+        }
+    }
+    found
+}
+
+// The cell at column x of row y.
+fn cell_at(x: Int, y: Int) -> Cell = Cell { x: x, y: y }
+
+// From (0, 0) the path runs right to (2, 0), down to (2, 2), right to (4, 2) and up to (4, 0): 2 + 2 + 2 + 2 steps.
+test fn a_reachable_goal_is_the_fewest_steps_away() -> Unit {
+    match shortest(cell_at(0, 0), cell_at(4, 0)) {
+    | Some(steps) => Assert::that(steps == 8)
+    | None => Assert::that(false)
+    }
+    match shortest(cell_at(0, 0), cell_at(2, 2)) {
+    | Some(steps) => Assert::that(steps == 4)
+    | None => Assert::that(false)
+    }
+}
+
+// The row of walls splits the maze: the bottom row is open, and no path leads into it or out of it.
+test fn a_goal_walled_off_has_no_path() -> Unit {
+    match shortest(cell_at(0, 0), cell_at(0, 4)) {
+    | Some(steps) => Assert::that(false)
+    | None => {}
+    }
+    match shortest(cell_at(0, 4), cell_at(4, 0)) {
+    | Some(steps) => Assert::that(false)
+    | None => {}
+    }
+}
+
+test fn a_start_equal_to_the_goal_is_0_steps_away() -> Unit {
+    match shortest(cell_at(2, 1), cell_at(2, 1)) {
+    | Some(steps) => Assert::that(steps == 0)
+    | None => Assert::that(false)
+    }
+}
+
+// The cell (3, 0) is a wall, and (0, 5) and (-1, 0) lie outside the maze.
+test fn a_wall_or_a_cell_outside_the_maze_joins_no_cell() -> Unit {
+    match shortest(cell_at(3, 0), cell_at(4, 0)) {
+    | Some(steps) => Assert::that(false)
+    | None => {}
+    }
+    match shortest(cell_at(0, 0), cell_at(0, 5)) {
+    | Some(steps) => Assert::that(false)
+    | None => {}
+    }
+    match shortest(cell_at(-1, 0), cell_at(4, 0)) {
+    | Some(steps) => Assert::that(false)
+    | None => {}
+    }
+}
+```
+
+**How the queue and the visited set stay bounded.** A breadth-first search takes the cells in the order it met them: it
+queues the start, and each cell it takes off the queue queues the open neighbours it has not seen. `Frontier` is a
+`Ring` of `cells` slots, the stdlib's queue from [The standard library](20-standard-library.md): a fixed list read in
+the order it was written, whose two heads go round. `seen` is a `List<Bool, size: cells>`, a slot for each cell, and
+`enter` fills a cell's slot before it queues the cell. A cell is queued only when its slot is not yet filled, so each of
+the 25 cells enters the queue at most once, and a ring with a slot for each of them is never full. That is why `enter`'s
+`RingFull` arm is empty. Both are locals of `shortest`, built from `[]` and `Ring { slots: [], write: 0, read: 0 }`:
+nothing is allocated, and the search ends with the function.
+
+**Why the loop is bounded.** `while<cells>` says the loop takes at most 25 passes. Each pass takes one cell off the
+queue, and no cell is queued twice, so 25 passes empty it. The search stops earlier, when the cell it takes is the goal
+or when `queue.read()` answers `None`, the queue empty with the goal not found. Every cell queued is one step further
+than the cell that queued it: breadth-first order takes all the cells at `n` steps before any at `n + 1`, so the first
+time the goal comes off the queue, its `steps` is the fewest.
+
+**Why the arithmetic is clean.** `slot` tests that both coordinates lie inside the maze before it computes
+`y * side + x`, so the proofs know the answer fits, and a cell outside the maze, such as column -1, has no slot: it is
+no open cell and no seen cell. The two sums that move a cell, `step.cell.x + shift(across, move)` and its twin for the
+row, and `step.steps + 1` may not fit as far as the proofs know, so each says what it means: `Int::clamp` stops at the
+edge of an `Int`. The edge lies outside the maze, so a clamped cell is no open cell, and no path of 25 cells is
+`Int`-long. The reads `maze[at]` and `seen[at]` answer an `Option`, so no index can raise.
+
+**Why the search needs no effect.** It reads the maze, a constant, and the two cells it is given, and answers a value.
+It never writes, reads a clock or asks the world anything, so it is a pure function of its arguments, and a call with
+the same cells always answers the same. Only `main` has an effect row, `Console`, for the line it prints.
+
+```ck 18-examples/bfs/Main.ck
+mod Main
+
+// The top left cell, and the cell at the top of the right column.
+const start: Bfs::Cell = Cell { x: 0, y: 0 };
+const goal: Bfs::Cell = Cell { x: 4, y: 0 };
+
+// What main answers when no path joins the cells.
+const no_path: Int = -1;
+
+// From (0, 0) the path runs right to (2, 0), down to (2, 2), right to (4, 2) and up to the goal (4, 0): 2 + 2 + 2 + 2
+// = 8 steps. main prints 8 and answers it.
+fn main() effect Console -> Int {
+    match Bfs::shortest(start, goal) {
+    | Some(steps) => {
+        Console::line(steps.show());
+        steps
+    }
+    | None => {
+        Console::line("no path");
+        no_path
+    }
+    }
+}
+```
+
+From the start `(0, 0)` the path runs right to `(2, 0)`, down the open column to `(2, 2)`, right to `(4, 2)` and up the
+right column to the goal `(4, 0)`: 2 + 2 + 2 + 2 = 8 steps. The wall at `(3, 0)` forbids the short way across the top
+row. `main` matches the answer: it prints the steps and answers them, or prints "no path" and answers `no_path`, -1.
+
+```output 18-examples/bfs run
+8
+```
+
+The tests live in `Bfs.ck`, beside the function they test, and match the `Option` each search answers. They cover the
+three ends of a search. `a_reachable_goal_is_the_fewest_steps_away` checks the 8 and a nearer cell, 4 steps away.
+`a_goal_walled_off_has_no_path` aims at the bottom row, which the row of hashes cuts off: the search queues every cell
+it can reach, takes the last, finds the queue empty and answers `None`. `a_start_equal_to_the_goal_is_0_steps_away`
+finds the goal at the first cell it takes: 0 steps. The fourth test gives a wall and cells outside the maze, which
+`shortest` answers with `None` before it queues anything.
+
+**Try:** open the wall at `(3, 0)` by changing the fourth byte of `maze` to a dot, and see the answer drop to 4. Put the
+wall back and fill `(2, 2)` with one instead, and see the goal come back unreachable. Change `side` to 6 and `maze` to
+36 cells, and the lists and the ring grow with `cells`. Add the four diagonals to `across` and `down`, with `moves` at
+8.
 
 ## A todo list: todo
 
