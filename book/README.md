@@ -32,6 +32,7 @@ To write one, create its file and link it from its entry. The file names are fix
 | Writing an application | `16-writing-an-application.md` |
 | Examples | `17-examples.md` |
 | Diagnostics | `18-diagnostics.md` |
+| The standard library | `19-standard-library.md` |
 
 The gate fails when SUMMARY.md links a file that does not exist, or when a file in `src/` is not linked.
 
