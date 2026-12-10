@@ -114,7 +114,16 @@ public abstract class MirRewriter
 
     public virtual MirTerminator VisitRaise(MirRaise raise) => raise;
 
-    public virtual MirTerminator VisitSystemCall(MirSystemCall call) => call with { Operands = Operands(call.Operands), Return = Target(call.Return) };
+    public virtual MirTerminator VisitSystemCall(MirSystemCall call)
+    {
+        var destination = call.Destination;
+        if (destination is { } local)
+        {
+            destination = Local(local);
+        }
+
+        return call with { Operands = Operands(call.Operands), Destination = destination, Return = Target(call.Return) };
+    }
 
     public virtual MirTerminator VisitPause(MirPause pause) => pause.Resume is { } resume ? pause with { Resume = Target(resume) } : pause;
 

@@ -50,7 +50,7 @@ Make sure `~/.local/bin` is on your `PATH`. Run the script again after you pull 
 
 The compiler knows no type and no operator of its own. `Int`, `Bool`, `String`, `+` and `==` are declared in the
 stdlib, a directory of CkLang units: `Types.ck` declares the primitive types, `Operators.ck` the operators, and
-`Terminal.ck` the `Console` effect a program prints with. Every `ckc` command takes the stdlib with `--stdlib <dir>`.
+`Terminal.ckh` the `Console` effect a program prints with. Every `ckc` command takes the stdlib with `--stdlib <dir>`.
 Either launcher passes one, so the commands in this book leave it out.
 
 ## A first project

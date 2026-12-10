@@ -12,9 +12,9 @@ fn main() -> Int = 0
 # page: /stdlib/Terminal.ck
 mod Terminal
 
-effect Console {
-   fn line(text: String) -> Unit
-}
+// The stdlib's hints of the errors a read answers, one line each.
+impl Error<EndOfInput> { fn hint(e: EndOfInput) -> String = "the input ended, and no line was left to read" }
+impl Error<LineTooLong> { fn hint(e: LineTooLong) -> String = "the line is longer than the string it was read into holds" }
 
 trait Area<T> composes Shape<T> {
    fn area(s: T) -> Int

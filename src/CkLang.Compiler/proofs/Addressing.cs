@@ -84,7 +84,7 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitRaise(MirRaise raise) => [];
 
-    public IEnumerable<Use> VisitSystemCall(MirSystemCall call) => call.Operands.SelectMany(operand => operand.Accept(this));
+    public IEnumerable<Use> VisitSystemCall(MirSystemCall call) => [.. call.Operands.SelectMany(operand => operand.Accept(this)), .. Word(call.Destination)];
 
     public IEnumerable<Use> VisitPause(MirPause pause) => [];
 

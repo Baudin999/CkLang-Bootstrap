@@ -51,7 +51,7 @@ public sealed class Liveness
     /// <summary><paramref name="live"/>, the locals live after <paramref name="block"/>, made those live before it.</summary>
     private static void Through(MirBlock block, HashSet<MirLocal> live)
     {
-        if (block.Terminator is MirCall { Destination: { } written })
+        if (block.Terminator.Written is { } written)
         {
             live.Remove(written);
         }

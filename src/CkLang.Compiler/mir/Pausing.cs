@@ -240,7 +240,7 @@ public sealed class Pausing
                 continue;
             }
 
-            if (_function.Blocks[block.Index].Terminator is MirCall { Destination: { } written } && locals.Contains(written))
+            if (_function.Blocks[block.Index].Terminator.Written is { } written && locals.Contains(written))
             {
                 return true;
             }

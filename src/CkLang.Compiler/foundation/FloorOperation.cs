@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Foundation;
 /// emitters share. Which leaf an operator reaches is the stdlib's answer; the checker's <c>FloorLeaves</c> table names
 /// the operation of each leaf it knows. The integer leaves come first, then the IEEE 754 leaves over floats, from <see
 /// cref="FloatAdd"/> on, then the leaves that round a float to an integer, from <see cref="FloatTruncate"/> on, then
-/// the leaves that assert a condition and repeat a round, then the leaves of the clock.
+/// the leaves that assert a condition and repeat a round, then the leaves of the clock, then the leaf that reads standard
+/// input.
 /// </summary>
 public enum FloorOperation
 {
@@ -75,4 +76,11 @@ public enum FloorOperation
     /// clock_nanosleep to that time.
     /// </summary>
     SleepUntil,
+
+    /// <summary>
+    /// `Floor::stdin`, the next byte of the program's standard input read into the byte its argument names, and whether
+    /// one was read: the lowering into MIR spells it as a <c>MirSystemCall</c> on the byte's address whose answer it
+    /// compares, and the lowering into LIR as Linux's read of one byte.
+    /// </summary>
+    StandardInput,
 }

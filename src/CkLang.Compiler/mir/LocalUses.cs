@@ -11,7 +11,7 @@ public sealed class LocalUses : MirRewriter
     private readonly Dictionary<MirLocal, int> _named = [];
     private readonly Dictionary<MirLocal, int> _reads = [];
 
-    /// <summary>Whether the local a call writes its word into is named, or the arguments it reads alone.</summary>
+    /// <summary>Whether the local a call or a call of the kernel writes its word into is named, or what it reads alone.</summary>
     private readonly bool _destinations;
 
     private LocalUses(bool destinations = true) => _destinations = destinations;
@@ -96,6 +96,17 @@ public sealed class LocalUses : MirRewriter
         }
 
         Operands(call.Arguments);
+        return call;
+    }
+
+    public override MirTerminator VisitSystemCall(MirSystemCall call)
+    {
+        if (_destinations)
+        {
+            return base.VisitSystemCall(call);
+        }
+
+        Operands(call.Operands);
         return call;
     }
 }

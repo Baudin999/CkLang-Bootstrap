@@ -95,13 +95,15 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     public IrTerminator VisitSystemCall(MirSystemCall call)
     {
         var operands = call.Operands.Select(lowering.Word).ToList();
-        return new IrCall(IrTarget.SyscallSymbol, Words(call.Call, operands), [], null, null, To(call.Return));
+        var destination = call.Destination is { } local ? FunctionLowering.Slot(local) : (IrSlot?)null;
+        return new IrCall(IrTarget.SyscallSymbol, Words(call.Call, operands), [], destination, null, To(call.Return));
     }
 
     /// <summary>
-    /// The words `ck_syscall` takes for <paramref name="call"/>: Linux's write on stdout of the count of bytes from the
-    /// address; clock_gettime of the monotonic clock into the time at the address; or clock_nanosleep on the monotonic
-    /// clock until the time at the address, with no remainder to write back.
+    /// The words `ck_syscall` takes for <paramref name="call"/>: Linux's write on stdout of the count of bytes from
+    /// the address; Linux's read from stdin of at most the count of bytes into the address; clock_gettime of the
+    /// monotonic clock into the time at the address; or clock_nanosleep on the monotonic clock until the time at the
+    /// address, with no remainder to write back.
     /// </summary>
     private static IReadOnlyList<IrOperand> Words(SystemCall call, IReadOnlyList<IrOperand> operands)
     {
@@ -110,6 +112,8 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
         {
             SystemCall.WriteStandardOutput =>
                 [FunctionLowering.Constant(IrTarget.WriteCall), FunctionLowering.Constant(IrTarget.StandardOutput), operands[0], operands[1]],
+            SystemCall.ReadStandardInput =>
+                [FunctionLowering.Constant(IrTarget.ReadCall), FunctionLowering.Constant(IrTarget.StandardInput), operands[0], operands[1]],
             SystemCall.ReadClock => [FunctionLowering.Constant(IrTarget.ClockGetTimeCall), monotonic, operands[0]],
             SystemCall.SleepUntil =>
                 [FunctionLowering.Constant(IrTarget.ClockSleepCall), monotonic, FunctionLowering.Constant(IrTarget.AbsoluteTime), operands[0], FunctionLowering.Constant(0)],

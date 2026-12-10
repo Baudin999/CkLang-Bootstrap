@@ -1,0 +1,20 @@
+// Terminal.ckh — the effect a program talks to the person running it with, and what its reads answer when they read no
+// line. `Console::line(text)` writes the text and then a line break. `Console::read(into)` fills `into` with the next
+// line of the input, without its line break, and answers Unit; at the end of the input, with no byte read, it answers
+// `EndOfInput`, and a last line with no line break is a line all the same. A line longer than `into` holds answers
+// `LineTooLong` and leaves `into` empty: the rest of that line, its line break too, is read and thrown away, so the
+// next read starts on the next line. The caller owns `into` and chooses its size. Only a function whose row names
+// `Console` calls them. Its provider is StdioConsole.ck, whose mock a test's run calls in their place.
+
+mod Terminal
+
+effect Console {
+   fn line(text: String) -> Unit
+   fn read(mut into: String<size: n>) -> Unit or EndOfInput or LineTooLong
+}
+
+// What a read answers at the end of the input, when no byte is left to read.
+record EndOfInput
+
+// What a read answers for a line longer than the `size` bytes its `into` holds.
+record LineTooLong { size: Int }

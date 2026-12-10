@@ -1,9 +1,11 @@
-// Terminal.ck — the effect a program talks to the person running it with. `Console::line(text)` writes the text and
-// then a line break. Only a function whose row names `Console` calls it. Its provider is StdioConsole.ck, whose mock a
-// test's run calls in its place.
+// Terminal.ck — the hints of the errors a read of `Console` answers, which Terminal.ckh declares.
 
 mod Terminal
 
-effect Console {
-   fn line(text: String) -> Unit
+impl Error<EndOfInput> {
+   fn hint(e: EndOfInput) -> String = "the input ended, and no line was left to read"
+}
+
+impl Error<LineTooLong> {
+   fn hint(e: LineTooLong) -> String = "the line is longer than the string it was read into holds"
 }

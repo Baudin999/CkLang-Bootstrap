@@ -22,14 +22,20 @@ public sealed class TerminatorFacts(Facts facts, Callees callees, Terms terms, T
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitRaise(MirRaise raise) => [];
 
     /// <summary>
-    /// A call of the kernel writes no word local, so their facts hold after it; after a call that writes memory through
-    /// an address, what lies in memory is forgotten, as after a call.
+    /// A call of the kernel writes no word local but its destination, so the others' facts hold after it; its
+    /// destination holds what its type holds, since the world answers it. After a call that writes memory through an
+    /// address, what lies in memory is forgotten, as after a call.
     /// </summary>
     public IReadOnlyList<(MirBlockId Block, Facts? Facts)> VisitSystemCall(MirSystemCall call)
     {
         if (call.WritesMemory)
         {
             facts.Called();
+        }
+
+        if (call.Destination is { } destination)
+        {
+            facts.Write(destination, facts.Declared(destination), null);
         }
 
         return [(call.Return, facts)];

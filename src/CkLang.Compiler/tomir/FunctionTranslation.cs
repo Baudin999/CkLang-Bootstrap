@@ -512,12 +512,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and
     /// answers its slots; `xs.pos()` answers its first empty slot. `T::wrap(e)` and `T::clamp(e)` are e, whose leaves
-    /// cut their own answers back.
+    /// cut their own answers back. `Floor::stdin(b)` reads a byte of standard input.
     /// </summary>
     public Translated VisitCall(HirCall call)
     {
         if (_state.Floor(call) is { } floor)
         {
+            if (floor.Leaf.Operation == FloorOperation.StandardInput)
+            {
+                return Input(floor);
+            }
+
             return Applied(call, Leaf(floor, "Floor"), null);
         }
 
@@ -1020,8 +1025,23 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         var time = _frame.Address(_stored.Located(leaf.Arguments[0], leaf.At));
         var after = _frame.Builder.NewBlock();
-        _frame.Builder.Seal(new MirSystemCall(call, [time], after));
+        _frame.Builder.Seal(new MirSystemCall(call, [time], null, after));
         _frame.Builder.Start(after);
+    }
+
+    /// <summary>
+    /// `Floor::stdin(b)`, <paramref name="leaf"/>: a call of the kernel that reads one byte of standard input into b,
+    /// where it lies, and answers how many bytes it read, so the Bool it answers is whether that count is 1.
+    /// </summary>
+    private Translated Input(ResolvedOperator leaf)
+    {
+        var into = _frame.Address(_stored.Located(leaf.Arguments[0], leaf.At));
+        var one = _frame.Constant(1, _state.Int);
+        var count = _frame.NewLocal(null, _state.Int);
+        var after = _frame.Builder.NewBlock();
+        _frame.Builder.Seal(new MirSystemCall(SystemCall.ReadStandardInput, [into, one], count, after));
+        _frame.Builder.Start(after);
+        return new Translated.Assigned(new MirLeaf(FloorOperation.Equal, _state.Int.Format, [new MirRead(count), one], null));
     }
 
     public void Statements(IEnumerable<HirStatement> statements)

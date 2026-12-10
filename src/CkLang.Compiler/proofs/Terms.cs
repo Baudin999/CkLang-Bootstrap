@@ -65,9 +65,9 @@ public sealed class Terms
                 }
             }
 
-            if (block.Terminator is MirCall { Destination: { } destination } call)
+            if (block.Terminator.Written is { } destination)
             {
-                Wrote(destination, new Write(null, call, new(index, block.Statements.Count)));
+                Wrote(destination, new Write(null, block.Terminator as MirCall, new(index, block.Statements.Count)));
             }
         }
 

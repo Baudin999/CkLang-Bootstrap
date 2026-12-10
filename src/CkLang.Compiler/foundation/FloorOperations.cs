@@ -19,11 +19,13 @@ public static class FloorOperations
         FloorOperation.Negate, FloorOperation.BitNot, FloorOperation.FloatNegate, FloorOperation.FloatSquareRoot,
         FloorOperation.FloatTruncate, FloorOperation.FloatFloor, FloorOperation.FloatCeil, FloorOperation.FloatRound,
         FloorOperation.Assert, FloorOperation.Repeat, FloorOperation.Monotonic, FloorOperation.SleepUntil,
+        FloorOperation.StandardInput,
     };
 
     private static readonly IReadOnlySet<FloorOperation> Acting = new HashSet<FloorOperation>
     {
         FloorOperation.Assert, FloorOperation.Repeat, FloorOperation.Monotonic, FloorOperation.SleepUntil,
+        FloorOperation.StandardInput,
     };
 
     private static readonly IReadOnlySet<FloorOperation> Overflowing = new HashSet<FloorOperation>
@@ -54,8 +56,8 @@ public static class FloorOperations
     };
 
     /// <summary>
-    /// How many values the operation takes: one for a negation, a `bnot`, a square root, a rounding, an assert, a repeat
-    /// and a clock's, two for any other.
+    /// How many values the operation takes: one for a negation, a `bnot`, a square root, a rounding, an assert, a
+    /// repeat, a clock's and a read of standard input, two for any other.
     /// </summary>
     public static int Arity(FloorOperation operation)
     {
@@ -108,8 +110,9 @@ public static class FloorOperations
 
     /// <summary>
     /// Whether the compiler folds the operation over known integers: every integer operation does, and no float's, no
-    /// rounding and none that acts as the program runs, an assert, a repeat or a clock's, since the compiler knows no
-    /// float value, a failed assert crashes the program and only the machine runs a round or reads its clock.
+    /// rounding and none that acts as the program runs, an assert, a repeat, a clock's or a read of standard input,
+    /// since the compiler knows no float value, a failed assert crashes the program and only the machine runs a round,
+    /// reads its clock or reads its input.
     /// </summary>
     public static bool Folds(FloorOperation operation)
     {

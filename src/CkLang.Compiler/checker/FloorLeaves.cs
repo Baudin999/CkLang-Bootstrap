@@ -67,6 +67,7 @@ public static class FloorLeaves
     private const string RepeatName = "repeat";
     private const string MonotonicName = "monotonic";
     private const string SleepUntilName = "sleepUntil";
+    private const string StdinName = "stdin";
 
     // Arithmetic.
     public static readonly FloorLeaf Add = new(AddName, FloorOperation.Add);
@@ -133,13 +134,16 @@ public static class FloorLeaves
     public static readonly FloorLeaf Monotonic = new(MonotonicName, FloorOperation.Monotonic);
     public static readonly FloorLeaf SleepUntil = new(SleepUntilName, FloorOperation.SleepUntil);
 
+    // A byte of standard input read, unfolded: what the input holds is the world's.
+    public static readonly FloorLeaf Stdin = new(StdinName, FloorOperation.StandardInput);
+
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
         Add, Subtract, Multiply, Negate, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
         SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
         FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
-        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat, Monotonic, SleepUntil,
+        FloatSquareRoot, FloatTruncate, FloatFloor, FloatCeil, FloatRound, Assert, Repeat, Monotonic, SleepUntil, Stdin,
     ];
 
     /// <summary>

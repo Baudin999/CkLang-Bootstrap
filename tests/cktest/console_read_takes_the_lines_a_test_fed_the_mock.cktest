@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "console_read_takes_the_lines_a_test_fed_the_mock";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Five reads, each into a string of 8 bytes of its own, each answer kept apart.
+fn main() effect Console -> Int {
+  let mut first: String<8> = [];
+  let mut second: String<8> = [];
+  let mut third: String<8> = [];
+  let mut fourth: String<8> = [];
+  let mut fifth: String<8> = [];
+  let a: Unit or EndOfInput or LineTooLong = Console::read(first);
+  let b: Unit or EndOfInput or LineTooLong = Console::read(second);
+  let c: Unit or EndOfInput or LineTooLong = Console::read(third);
+  let d: Unit or EndOfInput or LineTooLong = Console::read(fourth);
+  let e: Unit or EndOfInput or LineTooLong = Console::read(fifth);
+  0
+}
+
+test fn runs() -> Unit {
+  StdioConsole::mock.feed("Ada");
+  StdioConsole::mock.feed("");
+  StdioConsole::mock.feed("Margaret H");
+  StdioConsole::mock.feed("Grace");
+  let returned: Int = main();
+}
+
+# expected:
+// The test feeds the mock four lines before it calls main, and the mock answers each read with the next of them. Ada
+// and the empty line fit their 8 bytes and answer Unit. "Margaret H" takes 10 bytes, more than 8, so its read answers
+// LineTooLong of size 8 and leaves its string empty, and the next read takes the next line, Grace. The fifth read finds
+// every fed line taken and answers EndOfInput, its string emptied.
+check clean
+returns: 0
+
+// Each string is a list of 8 bytes: its occupancy bits in one byte, then its bytes, 9 bytes at alignment 1, one after
+// another from @0. Each answer is a union of three sides ordered by their identity, EndOfInput tag 0, LineTooLong tag 1
+// and Unit tag 2: its u8 tag at 0 and LineTooLong's one Int at 8, 16 bytes at alignment 8, from @48 past 3 bytes of
+// padding.
+frame fn main.mocked at return: first String<size: 8> as List<byte, size: 8> @0 (9) = bits @0 11100000, bytes @1 "Ada"
+frame fn main.mocked at return: second String<size: 8> as List<byte, size: 8> @9 (9) = bits @0 00000000
+frame fn main.mocked at return: third String<size: 8> as List<byte, size: 8> @18 (9) = bits @0 00000000
+frame fn main.mocked at return: fourth String<size: 8> as List<byte, size: 8> @27 (9) = bits @0 11111000, bytes @1 "Grace"
+frame fn main.mocked at return: fifth String<size: 8> as List<byte, size: 8> @36 (9) = bits @0 00000000
+frame fn main.mocked at return: a Unit or EndOfInput or LineTooLong @48 (16) = u8 @0 2
+frame fn main.mocked at return: b Unit or EndOfInput or LineTooLong @64 (16) = u8 @0 2
+frame fn main.mocked at return: c Unit or EndOfInput or LineTooLong @80 (16) = u8 @0 1, i64 @8 8
+frame fn main.mocked at return: d Unit or EndOfInput or LineTooLong @96 (16) = u8 @0 2
+frame fn main.mocked at return: e Unit or EndOfInput or LineTooLong @112 (16) = u8 @0 0

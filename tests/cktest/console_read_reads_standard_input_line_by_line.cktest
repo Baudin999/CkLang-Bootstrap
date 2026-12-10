@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "console_read_reads_standard_input_line_by_line";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Five reads, each into a string of 8 bytes of its own, each answer kept apart.
+fn main() effect Console -> Int {
+  let mut first: String<8> = [];
+  let mut second: String<8> = [];
+  let mut third: String<8> = [];
+  let mut fourth: String<8> = [];
+  let mut fifth: String<8> = [];
+  let a: Unit or EndOfInput or LineTooLong = Console::read(first);
+  let b: Unit or EndOfInput or LineTooLong = Console::read(second);
+  let c: Unit or EndOfInput or LineTooLong = Console::read(third);
+  let d: Unit or EndOfInput or LineTooLong = Console::read(fourth);
+  let e: Unit or EndOfInput or LineTooLong = Console::read(fifth);
+  0
+}
+
+# stdin, no final line break
+Ada
+
+Margaret H
+Grace
+
+# expected:
+// The test holds no `test fn`, so it runs the program main starts, as a user runs it: main calls StdioConsole's own
+// `read`, never its mock, which reads the run's standard input one byte at a time: "Ada", its line break, a line break
+// alone, "Margaret H" and its line break, and "Grace" with no line break after it. Ada and the empty line fit their 8
+// bytes and answer Unit, each without its line break. "Margaret H" takes 10 bytes: the read fills its 8 bytes with
+// "Margaret", finds a ninth byte, the space, which does not fit, empties the string, reads the rest of the line, `H`
+// and its line break, and throws it away, and answers LineTooLong of size 8. The next read starts on the next line,
+// Grace, and the end of the input ends that line, which is a line all the same, so it answers Unit. The fifth read
+// finds the end of the input before any byte and answers EndOfInput, its string emptied.
+check clean
+returns: 0
+
+// Each string is a list of 8 bytes: its occupancy bits in one byte, then its bytes, 9 bytes at alignment 1, one after
+// another from @0. Each answer is a union of three sides ordered by their identity, EndOfInput tag 0, LineTooLong tag 1
+// and Unit tag 2: its u8 tag at 0 and LineTooLong's one Int at 8, 16 bytes at alignment 8, from @48 past 3 bytes of
+// padding.
+frame fn main at return: first String<size: 8> as List<byte, size: 8> @0 (9) = bits @0 11100000, bytes @1 "Ada"
+frame fn main at return: second String<size: 8> as List<byte, size: 8> @9 (9) = bits @0 00000000
+frame fn main at return: third String<size: 8> as List<byte, size: 8> @18 (9) = bits @0 00000000
+frame fn main at return: fourth String<size: 8> as List<byte, size: 8> @27 (9) = bits @0 11111000, bytes @1 "Grace"
+frame fn main at return: fifth String<size: 8> as List<byte, size: 8> @36 (9) = bits @0 00000000
+frame fn main at return: a Unit or EndOfInput or LineTooLong @48 (16) = u8 @0 2
+frame fn main at return: b Unit or EndOfInput or LineTooLong @64 (16) = u8 @0 2
+frame fn main at return: c Unit or EndOfInput or LineTooLong @80 (16) = u8 @0 1, i64 @8 8
+frame fn main at return: d Unit or EndOfInput or LineTooLong @96 (16) = u8 @0 2
+frame fn main at return: e Unit or EndOfInput or LineTooLong @112 (16) = u8 @0 0

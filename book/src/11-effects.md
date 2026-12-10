@@ -259,8 +259,8 @@ Bench::mock  40 bytes, align 8
 
 ## Console: printing is an effect
 
-A program writes on stdout through the effect `Console`, which the stdlib's `Terminal.ck` declares with one
-operation, `line`. It writes its text and a line break. Its provider is the stdlib's `StdioConsole`, and no config
+A program writes on stdout through the effect `Console`, which the stdlib's header `Terminal.ckh` declares. Its
+operation `line` writes its text and a line break. Its provider is the stdlib's `StdioConsole`, and no config
 names it:
 
 ```ck 11-effects/printing/Main.ck#countdown

@@ -23,6 +23,7 @@ check clean
 returns: 0
 // The test's run calls the mock of StdioConsole, whose state keeps each line in `lines`, a List<String, 16>. Its bits
 // take 2 bytes, one bit per slot, and its items follow at 2, each a String: 8 bytes of bits for its 64 bytes, then the
-// bytes, 72 in all. "Hello, Ada" is 10 bytes and "Hello, Grace" 12. The state lies on whole cache lines of 64 bytes:
-// 2 + 16 * 72 is 1154, and 19 lines hold it, 1216.
-state StdioConsole::mock (1216) at exit: bits @0 11, bits @2 1111111111, bytes @10 "Hello, Ada", bits @74 111111111111, bytes @82 "Hello, Grace"
+// bytes, 72 in all. "Hello, Ada" is 10 bytes and "Hello, Grace" 12. `input`, the lines a read takes, follows at 1154,
+// as long, and `taken`, an Int, at 2312, past 4 bytes that align it to 8. The state lies on whole cache lines of 64
+// bytes: 2320 bytes, and 37 lines hold them, 2368.
+state StdioConsole::mock (2368) at exit: bits @0 11, bits @2 1111111111, bytes @10 "Hello, Ada", bits @74 111111111111, bytes @82 "Hello, Grace"

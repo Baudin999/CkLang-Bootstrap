@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "console_read_finds_the_end_after_the_last_line_break";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Two reads, each into a string of 8 bytes of its own, each answer kept apart.
+fn main() effect Console -> Int {
+  let mut first: String<8> = [];
+  let mut second: String<8> = [];
+  let a: Unit or EndOfInput or LineTooLong = Console::read(first);
+  let b: Unit or EndOfInput or LineTooLong = Console::read(second);
+  0
+}
+
+# stdin
+Ada
+
+# expected:
+// The test holds no `test fn`, so it runs the program main starts, which reads with StdioConsole's own `read`. The
+// run's standard input is "Ada" and its line break. The first read takes Ada, without the line break, and answers
+// Unit; the second finds the end of the input before any byte and answers EndOfInput, its string emptied.
+check clean
+returns: 0
+
+// Each string is a list of 8 bytes, its occupancy bits in one byte and then its bytes, 9 bytes at alignment 1, from @0.
+// Each answer is a union whose sides are ordered by their identity, EndOfInput tag 0, LineTooLong tag 1 and Unit tag 2:
+// its u8 tag at 0 and LineTooLong's one Int at 8, 16 bytes at alignment 8, from @24 past 6 bytes of padding.
+frame fn main at return: first String<size: 8> as List<byte, size: 8> @0 (9) = bits @0 11100000, bytes @1 "Ada"
+frame fn main at return: second String<size: 8> as List<byte, size: 8> @9 (9) = bits @0 00000000
+frame fn main at return: a Unit or EndOfInput or LineTooLong @24 (16) = u8 @0 2
+frame fn main at return: b Unit or EndOfInput or LineTooLong @40 (16) = u8 @0 0

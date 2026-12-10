@@ -305,7 +305,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var count = Frame.Temporary(State.Int, Position(list));
         var address = Frame.Address(Element(list, Frame.Constant(0, State.Int)));
         var written = Frame.Builder.NewBlock();
-        Frame.Builder.Seal(new MirSystemCall(SystemCall.WriteStandardOutput, [address, count], written));
+        Frame.Builder.Seal(new MirSystemCall(SystemCall.WriteStandardOutput, [address, count], null, written));
         Frame.Builder.Start(written);
     }
 

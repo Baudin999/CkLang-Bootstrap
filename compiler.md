@@ -136,8 +136,9 @@ is a part of a larger one keeps the shape and leaves out the folder, which its p
 - Never does: build HIR. One `Stdlib` serves many compiles, so it holds the parse alone and each compile builds its own
   HIR of these units.
 - Units: `Floor.ckh` (machine leaves), `Types.ck` (aliases, String, List), `Prelude.ck` (operator traits and impls),
-  `Operators.ck`, `Assertions.ck` and `Crash.ck` (the `Assert` effect and its provider), `Terminal.ck` and
-  `StdioConsole.ck` (the `Console` effect, its provider and its mock).
+  `Operators.ck`, `Assertions.ck` and `Crash.ck` (the `Assert` effect and its provider), `Terminal.ckh`,
+  `Terminal.ck` and `StdioConsole.ck` (the `Console` effect and the errors its reads answer, their hints, its provider
+  and its mock).
 - Folder: `driver/Stdlib.cs`.
 
 ### 2.2 Lexer

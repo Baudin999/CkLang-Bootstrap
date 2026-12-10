@@ -19,5 +19,8 @@ public abstract record MirTerminator
     /// </summary>
     public IReadOnlyList<SourceId> Inlined { get; init; } = [];
 
+    /// <summary>The local this terminator writes the word it answers into, a call's or a call of the kernel's, or null.</summary>
+    public virtual MirLocal? Written => null;
+
     public abstract T Accept<T>(IMirTerminatorVisitor<T> visitor);
 }

@@ -41,6 +41,9 @@ public static class IrTarget
     /// </summary>
     public const string SyscallSymbol = "ck_syscall";
 
+    /// <summary>The number of Linux's read, which the Floor leaf `stdin` makes.</summary>
+    public const int ReadCall = 0;
+
     /// <summary>The number of Linux's write, which `ck_syscall` makes with its first argument.</summary>
     public const int WriteCall = 1;
 
@@ -58,6 +61,9 @@ public static class IrTarget
 
     /// <summary>Linux's TIMER_ABSTIME, the flag that has clock_nanosleep wait until a time on the clock, not for a span.</summary>
     public const int AbsoluteTime = 1;
+
+    /// <summary>The file descriptor of stdin, which the Floor leaf `stdin` reads from.</summary>
+    public const int StandardInput = 0;
 
     /// <summary>The file descriptor of stdout, which the Floor leaf `stdout` writes to.</summary>
     public const int StandardOutput = 1;

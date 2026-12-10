@@ -25,5 +25,7 @@ public sealed record MirCall(MirFunctionId Callee, IReadOnlyList<MirOperand> Arg
     /// </summary>
     public bool Lends { get; init; }
 
+    public override MirLocal? Written => Destination;
+
     public override T Accept<T>(IMirTerminatorVisitor<T> visitor) => visitor.VisitCall(this);
 }

@@ -49,6 +49,18 @@ impl Append<List<T, size: n>, List<T, size: m>> {
    fn append(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or CollectionFull = Floor::appended(c, items)
 }
 
+# page: /stdlib/StdioConsole.ck
+mod StdioConsole provides Console
+
+// This test's stdlib core lacks the operators a read is built on: the provider writes the text alone and reads no
+// line.
+fn line(text: String) -> Unit = Floor::stdout(text)
+
+fn read(mut into: String<size: n>) -> Unit or EndOfInput or LineTooLong {
+   Floor::cleared(into);
+   EndOfInput
+}
+
 # page: /stdlib/Rings.ck
 mod Rings
 
