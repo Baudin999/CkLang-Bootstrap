@@ -1,15 +1,19 @@
-import { compiled, file, memory, save, tree, type Diagnostic, type Lexed, type Compiled } from "./api.js";
+import { compiled, file, memory, save, tree, type Diagnostic, type Lexed, type Compiled, type Place } from "./api.js";
 import { Highlighter } from "./highlight.js";
+import { Inline } from "./inline.js";
 import { MemoryBar } from "./memory.js";
 import { Problems } from "./problems.js";
 import { FileTree } from "./tree.js";
 
-// The page: the project's files on the left, the editor in the middle with the last save's diagnostics under it, and
-// the memory of what the cursor stands in on the right. An edit runs the lexer alone; a save, Ctrl-S, writes the file
+// The page: the project's files on the left, the editor in the middle with the last save's diagnostics inline in it and
+// listed under it, and the memory of what the cursor stands in on the right. An edit runs the lexer alone; a save, Ctrl-S, writes the file
 // and runs the full compile.
 
 /** How long the cursor rests before the side bar asks for the memory where it stands. */
 const MEMORY_DELAY_MS = 120;
+
+/** How far from the editor's edge a place it opens stands, at least. */
+const SCROLL_MARGIN_PX = 80;
 
 /** The files the compiler reads, whose places the side bar asks about. */
 const SOURCE = /\.ckh?$/;
@@ -37,9 +41,11 @@ let path: string | null = null;
 let saved = editor.changeGeneration();
 let resting: number | undefined;
 let refusing = false;
+let diagnostics: Diagnostic[] = [];
 
 const files = new FileTree(byId("tree"), name => void openFile(name));
-const problems = new Problems(editor, byId("problems"), diagnostic => void openAt(diagnostic));
+const problems = new Problems(byId("problems"), diagnostic => void openAt(diagnostic));
+const inline = new Inline(editor, place => void openPlace(place));
 const memoryBar = new MemoryBar(byId("memory"));
 const highlighter = new Highlighter(editor, () => path, lexed);
 
@@ -69,8 +75,18 @@ function showTitle(): void {
 }
 
 function showCompile(answer: Compiled): void {
-  problems.show(answer.diagnostics, path);
+  diagnostics = answer.diagnostics;
+  problems.show(diagnostics);
+  inline.show(diagnostics, path);
+  showStale();
   status.textContent = answer.clean ? "Compiled clean" : "The compile refuses it";
+}
+
+/** Whether the text has changed since the save whose diagnostics the page shows, which the marks and the list say. */
+function showStale(): void {
+  const changed = !editor.isClean(saved);
+  inline.stale(changed);
+  problems.stale(changed);
 }
 
 async function openFile(name: string): Promise<void> {
@@ -82,21 +98,44 @@ async function openFile(name: string): Promise<void> {
   saved = editor.changeGeneration();
   editor.setOption("readOnly", false);
   files.select(name);
-  problems.mark(name);
+  inline.show(diagnostics, name);
+  showStale();
   showTitle();
   editor.focus();
 }
 
+/** Opens the place of `diagnostic`, where its mark stands now, and shows its reasoning. */
 async function openAt(diagnostic: Diagnostic): Promise<void> {
-  if (diagnostic.file === null) {
+  const at = diagnostic.at;
+  if (at === null) {
     return;
   }
 
-  if (diagnostic.file !== path) {
-    await openFile(diagnostic.file);
+  await openPlace(at);
+  const moved = inline.where(diagnostic);
+  if (moved !== null) {
+    go(moved);
   }
 
-  editor.setCursor({ line: diagnostic.line - 1, ch: diagnostic.column - 1 });
+  inline.activate(diagnostic);
+}
+
+/** Opens the file of `place`, a file of the project, and puts the cursor where it starts. */
+async function openPlace(place: Place): Promise<void> {
+  if (place.file === null) {
+    return;
+  }
+
+  if (place.file !== path) {
+    await openFile(place.file);
+  }
+
+  go({ line: place.line - 1, ch: place.column - 1 });
+}
+
+function go(position: CodeMirrorPosition): void {
+  editor.setCursor(position);
+  editor.scrollIntoView(position, SCROLL_MARGIN_PX);
   editor.focus();
 }
 
@@ -127,9 +166,11 @@ async function showMemory(): Promise<void> {
 editor.on("changes", () => {
   highlighter.edited();
   showTitle();
+  showStale();
 });
 
 editor.on("cursorActivity", () => {
+  inline.cursorAt(editor.getCursor());
   window.clearTimeout(resting);
   resting = window.setTimeout(() => void showMemory(), MEMORY_DELAY_MS);
 });

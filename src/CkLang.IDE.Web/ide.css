@@ -1,7 +1,8 @@
 :root {
   --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #dcdad2; --accent: #2457c5;
   --keyword: #8a2a6a; --type: #1f5f8b; --number: #9a5b00; --text: #2f7a3a; --comment: #8a8880;
-  --error: #c62828; --warning: #b8860b;
+  --error: #c62828; --warning: #b8860b; --defect: #7b3fb5; --reason: #2457c5;
+  --error-bg: #fdecea; --warning-bg: #fdf6e3; --defect-bg: #f3ecfa;
   --field: #8fb3f0; --bits: #f2c46d; --bytes: #7fd1c2; --items: #9fd68a; --tag: #c3a3ef; --payload: #f6d7e5;
   --temporary: #c9c7bf; --outgoing: #e8b98f; --pad: #eeece6;
 }
@@ -9,7 +10,8 @@
   :root {
     --bg: #17181b; --panel: #202126; --ink: #ecebe6; --muted: #9b9a94; --line: #33343a; --accent: #7ea4ff;
     --keyword: #d38ac0; --type: #7fb8e0; --number: #e0a95a; --text: #8fd19a; --comment: #7d7c76;
-    --error: #ff6b6b; --warning: #e6c35c;
+    --error: #ff6b6b; --warning: #e6c35c; --defect: #c59cf2; --reason: #7ea4ff;
+    --error-bg: #3a2224; --warning-bg: #36301d; --defect-bg: #2e2538;
     --field: #3d5f9e; --bits: #8a6a26; --bytes: #2f7a6c; --items: #4b7a3a; --tag: #6a4f99; --payload: #4a2a3a;
     --temporary: #4a4a50; --outgoing: #7a5230; --pad: #26272c;
   }
@@ -36,10 +38,16 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #editor .CodeMirror-cursor { border-left-color: var(--ink); }
 #problems { max-height: 30%; overflow: auto; border-top: 1px solid var(--line); padding: 8px 12px; }
 #problems ul { list-style: none; margin: 0; padding: 0; }
-#problems li { border-left: 3px solid var(--error); padding: 2px 8px; margin: 4px 0; }
+#problems h3 { display: flex; gap: 10px; align-items: baseline; margin: 10px 0 2px; }
+#problems h3 .counts { font: 11px ui-sans-serif, system-ui, sans-serif; color: var(--muted); }
+#problems li { display: flex; gap: 8px; align-items: baseline; border-left: 3px solid var(--error); padding: 2px 8px; margin: 3px 0; }
 #problems li.warning { border-left-color: var(--warning); }
+#problems li.defect { border-left-color: var(--defect); }
 #problems li.placed { cursor: pointer; }
 #problems li.placed:hover { background: var(--pad); }
+#problems .place { min-width: 4.5em; color: var(--muted); font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; }
+#problems .code { font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; color: var(--muted); }
+#problems.stale h2 { color: var(--warning); }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, "JetBrains Mono", Menlo, monospace; }
 
 /* The lexer's classes, one per HighlightClass of the compiler. */
@@ -49,9 +57,43 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 
 .ck-text { color: var(--text); }
 .ck-comment { color: var(--comment); font-style: italic; }
 
-/* The last save's diagnostics, where each lies. */
+/* The last save's diagnostics, where each lies, and the terse line of each under it. */
 .ck-error-mark { text-decoration: underline wavy var(--error); }
 .ck-warning-mark { text-decoration: underline wavy var(--warning); }
+.ck-defect-mark { text-decoration: underline wavy var(--defect); }
+.kind { font: 600 10px/1.6 ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; padding: 0 5px;
+  border-radius: 3px; color: #fff; background: var(--error); white-space: nowrap; }
+.warning .kind { background: var(--warning); }
+.defect .kind { background: var(--defect); }
+code { font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; background: var(--pad); padding: 0 3px; border-radius: 3px; }
+.ck-inline { margin: 2px 0 4px; padding: 3px 10px; border-left: 3px solid var(--error); background: var(--error-bg);
+  font: 12px/1.5 ui-sans-serif, system-ui, sans-serif; white-space: normal; }
+.ck-inline.warning { border-left-color: var(--warning); background: var(--warning-bg); }
+.ck-inline.defect { border-left-color: var(--defect); background: var(--defect-bg); }
+.ck-inline .head { display: flex; gap: 8px; align-items: baseline; cursor: default; }
+.ck-inline .message { flex: 1; }
+.ck-inline button { border: 0; background: none; font: inherit; cursor: pointer; padding: 0; color: var(--accent); }
+.ck-inline button.code { font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; text-decoration: underline dotted; }
+.ck-inline button:hover { text-decoration: underline; }
+.ck-inline ul.why { list-style: none; margin: 2px 0 0; padding: 0 0 0 4px; color: var(--reason); }
+.ck-inline ul.why li::before { content: "\2234  "; color: var(--muted); }
+.ck-inline .more:not(:empty) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.ck-inline .book { max-width: 80ch; }
+.ck-inline .book h3 { font-size: 12px; margin: 6px 0 2px; }
+.ck-inline .book p { margin: 3px 0; }
+.ck-inline pre.listing { padding: 4px 8px; background: var(--panel); border-radius: 3px; }
+.ck-inline .since { display: none; font-size: 11px; color: var(--muted); font-style: italic; }
+
+/* The reasoning of the diagnostic the cursor stands in: each place it rests on, worded beside its line. */
+.ck-reason-mark { background: color-mix(in srgb, var(--reason) 14%, transparent); border-bottom: 1px dotted var(--reason); }
+.ck-reason { margin-left: 3ch; color: var(--reason); font: italic 12px ui-sans-serif, system-ui, sans-serif; white-space: nowrap; }
+.ck-reason::before { content: "\2190  "; font-style: normal; }
+
+/* Once the text changes, every mark is the last save's, and shows it. */
+.ck-stale .ck-mark { text-decoration-style: dotted; }
+.ck-stale .ck-inline { opacity: .65; }
+.ck-stale .ck-inline .since { display: inline; }
+.ck-stale .ck-reason { opacity: .65; }
 
 ul.tree { list-style: none; margin: 0; padding-left: 14px; }
 nav > ul.tree { padding-left: 0; }

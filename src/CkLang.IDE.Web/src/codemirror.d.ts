@@ -6,13 +6,34 @@ interface CodeMirrorPosition {
   ch: number;
 }
 
+interface CodeMirrorRange {
+  from: CodeMirrorPosition;
+  to: CodeMirrorPosition;
+}
+
 interface CodeMirrorMark {
   clear(): void;
+  find(): CodeMirrorRange | undefined;
 }
 
 interface CodeMirrorMarkOptions {
   className: string;
   title?: string;
+}
+
+interface CodeMirrorBookmarkOptions {
+  widget: HTMLElement;
+  insertLeft: boolean;
+}
+
+interface CodeMirrorLineWidget {
+  clear(): void;
+  changed(): void;
+}
+
+interface CodeMirrorLineWidgetOptions {
+  coverGutter: boolean;
+  noHScroll: boolean;
 }
 
 interface CodeMirrorEditor {
@@ -22,8 +43,13 @@ interface CodeMirrorEditor {
   focus(): void;
   getCursor(): CodeMirrorPosition;
   setCursor(position: CodeMirrorPosition): void;
+  getLine(line: number): string | undefined;
   posFromIndex(index: number): CodeMirrorPosition;
   markText(from: CodeMirrorPosition, to: CodeMirrorPosition, options: CodeMirrorMarkOptions): CodeMirrorMark;
+  setBookmark(position: CodeMirrorPosition, options: CodeMirrorBookmarkOptions): CodeMirrorMark;
+  addLineWidget(line: number, node: HTMLElement, options: CodeMirrorLineWidgetOptions): CodeMirrorLineWidget;
+  scrollIntoView(position: CodeMirrorPosition, margin: number): void;
+  getWrapperElement(): HTMLElement;
   operation(work: () => void): void;
   changeGeneration(): number;
   isClean(generation: number): boolean;

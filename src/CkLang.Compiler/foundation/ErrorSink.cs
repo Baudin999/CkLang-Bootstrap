@@ -95,7 +95,7 @@ public sealed class ErrorSink(SourceMap map)
 
     /// <summary>Reports a warning at <paramref name="at"/>: the program builds, and what it does there may fail at run time.</summary>
     public void Warn(SourceId at, string message, string help, string code) =>
-        Report(new Diagnostic(DiagnosticKind.Warning, at, code, message, help));
+        Report(Diagnostic.Warning(at, message, help, code));
 
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the stop of the phase that cannot go on from it.</summary>
     public ReportedRefusal Refuse(SourceId at, string message, string help, string code)

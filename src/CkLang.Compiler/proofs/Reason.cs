@@ -13,8 +13,12 @@ public abstract record Reason
     {
     }
 
-    /// <summary>A local of an integer type or of Bool holds only <see cref="Holds"/>, the values its type declares.</summary>
-    public sealed record Typed(string? Name, Interval Holds) : Reason;
+    /// <summary>
+    /// A local of an integer type or of Bool holds only <see cref="Holds"/>, the values its type declares. A named local
+    /// carries its <see cref="Name"/> and the place its declaration writes it, <see cref="Declared"/>; a temporary
+    /// carries neither.
+    /// </summary>
+    public sealed record Typed(string? Name, SourceId? Declared, Interval Holds) : Reason;
 
     /// <summary>A scalar read from a place of the type <see cref="Type"/> holds only <see cref="Holds"/>, the values that type declares.</summary>
     public sealed record Placed(string Type, Interval Holds) : Reason;

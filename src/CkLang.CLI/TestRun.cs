@@ -274,12 +274,30 @@ public sealed class TestRun(CkTest test, CompiledStdlib stdlib, Toolchain toolch
                     : $"the run touches {touched} of its stack, not `{line}`:", ran.Output, RunLines);
         }
 
+        if (line.StartsWith(ReasonLines.Prefix, StringComparison.Ordinal))
+        {
+            return Reasoned(line[ReasonLines.Prefix.Length..]);
+        }
+
         if (line.StartsWith(AbsentPrefix, StringComparison.Ordinal))
         {
             return Printed(line[AbsentPrefix.Length..], absent: true);
         }
 
         return Printed(line, absent: false);
+    }
+
+    /// <summary>Whether a diagnostic `check` reports rests on the reason <paramref name="want"/> pins, as <see cref="ReasonLines"/> words it.</summary>
+    private string? Reasoned(string want)
+    {
+        Output(Verbs.CheckVerb);
+        var reasons = ReasonLines.Of(_sink);
+        if (reasons.Contains(want, StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        return With($"no diagnostic of `check` rests on `{want}`; they rest on:", string.Join('\n', reasons), DefectLines);
     }
 
     /// <summary>

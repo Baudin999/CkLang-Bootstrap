@@ -10,12 +10,13 @@ namespace CkLang.IDE.Server;
 
 /// <summary>
 /// The IDE's HTTP server, on 127.0.0.1 alone, one request at a time: the page and its files from <paramref name="web"/>,
-/// and the API under `/api/`, each answer the <see cref="Workspace"/>'s. It answers only a request addressed to its own
+/// and the API under `/api/`, each answer the <see cref="Workspace"/>'s, or the book's, which
+/// <paramref name="explanations"/> reads, for what a code means. It answers only a request addressed to its own
 /// host and port, so a page of another site that resolves its name to 127.0.0.1 reads nothing, and an API request only
 /// with the <see cref="ApiHeader"/> header, which a form or a link of another site cannot send, so no other site saves a
 /// file.
 /// </summary>
-public sealed class IdeServer(Workspace workspace, string web, int port)
+public sealed class IdeServer(Workspace workspace, Explanations explanations, string web, int port)
 {
     /// <summary>The header every API request carries; the page's own requests send it.</summary>
     public const string ApiHeader = "X-Ckc-Ide";
@@ -33,6 +34,8 @@ public sealed class IdeServer(Workspace workspace, string web, int port)
     private const string SaveRoute = "save";
     private const string CompiledRoute = "compiled";
     private const string MemoryRoute = "memory";
+    private const string ExplainRoute = "explain";
+    private const string CodeQuery = "code";
     private const string PathQuery = "path";
     private const string LineQuery = "line";
     private const string ColumnQuery = "column";
@@ -117,6 +120,12 @@ public sealed class IdeServer(Workspace workspace, string web, int port)
             return;
         }
 
+        if (route == ExplainRoute)
+        {
+            Explain(request, response);
+            return;
+        }
+
         var name = request.QueryString[PathQuery];
         if (name is null)
         {
@@ -197,6 +206,25 @@ public sealed class IdeServer(Workspace workspace, string web, int port)
         }
 
         return new LexView(Classes, flat, false, diagnostics);
+    }
+
+    /// <summary>What the book says of the code the request names, or that it says nothing of it.</summary>
+    private void Explain(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        var code = request.QueryString[CodeQuery];
+        if (code is null)
+        {
+            Send(response, HttpStatusCode.BadRequest, TextType, $"the request names no code in `{CodeQuery}`");
+            return;
+        }
+
+        if (explanations.Of(code) is not { } explanation)
+        {
+            Send(response, HttpStatusCode.NotFound, TextType, $"the book's appendix of diagnostics says nothing of `{code}`");
+            return;
+        }
+
+        Json(response, explanation, IdeJson.Default.ExplanationView);
     }
 
     private void Memory(HttpListenerRequest request, HttpListenerResponse response, string name)

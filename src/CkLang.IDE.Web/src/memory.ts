@@ -30,7 +30,7 @@ export class MemoryBar {
     const first = memory.entries[0];
     if (first === undefined) {
       this.trail = [];
-      const notes = memory.diagnostics.map(diagnostic => el("pre", "", diagnostic.text));
+      const notes = memory.diagnostics.map(diagnostic => el("pre", "", `${diagnostic.code}: ${diagnostic.message}`));
       this.host.replaceChildren(el("h2", "", "Memory"), el("p", "note", memory.note), ...notes);
       return;
     }

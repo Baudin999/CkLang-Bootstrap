@@ -16,10 +16,20 @@ public sealed record LexView(IReadOnlyList<string> Classes, IReadOnlyList<int> H
 /// <summary>What the last full compile reported: whether its sink holds nothing but warnings, and every diagnostic of it.</summary>
 public sealed record CompileView(bool Clean, IReadOnlyList<DiagnosticView> Diagnostics);
 
+/// <summary>
+/// What the book's appendix says of a code: what it means, the row of its table, and each section that shows a program
+/// it refuses.
+/// </summary>
+public sealed record ExplanationView(string Code, string Meaning, IReadOnlyList<SectionView> Sections);
+
+/// <summary>A section of the book's appendix: its title, after the code, and its markdown.</summary>
+public sealed record SectionView(string Title, string Markdown);
+
 /// <summary>The JSON the IDE answers, written at build time so it needs no reflection.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(TreeView))]
 [JsonSerializable(typeof(LexView))]
 [JsonSerializable(typeof(CompileView))]
 [JsonSerializable(typeof(MemoryView))]
+[JsonSerializable(typeof(ExplanationView))]
 internal sealed partial class IdeJson : JsonSerializerContext;

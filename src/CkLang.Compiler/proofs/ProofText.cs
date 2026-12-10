@@ -4,7 +4,7 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// Every word `ckc flow` prints, in one place, worded at print time from what the proofs know. A line is one claim a
+/// Every word `ckc flow` prints, and the reasons a diagnostic of a claim rests on, in one place, worded at print time from what the proofs know. A line is one claim a
 /// check makes: `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  proven: &lt;fact&gt;` when the proofs removed its check,
 /// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  checked at run time` when it still runs, and `&lt;fn&gt;
 /// &lt;line:col&gt; &lt;claim&gt;  fails, answered without a check: &lt;fact&gt;` when a claim a named arithmetic function
@@ -166,7 +166,18 @@ public static class ProofText
 
     private static string Bounded(string what, KnownInteger known, ErrorSink sink)
     {
-        var range = known.Range;
+        var text = Lies(what, known.Range);
+        if (known.By.Count > 0)
+        {
+            text += " by " + string.Join(FactSeparator, known.By.Select(reason => Words(reason, sink)));
+        }
+
+        return text;
+    }
+
+    /// <summary>`the value lies in 0 to 9`, `the value is 3`, each `but 0` when 0 is left out from between its ends.</summary>
+    private static string Lies(string what, Interval range)
+    {
         var text = $"the {what} lies in {range.Lo} to {range.Hi}";
         if (range.One is { } value)
         {
@@ -178,12 +189,22 @@ public static class ProofText
             text += ButZero;
         }
 
-        if (known.By.Count > 0)
+        return text;
+    }
+
+    /// <summary>
+    /// What a diagnostic of a claim the proofs could not show rests on, the value <paramref name="known"/> its claim
+    /// checks: first what they know of it, then each reason that bounds it, at the place the source states it.
+    /// </summary>
+    public static IReadOnlyList<DiagnosticReason> Reasons(KnownInteger known, ErrorSink sink)
+    {
+        var reasons = new List<DiagnosticReason> { new(null, Lies("value", known.Range)) };
+        foreach (var reason in known.By)
         {
-            text += " by " + string.Join(FactSeparator, known.By.Select(reason => Words(reason, sink)));
+            reasons.Add(new(Where(reason), Stated(reason, sink)));
         }
 
-        return text;
+        return reasons;
     }
 
     /// <summary>What a loop moves a value by on each pass: its one value, or its values from one end to the other.</summary>
@@ -197,15 +218,44 @@ public static class ProofText
         return $"{each.Lo} to {each.Hi}";
     }
 
-    private static string Words(Reason reason, ErrorSink sink) => reason switch
+    /// <summary>A reason as a line of `ckc flow` cites it: its words, and the place of a test or a check it names.</summary>
+    private static string Words(Reason reason, ErrorSink sink)
+    {
+        var words = Stated(reason, sink);
+        if (Cited(reason) is { } at)
+        {
+            return $"{words} at {Place(at, sink)}";
+        }
+
+        return words;
+    }
+
+    /// <summary>The test or the check <paramref name="reason"/> names, whose place `ckc flow` cites after its words; null for any other reason.</summary>
+    private static SourceId? Cited(Reason reason) => reason switch
+    {
+        Reason.Tested tested => tested.Said,
+        Reason.Passed passed => passed.Claim,
+        _ => null,
+    };
+
+    /// <summary>Where the source states <paramref name="reason"/>: the test or the check it names, the local a type bounds, or what a loop moves; null for a reason no place states.</summary>
+    private static SourceId? Where(Reason reason) => reason switch
+    {
+        Reason.Typed typed => typed.Declared,
+        Reason.Moved moved => moved.Of,
+        _ => Cited(reason),
+    };
+
+    /// <summary>What <paramref name="reason"/> says, without the place it is stated at.</summary>
+    private static string Stated(Reason reason, ErrorSink sink) => reason switch
     {
         Reason.Typed typed => $"{typed.Name ?? Temporary} holds {typed.Holds.Lo} to {typed.Holds.Hi} by its type",
         Reason.Returned returned => $"a call of {returned.Callee} returns {returned.Holds.Lo} to {returned.Holds.Hi} by its result type",
         Reason.Placed placed => $"a load of a {placed.Type} place holds {placed.Holds.Lo} to {placed.Holds.Hi} by its type",
         Reason.FirstEmpty first => $"a first empty slot is at most its capacity {first.Most}",
         Reason.Tested { Said: null } => "a test the compiler made",
-        Reason.Tested { Said: { } said } => $"the test {Text(said, sink)} at {Place(said, sink)}",
-        Reason.Passed passed => $"the check of {Text(passed.Claim, sink)} at {Place(passed.Claim, sink)}",
+        Reason.Tested { Said: { } said } => $"the test {Text(said, sink)}",
+        Reason.Passed passed => $"the check of {Text(passed.Claim, sink)}",
         Reason.Moved moved => $"a loop moves {moved.Name ?? $"{(moved.Counts ? Count : ValueOf)}{Text(moved.Of, sink)}"} by "
             + Each(moved.Each)
             + (moved.Most is { } most ? $" on each of at most {most} passes" : " on each pass"),

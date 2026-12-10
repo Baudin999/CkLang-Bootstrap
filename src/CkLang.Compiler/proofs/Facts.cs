@@ -90,7 +90,21 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Known Declared(MirLocal local)
     {
         var declaration = _function.Locals[local.Index];
-        return Typed(_types[declaration.Type], holds => new Reason.Typed(declaration.Name, holds));
+        return Typed(_types[declaration.Type], holds => TypedBy(declaration, holds));
+    }
+
+    /// <summary>
+    /// Why the local <paramref name="declaration"/> declares holds only <paramref name="holds"/>: its type, named where
+    /// its declaration writes it, or of no place for a temporary.
+    /// </summary>
+    public static Reason.Typed TypedBy(MirLocalDeclaration declaration, Interval holds)
+    {
+        if (declaration.Name is null)
+        {
+            return new(null, null, holds);
+        }
+
+        return new(declaration.Name, declaration.Source, holds);
     }
 
     /// <summary>

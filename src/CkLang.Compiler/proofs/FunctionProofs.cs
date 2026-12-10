@@ -189,7 +189,7 @@ public static class FunctionProofs
             var value = terms.Claimed(claim.Check, claim.Before, claim.At);
             if (value is null && Terms.Claims(claim.Check))
             {
-                value = Term.Run.Over(runner, function, claim.Check, KnownInteger.Of(claim.Proof.Range, []));
+                value = Term.Run.Over(runner, function, claim.Check, claim.Proof.Known.Unreasoned);
             }
 
             if (Requirement.Of(function.Name.Label, claim.Proof, value) is { } requirement)
@@ -436,7 +436,7 @@ public static class FunctionProofs
         {
             var known = facts.Of(argument);
             var declaration = callee.Locals[parameter.Index];
-            var holds = Facts.Typed(types[declaration.Type], values => new Reason.Typed(declaration.Name, values));
+            var holds = Facts.Typed(types[declaration.Type], values => Facts.TypedBy(declaration, values));
             if (!known.Inside(holds))
             {
                 throw new InvalidOperationException($"compiler bug: {function.Name.Label} passes {callee.Name.Label} a value known only in "

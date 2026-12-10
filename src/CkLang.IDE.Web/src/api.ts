@@ -10,16 +10,43 @@ export interface Tree {
 
 export type DiagnosticKind = "Program" | "Compiler" | "Warning";
 
-export interface Diagnostic {
+/** A place in a source file: `file` is its path in the project, or null outside it, and `shown` names it either way. */
+export interface Place {
   file: string | null;
+  shown: string;
   line: number;
   column: number;
   endLine: number;
   endColumn: number;
+}
+
+/** A fact a diagnostic rests on, where the source states it, or `at` null for one no place states. */
+export interface Reason {
+  at: Place | null;
+  words: string;
+}
+
+/** A diagnostic of the compile's one sink, terse in `message`, verbose in `help`, with the reasons it rests on. */
+export interface Diagnostic {
+  at: Place | null;
   kind: DiagnosticKind;
   code: string;
   message: string;
-  text: string;
+  help: string;
+  reasons: Reason[];
+}
+
+/** One section of the book's appendix that shows a program a code refuses. */
+export interface Section {
+  title: string;
+  markdown: string;
+}
+
+/** What the book's appendix of diagnostics says of a code. */
+export interface Explanation {
+  code: string;
+  meaning: string;
+  sections: Section[];
 }
 
 export interface Lexed {
@@ -111,6 +138,12 @@ export async function compiled(): Promise<Compiled> {
 export async function save(path: string, text: string): Promise<Compiled> {
   const response = await call("save", { path }, text);
   return (await response.json()) as Compiled;
+}
+
+/** What the book says of `code`. */
+export async function explain(code: string): Promise<Explanation> {
+  const response = await call("explain", { code }, null);
+  return (await response.json()) as Explanation;
 }
 
 export async function memory(path: string, line: number, column: number): Promise<Memory> {

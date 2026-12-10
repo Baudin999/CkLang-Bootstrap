@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_refused_narrowing_rests_on_the_facts_the_proofs_know";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The world answers `World::wide()`, which the proofs know only by its type. Past the test, y lies below 300, which
+// still passes u8.
+fn main() effect World -> Int {
+   let y: u16 = World::wide();
+   if y < 300 {
+      (y::<u8>)::<Int>
+   } else {
+      0
+   }
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn wide() -> u16
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn wide() -> u16 = 7
+
+# refusals
+E0840: 8, 8
+
+# expected:
+// A refusal of the proofs carries the facts it rests on, as a warning does: y lies in 0 to 299, its upper end bound by
+// the test `y < 300`, where the source writes it. The terse line and its help stay as `check` prints them.
+reason E0840: 8, 8: the value lies in 0 to 299
+reason E0840: 8, 8: the test y < 300 at 7:7
+check a_refused_narrowing_rests_on_the_facts_the_proofs_know/Main.ck:8:8: error[E0840]: `y` may not fit `u8`, and a coercion holds only a value the proofs show fits

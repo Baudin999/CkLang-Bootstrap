@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_warning_rests_on_the_facts_the_proofs_know";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The world answers `World::small()`, which the proofs know only by its type. Past the test, x lies below 100.
+fn main() effect World -> Int {
+   let x: u8 = World::small();
+   if x < 100 {
+      (x + 200)::<Int>
+   } else {
+      0
+   }
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn small() -> u8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn small() -> u8 = 7
+
+# warnings
+E0795: 7, 8
+
+# expected:
+// A warning carries the facts it rests on, each where the source states it: first what the proofs know of the value
+// its claim checks, then each fact that bounds an end of it. Past `x < 100`, x lies in 0 to 99, so `x + 200` lies in
+// 200 to 299: its lower end is bound by the type u8 the declaration of x writes, and its upper end by the test.
+reason E0795: 7, 8: the value lies in 200 to 299
+reason E0795: 7, 8: x holds 0 to 255 by its type at 5:8
+reason E0795: 7, 8: the test x < 100 at 6:7
+check a_warning_rests_on_the_facts_the_proofs_know/Main.ck:7:8: warning[E0795]: `x + 200` may overflow `u8`, and the program crashes at run time if it does

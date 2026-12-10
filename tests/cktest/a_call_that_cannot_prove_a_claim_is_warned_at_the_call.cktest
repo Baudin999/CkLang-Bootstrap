@@ -45,6 +45,8 @@ E0795: 10, 5
 check clean
 check a_call_that_cannot_prove_a_claim_is_warned_at_the_call/Main.ck:10:5: warning[E0795]: `a + b` in `add` may overflow `i32` by the values `add(World::most(), 3)` passes, and the program crashes at run time if it does
 check --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
+// The warning at the call rests on what the proofs know of `a + b` with the values that call passes: any i32 plus 3.
+reason E0795: 10, 5: the value lies in -2147483645 to 2147483650
 flow add requires a + b fits i32
 flow add 4:33 a + b fits -2147483648 to 2147483647  checked at run time
 flow main 9:21 add(1, 2) for add requires a + b fits i32  proven: the value is 3

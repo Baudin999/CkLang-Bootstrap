@@ -8,11 +8,12 @@ namespace CkLang.Compiler.Proofs;
 /// of the value it checks that proves it, or null when it is not proven and the check runs. The check is a
 /// <see cref="MirCheckBound"/>, a <see cref="MirCheckFits"/>, or the assignment of a <see cref="MirLeaf"/> that
 /// carries its own. <see cref="Reached"/> says whether the facts let any path reach it: a check in a block no edge
-/// reaches, or of a value known by none, never runs, so it never fails. <see cref="Range"/> is every value the proofs
-/// leave the checked value, proven or not, and <see cref="Bound"/> the values the claim says it lies in.
+/// reaches, or of a value known by none, never runs, so it never fails. <see cref="Known"/> is what the proofs
+/// know of the checked value, proven or not: every value they leave it and the reasons that bound it; <see cref="Bound"/>
+/// the values the claim says it lies in.
 /// <see cref="ProofText"/> words it.
 /// </summary>
-public sealed record Proof(string Function, SourceId At, MirStatement Check, KnownInteger? Fact, bool Reached, Interval Range, Interval Bound)
+public sealed record Proof(string Function, SourceId At, MirStatement Check, KnownInteger? Fact, bool Reached, KnownInteger Known, Interval Bound)
 {
     /// <summary>
     /// Whether the claim may fail when the program runs: it is not proven, neither here nor at every call, and a path

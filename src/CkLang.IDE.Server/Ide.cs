@@ -6,7 +6,8 @@ namespace CkLang.IDE.Server;
 
 /// <summary>
 /// `ckc ide`: compiles the stdlib once, compiles the project once, then serves the page that edits it on 127.0.0.1 until
-/// it is stopped. The page and what it loads lie in the `web` folder beside it.
+/// it is stopped. The page and what it loads lie in the `web` folder beside it, and the book's appendix of diagnostics,
+/// which explains each code, in the `book` folder.
 /// </summary>
 public static class Ide
 {
@@ -15,6 +16,7 @@ public static class Ide
 
     private const int FailedStatus = 1;
     private const string WebFolder = "web";
+    private const string Appendix = "book/18-diagnostics.md";
 
     /// <summary>Serves the project in <paramref name="folder"/>, a full path, against the stdlib in <paramref name="stdlibFolder"/>, a full path; answers the exit status.</summary>
     public static int Run(string folder, string stdlibFolder, int? port, TextWriter output, TextWriter errors)
@@ -40,7 +42,8 @@ public static class Ide
 
         var workspace = new Workspace(folder, stdlib);
         workspace.Compile();
-        var server = new IdeServer(workspace, Path.Combine(AppContext.BaseDirectory, WebFolder), serving);
+        var explanations = Explanations.Read(Path.Combine(AppContext.BaseDirectory, Appendix));
+        var server = new IdeServer(workspace, explanations, Path.Combine(AppContext.BaseDirectory, WebFolder), serving);
         try
         {
             server.Serve(output);

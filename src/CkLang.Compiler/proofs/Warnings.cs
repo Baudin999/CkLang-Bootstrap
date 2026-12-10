@@ -48,7 +48,7 @@ public static class Warnings
 
             if (MirExits.Claim(proof.Check) is { } fits)
             {
-                Warn(fits.Claim, fits, Placing.Here, sink);
+                Warn(fits.Claim, fits, proof.Known, Placing.Here, sink);
             }
         }
 
@@ -57,7 +57,7 @@ public static class Warnings
             var claim = meeting.Requirement.Claim;
             if (claim.Narrowing is null && MirExits.Claim(claim.Check) is { } fits)
             {
-                Warn(meeting.Call, fits, Placing.At(meeting, sink), sink);
+                Warn(meeting.Call, fits, meeting.Value, Placing.At(meeting, sink), sink);
             }
         }
     }
@@ -91,8 +91,18 @@ public static class Warnings
         }
     }
 
+    /// <summary>
+    /// The warning at <paramref name="at"/> of <paramref name="fits"/>, placed by <paramref name="placing"/>, which
+    /// rests on <paramref name="known"/>, what the proofs know of the value it checks.
+    /// </summary>
+    private static void Warn(SourceId at, MirFits fits, KnownInteger known, Placing placing, ErrorSink sink)
+    {
+        var warning = Warning(at, fits, placing, sink);
+        sink.Report(warning with { Reasons = ProofText.Reasons(known, sink) });
+    }
+
     /// <summary>The warning at <paramref name="at"/> of <paramref name="fits"/>, placed by <paramref name="placing"/>.</summary>
-    private static void Warn(SourceId at, MirFits fits, Placing placing, ErrorSink sink)
+    private static Diagnostic Warning(SourceId at, MirFits fits, Placing placing, ErrorSink sink)
     {
         var text = ProofText.Text(fits.Claim, sink);
         var type = fits.Type.Name;
@@ -102,28 +112,24 @@ public static class Warnings
                 throw new InvalidOperationException(
                     $"compiler bug: the count of `{text}` stays unproven, which the test before it or the checker bounds");
             case RaiseKind.IntegerOverflow:
-                sink.Warn(at, $"`{text}`{placing.In} may overflow `{type}`{placing.By}, and {Crashes} it does",
+                return Diagnostic.Warning(at, $"`{text}`{placing.In} may overflow `{type}`{placing.By}, and {Crashes} it does",
                     Wider(fits.Type) is { } wider
                         ? $"Widen the operands to `{wider}` first, as `a::<{wider}>` does, so every answer fits, or test them before it, so that every answer they leave fits `{type}`."
                         : $"Test the operands before it, so that every answer they leave fits `{type}`.",
                     ErrorCodes.MayOverflow);
-                break;
             case RaiseKind.RoundedPastType:
-                sink.Warn(at, $"`{text}`{placing.In} may round to no `{type}`{placing.By}, and {Crashes} it does",
+                return Diagnostic.Warning(at, $"`{text}`{placing.In} may round to no `{type}`{placing.By}, and {Crashes} it does",
                     $"A NaN, an infinity and a float whose integer lies outside {fits.Min} to {fits.Max} round to no `{type}`. Test the float before it, as `if x >= 0.0 && x < 1000.0 {{ … }}` does, so that every float it leaves rounds into `{type}`.",
                     ErrorCodes.MayRoundPastType);
-                break;
             case RaiseKind.DivideByZero:
-                sink.Warn(at, $"the divisor `{text}`{placing.In} of `{type}` may be 0{placing.By}, and {Crashes} it is",
+                return Diagnostic.Warning(at, $"the divisor `{text}`{placing.In} of `{type}` may be 0{placing.By}, and {Crashes} it is",
                     $"Prove it is not 0 with a test before it, as `if {text} != 0 {{ … }}` does.", ErrorCodes.MayDivideByZero);
-                break;
             case RaiseKind.ShiftPastWidth:
-                sink.Warn(at, $"the shift amount `{text}`{placing.In} may lie outside 0 to {fits.Max}, the bits of `{type}`{placing.By}, and {Crashes} it does",
+                return Diagnostic.Warning(at, $"the shift amount `{text}`{placing.In} may lie outside 0 to {fits.Max}, the bits of `{type}`{placing.By}, and {Crashes} it does",
                     Wider(fits.Type) is { } shifted
                         ? $"Test that it lies from 0 to {fits.Max} before it, or shift a `{shifted}`, whose bits hold more."
                         : $"Test that it lies from 0 to {fits.Max} before it.",
                     ErrorCodes.MayShiftPastWidth);
-                break;
             default:
                 throw new InvalidOperationException($"compiler bug: a claim of arithmetic that raises {fits.Raises}");
         }
