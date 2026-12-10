@@ -136,9 +136,12 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     {
         var variants = DataOf(variant.Union!).Variants;
         var number = variants.TakeWhile(known => known.Type != variant).Count();
-        return number < variants.Count
-            ? number
-            : throw new InvalidOperationException($"compiler bug: the checker let through `{variant}`, a variant of no data type");
+        if (number == variants.Count)
+        {
+            throw new InvalidOperationException($"compiler bug: the checker let through `{variant}`, a variant of no data type");
+        }
+
+        return number;
     }
 
     /// <summary>The variant <paramref name="pattern"/> names, as it is in this instance, or null.</summary>

@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_of_a_data_type_holds_none_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Holder { inner: Option<Int>, n: Int }
+
+const nothing: Option<Int> = None;
+const held: Holder = Holder { inner: None, n: 3 };
+
+fn main() -> Int {
+   let alone: Int = match nothing {
+   | Some(value) => value
+   | None => 4
+   };
+   let inside: Int = match held.inner {
+   | Some(value) => value
+   | None => held.n
+   };
+   Int::wrap(alone - 1 + inside)
+}
+
+# expected:
+// A constant of a data type may hold a variant that holds nothing, alone or as a record's field: its tag in static data.
+// Both reads find `None`, so main answers 4 - 1 + 3 = 6.
+check clean
+returns: 6

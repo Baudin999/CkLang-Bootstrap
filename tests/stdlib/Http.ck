@@ -76,8 +76,7 @@ trait Routed<A> {
 
 // What the event loop hears the transport by: the epoll instance that watches its file, `poller`, which the listener
 // holds for as long as the program runs; none for a transport of no file, or of one epoll cannot watch, as a regular
-// file, which is always ready to read. A roster's listener lies in static data, which holds no data value yet, so a
-// `None` is what it starts as.
+// file, which is always ready to read. The listener starts as `None` until the roster's start listens.
 record Listener { poller: Option<Descriptor> }
 
 // `listen` makes the listener of the transport's file. `ready` asks it whether the transport has something to say, a
