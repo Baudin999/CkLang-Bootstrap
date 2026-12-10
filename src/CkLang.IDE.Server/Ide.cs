@@ -17,8 +17,10 @@ public static class Ide
     private const string WebFolder = "web";
 
     /// <summary>Serves the project in <paramref name="folder"/>, a full path, against the stdlib in <paramref name="stdlibFolder"/>, a full path; answers the exit status.</summary>
-    public static int Run(string folder, string stdlibFolder, int port, TextWriter output, TextWriter errors)
+    public static int Run(string folder, string stdlibFolder, int? port, TextWriter output, TextWriter errors)
     {
+        folder = Path.TrimEndingDirectorySeparator(folder);
+        var serving = port ?? DefaultPort;
         if (!Project.IsProject(folder))
         {
             errors.WriteLine($"ckc ide: {folder} has no project.ck, so it is not a project");
@@ -38,14 +40,14 @@ public static class Ide
 
         var workspace = new Workspace(folder, stdlib);
         workspace.Compile();
-        var server = new IdeServer(workspace, Path.Combine(AppContext.BaseDirectory, WebFolder), port);
+        var server = new IdeServer(workspace, Path.Combine(AppContext.BaseDirectory, WebFolder), serving);
         try
         {
             server.Serve(output);
         }
         catch (HttpListenerException failed)
         {
-            errors.WriteLine($"ckc ide: cannot serve on port {port}: {failed.Message}");
+            errors.WriteLine($"ckc ide: cannot serve on port {serving}: {failed.Message}");
             return FailedStatus;
         }
 

@@ -64,7 +64,7 @@ public static class Verbs
             [RoundTripVerb] = (options, _, here) => options.Paths.Select(path => Guard(options, here, sink => RoundTrips(here, path, options.Stdlib, sink))).Max(),
             [TestVerb] = Tests.Run,
             [BatchVerb] = Batch.Run,
-            [IdeVerb] = (options, _, here) => Ide.Run(Path.TrimEndingDirectorySeparator(here.Read(options.Paths[0])), here.Read(options.Stdlib), options.Port ?? Ide.DefaultPort, here.Output, here.Errors),
+            [IdeVerb] = (options, _, here) => Ide.Run(here.Read(options.Paths[0]), here.Read(options.Stdlib), options.Port, here.Output, here.Errors),
             [FlowVerb] = (options, _, here) =>
                 Guard(options, here, sink => Flow(Loader(here, options.Paths[0], options.Stdlib, sink, PhaseClock.Unmeasured), here.Output)),
             [InvariantsVerb] = (options, _, here) => options.Paths.Select(path => Guard(options, here, sink => Hold(here, path, options.Stdlib, sink))).Max(),

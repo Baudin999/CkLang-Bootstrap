@@ -165,9 +165,20 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             }
         }
 
+        if (stdlib is null)
+        {
+            return (null, $"`{args[0]}` needs {StdlibFlag} <dir>: the primitive types and the operators come from the stdlib");
+        }
+
+        if (!Directory.Exists(here.Read(stdlib)))
+        {
+            return (null, $"{StdlibFlag} {stdlib} is not a directory");
+        }
+
         if (args[0] == Verbs.IdeVerb)
         {
-            return ValidateIde(paths, path, port, output, stdlib, here);
+            var strays = paths.Count > 0 || verbose || output is not null || spans || symbols || html || times;
+            return ValidateIde(path, port, strays, stdlib);
         }
 
         if (path is not null || port is not null)
@@ -179,14 +190,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         return Validate(args[0], paths, verbose, output, stdlib, spans, symbols, html, times, here);
     }
 
-    private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans,
+    private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string stdlib, bool spans,
         bool symbols, bool html, bool times, Invocation here)
     {
-        if (StdlibProblem(verb, stdlib, here) is { } problem)
-        {
-            return (null, problem);
-        }
-
         if ((spans || symbols) && verb != Verbs.HirVerb)
         {
             var flag = spans ? SpansFlag : SymbolsFlag;
@@ -219,43 +225,22 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         }
 
         return paths.Count == 0 ? (null, $"`{verb}` needs at least one path")
-            : (new Options(verb, paths, verbose, output, stdlib!, spans, symbols, html, times, null), string.Empty);
+            : (new Options(verb, paths, verbose, output, stdlib, spans, symbols, html, times, null), string.Empty);
     }
 
-    /// <summary>`ide` takes its project from <see cref="PathFlag"/> alone, and no flag that shapes another verb's output.</summary>
-    private static (Options? Options, string Error) ValidateIde(List<string> paths, string? path, int? port, string? output, string? stdlib, Invocation here)
+    /// <summary>`ide` takes its project from <see cref="PathFlag"/>, its port from <see cref="PortFlag"/> and the stdlib, and no other flag or path.</summary>
+    private static (Options? Options, string Error) ValidateIde(string? path, int? port, bool strays, string stdlib)
     {
-        if (StdlibProblem(Verbs.IdeVerb, stdlib, here) is { } problem)
-        {
-            return (null, problem);
-        }
-
         if (path is null)
         {
             return (null, $"`{Verbs.IdeVerb}` needs {PathFlag} <dir>: the project to edit");
         }
 
-        if (paths.Count > 0 || output is not null)
+        if (strays)
         {
-            return (null, $"`{Verbs.IdeVerb}` takes its project from {PathFlag} and only {PathFlag}, {StdlibFlag} and {PortFlag} besides");
+            return (null, $"`{Verbs.IdeVerb}` takes {PathFlag}, {StdlibFlag} and {PortFlag} alone: no other flag and no path");
         }
 
-        return (new Options(Verbs.IdeVerb, [path], false, null, stdlib!, false, false, false, false, port), string.Empty);
-    }
-
-    /// <summary>What is wrong with the stdlib a verb was given, or null when it is a directory.</summary>
-    private static string? StdlibProblem(string verb, string? stdlib, Invocation here)
-    {
-        if (stdlib is null)
-        {
-            return $"`{verb}` needs {StdlibFlag} <dir>: the primitive types and the operators come from the stdlib";
-        }
-
-        if (!Directory.Exists(here.Read(stdlib)))
-        {
-            return $"{StdlibFlag} {stdlib} is not a directory";
-        }
-
-        return null;
+        return (new Options(Verbs.IdeVerb, [path], false, null, stdlib, false, false, false, false, port), string.Empty);
     }
 }

@@ -40,7 +40,7 @@
   <PropertyGroup>
     <PageJs>$(BaseIntermediateOutputPath)web-js/</PageJs>
   </PropertyGroup>
-  <Target Name="CompilePage" BeforeTargets="Build;GetCopyToOutputDirectoryItems" Inputs="@(PageSource)" Outputs="$(PageJs)main.js">
+  <Target Name="CompilePage" Inputs="@(PageSource)" Outputs="$(PageJs)main.js">
     <Exec Command="$(Tsgo) --version" ConsoleToMSBuild="true" StandardOutputImportance="low">
       <Output TaskParameter="ConsoleOutput" PropertyName="FoundTsgo" />
     </Exec>
