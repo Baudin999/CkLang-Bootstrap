@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "leaf";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The clock answers a time, which the provider below makes of two numbers.
+fn main() effect Clock -> Int = Clock::now()
+
+# page: /stdlib/MonotonicClock.ck
+mod MonotonicClock provides Clock
+
+// A clock whose time is 40 and 2 added by the Floor's one leaf for the addition of integers.
+fn now() -> Int = Floor::iadd(40, 2)
+
+fn sleepUntil(at: Int) -> Unit {}
+
+# expected:
+check clean
+returns: 42

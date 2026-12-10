@@ -15,7 +15,9 @@ trait Add<A, B, R> {
 impl Add<i8,  i8,  i8>  { fn add(a: i8,  b: i8)  -> i8  = Floor::iadd(a, b) }
 impl Add<i16, i16, i16> { fn add(a: i16, b: i16) -> i16 = Floor::iadd(a, b) }
 impl Add<i32, i32, i32> { fn add(a: i32, b: i32) -> i32 = Floor::iadd(a, b) }
+// ANCHOR: add
 impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor::iadd(a, b) }
+// ANCHOR_END: add
 impl Add<u8,  u8,  u8>  { fn add(a: u8,  b: u8)  -> u8  = Floor::iadd(a, b) }
 impl Add<byte, byte, byte> { fn add(a: byte, b: byte) -> byte = Floor::iadd(a, b) }
 impl Add<u16, u16, u16> { fn add(a: u16, b: u16) -> u16 = Floor::iadd(a, b) }

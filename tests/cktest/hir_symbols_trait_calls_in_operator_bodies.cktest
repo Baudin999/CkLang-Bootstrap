@@ -14,7 +14,7 @@ fn main() -> Int = -(2 * 3) + 7
 // method to the one the attribute's trait declares, before any type is read, so it is never open.
 check clean
 hir --symbols stdlib/Operators.ck:42:17 trait -> witness trait stdlib/Operators.ck:41:4
-hir --symbols stdlib/Operators.ck:42:23 neg -> method Neg::neg stdlib/Prelude.ck:102:7
-hir --symbols stdlib/Operators.ck:61:29 mul -> method Mul::mul stdlib/Prelude.ck:44:7
+hir --symbols stdlib/Operators.ck:42:23 neg -> method Neg::neg stdlib/Prelude.ck:104:7
+hir --symbols stdlib/Operators.ck:61:29 mul -> method Mul::mul stdlib/Prelude.ck:46:7
 hir --symbols stdlib/Operators.ck:81:23 trait -> witness trait stdlib/Operators.ck:80:4
 hir --symbols stdlib/Operators.ck:81:29 add -> method Add::add stdlib/Prelude.ck:12:7

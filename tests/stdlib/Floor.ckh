@@ -34,7 +34,9 @@ type    usize      = u64
 // refused: the one instruction alone (FNV-1a multiplies in that ring). `ineg`
 // is signed alone: the negation of MIN raises `Overflow`, and an unsigned type
 // holds no negation. ──
+// ANCHOR: iadd
 fn iadd(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+// ANCHOR_END: iadd
 fn isub(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
 fn imul(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
 fn ineg(a: T) where T is i8 or i16 or i32 or i64 -> T
@@ -131,18 +133,22 @@ fn appended(mut c: List<T, size: n>, items: List<T, size: m>) -> Unit or Collect
 // nanoseconds past them. An `EpollEvent` is the kernel's epoll_event as x86-64 Linux lays it out, packed into 12 bytes:
 // the events, then the 64 bits of data a watch gives, as their low and high halves; `epoll_wait` writes the events of
 // ready files into the free slots of a list of them. `exit_group` ends the process and never answers. ──
+// ANCHOR: kernel_types
 newtype Descriptor = Int
 newtype KernelPath { terminated: true } = String<size: 64>
+// ANCHOR_END: kernel_types
 record Errno { number: Int }
 record Timespec { seconds: i64, nanoseconds: i64 }
 record EpollEvent { events: u32, low: u32, high: u32 }
 const standardInput: Descriptor = 0::<Descriptor>;
 const standardOutput: Descriptor = 1::<Descriptor>;
 const standardError: Descriptor = 2::<Descriptor>;
+// ANCHOR: kernel
 fn read { syscall: 0 } (d: Descriptor, mut into: List<byte, size: n>) -> Int or Errno
 fn write { syscall: 1 } (d: Descriptor, bytes: List<byte, size: n>) -> Int or Errno
 fn open { syscall: 2 } (path: KernelPath, flags: Int, mode: Int) -> Descriptor or Errno
 fn close { syscall: 3 } (d: Descriptor) -> Unit or Errno
+// ANCHOR_END: kernel
 fn lseek { syscall: 8 } (d: Descriptor, offset: Int, whence: Int) -> Int or Errno
 fn mkdir { syscall: 83 } (path: KernelPath, mode: Int) -> Unit or Errno
 fn rmdir { syscall: 84 } (path: KernelPath) -> Unit or Errno

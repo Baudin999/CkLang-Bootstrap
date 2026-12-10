@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "unproven";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A number added to itself.
+fn double(n: Int) -> Int = n + n
+
+// The clock's time is a number the proofs cannot know, so they cannot know that its double fits an Int.
+fn main() effect Clock -> Int = if double(Clock::now()) > 0 { 1 } else { 0 }
+
+# expected:
+// The claim is not settled, the program is held to a warning for it, and the check stays in the run.
+check clean
+flow double 4:28 n + n fits -9223372036854775808 to 9223372036854775807  checked at run time
+// Unproven, the add is followed by a jump to the raise of an overflow. `machine.cktest` pins that none follows when the
+// proofs settled it.
+assembly jo .Lck_raise_IntegerOverflow
+returns: 1
+
+# warnings
+E0795: 7, 36

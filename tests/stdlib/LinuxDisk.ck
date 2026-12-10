@@ -172,6 +172,7 @@ fn File::write(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or 
 
 fn File::append(path: String, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess = opened(path, bytes, to_append)
 
+// ANCHOR: size
 fn File::size(path: String) -> Int or NotFound or NoAccess {
    match Floor::open(path::<KernelPath>, read_only, 0) {
    | d: Descriptor => {
@@ -182,6 +183,7 @@ fn File::size(path: String) -> Int or NotFound or NoAccess {
    | e: Errno => refusal("open", e)::<Int or NotFound or NoAccess>
    }
 }
+// ANCHOR_END: size
 
 fn File::remove(path: String) -> Unit or NotFound or NoAccess {
    match Floor::unlink(path::<KernelPath>) {
@@ -273,6 +275,7 @@ fn refusal(syscall: String, e: Errno) -> NotFound or NoAccess {
    if missing { NotFound } else { NoAccess }
 }
 
+// ANCHOR: helpers
 // `d` closed; a close the kernel fails crashes the program.
 fn closed(d: Descriptor) -> Unit {
    match Floor::close(d) {
@@ -305,6 +308,7 @@ fn sizeOf(d: Descriptor) -> Int {
    }
    }
 }
+// ANCHOR_END: helpers
 
 // `d` moved back to the start of its file.
 fn rewound(d: Descriptor) -> Unit {

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "machine";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A point on a grid of whole numbers.
+record Point { x: Int, y: Int }
+
+// A number added to itself.
+fn double(n: Int) -> Int = n + n
+
+// The height of a point, doubled.
+fn rise(p: Point) -> Int = double(p.y)
+
+// The point's height is 20, doubled 40, and 2 more is 42.
+fn main() -> Int = rise(Point { x: 1, y: 20 }) + 2
+
+# expected:
+check clean
+// The resolver gives each name the declaration it stands for: the call `double` the function at 7:4, the `p` the
+// parameter at 10:9, and the `y` after it the field of the record `p` has.
+hir --symbols Main.ck:10:28 double -> function double Main.ck:7:4
+hir --symbols Main.ck:10:35 p -> parameter p Main.ck:10:9
+hir --symbols Main.ck:10:37 y -> open field Point.y Main.ck:4:24
+hir fn rise(p: Point) -> Int { double(p.y) }
+// The proofs say what `double` requires of its callers, and `rise` passes it on to its own.
+flow double requires n + n fits i64
+flow rise 10:28 double(p.y) for double requires n + n fits i64  passed on to the callers of rise
+// `main` proves the claim with 40, so no overflow test follows the add.
+flow main 13:20 rise(Point { x: 1, y: 20 }) for rise requires n + n fits i64 in double  proven: the value is 40
+no assembly jo .Lck_raise_IntegerOverflow
+// Run as written, `main` calls `rise`, which calls `double`.
+assembly main call "ck_Main.rise"
+returns: 42

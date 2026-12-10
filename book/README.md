@@ -35,6 +35,7 @@ To write one, create its file and link it from its entry. The file names are fix
 | Examples | `18-examples.md` |
 | Diagnostics | `19-diagnostics.md` |
 | The standard library | `20-standard-library.md` |
+| Lowering | `21-lowering.md` |
 
 The gate fails when SUMMARY.md links a file that does not exist, or when a file in `src/` is not linked.
 

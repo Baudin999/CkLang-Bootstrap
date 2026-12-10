@@ -21,5 +21,5 @@ E0884: 5, 6
 // A program's trait may not take a name the stdlib already gives: `Widen` would shadow the stdlib's, so it is refused.
 // The impl's `Widen` still names the stdlib's, whose impl names the part that widens in its head: i8 has none to name,
 // so the impl is refused where it is written, and nothing breaks past it.
-check `Widen` would shadow the name it already means, declared at stdlib/Prelude.ck:787:7
+check `Widen` would shadow the name it already means, declared at stdlib/Prelude.ck:789:7
 check `Widen<i8>` names no part that widens

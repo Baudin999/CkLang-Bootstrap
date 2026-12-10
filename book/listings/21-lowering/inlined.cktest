@@ -1,0 +1,29 @@
+# optimised
+
+# page: /project.ck
+mod Project
+
+const name: String = "inlined";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A point on a grid of whole numbers.
+record Point { x: Int, y: Int }
+
+// A number added to itself.
+fn double(n: Int) -> Int = n + n
+
+// The height of a point, doubled.
+fn rise(p: Point) -> Int = double(p.y)
+
+// The point's height is 20, doubled 40, and 2 more is 42.
+fn main() -> Int = rise(Point { x: 1, y: 20 }) + 2
+
+# expected:
+check clean
+// The inlining pass copied `rise` and `double` into main, which no longer calls either.
+no assembly main call "ck_Main.rise"
+no assembly main call "ck_Main.double"
+returns: 42

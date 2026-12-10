@@ -33,6 +33,10 @@
 - [Writing an application](17-writing-an-application.md)
 - [Examples](18-examples.md)
 
+# Under the hood
+
+- [Lowering](21-lowering.md)
+
 # Appendix
 
 - [Diagnostics](19-diagnostics.md)

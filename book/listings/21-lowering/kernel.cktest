@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "kernel";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes the 5 bytes of "hello" to a file named by a path, reads the file back into a list of 16 slots, and answers how
+// many bytes it read. The run is the real one, over Linux, in a directory of its own.
+fn main() effect File -> Int {
+    let text: List<byte, size: 16> = [104, 101, 108, 108, 111];
+    let mut back: List<byte, size: 16> = [];
+    match File::write("note.txt", text) {
+    | Unit => {}
+    | NotFound => {}
+    | NoAccess => {}
+    }
+    match File::read("note.txt", back) {
+    | count: Int => count
+    | NotFound => 0
+    | NoAccess => 0
+    | FileTooLarge => 0
+    }
+}
+
+# expected:
+check clean
+// The kernel got the path's bytes ended by a 0 byte, and each list by its address and its count of slots, or the
+// count it read could not be 5.
+returns: 5
+// Each leaf of the kernel is the one `ck_syscall` call of the crt, after the number of its syscall: `open` is 2.
+assembly mov $2, %rdi
+assembly call "ck_syscall"
