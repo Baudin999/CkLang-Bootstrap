@@ -27,13 +27,20 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
     public long Whole => Stack.Bytes + Registered;
 
     /// <summary>
-    /// The map of what the source declares at <paramref name="line"/> and <paramref name="column"/> of the file at
-    /// <paramref name="path"/>, each place resolved through <paramref name="sources"/>: the entries of the innermost
-    /// declaration of a record or a data type that holds the place, a variant inside its data type, every instance of a
-    /// generic one, and no actor. Its entries are none when no declaration holds the place.
+    /// The map of what the source declares at <paramref name="at"/>, each declaration's place resolved through
+    /// <paramref name="sources"/>: the entries of the innermost declaration of a record, a data type, a function or a
+    /// lambda that holds the place where <paramref name="at"/> starts, from its first character to the place just past
+    /// its last: a variant inside its data type, a lambda inside its function, every instance of a generic one, and no
+    /// actor. Its entries are none when no declaration holds the place, or there is no place.
     /// </summary>
-    public MemoryMap DeclaredAt(SourceMap sources, string path, int line, int column)
+    public MemoryMap DeclaredAt(SourceMap sources, SourcePlace? at)
     {
+        if (at is not { } subject)
+        {
+            return this with { Entries = [], Actors = [] };
+        }
+
+        var offset = subject.Span.Start;
         var declared = new List<(MemoryEntry Entry, TextSpan Span)>();
         foreach (var entry in Entries)
         {
@@ -43,12 +50,7 @@ public sealed record MemoryMap(IReadOnlyList<MemoryEntry> Entries, IReadOnlyDict
             }
 
             var place = sources.Resolve(id);
-            if (place.File.Path != path)
-            {
-                continue;
-            }
-
-            if (place.File.Offset(line, column) is not { } offset)
+            if (place.File.Path != subject.File.Path)
             {
                 continue;
             }

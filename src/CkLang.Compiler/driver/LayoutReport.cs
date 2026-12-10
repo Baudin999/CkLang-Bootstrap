@@ -17,7 +17,8 @@ namespace CkLang.Compiler.Driver;
 /// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type, and alike
 /// for a union, each side in the order of its tags,
 /// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
-/// `fn main   size 8  align 8   main_n Int in register, temporary Int @0 from Main.ck:4:9`.
+/// `fn main   size 8  align 8   main_n Int in register, temporary Int @0 from Main.ck:4:9`, with its call stack,
+/// `calls     184 B   fn first 56, fn second 72, fn third 56`.
 /// Every type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
 /// answer for that id; every name is printed as the source writes it. Each line is an entry of a <see cref="MemoryMap"/>,
 /// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print. Each actor
@@ -102,7 +103,7 @@ public sealed class LayoutReport
             report.Held(type);
         }
 
-        entries.AddRange(functions.Select(report.Frame));
+        entries.AddRange(functions.Select(function => report.Frame(lir, function)));
         var actors = subject is null ? states.Select(report.Actor).ToList() : [];
         return new MemoryMap(entries, report._held, Stack(lir, lir.Roots[root]), actors);
     }
@@ -114,10 +115,33 @@ public sealed class LayoutReport
     /// </summary>
     private static MemoryStack Stack(IrProgram lir, IrRoot root)
     {
-        var stack = root.Stack;
+        var deepest = root.Stack.Deepest;
+        var frames = new long[lir.Functions.Count];
+        for (var place = 0; place < deepest.Functions.Count; place++)
+        {
+            frames[deepest.Functions[place]] = deepest.Frames[place];
+        }
+
         IReadOnlyList<MemoryFunction> functions = [.. lir.Functions.Select((function, index) =>
-            new MemoryFunction(Label(function), function.Frame.StackBytes, stack.Frames[index]))];
-        return new MemoryStack(functions, stack.Deepest, root.Entry.Frame.StackBytes, IrTarget.CrtBytes, stack.Bytes);
+            new MemoryFunction(Label(function), function.Frame.StackBytes, frames[index]))];
+        return new MemoryStack(functions, deepest.Functions, root.Entry.Frame.StackBytes, IrTarget.CrtBytes, root.Stack.Bytes);
+    }
+
+    /// <summary>
+    /// The call stack of a function, <paramref name="chain"/>, the deepest chain down from a call that enters it, each
+    /// of its functions, of <paramref name="lir"/>, with the bytes a call to it takes and its frames on the chain; null
+    /// when the function counts no chain of its own.
+    /// </summary>
+    private static MemoryChain? Calls(IrProgram lir, IrChain? chain)
+    {
+        if (chain is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<MemoryFunction> functions = [.. chain.Functions.Select((index, place) =>
+            new MemoryFunction(Label(lir.Functions[index]), lir.Functions[index].Frame.StackBytes, chain.Frames[place]))];
+        return new MemoryChain(functions, chain.Bytes);
     }
 
     /// <summary>
@@ -136,9 +160,10 @@ public sealed class LayoutReport
     /// then each parameter its caller passes on the stack, which lies in the caller's outgoing area, at its offset in
     /// the incoming area, as `function_name Int incoming @0`, or `incoming @0` for one the source does not name,
     /// followed by `in register` for one that lives in a register once it arrives. A slot in a register takes no byte
-    /// of the frame, and each parameter passed on the stack is one word.
+    /// of the frame, and each parameter passed on the stack is one word. The entry is declared where the function or
+    /// the lambda is, and carries its call stack, the functions of <paramref name="lir"/> its deepest chain reaches.
     /// </summary>
-    private MemoryEntry Frame(IrFunction function)
+    private MemoryEntry Frame(IrProgram lir, IrFunction function)
     {
         var frame = function.Frame;
         IEnumerable<MemoryPart> outgoing = frame.Outgoing == 0
@@ -184,7 +209,8 @@ public sealed class LayoutReport
         }
 
         var label = Label(function);
-        return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. temporaries, .. incoming]);
+        var entry = Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame.Bytes, frame.Alignment, [.. outgoing, .. named, .. temporaries, .. incoming]);
+        return entry with { Declared = function.Source, Calls = Calls(lir, function.Chain) };
     }
 
     /// <summary>

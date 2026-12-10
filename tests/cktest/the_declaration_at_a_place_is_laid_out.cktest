@@ -33,5 +33,9 @@ memory at Main.ck:5:1 Shape     size 32  align 8   tag u8 @0, Shape::Circle @8 (
 // A place inside a variant names the variant alone, not the data type around it.
 memory at Main.ck:7:10 Shape::Square  size 24  align 8   side Int as i64 @0, origin Point @8 (16)
 no memory at Main.ck:7:10 tag u8
-// A place in a function declares no record or data type.
-memory at Main.ck:11:3 declares no record or data type at Main.ck:11:3
+// A use of a record or a variant names it, as its declaration does.
+memory at Main.ck:11:10 Point     size 16  align 8
+memory at Main.ck:12:18 Shape::Circle  size 8  align 8   radius Int as i64 @0
+// A place in a function names the function, and a place no declaration holds names nothing.
+memory at Main.ck:11:3 fn main
+memory at Main.ck:2:1 lays out no record, data type or function at Main.ck:2:1

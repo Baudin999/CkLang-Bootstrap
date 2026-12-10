@@ -98,12 +98,44 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     public MemoryMap? Memory(Lowering lowering, HirFn root, string? subject) => LayoutReport.Map(this, lowering, root, subject);
 
     /// <summary>
-    /// The memory of what the source declares at <paramref name="line"/> and <paramref name="column"/> of the file
-    /// named <paramref name="file"/> in the project, as <see cref="MemoryMap.DeclaredAt"/> finds it in the map of every
-    /// entry. Null when a type it names lies past the reach, its refusal reported into the sink.
+    /// The memory of what the source names at <paramref name="line"/> and <paramref name="column"/> of the file named
+    /// <paramref name="file"/> in the project, as <see cref="MemoryMap.DeclaredAt"/> finds it in the map of every entry:
+    /// of the declaration a name written there refers to, or else of the declaration that holds the place. Null when a
+    /// type it names lies past the reach, its refusal reported into the sink.
     /// </summary>
-    public MemoryMap? MemoryAt(Lowering lowering, HirFn root, string file, int line, int column) =>
-        Memory(lowering, root, null)?.DeclaredAt(Sink.Map, Project.PathOf(file), line, column);
+    public MemoryMap? MemoryAt(Lowering lowering, HirFn root, string file, int line, int column)
+    {
+        var at = SubjectAt(Project.PathOf(file), line, column);
+        return Memory(lowering, root, null)?.DeclaredAt(Sink.Map, at);
+    }
+
+    /// <summary>
+    /// The place a reader asks of at <paramref name="line"/> and <paramref name="column"/> of the file at <paramref
+    /// name="path"/>: the name of the declaration the name written there refers to, as <see cref="NamedAt"/> finds it,
+    /// or the place itself when no name written there refers to one. Null when the project holds no file at the path,
+    /// or the place lies outside its text.
+    /// </summary>
+    private SourcePlace? SubjectAt(string path, int line, int column)
+    {
+        var file = Project.Hir.Files.FirstOrDefault(each => each.Span.File.Path == path);
+        if (file is null)
+        {
+            return null;
+        }
+
+        var text = file.Span.File;
+        if (text.Offset(line, column) is not { } offset)
+        {
+            return null;
+        }
+
+        if (NamedAt.Of(file, offset) is { } declared)
+        {
+            return new SourcePlace(declared.Node.Span.File, declared.Name.Span);
+        }
+
+        return new SourcePlace(text, new TextSpan(offset, offset));
+    }
 
     /// <summary>
     /// The label of the instance of `main` the run that starts at <paramref name="root"/> calls: a test's calls `main`

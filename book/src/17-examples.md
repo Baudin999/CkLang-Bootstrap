@@ -160,6 +160,10 @@ fn main   152 bytes, align 8
   register  main_while.count  Int as i64                          0
   register  main_multiple     Int as i64                          0
   register  main_while.count  Int as i64                          0
+
+calls     208 bytes
+
+  fn main      208
 ```
 
 The sieve sits on the stack as 13 bytes of occupancy bits, one per slot, then the 100 `Bool`s. `count`, `n`,

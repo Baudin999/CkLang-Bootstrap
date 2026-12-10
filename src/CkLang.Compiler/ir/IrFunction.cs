@@ -16,4 +16,11 @@ public sealed record IrFunction(string Symbol, string Name, string Label, IrFram
 {
     /// <summary>The name of the code point where the function's frame is entered.</summary>
     public static IrLabel Entry { get; } = new("entry");
+
+    /// <summary>
+    /// The deepest chain of calls down from a call that enters it afresh, once every frame of the program is laid out;
+    /// null for a lambda that reenters a recursion, which only a run of that recursion calls, so its calls count in
+    /// that run's chain and no chain of its own.
+    /// </summary>
+    public IrChain? Chain { get; init; }
 }

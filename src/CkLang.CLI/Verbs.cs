@@ -143,7 +143,7 @@ public static class Verbs
 
     /// <summary>
     /// Prints the layout of every record, local and frame, then every byte the stack takes along its deepest call chain; or the layout of each
-    /// one in <paramref name="subjects"/>, a name or a place, as `Main.ck:3:8`, which names the record or data type declared there, as <paramref name="render"/> writes them: <see cref="MemoryTable"/> for people, <see cref="MemoryLines"/> for the compiler tests.
+    /// one in <paramref name="subjects"/>, a name or a place, as `Main.ck:3:8`, which names the record, data type or function a name written there refers to, or else the one declared around it, as <paramref name="render"/> writes them: <see cref="MemoryTable"/> for people, <see cref="MemoryLines"/> for the compiler tests.
     /// </summary>
     public static int? Memory(Func<Rooted?> load, IReadOnlyList<string> subjects, Func<IReadOnlyList<MemoryMap>, bool, IEnumerable<string>> render, TextWriter output)
     {
@@ -178,9 +178,9 @@ public static class Verbs
     }
 
     /// <summary>
-    /// The memory of <paramref name="subject"/>: every entry when it is null, the record or data type declared at it when
-    /// it is a place, as `Main.ck:3:8`, and else the entries named so. Null when it lays out nothing, the refusal in the
-    /// project's sink.
+    /// The memory of <paramref name="subject"/>: every entry when it is null, what it names when it is a place, as
+    /// `Main.ck:3:8`, as <see cref="CheckedProject.MemoryAt"/> finds it, and else the entries named so. Null when it lays
+    /// out nothing, the refusal in the project's sink.
     /// </summary>
     private static MemoryMap? Subject(CheckedProject project, Lowering lowering, HirFn root, string? subject)
     {
@@ -192,7 +192,7 @@ public static class Verbs
         if (PlaceSubject.Parse(subject) is { } place)
         {
             var declared = project.MemoryAt(lowering, root, place.File, place.Line, place.Column);
-            return Found(project, declared, $"declares no record or data type at {subject}");
+            return Found(project, declared, $"lays out no record, data type or function at {subject}");
         }
 
         var named = project.Memory(lowering, root, subject);

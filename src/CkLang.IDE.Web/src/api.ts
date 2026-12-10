@@ -82,6 +82,19 @@ export interface MemoryPart {
   slot: MemorySlot | null;
 }
 
+/** A function of a call stack: the bytes a call to it takes on the stack, and how many of its frames the chain holds at once. */
+export interface MemoryFunction {
+  label: string;
+  stackBytes: number;
+  frames: number;
+}
+
+/** A function's call stack: the deepest chain of calls down from a call of it, its own frame first, and its bytes. */
+export interface MemoryChain {
+  functions: MemoryFunction[];
+  bytes: number;
+}
+
 export interface MemoryEntry {
   kind: "Type" | "Local" | "Frame";
   label: string;
@@ -90,6 +103,8 @@ export interface MemoryEntry {
   parts: MemoryPart[];
   text: string;
   written: string;
+  /** A frame's call stack; null for every other entry, and for a lambda that reenters a recursion. */
+  calls: MemoryChain | null;
 }
 
 export interface Memory {

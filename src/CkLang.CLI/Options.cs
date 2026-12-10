@@ -31,8 +31,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    the layout of every record, data type, local and function frame,
                                    then every byte the stack takes, along its deepest call chain;
                                    or the layout of the records, data types, locals and functions named;
-                                   or of the innermost record or data type declared at the place, as
-                                   `Main.ck:3:8`
+                                   or of what the place names, as `Main.ck:3:8`: the record, data type
+                                   or function a name written there refers to, else the innermost one
+                                   declared around it; a function with its call stack
           ckc assembly <dir|file.cktest> [fn]
                                    the x86 assembly `build` links, as the emitter wrote it, without the crt;
                                    or only the text of the function named

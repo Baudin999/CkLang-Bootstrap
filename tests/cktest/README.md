@@ -130,7 +130,7 @@ the next header. Text before the first header is ignored.
 | `check <text>` | `ckc check` output contains `<text>` |
 | `check --verbose <text>` | `ckc check --verbose` output contains `<text>`: a refusal's source line, caret and help |
 | `memory <text>` | `ckc memory` output contains `<text>` |
-| `memory at <file>:<line>:<column> <text>` | `ckc memory <dir> <file>:<line>:<column>` output contains `<text>`: the layout of the innermost record or data type whose declaration holds the place, from its first character to the place just past its last; a variant inside its data type names the variant alone |
+| `memory at <file>:<line>:<column> <text>` | `ckc memory <dir> <file>:<line>:<column>` output contains `<text>`: the layout of what the place names. A name written there, from its first character to the place just past its last, names the declaration it refers to; any other place names the innermost declaration that holds it. A record, a data type, a variant inside its data type, which names the variant alone, or a function or a lambda, whose frame is followed by its call stack, the line `calls`: the deepest chain of calls down from a call of it, its own frame first |
 | `assembly <text>` | `ckc assembly` output contains `<text>`: the x86 assembly `ckc build` links, as the emitter wrote it |
 | `assembly main <text>` | `ckc assembly <dir> main` output contains `<text>`: the text of `main` alone, between its `.type` and its `.size` line |
 | `flow <line>` | a line of `ckc flow` output is exactly `<line>`: one claim a run-time check makes, as `main 5:28 xs[i] inside 5  proven: <fact>` when the proofs removed the check, `main 5:28 xs[i] inside 5  checked at run time` when it still runs, or `known 6:48 127 + 1 fits -128 to 127  fails, answered without a check: <fact>` when a claim a named arithmetic function answers, as `T::checked(e)` or `T::wrap(e)`, fails whenever it is reached, so its path goes straight to its answer, the IntegerBound or the cut value, and no check runs, or `add 3:33 a + b fits -2147483648 to 2147483647  proven at every call` when the claim is a requirement every call proves; a requirement, as `add requires a + b fits i32`, or `next requires a + b fits i32 in add` for one a function passes on, naming whose claim it is, once for each value it passes on, however many of its calls pass it; or how a call meets a requirement of its callee, as `main 9:22 add(count, 1) for add requires a + b fits i32  proven: <fact>`, `passed on to the callers of next`, or `checked at run time` |
@@ -253,7 +253,9 @@ stack, and a bit of main's result that the two runs read apart came from the pai
 
 Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
 the deepest call chain can take, and past it the most a call into the crt takes, a raise's 23 bytes, which cover a write
-to stdout's 8. A `binary stack` line is what the built binary asks the crt to map and commit, read from its own symbol
+to stdout's 8. A function's own share of it follows its frame in `ckc memory` output, as `calls     312 B   fn down 80
+x 3, fn first 32`: the deepest chain of calls down from a call of it, entered afresh, its own frame first, so the
+`calls` line of a root is its run's stack less the entry and the crt. A `binary stack` line is what the built binary asks the crt to map and commit, read from its own symbol
 table. A `touches:` line is the machine's: the test runner runs the binary a user runs, unchanged, under Linux's ptrace,
 and `src/CkLang.CLI/StackInspector.cs` says how it measures and why the measure is exact to the byte. Its author derives
 it from the chain the run takes, from the test down: each frame on it, the return address its call pushes, the registers

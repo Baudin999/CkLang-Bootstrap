@@ -23,10 +23,10 @@ public static class LirBuilder
         var symbols = program.Functions.Select(function => FunctionSymbols.Of(function.Name)).ToList();
         IReadOnlyList<(IrFunction Function, IReadOnlyList<IrStatic> Data)> lowered = [.. program.Functions.Select((function, index) =>
             sink.Within(function.Source, () => Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts, sink), symbols, sink)))];
-        IReadOnlyList<IrFunction> functions = [.. lowered.Select(each => each.Function)];
         IReadOnlyList<(IrFunction Function, IReadOnlyList<IrStatic> Data)> entries =
             [.. program.Roots.Select(root => RootEntry.Of(program.Functions[root.Index], symbols[root.Index], program.Types))];
-        var stacks = StackAccount.Of(program, functions, [.. entries.Select(entry => entry.Function)], sink);
+        IReadOnlyList<IrFunction> laidOut = [.. lowered.Select(each => each.Function)];
+        var (functions, stacks) = StackAccount.Of(program, laidOut, [.. entries.Select(entry => entry.Function)], sink);
         IReadOnlyList<IrRoot> roots = [.. program.Roots.Select((root, index) => new IrRoot(symbols[root.Index], entries[index].Function, stacks[index]))];
         IReadOnlyList<IrStatic> data = [.. lowered.SelectMany(each => each.Data), .. entries.SelectMany(entry => entry.Data)];
         IReadOnlyList<IrStatic> statics = [.. StaticLowering.Of(program.Statics, layouts), .. data.DistinctBy(each => each.Symbol)];

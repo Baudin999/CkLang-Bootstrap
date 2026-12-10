@@ -1,4 +1,4 @@
-import type { Memory, MemoryEntry, MemorySlot } from "./api.js";
+import type { Memory, MemoryChain, MemoryEntry, MemorySlot } from "./api.js";
 import { el } from "./dom.js";
 
 /** One step of what the side bar shows: an entry, and the slot of the step before it that holds it. */
@@ -8,9 +8,10 @@ interface Step {
 }
 
 /**
- * The side bar: the plex layout of the record or data type declared where the cursor stands, as the last save's
- * compile laid it out, the same entries `ckc memory` prints. It draws each slot at the offset and over the bytes the
- * entry gives it, and computes none; a slot that holds a record, a data type or a list steps into its entry.
+ * The side bar: what the cursor names, as the last save's compile laid it out, the same entries `ckc memory` prints:
+ * the plex layout of a record or a data type, or a function's frame and its call stack. It draws each slot at the
+ * offset and over the bytes the entry gives it, and each function of the call stack over the bytes the chain gives it,
+ * and computes none; a slot that holds a record, a data type or a list steps into its entry.
  */
 export class MemoryBar {
   private trail: Step[] = [];
@@ -63,12 +64,68 @@ export class MemoryBar {
       this.strip(entry.size, slots.filter(slot => slot.inEntry && slot.kind !== "Variant")),
       this.table(slots),
     );
+    if (entry.kind === "Frame") {
+      children.push(...this.callStack(entry));
+    }
+
     const declared = this.trail.length === 1 ? this.others : [];
     for (const other of declared) {
       children.push(el("p", "note", `Also declared here: ${other.label}, size ${other.size} B, align ${other.alignment}`));
     }
 
     this.host.replaceChildren(...children);
+  }
+
+  /**
+   * The call stack of the function whose frame `entry` lays out: the deepest chain of calls down from a call of it, each
+   * function over the bytes its frames take on it, in the order the chain reaches them.
+   */
+  private callStack(entry: MemoryEntry): HTMLElement[] {
+    const heading = el("h3", "", "Call stack");
+    const calls = entry.calls;
+    if (calls === null) {
+      return [heading, el("p", "note", "A lambda that reenters a recursion: its calls count in the call stack of that recursion's run.")];
+    }
+
+    const reaches = calls.functions.map(fn => fn.label).join(" > ");
+    return [
+      heading,
+      el("p", "facts", `${calls.bytes} B, the deepest chain of calls down from a call of ${entry.label}: ${reaches}`),
+      this.chain(calls),
+      this.chainTable(calls),
+    ];
+  }
+
+  /** The chain's bytes in one row to scale: each function over the bytes its frames take. */
+  private chain(calls: MemoryChain): HTMLElement {
+    const strip = el("div", "strip");
+    for (const fn of calls.functions) {
+      const bytes = fn.stackBytes * fn.frames;
+      strip.append(this.segment("k-Call", fn.label, bytes, calls.bytes, `${fn.label}: ${this.taken(fn.stackBytes, fn.frames)}`));
+    }
+
+    return strip;
+  }
+
+  private chainTable(calls: MemoryChain): HTMLElement {
+    const head = el("tr", "", el("th", "", "function"), el("th", "num", "a call"), el("th", "num", "frames"), el("th", "num", "on the chain"));
+    const rows: HTMLElement[] = [head];
+    for (const fn of calls.functions) {
+      const bytes = fn.stackBytes * fn.frames;
+      const row = el("tr", "", el("td", "", fn.label), el("td", "num", `${fn.stackBytes} B`), el("td", "num", String(fn.frames)), el("td", "num", `${bytes} B`));
+      rows.push(row);
+    }
+
+    return el("table", "", ...rows);
+  }
+
+  /** The bytes a function's frames take, as `56 B` or `88 B x 3`. */
+  private taken(stackBytes: number, frames: number): string {
+    if (frames === 1) {
+      return `${stackBytes} B`;
+    }
+
+    return `${stackBytes} B x ${frames}`;
   }
 
   /** The way back from a type stepped into, each step a link. */

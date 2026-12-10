@@ -7,7 +7,7 @@ namespace CkLang.IDE.Server;
 /// <summary>
 /// The project the IDE edits: its folder, the stdlib it compiles against, compiled once, and the last full compile,
 /// which a save runs. Every answer is the compiler's: the lexer's classes on every edit, the diagnostics of the one
-/// sink of a compile, and the memory layout of what the source declares at a place. The workspace decides nothing.
+/// sink of a compile, and the memory layout of what the source names at a place. The workspace decides nothing.
 /// </summary>
 public sealed class Workspace(string folder, CompiledStdlib stdlib)
 {
@@ -107,8 +107,9 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
     }
 
     /// <summary>
-    /// The memory of what the source declares at <paramref name="line"/> and <paramref name="column"/> of the file
-    /// named <paramref name="name"/>, as the last compile laid it out, or why there is none.
+    /// The memory of what the source names at <paramref name="line"/> and <paramref name="column"/> of the file named
+    /// <paramref name="name"/>, as the last compile laid it out, a function's frame with its call stack, or why there is
+    /// none.
     /// </summary>
     public MemoryView Memory(string name, int line, int column)
     {
@@ -132,7 +133,7 @@ public sealed class Workspace(string folder, CompiledStdlib stdlib)
 
         if (map.Entries.Count == 0)
         {
-            return MemoryView.Without("no record or data type is declared here");
+            return MemoryView.Without("nothing here is laid out: no record or data type, and no function with a frame of its own");
         }
 
         return new MemoryView(map.Entries, map.TypesByIndex, string.Empty, []);

@@ -635,7 +635,7 @@ failed. No compiler test triggers them, since a compiler test holds its project 
 | E0975 | The assembler or the linker ran and exited with a failure, which its own message explains. No cktest reaches it. |
 | E0976 | A file or a directory that could not be read, as an IO error says. No cktest reaches it. |
 | E0977 | A compiler test whose program holds more than one `test fn`, where the lines of a test speak of one run. No cktest reaches it, since it fails the test itself. |
-| E0978 | `ckc memory` asked for a record or a local no layout holds. No cktest reaches it: the verb is run by hand. |
+| E0978 | `ckc memory` asked for a record or a local no layout holds, or for a place that names no record, data type or function the program lays out. |
 | E0979 | `ckc roundtrip` on a file whose tree does not print back to its exact bytes. No cktest reaches it: the gate runs the verb over the stdlib, which round-trips. |
 | E0980 | `ckc test` given paths that hold no project and no `.cktest` file. No cktest reaches it, since the gate always gives a test directory. |
 | E1022 | `ckc serve`, or a compiler test's `# http`, on a project whose config writes no `port` for the host to listen on. No cktest pins it: a refusal line needs a place in a source file. |

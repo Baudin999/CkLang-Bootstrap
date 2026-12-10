@@ -9,8 +9,9 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>
 /// Counts the stack each run of a program needs, once its frames are laid out: from its root, the chain of calls that
 /// takes the most bytes on the stack together, with what the root's entry takes and the most a call into the crt takes
-/// past it, <see cref="IrTarget.CrtBytes"/>. The calls allow a chain whose every function holds no more frames than its
-/// own `rec&lt;N&gt;` allows in one run of its recursion.
+/// past it, <see cref="IrTarget.CrtBytes"/>; and for each function, the deepest chain down from a call that enters it
+/// afresh, which the IDE and `ckc memory` show as its call stack. The calls allow a chain whose every function holds no
+/// more frames than its own `rec&lt;N&gt;` allows in one run of its recursion.
 /// <para>
 /// A recursion counts its levels, one count for each function of its cycle across its instances. The functions that
 /// count its levels are the functions of its cycle and each lambda that reenters it; a function between that only
@@ -45,14 +46,17 @@ public sealed class StackAccount
     }
 
     /// <summary>
-    /// The stack of each run of <paramref name="program"/>, whose function i lowered to <paramref
-    /// name="functions"/>[i], one per root, whose entry is the one of <paramref name="entries"/> at its place; a stack
-    /// the target cannot reserve is refused into <paramref name="sink"/>.
+    /// The functions of <paramref name="program"/>, whose function i lowered to <paramref name="functions"/>[i], each
+    /// with its deepest chain, and the stack of each run of it, one per root, whose entry is the one of <paramref
+    /// name="entries"/> at its place; a stack the target cannot reserve is refused into <paramref name="sink"/>.
     /// </summary>
-    public static IReadOnlyList<IrStack> Of(MirProgram program, IReadOnlyList<IrFunction> functions, IReadOnlyList<IrFunction> entries, ErrorSink sink)
+    public static (IReadOnlyList<IrFunction> Functions, IReadOnlyList<IrStack> Stacks) Of(MirProgram program, IReadOnlyList<IrFunction> functions,
+        IReadOnlyList<IrFunction> entries, ErrorSink sink)
     {
         var account = new StackAccount(program.Functions, functions);
-        return [.. program.Roots.Select((root, index) => account.Of(root, entries[index], sink))];
+        IReadOnlyList<IrStack> stacks = [.. program.Roots.Select((root, index) => account.Of(root, entries[index], sink))];
+        IReadOnlyList<IrFunction> chained = [.. functions.Select((function, index) => function with { Chain = account.ChainOf(index) })];
+        return (chained, stacks);
     }
 
     /// <summary>The stack of the run that starts at <paramref name="root"/>, whose entry is <paramref name="entry"/>.</summary>
@@ -70,13 +74,21 @@ public sealed class StackAccount
                 Help, ErrorCodes.StackPastTheTarget);
         }
 
-        var frames = new long[functions.Count];
-        foreach (var (index, count) in deepest.Frames)
+        return new IrStack(deepest.Lowered, (long)total);
+    }
+
+    /// <summary>
+    /// The deepest chain down from a call that enters function <paramref name="index"/> afresh; none for a lambda that
+    /// reenters a recursion, which is never entered so.
+    /// </summary>
+    private IrChain? ChainOf(int index)
+    {
+        if (_functions[index].Recursion is { Levels: null })
         {
-            frames[index] = (long)count;
+            return null;
         }
 
-        return new IrStack(frames, deepest.Order, (long)total);
+        return From(index).Deepest.Lowered;
     }
 
     /// <summary>
@@ -411,6 +423,9 @@ public sealed class StackAccount
 
         /// <summary>One frame of function <paramref name="index"/>, of <paramref name="bytes"/> bytes on the stack.</summary>
         public static Chain Of(int index, BigInteger bytes) => new(bytes, new Dictionary<int, BigInteger> { [index] = 1 }, [index]);
+
+        /// <summary>The chain as the LIR holds it: its functions in order, the frames of each, and its bytes.</summary>
+        public IrChain Lowered => new(Order, [.. Order.Select(index => (long)Frames[index])], (long)Bytes);
 
         /// <summary>This chain, then <paramref name="below"/> under it.</summary>
         public Chain Then(Chain below)

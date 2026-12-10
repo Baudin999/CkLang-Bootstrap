@@ -1,0 +1,58 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_use_names_its_declaration_and_a_function_its_call_stack";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn third(n: Int) -> Int = n
+
+fn second(n: Int) -> Int = third(n)
+
+fn first(p: Point) -> Int = second(p.x)
+
+fn rec<3> down(n: Int) -> Int {
+  if n <= 0 { first(Point { x: n, y: n }) } else { let below: Int = down(n - 1); below }
+}
+
+fn main() -> Int {
+  let p: Point = Point { x: 2, y: 1 };
+  down(first(p))
+}
+
+# expected:
+// A place inside a function's declaration names the function: its frame, then its call stack, the deepest chain of
+// calls down from a call of it, its own frame first. A function takes on the stack its frame, the 8-byte return
+// address its call pushes and 8 bytes for each register it saves: third 0 + 8 + 8, second 0 + 8 + 2 * 8, first
+// 0 + 8 + 3 * 8, down 24 + 8 + 6 * 8 and main 16 + 8 + 3 * 8.
+check clean
+memory at Main.ck:5:4 fn third  size 0  align 1
+memory at Main.ck:5:4 calls     16 B   fn third 16
+// A name written at the place names what it refers to, the same as its declaration does: the call of third in second
+// names third, and the call of second in first names second, not the function the call is written in.
+memory at Main.ck:7:28 calls     16 B   fn third 16
+memory at Main.ck:9:29 calls     40 B   fn second 24, fn third 16
+no memory at Main.ck:9:29 fn first
+// down holds its rec<3> levels at once: every level but the last waits on the next one's answer, and the last calls
+// first, which calls second, which calls third: 80 * 3 + 32 + 24 + 16.
+memory at Main.ck:17:3 fn down   size 24  align 8
+memory at Main.ck:17:3 calls     312 B   fn down 80 x 3, fn first 32, fn second 24, fn third 16
+// The place just past a name's last character names it too, as an editor's cursor stands after a word.
+memory at Main.ck:17:7 calls     312 B   fn down 80 x 3, fn first 32, fn second 24, fn third 16
+memory at Main.ck:17:8 calls     72 B   fn first 32, fn second 24, fn third 16
+memory at Main.ck:12:15 calls     72 B   fn first 32, fn second 24, fn third 16
+// main's deepest chain is the one through down, 48 + 312, and that chain is its run's stack.
+memory at Main.ck:15:1 calls     360 B   fn main 48, fn down 80 x 3, fn first 32, fn second 24, fn third 16
+memory fn main 48, fn down 80 x 3, fn first 32, fn second 24, fn third 16, crt 23
+memory at Main.ck:16:3 fn main   size 16  align 8
+// A use of a record names the record, and a field read through a value names the record that declares the field.
+memory at Main.ck:12:21 Point     size 16  align 8   x Int as i64 @0, y Int as i64 @8
+memory at Main.ck:9:38 Point     size 16  align 8
+memory at Main.ck:9:13 Point     size 16  align 8
+// Int is the stdlib's alias of a scalar, which lays out nothing, and neither does a place no declaration holds.
+memory at Main.ck:9:23 lays out no record, data type or function at Main.ck:9:23
+memory at Main.ck:2:1 lays out no record, data type or function at Main.ck:2:1

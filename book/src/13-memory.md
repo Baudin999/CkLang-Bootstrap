@@ -313,6 +313,10 @@ fn main   16 bytes, align 8
   register  main_sum      Int as i64           0
   register  main_level    u8                   0
   register  main_slot.at  Int as i64           0
+
+calls     72 bytes
+
+  fn main      72
 ```
 
 `ckc memory` lays out the program as `ckc build` compiles it, with the optimisations on. `total` is called from one
@@ -327,6 +331,11 @@ is the bytes a slot takes in the frame. Read the rows from the top:
 - `main_levels` as `address`: the parameter `levels` of `total` is the address of that list, and it lives in a register.
 - `main_sum`, `main_level` and `main_slot.at`, the loop's place in the list, each live in a register for the whole
   function. A row marked `register` takes no byte of the frame, so its size is 0.
+
+Under the frame, `calls` is the function's call stack: the deepest chain of calls down from a call of it, each
+function with the bytes a call to it takes on the stack, its frame, its return address and the registers it saves.
+`main` calls nothing once `total` runs inside it, so its chain is `main` alone, 16 bytes of frame, 8 of return address
+and 48 of the six registers it saves.
 
 A value stored whole, as a list is, lives in the frame. Every slot keeps its place for the whole function, so the frame
 is one fixed layout, and its size is a number.

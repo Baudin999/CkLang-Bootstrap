@@ -19,8 +19,5 @@ public sealed record MemoryStack(IReadOnlyList<MemoryFunction> Functions, IReadO
     /// </summary>
     public string Text =>
         string.Create(CultureInfo.InvariantCulture,
-            $"stack     {Bytes} B   entry {EntryBytes}, {string.Join(", ", Deepest.Select(index => Part(Functions[index])))}, crt {CrtBytes}");
-
-    private static string Part(MemoryFunction function) =>
-        string.Create(CultureInfo.InvariantCulture, $"{function.Label} {function.StackBytes}{(function.Frames == 1 ? string.Empty : $" x {function.Frames}")}");
+            $"stack     {Bytes} B   entry {EntryBytes}, {string.Join(", ", Deepest.Select(index => Functions[index].Text))}, crt {CrtBytes}");
 }

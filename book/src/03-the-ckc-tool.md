@@ -146,7 +146,8 @@ Point     16 bytes, align 8
 
 A `Point` is 16 bytes, aligned to 8: `x` at offset 0, `y` at offset 8, each an `Int`, which is an `i64`.
 
-A place in the source, its file, line and column, names the record or data type declared there:
+A place in the source, its file, line and column, names what is declared there, or what the name written there refers
+to: `Main.ck:4:9` is the declaration of `Point`, and `Main.ck:10:13` its use in `area`, which name the same record:
 
 ```output 03-the-ckc-tool/square memory Main.ck:4:9
 Point     16 bytes, align 8
@@ -154,6 +155,26 @@ Point     16 bytes, align 8
   @0  x  Int as i64    8
   @8  y  Int as i64    8
 ```
+
+A place in a function names the function: its frame, then its call stack, the deepest chain of calls down from a call
+of it, each function on it with the bytes a call to it takes on the stack:
+
+```output 03-the-ckc-tool/square memory Main.ck:14:4
+fn main   32 bytes, align 8
+
+  @0        temporary  Int as i64    8  from Main.ck:14:20
+  @8        temporary  Int as i64    8  from Main.ck:10:43
+  @16       temporary  Int as i64    8  from Main.ck:10:61
+  @24       temporary  Int as i64    8  from Main.ck:10:42
+  register  main_from  address       0
+  register  main_to    address       0
+
+calls     88 bytes
+
+  fn main      88
+```
+
+`main` calls nothing: `area` is inlined into it, as the assembly below shows, so its work sits in main's frame.
 
 `ckc memory square --html` draws the whole program's memory as one HTML page.
 
