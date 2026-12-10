@@ -1,7 +1,7 @@
 // The IDE's server, as the page calls it. Every answer is the compiler's; the page computes no size, offset or class.
 
 /** The header the server asks of every API request, which a page of another site cannot send. */
-const API_HEADER = "X-Ckide";
+const API_HEADER = "X-Ckc-Ide";
 
 export interface Tree {
   name: string;

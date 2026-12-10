@@ -18,7 +18,7 @@ namespace CkLang.IDE.Server;
 public sealed class IdeServer(Workspace workspace, string web, int port)
 {
     /// <summary>The header every API request carries; the page's own requests send it.</summary>
-    public const string ApiHeader = "X-Ckide";
+    public const string ApiHeader = "X-Ckc-Ide";
 
     private const string Host = "127.0.0.1";
     private const string HostHeader = "Host";
