@@ -169,7 +169,7 @@ A stdlib function calls an operation as a program's function does: its row names
 the provider. The stdlib is checked once for every program, against the effect's declaration, and each program's build
 wires the provider its config chooses into the call, or that provider's mock in a test's run. A program whose run
 reaches such a call while the effect has no provider is refused with E0503 at the stdlib's call, the place that needs
-one. `Http.ck` sends a web actor's response this way, through the effect `Transport`, in [Actors](12-actors.md).
+one. `Http.ck` sends a web actor's response this way, through the effect `Transport`, in [Actors](13-actors.md).
 
 ## Mocks
 
