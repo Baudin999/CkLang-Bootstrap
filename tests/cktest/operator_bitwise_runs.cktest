@@ -21,14 +21,10 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 8, 21
-E0795: 8, 21
-E0795: 9, 22
-E0795: 9, 22
-E0795: 10, 4
-
 # expected:
-// &, |, ^, << and the signed and unsigned >>: 8 + 14 + 6 + 48 - 4 + 25.
+// &, |, ^, << and the signed and unsigned >>: 8 + 14 + 6 + 48 - 4 + 25. Each operand is one constant, so the proofs
+// know each answer exactly, and every sum fits.
 check clean
+flow main 8:21 (a & b) + (a | b) + (a ^ b) fits -9223372036854775808 to 9223372036854775807  proven: the value is 28 by the constant 12; the constant 10
+flow main 10:4 logic + shifts fits -9223372036854775808 to 9223372036854775807  proven: the value is 97 by the constant 12; the constant 10; the constant 2; the constant -16; the constant 200; the constant 3
 returns: 97

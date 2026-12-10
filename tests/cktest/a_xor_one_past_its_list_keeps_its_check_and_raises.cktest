@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_xor_one_past_its_list_keeps_its_check_and_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `(key & 7) ^ -8` lies in -8 to -1, so 7 more lies in -1 to 6, and -1 is one before the first of the 16 slots: the
+// proofs keep the read's check, and a key whose low 3 bits are clear fails it.
+fn main() effect World -> Int {
+   let levels: List<Int, 16> = [0, 40];
+   let key: Int = World::hide(16);
+   match levels[((key & 7) ^ -8) + 7] { | Some(v) => v | None => 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+# expected:
+// 16 & 7 is 0, `0 ^ -8` is -8 and 7 more is -1, before the slots 0 to 15: the check raises, and a raise ends the run
+// with 101.
+check clean
+flow main 8:10 levels[((key & 7) ^ -8) + 7] inside 16  checked at run time
+crashes: 101

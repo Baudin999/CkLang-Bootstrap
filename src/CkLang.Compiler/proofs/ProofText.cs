@@ -254,6 +254,7 @@ public static class ProofText
         Reason.Returned returned => $"a call of {returned.Callee} returns {returned.Holds.Lo} to {returned.Holds.Hi} by its result type",
         Reason.Placed placed => $"a load of a {placed.Type} place holds {placed.Holds.Lo} to {placed.Holds.Hi} by its type",
         Reason.FirstEmpty first => $"a first empty slot is at most its capacity {first.Most}",
+        Reason.Constant constant => $"the constant {constant.Value}",
         Reason.Tested { Said: null } => "a test the compiler made",
         Reason.Tested { Said: { } said } => $"the test {Text(said, sink)}",
         Reason.Passed passed => $"the check of {Text(passed.Claim, sink)}",

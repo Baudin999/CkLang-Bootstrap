@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_an_index_a_mask_bounds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `key & 15` keeps the low 4 bits of any key, so it lies in 0 to 15, inside the 16 slots, and needs no check whatever
+// the world answers. `key & 16` may keep the bit 16, one past the last slot, so its read keeps its check.
+fn main() effect World -> Int {
+   let levels: List<Int, 16> = [0, 40, 0, 0, 0, 0, 0, 2];
+   let key: Int = World::hide(-31);
+   let low: Int = match levels[key & 15] { | Some(v) => v | None => 0 };
+   let past: Int = match levels[key & 16] { | Some(v) => v | None => 0 };
+   if low == 40 && past == 0 { 42 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+# expected:
+// -31 is ...1110 0001 in two's complement: its low 4 bits are 1, so slot 1 holds 40, and its bit 16 is clear, so
+// `key & 16` reads slot 0, which holds 0.
+check clean
+flow main 8:25 levels[key & 15] inside 16  proven: the index lies in 0 to 15 by the constant 15
+flow main 9:26 levels[key & 16] inside 16  checked at run time
+returns: 42

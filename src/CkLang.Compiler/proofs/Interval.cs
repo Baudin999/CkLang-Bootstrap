@@ -114,6 +114,9 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
         return NoZero || other.NoZero ? met.WithoutZero : met;
     }
 
+    /// <summary>Every integer from <see cref="Lo"/> to <see cref="Hi"/>, 0 among them where it lies between the ends.</summary>
+    public Interval Spanned => new(Lo, Hi);
+
     /// <summary>Every value either holds; no values add none. 0 is left out when neither holds it.</summary>
     public Interval Hull(Interval other)
     {
@@ -130,23 +133,28 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
     /// The exact answers <paramref name="operation"/> at <paramref name="at"/> gives over operands of these intervals,
     /// at every width, so a sum, difference, product, negation or signed quotient may answer past the format. A
     /// comparison answers a Bool, false or true. A quotient lies among its operands' quotients, and a remainder takes
-    /// its dividend's sign nearer 0 than its divisor, signed or unsigned alike. Any other operation never leaves its
-    /// format, so it answers inside <paramref name="at"/>, every operand of which lies there,
-    /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
-    /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached. A
-    /// rounding's operand is a float, no integer: <see cref="FloatRange.Rounded"/> answers it.
+    /// its dividend's sign nearer 0 than its divisor, signed or unsigned alike. An operation over bits never leaves its
+    /// format, every operand of which lies there but a shift's amount, which may be of any type: <see cref="Bits"/>
+    /// and <see cref="Shifts"/> answer it exactly, a shift over the amounts from 0 up to the width less 1 alone, as the
+    /// check before it holds the amount. An operand known by no value leaves the answer none: the leaf is never
+    /// reached. A rounding's operand is a float, no integer: <see cref="FloatRange.Rounded"/> answers it.
     /// </summary>
     public static Interval Leaf(FloorOperation operation, IntegerFormat at, IReadOnlyList<Interval> operands)
     {
-        var shifts = FloorOperations.Shifts(operation);
-        if (!operands.All(operand => operand.Inside(Any)) || !operands.Take(shifts ? 1 : operands.Count).All(operand => operand.Inside(Of(at))))
+        for (var index = 0; index < operands.Count; index++)
         {
-            throw new InvalidOperationException($"compiler bug: an operand of {operation} at {at.Bits} bits is known outside its format");
+            if (!operands[index].Inside(Widest(operation, at, index)))
+            {
+                throw new InvalidOperationException($"compiler bug: an operand of {operation} at {at.Bits} bits is known outside its format");
+            }
         }
 
-        if (operands.FirstOrDefault(operand => operand.Empty) is { Empty: true } none)
+        foreach (var operand in operands)
         {
-            return none;
+            if (operand.Empty)
+            {
+                return operand;
+            }
         }
 
         return operation switch
@@ -161,10 +169,28 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi) : IRange<Interval>
                 or FloorOperation.SignedLess or FloorOperation.SignedLessOrEqual or FloorOperation.SignedGreater or FloorOperation.SignedGreaterOrEqual
                 or FloorOperation.UnsignedLess or FloorOperation.UnsignedLessOrEqual or FloorOperation.UnsignedGreater
                 or FloorOperation.UnsignedGreaterOrEqual => new(ConcreteBool.False, ConcreteBool.True),
-            FloorOperation.And or FloorOperation.Or or FloorOperation.Xor or FloorOperation.BitNot or FloorOperation.ShiftLeft
-                or FloorOperation.SignedShiftRight or FloorOperation.UnsignedShiftRight => Of(at),
+            FloorOperation.And => Bits.And(at, operands[0], operands[1]),
+            FloorOperation.Or => Bits.Or(at, operands[0], operands[1]),
+            FloorOperation.Xor => Bits.Xor(at, operands[0], operands[1]),
+            FloorOperation.BitNot => Bits.Not(at, operands[0]),
+            FloorOperation.ShiftLeft => Shifts.Left(at, operands[0], operands[1]),
+            FloorOperation.SignedShiftRight or FloorOperation.UnsignedShiftRight => Shifts.Right(at, operands[0], operands[1]),
             _ => throw new InvalidOperationException($"compiler bug: no interval for the leaf {operation}"),
         };
+    }
+
+    /// <summary>
+    /// The widest values the operand at <paramref name="index"/> of <paramref name="operation"/> at <paramref name="at"/>
+    /// may hold: every value of the format, but a shift's amount, which may be a value of any integer type.
+    /// </summary>
+    public static Interval Widest(FloorOperation operation, IntegerFormat at, int index)
+    {
+        if (index == 1 && FloorOperations.Shifts(operation))
+        {
+            return Any;
+        }
+
+        return Of(at);
     }
 
     /// <summary>

@@ -1,0 +1,79 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_shifts_by_their_amounts";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Whatever the world answers: `(key & 3) << 2` lies in 0 to 12, and 3 more in 3 to 15. A byte shifted left by 4 keeps
+// its low 4 bits, 0 to 240, and back right by 4 they lie in 0 to 15. An Int shifted left by 62 keeps its low 2 bits as
+// its top 2, so back right by 62 they lie in -2 to 1, and 2 more in 0 to 3. `key >> 60` keeps the sign of an Int and
+// lies in -8 to 7, and `word >> 60` of a u64 in 0 to 15. Past the check of its amount, `key >> n` shifts by 60 to 63,
+// and lies in -8 to 7 too. Each of those slots needs no check. 4 more than `(key & 3) << 2`, 9 more than `key >> 60`
+// and `word >> 59` may each reach 16 or past it, so those reads keep their checks.
+fn main() effect World -> Int {
+   let slots: List<Int, 16> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+   let key: Int = World::hide(-15);
+   let word: u64 = World::word(5::<u64>);
+   let level: u8 = World::octet(250::<u8>);
+   let n: Int = World::hide(61);
+   let left: Int = match slots[((key & 3) << 2) + 3] { | Some(v) => v | None => 0 };
+   let left_past: Int = match slots[((key & 3) << 2) + 4] { | Some(v) => v | None => 0 };
+   let wrapped: Int = match slots[((level << 4) >> 4)::<Int>] { | Some(v) => v | None => 0 };
+   let kept: Int = match slots[((key << 62) >> 62) + 2] { | Some(v) => v | None => 0 };
+   let signed: Int = match slots[(key >> 60) + 8] { | Some(v) => v | None => 0 };
+   let signed_past: Int = match slots[(key >> 60) + 9] { | Some(v) => v | None => 0 };
+   let unsigned: Int = match slots[(word >> 60)::<Int>] { | Some(v) => v | None => 0 };
+   let unsigned_past: Int = match slots[(word >> 59)::<Int>] { | Some(v) => v | None => 0 };
+   let tested: Int = if n >= 60 && n < 70 { match slots[(key >> n) + 8] { | Some(v) => v | None => 0 } } else { 0 };
+   let lefts: Bool = left == 7 && left_past == 8 && wrapped == 10 && kept == 3;
+   let rights: Bool = signed == 7 && signed_past == 8 && unsigned == 0 && unsigned_past == 0 && tested == 7;
+   if lefts && rights { 42 } else { 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+  fn word(v: u64) -> u64
+  fn octet(v: u8) -> u8
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+fn word(v: u64) -> u64 = v
+
+fn octet(v: u8) -> u8 = v
+
+# warnings
+E0797: 23, 65
+
+# expected:
+// -15 is ...1111 0001 in two's complement, so `-15 & 3` is 1, shifted left by 2 it is 4: 7 and 8. 250 is 1111 1010:
+// shifted left by 4 it keeps 1010 0000, and back right 1010, 10. The low 2 bits of -15 are 01, so shifted left by 62
+// and back it is 1, and 2 more 3. -15 shifted right by 60 or by 61 keeps its sign, -1: 7, 8 and 7. 5 shifted right by
+// 60 or 59 is 0. Each slot holds its own number: 42.
+check clean
+flow main 15:26 slots[((key & 3) << 2) + 3] inside 16  proven: the index lies in 3 to 15 by the constant 3; the constant 2
+flow main 16:31 slots[((key & 3) << 2) + 4] inside 16  checked at run time
+flow main 17:29 slots[((level << 4) >> 4)::<Int>] inside 16  proven: the index lies in 0 to 15 by level holds 0 to 255 by its type; the constant 4
+flow main 18:26 slots[((key << 62) >> 62) + 2] inside 16  proven: the index lies in 0 to 3 by the constant 62
+flow main 19:28 slots[(key >> 60) + 8] inside 16  proven: the index lies in 0 to 15 by the constant 60
+flow main 20:33 slots[(key >> 60) + 9] inside 16  checked at run time
+flow main 21:30 slots[(word >> 60)::<Int>] inside 16  proven: the index lies in 0 to 15 by word holds 0 to 18446744073709551615 by its type; the constant 60
+flow main 21:37 word >> 60 fits 0 to 9223372036854775807  proven: the value lies in 0 to 15 by word holds 0 to 18446744073709551615 by its type; the constant 60
+flow main 22:35 slots[(word >> 59)::<Int>] inside 16  checked at run time
+flow main 23:51 slots[(key >> n) + 8] inside 16  proven: the index lies in 0 to 15 by the test n >= 60 at 23:25
+flow main 23:65 n fits 0 to 63  checked at run time
+returns: 42

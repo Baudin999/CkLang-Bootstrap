@@ -29,6 +29,9 @@ public abstract record Reason
     /// <summary>A list's first empty slot never passes its capacity <see cref="Most"/>.</summary>
     public sealed record FirstEmpty(int Most) : Reason;
 
+    /// <summary>An operand that is the constant <see cref="Value"/>, as the mask of `h &amp; 15` is 15.</summary>
+    public sealed record Constant(Int128 Value) : Reason;
+
     /// <summary>The branch a test took, where the source states it, or null for a test the compiler made of its own.</summary>
     public sealed record Tested(SourceId? Said) : Reason;
 

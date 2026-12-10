@@ -287,6 +287,39 @@ bounds the sum `i + 1` to at most 3. The proofs know the sum holds `i` plus 1, s
 high one. `levels[i + 1]` computes `i + 1` again from that `i`, so it lies in 1 to 3. Both reads are proven, and so is
 every sum in the loop.
 
+An index may also be bounded by its bits, with no test at all. `key & 15` keeps the low 4 bits of a key, and
+`key >> 60` its top 4, the sign among them:
+
+```ck 14-proofs-and-bounds/buckets/Main.ck
+mod Main
+
+// The level in the slot a key's low 4 bits pick. `& 15` keeps only those bits, so the slot lies in 0 to 15.
+fn low(levels: List<Int, size: 16>, key: Int) -> Int = match levels[key & 15] { | Some(v) => v | None => 0 }
+
+// The level in the slot a key's top 4 bits pick. `>> 60` keeps the sign, so they lie in -8 to 7, and 8 more in 0 to 15.
+fn top(levels: List<Int, size: 16>, key: Int) -> Int = match levels[(key >> 60) + 8] { | Some(v) => v | None => 0 }
+
+// -31 ends in the bits 0001, so its low bits pick slot 1, which holds 40. Its top 4 bits are all 1, so they read -1
+// and pick slot 7, which holds 2.
+// returns: 42
+fn main() -> Int {
+    let levels: List<Int, 16> = [0, 40, 0, 0, 0, 0, 0, 2];
+    if low(levels, -31) == 40 && top(levels, -31) == 2 { 42 } else { 0 }
+}
+```
+
+```output 14-proofs-and-bounds/buckets flow
+low 4:62 levels[key & 15] inside 16  proven: the index lies in 0 to 15 by the constant 15
+top 7:62 levels[(key >> 60) + 8] inside 16  proven: the index lies in 0 to 15 by the constant 60
+top 7:69 (key >> 60) + 8 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 15 by the constant 60
+top 7:77 60 fits 0 to 63  proven: the value is 60
+```
+
+Nothing bounds `key`, and both reads are proven all the same. `key & 15` lies in 0 to 15 for every key, so the line
+names the constant 15, the mask its range rests on. `key >> 60` lies in -8 to 7, the values 4 bits hold with their
+sign, so `(key >> 60) + 8` lies in 0 to 15, and the line names the constant 60, the amount. The sum fits for the same
+reason. The last line is the claim every shift makes, that its amount lies inside the width of `Int`, here 0 to 63.
+
 ## Recursion bounds
 
 A function that calls itself carries `rec<N>`, the most levels it may recurse. Without it the compiler refuses the

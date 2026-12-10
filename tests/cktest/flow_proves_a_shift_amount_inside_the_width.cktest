@@ -25,16 +25,14 @@ test fn runs() -> Unit {
   let returned: Int = main();
 }
 
-# warnings
-E0795: 13, 23
-E0795: 14, 4
-
 # expected:
-// 5 << 3 is 40, 16 >> 3 is 2 and 0 << 1 is 0: 42.
+// 5 << 3 is 40, 16 >> 3 is 2 and 0 << 1 is 0: 42. The proofs know each shift's answer from what main passes, 40 or
+// the 0 of the other branch, 2 and 0, so both sums fit.
 check clean
 flow tested 6:52 n fits 0 to 63  proven: the value lies in 0 to 63 by n holds 0 to 255 by its type; the test n < 64 at 6:38
 flow constant 8:35 3 fits 0 to 63  proven: the value is 3
 flow above 10:52 n fits 0 to 63  proven at every call
 flow above requires n fits 0 to 63
+flow main 13:23 tested(5, 3::<u8>) + constant(16) fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 2 to 42 by the constant 5; the constant 3; the constant 16
 flow main 14:14 above(0, 1) for above requires n fits 0 to 63  proven: the value is 1
 returns: 42

@@ -55,10 +55,11 @@ E0797: 13, 40
 E0797: 14, 40
 E0795: 16, 4
 E0795: 16, 4
-E0795: 16, 4
 E0795: 16, 13
 
 # expected:
-// 12 + 10 - 8 + 16 + 16 - 32 + 64 = 78.
+// 12 + 10 - 8 + 16 + 16 - 32 + 64 = 78. An i8 widened to Int and shifted left at Int's width lies at most
+// at 127 shifted by 56, so once the checks of the sums before it pass, adding g, 64, fits.
 check clean
+flow main 16:4 a + b + (c + d) + (e + f) + g fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -9223372036854775744 to 9151314442816914107 by the constant 1; the constant 6; a temporary holds -128 to 127 by its type; a temporary holds 0 to 255 by its type; a call of Echo::hideI8 returns -128 to 127 by its result type; a temporary holds 0 to 65535 by its type
 returns: 78

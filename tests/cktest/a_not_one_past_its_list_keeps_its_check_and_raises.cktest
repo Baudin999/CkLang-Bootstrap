@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_not_one_past_its_list_keeps_its_check_and_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `~(key & 15)` lies in -16 to -1, so 17 more lies in 1 to 16, and 16 is one past the last of the 16 slots: the proofs
+// keep the read's check, and a key whose low 4 bits are clear fails it.
+fn main() effect World -> Int {
+   let levels: List<Int, 16> = [0, 40];
+   let key: Int = World::hide(16);
+   match levels[~(key & 15) + 17] { | Some(v) => v | None => 0 }
+}
+
+test fn runs() -> Unit {
+  let returned: Int = main();
+}
+
+# page: /Worlds.ckh
+mod Worlds
+
+// What the program reads from the world outside it.
+effect World {
+  fn hide(v: Int) -> Int
+}
+
+# page: /Echo.ck
+mod Echo provides World
+
+fn hide(v: Int) -> Int = v
+
+# expected:
+// 16 & 15 is 0, `~0` is -1 and 17 more is 16, past the slots 0 to 15: the check raises, and a raise ends the run with
+// 101.
+check clean
+flow main 8:10 levels[~(key & 15) + 17] inside 16  checked at run time
+crashes: 101

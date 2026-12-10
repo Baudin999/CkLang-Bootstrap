@@ -41,6 +41,12 @@ public static class FloorOperations
         FloorOperation.ShiftLeft, FloorOperation.SignedShiftRight, FloorOperation.UnsignedShiftRight,
     };
 
+    private static readonly IReadOnlySet<FloorOperation> Bitwise = new HashSet<FloorOperation>
+    {
+        FloorOperation.And, FloorOperation.Or, FloorOperation.Xor, FloorOperation.BitNot, FloorOperation.ShiftLeft,
+        FloorOperation.SignedShiftRight, FloorOperation.UnsignedShiftRight,
+    };
+
     private static readonly IReadOnlySet<FloorOperation> Floating = new HashSet<FloorOperation>
     {
         FloorOperation.FloatAdd, FloorOperation.FloatSubtract, FloorOperation.FloatMultiply, FloorOperation.FloatDivide,
@@ -84,6 +90,9 @@ public static class FloorOperations
     /// which the operation has no answer for outside 0 up to the width less 1.
     /// </summary>
     public static bool Shifts(FloorOperation operation) => Shifting.Contains(operation);
+
+    /// <summary>Whether the operation works on its operands' bits: `and`, `or`, `xor`, `not` or a shift.</summary>
+    public static bool OverBits(FloorOperation operation) => Bitwise.Contains(operation);
 
     /// <summary>
     /// Whether the operation is IEEE 754's over floats: it rounds its answer to the float format as IEEE says, answers

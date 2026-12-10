@@ -23,11 +23,11 @@ Nothing yet.
 - Is "provable" part of the language, with a written rule of what the proofs must prove? Recommendation: yes, so the
   accepted programs stop depending on tuning constants. Evidence: `proofs/Starts.cs:21` `VisitsBeforeWidening = 3` and
   `:29` `RoundsDescending = 16`, justified by "the longest in the compiler tests takes 6", decide which narrowings are
-  accepted; `proofs/Interval.cs:122` `Leaf` answers the whole format for `And`, `Or`, `Xor`, `BitNot` and the shifts.
-  Also hangs on it: `mir/Folding.cs:129,260` removes a `MirCheckFits` over a constant that holds, after `Proving` and
-  `Deciding` (`driver/Compilation.cs:78-79`), and no proof or flow line is produced, which `flow-proof-lines` (an idea)
-  wants; and `proofs/FunctionProofs.cs:272` `Block` analyses and rewrites in one loop (it drops proven checks, marks
-  failing claims and marks branches), while judging is already separate in `proofs/Proving.cs:33-70`.
+  accepted. Also hangs on it: `mir/Folding.cs:129,260` removes a `MirCheckFits` over a constant that holds, after
+  `Proving` and `Deciding` (`driver/Compilation.cs:78-79`), and no proof or flow line is produced, which
+  `flow-proof-lines` (an idea) wants; and `proofs/FunctionProofs.cs:272` `Block` analyses and rewrites in one loop (it
+  drops proven checks, marks failing claims and marks branches), while judging is already separate in
+  `proofs/Proving.cs:33-70`.
 - Is an unproven list bound refused like an unproven narrowing? Recommendation: yes; `no-runtime-raise` (an idea) points
   there. Evidence: `mir/MirExits.cs:43` `Claim` is null for `MirCheckBound`, so `proofs/Warnings.cs:49,58` and
   `Narrowings.Refuse` skip it; `proofs/StatementFacts.cs:28` builds its Proof and an unproven one is reported nowhere.
